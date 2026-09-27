@@ -1,0 +1,93 @@
+{
+  "input": {
+    "file": "refs.jsonl",
+    "records": 112190,
+    "sha256": "f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6"
+  },
+  "pin": "855cf1752c94ca9498e0c45ce8d09fdc9e957dd6",
+  "rule": "see bench/grid/oracle.py",
+  "schema": "oracle-sets/1",
+  "sets": {
+    "I1": {
+      "graded": [
+        "src/MassTransit/Configuration/JobServiceConfigurationExtensions.cs",
+        "src/MassTransit/Consumers/Configuration/JobConsumerMessageConnector.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Activites/JobServiceRegistration.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConfigurator.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConsumerConfigurationObserver.cs",
+        "src/MassTransit/JobService/JobService/JobServiceBusObserver.cs",
+        "src/MassTransit/JobService/JobService/StartJobConsumer.cs",
+        "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs"
+      ],
+      "hop1": [
+        "src/MassTransit/Consumers/Configuration/JobConsumerMessageConnector.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Activites/JobServiceRegistration.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConfigurator.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConsumerConfigurationObserver.cs",
+        "src/MassTransit/JobService/JobService/JobServiceBusObserver.cs",
+        "src/MassTransit/JobService/JobService/StartJobConsumer.cs",
+        "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs"
+      ],
+      "hop2": [
+        "src/MassTransit/Configuration/JobServiceConfigurationExtensions.cs"
+      ],
+      "kind": "impact",
+      "seed": "src/MassTransit/JobService/JobService/IJobService.cs"
+    },
+    "I2": {
+      "graded": [
+        "src/MassTransit/RetryPolicies/IntervalRetryContext.cs"
+      ],
+      "hop1": [
+        "src/MassTransit/RetryPolicies/IntervalRetryContext.cs"
+      ],
+      "hop2": [],
+      "kind": "impact",
+      "seed": "src/MassTransit/RetryPolicies/IntervalRetryPolicy.cs"
+    },
+    "R1": {
+      "core": [
+        "src/MassTransit.Abstractions/Attributes/MessageUrnAttribute.cs",
+        "src/MassTransit.Abstractions/Futures/FutureMessage.cs",
+        "src/MassTransit.Abstractions/MessageTypeCache.cs",
+        "src/MassTransit.Abstractions/Topology/MessageUrnEntityNameFormatter.cs",
+        "src/MassTransit.Interop.NServiceBus/Serialization/NServiceBusHeaderAdapter.cs",
+        "src/MassTransit.Newtonsoft/Serialization/NewtonsoftRawJsonSerializerContext.cs",
+        "src/MassTransit.Newtonsoft/Serialization/NewtonsoftRawXmlSerializerContext.cs",
+        "src/MassTransit.TestFramework/TestConsumeContext.cs",
+        "src/MassTransit/Clients/ClientRequestHandle.cs",
+        "src/MassTransit/SagaStateMachine/SagaStateMachine/StateMachineRequest.cs",
+        "src/MassTransit/Serialization/EnvelopeSerializerContext.cs",
+        "src/MassTransit/Serialization/SystemTextJsonRawSerializerContext.cs",
+        "tests/MassTransit.Tests/FaultPoly_Specs.cs",
+        "tests/MassTransit.Tests/FaultPublish_Specs.cs",
+        "tests/MassTransit.Tests/MessageType_Specs.cs",
+        "tests/MassTransit.Tests/MessageUrnSpecs.cs",
+        "tests/MassTransit.Tests/Serialization/Redelivery_Specs.cs",
+        "tests/MassTransit.Tests/ServiceBusExtensions.cs"
+      ],
+      "declaring": [
+        "src/MassTransit.Abstractions/MessageUrn.cs"
+      ],
+      "kind": "references",
+      "type_id": "MassTransit.MessageUrn"
+    },
+    "R2": {
+      "core": [
+        "src/MassTransit/Consumers/Configuration/JobConsumerMessageConnector.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Activites/JobServiceRegistration.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConfigurator.cs",
+        "src/MassTransit/JobService/Configuration/JobServiceConsumerConfigurationObserver.cs",
+        "src/MassTransit/JobService/JobService/JobServiceBusObserver.cs",
+        "src/MassTransit/JobService/JobService/StartJobConsumer.cs",
+        "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs"
+      ],
+      "declaring": [
+        "src/MassTransit/JobService/JobService/IJobService.cs"
+      ],
+      "kind": "references",
+      "type_id": "MassTransit.JobService.IJobService"
+    }
+  },
+  "source_tree": "e340fed508dc31b922d30e27f4cf11613af37f67"
+}
