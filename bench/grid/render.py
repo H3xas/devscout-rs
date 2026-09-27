@@ -244,6 +244,7 @@ def describe_call(x):
         import json
         return f"`{x['tool']}` `{json.dumps(x['arguments'], sort_keys=True)}`".replace("|", "\\|")
     if k == "repomap":
+        size = f"{x['map_tokens']} map tokens" if x.get("map_tokens") else "aider's default map size for that model"
         return (f"`get_repo_map` chat {x.get('chat_files', [])}, idents {x.get('mentioned_idents', [])}, "
-                f"model token counter `{x['model']}`, {x.get('map_tokens', 1024)} map tokens")
+                f"token counter of model `{x['model']}`, {size}")
     return f"{k} `{x.get('seed') or x.get('symbol')}`"

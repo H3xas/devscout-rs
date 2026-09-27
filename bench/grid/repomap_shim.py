@@ -16,7 +16,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--map-tokens", type=int, default=1024)
+    ap.add_argument("--map-tokens", type=int, default=None)
     ap.add_argument("--chat-file", action="append", default=[])
     ap.add_argument("--mentioned-file", action="append", default=[])
     ap.add_argument("--mentioned-ident", action="append", default=[])
@@ -36,7 +36,8 @@ def main(argv=None):
 
     io = InputOutput(pretty=False, yes=True, fancy_input=False)
     model = Model(args.model)
-    rm = RepoMap(map_tokens=args.map_tokens, root=args.root, main_model=model, io=io,
+    map_tokens = args.map_tokens if args.map_tokens is not None else model.get_repo_map_tokens()
+    rm = RepoMap(map_tokens=map_tokens, root=args.root, main_model=model, io=io,
                  max_context_window=model.info.get("max_input_tokens"))
     t0 = time.perf_counter()
     text = rm.get_repo_map(chat, other, mentioned_fnames=set(args.mentioned_file),
@@ -44,7 +45,7 @@ def main(argv=None):
     ms = (time.perf_counter() - t0) * 1000
     sys.stdout = out
     json.dump({"map": text or "", "ms": ms, "tracked_files": len(tracked),
-               "map_tokens": args.map_tokens, "model": args.model}, sys.stdout)
+               "map_tokens": map_tokens, "model": args.model}, sys.stdout)
     sys.stdout.write("\n")
 
 

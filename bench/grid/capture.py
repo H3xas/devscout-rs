@@ -103,7 +103,15 @@ class Bench:
         d = self.clone_dir(arm)
         if fresh or not (d / ".git").exists():
             prepare_clone(self.cfg["history"], self.reg["corpus"]["sha"], d)
+        self.write_arm_files(arm)
         return d
+
+    def write_arm_files(self, arm):
+        """Registered side files an arm's argv names (rule files), written verbatim."""
+        for name, body in self.reg["arms"][arm].get("files", {}).items():
+            if "/" in name or name.startswith("."):
+                raise CaptureError(f"{arm}: arm file name {name!r} must be a plain file name")
+            (self.arm_dir(arm) / name).write_text(body, encoding="utf-8")
 
     # ---- arm contexts ----------------------------------------------------------
 
@@ -215,6 +223,7 @@ class Bench:
         shape = self.reg["arms"][arm]["shape"]
         if not (self.clone_dir(arm) / ".git").exists():
             raise CaptureError(f"{arm}: no clone; run setup first")
+        self.write_arm_files(arm)
         results = []
         if shape == "cli":
             ctx = self.cli(arm)

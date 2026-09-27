@@ -237,8 +237,9 @@ class RepomapArm:
         self.python, self.shim, self.root, self.env, self.cwd = python, shim, root, env, cwd
 
     def argv(self, spec):
-        a = [self.python, self.shim, "--root", self.root, "--model", spec["model"],
-             "--map-tokens", str(spec.get("map_tokens", 1024))]
+        a = [self.python, self.shim, "--root", self.root, "--model", spec["model"]]
+        if spec.get("map_tokens") is not None:
+            a += ["--map-tokens", str(spec["map_tokens"])]
         for f in spec.get("chat_files", []):
             a += ["--chat-file", f]
         for f in spec.get("mentioned_files", []):
