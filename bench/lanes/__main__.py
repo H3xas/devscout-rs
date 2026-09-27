@@ -209,7 +209,12 @@ def main(argv=None):
     for need in ("bench_root", "history"):
         if hasattr(a, need) and getattr(a, need) is None and a.cmd != "unblind":
             ap.error(f"--{need.replace('_', '-')} is required (or its environment variable)")
-    return globals()["cmd_" + a.cmd.replace("-", "_")](a) or 0
+    try:
+        return globals()["cmd_" + a.cmd.replace("-", "_")](a) or 0
+    except (driver.DriverError, seal.SealError, headline.HeadlineError, judge.JudgeError,
+            admission.AdmissionError, tickets.TicketError, prompts.PromptError, ValueError) as e:
+        print(f"lanes {a.cmd}: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -187,6 +187,12 @@ def cmd_grade(a):
             c["extra"] = rc.get("label", True)
         cells.append(c)
     reg_info = gitutil.committed_clean(REPO, reg_rel)
+    extra = notes(a)
+    for c in cells:
+        if c["arm"] in extra.get("not_run", {}) and c["state"] != "not_attempted":
+            c.update(state="not_run", reason=extra["not_run"][c["arm"]])
+            for k in gridfile.GRADED_FIELDS + ("oracle", "stable_output"):
+                c.pop(k, None)
     setup = []
     for f in sorted(b.out.glob("setup.*.json")):
         setup.append({k: v for k, v in load_json(f).items() if k not in ("ready_log", "server")})
@@ -196,7 +202,8 @@ def cmd_grade(a):
             "oracle": {"path": rel(round_dir(a.round) / "oracle.json"), "input_sha256": orc["input"]["sha256"]},
             "text_truth": truth, "cells": [c for c in cells if "extra" not in c],
             "extra_cells": [c for c in cells if "extra" in c],
-            "environment": environment(b, reg, setup), "graded_at": capture.utc_now()}
+            "environment": environment(b, reg, setup, [c for c in cells if "extra" not in c], extra),
+            "graded_at": capture.utc_now()}
     early = [c for c in grid["cells"] + grid["extra_cells"] if c.get("captured_at") and
              epoch(c["captured_at"]) <= reg_info["epoch"]]
     if early:
@@ -208,25 +215,68 @@ def cmd_grade(a):
         print(arm, t)
 
 
-def environment(b, reg, setup):
+def notes(a):
+    """Setup facts recorded after registration (what was fetched, what could not run, deviations).
+    They never change a registered invocation or prediction."""
+    p = round_dir(a.round) / "setup-notes.json"
+    return load_json(p) if p.exists() else {}
+
+
+def setup_rows(setup, cells, arm_order):
+    """One row per arm: its setup step, wall time, on-disk bytes and break-even against rg."""
+    warm = {}
+    for c in cells:
+        if c["state"] == "graded":
+            warm.setdefault(c["arm"], {})[c["task"]] = c["warm_ms"]
+    rows = []
+    by_arm = {r["arm"]: r for r in setup}
+    for arm in arm_order:
+        r = by_arm.get(arm)
+        if r is None:
+            continue
+        if "build_s" in r:
+            step, ms = "index build, median of 5 cold rebuilds", r["median_s"] * 1000
+        elif "ready_ms" in r:
+            step, ms = "server start and readiness calls", r["start_ms"] + r["ready_ms"]
+        elif "first_map_ms" in r:
+            step, ms = "first map (tag cache build)", r["first_map_ms"]
+        else:
+            step, ms = "none", 0.0
+        shared = [t for t in warm.get(arm, {}) if t in warm.get("rg", {})]
+        if arm == "rg" or not shared or ms == 0:
+            be = "n/a"
+        else:
+            saving = sum(warm["rg"][t] - warm[arm][t] for t in shared) / len(shared)
+            be = "never here (slower than rg per task)" if saving <= 0 else f"{ms / saving:.0f} tasks"
+        rows.append({"arm": arm, "step": step, "time": f"{ms / 1000:.3f} s" if ms else "—",
+                     "bytes": f"{r['on_disk_bytes']:,}" if r.get("on_disk_bytes") else "—", "break_even": be})
+    return rows
+
+
+def environment(b, reg, setup, cells, extra):
     env = reg["environment"]
     arms_env = {}
     for arm in reg["arm_order"]:
         meta = reg["arms"][arm]
-        states = {c["state"] for c in reg["cells"] if c["arm"] == arm}
-        run_rows = [r for r in measured_rows(b).values() if r["arm"] == arm]
-        failed = [r for r in run_rows if "error" in r]
-        if meta.get("not_run"):
-            arms_env[arm] = {"state": "not_run", "reason": meta["not_run"], "url": meta["url"],
-                             "version": meta["version"]}
-        elif run_rows and len(failed) == len(run_rows):
-            arms_env[arm] = {"state": "not_run", "reason": failed[0]["error"], "url": meta["url"],
-                             "version": meta["version"]}
+        states = {c["state"] for c in cells if c["arm"] == arm}
+        entry = {"url": meta["url"], "version": meta["version"]}
+        if arm in extra.get("not_run", {}):
+            entry.update(state="not_run", reason=extra["not_run"][arm])
+        elif "graded" in states:
+            entry.update(state="run")
         else:
-            arms_env[arm] = {"state": "run" if "run" in states else "not_run", "url": meta["url"],
-                             "version": meta["version"], "reason": meta.get("not_run", "")}
-    return {"block": [list(x) for x in env["block"]], "arms": arms_env, "network": env["network"],
-            "setup": env.get("setup_rows", []), "setup_measured": setup}
+            reasons = sorted({c.get("reason", "") for c in cells if c["arm"] == arm and c["state"] == "not_run"})
+            entry.update(state="not_run", reason="; ".join(r for r in reasons if r) or "no cell ran")
+        arms_env[arm] = entry
+    block = [list(x) for x in env["block"]]
+    for k, v in extra.get("block", {}).items():
+        for row in block:
+            if row[0] == k:
+                row[1] = v
+    network = dict(env["network"])
+    network["fetched"] = list(network.get("fetched", [])) + list(extra.get("network_fetched", []))
+    return {"block": block, "arms": arms_env, "network": network,
+            "setup": setup_rows(setup, cells, reg["arm_order"]), "deviations": extra.get("deviations", [])}
 
 
 def sections_for(a):

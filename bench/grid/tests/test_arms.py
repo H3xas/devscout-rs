@@ -93,10 +93,11 @@ class SerenaChainTests(unittest.TestCase):
         res = self.arm.execute([{"kind": "serena-impact-chain", "seed": "src/Seed.cs"}])
         seq = [(c["tool"], c["arguments"].get("name_path") or c["arguments"].get("relative_path")) for c in res["log"]]
         self.assertEqual(seq, [
-            ("get_symbols_overview", "src/Seed.cs"), ("find_referencing_symbols", "Seed"),
-            ("get_symbols_overview", "src/A.cs"), ("find_referencing_symbols", "A"),
-            ("find_referencing_symbols", "IA"), ("get_symbols_overview", "src/B.cs"),
-            ("find_referencing_symbols", "B")])
+            ("get_symbols_overview", "src/Seed.cs"), ("find_referencing_symbols", "N/Seed"),
+            ("get_symbols_overview", "src/A.cs"), ("find_referencing_symbols", "N/A"),
+            ("find_referencing_symbols", "N/IA"), ("get_symbols_overview", "src/B.cs"),
+            ("find_referencing_symbols", "N/B")])
+        self.assertFalse(any(c.get("is_error") for c in res["log"]))
         fs, rows, reach = parse.serena("impact", res["answer"])
         self.assertEqual(fs, {"src/A.cs", "src/B.cs", "src/Seed.cs", "src/C.cs"})
         self.assertEqual(res["calls"], 7)
@@ -104,7 +105,8 @@ class SerenaChainTests(unittest.TestCase):
     def test_refs_chain_uses_only_type_declarations_of_the_exact_name(self):
         res = self.arm.execute([{"kind": "serena-refs-chain", "symbol": "Seed"}])
         self.assertEqual([c["tool"] for c in res["log"]], ["find_symbol", "find_referencing_symbols"])
-        self.assertEqual(res["log"][1]["arguments"], {"name_path": "Seed", "relative_path": "src/Seed.cs"})
+        self.assertEqual(res["log"][1]["arguments"], {"name_path": "N/Seed", "relative_path": "src/Seed.cs"})
+        self.assertFalse(res["log"][1]["is_error"])
 
     def test_payload_counts_every_call_text(self):
         res = self.arm.execute([{"kind": "serena-refs-chain", "symbol": "Seed"}])
@@ -159,7 +161,7 @@ class OverviewTests(unittest.TestCase):
     def test_types_under_namespaces_only_type_kinds(self):
         text = json.dumps({"Namespace": [{"N": {"Class": ["A"], "Enum": ["E"], "Method": ["m"]}}],
                            "Class": ["Top"]})
-        self.assertEqual(arms.overview_types(text), ["A", "E", "Top"])
+        self.assertEqual(arms.overview_types(text), ["N/A", "N/E", "Top"])
 
     def test_non_json_overview_yields_nothing(self):
         self.assertEqual(arms.overview_types("Error executing tool"), [])

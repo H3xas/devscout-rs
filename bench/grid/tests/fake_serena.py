@@ -1,5 +1,8 @@
 """A stand-in for the symbol server's answers, shaped like the recorded fixture responses.
 
+A bare type name is refused as ambiguous (a type shares its name with its constructors), as the
+real server refuses it; a namespace-qualified name path is answered.
+
 Graph: Seed.cs declares Seed; A.cs and B.cs reference it; A.cs declares A, which C.cs
 references; B.cs declares B, which nothing references.
 """
@@ -12,13 +15,14 @@ OVERVIEW = {
     "src/A.cs": {"Namespace": [{"N": {"Class": ["A"], "Interface": ["IA"]}}]},
     "src/B.cs": {"Namespace": [{"N": {"Class": ["B"]}}]},
 }
+AMBIGUOUS = {"Seed", "A", "IA", "B"}
 REFS = {
-    ("Seed", "src/Seed.cs"): {"src/A.cs": {"Class": [{"name_path": "N/A"}]},
+    ("N/Seed", "src/Seed.cs"): {"src/A.cs": {"Class": [{"name_path": "N/A"}]},
                               "src/B.cs": {"Method": [{"name_path": "N/B/M"}]},
                               "src/Seed.cs": {"Class": [{"name_path": "N/Seed"}]}},
-    ("A", "src/A.cs"): {"src/C.cs": {"Class": [{"name_path": "N/C"}]}},
-    ("IA", "src/A.cs"): {},
-    ("B", "src/B.cs"): {},
+    ("N/A", "src/A.cs"): {"src/C.cs": {"Class": [{"name_path": "N/C"}]}},
+    ("N/IA", "src/A.cs"): {},
+    ("N/B", "src/B.cs"): {},
 }
 SYMBOLS = {"Seed": [{"name_path": "src/Seed", "kind": "File", "relative_path": "src/Seed.cs"},
                     {"name_path": "N/Seed", "kind": "Class", "relative_path": "src/Seed.cs"},
@@ -49,7 +53,11 @@ for line in sys.stdin:
         if name == "get_symbols_overview":
             reply(mid, json.dumps(OVERVIEW.get(args["relative_path"], {})))
         elif name == "find_referencing_symbols":
-            reply(mid, json.dumps(REFS.get((args["name_path"], args["relative_path"]), {})))
+            if args["name_path"] in AMBIGUOUS:
+                reply(mid, "Error executing tool find_referencing_symbols: ValueError: Found multiple 2 symbols "
+                           "matching " + args["name_path"])
+            else:
+                reply(mid, json.dumps(REFS.get((args["name_path"], args["relative_path"]), {})))
         elif name == "find_symbol":
             reply(mid, json.dumps(SYMBOLS.get(args["name_path_pattern"], [])))
         else:

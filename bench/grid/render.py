@@ -57,6 +57,21 @@ def environment(grid):
         e = env["arms"][a]
         state = "run" if e["state"] == "run" else f"not run: {e['reason']}"
         lines.append(f"| `{a}` | {e.get('url', '—')} | {e.get('version', '—')} | {state} |")
+    net = env.get("network") or {}
+    if net:
+        lines.append("")
+        lines.append(f"Network: {net.get('unlock', '')}. Fetched under it, all before any measured invocation:")
+        lines.append("")
+        for f in net.get("fetched", []):
+            lines.append(f"- {f['what']} ({f['utc']})")
+        if net.get("not_fetched"):
+            lines.append(f"- Not fetched: {net['not_fetched']}.")
+    if env.get("deviations"):
+        lines.append("")
+        lines.append("Deviations:")
+        lines.append("")
+        for d in env["deviations"]:
+            lines.append(f"- {d}")
     return "\n".join(lines) + "\n"
 
 

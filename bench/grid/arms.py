@@ -139,21 +139,23 @@ def _json(text):
 
 
 def overview_types(text):
-    """Type names from a serena get_symbols_overview (depth 1) answer."""
+    """Name paths of the types in a serena get_symbols_overview (depth 1) answer. A type is named
+    by its namespace-qualified path (`Namespace/Type`): the bare name is ambiguous with the
+    type's own constructors, and the server refuses an ambiguous name path."""
     d = _json(text)
     names = []
 
-    def walk(node, depth):
+    def walk(node, prefix):
         if isinstance(node, dict):
             for kind, items in node.items():
                 if kind in TYPE_KINDS and isinstance(items, list):
-                    names.extend(i for i in items if isinstance(i, str))
-                elif kind == "Namespace" and depth == 0 and isinstance(items, list):
+                    names.extend(prefix + i for i in items if isinstance(i, str))
+                elif kind == "Namespace" and not prefix and isinstance(items, list):
                     for ns in items:
                         if isinstance(ns, dict):
-                            for body in ns.values():
-                                walk(body, 1)
-    walk(d, 0)
+                            for ns_name, body in ns.items():
+                                walk(body, ns_name + "/")
+    walk(d, "")
     return sorted(set(names))
 
 
@@ -199,18 +201,19 @@ class McpArm:
                 "answer": [(r.name, unexpand(t, self.subst)) for r in answer for t in r.texts]}
 
     def serena_refs(self, log, results, symbol):
-        """find_symbol, then find_referencing_symbols at each type declaration it names."""
+        """find_symbol, then find_referencing_symbols at each type declaration it returns, named by
+        the name path find_symbol gave it."""
         found = self.call(log, results, "find_symbol", {"name_path_pattern": symbol})
-        decls = []
+        decls = set()
         for text in found.texts:
             for s in _json(text) or []:
                 if isinstance(s, dict) and s.get("kind") in TYPE_KINDS and \
                         s.get("name_path", "").split("/")[-1] == symbol and s.get("relative_path"):
-                    decls.append(s["relative_path"])
+                    decls.add((s["name_path"], s["relative_path"]))
         answer = []
-        for rel in sorted(set(decls)):
+        for name_path, rel in sorted(decls):
             answer.append(self.call(log, results, "find_referencing_symbols",
-                                    {"name_path": symbol, "relative_path": rel}))
+                                    {"name_path": name_path, "relative_path": rel}))
         return answer
 
     def serena_impact(self, log, results, seed):
