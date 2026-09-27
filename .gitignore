@@ -45,5 +45,6 @@ fixtures/**/obj/
 tools/**/bin/
 tools/**/obj/
 
-# Python bytecode cache from running tools/qualify-dotnet-targets.py.
+# Python bytecode cache from running tools/qualify-dotnet-targets.py and the bench harnesses.
 tools/__pycache__/
+bench/**/__pycache__/

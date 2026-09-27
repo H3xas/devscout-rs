@@ -1,0 +1,11 @@
+{
+ "tool": "get_symbols_overview",
+ "arguments": {
+  "relative_path": "src/Domain/Order.cs",
+  "depth": 1
+ },
+ "texts": [
+  "{\"Namespace\": [{\"Fixture.Domain\": {\"Enum\": [\"OrderStatus\"], \"Class\": [\"Order\"]}}]}"
+ ],
+ "is_error": false
+}

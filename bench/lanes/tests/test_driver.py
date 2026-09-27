@@ -1,0 +1,527 @@
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from lanes import driver, record
+
+SECRET = "sk-test-SECRET-VALUE-0042"
+MODEL = "model-under-test"
+
+GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+                          text=True, env=GIT_ENV).stdout
+
+
+def prereg(tickets=("G1", "G2", "G3", "G4"), runs=5, parallel=5, caps=None):
+    order = []
+    for t in tickets:
+        for r in range(1, runs + 1):
+            for arm in ("index", "none"):
+                order.append(f"{t}-{arm}-{r}")
+        order.append(f"{t}-void")
+    return {
+        "schema": "agent-outcome-prereg/1", "tree": {"ref": "v0.8.0", "commit": "c" * 40},
+        "model": MODEL, "effort": "xhigh", "cli_version": "9.9.9",
+        "judge": {"model": MODEL, "effort": "xhigh", "attempts_max": 3},
+        "tickets": list(tickets), "arms": ["index", "none"], "runs_per_arm": runs, "void_runs": 1,
+        "arm_tools": {
+            "index": {"tools": ["Bash", "Read", "Edit", "Write"],
+                      "allowed": ["Bash(devscout *)", "Bash(ls *)", "Read", "Edit", "Write"],
+                      "bin": ["devscout"]},
+            "none": {"tools": ["Bash", "Read", "Edit", "Write", "Grep", "Glob"],
+                     "allowed": ["Bash(rg *)", "Bash(ls *)", "Read", "Edit", "Write", "Grep", "Glob"],
+                     "bin": ["rg"]},
+            "void": {"tools": [], "allowed": [], "bin": []},
+        },
+        "caps": caps or {"turns": 200, "context_tokens": 30000000, "wall_seconds": 600},
+        "void_threshold": 0.5, "shuffle_seed": "seed-1", "attempts_max": 3, "parallel": parallel,
+        "lane_order": order,
+    }
+
+
+def ev(**kw):
+    return json.dumps(kw)
+
+
+def turn(mid, ctx=100, blocks=()):
+    return ev(type="assistant", message={"id": mid, "content": list(blocks),
+                                         "usage": {"input_tokens": ctx, "cache_read_input_tokens": 0,
+                                                   "cache_creation_input_tokens": 0, "output_tokens": 3}})
+
+
+class Fake:
+    """Stands in for a model session: emits a stream, edits the clone, obeys the cap callback."""
+
+    def __init__(self, turns=2, behave=None, init_model=None, final=None, delay=0.01):
+        self.turns, self.behave, self.init_model = turns, behave or {}, init_model
+        self.final, self.delay = final, delay
+        self.calls, self.stopped = [], []
+        self.lock = threading.Lock()
+        self.inflight = self.max_inflight = 0
+
+    def __call__(self, argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, wall_seconds):
+        with self.lock:
+            n = len(self.calls)
+            self.calls.append(stdin_text)
+            self.inflight += 1
+            self.max_inflight = max(self.max_inflight, self.inflight)
+        try:
+            action = self.behave.get(n) or self.behave.get(stdin_text.strip())
+            if action == "interrupt":
+                raise KeyboardInterrupt
+            tools = [t for t in argv[argv.index("--tools") + 1].split(",") if t]
+            init = ev(type="system", subtype="init", model=self.init_model or argv[argv.index("--model") + 1],
+                      tools=tools, mcp_servers=[], claude_code_version="9.9.9", permissionMode="dontAsk")
+            lines = [init] + [turn(f"m{i}", blocks=[{"type": "tool_use", "id": f"t{i}", "name": "Read",
+                                                      "input": {"file_path": "README"}}])
+                              for i in range(self.turns)]
+            if action != "error":
+                final = self.final or "done"
+                lines.append(ev(type="result", subtype="success", result=final, stop_reason="end_turn"))
+            if (Path(cwd) / ".git").exists():
+                with open(Path(cwd) / "README", "a") as f:
+                    f.write("edited\n")
+                (Path(cwd) / "NEW.cs").write_text("class N {}\n")
+            time.sleep(self.delay)
+            with open(stream_path, "w") as f:
+                for line in lines:
+                    f.write(line + "\n")
+                    reason = on_line(line)
+                    if reason:
+                        self.stopped.append(reason)
+                        return {"returncode": -15, "stop": reason}
+            return {"returncode": 1 if action == "error" else 0, "stop": None}
+        finally:
+            with self.lock:
+                self.inflight -= 1
+
+
+def fake_u0(text):
+    out = {}
+    for line in text.splitlines():
+        if line.startswith("+++ b/"):
+            out.setdefault(line[6:], [])
+        if line.startswith("--- a/"):
+            out.setdefault(line[6:], [])
+    return out
+
+
+class Env:
+    def __init__(self, tickets=("G1", "G2"), runs=2, parallel=5, caps=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.history = base / "history"
+        git(self.history.parent, "init", "-q", str(self.history))
+        self.bases = {}
+        for i, t in enumerate(tickets):
+            (self.history / "README").write_text(f"v{i}\n")
+            git(self.history, "add", "README")
+            git(self.history, "commit", "-q", "-m", f"c{i}")
+            self.bases[t] = git(self.history, "rev-parse", "HEAD").strip()
+        (self.history / "README").write_text("tip\n")
+        git(self.history, "commit", "-qam", "tip")
+        self.repo = base / "repo"
+        prompts = self.repo / driver.SEAL_DIR / "prompts"
+        prompts.mkdir(parents=True)
+        for t in tickets:
+            for arm in ("index", "none", "void"):
+                (prompts / f"{t}-{arm}.md").write_text(f"prompt {t} {arm}\n")
+        self.bench_root = base / "bench-root"
+        self.bench_root.mkdir()
+        bindir = base / "bin"
+        bindir.mkdir()
+        self.devscout = bindir / "devscout"
+        self.devscout.write_text("#!/bin/sh\nexit 0\n")
+        self.devscout.chmod(0o755)
+        rg = bindir / "rg"
+        rg.write_text("#!/bin/sh\nexit 0\n")
+        rg.chmod(0o755)
+        self.prereg = prereg(tickets, runs, parallel, caps)
+        self.truth = {t: {"id": t, "base": self.bases[t], "files": ["README"], "hunks": {}}
+                      for t in tickets}
+        self.gate_calls = 0
+
+    def gate(self):
+        self.gate_calls += 1
+        return {"commit": "s" * 40, "epoch": int(time.time()) - 60}
+
+    def batch(self, runner, **over):
+        kw = dict(repo=self.repo, round_id="2026-01-01-0.0.0", bench_root=self.bench_root,
+                  history=self.history, prereg=self.prereg, truth=self.truth, devscout=self.devscout,
+                  runner=runner, version_fn=lambda: "9.9.9", seal_gate=self.gate, parse_u0=fake_u0,
+                  guard=lambda root: None, base_env={"PATH": str(self.devscout.parent) + ":/usr/bin:/bin",
+                                                     "ANTHROPIC_API_KEY": SECRET},
+                  claude="/fake/claude", log=lambda *a: None)
+        kw.update(over)
+        return driver.Batch(**kw)
+
+    def records(self):
+        return record.load_round(self.repo / "bench" / "results" / "2026-01-01-0.0.0" / "lanes")
+
+    def all_text(self):
+        out = []
+        for root in (self.bench_root, self.repo):
+            for p in Path(root).rglob("*"):
+                if p.is_file():
+                    try:
+                        out.append(p.read_text(errors="replace"))
+                    except OSError:
+                        pass
+        return "\n".join(out)
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+class PlanTests(unittest.TestCase):
+    def test_plan_has_44_lanes_in_registered_order(self):
+        p = prereg()
+        truth = {t: {"base": str(i) * 40} for i, t in enumerate(p["tickets"], 1)}
+        lanes = driver.lane_plan(p, truth)
+        self.assertEqual(len(lanes), 44)
+        self.assertEqual([l["lane"] for l in lanes], p["lane_order"])
+        self.assertEqual(sum(1 for l in lanes if l["arm"] == "void"), 4)
+        g2 = [l for l in lanes if l["ticket"] == "G2"]
+        self.assertTrue(all(l["base"] == "2" * 40 for l in g2))
+        self.assertEqual(lanes[0]["prompt"], "bench/truth/agent-outcome/prompts/G1-index.md")
+        self.assertEqual([l for l in lanes if l["arm"] == "void"][0]["prompt"],
+                         "bench/truth/agent-outcome/prompts/G1-void.md")
+
+    def test_lane_order_missing_duplicate_or_unknown_rejected(self):
+        truth = {t: {"base": "a" * 40} for t in ("G1", "G2", "G3", "G4")}
+        for mutate in (lambda o: o.pop(), lambda o: o.append(o[0]), lambda o: o.__setitem__(0, "G9-index-1")):
+            p = prereg()
+            mutate(p["lane_order"])
+            with self.assertRaises(driver.DriverError):
+                driver.lane_plan(p, truth)
+
+    def test_missing_ticket_base_rejected(self):
+        with self.assertRaises(driver.DriverError):
+            driver.lane_plan(prereg(), {"G1": {"base": "a" * 40}})
+
+    def test_opaque_names_are_equal_length_and_hide_the_lane(self):
+        names = {driver.opaque("seed", lane) for lane in prereg()["lane_order"]}
+        self.assertEqual(len(names), 44)
+        self.assertEqual({len(n) for n in names}, {12})
+        self.assertFalse(any("G1" in n or "index" in n for n in names))
+
+    def test_session_argv_uses_registered_settings_and_stdin_prompt(self):
+        p = prereg()
+        argv = driver.session_argv(p, "index", "/s/settings.json", claude="/x/claude")
+        self.assertEqual(argv[0], "/x/claude")
+        self.assertEqual(argv[argv.index("--model") + 1], MODEL)
+        self.assertEqual(argv[argv.index("--effort") + 1], "xhigh")
+        self.assertEqual(argv[argv.index("--tools") + 1], "Bash,Read,Edit,Write")
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
+        self.assertEqual(argv[argv.index("--mcp-config") + 1], '{"mcpServers":{}}')
+        for flag in ("-p", "--strict-mcp-config", "--no-session-persistence", "--verbose"):
+            self.assertIn(flag, argv)
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(argv[-1], "--no-session-persistence")
+        void = driver.session_argv(p, "void", "/s/settings.json")
+        self.assertEqual(void[void.index("--tools") + 1], "")
+        self.assertNotIn("--allowedTools", void)
+
+    def test_settings_disable_hooks_and_carry_arm_permissions(self):
+        s = driver.settings_json(prereg(), "none")
+        self.assertTrue(s["disableAllHooks"])
+        self.assertIn("Bash(rg *)", s["permissions"]["allow"])
+        self.assertIn("WebFetch", s["permissions"]["deny"])
+
+    def test_env_passes_credential_by_name_only_and_isolates(self):
+        env = driver.session_env(prereg(), "index", Path("/b/s"), Path("/b/s/bin"), Path("/b/w"),
+                                 {"ANTHROPIC_API_KEY": SECRET, "PATH": "/opt/x", "OTHER": "1"})
+        self.assertEqual(env["ANTHROPIC_API_KEY"], SECRET)
+        self.assertNotIn("OTHER", env)
+        self.assertTrue(env["PATH"].startswith("/b/s/bin:"))
+        self.assertNotIn("/opt/x", env["PATH"])
+        for k in ("HOME", "TMPDIR", "CLAUDE_CONFIG_DIR", "SCOUT_REGISTRY", "SCOUT_CONTENT_DB"):
+            self.assertTrue(env[k].startswith("/b/"), k)
+        self.assertEqual(env["DISABLE_AUTOUPDATER"], "1")
+        self.assertEqual(env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"], "1")
+        none_env = driver.session_env(prereg(), "none", Path("/b/s"), Path("/b/s/bin"), Path("/b/w"),
+                                      {"CLAUDE_CODE_OAUTH_TOKEN": SECRET})
+        self.assertNotIn("SCOUT_REGISTRY", none_env)
+        with self.assertRaises(driver.DriverError):
+            driver.credential_name({"PATH": "/bin"})
+
+    def test_plan_text_for_a_named_tree(self):
+        e = Env(tickets=("G1", "G2", "G3", "G4"), runs=5)
+        try:
+            git(e.history, "branch", "release/9.9.9")
+            sha = driver.resolve_tree(e.history, "release/9.9.9")
+            self.assertEqual(sha, git(e.history, "rev-parse", "HEAD").strip())
+            text = driver.plan_text(e.prereg, e.truth, "2026-01-01-9.9.9", "release/9.9.9", sha)
+            self.assertIn(f"release/9.9.9 ({sha})", text)
+            self.assertIn("cargo build --release --locked --offline", text)
+            self.assertEqual(text.count("\n  argv: "), 44)
+            self.assertIn("python3 -m lanes batch --round 2026-01-01-9.9.9", text)
+            self.assertIn("python3 -m lanes judge-batch --round 2026-01-01-9.9.9", text)
+            self.assertIn('"$DEVSCOUT_BENCH_ROOT"', text)
+            self.assertIn("ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN", text)
+            self.assertNotIn(SECRET, text)
+            self.assertNotIn(str(e.history), text)
+            with self.assertRaises(driver.DriverError):
+                driver.resolve_tree(e.history, "no/such/ref")
+        finally:
+            e.close()
+
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name).resolve()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_ancestor_instruction_files_refused(self):
+        for name, is_dir in (("CLAUDE.md", False), ("AGENTS.md", False), (".claude", True)):
+            top = self.base / name.strip(".").lower()
+            (top / "a" / "b").mkdir(parents=True)
+            if is_dir:
+                (top / name).mkdir()
+            else:
+                (top / name).write_text("x")
+            with self.assertRaises(driver.DriverError):
+                driver.check_lane_root(top / "a" / "b" / "lanes")
+
+    def test_inside_a_repository_refused(self):
+        repo = self.base / "r"
+        git(self.base, "init", "-q", str(repo))
+        (repo / "sub").mkdir()
+        with self.assertRaises(driver.DriverError):
+            driver.check_lane_root(repo / "sub" / "not-yet")
+
+    def test_clean_root_accepted(self):
+        root = self.base / "clean" / "lanes"
+        for p in [root, *root.parents]:
+            if any((p / n).exists() for n in ("CLAUDE.md", "AGENTS.md", ".claude")):
+                self.skipTest("the temporary directory has an instruction file above it")
+        if subprocess.run(["git", "-C", str(self.base), "rev-parse"], capture_output=True).returncode == 0:
+            self.skipTest("the temporary directory lies inside a repository")
+        driver.check_lane_root(root)
+
+
+class BatchTests(unittest.TestCase):
+    def setUp(self):
+        self.e = Env()
+
+    def tearDown(self):
+        self.e.close()
+
+    def test_batch_runs_every_lane_at_most_parallel_wide(self):
+        fake = Fake()
+        summary = driver.run_batch(self.e.batch(fake))
+        recs = self.e.records()
+        self.assertEqual(len(recs), 10)
+        self.assertLessEqual(fake.max_inflight, 5)
+        self.assertGreater(fake.max_inflight, 1)
+        self.assertEqual(summary["completed"], 10)
+        r = recs["G1-index-1"]
+        self.assertEqual(r["state"], "completed")
+        self.assertEqual(r["turns"], 2)
+        self.assertEqual(r["context_total"], 200)
+        self.assertEqual(r["tool_uses"], {"Read": 2})
+        self.assertEqual(r["touched_files"], ["NEW.cs", "README"])
+        self.assertIsNotNone(r["index_build_ms"])
+        self.assertIsNone(recs["G1-none-1"]["index_build_ms"])
+        self.assertEqual(r["base"], self.e.bases["G1"])
+        self.assertEqual(recs["G1-void"]["touched_files"], [])
+        smoke = json.loads((self.e.bench_root / "lanes" / "smoke.json").read_text())
+        self.assertTrue(smoke["passed"])
+        self.assertFalse(list((self.e.bench_root / "work").iterdir()))
+
+    def test_every_clone_starts_at_its_base_with_no_remote(self):
+        seen = []
+
+        def spy(argv, env, cwd, stdin_text, *rest):
+            if (Path(cwd) / ".git").exists():
+                seen.append((stdin_text, git(cwd, "rev-parse", "HEAD").strip(), git(cwd, "remote").strip(),
+                             git(cwd, "status", "--porcelain").strip()))
+            return Fake()(argv, env, cwd, stdin_text, *rest)
+
+        driver.run_batch(self.e.batch(spy))
+        lanes = [s for s in seen if "G2 none" in s[0]]
+        self.assertEqual(len(lanes), 2)
+        for _, headsha, remote, status in lanes:
+            self.assertEqual(headsha, self.e.bases["G2"])
+            self.assertEqual(remote, "")
+            self.assertEqual(status, "")
+
+    def test_interrupted_batch_resumes_without_rerunning_finished_lanes(self):
+        self.e.prereg["parallel"] = 1
+        first = Fake(behave={5: "interrupt"})
+        with self.assertRaises(KeyboardInterrupt):
+            driver.run_batch(self.e.batch(first))
+        done_before = set(self.e.records())
+        self.assertEqual(len(done_before), 3)
+        interrupted = self.e.prereg["lane_order"][3]
+        second = Fake()
+        driver.run_batch(self.e.batch(second))
+        recs = self.e.records()
+        self.assertEqual(len(recs), 10)
+        rerun = {c.strip() for c in second.calls}
+        for lane in done_before:
+            t, arm = lane.split("-")[:2]
+            prompt = f"prompt {t} {arm}"
+            others = [l for l in self.e.prereg["lane_order"] if l.startswith(f"{t}-{arm}") and l not in done_before]
+            if not others:
+                self.assertNotIn(prompt, rerun)
+        attempts = recs[interrupted]["attempts"]
+        self.assertEqual([a["outcome"] for a in attempts], ["interrupted", "completed"])
+        self.assertEqual([a["n"] for a in attempts], [1, 2])
+
+    def test_failing_lane_stops_after_three_attempts_and_is_not_retried(self):
+        self.e.prereg["parallel"] = 1
+        fake = Fake(behave={"prompt G1 none": "error"})
+        driver.run_batch(self.e.batch(fake))
+        recs = self.e.records()
+        for lane in ("G1-none-1", "G1-none-2"):
+            self.assertEqual(recs[lane]["state"], "unfinished")
+            self.assertEqual(len(recs[lane]["attempts"]), 3)
+        again = Fake()
+        driver.run_batch(self.e.batch(again))
+        self.assertFalse(any("G1 none" in c for c in again.calls))
+
+    def test_cap_breach_stops_the_session_and_is_not_retried(self):
+        self.e.prereg["caps"]["turns"] = 3
+        fake = Fake(turns=6)
+        driver.run_batch(self.e.batch(fake))
+        r = self.e.records()["G1-index-1"]
+        self.assertEqual(r["state"], "stopped")
+        self.assertEqual(r["stop_reason"], "cap:turns")
+        self.assertEqual(r["turns"], 4)
+        self.assertEqual(r["touched_files"], ["NEW.cs", "README"])
+        calls = len(fake.calls)
+        driver.run_batch(self.e.batch(Fake(turns=6)))
+        self.assertEqual(calls, len(fake.calls))
+
+    def test_context_cap(self):
+        self.e.prereg["caps"]["context_tokens"] = 250
+        driver.run_batch(self.e.batch(Fake(turns=4)))
+        r = self.e.records()["G2-none-2"]
+        self.assertEqual((r["state"], r["stop_reason"], r["turns"]), ("stopped", "cap:context", 3))
+
+    def test_refusals_before_any_lane(self):
+        def bad_gate():
+            raise RuntimeError("seal modified")
+        for over in ({"seal_gate": bad_gate}, {"version_fn": lambda: "9.9.8"},
+                     {"base_env": {"PATH": "/usr/bin:/bin"}}):
+            fake = Fake()
+            with self.assertRaises(driver.DriverError):
+                driver.run_batch(self.e.batch(fake, **over))
+            self.assertEqual(fake.calls, [])
+        self.assertEqual(self.e.records(), {})
+
+    def test_guard_runs_on_the_bench_root(self):
+        seen = []
+        driver.run_batch(self.e.batch(Fake(), guard=seen.append))
+        self.assertIn(self.e.bench_root / "work", seen)
+
+    def test_smoke_aborts_on_init_mismatch(self):
+        fake = Fake(init_model="another-model")
+        with self.assertRaises(driver.DriverError):
+            driver.run_batch(self.e.batch(fake))
+        self.assertEqual(len(fake.calls), 2)
+        smoke = json.loads((self.e.bench_root / "lanes" / "smoke.json").read_text())
+        self.assertFalse(smoke["passed"])
+        self.assertEqual(self.e.records(), {})
+
+    def test_smoke_requires_the_cap_to_stop_the_session(self):
+        fake = Fake(turns=1)
+        with self.assertRaises(driver.DriverError):
+            driver.run_batch(self.e.batch(fake))
+
+    def test_credential_value_never_written(self):
+        driver.run_batch(self.e.batch(Fake()))
+        text = driver.plan_text(self.e.prereg, self.e.truth, "r", "v0.8.0", "c" * 40)
+        self.assertNotIn(SECRET, text)
+        self.assertNotIn(SECRET, self.e.all_text())
+
+    def test_live_lock_refused_and_stale_lock_taken_over(self):
+        lock = self.e.bench_root / "lanes" / "batch.lock"
+        lock.parent.mkdir(parents=True)
+        lock.write_text(str(os.getpid()))
+        with self.assertRaises(driver.DriverError):
+            driver.run_batch(self.e.batch(Fake()))
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        lock.write_text(str(dead.pid))
+        driver.run_batch(self.e.batch(Fake()))
+        self.assertFalse(lock.exists())
+
+    def test_void_answer_parsed_from_one_fenced_block(self):
+        final = "I would change:\n```\nsrc/A.cs\n./src/B.cs\n\n```\nthanks"
+        driver.run_batch(self.e.batch(Fake(final=final)))
+        self.assertEqual(self.e.records()["G1-void"]["void_answer"], ["src/A.cs", "src/B.cs"])
+
+    def test_outside_paths_counted(self):
+        lines = [turn("m1", blocks=[{"type": "tool_use", "id": "a", "name": "Read",
+                                     "input": {"file_path": "/etc/passwd"}},
+                                    {"type": "tool_use", "id": "b", "name": "Bash",
+                                     "input": {"command": "ls ../.."}},
+                                    {"type": "tool_use", "id": "c", "name": "Read",
+                                     "input": {"file_path": "src/ok.cs"}}])]
+        self.assertEqual(driver.count_outside(lines, Path("/lanes/abc")), 2)
+
+
+class JudgeTests(unittest.TestCase):
+    def setUp(self):
+        self.e = Env()
+
+    def tearDown(self):
+        self.e.close()
+
+    def packets(self, ticket):
+        return f"judge packet for {ticket}"
+
+    def test_judge_refuses_until_every_lane_is_final(self):
+        with self.assertRaises(driver.DriverError):
+            driver.judge_batch(self.e.batch(Fake()), self.packets, lambda t, out: [])
+
+    def test_judge_refuses_a_lane_that_started_before_the_seal(self):
+        driver.run_batch(self.e.batch(Fake()))
+        late_gate = lambda: {"commit": "s" * 40, "epoch": int(time.time()) + 3600}
+        with self.assertRaises(driver.DriverError):
+            driver.judge_batch(self.e.batch(Fake(), seal_gate=late_gate), self.packets, lambda t, out: [])
+
+    def test_judge_runs_one_session_per_ticket_and_retries_invalid_output(self):
+        driver.run_batch(self.e.batch(Fake()))
+        tries = {"n": 0}
+
+        def validate(ticket, out):
+            tries["n"] += 1
+            return ["missing L03"] if ticket == "G1" and tries["n"] == 1 else []
+
+        fake = Fake(turns=1, final="L01: correct — fine")
+        out = driver.judge_batch(self.e.batch(fake), self.packets, validate)
+        self.assertEqual(sorted(out), ["G1", "G2"])
+        self.assertEqual(out["G1"]["attempt"], 2)
+        self.assertTrue(out["G1"]["valid"])
+        self.assertEqual(len(fake.calls), 3)
+        self.assertTrue(all(c.startswith("judge packet") for c in fake.calls))
+        again = Fake(turns=1)
+        driver.judge_batch(self.e.batch(again), self.packets, lambda t, o: [])
+        self.assertEqual(again.calls, [])
+
+    def test_judge_gives_up_after_three_attempts(self):
+        driver.run_batch(self.e.batch(Fake()))
+        fake = Fake(turns=1)
+        out = driver.judge_batch(self.e.batch(fake), self.packets, lambda t, o: ["bad"])
+        self.assertFalse(out["G1"]["valid"])
+        self.assertEqual(len(fake.calls), 6)
+
+
+if __name__ == "__main__":
+    unittest.main()

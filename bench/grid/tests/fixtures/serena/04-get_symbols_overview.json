@@ -1,0 +1,11 @@
+{
+ "tool": "get_symbols_overview",
+ "arguments": {
+  "relative_path": "src/Domain/Ledger.cs",
+  "depth": 1
+ },
+ "texts": [
+  "{\"Namespace\": [{\"Fixture.Ext\": {\"Class\": [\"LedgerExtensions\"]}}, {\"Fixture.Domain\": {\"Class\": [\"Note\", \"Chapter\", \"Ledger\"]}}]}"
+ ],
+ "is_error": false
+}
