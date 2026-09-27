@@ -11,6 +11,8 @@ in exchange for that room.
 | [peers.md](peers.md) | The other tools an agent could install instead, and where each one leads |
 | [agentic.md](agentic.md) | The model-in-the-loop protocol: lanes, effort, arms, disclosure |
 | [results/](results/) | Dated result documents. One file per run. Never edited in place. |
+| [progress/](progress/) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
+| [release-run.md](release-run.md) | How a release run measures its tree with the peer grid, the agent-outcome lanes and the card |
 | [methodology.md § Resolver precision](methodology.md#resolver-precision) | Per-edge precision/recall for `uses-member` edges against a compiler oracle ([`tools/scout-semantic`](../../tools/scout-semantic/README.md)), scored by `devscout audit --semantic` and run via [`bench/semantic.sh`](../../bench/semantic.sh) |
 
 The harness itself is in [`bench/`](../../bench/README.md).
@@ -64,3 +66,10 @@ audit of that tree, in [`results/2026-09-25-release-0.7.0.md`](results/2026-09-2
 with predictions registered first. The 0.8.0 release tree has the same treatment in
 [`results/2026-09-25-release-0.8.0.md`](results/2026-09-25-release-0.8.0.md), which adds the reach
 of the `bus-hop` edges and the opt-in enriched lane.
+
+The 2026-09-28 round, in
+[`results/2026-09-28-agent-outcome-0.8.0.md`](results/2026-09-28-agent-outcome-0.8.0.md), measures
+the shipped 0.8.0 tag with a new instrument: an agent-outcome headline (five runs per arm on four
+sealed tickets drawn from real upstream fixes), the full peer grid with all seven arms, both a
+text and a compiler-oracle grading of the references and impact tasks, and the first progress
+card.

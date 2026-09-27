@@ -81,3 +81,63 @@ A lane result speaks to the ticket kinds it ran, at the effort it ran, on the co
 the repetition count it ran. It is not evidence about competing code-intelligence tools — those
 are measured without a model in the loop, in [peers.md](peers.md), and the two sets of numbers
 are never placed in the same table.
+
+## Revision (2026-09-28): the agent-outcome protocol
+
+Everything above stays as written and governs the 2026-08 preliminary round. From the
+2026-09-28 round on, the lanes run under this revision; where it differs from the text above,
+this revision governs.
+
+**What is measured.** The headline endpoint is the agent outcome on graph-shaped tickets:
+coverage of the real change sites, and cost as the sum over turns of the context each turn
+read. Definitions are in [methodology.md](methodology.md#agent-outcome-metrics-2026-09-28).
+
+**Tickets.** Four sealed tickets, `G1`-`G4`, each a real upstream MassTransit issue with a merged
+fix. A ticket's base is the fix's parent commit; its text states the symptom without the fix's
+code names; its truth is the fix's production change-site files and hunks. A committed admission
+test ([`bench/lanes/admission.py`](../../bench/lanes/admission.py)) admits a ticket only with at
+least 4 production change-site files and a best single ticket-term recall of at most 0.60 over
+them, terms above 3% document frequency excluded: no one search term recovers most of the sites.
+Every drafted candidate's verdict is kept. A slot with no admissible real ticket may be filled by
+a maintainer-authored ticket whose change sites come from the compiler oracle, under a dated
+sourcing waiver added here and disclosed in the results; the 2026-09-28 round needed none.
+
+**Lane.** One lane: Opus 5.5 at `xhigh` effort, for every run of both arms.
+
+| Arm | Toolset |
+| --- | --- |
+| `index` | this tool's CLI, read, directory listing (`ls`), edit and write |
+| `none` | the Grep and Glob tools, `rg`, read, directory listing (`ls`), edit and write |
+
+Neither arm builds, runs tests, or has a web or network tool. Only the tool section of the
+prompt differs between arms; every prompt is published verbatim in the sealed set.
+
+**Runs.** 5 runs per ticket per arm, plus one void run per ticket: 44 lanes per measured tree.
+The void run has no repository and no tools and names the files it would change; a ticket whose
+void run reaches the registered void threshold is reported apart and left out of the headline.
+
+**Budget.** A turn cap and a cumulative context-token cap, registered before the first lane and
+enforced by the driver, plus a wall-clock hang guard. A lane that reaches a cap is recorded as
+stopped, graded on its diff at the stop, and not retried. This replaces the 150k-token figure
+above, which predates the turns x context cost.
+
+**Isolation.** One clone per lane at the ticket base, from a local history source, with no
+remote; opaque directory names outside every repository with no instruction file above them; a
+fresh session configuration with no user settings, hooks or MCP servers. No lane commits,
+branches or stashes: the final tree is staged and captured with `git diff`. A lane with no final
+record (an interrupted batch, a transport error) is re-run from a fresh clone, at most three
+attempts, every attempt counted.
+
+**Judge.** Blind, Opus 5.5 at the lane's effort, a model session that runs no lane. One session
+per ticket sees the ticket, the reference fix and that ticket's ten diffs under opaque labels,
+order shuffled by a registered seed; lane notes are withheld. It grades each diff `correct`,
+`partial` or `wrong` from a published prompt; arm labels are re-attached only after every
+verdict is in. Coverage is mechanical and needs no judge.
+
+**Registered before the first lane.** Predictions as machine-checkable predicates on per-ticket
+medians, the falsification condition, the void threshold, the caps, the lane order and the
+shuffle seed, sealed with a sha256 per file in `bench/truth/agent-outcome/manifest.json`. The
+driver refuses to start unless the seal is committed and unchanged.
+
+Peers stay in the scripted grid; no peer appears in an agentic table, and no byte proxy appears
+beside a counter figure.

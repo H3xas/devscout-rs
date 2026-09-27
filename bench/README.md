@@ -7,11 +7,18 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 | --- | --- |
 | `corpus.lock` | the pinned public corpora — repository, SHA, licence, status |
 | `clone-corpus.sh` | shallow-clones one locked corpus at its pin and removes `origin` |
+| `grid/` | the scripted peer grid: CLI and MCP arms, text and oracle grading, generated tables (`python3 -m grid`) |
+| `lanes/` | the agent-outcome lanes: admission, seal, driver, coverage, blind judge, headline (`python3 -m lanes`) |
+| `card/` | per-release progress cards, generated from `docs/benchmarks/progress/<version>.json` (`python3 -m card`) |
+| `results/<round>/` | a round's machine-read files: registration, oracle sets, grid, lane records, verdicts, headline |
+| `truth/agent-outcome/` | the sealed agent-outcome tickets, truth, prompts and preregistration |
 
 ## Corpora
 
 `corpus.lock` is the only place a pin is written. The C# corpus is registered; the TypeScript
 one is a proposal and carries no SHA until the first run that measures against it records one.
+Agent-outcome ticket bases are commits of a registered corpus's own history and are pinned in
+their sealed manifest (`truth/agent-outcome/`), not here.
 
 ## Running a comparison
 
@@ -102,6 +109,15 @@ for the metric definitions, the join rule, and the two-run protocol.
 
 **`refs.jsonl` for a private or unpublishable corpus is never committed** — the same rule as
 every other corpus artifact in this directory.
+
+## Harness tests
+
+The Python harnesses are standard library only and are tested on recorded and synthetic inputs,
+with no live peer and no model session:
+
+```sh
+python3 -m unittest discover -s bench -t bench -v
+```
 
 ## Rules the harness holds to
 
