@@ -1,0 +1,70 @@
+{
+  "base": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+  "best_term": "shutdown",
+  "best_term_recall": 0.2,
+  "excluded_test_files": [
+    "tests/MassTransit.Azure.ServiceBus.Core.Tests/Stopping_the_bus.cs"
+  ],
+  "files": [
+    "src/MassTransit/Contexts/Context/BaseConsumeContext.cs",
+    "src/MassTransit/Transports/BaseReceiveContext.cs",
+    "src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs",
+    "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs",
+    "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs"
+  ],
+  "fix": "e5b42c22962d4c91a34ed9f060a3dbc58ad11b91",
+  "graph_only": [
+    "src/MassTransit/Contexts/Context/BaseConsumeContext.cs",
+    "src/MassTransit/Transports/BaseReceiveContext.cs",
+    "src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs",
+    "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs"
+  ],
+  "hunks": {
+    "src/MassTransit/Contexts/Context/BaseConsumeContext.cs": [
+      [
+        187,
+        1
+      ]
+    ],
+    "src/MassTransit/Transports/BaseReceiveContext.cs": [
+      [
+        89,
+        1
+      ]
+    ],
+    "src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs": [
+      [
+        16,
+        0
+      ],
+      [
+        90,
+        0
+      ]
+    ],
+    "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs": [
+      [
+        117,
+        1
+      ],
+      [
+        121,
+        2
+      ],
+      [
+        140,
+        0
+      ]
+    ],
+    "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs": [
+      [
+        81,
+        0
+      ]
+    ]
+  },
+  "id": "G1",
+  "issue": 4026,
+  "repo": "MassTransit/MassTransit",
+  "schema": "agent-outcome-truth/1"
+}

@@ -1,0 +1,204 @@
+# Upstream: MassTransit/MassTransit 349c5e1ecde8e25cbbbeaaac0635fc5a92f9218a (Apache-2.0)
+# Parent: 2f7eaa6f2582397d80fd38d77aceb5cf3a633378
+# Production change-site files only.
+diff --git a/src/MassTransit/Internals/Reflection/IReadPropertyCache.cs b/src/MassTransit/Internals/Reflection/IReadPropertyCache.cs
+index c1fe94e18..c6099e711 100644
+--- a/src/MassTransit/Internals/Reflection/IReadPropertyCache.cs
++++ b/src/MassTransit/Internals/Reflection/IReadPropertyCache.cs
+@@ -1,12 +1,15 @@
+-﻿namespace MassTransit.Internals
++﻿#nullable enable
++namespace MassTransit.Internals
+ {
++    using System.Diagnostics.CodeAnalysis;
+     using System.Reflection;
+ 
+ 
+-    public interface IReadPropertyCache<in T>
++    public interface IReadPropertyCache<T>
+         where T : class
+     {
+-        IReadProperty<T, TProperty> GetProperty<TProperty>(string name);
+-        IReadProperty<T, TProperty> GetProperty<TProperty>(PropertyInfo propertyInfo);
++        IReadProperty<T, TProperty> GetProperty<TProperty>(string? name);
++        IReadProperty<T, TProperty> GetProperty<TProperty>(PropertyInfo? propertyInfo);
++        bool TryGetProperty<TProperty>(string name, [NotNullWhen(true)] out IReadProperty<T, TProperty>? property);
+     }
+ }
+diff --git a/src/MassTransit/Internals/Reflection/ReadPropertyCache.cs b/src/MassTransit/Internals/Reflection/ReadPropertyCache.cs
+index 4b8126603..98dafec16 100644
+--- a/src/MassTransit/Internals/Reflection/ReadPropertyCache.cs
++++ b/src/MassTransit/Internals/Reflection/ReadPropertyCache.cs
+@@ -1,7 +1,9 @@
+-﻿namespace MassTransit.Internals
++﻿#nullable enable
++namespace MassTransit.Internals
+ {
+     using System;
+     using System.Collections.Generic;
++    using System.Diagnostics.CodeAnalysis;
+     using System.Linq;
+     using System.Reflection;
+ 
+@@ -16,36 +18,47 @@ public class ReadPropertyCache<T> :
+         ReadPropertyCache()
+         {
+             _properties = new Dictionary<string, IReadProperty<T>>(StringComparer.OrdinalIgnoreCase);
+-            _propertyIndex = MessageTypeCache<T>.Properties
+-                .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
++            _propertyIndex = MessageTypeCache<T>.Properties.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+         }
+ 
+-        IReadProperty<T, TProperty> IReadPropertyCache<T>.GetProperty<TProperty>(string name)
++        IReadProperty<T, TProperty> IReadPropertyCache<T>.GetProperty<TProperty>(string? name)
+         {
+-            return GetReadProperty<TProperty>(name ?? throw new ArgumentNullException(nameof(name)));
++            return GetReadProperty<TProperty>(name ?? throw new ArgumentNullException(nameof(name)))
++                ?? throw new ArgumentException($"{TypeCache<T>.ShortName} does not contain the property: {name}", nameof(name));
+         }
+ 
+-        IReadProperty<T, TProperty> IReadPropertyCache<T>.GetProperty<TProperty>(PropertyInfo propertyInfo)
++        IReadProperty<T, TProperty> IReadPropertyCache<T>.GetProperty<TProperty>(PropertyInfo? propertyInfo)
+         {
+             var name = propertyInfo?.Name ?? throw new ArgumentNullException(nameof(propertyInfo));
+ 
+-            return GetReadProperty<TProperty>(name);
++            return GetReadProperty<TProperty>(name)
++                ?? throw new ArgumentException($"{TypeCache<T>.ShortName} does not contain the property: {name}", nameof(name));
+         }
+ 
+-        IReadProperty<T, TProperty> GetReadProperty<TProperty>(string name)
++        bool IReadPropertyCache<T>.TryGetProperty<TProperty>(string name, [NotNullWhen(true)] out IReadProperty<T, TProperty>? property)
++        {
++            IReadProperty<T, TProperty>? readProperty = GetReadProperty<TProperty>(name ?? throw new ArgumentNullException(nameof(name)));
++            if (readProperty != null)
++            {
++                property = readProperty;
++                return true;
++            }
++
++            property = null;
++            return false;
++        }
++
++        IReadProperty<T, TProperty>? GetReadProperty<TProperty>(string name)
+         {
+             lock (_properties)
+             {
+-                if (_properties.TryGetValue(name, out IReadProperty<T> property))
++                if (_properties.TryGetValue(name, out IReadProperty<T>? property))
+                     return property as IReadProperty<T, TProperty>;
+ 
+                 if (_propertyIndex.TryGetValue(name, out var propertyInfo))
+                 {
+                     if (propertyInfo.PropertyType != typeof(TProperty))
+-                    {
+-                        throw new ArgumentException(
+-                            $"Property type mismatch, {TypeCache<TProperty>.ShortName} != {TypeCache.GetShortName(propertyInfo.PropertyType)}");
+-                    }
++                        return null;
+ 
+                     var readProperty = new ReadProperty<T, TProperty>(propertyInfo);
+ 
+@@ -55,7 +68,7 @@ public class ReadPropertyCache<T> :
+                 }
+             }
+ 
+-            throw new ArgumentException($"{TypeCache<T>.ShortName} does not contain the property: {name}", nameof(name));
++            return null;
+         }
+ 
+         public static IReadProperty<T, TProperty> GetProperty<TProperty>(string name)
+@@ -63,6 +76,11 @@ public class ReadPropertyCache<T> :
+             return Cached.PropertyCache.Value.GetProperty<TProperty>(name);
+         }
+ 
++        public static bool TryGetProperty<TProperty>(string name, [NotNullWhen(true)] out IReadProperty<T, TProperty>? property)
++        {
++            return Cached.PropertyCache.Value.TryGetProperty(name, out property);
++        }
++
+         public static IReadProperty<T, TProperty> GetProperty<TProperty>(PropertyInfo propertyInfo)
+         {
+             return Cached.PropertyCache.Value.GetProperty<TProperty>(propertyInfo);
+diff --git a/src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs b/src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs
+index b70ef2bcf..d4db1e727 100644
+--- a/src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs
++++ b/src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs
+@@ -1,6 +1,7 @@
+ namespace MassTransit.Configuration
+ {
+     using System;
++    using Internals;
+     using Topology;
+ 
+ 
+@@ -17,16 +18,15 @@ public PropertyCorrelationIdSelector(string propertyName)
+ 
+         public bool TryGetSetCorrelationId(out IMessageCorrelationId<T> messageCorrelationId)
+         {
+-            var propertyInfo = typeof(T).GetProperty(_propertyName);
+-            if (propertyInfo != null && propertyInfo.PropertyType == typeof(Guid))
++            if (ReadPropertyCache<T>.TryGetProperty(_propertyName, out IReadProperty<T, Guid> property))
+             {
+-                messageCorrelationId = new PropertyMessageCorrelationId<T>(propertyInfo);
++                messageCorrelationId = new PropertyMessageCorrelationId<T>(property);
+                 return true;
+             }
+ 
+-            if (propertyInfo != null && propertyInfo.PropertyType == typeof(Guid?))
++            if (ReadPropertyCache<T>.TryGetProperty(_propertyName, out IReadProperty<T, Guid?> nullableProperty))
+             {
+-                messageCorrelationId = new NullablePropertyMessageCorrelationId<T>(propertyInfo);
++                messageCorrelationId = new NullablePropertyMessageCorrelationId<T>(nullableProperty);
+                 return true;
+             }
+ 
+diff --git a/src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs b/src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs
+index d84c4f0eb..e8c5ae117 100644
+--- a/src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs
++++ b/src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs
+@@ -1,7 +1,6 @@
+ namespace MassTransit.Topology
+ {
+     using System;
+-    using System.Reflection;
+     using Internals;
+ 
+ 
+@@ -11,9 +10,9 @@ public class NullablePropertyMessageCorrelationId<T> :
+     {
+         readonly IReadProperty<T, Guid?> _property;
+ 
+-        public NullablePropertyMessageCorrelationId(PropertyInfo propertyInfo)
++        public NullablePropertyMessageCorrelationId(IReadProperty<T, Guid?> property)
+         {
+-            _property = ReadPropertyCache<T>.GetProperty<Guid?>(propertyInfo);
++            _property = property;
+         }
+ 
+         public bool TryGetCorrelationId(T message, out Guid correlationId)
+diff --git a/src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs b/src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs
+index dfe6969d3..45aa52c4a 100644
+--- a/src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs
++++ b/src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs
+@@ -1,7 +1,6 @@
+ namespace MassTransit.Topology
+ {
+     using System;
+-    using System.Reflection;
+     using Internals;
+ 
+ 
+@@ -11,9 +10,9 @@ public class PropertyMessageCorrelationId<T> :
+     {
+         readonly IReadProperty<T, Guid> _property;
+ 
+-        public PropertyMessageCorrelationId(PropertyInfo propertyInfo)
++        public PropertyMessageCorrelationId(IReadProperty<T, Guid> property)
+         {
+-            _property = ReadPropertyCache<T>.GetProperty<Guid>(propertyInfo);
++            _property = property;
+         }
+ 
+         public bool TryGetCorrelationId(T message, out Guid correlationId)

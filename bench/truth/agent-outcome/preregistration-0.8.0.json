@@ -1,0 +1,264 @@
+{
+  "arm_tools": {
+    "index": {
+      "allowed": [
+        "Bash(devscout *)",
+        "Bash(ls)",
+        "Bash(ls *)",
+        "Read",
+        "Edit",
+        "Write"
+      ],
+      "bin": [
+        "devscout",
+        "ls"
+      ],
+      "tools": [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write"
+      ]
+    },
+    "none": {
+      "allowed": [
+        "Bash(rg *)",
+        "Bash(ls)",
+        "Bash(ls *)",
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob"
+      ],
+      "bin": [
+        "rg",
+        "ls"
+      ],
+      "tools": [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob"
+      ]
+    },
+    "void": {
+      "allowed": [],
+      "bin": [],
+      "tools": []
+    }
+  },
+  "arms": [
+    "index",
+    "none"
+  ],
+  "attempts_max": 3,
+  "caps": {
+    "context_tokens": 30000000,
+    "turns": 200,
+    "wall_seconds": 14400
+  },
+  "cli_version": "2.1.283",
+  "corpus": {
+    "note": "each ticket's base is the parent of its merged fix",
+    "repo": "MassTransit/MassTransit"
+  },
+  "effort": "xhigh",
+  "falsification": {
+    "refuted_when": [
+      "H1",
+      "H2"
+    ],
+    "text": "The claim that the index improves the agent outcome on graph-shaped tickets is refuted for this tree when both H1 (coverage) and H2 (cost) are MISS."
+  },
+  "judge": {
+    "attempts_max": 3,
+    "effort": "xhigh",
+    "model": "claude-opus-5-5"
+  },
+  "lane_order": [
+    "G1-index-1",
+    "G1-none-1",
+    "G2-index-1",
+    "G2-none-1",
+    "G3-index-1",
+    "G3-none-1",
+    "G4-index-1",
+    "G4-none-1",
+    "G1-index-2",
+    "G1-none-2",
+    "G2-index-2",
+    "G2-none-2",
+    "G3-index-2",
+    "G3-none-2",
+    "G4-index-2",
+    "G4-none-2",
+    "G1-index-3",
+    "G1-none-3",
+    "G2-index-3",
+    "G2-none-3",
+    "G3-index-3",
+    "G3-none-3",
+    "G4-index-3",
+    "G4-none-3",
+    "G1-index-4",
+    "G1-none-4",
+    "G2-index-4",
+    "G2-none-4",
+    "G3-index-4",
+    "G3-none-4",
+    "G4-index-4",
+    "G4-none-4",
+    "G1-index-5",
+    "G1-none-5",
+    "G2-index-5",
+    "G2-none-5",
+    "G3-index-5",
+    "G3-none-5",
+    "G4-index-5",
+    "G4-none-5",
+    "G1-void",
+    "G2-void",
+    "G3-void",
+    "G4-void"
+  ],
+  "model": "claude-opus-5-5",
+  "parallel": 5,
+  "predictions": [
+    {
+      "id": "H1",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.1,
+          "mode": "abs",
+          "op": ">="
+        },
+        "metric": "file_coverage",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10."
+    },
+    {
+      "id": "H2",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.8,
+          "mode": "ratio",
+          "op": "<="
+        },
+        "metric": "context_total",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's."
+    },
+    {
+      "id": "H3",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.2,
+          "mode": "abs",
+          "op": ">="
+        },
+        "metric": "graph_only_coverage",
+        "n": 2,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Graph-only sites: on at least 2 tickets, the index arm's median coverage of the change-site files the best single ticket term misses is at least the none arm's plus 0.20."
+    },
+    {
+      "id": "H4",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 1.0,
+          "mode": "ratio",
+          "op": "<"
+        },
+        "metric": "turns",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Turns: on at least 3 tickets, the index arm's median turn count is below the none arm's."
+    },
+    {
+      "id": "H5",
+      "predicate": {
+        "arm": "index",
+        "metric": "judge_correct_or_partial",
+        "op": ">=",
+        "value": 10
+      },
+      "text": "Judge: over the included tickets, the index arm has at least as many correct-or-partial runs as the none arm (pooled; stated as index >= 10 of 20 and none >= 8 of 20)."
+    },
+    {
+      "id": "H6",
+      "predicate": {
+        "arm": "none",
+        "metric": "judge_correct_or_partial",
+        "op": ">=",
+        "value": 8
+      },
+      "text": "Judge, none arm: at least 8 of 20 runs correct or partial."
+    },
+    {
+      "id": "H7",
+      "predicate": {
+        "arm": "index",
+        "metric": "file_coverage",
+        "op": ">=",
+        "value": 0.5
+      },
+      "text": "Magnitude: the index arm's median file coverage over all its runs is at least 0.50."
+    },
+    {
+      "id": "H8",
+      "predicate": {
+        "arm": "none",
+        "metric": "context_total",
+        "op": ">=",
+        "value": 2000000
+      },
+      "text": "Magnitude: the none arm's median context tokens per run is at least 2,000,000."
+    }
+  ],
+  "rules": {
+    "hunks": "truth and lane hunks come from git diff --unified=0 against the ticket base; a truth hunk is covered when a lane hunk in the same file overlaps its pre-image range; a pure insertion after line s occupies the boundary [s, s+1] between its two neighbouring lines",
+    "integrity": "a lane whose session start (model, tools, MCP servers) differs from its registered arm is refused; a tool call whose path resolves outside the lane clone marks an integrity breach, reported and left out of every aggregate",
+    "interrupted": "a lane with no final record (killed batch, transport or API error) is re-run from a fresh clone, at most three attempts in all, every attempt kept and counted",
+    "isolation": "one clone per lane at the ticket base from a local history source, no remote, no network or web tool, opaque equal-length directory names outside every repository with no instruction file in any ancestor; no commits in lanes, the final tree staged and captured with git diff",
+    "judge": "one session per ticket grades that ticket's ten diffs under opaque labels, order shuffled by the registered seed; it sees the ticket, the reference fix and the diffs only; an invalid output re-runs that session, at most three attempts, all kept",
+    "stopped": "a lane that reaches a cap is stopped, never retried, and graded on its diff at the stop, flagged",
+    "void": "the void lane has no tools and an empty directory and answers with paths in one fenced block; a named path covers a change site when the site's path ends with it on a '/' boundary; a ticket whose void file coverage reaches the void threshold is reported apart and left out of the headline"
+  },
+  "runs_per_arm": 5,
+  "schema": "agent-outcome-prereg/1",
+  "setting_sources": "",
+  "shuffle_seed": "agent-outcome-0.8.0-2026-09-28",
+  "tickets": [
+    "G1",
+    "G2",
+    "G3",
+    "G4"
+  ],
+  "tree": {
+    "commit": "e340fed508dc31b922d30e27f4cf11613af37f67",
+    "ref": "v0.8.0"
+  },
+  "void_runs": 1,
+  "void_threshold": 0.5
+}

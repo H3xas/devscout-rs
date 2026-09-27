@@ -1,0 +1,1405 @@
+{
+  "candidates": [
+    {
+      "admitted": true,
+      "fix": "976d23cd606fe47981e39dc75a6e9f1ad038a17c",
+      "issue": 5970,
+      "parent": "4b870d838126fdd96aadce5ace405d619f4ef210",
+      "slot": "G4",
+      "text": "When a running job is cancelled and the cancel request carries an explanation of why, that explanation is lost. Afterwards the job's stored state shows the same generic placeholder text saying that cancellation was requested, not the explanation the caller supplied. This was seen with the job service keeping its state in a PostgreSQL database and RabbitMQ as the broker. Expected: the explanation given with the cancel request is what gets stored for the cancelled job. Actual: every cancelled job records the same generic text, so nobody can tell afterwards why a job was stopped.",
+      "text_sha256": "aa102323210d50b56e325e4a7c3cf73530fae90fd6f14245fc0f9513ab0d036e",
+      "verdict": {
+        "admitted": true,
+        "best_recall": 0.4,
+        "best_term": "requested",
+        "df_max": 0.03,
+        "graph_only": [
+          "src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs",
+          "src/MassTransit/JobService/JobService/ConsumeJobContext.cs",
+          "src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs"
+        ],
+        "max_recall": 0.6,
+        "min_sites": 4,
+        "production_files": 4308,
+        "reasons": [],
+        "sites": [
+          "src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs",
+          "src/MassTransit/JobService/JobService/ConsumeJobContext.cs",
+          "src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs",
+          "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs",
+          "src/MassTransit/JobService/JobStateMachine.cs"
+        ],
+        "terms": [
+          {
+            "df": 0.009285,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "actual"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "afterwards"
+          },
+          {
+            "df": 0.282033,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "and"
+          },
+          {
+            "df": 0.067084,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "broker"
+          },
+          {
+            "df": 0.001393,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "caller"
+          },
+          {
+            "df": 0.193825,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "can"
+          },
+          {
+            "df": 0.13974,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "cancel"
+          },
+          {
+            "df": 0.123955,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "cancellation"
+          },
+          {
+            "df": 0.00325,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "cancelled"
+          },
+          {
+            "df": 0.000929,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "carries"
+          },
+          {
+            "df": 0.022284,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "database"
+          },
+          {
+            "df": 0.005339,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "every"
+          },
+          {
+            "df": 0.009285,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "expected"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "explanation"
+          },
+          {
+            "df": 0.370706,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "for"
+          },
+          {
+            "df": 0.237697,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "generic"
+          },
+          {
+            "df": 0.097029,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "gets"
+          },
+          {
+            "df": 0.005339,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "given"
+          },
+          {
+            "df": 0.029944,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "its"
+          },
+          {
+            "df": 0.052925,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "job"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "keeping"
+          },
+          {
+            "df": 0.002553,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "lost"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "nobody"
+          },
+          {
+            "df": 0.206592,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "not"
+          },
+          {
+            "df": 0.000464,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "placeholder"
+          },
+          {
+            "df": 0.003946,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "postgresql"
+          },
+          {
+            "df": 0.042711,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "rabbitmq"
+          },
+          {
+            "df": 0.000464,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "records"
+          },
+          {
+            "df": 0.088672,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "request"
+          },
+          {
+            "df": 0.023677,
+            "excluded": false,
+            "recall": 0.4,
+            "term": "requested"
+          },
+          {
+            "df": 0.004643,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "running"
+          },
+          {
+            "df": 0.013695,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "same"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "saying"
+          },
+          {
+            "df": 0.006267,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "seen"
+          },
+          {
+            "df": 0.164345,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "service"
+          },
+          {
+            "df": 0.000232,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "shows"
+          },
+          {
+            "df": 0.109099,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "state"
+          },
+          {
+            "df": 0.017642,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "stopped"
+          },
+          {
+            "df": 0.00441,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "stored"
+          },
+          {
+            "df": 0.005339,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "supplied"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "tell"
+          },
+          {
+            "df": 0.527159,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "text"
+          },
+          {
+            "df": 0.089136,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "that"
+          },
+          {
+            "df": 0.405525,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "the"
+          },
+          {
+            "df": 0.257196,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "this"
+          },
+          {
+            "df": 0.057335,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "was"
+          },
+          {
+            "df": 0.002321,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "what"
+          },
+          {
+            "df": 0.106778,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "when"
+          },
+          {
+            "df": 0.000696,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "why"
+          },
+          {
+            "df": 0.094475,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "with"
+          }
+        ]
+      }
+    },
+    {
+      "admitted": true,
+      "fix": "0dd16fc59a7887acd52ff9752a6a029e38b3869d",
+      "issue": 5159,
+      "parent": "191607f2ef218e763d5d06b24d8624e7b8433b8f",
+      "slot": "G3",
+      "text": "On the Amazon SQS transport, a receive endpoint is configured so that a message whose consumer faults is handed back to the queue for redelivery instead of being retried in process. The consumer throws on every attempt. Expected: after each failure the queue makes the message visible again, and the consumer receives it several more times with the redelivered flag set. Actual: after the first failure the log shows a warning about a duplicate delivery, and the message is never made visible again; it is not delivered to the consumer a second time.",
+      "text_sha256": "e0a2f7b8535eb59b19aae295bf5fe8f3a324a593b3b3f248fc38a1b55b86b0a8",
+      "verdict": {
+        "admitted": true,
+        "best_recall": 0.5,
+        "best_term": "warning",
+        "df_max": 0.03,
+        "graph_only": [
+          "src/MassTransit/Transports/BaseReceiveContext.cs",
+          "src/MassTransit/Transports/PendingReceiveLockContext.cs"
+        ],
+        "max_recall": 0.6,
+        "min_sites": 4,
+        "production_files": 4191,
+        "reasons": [],
+        "sites": [
+          "src/MassTransit/Transports/BaseReceiveContext.cs",
+          "src/MassTransit/Transports/ConsumerAgent.cs",
+          "src/MassTransit/Transports/PendingReceiveLockContext.cs",
+          "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs"
+        ],
+        "terms": [
+          {
+            "df": 0.002625,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "about"
+          },
+          {
+            "df": 0.009306,
+            "excluded": false,
+            "recall": 0.25,
+            "term": "actual"
+          },
+          {
+            "df": 0.020282,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "after"
+          },
+          {
+            "df": 0.007158,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "again"
+          },
+          {
+            "df": 0.041279,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "amazon"
+          },
+          {
+            "df": 0.278931,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "and"
+          },
+          {
+            "df": 0.02219,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "attempt"
+          },
+          {
+            "df": 0.057504,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "back"
+          },
+          {
+            "df": 0.01718,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "being"
+          },
+          {
+            "df": 0.054402,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "configured"
+          },
+          {
+            "df": 0.133381,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "consumer"
+          },
+          {
+            "df": 0.020043,
+            "excluded": false,
+            "recall": 0.25,
+            "term": "delivered"
+          },
+          {
+            "df": 0.047244,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "delivery"
+          },
+          {
+            "df": 0.007158,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "duplicate"
+          },
+          {
+            "df": 0.084944,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "each"
+          },
+          {
+            "df": 0.221904,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "endpoint"
+          },
+          {
+            "df": 0.005011,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "every"
+          },
+          {
+            "df": 0.009783,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "expected"
+          },
+          {
+            "df": 0.040802,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "failure"
+          },
+          {
+            "df": 0.040086,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "faults"
+          },
+          {
+            "df": 0.020759,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "first"
+          },
+          {
+            "df": 0.012169,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "flag"
+          },
+          {
+            "df": 0.366261,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "for"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "handed"
+          },
+          {
+            "df": 0.016225,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "instead"
+          },
+          {
+            "df": 0.253162,
+            "excluded": true,
+            "recall": 0.75,
+            "term": "log"
+          },
+          {
+            "df": 0.001909,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "made"
+          },
+          {
+            "df": 0.000716,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "makes"
+          },
+          {
+            "df": 0.497495,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "message"
+          },
+          {
+            "df": 0.012646,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "more"
+          },
+          {
+            "df": 0.00692,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "never"
+          },
+          {
+            "df": 0.202816,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "not"
+          },
+          {
+            "df": 0.028871,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "process"
+          },
+          {
+            "df": 0.117633,
+            "excluded": true,
+            "recall": 0.75,
+            "term": "queue"
+          },
+          {
+            "df": 0.183011,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "receive"
+          },
+          {
+            "df": 0.021952,
+            "excluded": false,
+            "recall": 0.25,
+            "term": "receives"
+          },
+          {
+            "df": 0.004534,
+            "excluded": false,
+            "recall": 0.25,
+            "term": "redelivered"
+          },
+          {
+            "df": 0.011453,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "redelivery"
+          },
+          {
+            "df": 0.002147,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "retried"
+          },
+          {
+            "df": 0.035552,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "second"
+          },
+          {
+            "df": 0.319017,
+            "excluded": true,
+            "recall": 0.75,
+            "term": "set"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "several"
+          },
+          {
+            "df": 0.000239,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "shows"
+          },
+          {
+            "df": 0.038893,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "sqs"
+          },
+          {
+            "df": 0.089716,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "that"
+          },
+          {
+            "df": 0.403006,
+            "excluded": true,
+            "recall": 0.25,
+            "term": "the"
+          },
+          {
+            "df": 0.001432,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "throws"
+          },
+          {
+            "df": 0.216893,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "time"
+          },
+          {
+            "df": 0.118826,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "times"
+          },
+          {
+            "df": 0.29444,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "transport"
+          },
+          {
+            "df": 0.00167,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "visible"
+          },
+          {
+            "df": 0.026247,
+            "excluded": false,
+            "recall": 0.5,
+            "term": "warning"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "whose"
+          },
+          {
+            "df": 0.092818,
+            "excluded": true,
+            "recall": 0.5,
+            "term": "with"
+          }
+        ]
+      }
+    },
+    {
+      "admitted": true,
+      "fix": "e5b42c22962d4c91a34ed9f060a3dbc58ad11b91",
+      "issue": 4026,
+      "parent": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+      "slot": "G1",
+      "text": "On Azure Service Bus, stopping a receive endpoint, for example when the application shuts down, can hang forever. It happens when slow consumers are still in flight and get cancelled as part of the shutdown. The cancellation error thrown inside such a consumer is handled as if the endpoint itself had to be stopped again, and the stop never completes. Expected: the endpoint shuts down cleanly, and a consumer cancelled by the shutdown is treated as cancelled rather than as a failure. Actual: the call that stops the endpoint never returns.",
+      "text_sha256": "3454977cc2e30bfb40f1122d877ef2a1c7d918e11fe8a8375afb4332a17f7aeb",
+      "verdict": {
+        "admitted": true,
+        "best_recall": 0.2,
+        "best_term": "shutdown",
+        "df_max": 0.03,
+        "graph_only": [
+          "src/MassTransit/Contexts/Context/BaseConsumeContext.cs",
+          "src/MassTransit/Transports/BaseReceiveContext.cs",
+          "src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs",
+          "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs"
+        ],
+        "max_recall": 0.6,
+        "min_sites": 4,
+        "production_files": 4114,
+        "reasons": [],
+        "sites": [
+          "src/MassTransit/Contexts/Context/BaseConsumeContext.cs",
+          "src/MassTransit/Transports/BaseReceiveContext.cs",
+          "src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs",
+          "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs",
+          "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs"
+        ],
+        "terms": [
+          {
+            "df": 0.008994,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "actual"
+          },
+          {
+            "df": 0.009237,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "again"
+          },
+          {
+            "df": 0.250122,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "and"
+          },
+          {
+            "df": 0.009966,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "application"
+          },
+          {
+            "df": 0.259115,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "are"
+          },
+          {
+            "df": 0.076811,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "azure"
+          },
+          {
+            "df": 0.149003,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "bus"
+          },
+          {
+            "df": 0.081186,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "call"
+          },
+          {
+            "df": 0.186923,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "can"
+          },
+          {
+            "df": 0.118619,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "cancellation"
+          },
+          {
+            "df": 0.003889,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "cancelled"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "cleanly"
+          },
+          {
+            "df": 0.004618,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "completes"
+          },
+          {
+            "df": 0.139767,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "consumer"
+          },
+          {
+            "df": 0.034516,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "consumers"
+          },
+          {
+            "df": 0.010209,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "down"
+          },
+          {
+            "df": 0.221925,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "endpoint"
+          },
+          {
+            "df": 0.031356,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "error"
+          },
+          {
+            "df": 0.002188,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "example"
+          },
+          {
+            "df": 0.008751,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "expected"
+          },
+          {
+            "df": 0.04035,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "failure"
+          },
+          {
+            "df": 0.000972,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "flight"
+          },
+          {
+            "df": 0.346378,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "for"
+          },
+          {
+            "df": 0.000486,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "forever"
+          },
+          {
+            "df": 0.596257,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "get"
+          },
+          {
+            "df": 0.007778,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "had"
+          },
+          {
+            "df": 0.010452,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "handled"
+          },
+          {
+            "df": 0.080943,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "hang"
+          },
+          {
+            "df": 0.000729,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "happens"
+          },
+          {
+            "df": 0.000729,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "inside"
+          },
+          {
+            "df": 0.002188,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "itself"
+          },
+          {
+            "df": 0.006563,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "never"
+          },
+          {
+            "df": 0.040107,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "part"
+          },
+          {
+            "df": 0.001215,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "rather"
+          },
+          {
+            "df": 0.181818,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "receive"
+          },
+          {
+            "df": 0.110841,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "returns"
+          },
+          {
+            "df": 0.162859,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "service"
+          },
+          {
+            "df": 0.007049,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "shutdown"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "shuts"
+          },
+          {
+            "df": 0.000972,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "slow"
+          },
+          {
+            "df": 0.002431,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "still"
+          },
+          {
+            "df": 0.074623,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "stop"
+          },
+          {
+            "df": 0.017258,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "stopped"
+          },
+          {
+            "df": 0.01507,
+            "excluded": false,
+            "recall": 0.2,
+            "term": "stopping"
+          },
+          {
+            "df": 0.002917,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "stops"
+          },
+          {
+            "df": 0.006806,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "such"
+          },
+          {
+            "df": 0.090666,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "than"
+          },
+          {
+            "df": 0.089937,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "that"
+          },
+          {
+            "df": 0.399125,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "the"
+          },
+          {
+            "df": 0.007778,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "thrown"
+          },
+          {
+            "df": 0.000486,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "treated"
+          },
+          {
+            "df": 0.087263,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "when"
+          }
+        ]
+      }
+    },
+    {
+      "admitted": true,
+      "fix": "349c5e1ecde8e25cbbbeaaac0635fc5a92f9218a",
+      "issue": 4697,
+      "parent": "2f7eaa6f2582397d80fd38d77aceb5cf3a633378",
+      "slot": "G2",
+      "text": "A saga state machine correlates its events automatically when the event message has a unique identifier property with the conventional name. That works when the property is declared directly on the event's interface. If the same property is moved up to a base interface that the event interface extends, the state machine can no longer correlate those events and fails to configure them. Expected: an identifier property inherited from a base interface or a base class is found just like one declared directly on the message type. Actual: inherited identifier properties are ignored, and correlation only works when the message also implements the explicit correlation marker interface.",
+      "text_sha256": "9ae77862986246518b4c3174000805c17ccc8695d4cc735d7ea2bd56350c54a7",
+      "verdict": {
+        "admitted": true,
+        "best_recall": 0.0,
+        "best_term": "conventional",
+        "df_max": 0.03,
+        "graph_only": [
+          "src/MassTransit/Internals/Reflection/IReadPropertyCache.cs",
+          "src/MassTransit/Internals/Reflection/ReadPropertyCache.cs",
+          "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs",
+          "src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs",
+          "src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs"
+        ],
+        "max_recall": 0.6,
+        "min_sites": 4,
+        "production_files": 4167,
+        "reasons": [],
+        "sites": [
+          "src/MassTransit/Internals/Reflection/IReadPropertyCache.cs",
+          "src/MassTransit/Internals/Reflection/ReadPropertyCache.cs",
+          "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs",
+          "src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs",
+          "src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs"
+        ],
+        "terms": [
+          {
+            "df": 0.009599,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "actual"
+          },
+          {
+            "df": 0.006959,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "also"
+          },
+          {
+            "df": 0.25246,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "and"
+          },
+          {
+            "df": 0.260379,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "are"
+          },
+          {
+            "df": 0.010079,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "automatically"
+          },
+          {
+            "df": 0.192225,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "base"
+          },
+          {
+            "df": 0.192465,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "can"
+          },
+          {
+            "df": 0.821934,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "class"
+          },
+          {
+            "df": 0.283897,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "configure"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "conventional"
+          },
+          {
+            "df": 0.011759,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "correlate"
+          },
+          {
+            "df": 0.00024,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "correlates"
+          },
+          {
+            "df": 0.072474,
+            "excluded": true,
+            "recall": 0.6,
+            "term": "correlation"
+          },
+          {
+            "df": 0.00336,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "declared"
+          },
+          {
+            "df": 0.00432,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "directly"
+          },
+          {
+            "df": 0.106551,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "event"
+          },
+          {
+            "df": 0.031677,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "events"
+          },
+          {
+            "df": 0.008879,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "expected"
+          },
+          {
+            "df": 0.0048,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "explicit"
+          },
+          {
+            "df": 0.0,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "extends"
+          },
+          {
+            "df": 0.00312,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "fails"
+          },
+          {
+            "df": 0.020878,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "found"
+          },
+          {
+            "df": 0.12119,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "from"
+          },
+          {
+            "df": 0.12071,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "has"
+          },
+          {
+            "df": 0.009119,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "identifier"
+          },
+          {
+            "df": 0.00192,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "ignored"
+          },
+          {
+            "df": 0.00408,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "implements"
+          },
+          {
+            "df": 0.00024,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "inherited"
+          },
+          {
+            "df": 0.329014,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "interface"
+          },
+          {
+            "df": 0.024238,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "its"
+          },
+          {
+            "df": 0.007439,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "just"
+          },
+          {
+            "df": 0.007919,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "like"
+          },
+          {
+            "df": 0.0048,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "longer"
+          },
+          {
+            "df": 0.073674,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "machine"
+          },
+          {
+            "df": 0.00096,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "marker"
+          },
+          {
+            "df": 0.50252,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "message"
+          },
+          {
+            "df": 0.010319,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "moved"
+          },
+          {
+            "df": 1.0,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "name"
+          },
+          {
+            "df": 0.161507,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "one"
+          },
+          {
+            "df": 0.430286,
+            "excluded": true,
+            "recall": 0.8,
+            "term": "only"
+          },
+          {
+            "df": 0.037197,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "properties"
+          },
+          {
+            "df": 0.061435,
+            "excluded": true,
+            "recall": 1.0,
+            "term": "property"
+          },
+          {
+            "df": 0.164147,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "saga"
+          },
+          {
+            "df": 0.012719,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "same"
+          },
+          {
+            "df": 0.104152,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "state"
+          },
+          {
+            "df": 0.090233,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "that"
+          },
+          {
+            "df": 0.402688,
+            "excluded": true,
+            "recall": 0.2,
+            "term": "the"
+          },
+          {
+            "df": 0.00456,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "them"
+          },
+          {
+            "df": 0.00192,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "those"
+          },
+          {
+            "df": 0.37197,
+            "excluded": true,
+            "recall": 0.4,
+            "term": "type"
+          },
+          {
+            "df": 0.006959,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "unique"
+          },
+          {
+            "df": 0.099112,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "when"
+          },
+          {
+            "df": 0.090953,
+            "excluded": true,
+            "recall": 0.0,
+            "term": "with"
+          },
+          {
+            "df": 0.00504,
+            "excluded": false,
+            "recall": 0.0,
+            "term": "works"
+          }
+        ]
+      }
+    }
+  ],
+  "rule": {
+    "df_max": 0.03,
+    "match": "case-insensitive substring, over the production .cs files of the ticket base",
+    "max_recall": 0.6,
+    "min_sites": 4,
+    "terms": "maximal [A-Za-z0-9_] runs, lowercased, length >= 3"
+  },
+  "schema": "agent-outcome-admission/1"
+}

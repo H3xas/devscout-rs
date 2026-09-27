@@ -1,0 +1,149 @@
+{
+  "base": "191607f2ef218e763d5d06b24d8624e7b8433b8f",
+  "best_term": "warning",
+  "best_term_recall": 0.5,
+  "excluded_test_files": [
+    "tests/MassTransit.AmazonSqsTransport.Tests/Redelivery_Specs.cs"
+  ],
+  "files": [
+    "src/MassTransit/Transports/BaseReceiveContext.cs",
+    "src/MassTransit/Transports/ConsumerAgent.cs",
+    "src/MassTransit/Transports/PendingReceiveLockContext.cs",
+    "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs"
+  ],
+  "fix": "0dd16fc59a7887acd52ff9752a6a029e38b3869d",
+  "graph_only": [
+    "src/MassTransit/Transports/BaseReceiveContext.cs",
+    "src/MassTransit/Transports/PendingReceiveLockContext.cs"
+  ],
+  "hunks": {
+    "src/MassTransit/Transports/BaseReceiveContext.cs": [
+      [
+        15,
+        1
+      ],
+      [
+        21,
+        1
+      ],
+      [
+        43,
+        1
+      ],
+      [
+        53,
+        1
+      ],
+      [
+        122,
+        15
+      ],
+      [
+        178,
+        8
+      ]
+    ],
+    "src/MassTransit/Transports/ConsumerAgent.cs": [
+      [
+        21,
+        1
+      ],
+      [
+        30,
+        1
+      ],
+      [
+        217,
+        3
+      ],
+      [
+        222,
+        2
+      ],
+      [
+        237,
+        1
+      ]
+    ],
+    "src/MassTransit/Transports/PendingReceiveLockContext.cs": [
+      [
+        12,
+        2
+      ],
+      [
+        17,
+        1
+      ],
+      [
+        22,
+        1
+      ],
+      [
+        30,
+        1
+      ],
+      [
+        32,
+        6
+      ],
+      [
+        39,
+        2
+      ],
+      [
+        43,
+        1
+      ],
+      [
+        45,
+        2
+      ],
+      [
+        50,
+        1
+      ],
+      [
+        57,
+        1
+      ],
+      [
+        61,
+        1
+      ],
+      [
+        67,
+        1
+      ],
+      [
+        89,
+        0
+      ],
+      [
+        90,
+        0
+      ],
+      [
+        95,
+        0
+      ]
+    ],
+    "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs": [
+      [
+        48,
+        0
+      ],
+      [
+        73,
+        0
+      ],
+      [
+        106,
+        1
+      ]
+    ]
+  },
+  "id": "G3",
+  "issue": 5159,
+  "repo": "MassTransit/MassTransit",
+  "schema": "agent-outcome-truth/1"
+}

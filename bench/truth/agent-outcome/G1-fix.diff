@@ -1,0 +1,127 @@
+# Upstream: MassTransit/MassTransit e5b42c22962d4c91a34ed9f060a3dbc58ad11b91 (Apache-2.0)
+# Parent: 1e60cf700e94c88fe21daf7607b3a1953807ee9c
+# Production change-site files only.
+diff --git a/src/MassTransit/Contexts/Context/BaseConsumeContext.cs b/src/MassTransit/Contexts/Context/BaseConsumeContext.cs
+index 12c6ac6e0..5fa8b645a 100644
+--- a/src/MassTransit/Contexts/Context/BaseConsumeContext.cs
++++ b/src/MassTransit/Contexts/Context/BaseConsumeContext.cs
+@@ -184,7 +184,15 @@ public virtual Task NotifyConsumed<T>(ConsumeContext<T> context, TimeSpan durati
+         public virtual async Task NotifyFaulted<T>(ConsumeContext<T> context, TimeSpan duration, string consumerType, Exception exception)
+             where T : class
+         {
+-            await GenerateFault(context, exception).ConfigureAwait(false);
++            switch (exception)
++            {
++                case OperationCanceledException canceledException when canceledException.CancellationToken == context.CancellationToken:
++                    break;
++
++                default:
++                    await GenerateFault(context, exception).ConfigureAwait(false);
++                    break;
++            }
+ 
+             await ReceiveContext.NotifyFaulted(context, duration, consumerType, exception).ConfigureAwait(false);
+         }
+diff --git a/src/MassTransit/Transports/BaseReceiveContext.cs b/src/MassTransit/Transports/BaseReceiveContext.cs
+index bcec0717b..b73cf97be 100644
+--- a/src/MassTransit/Transports/BaseReceiveContext.cs
++++ b/src/MassTransit/Transports/BaseReceiveContext.cs
+@@ -86,7 +86,16 @@ public virtual Task NotifyFaulted<T>(ConsumeContext<T> context, TimeSpan duratio
+         {
+             IsFaulted = true;
+ 
+-            context.LogFaulted(duration, consumerType, exception);
++            switch (exception)
++            {
++                case OperationCanceledException canceledException when canceledException.CancellationToken == context.CancellationToken:
++                    context.LogCanceled(duration, consumerType);
++                    break;
++
++                default:
++                    context.LogFaulted(duration, consumerType, exception);
++                    break;
++            }
+ 
+             GetOrAddPayload<ConsumerFaultContext>(() => new FaultContext(TypeCache<T>.ShortName, consumerType));
+ 
+diff --git a/src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs b/src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs
+index 3feb22a1d..7df879a56 100644
+--- a/src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs
++++ b/src/MassTransit/Transports/ReceiveEndpointLoggingExtensions.cs
+@@ -14,6 +14,9 @@ public static class ReceiveEndpointLoggingExtensions
+         static readonly LogMessage<Uri, Guid?, string, string, TimeSpan> _logConsumeFault = LogContext.Define<Uri, Guid?, string, string, TimeSpan>(
+             LogLevel.Error, "R-FAULT {InputAddress} {MessageId} {MessageType} {ConsumerType}({Duration})");
+ 
++        static readonly LogMessage<Uri, Guid?, string, string, TimeSpan> _logConsumeCanceled = LogContext.Define<Uri, Guid?, string, string, TimeSpan>(
++            LogLevel.Information, "R-CANCEL {InputAddress} {MessageId} {MessageType} {ConsumerType}({Duration})");
++
+         static readonly LogMessage<Uri, string, string, string> _logMoved = LogContext.DefineMessage<Uri, string, string, string>(LogLevel.Information,
+             "MOVE {InputAddress} {MessageId} {DestinationAddress} {Reason}");
+ 
+@@ -87,6 +90,13 @@ public static void LogFaulted<T>(this ConsumeContext<T> context, TimeSpan durati
+             _logConsumeFault(context.ReceiveContext.InputAddress, context.MessageId, TypeCache<T>.ShortName, consumerType, duration, exception);
+         }
+ 
++        [MethodImpl(MethodImplOptions.AggressiveInlining)]
++        public static void LogCanceled<T>(this ConsumeContext<T> context, TimeSpan duration, string consumerType)
++            where T : class
++        {
++            _logConsumeCanceled(context.ReceiveContext.InputAddress, context.MessageId, TypeCache<T>.ShortName, consumerType, duration);
++        }
++
+         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+         public static void LogFaulted(this ReceiveContext context, Exception exception)
+         {
+diff --git a/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs b/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs
+index 930ad8365..345d94dae 100644
+--- a/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs
++++ b/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs
+@@ -114,12 +114,11 @@ protected override async Task StopAgent(StopContext context)
+         {
+             await _context.ShutdownAsync().ConfigureAwait(false);
+ 
+-            SetCompleted(ActiveAndActualAgentsCompleted(context));
++            SetCompleted(ActiveAndActualAgentsCompleted(context)
++                .ContinueWith(_ => Close()));
+ 
+             await Completed.ConfigureAwait(false);
+ 
+-            await _context.CloseAsync().ConfigureAwait(false);
+-
+             LogContext.Debug?.Log("Receiver stopped: {InputAddress}", _context.InputAddress);
+         }
+ 
+@@ -138,6 +137,18 @@ async Task ActiveAndActualAgentsCompleted(StopContext context)
+             }
+         }
+ 
++        async Task Close()
++        {
++            try
++            {
++                await _context.CloseAsync().ConfigureAwait(false);
++            }
++            catch (Exception exception)
++            {
++                LogContext.Warning?.Log(exception, "Failed to close the message receiver context: {InputAddress}", _context.InputAddress);
++            }
++        }
++
+         Task OnMessage(ProcessMessageEventArgs messageReceiver, ServiceBusReceivedMessage message, CancellationToken cancellationToken)
+         {
+             return _messageReceiver.Handle(message, cancellationToken, context => AddReceiveContextPayloads(context, messageReceiver, message));
+diff --git a/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs b/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs
+index 642b090da..e2a41fcba 100644
+--- a/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs
++++ b/src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs
+@@ -79,6 +79,10 @@ public ConnectHandle ConnectSendObserver(ISendObserver observer)
+ 
+                 throw;
+             }
++            catch (OperationCanceledException)
++            {
++                // do NOT allow these to escape to the Azure SDK Exception Handler callback, just let it go.
++            }
+             finally
+             {
+                 registration.Dispose();
