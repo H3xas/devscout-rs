@@ -102,11 +102,12 @@ def text_truth_sets(b):
 
 
 def stored(b, tid, arm):
-    stem = b.out / f"{tid}.{arm}"
-    if not stem.with_suffix(".stdout").exists():
+    out = capture.stream_path(b.out, tid, arm, "stdout")
+    if not out.exists():
         return None, None
-    text = stem.with_suffix(".stdout").read_bytes().decode("utf-8", "replace")
-    calls = load_json(stem.with_suffix(".calls.json")) if stem.with_suffix(".calls.json").exists() else {}
+    text = out.read_bytes().decode("utf-8", "replace")
+    cj = capture.stream_path(b.out, tid, arm, "calls.json")
+    calls = load_json(cj) if cj.exists() else {}
     return text, [tuple(x) for x in calls.get("answer") or []]
 
 

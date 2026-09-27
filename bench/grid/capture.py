@@ -205,10 +205,9 @@ class Bench:
         captured_at = utc_now()
         runs = [ctx.execute(cell["calls"]) for _ in range(1 + WARM)]
         first = runs[0]
-        stem = self.out / f"{tid}.{arm}"
-        stem.with_suffix(".stdout").write_bytes(first["stdout"])
-        stem.with_suffix(".stderr").write_bytes(first["stderr"])
-        stem.with_suffix(".calls.json").write_text(json.dumps(
+        stream_path(self.out, tid, arm, "stdout").write_bytes(first["stdout"])
+        stream_path(self.out, tid, arm, "stderr").write_bytes(first["stderr"])
+        stream_path(self.out, tid, arm, "calls.json").write_text(json.dumps(
             {"log": first["log"], "answer": first["answer"]}, indent=1, ensure_ascii=False))
         stable = all(r["stdout"] == first["stdout"] for r in runs[1:])
         return {"task": tid, "arm": arm, "captured_at": captured_at,
@@ -253,6 +252,11 @@ class Bench:
                 log(f"{cell['task']} {arm} {results[-1]['payload_bytes']} B")
         (self.out / f"run.{arm}.json").write_text(json.dumps(results, indent=1))
         return results
+
+
+def stream_path(out, tid, arm, ext):
+    """<out>/<task>.<arm>.<ext>, spelled out: a suffix swap on `<task>.<arm>` would drop the arm."""
+    return Path(out) / f"{tid}.{arm}.{ext}"
 
 
 def dir_bytes(path):

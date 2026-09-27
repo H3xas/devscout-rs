@@ -167,3 +167,24 @@ class OverviewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeCtx:
+    def __init__(self, text):
+        self.text = text
+
+    def execute(self, calls):
+        return {"stdout": self.text, "stderr": b"", "ms": 1.0, "calls": 1, "log": [], "payload_bytes": len(self.text),
+                "answer": None}
+
+
+class StreamStorageTests(unittest.TestCase):
+    def test_two_arms_of_one_task_keep_separate_streams(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b = capture.Bench.__new__(capture.Bench)
+            b.out = Path(tmp)
+            b.measure(FakeCtx(b"first arm\n"), {"task": "E1", "arm": "devscout", "calls": []})
+            b.measure(FakeCtx(b"second arm\n"), {"task": "E1", "arm": "rg", "calls": []})
+            self.assertEqual(capture.stream_path(b.out, "E1", "devscout", "stdout").read_bytes(), b"first arm\n")
+            self.assertEqual(capture.stream_path(b.out, "E1", "rg", "stdout").read_bytes(), b"second arm\n")
+            self.assertEqual(capture.stream_path(b.out, "R1n", "devscout", "calls.json").name, "R1n.devscout.calls.json")
