@@ -30,3 +30,12 @@ The release binary was built successfully. HTML structure, embedded JSON, JavaSc
 This is a replay, not live code analysis. `tests` discovers indexed test references; it does not execute tests. Existing fixture tests were not run. Source inspection identifies an existing wiring-test inconsistency: `light(1)` evaluates to 3, while `common::expected()` returns 2. The proposed cap change and calculation are explanations, not an implemented or runtime-verified fix. The Rust receiver-method omission is demonstrated by the real `Lamp::beam` capture and the source call in `light`.
 
 Keep this prototype on its throwaway branch until a production direction is chosen.
+
+
+## Graph-led visual concept
+
+`graph-demo-concept.html` is the next visual concept, delivered as an inline preview for signoff. It is an HTML fragment using the conversation's variant carousel, with three layouts: Cinematic, Agent console, and Guided story. The earlier standalone explorer remains as a source/evidence reference.
+
+The same seven-beat sequence drives each layout: task, locate the rule, reveal callers, identify test obligations, expand review scope, expose a source-only relationship, and propose edits. Play/pause, step selection and source inspection are local. The index exists before this task-level reveal; the graph is a selected slice, not the full repository.
+
+Actual captured commands and fixture source are reused from the prior page. Agent narration is explicitly illustrative. Indexed arrows, source-inspected dashed links, and proposed edits have distinct labels and styles. A live LLM tool/evidence trace and further implementation are deferred until visual signoff. No tests were added; syntax was checked. Browser and user validation remain pending.
