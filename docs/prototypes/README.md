@@ -1,10 +1,52 @@
-# Interactive release explorer — prototype
+# devscout 0.9.0 cinematic demo
+
+Open `cinematic-demo.html` directly in a modern browser. This is the selected **A · Cinematic** one-page demo: one request becomes a progressively revealed graph, with recorded assistant decisions, actual command results and a proposed change plan. Everything is embedded; no installation, server, external assets or API key is required.
+
+The story is to raise the wick cap from 10 to 12 while preserving the polishing boost and below-cap behavior in `fixtures/rust-edges`. The story's Rust changes are proposed, not applied.
+
+## Explore the selected demo
+
+- Play or pause the eight-scene recording, step forward/back, or select a scene.
+- Select a graph node to inspect pinned source and supporting recorded output.
+- Switch between the actual calls in a scene and expand their stdout/stderr.
+- Follow solid indexed references and the dashed source-inspected receiver call separately.
+- Inspect the proposed cap/assertion edits and download the complete evidence JSON.
+
+Playback uses a presentation pace. The visible graph is a selected task slice revealed as evidence is retrieved, not the complete repository graph being indexed incrementally.
+
+## Actual recording
+
+`cinematic-run.json` records a guided investigation performed by the Codex assistant on 2026-10-15: eight decisions and twelve actual tool calls. Public decision summaries were recorded before the associated calls, and observations after the results. The assistant already had fixture context from the earlier prototype. This is neither an independent benchmark nor live inference in the viewer's browser; it does not expose hidden model chain-of-thought.
+
+Run: `devscout-demo-db815a329833`. It uses the release commit and binary recorded below. A fresh scratch copy of the fixture was initialized with `git init` and mapped using that binary. The recording preserves command arguments, timestamps, durations, exit codes, stdout/stderr and twelve source files matching the pinned release. Only the scratch-root spelling in output is normalized to `<fixture-root>`. Source files remained unchanged.
+
+The actual existing `cargo test --offline` run exits 101: three tests pass, and `light_reaches_the_polish` in `tests/wiring.rs` fails with actual **3**, expected **2**, before any story patch. The replay includes this baseline failure. The `devscout tests` command itself only discovers candidate test references; it does not execute tests.
+
+The missing receiver relationship is also real: `refs src/glow.rs#Lamp::beam` returns zero inbound references while the source of `light` calls `lamp.beam()`. That graph link is explicitly source-inspected.
+
+## Rebuild the cinematic page
+
+The editable presentation is `cinematic-demo.fragment.html`; the recording is `cinematic-run.json`. Re-embed the recording and regenerate the standalone page with:
+
+```sh
+node docs/prototypes/build-cinematic-demo.mjs
+```
+
+The builder checks capture completion and decision/call/observation ordering. It does not make model calls or repeat the investigation. Replaying the commands described below reproduces tool evidence, not the original assistant decisions.
+
+Both embedded recordings match `cinematic-run.json`, and all twelve embedded source files match the pinned commit byte for byte. HTML structure, JavaScript syntax, capture ordering and graph evidence were inspected. No tests were written. Browser interaction, responsive visual inspection and representative-user learning validation remain pending because no browser session was available.
+
+## Earlier explorations
+
+The following notes describe the original workbench and the three-layout concept. Their verification status predates the actual recording above. A is now selected; the cinematic page is the current deliverable.
+
+### Original release explorer
 
 Open `release-explorer.html` directly in a modern browser. It is one self-contained file with no installation, external assets, server, or persistence.
 
 This throwaway proof of concept asks whether a visitor can connect a task to commands, evidence, and a justified change plan. It demonstrates devscout 0.9.0 using the existing `fixtures/rust-edges` example. The story (raise the wick cap from 10 to 12) is illustrative; no fixture or CLI behavior is changed.
 
-## Interactions
+### Workbench interactions
 
 - Replay six real command captures: map, find, read, refs, tests, impact.
 - Switch between captured output and line-numbered pinned source.
@@ -13,7 +55,7 @@ This throwaway proof of concept asks whether a visitor can connect a task to com
 - Move the input slider to compare the source-derived behavior under caps 10 and 12.
 - Reset, copy commands, and download the embedded raw evidence JSON.
 
-## Provenance
+### Release provenance
 
 Release commit: `3231fd548ed4f965e8742278b7df1c9a89723091` (`v0.9.0`).
 
@@ -23,7 +65,7 @@ Captured 2026-10-15. A temporary copy of `fixtures/rust-edges` was initialized w
 
 To reproduce, build the release binary, copy `fixtures/rust-edges` to a scratch directory, run `git init` in the copy, and run `devscout map . --refresh`. Replay the commands listed in the downloaded evidence with that binary from the scratch root. Do not map an existing working repository merely to reproduce this demo.
 
-## Verification and limits
+### Original workbench verification and limits
 
 The release binary was built successfully. HTML structure, embedded JSON, JavaScript syntax, and captures were inspected. No tests were written. Browser interaction and visual verification remain pending because no browser session was available. Representative-user learning validation is also pending.
 
@@ -32,7 +74,7 @@ This is a replay, not live code analysis. `tests` discovers indexed test referen
 Keep this prototype on its throwaway branch until a production direction is chosen.
 
 
-## Graph-led visual concept
+### Graph-led visual concept
 
 `graph-demo-concept.html` is the next visual concept, delivered as an inline preview for signoff. It is an HTML fragment using the conversation's variant carousel, with three layouts: Cinematic, Agent console, and Guided story. The earlier standalone explorer remains as a source/evidence reference.
 
