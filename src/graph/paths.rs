@@ -1,7 +1,6 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
@@ -359,33 +358,13 @@ pub(crate) fn remove_superseded_caches(root: &Path) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Atomic writes -- tmp file in the SAME directory as the target (so
-// the final `rename` is same-filesystem and therefore atomic), unique name
-// so concurrent writers (this process's own sequential graph/fragments/index
-// writes, or a genuinely concurrent process) never collide. Writing to a
-// tmp file and renaming is a deliberate upgrade over an in-place write --
-// output BYTES are unaffected, only the write's crash-safety.
-// ---------------------------------------------------------------------------
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+// Atomic writes go through the crate's one exclusive writer, which puts a
+// temporary file in the target's own directory and renames it into place.
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("artifact");
-    let counter = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = dir.join(format!(".{file_name}.tmp.{}.{counter}", std::process::id()));
-    let write_result = fs::write(&tmp_path, bytes);
-    if write_result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-        write_result?;
-    }
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    crate::atomic_file::replace(path, bytes)
 }
 
 pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {

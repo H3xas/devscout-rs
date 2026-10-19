@@ -437,28 +437,23 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-// Atomic write: a uniquely named temp file in the target's own directory, then
-// a rename, so a concurrent reader sees either the old file or the new one and
-// never a partial write.
+// Atomic write through the crate's one exclusive writer: a uniquely named
+// temporary file in the target's own directory, then a rename, so a concurrent
+// reader sees either the old file or the new one and never a partial write.
 fn write_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
-    let bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
-    let mut bytes = bytes;
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
     bytes.push(b'\n');
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("state");
-    let counter = GENERATION_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = dir.join(format!(".{name}.tmp.{}.{counter}", std::process::id()));
-    if let Err(e) = fs::write(&tmp, &bytes) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    fs::rename(&tmp, path)
+    crate::atomic_file::replace(path, &bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::atomic_file::test_support::plant_symlink;
+    use crate::atomic_file::test_support::{plant_file, tries, with_candidates};
     use std::collections::BTreeMap;
 
     fn scratch(label: &str) -> PathBuf {
@@ -600,5 +595,63 @@ mod tests {
             hex,
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_ac_2_write_atomic_reaches_the_primitive() {
+        let dir = scratch("ac2-record");
+        let sentinel = dir.join("sentinel.txt");
+        plant_file(&sentinel, b"PREEXISTING USER DATA");
+        let path = dir.join("record.json");
+        let first = dir.join(".record.json.tmp.0");
+        let second = dir.join(".record.json.tmp.1");
+        plant_symlink(&first, &sentinel);
+
+        let (result, names) = with_candidates(vec![first.clone(), second.clone()], || {
+            write_atomic(&path, &[1, 2, 3])
+        });
+
+        result.unwrap();
+        assert_eq!(names, vec![first.clone(), second.clone()]);
+        assert_eq!(fs::read(&sentinel).unwrap(), b"PREEXISTING USER DATA");
+        assert!(fs::symlink_metadata(&first)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(&path).unwrap(), b"[\n  1,\n  2,\n  3\n]\n");
+    }
+
+    #[test]
+    fn atomic_write_ac_4_a_failed_rename_leaves_no_temporary_file() {
+        let dir = scratch("ac4-record");
+        let path = dir.join("record.json");
+        fs::create_dir_all(path.join("child")).unwrap();
+        fs::write(path.join("child").join("keep.txt"), b"keep").unwrap();
+
+        let (result, names) = tries(|| write_atomic(&path, &[1, 2, 3]));
+
+        result.expect_err("a rename onto a non-empty directory fails");
+        assert_eq!(names.len(), 1);
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty(), "no temporary file is left");
+        assert_eq!(
+            fs::read(path.join("child").join("keep.txt")).unwrap(),
+            b"keep"
+        );
+    }
+
+    #[test]
+    fn atomic_write_ac_5_write_atomic_keeps_pretty_json_and_creates_the_parent() {
+        let dir = scratch("ac5-record");
+        let path = dir.join("nested").join("deeper").join("record.json");
+
+        write_atomic(&path, &[1, 2, 3]).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"[\n  1,\n  2,\n  3\n]\n");
     }
 }
