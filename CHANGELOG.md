@@ -19,6 +19,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The `sections` example on the JSON output reference matches the renderer.** Each section
+  answer now keeps the typed query and lists its one member, as a real run on
+  `fixtures/candidate-sections/` prints it. The `ambiguous` examples and the four worked examples
+  on the same page are real fixture runs too. A new integration test pins all seven against the
+  binary.
+
 - **Every verb answers `--help` and `-h` instead of running with it.** `init --help` no longer
   registers a scope directory, `map --help` no longer maps, and `clear --help` no longer removes
   the whole cache store. Each verb prints its own usage on stdout, exit 0, and changes no state.
