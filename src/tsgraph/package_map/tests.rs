@@ -29,7 +29,7 @@ fn module_resolution_ac_3_conditions_follow_manifest_order() {
     ]);
     assert_eq!(
         targets(exports(&map, ".", "import", Mode::Node16, &[])),
-        vec!["./fallback.js"]
+        vec!["./fallback.js", "./esm.js"]
     );
     let reversed = object(&[
         ("import", path("./esm.js")),
@@ -37,7 +37,103 @@ fn module_resolution_ac_3_conditions_follow_manifest_order() {
     ]);
     assert_eq!(
         targets(exports(&reversed, ".", "import", Mode::Node16, &[])),
-        vec!["./esm.js"]
+        vec!["./esm.js", "./fallback.js"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_matching_conditions_contribute_in_manifest_order() {
+    let map = object(&[
+        ("import", path("./dist/index.js")),
+        ("default", path("./src/index.ts")),
+    ]);
+    assert_eq!(
+        targets(exports(&map, ".", "import", Mode::NodeNext, &[])),
+        vec!["./dist/index.js", "./src/index.ts"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_null_and_unmatched_conditions_add_nothing() {
+    let map = object(&[
+        ("import", OrderedValue::Null),
+        ("require", path("./dist/index.cjs")),
+        ("default", path("./src/index.ts")),
+    ]);
+    assert_eq!(
+        targets(exports(&map, ".", "import", Mode::NodeNext, &[])),
+        vec!["./src/index.ts"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_nested_objects_are_walked_depth_first() {
+    let map = object(&[
+        (
+            "node",
+            object(&[
+                ("import", path("./dist/index.js")),
+                ("default", path("./dist/fallback.js")),
+            ]),
+        ),
+        ("default", path("./src/index.ts")),
+    ]);
+    assert_eq!(
+        targets(exports(&map, ".", "import", Mode::NodeNext, &[])),
+        vec!["./dist/index.js", "./dist/fallback.js", "./src/index.ts"]
+    );
+    assert_eq!(
+        targets(exports(&map, ".", "import", Mode::Bundler, &[])),
+        vec!["./src/index.ts"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_arrays_and_conditions_interleave_in_order() {
+    let map = object(&[
+        (
+            "import",
+            OrderedValue::Array(vec![path("./dist/a.js"), path("./dist/b.js")]),
+        ),
+        ("default", path("./src/index.ts")),
+    ]);
+    assert_eq!(
+        targets(exports(&map, ".", "import", Mode::NodeNext, &[])),
+        vec!["./dist/a.js", "./dist/b.js", "./src/index.ts"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_pattern_value_walks_each_condition() {
+    let map = object(&[(
+        "./*",
+        object(&[
+            ("import", path("./dist/*.js")),
+            ("default", path("./src/*.ts")),
+        ]),
+    )]);
+    assert_eq!(
+        targets(exports(&map, "./feature", "import", Mode::NodeNext, &[])),
+        vec!["./dist/feature.js", "./src/feature.ts"]
+    );
+}
+
+#[test]
+fn package_map_walk_ac_1_types_and_custom_conditions() {
+    let map = object(&[
+        ("types", path("./index.d.ts")),
+        ("custom", path("./dist/index.js")),
+        ("default", path("./src/index.ts")),
+    ]);
+    assert_eq!(
+        targets(exports(
+            &map,
+            ".",
+            "import",
+            Mode::Bundler,
+            &["custom".into()]
+        )),
+        vec!["./dist/index.js", "./src/index.ts"]
     );
 }
 

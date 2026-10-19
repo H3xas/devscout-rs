@@ -1,0 +1,1 @@
+{"private":true,"type":"module","imports":{"#js":{"import":"./lib/x.js","require":"./lib/x.js","default":"./src/x.ts"}}}

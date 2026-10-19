@@ -30,6 +30,36 @@ pub(super) enum Resolution {
     LegacyExternal,
 }
 
+/// A package reached through `node_modules` is probed once for TypeScript
+/// sources and once for JavaScript output; a self-name or `imports` lookup
+/// keeps the manifest order of its targets.
+#[derive(Clone, Copy)]
+enum Passes {
+    One,
+    Two,
+}
+
+#[derive(Clone, Copy)]
+enum Pass {
+    Typescript,
+    Javascript,
+}
+
+enum Walk {
+    Resolved(String),
+    Stopped(Reason),
+    Missing(Reason),
+}
+
+impl From<Walk> for Resolution {
+    fn from(walk: Walk) -> Self {
+        match walk {
+            Walk::Resolved(hit) => Resolution::Resolved(hit),
+            Walk::Stopped(reason) | Walk::Missing(reason) => Resolution::Unresolved(reason),
+        }
+    }
+}
+
 pub(super) struct Resolver<'a> {
     pub files: &'a HashSet<&'a str>,
     pub alias: &'a TsAliasScopes,
@@ -128,6 +158,7 @@ impl Resolver<'_> {
                         scope.mode,
                         usage,
                         &scope.custom_conditions,
+                        Passes::One,
                     );
                 }
             }
@@ -163,6 +194,7 @@ impl Resolver<'_> {
             scope.mode,
             usage,
             &scope.custom_conditions,
+            Passes::Two,
         )
     }
 
@@ -215,6 +247,7 @@ impl Resolver<'_> {
             package_map::imports(map, spec, usage.condition(), mode, conditions),
             true,
             matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import),
+            Passes::One,
         )
     }
 
@@ -225,6 +258,7 @@ impl Resolver<'_> {
         mode: Mode,
         usage: Usage,
         conditions: &[String],
+        passes: Passes,
     ) -> Resolution {
         if mode != Mode::Node10 {
             if let Some(map) = &package.exports {
@@ -233,6 +267,7 @@ impl Resolver<'_> {
                     package_map::exports(map, subpath, usage.condition(), mode, conditions),
                     false,
                     matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import),
+                    passes,
                 );
             }
         }
@@ -253,6 +288,7 @@ impl Resolver<'_> {
         selected: MapMatch,
         imports: bool,
         strict: bool,
+        passes: Passes,
     ) -> Resolution {
         match selected {
             MapMatch::NotMatched => Resolution::Unresolved(if imports {
@@ -261,24 +297,100 @@ impl Resolver<'_> {
                 Reason::ExportsSubpathNotMatched
             }),
             MapMatch::NoCondition => Resolution::Unresolved(Reason::NoMatchingCondition),
-            MapMatch::Targets(targets) => {
-                let mut last = Reason::TargetNotIndexed;
-                for target in targets {
-                    if !target.starts_with("./") {
-                        continue;
+            MapMatch::Targets(targets) => match passes {
+                Passes::One => self
+                    .walk(package, &targets, imports, strict, Pass::Javascript)
+                    .into(),
+                Passes::Two => {
+                    let mut last = Reason::TargetNotIndexed;
+                    for pass in [Pass::Typescript, Pass::Javascript] {
+                        match self.walk(package, &targets, imports, strict, pass) {
+                            Walk::Resolved(hit) => return Resolution::Resolved(hit),
+                            Walk::Stopped(reason) => return Resolution::Unresolved(reason),
+                            Walk::Missing(reason) => last = reason,
+                        }
                     }
-                    let Some(path) = join_rel(&package.dir, &target) else {
-                        continue;
-                    };
-                    match self.package_file(package, &path, false, strict) {
-                        Resolution::Resolved(hit) => return Resolution::Resolved(hit),
-                        Resolution::Unresolved(reason) => last = reason,
-                        Resolution::LegacyExternal => {}
-                    }
+                    Resolution::Unresolved(last)
                 }
-                Resolution::Unresolved(last)
+            },
+        }
+    }
+
+    // Each target is tried in manifest order. A missing target lets the next
+    // one run; a declaration file the index holds ends the walk, because
+    // TypeScript has no implementation target after it.
+    fn walk(
+        &self,
+        package: &Package,
+        targets: &[String],
+        imports: bool,
+        strict: bool,
+        pass: Pass,
+    ) -> Walk {
+        let mut last = Reason::TargetNotIndexed;
+        for target in targets {
+            if !target.starts_with("./") {
+                if imports && self.names_workspace_member(package, target) {
+                    return Walk::Stopped(Reason::TargetNotIndexed);
+                }
+                continue;
+            }
+            let Some(path) = join_rel(&package.dir, target) else {
+                continue;
+            };
+            if is_declaration(&path) {
+                if self.files.contains(path.as_str()) {
+                    return Walk::Stopped(Reason::DeclarationOnlyTarget);
+                }
+                last = Reason::TargetNotIndexed;
+                continue;
+            }
+            match pass {
+                Pass::Typescript => match self.probe_typescript(&path) {
+                    Some(hit) => return Walk::Resolved(hit),
+                    None => last = Reason::TargetNotIndexed,
+                },
+                Pass::Javascript => match self.package_file(package, &path, false, strict) {
+                    Resolution::Resolved(hit) => return Walk::Resolved(hit),
+                    Resolution::Unresolved(reason) => last = reason,
+                    Resolution::LegacyExternal => {}
+                },
             }
         }
+        Walk::Missing(last)
+    }
+
+    fn names_workspace_member(&self, package: &Package, spec: &str) -> bool {
+        let (name, _) = package_name(spec);
+        self.config
+            .workspaces
+            .as_ref()
+            .and_then(|workspaces| workspaces.nearest(&format!("{}/package.json", package.dir)))
+            .is_some_and(|workspace| workspace.members.contains_key(&name))
+    }
+
+    fn probe_typescript(&self, path: &str) -> Option<String> {
+        let extension = extension_of(path);
+        if matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts") {
+            return self.files.contains(path).then(|| path.to_string());
+        }
+        let stem = match extension {
+            "" => path,
+            ".js" | ".jsx" | ".mjs" | ".cjs" => &path[..path.len() - extension.len()],
+            _ => return None,
+        };
+        let candidates: &[&str] = match extension {
+            ".js" => &[".ts", ".tsx"],
+            ".jsx" => &[".tsx", ".ts"],
+            ".mjs" => &[".mts"],
+            ".cjs" => &[".cts"],
+            "" => &[".ts", ".tsx"],
+            _ => return None,
+        };
+        candidates.iter().find_map(|suffix| {
+            let candidate = format!("{stem}{suffix}");
+            self.files.contains(candidate.as_str()).then_some(candidate)
+        })
     }
 
     fn package_file(
@@ -299,10 +411,7 @@ impl Resolver<'_> {
         if let Some(hit) = self.probe(target, directory, strict) {
             return Resolution::Resolved(hit);
         }
-        if [".d.ts", ".d.mts", ".d.cts"]
-            .iter()
-            .any(|suffix| target.ends_with(suffix))
-        {
+        if is_declaration(target) {
             return Resolution::Unresolved(Reason::DeclarationOnlyTarget);
         }
         if self
@@ -326,11 +435,7 @@ impl Resolver<'_> {
         if (strict || matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts"))
             && !matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
         {
-            return (![".d.ts", ".d.mts", ".d.cts"]
-                .iter()
-                .any(|declaration| path.ends_with(declaration))
-                && self.files.contains(path))
-            .then(|| path.to_string());
+            return (!is_declaration(path) && self.files.contains(path)).then(|| path.to_string());
         }
         let candidates: &[&str] = match extension {
             ".js" => &[".ts", ".tsx", ".js", ".jsx"],
@@ -352,11 +457,7 @@ impl Resolver<'_> {
             } else {
                 format!("{stem}{suffix}")
             };
-            if ![".d.ts", ".d.mts", ".d.cts"]
-                .iter()
-                .any(|declaration| candidate.ends_with(declaration))
-                && self.files.contains(candidate.as_str())
-            {
+            if !is_declaration(&candidate) && self.files.contains(candidate.as_str()) {
                 return Some(candidate);
             }
         }
@@ -380,6 +481,12 @@ impl Resolver<'_> {
         }
         self.probe_file(&format!("{path}/index"), false)
     }
+}
+
+fn is_declaration(path: &str) -> bool {
+    [".d.ts", ".d.mts", ".d.cts"]
+        .iter()
+        .any(|suffix| path.ends_with(suffix))
 }
 
 fn package_name(spec: &str) -> (String, String) {

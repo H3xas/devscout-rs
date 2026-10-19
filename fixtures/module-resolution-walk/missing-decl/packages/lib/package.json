@@ -1,0 +1,1 @@
+{"name":"@probe/lib","type":"module","exports":{".":{"import":"./missing.d.ts","require":"./missing.d.ts","default":"./src/index.ts"}}}

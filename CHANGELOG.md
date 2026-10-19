@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A conditional `exports` or `imports` map now falls through to the next matching condition when
+  an earlier target does not resolve.** The resolver tries each condition that matches the usage,
+  in manifest order. Nested objects and arrays are walked depth first. The first target that
+  resolves wins. A `null` value, a target outside `./` and a target that names no indexed file let
+  the walk go on. A declaration file the index holds stops the walk with
+  `declaration-only-target`. A workspace member that an import names by package name gets the
+  TypeScript-family pass first. An existing index takes the change at its next `map` that rebuilds
+  the graph.
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned
