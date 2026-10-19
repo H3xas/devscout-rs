@@ -19,7 +19,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
@@ -312,9 +311,9 @@ pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
 }
 
 /// Creates the manifest's parent directory, then writes `value` as 2-space
-/// pretty-printed JSON (`serde_json::to_string_pretty`). The write is atomic:
-/// tmp-file + rename, so a reader racing a writer never observes a half-written
-/// `manifest.json`.
+/// pretty-printed JSON (`serde_json::to_string_pretty`). The write goes through
+/// the crate's exclusive writer, so a reader racing a writer never observes a
+/// half-written `manifest.json`.
 pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
     let path = manifest_path(root);
     if let Some(dir) = path.parent() {
@@ -322,29 +321,7 @@ pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
     }
     let json = serde_json::to_string_pretty(value)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(MANIFEST_FILE),
-        std::process::id(),
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, json.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp_path, &path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-    Ok(())
+    crate::atomic_file::replace(&path, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -579,6 +556,9 @@ pub fn scope_for(
 // scoring logic, scope_for). Ordering, byte-identical write, and git_head
 // against a real repo are covered in the integration suite.
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod atomic_write_tests;
 
 #[cfg(test)]
 mod tests {

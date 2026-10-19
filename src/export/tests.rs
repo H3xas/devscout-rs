@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(unix)]
+use crate::atomic_file::test_support::plant_symlink;
+use crate::atomic_file::test_support::{plant_file, with_candidates};
 use crate::freshness::record::{self, ArtifactIdentity, Artifacts, Record};
 use crate::graph::{
     Candidate, Edge, EdgesByKind, Graph, HeuristicByTier, HeuristicTier, Percent1,
@@ -441,9 +444,12 @@ fn fact_export_ac_1_an_occupied_temporary_name_is_never_opened_or_truncated() {
         fs::write(&path, format!("unrelated {counter}\n")).expect("plant a file");
         planted.push(path);
     }
-    let error = stream::write_out(&target, b"the new stream\n")
-        .expect_err("every temporary name is taken, so nothing may be written");
+    let (result, names) = with_candidates(planted.clone(), || {
+        stream::write_out(&target, b"the new stream\n")
+    });
+    let error = result.expect_err("every temporary name is taken, so nothing may be written");
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(names, planted);
     for path in &planted {
         let content = fs::read_to_string(path).expect("the planted file is still readable");
         assert!(
@@ -472,12 +478,11 @@ fn fact_export_ac_1_an_occupied_temporary_name_does_not_block_the_next_one() {
     let free = dir.join(".stream.ndjson.tmp.claim.1");
     let target = dir.join("stream.ndjson");
     fs::write(&target, b"the previous stream\n").expect("write the destination");
-    stream::write_out_via(
-        &target,
-        b"the new stream\n",
-        vec![stale.clone(), free.clone()].into_iter(),
-    )
-    .expect("the next free name is used");
+    let (result, names) = with_candidates(vec![stale.clone(), free.clone()], || {
+        stream::write_out(&target, b"the new stream\n")
+    });
+    result.expect("the next free name is used");
+    assert_eq!(names, vec![stale.clone(), free.clone()]);
     assert_eq!(
         fs::read(&stale).expect("read the leftover"),
         b"a crashed run's leftover\n",
@@ -503,12 +508,11 @@ fn fact_export_ac_1_a_temporary_name_that_is_a_symlink_is_skipped_not_followed()
     std::os::unix::fs::symlink(&victim, &taken).expect("plant the symlink");
     let free = dir.join(".stream.ndjson.tmp.claim.1");
     let target = dir.join("stream.ndjson");
-    stream::write_out_via(
-        &target,
-        b"the new stream\n",
-        vec![taken.clone(), free.clone()].into_iter(),
-    )
-    .expect("the next free name is used");
+    let (result, names) = with_candidates(vec![taken.clone(), free.clone()], || {
+        stream::write_out(&target, b"the new stream\n")
+    });
+    result.expect("the next free name is used");
+    assert_eq!(names, vec![taken.clone(), free.clone()]);
     assert_eq!(
         fs::read(&victim).expect("read the sentinel"),
         b"PREEXISTING USER DATA\n",
@@ -529,4 +533,93 @@ fn fact_export_ac_1_a_temporary_name_that_is_a_symlink_is_skipped_not_followed()
         !free.exists(),
         "the used name was renamed onto the destination"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn atomic_write_ac_2_write_out_reaches_the_primitive() {
+    let dir = scratch("ac2-out");
+    let sentinel = dir.join("sentinel.txt");
+    plant_file(&sentinel, b"PREEXISTING USER DATA\n");
+    let first = dir.join(".stream.ndjson.tmp.0");
+    let second = dir.join(".stream.ndjson.tmp.1");
+    plant_symlink(&first, &sentinel);
+    let target = dir.join("stream.ndjson");
+
+    let (result, names) = with_candidates(vec![first.clone(), second.clone()], || {
+        stream::write_out(&target, b"the new stream\n")
+    });
+
+    result.expect("the next free name is used");
+    assert_eq!(names, vec![first.clone(), second.clone()]);
+    assert_eq!(
+        fs::read(&sentinel).expect("read the sentinel"),
+        b"PREEXISTING USER DATA\n"
+    );
+    assert!(fs::symlink_metadata(&first)
+        .expect("stat the planted symlink")
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        fs::read(&target).expect("read the destination"),
+        b"the new stream\n"
+    );
+}
+
+#[test]
+fn atomic_write_ac_3_export_refuses_when_every_name_is_taken() {
+    let root = indexed_root("ac3-out");
+    let target = root.join("stream.ndjson");
+    fs::write(&target, b"the previous stream\n").expect("write the destination");
+    let first = root.join(".stream.ndjson.tmp.0");
+    let second = root.join(".stream.ndjson.tmp.1");
+    plant_file(&first, b"one");
+    plant_file(&second, b"two");
+
+    let (result, names) = with_candidates(vec![first.clone(), second.clone()], || {
+        super::run(&root, &root, Some(&target))
+    });
+
+    let error = result.expect_err("every temporary name is taken");
+    assert_eq!(names, vec![first.clone(), second.clone()]);
+    match error {
+        super::ExportError::Output(message) => assert_eq!(
+            message,
+            format!(
+                "cannot write {}: every temporary name beside the output is taken",
+                target.display()
+            )
+        ),
+        _ => panic!("expected an output error"),
+    }
+    assert_eq!(
+        fs::read(&target).expect("read the destination"),
+        b"the previous stream\n"
+    );
+    assert_eq!(fs::read(&first).expect("read the planted entry"), b"one");
+    assert_eq!(fs::read(&second).expect("read the planted entry"), b"two");
+}
+
+#[test]
+fn atomic_write_ac_5_write_out_writes_the_given_bytes() {
+    let dir = scratch("ac5-bytes");
+    let target = dir.join("stream.ndjson");
+    stream::write_out(&target, b"exact bytes\n").expect("write the stream");
+    assert_eq!(
+        fs::read(&target).expect("read the destination"),
+        b"exact bytes\n"
+    );
+}
+
+#[test]
+fn atomic_write_ac_5_write_out_never_creates_the_directory() {
+    let dir = scratch("ac5-dir");
+    let missing = dir.join("missing");
+    let target = missing.join("stream.ndjson");
+
+    let error = stream::write_out(&target, b"exact bytes\n")
+        .expect_err("a missing parent is a usage-level mistake");
+
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    assert!(!missing.exists(), "the directory stays absent");
 }

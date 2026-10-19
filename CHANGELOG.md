@@ -18,6 +18,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   TypeScript-family pass first. An existing index takes the change at its next `map` that rebuilds
   the graph.
 
+- The index, registry and settings writes create their temporary and backup files exclusively,
+  and skip a name that is already taken. A planted entry at such a name is no longer followed or
+  truncated.
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned

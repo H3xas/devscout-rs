@@ -216,40 +216,22 @@ fn read_registry_value() -> Result<manifest::Value, String> {
 // the trailing `\n`: unlike `manifest::write_manifest` (which does NOT append
 // one), the registry writer does.
 //
-// The write is atomic: tmp-file + rename -- the same rationale
+// The write goes through the crate's exclusive writer -- the same rationale
 // `manifest::write_manifest`'s doc comment states -- so a concurrent reader
 // never observes a truncated file. This closes that window without changing the
 // final bytes.
 fn write_registry_value(value: &manifest::Value) -> Result<(), String> {
-    let path = repo::registry_path();
+    write_registry_at(&repo::registry_path(), value)
+}
+
+fn write_registry_at(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
 
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(layout::REGISTRY_FILE),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, &path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn new_entry_value(
@@ -565,7 +547,10 @@ fn current_binary_path() -> Result<String, String> {
 fn install_hooks() -> Result<HookOutcome, String> {
     let bin = current_binary_path()?;
     let path = settings_path()?;
+    install_hooks_at(path, bin)
+}
 
+fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
     if !path.exists() {
         return Ok(HookOutcome::NeedsManualInsert {
             reason: format!("no settings file at {}", path.display()),
@@ -775,49 +760,24 @@ fn now_stamp() -> String {
 }
 
 // Copies the ORIGINAL bytes (pre-parse, pre-modification) next to the settings
-// file, timestamped. Never overwrites an existing backup (the
-// nanosecond-resolution stamp makes a same-name collision practically
-// impossible; on the vanishingly unlikely collision `fs::write` just overwrites
-// it, which is still strictly safer than skipping the backup).
+// file, timestamped. Every candidate name is created exclusively, so a backup
+// never overwrites an existing entry: a taken name is skipped and the clock is
+// read again for the next candidate.
 fn backup_settings(path: &Path, original_bytes: &[u8]) -> Result<PathBuf, String> {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.json");
-    let backup_path = path.with_file_name(format!("{name}.bak.{}", now_stamp()));
-    fs::write(&backup_path, original_bytes).map_err(|e| e.to_string())?;
-    Ok(backup_path)
+    crate::atomic_file::create_exclusive(
+        crate::atomic_file::backup_names(path, now_stamp),
+        original_bytes,
+    )
+    .map_err(|e| e.to_string())
 }
 
-// Same atomic tmp-file + rename convention as `write_registry_value` /
-// `manifest::write_manifest` -- never leaves a half-written `settings.json` for
-// Claude Code (or anything else reading it live) to observe mid-write.
+// The settings write goes through the crate's exclusive writer, so Claude Code
+// (or anything else reading it live) never observes a half-written
+// `settings.json`. The target's directory is never created.
 fn write_settings(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
-
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("settings.json"),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -854,6 +814,9 @@ fn map_line(root: &Path, no_map: bool) -> String {
 // treatment of each `tests/*.rs` file), sidestepping the hazard entirely -- the
 // same reasoning repo.rs's registry-read tests rely on.
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod atomic_write_tests;
 
 #[cfg(test)]
 mod tests {
