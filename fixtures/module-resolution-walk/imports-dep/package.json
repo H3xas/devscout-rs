@@ -1,0 +1,1 @@
+{"private":true,"type":"module","imports":{"#dep":{"import":"not-installed-pkg","require":"not-installed-pkg","default":"./src/x.ts"}}}

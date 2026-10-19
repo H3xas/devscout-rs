@@ -20,6 +20,21 @@ target, subpath map, pattern or nested condition map; a present map that does no
 directory fallback. `null` excludes a target. The `types` condition, `types`/`typings` fields and
 the package `module` field do not produce an implementation edge.
 
+A map that gives several targets is walked in order. The matching conditions are `default` where
+it occurs, `import` or `require` for the usage, `node` outside bundler scope, and each
+`customConditions` entry. The `types` condition never matches. A nested condition object and an
+array are walked depth first, so the order of keys and elements decides which target comes first.
+The first target that resolves wins. A `null` value, a target that does not start with `./` and a
+target that names no indexed file let the walk go on. A declaration file that the index holds
+stops the walk with `declaration-only-target`. An `imports` target that names a workspace member
+also stops the walk, with `target-not-indexed`. When no target resolves, the reason is the one of
+the last `./` target that the walk tried.
+
+A workspace member that an import names by package name gets two passes. The first pass accepts
+only a TypeScript-family file, named or reached by extension substitution: `.ts`, `.tsx`, `.mts`
+or `.cts`. The second pass accepts a JavaScript-family file or a declared `outDir` mapping. An
+`imports` lookup and a self-name lookup keep one pass over the manifest order.
+
 The nearest enclosing npm or yarn `workspaces` declaration, or pnpm `packages` declaration, names
 the repository's workspace members. `*`, `**` and `!` patterns select member directories.
 Workspace packages can resolve by name and allowed subpath, after the mode's `paths` and `baseUrl`
