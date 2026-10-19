@@ -91,43 +91,44 @@ file, line, kind}` (`ambiguous_candidates_out` in `src/cli.rs`); a member seed's
 name, file, line}` (`member_ambiguous_out`), naming the declaring type and the member instead of
 a graph id.
 
-The two examples below are real `--json` runs, each against its own small scratch repo built to
-show the shape -- the shipped `fixtures/conformance/csharp/` corpus has no name that resolves
-ambiguously.
+The two examples below are real `--json` runs on `fixtures/candidate-sections/`, copied into its
+own throwaway git repository and mapped.
 
-A type seed (`Widget` declared in two namespaces):
+A type seed (`Manifest` declared in two namespaces):
 
 ```
-devscout refs Widget --json
+devscout refs Manifest --json
 ```
 
 ```json
 {
   "schema_version": 1,
   "outcome": "ambiguous",
-  "query": "Widget",
+  "query": "Manifest",
   "candidates": [
-    { "id": "App.Alpha.Widget", "file": "src/A.cs", "line": 3, "kind": "class" },
-    { "id": "App.Beta.Widget", "file": "src/B.cs", "line": 3, "kind": "class" }
-  ]
+    { "id": "Harbor.Office.Manifest", "file": "Office.cs", "line": 3, "kind": "class" },
+    { "id": "Nautical.Crew.Manifest", "file": "Manifest.cs", "line": 3, "kind": "class" }
+  ],
+  "freshness": { "state": "fresh" }
 }
 ```
 
-A member seed (`Run` declared on both `Widget` types above):
+A member seed (`Stow` declared on `Nautical.Crew.Hold` and `Nautical.Crew.IHold`):
 
 ```
-devscout refs Run --json
+devscout refs Stow --json
 ```
 
 ```json
 {
   "schema_version": 1,
   "outcome": "ambiguous",
-  "query": "Run",
+  "query": "Stow",
   "candidates": [
-    { "owner": "App.Alpha.Widget", "name": "Run", "file": "src/A.cs", "line": 5 },
-    { "owner": "App.Beta.Widget", "name": "Run", "file": "src/B.cs", "line": 5 }
-  ]
+    { "owner": "Nautical.Crew.Hold", "name": "Stow", "file": "Hold.cs", "line": 5 },
+    { "owner": "Nautical.Crew.IHold", "name": "Stow", "file": "IHold.cs", "line": 5 }
+  ],
+  "freshness": { "state": "fresh" }
 }
 ```
 
@@ -149,24 +150,104 @@ applies to its members. `outcome` is `hit` when at least one section is, and `ze
 with exit code 0 or 3 to match. `schema_version` stays 1 and the `outcome` set keeps its four
 values: `sections` is a `status`, not a fifth outcome.
 
+The example below is a real run of `devscout refs Stow --pick all --json` on
+`fixtures/candidate-sections/`, copied into its own throwaway git repository and mapped.
+
+```
+devscout refs Stow --pick all --json
+```
+
 ```json
 {
   "schema_version": 1,
   "status": "sections",
-  "query": "Run",
+  "query": "Stow",
   "sections": [
     {
       "pick": 1,
-      "candidate": { "owner": "App.Alpha.Widget", "name": "Run", "file": "src/A.cs", "line": 5 },
-      "answer": { "schema_version": 1, "status": "members", "query": "App.Alpha.Widget.Run", "members": [], "next": [], "outcome": "hit" }
+      "candidate": { "owner": "Nautical.Crew.Hold", "name": "Stow", "file": "Hold.cs", "line": 5 },
+      "answer": {
+        "schema_version": 1,
+        "status": "members",
+        "query": "Stow",
+        "members": [
+          {
+            "schema_version": 1,
+            "status": "resolved",
+            "query": "Nautical.Crew.Hold.Stow",
+            "id": "Nautical.Crew.Hold.Stow",
+            "kind": "member",
+            "sites": [{ "file": "Hold.cs", "line": 5 }],
+            "inbound": {
+              "inherits": { "total": 0, "dropped": 0, "rows": [] },
+              "uses-type": { "total": 0, "dropped": 0, "rows": [] },
+              "uses-member": {
+                "total": 1,
+                "dropped": 0,
+                "rows": [
+                  { "file": "Dock.cs", "line": 7, "source": "hold.Stow(5);", "why": "uses-member-precise" }
+                ]
+              }
+            },
+            "ambiguous": {
+              "inbound": { "total": 0, "dropped": 0, "rows": [] },
+              "outbound": { "total": 0, "dropped": 0, "rows": [] }
+            },
+            "manifestGap": 0,
+            "next": [["tests", "Nautical.Crew.Hold.Stow"], ["impact", "Hold.cs"]],
+            "outcome": "hit"
+          }
+        ],
+        "next": [["tests", "Nautical.Crew.Hold.Stow"], ["impact", "Hold.cs"]],
+        "outcome": "hit"
+      }
     },
     {
       "pick": 2,
-      "candidate": { "owner": "App.Beta.Widget", "name": "Run", "file": "src/B.cs", "line": 5 },
-      "answer": { "schema_version": 1, "status": "members", "query": "App.Beta.Widget.Run", "members": [], "next": [], "outcome": "hit" }
+      "candidate": { "owner": "Nautical.Crew.IHold", "name": "Stow", "file": "IHold.cs", "line": 5 },
+      "answer": {
+        "schema_version": 1,
+        "status": "members",
+        "query": "Stow",
+        "members": [
+          {
+            "schema_version": 1,
+            "status": "resolved",
+            "query": "Nautical.Crew.IHold.Stow",
+            "id": "Nautical.Crew.IHold.Stow",
+            "kind": "member",
+            "sites": [{ "file": "IHold.cs", "line": 5 }],
+            "inbound": {
+              "inherits": { "total": 0, "dropped": 0, "rows": [] },
+              "uses-type": { "total": 0, "dropped": 0, "rows": [] },
+              "uses-member": {
+                "total": 1,
+                "dropped": 0,
+                "rows": [
+                  { "file": "Crane.cs", "line": 7, "source": "hold.Stow(3);", "why": "uses-member-precise" }
+                ]
+              }
+            },
+            "ambiguous": {
+              "inbound": { "total": 0, "dropped": 0, "rows": [] },
+              "outbound": { "total": 0, "dropped": 0, "rows": [] }
+            },
+            "manifestGap": 0,
+            "next": [["tests", "Nautical.Crew.IHold.Stow"], ["impact", "IHold.cs"]],
+            "outcome": "hit"
+          }
+        ],
+        "next": [["tests", "Nautical.Crew.IHold.Stow"], ["impact", "IHold.cs"]],
+        "outcome": "hit"
+      }
     }
   ],
-  "next": [],
+  "next": [
+    ["tests", "Nautical.Crew.Hold.Stow"],
+    ["impact", "Hold.cs"],
+    ["tests", "Nautical.Crew.IHold.Stow"],
+    ["impact", "IHold.cs"]
+  ],
   "outcome": "hit",
   "freshness": { "state": "fresh" }
 }
@@ -527,13 +608,15 @@ devscout read InMemoryCatalogStore --json
           "file": "CatalogController.cs",
           "line": 5,
           "source": "private readonly InMemoryCatalogStore _store = new InMemoryCatalogStore();",
-          "why": "uses-type"
+          "why": "uses-type",
+          "occurrenceIndex": 0
         },
         {
           "file": "CatalogController.cs",
           "line": 5,
           "source": "private readonly InMemoryCatalogStore _store = new InMemoryCatalogStore();",
-          "why": "uses-type"
+          "why": "uses-type",
+          "occurrenceIndex": 1
         },
         {
           "file": "CatalogStoreTests.cs",
