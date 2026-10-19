@@ -7,6 +7,9 @@
 //! `ARCHITECTURE.md` at the repository root maps every module to its
 //! responsibility and invariants and says where a change goes.
 
+/// The crate's one exclusive atomic writer for a computed temporary or backup
+/// name beside its target.
+mod atomic_file;
 /// `devscout audit --semantic`: scores `uses-member` graph edges against a
 /// Roslyn-derived oracle.
 pub mod audit;
