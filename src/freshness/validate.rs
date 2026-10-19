@@ -2,7 +2,7 @@
 //! artifacts the answer was read from.
 //!
 //! [`begin`] snapshots the record *before* the calling verb opens `graph.json`
-//! or `manifest.json`; [`finish`] re-reads the record and re-stats both
+//! or `manifest.json`; [`Begin::finish`] re-reads the record and re-stats both
 //! artifacts *after* the answer is built. A `map` that lands in between changes
 //! the generation or the identities, and the answer reports
 //! `index-changed` rather than certifying a graph it did not read.

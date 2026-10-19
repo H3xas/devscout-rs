@@ -10,13 +10,13 @@
 //! The state, the record it is read from and the validation that produces it
 //! live apart on purpose:
 //!
-//! - [`record`] owns the on-disk format: the published record, the in-progress
+//! - [`crate::freshness::record`] owns the on-disk format: the published record, the in-progress
 //!   marker, the content-digest table and the artifact identities;
-//! - [`publish`] owns the `map` side -- the lock, the marker, the final write;
-//! - [`validate`] owns the query side -- one validation per invocation,
+//! - [`crate::freshness::publish`] owns the `map` side -- the lock, the marker, the final write;
+//! - [`crate::freshness::validate`] owns the query side -- one validation per invocation,
 //!   bracketing the artifacts the answer came from, inside three caps;
-//! - [`status`] owns the one `git status` reader both sides call;
-//! - [`relevance`] owns which paths a change to can invalidate an index.
+//! - [`crate::freshness::status`] owns the one `git status` reader both sides call;
+//! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index.
 //!
 //! The stderr lines live here, next to the states they describe, so a reader
 //! can compare the human wording with the machine word in one place.
