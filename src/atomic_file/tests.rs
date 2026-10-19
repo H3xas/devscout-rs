@@ -158,6 +158,33 @@ fn atomic_write_ac_1_a_socket_at_the_first_name_is_skipped() {
     assert_eq!(fs::read(&target).expect("read the target"), b"new bytes");
 }
 
+// APFS and HFS+ reject a non-UTF-8 name with EILSEQ, so only Linux can write
+// this target.
+#[cfg(target_os = "linux")]
+#[test]
+fn atomic_write_ac_1_a_non_utf8_target_name_gets_a_neutral_temporary_name() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = scratch("non-utf8");
+    let target = dir.join(OsStr::from_bytes(b"bad-\xff.json"));
+
+    let (result, names) = tries(|| replace(&target, b"new bytes"));
+
+    result.expect("a non-UTF-8 target name is still writable");
+    assert_eq!(names.len(), 1);
+    assert!(
+        names[0]
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with(".artifact.tmp."),
+        "the fallback name is neutral: {:?}",
+        names[0]
+    );
+    assert_eq!(fs::read(&target).expect("read the target"), b"new bytes");
+}
+
 #[test]
 fn atomic_write_ac_1_an_entry_created_during_the_run_is_skipped() {
     let dir = scratch("lazy");
