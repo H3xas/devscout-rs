@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The library API docs build again on docs.rs, and CI now builds them with
+  rustdoc warnings denied.
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned

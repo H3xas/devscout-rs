@@ -122,7 +122,7 @@ pub fn is_relevant(rel: &str, scope: &[String]) -> bool {
     is_indexed_path(rel, scope) || is_config_input(rel, scope)
 }
 
-/// The pathspecs a `git status` read needs beyond [`scope_pathspecs`].
+/// The pathspecs a `git status` read needs beyond [`super::status::scope_pathspecs`].
 ///
 /// They cover every configuration input the relevance predicate accepts from
 /// the ancestor scan: each ancestor directory's `Directory.Build.props` and

@@ -88,6 +88,11 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --lib --bins --locked
 
+      - name: Library docs (rustdoc warnings denied)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --lib --locked
+
       - name: Test
         run: cargo test --all-targets
 

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Insertion-order-preserving set: `insert` is a no-op when the value is
 /// already present (first insertion wins the position). Public because it
-/// appears in [`ImpactWalkResult`]'s public fields.
+/// appears in [`super::ImpactWalkResult`]'s public fields.
 #[derive(Debug, Clone)]
 pub struct SeqSet<T: Eq + std::hash::Hash + Clone> {
     order: Vec<T>,
@@ -55,7 +55,7 @@ impl<T: Eq + std::hash::Hash + Clone> Default for SeqSet<T> {
 /// get-or-insert-default accessor. Same shape as `graph::OrderedMap`, kept as
 /// a separate small type here because that one exposes no `get_mut`/entry-style
 /// API. Public for the same reason as [`SeqSet`] -- appears in
-/// [`ImpactWalkResult::visited`].
+/// [`super::ImpactWalkResult::visited`].
 #[derive(Debug, Clone)]
 pub struct SeqMap<V> {
     entries: Vec<(String, V)>,

@@ -104,7 +104,7 @@ pub struct InboundRow {
     /// The heuristic value.
     pub heuristic: bool,
     /// Which heuristic tier stands behind this row; `None` exactly when
-    /// `heuristic` is false (see [`row_tier`]).
+    /// `heuristic` is false (see `row_tier`).
     pub tier: Option<graph::HeuristicTier>,
     /// The source value.
     pub source: String,
