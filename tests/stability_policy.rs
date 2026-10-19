@@ -618,6 +618,7 @@ fn has_name(row: &TierRow, name: &str) -> bool {
     }
 }
 
+#[derive(Clone)]
 struct LedgerRow {
     surface: String,
     tier: String,
@@ -783,6 +784,40 @@ fn due_failures(ledger: &[LedgerRow], package_version: &str) -> Failures {
         }
     }
     failures
+}
+
+/// The ledger as its release records it: `RELEASING.md` step 1 removes the
+/// surface of each open row due at the version and marks the row, so a check of
+/// that release reads the settled rows, while the live deadline stays tied to
+/// the package version.
+fn settled_ledger(ledger: &[LedgerRow], version: &str) -> Result<Vec<LedgerRow>, String> {
+    let Some(release) = version_of(version) else {
+        return Err(format!(
+            "the release version `{version}` is not a `0.N.P` version"
+        ));
+    };
+    let mut settled = Vec::with_capacity(ledger.len());
+    for row in ledger {
+        let mut row = row.clone();
+        if row.status == "deprecated" || row.status == "trial" {
+            let Some(due) = version_of(&row.due) else {
+                return Err(format!(
+                    "the ledger row {} (`{}`) has an unreadable Due `{}`",
+                    row.row, row.surface, row.due
+                ));
+            };
+            if due <= release {
+                row.status = if row.status == "trial" {
+                    "dropped"
+                } else {
+                    "removed"
+                }
+                .to_string();
+            }
+        }
+        settled.push(row);
+    }
+    Ok(settled)
 }
 
 fn prose_before_table(body: &str) -> bool {
@@ -1946,7 +1981,10 @@ fn stability_policy_ac_6_the_release_edit_keeps_the_rules_green() {
         "the ledger could not be read:\n  {}",
         ledger_failures.join("\n  ")
     );
-    let due = due_failures(&ledger, &version);
+    let settled = settled_ledger(&ledger, &version).unwrap_or_else(|failure| {
+        panic!("the {version} release cannot settle the ledger: {failure}")
+    });
+    let due = due_failures(&settled, &version);
     assert!(
         due.is_empty(),
         "the {version} release leaves an open ledger row due:\n  {}",
@@ -1954,11 +1992,49 @@ fn stability_policy_ac_6_the_release_edit_keeps_the_rules_green() {
     );
 
     let after = next_minor(&version).expect("the release version has no next minor");
-    let row = in_memory_row("widget", "Stable", "0.8.0", &after, "deprecated");
-    let refused = due_failures(&[row], &version);
+    let two_after = next_minor(&after).expect("the next release version has no next minor");
+
+    // A row due at this release stays refused until the release edit settles it.
+    let closing = in_memory_row("sprocket", "Preview", current, &version, "deprecated");
+    let unsettled = due_failures(std::slice::from_ref(&closing), &version);
     assert!(
-        refused.is_empty(),
-        "a row due after {version} is refused at it: {refused:?}"
+        unsettled.iter().any(|failure| failure.contains("sprocket")),
+        "a row due at {version} is not refused before its release settles it: {unsettled:?}"
+    );
+    let settled_row = settled_ledger(std::slice::from_ref(&closing), &version)
+        .expect("the release version is readable");
+    let due = due_failures(&settled_row, &version);
+    assert!(
+        due.is_empty(),
+        "the settled row is still due at {version}: {due:?}"
+    );
+
+    // Each tier keeps its whole window: a row recorded by this release is still
+    // pending at it, so the release must not fail its own policy suite.
+    let preview = in_memory_row("stats", "Preview", &version, &after, "deprecated");
+    let stable = in_memory_row("init", "Stable", &version, &two_after, "deprecated");
+    let trial = in_memory_row("bus-hop", "Experimental", &version, &two_after, "trial");
+    for row in [&preview, &stable, &trial] {
+        let failures = due_failures(std::slice::from_ref(row), &version);
+        assert!(
+            failures.is_empty(),
+            "the {} row `{}` is refused at its deprecating release {version}: {failures:?}",
+            row.tier,
+            row.surface
+        );
+    }
+
+    let due = due_failures(std::slice::from_ref(&preview), &after);
+    assert!(
+        due.iter().any(|failure| failure.contains("stats")),
+        "a one-minor Preview deprecation is not due at {after}: {due:?}"
+    );
+    let settled_row = settled_ledger(std::slice::from_ref(&preview), &after)
+        .expect("the release version is readable");
+    let due = due_failures(&settled_row, &after);
+    assert!(
+        due.is_empty(),
+        "the {after} release leaves the settled Preview row due: {due:?}"
     );
 }
 
