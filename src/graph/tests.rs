@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::paths::{
-    atomic_write_bytes, fragments_cache_path, fragments_index_path, graph_dir,
+    atomic_write_bytes, atomic_write_json, fragments_cache_path, fragments_index_path, graph_dir,
     SUPERSEDED_CACHE_FILES,
 };
 use super::rebuild::graph_schema_is_current;
