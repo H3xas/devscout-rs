@@ -345,15 +345,16 @@ fn find_reads_a_rust_items_own_id() {
     );
 }
 
-// A path or id beginning with `--` is the one target the query verbs cannot be
-// handed as a positional: they read it as a flag and come back a usage error.
-// Suggesting it would hand the caller a command that cannot run.
+// A path or id that is flag-shaped is the one target the query verbs cannot be
+// handed as a positional: the argument scan refuses it and the command comes
+// back a refusal. Suggesting it would hand the caller a command that cannot
+// run. A lone `-` is not flag-shaped, so it survives.
 #[test]
 fn a_target_no_verb_would_read_as_a_seed_is_dropped() {
     assert!(merge_suggestions(vec![vec![argv(&["impact", "--dashed.cs"])]]).is_empty());
-    // A single leading dash is an ordinary argument and survives.
+    assert!(merge_suggestions(vec![vec![argv(&["impact", "-dashed.cs"])]]).is_empty());
     assert_eq!(
-        merge_suggestions(vec![vec![argv(&["impact", "-dashed.cs"])]]),
-        vec![argv(&["impact", "-dashed.cs"])]
+        merge_suggestions(vec![vec![argv(&["impact", "-"])]]),
+        vec![argv(&["impact", "-"])]
     );
 }

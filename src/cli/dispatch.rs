@@ -23,6 +23,7 @@ use super::admin::{cmd_clear, cmd_map, cmd_stats};
 use super::answer::{
     emit_freshness_warning, emit_zero_hit_note, ZERO_HIT_FIND, ZERO_HIT_IMPACT, ZERO_HIT_TESTS,
 };
+use super::arg_scan::{self, Answer as ScanAnswer};
 use super::args::first_positional;
 use super::compiler_facts::cmd_compiler_facts;
 use super::coverage::cmd_tests;
@@ -66,6 +67,7 @@ index
   init [scope ...]           register this repo, install hooks, first map
                              [--label L] [--no-hooks] [--no-map]
   map [scope ...] [--refresh] [--no-semantic]  build the index for the given scopes
+  clear --all                drop the whole freshness cache
   clear --older-than <days>  drop freshness rows older than N days
   clear --session <id>       drop one session's freshness rows
 
@@ -113,6 +115,27 @@ pub fn dispatch(args: Vec<String>) {
             process::exit(EXIT_FAILURE);
         }
     };
+    // The shared scan answers help or a refusal before any verb arm runs, so
+    // no verb parser reads an argument it does not declare.
+    match arg_scan::scan(&args) {
+        ScanAnswer::Run => {}
+        ScanAnswer::Help(text) => {
+            print_out(&text);
+            process::exit(EXIT_OK);
+        }
+        ScanAnswer::Refuse {
+            text,
+            code,
+            on_stderr,
+        } => {
+            if on_stderr {
+                eprintln!("{text}");
+            } else {
+                print_out(&text);
+            }
+            process::exit(code);
+        }
+    }
     match args.get(1).map(String::as_str) {
         Some("noop") => process::exit(EXIT_OK),
         Some("help") | Some("--help") | Some("-h") => {

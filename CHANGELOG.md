@@ -7,7 +7,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: bare `clear` no longer removes the whole freshness cache.** `clear` takes exactly
+  one form. Use `clear --all` to remove the whole cache store. Bare `clear`, `clear` with a
+  positional argument, and `clear` with two forms exit 2 with the `clear` usage and leave the
+  store in place.
+
+- **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and prints
+  `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files stay, as before.
+
 ### Fixed
+
+- **Every verb answers `--help` and `-h` instead of running with it.** `init --help` no longer
+  registers a scope directory, `map --help` no longer maps, and `clear --help` no longer removes
+  the whole cache store. Each verb prints its own usage on stdout, exit 0, and changes no state.
+
+- **A verb refuses a flag it does not declare.** The refusal is `error: unrecognized argument
+  '<token>'` and the verb's usage. The token never becomes a scope directory, a query word or a
+  file argument. A plumbing verb exits 1 on stderr, and the other verbs exit 2. A `next:` hint
+  never suggests a flag-shaped seed, so each suggested command still runs.
 
 - **A conditional `exports` or `imports` map now falls through to the next matching condition when
   an earlier target does not resolve.** The resolver tries each condition that matches the usage,
