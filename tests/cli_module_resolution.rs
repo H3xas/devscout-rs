@@ -31,6 +31,10 @@ struct Case {
 
 impl Case {
     fn new(name: &str) -> Self {
+        Self::from("module-resolution", name)
+    }
+
+    fn from(fixture_root: &str, name: &str) -> Self {
         let root = env::temp_dir().join(format!(
             "devscout-module-resolution-{}-{}",
             std::process::id(),
@@ -40,7 +44,8 @@ impl Case {
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("fixtures/module-resolution")
+            .join("fixtures")
+            .join(fixture_root)
             .join(name);
         copy_tree(&fixture, &repo);
         let case = Self { root, repo, home };
@@ -80,10 +85,12 @@ impl Drop for Case {
     }
 }
 
-#[test]
-fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
+fn assert_fixture_matches_truth(fixture_root: &str) {
     let expected = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/module-resolution/expected.tsv"),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures")
+            .join(fixture_root)
+            .join("expected.tsv"),
     )
     .unwrap();
     let mut current_name = String::new();
@@ -93,7 +100,7 @@ fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
         assert_eq!(parts.len(), 5, "{row}");
         let [name, file, line, spec, target] = [parts[0], parts[1], parts[2], parts[3], parts[4]];
         if name != current_name {
-            current = Some(Case::new(name));
+            current = Some(Case::from(fixture_root, name));
             current_name = name.to_string();
         }
         let graph = current.as_ref().unwrap().graph();
@@ -131,6 +138,16 @@ fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
             );
         }
     }
+}
+
+#[test]
+fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution");
+}
+
+#[test]
+fn package_map_walk_ac_1_fixture_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution-walk");
 }
 
 #[test]
