@@ -57,7 +57,8 @@ table and one hash -- the hook runs no `git status` per read.
 
 The hooks are the only writers of the read-freshness cache, `<root>/.scout/cache.db`, and of the
 content-addressed `content.db`; plain CLI use does not touch them. `devscout clear` drops
-freshness rows by age or by session, and `devscout stats` summarises them. Where these files live,
+freshness rows by age or by session, `devscout clear --all` drops the whole freshness cache,
+and `devscout stats` summarises them. Where these files live,
 and the variables that move them, are in [Storage](../reference/storage.md) and
 [Environment variables](../reference/environment.md). `SCOUT_DEBUG=1`, or a `.scout/debug`
 file, turns on hook debug output.

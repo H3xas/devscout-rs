@@ -8,7 +8,7 @@ use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
 use crate::layout;
 use crate::mapcmd;
 use crate::store;
-use crate::usage::{CLEAR_OLDER_THAN_USAGE, CLEAR_SESSION_USAGE};
+use crate::usage::{CLEAR_ALL_USAGE, CLEAR_OLDER_THAN_USAGE, CLEAR_SESSION_USAGE};
 
 use super::args::parse_int_js;
 use super::root::require_repo;
@@ -151,26 +151,82 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
     (EXIT_OK, lines.join("\n"))
 }
 
-// `clear`. Three forms, checked in this exact order so the first flag present
-// wins even if both appear: `--older-than <days>` prunes rows untouched for that
-// many days, `--session <prefix>` prunes one session by id prefix (refusing an
-// ambiguous one), and with neither flag the whole `cache.db` file is removed. The
-// whole-store form never calls `open_store` -- it only builds the path and checks
-// existence, so a repo that never wrote a cache.db is never given one just to
-// clear it -- and the WAL/SHM sidecar files SQLite leaves beside it are
-// deliberately NOT removed here (a plain `remove_file` on the db path).
+// `clear`. Exactly one form runs: `--all` removes the whole `cache.db` file,
+// `--older-than <days>` prunes rows untouched for that many days, and
+// `--session <prefix>` prunes one session by id prefix (refusing an ambiguous
+// one). The form is read before the root lookup, so a malformed invocation
+// touches no file. A positional argument, zero forms and two different forms
+// are all usage errors. The same form flag given twice counts as one form and
+// its first value wins. The whole-store form never calls `open_store` -- it
+// only builds the path and checks existence, so a repo that never wrote a
+// cache.db is never given one just to clear it -- and the WAL/SHM sidecar
+// files SQLite leaves beside it are deliberately NOT removed here (a plain
+// `remove_file` on the db path).
+enum ClearForm<'a> {
+    All,
+    OlderThan(i64),
+    Session(&'a str),
+}
+
+fn clear_usage() -> String {
+    format!("{CLEAR_ALL_USAGE}\n{CLEAR_OLDER_THAN_USAGE}\n{CLEAR_SESSION_USAGE}")
+}
+
+fn parse_clear_form(args: &[String]) -> Result<ClearForm<'_>, String> {
+    let mut all = false;
+    let mut older: Option<&str> = None;
+    let mut session: Option<&str> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--all" => {
+                all = true;
+                index += 1;
+            }
+            "--older-than" => {
+                let raw = args.get(index + 1).map(String::as_str).unwrap_or("");
+                older.get_or_insert(raw);
+                index += 2;
+            }
+            "--session" => {
+                let raw = args.get(index + 1).map(String::as_str).unwrap_or("");
+                session.get_or_insert(raw);
+                index += 2;
+            }
+            _ => return Err(clear_usage()),
+        }
+    }
+    let forms = usize::from(all) + usize::from(older.is_some()) + usize::from(session.is_some());
+    if forms != 1 {
+        return Err(clear_usage());
+    }
+    if all {
+        return Ok(ClearForm::All);
+    }
+    if let Some(raw) = older {
+        return match parse_int_js(raw) {
+            Some(days) if days >= 0 => Ok(ClearForm::OlderThan(days)),
+            _ => Err(CLEAR_OLDER_THAN_USAGE.to_string()),
+        };
+    }
+    let prefix = session.unwrap_or("");
+    if prefix.is_empty() {
+        return Err(CLEAR_SESSION_USAGE.to_string());
+    }
+    Ok(ClearForm::Session(prefix))
+}
+
 pub(crate) fn cmd_clear(cwd: &Path, args: &[String]) -> (i32, String) {
+    let form = match parse_clear_form(args) {
+        Ok(form) => form,
+        Err(out) => return (EXIT_USAGE, out),
+    };
     let root = match require_repo(cwd) {
         Ok(r) => r,
         Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
     };
 
-    if let Some(idx) = args.iter().position(|a| a == "--older-than") {
-        let raw = args.get(idx + 1).map(String::as_str).unwrap_or("");
-        let days = match parse_int_js(raw) {
-            Some(d) if d >= 0 => d,
-            _ => return (EXIT_USAGE, CLEAR_OLDER_THAN_USAGE.to_string()),
-        };
+    if let ClearForm::OlderThan(days) = form {
         let db = match store::open_store(&root) {
             Ok(c) => c,
             Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
@@ -186,11 +242,7 @@ pub(crate) fn cmd_clear(cwd: &Path, args: &[String]) -> (i32, String) {
         );
     }
 
-    if let Some(idx) = args.iter().position(|a| a == "--session") {
-        let prefix = args.get(idx + 1).map(String::as_str).unwrap_or("");
-        if prefix.is_empty() {
-            return (EXIT_USAGE, CLEAR_SESSION_USAGE.to_string());
-        }
+    if let ClearForm::Session(prefix) = form {
         let db = match store::open_store(&root) {
             Ok(c) => c,
             Err(e) => return (EXIT_FAILURE, format!("error: {e}")),

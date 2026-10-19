@@ -403,7 +403,7 @@ fn find_states_no_count_because_it_prints_no_capped_table() {
 }
 
 #[test]
-fn find_reads_a_format_flag_as_one_more_query_word() {
+fn find_refuses_a_format_flag_it_does_not_declare() {
     let fx = Fixture::plain("find-formats");
 
     let named = fx.stdout(&["find", "PriceSource"]);
@@ -412,13 +412,16 @@ fn find_reads_a_format_flag_as_one_more_query_word() {
         "{named}"
     );
 
-    // `--resources` is `find`'s only flag, so `--compact` joins the query
-    // instead of selecting a format: the words name no declaration, and the
-    // answer keeps the one text shape `find` has -- no declaration block, so
-    // no trailer either.
-    let with_flag = fx.stdout(&["find", "PriceSource", "--compact"]);
-    assert_ne!(with_flag, named, "{with_flag}");
-    assert!(!with_flag.contains("next: "), "{with_flag}");
+    // `--resources` is `find`'s only flag, so `--compact` is refused before
+    // the query runs instead of joining the query text.
+    let out = fx.run(&["find", "PriceSource", "--compact"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let stdout = stdout_of(&out);
+    assert_eq!(
+        first_line(&stdout),
+        "error: unrecognized argument '--compact'"
+    );
+    assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
 }
 
 #[test]

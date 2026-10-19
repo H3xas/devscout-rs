@@ -66,10 +66,69 @@ fn cmd_clear_whole_store_removes_cache_db_and_answers_cache_cleared() {
         seed_row(&conn, "s1", "a.ts");
     }
     assert!(root.join(".scout").join("cache.db").exists());
-    let (code, out) = cmd_clear(&root, &[]);
+    let (code, out) = cmd_clear(&root, &["--all".to_string()]);
     assert_eq!(code, 0);
     assert_eq!(out, "cache cleared");
     assert!(!root.join(".scout").join("cache.db").exists());
+}
+
+fn clear_usage() -> String {
+    format!(
+        "{}\n{}\n{}",
+        crate::usage::CLEAR_ALL_USAGE,
+        crate::usage::CLEAR_OLDER_THAN_USAGE,
+        crate::usage::CLEAR_SESSION_USAGE
+    )
+}
+
+fn assert_usage_error(root: &PathBuf, args: &[&str]) {
+    let argv: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+    let (code, out) = cmd_clear(root, &argv);
+    assert_eq!(code, 2, "args {args:?}");
+    assert_eq!(out, clear_usage(), "args {args:?}");
+    assert!(
+        root.join(".scout").join("cache.db").exists(),
+        "a refused form must leave the store in place: {args:?}"
+    );
+}
+
+#[test]
+fn cmd_clear_requires_exactly_one_form() {
+    let root = clear_root("clear-one-form");
+    {
+        let conn = store::open_store(&root).unwrap();
+        seed_row(&conn, "abc-1111", "a.ts");
+    }
+    assert_usage_error(&root, &[]);
+    assert_usage_error(&root, &["src"]);
+    assert_usage_error(&root, &["--older-than", "9999", "--session", "abc-1111"]);
+    assert_usage_error(&root, &["--all", "--older-than", "9999"]);
+    assert_usage_error(&root, &["--all", "--session", "abc-1111"]);
+    assert_usage_error(
+        &root,
+        &["--all", "--older-than", "9999", "--session", "abc-1111"],
+    );
+}
+
+#[test]
+fn cmd_clear_repeating_one_form_keeps_the_first_value() {
+    let root = clear_root("clear-repeat-form");
+    {
+        let conn = store::open_store(&root).unwrap();
+        seed_row(&conn, "abc-1111", "a.ts");
+        seed_row(&conn, "abc-2222", "b.ts");
+    }
+    let (code, out) = cmd_clear(
+        &root,
+        &[
+            "--session".to_string(),
+            "abc-1111".to_string(),
+            "--session".to_string(),
+            "abc-2222".to_string(),
+        ],
+    );
+    assert_eq!(code, 0);
+    assert_eq!(out, "deleted 1 row for session abc-1111");
 }
 
 #[test]
@@ -160,10 +219,8 @@ fn cmd_clear_session_missing_value_is_a_usage_error() {
 }
 
 #[test]
-fn cmd_clear_older_than_flag_takes_priority_over_session_flag_like_node_indexof_order() {
-    // `clear` checks `--older-than` before `--session`, so a call carrying
-    // both takes the age-based branch, whatever `--session` says.
-    let root = clear_root("clear-precedence");
+fn cmd_clear_two_forms_are_a_usage_error_and_touch_no_store() {
+    let root = clear_root("clear-two-forms");
     {
         let conn = store::open_store(&root).unwrap();
         seed_row(&conn, "abc-1111", "a.ts");
@@ -177,9 +234,10 @@ fn cmd_clear_older_than_flag_takes_priority_over_session_flag_like_node_indexof_
             "9999".to_string(),
         ],
     );
-    assert_eq!(code, 0);
-    assert_eq!(
-        out, "deleted 0 rows older than 9999d",
-        "the --older-than branch must win"
-    );
+    assert_eq!(code, 2);
+    assert_eq!(out, clear_usage());
+    let conn = store::open_store(&root).unwrap();
+    assert!(store::lookup_read(&conn, "abc-1111", "a.ts", "")
+        .unwrap()
+        .is_some());
 }

@@ -55,12 +55,14 @@ fn impact_target_resolves(index: &GraphIndex, seed: &str) -> bool {
 }
 
 // A suggestion is only worth printing if the verb would READ its argument as
-// the seed. Every query verb skips an argument that starts with `--`, so a
-// path or an id that does would be taken for a flag: the command would come
-// back a usage error rather than an answer, which is exactly what the resolve
-// filter exists to prevent.
+// the seed. Every verb runs the shared argument scan first, and the scan
+// refuses any flag-shaped token a verb does not declare, so a path or an id
+// that is flag-shaped would come back a refusal rather than an answer -- the
+// opposite of what the resolve filter exists to prevent.
 fn reads_as_a_seed(argv: &NextArgv) -> bool {
-    argv.iter().skip(1).all(|arg| !arg.starts_with("--"))
+    argv.iter()
+        .skip(1)
+        .all(|arg| arg == "-" || !arg.starts_with('-'))
 }
 
 // Every list leaves through here, so the two rules that make a suggestion worth
