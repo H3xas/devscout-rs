@@ -148,8 +148,9 @@ with a one-line marker. The index works the same without them.
 
 ## Project status
 
-devscout is pre-1.0 and follows semantic versioning; releases are cut from `v*` tags, and a
-minor release may change the artifact layout ([Upgrading](docs/guides/upgrading.md)). Changes:
+devscout is pre-1.0 and follows semantic versioning; releases are cut from `v*` tags, and
+each documented surface has one of four stability tiers
+([Stability policy](docs/reference/stability.md)). Changes:
 [CHANGELOG.md](CHANGELOG.md). Security reports: [SECURITY.md](SECURITY.md). How the project is
 run: [GOVERNANCE.md](GOVERNANCE.md), [MAINTAINERS.md](MAINTAINERS.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).

@@ -10,6 +10,7 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 | Understand the graph, edges, tiers, seeds and outcomes | [Concepts](concepts.md) |
 | Know what devscout does not do | [Limitations](limitations.md) |
 | Look up a command or flag | [CLI reference](reference/cli.md) |
+| Know which surfaces a release keeps | [Stability](reference/stability.md) |
 | Understand what an exit code means | [Exit codes](reference/exit-codes.md) |
 | Parse `--json` output | [JSON output](reference/json-output.md) |
 | Read a whole repository's facts in one pass | [Fact export](reference/fact-export.md) |
@@ -37,6 +38,8 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 ## Reference
 
 - [CLI](reference/cli.md): every command and flag.
+- [Stability](reference/stability.md): the tiers, their change rules and the
+  deprecation ledger.
 - [JSON output](reference/json-output.md): the `--json` answer contract.
 - [Exit codes](reference/exit-codes.md): the four statuses a verb returns, and what produces each.
 - [Fact export](reference/fact-export.md): the versioned NDJSON stream `export` writes, its

@@ -56,4 +56,5 @@ moved import, no complete compilation, nothing confirmed, or an unreadable artif
 ## After an upgrade, answers or artifacts look wrong
 
 While the version is `0.x`, minor bumps may change artifact layout; delete the artifact directory
-and re-run `devscout map`. See [Upgrading](upgrading.md).
+and re-run `devscout map`. Artifact layout is in the Internal tier of the
+[stability policy](../reference/stability.md). See [Upgrading](upgrading.md).

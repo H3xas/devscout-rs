@@ -90,8 +90,32 @@ force-push before merge; CODEOWNERS review does not substitute for the DCO trail
 
 - Keep changes focused; unrelated cleanup belongs in its own PR.
 - Add or update tests for behavior you add or change.
-- Update `CHANGELOG.md` under `[Unreleased]` for anything user-visible.
+- Update `CHANGELOG.md` under `[Unreleased]` for anything user-visible (see
+  [Changelog](#changelog)).
 - Fill in the pull request template, including the DCO checkbox.
+
+## Changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Write every
+entry for the reader who upgrades the tool.
+
+- **Categories.** Under a version heading, use only `Added`, `Changed`, `Deprecated`,
+  `Removed`, `Fixed`, `Security` and `Upgrade`.
+- **Size.** One bullet has at most 3 lines, and no line of a bullet is longer than 100
+  characters. A bullet says what changed for the user, and it links to the docs for detail.
+  Do not name an internal constant. Describe its effect instead.
+- **`### Upgrade`.** Add an `Upgrade` subsection for work the reader must do: a re-index, a
+  configuration change or another step. A change of the graph schema, the fragment
+  generation, the answer `schema_version` or the manifest version always needs one.
+- **Compare links.** Every tagged version heading has one link definition. `[Unreleased]`
+  compares the newest version tag with `HEAD`. Each dated version compares the next older
+  tag with its own tag. The oldest tagged version links its tree. `[0.1.0]` has no tag and
+  no definition.
+- **Ledger.** A deprecation adds a row to the deprecation ledger in
+  [the stability page](docs/reference/stability.md). The row names the tier, the release
+  that deprecates, the due release and the replacement. A new Experimental surface adds a
+  `trial` row with its due release. The release that reaches the due version records Go or
+  Drop.
 
 ## Reaching release-gate confidence locally
 
