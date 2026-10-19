@@ -106,7 +106,7 @@ pub(crate) fn tmp_names(target: &Path) -> impl Iterator<Item = PathBuf> {
 /// gives the previous stamp, so one run never offers the same name twice.
 pub(crate) fn backup_names(
     target: &Path,
-    mut stamp: impl FnMut() -> String + 'static,
+    stamp: impl FnMut() -> String + 'static,
 ) -> impl Iterator<Item = PathBuf> {
     #[cfg(test)]
     if let Some(names) = test_support::take_candidates() {
@@ -115,7 +115,7 @@ pub(crate) fn backup_names(
     Names(NamesInner::Backup {
         target: target.to_path_buf(),
         name: file_name(target, "backup"),
-        stamp: Box::new(move || stamp()),
+        stamp: Box::new(stamp),
         previous: None,
         remaining: ATTEMPTS,
     })
@@ -145,6 +145,7 @@ enum NamesInner {
         previous: Option<String>,
         remaining: u64,
     },
+    #[cfg(test)]
     Fixed(std::vec::IntoIter<PathBuf>),
 }
 
@@ -184,6 +185,7 @@ impl Iterator for Names {
                 *previous = Some(value.clone());
                 Some(target.with_file_name(format!("{name}.bak.{value}")))
             }
+            #[cfg(test)]
             NamesInner::Fixed(names) => names.next(),
         }
     }
