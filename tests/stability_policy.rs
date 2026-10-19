@@ -255,6 +255,16 @@ fn format_version(version: Version) -> String {
     format!("{}.{}.{}", version.0, version.1, version.2)
 }
 
+/// The next `0.N.0` release after a `0.N.P` package version. A release edit
+/// moves `[Unreleased]` into that version, so the checks that name a future
+/// release derive it here instead of writing a version that later ships.
+fn next_minor(value: &str) -> Option<String> {
+    let Some((0, minor, _)) = version_of(value) else {
+        return None;
+    };
+    Some(format!("0.{}.0", minor + 1))
+}
+
 struct TierRow {
     surface: String,
     kind: String,
@@ -916,6 +926,28 @@ fn parse_changelog(text: &str) -> (Vec<Section>, Vec<(String, String, usize)>, F
     (sections, definitions, failures)
 }
 
+/// The ruled CHANGELOG section labels whose `### Removed` text names every
+/// old page. A release moves the note from `[Unreleased]` into its dated
+/// section, so the note is looked up by content and not by heading.
+fn removal_holders(sections: &[Section], pages: &[&str]) -> Vec<String> {
+    let mut holders = Vec::new();
+    for section in sections {
+        let ruled = section.label == "Unreleased"
+            || section.version.is_some_and(|version| version >= (0, 11, 0));
+        if !ruled {
+            continue;
+        }
+        let body = section.body.join("\n");
+        let Some(removed) = subsection(&body, "### Removed") else {
+            continue;
+        };
+        if pages.iter().all(|page| removed.contains(page)) {
+            holders.push(section.label.clone());
+        }
+    }
+    holders
+}
+
 fn heading_failures(sections: &[Section]) -> Failures {
     let mut failures = Failures::new();
     let Some(first) = sections.first() else {
@@ -1109,6 +1141,41 @@ fn changelog_failures(text: &str, repository: &str) -> Failures {
     failures
 }
 
+/// The CHANGELOG after the release step of `RELEASING.md`: the `[Unreleased]`
+/// body becomes the dated section for `version`, and both compare links move.
+fn released_changelog(text: &str, version: &str, date: &str, repository: &str) -> String {
+    let heading = "## [Unreleased]";
+    let start = text
+        .find(heading)
+        .expect("the CHANGELOG has no Unreleased heading");
+    let Some(body) = section(text, heading) else {
+        panic!("the CHANGELOG has no Unreleased section");
+    };
+    let body_end = start + heading.len() + body.len();
+    let (sections, _, _) = parse_changelog(text);
+    let newest = sections
+        .iter()
+        .skip(1)
+        .find_map(|section| section.version)
+        .map(format_version)
+        .expect("the CHANGELOG has no dated section");
+    let old = format!("[Unreleased]: {repository}/compare/v{newest}...HEAD");
+    let fresh = format!(
+        "[Unreleased]: {repository}/compare/v{version}...HEAD\n\
+         [{version}]: {repository}/compare/v{newest}...v{version}"
+    );
+    let tail = text[body_end..].replacen(&old, &fresh, 1);
+    assert_ne!(
+        tail,
+        text[body_end..],
+        "the CHANGELOG has no `[Unreleased]` link for v{newest}"
+    );
+    format!(
+        "{}{heading}\n\n## [{version}] - {date}\n{body}{tail}",
+        &text[..start]
+    )
+}
+
 fn single_row_ledger(row: &str) -> String {
     format!(
         "## Deprecation ledger\n\n| Surface | Tier | Since | Due | Status | Note |\n| --- | --- | --- | --- | --- | --- |\n{row}\n"
@@ -1207,9 +1274,23 @@ fn stability_policy_ac_1_page_has_the_tier_and_ledger_sections() {
         internal.to_lowercase().contains("no promise"),
         "the Internal rule does not state that it makes no promise"
     );
+    let (tiers, tier_failures) = tier_rows(&stability);
     assert!(
-        table_blocks(experimental).is_empty(),
-        "the Experimental section holds a table, and no surface is Experimental in 0.11.0"
+        tier_failures.is_empty(),
+        "the tier tables could not be read:\n  {}",
+        tier_failures.join("\n  ")
+    );
+    let (ledger, ledger_failures) = ledger_rows(&stability);
+    assert!(
+        ledger_failures.is_empty(),
+        "the ledger could not be read:\n  {}",
+        ledger_failures.join("\n  ")
+    );
+    let trial = trial_agreement(&ledger, &tiers);
+    assert!(
+        trial.is_empty(),
+        "an Experimental surface and the ledger disagree:\n  {}",
+        trial.join("\n  ")
     );
     assert!(
         experimental_folded.contains(
@@ -1609,7 +1690,8 @@ fn stability_policy_ac_4_an_open_row_at_its_due_version_fails() {
         "a removed row due now was refused: {failures:?}"
     );
 
-    let later = in_memory_row("widget", "Stable", "0.9.0", "0.11.0", "deprecated");
+    let later_version = next_minor(current).expect("the package version has no next minor");
+    let later = in_memory_row("widget", "Stable", "0.8.0", &later_version, "deprecated");
     let failures = due_failures(&[later], current);
     assert!(
         failures.is_empty(),
@@ -1693,10 +1775,26 @@ fn stability_policy_ac_5_the_moved_page_stubs_are_gone() {
     );
 
     let changelog = read_file("CHANGELOG.md");
-    let unreleased =
-        section(&changelog, "## [Unreleased]").expect("the CHANGELOG has no Unreleased section");
-    let removed =
-        subsection(unreleased, "### Removed").expect("Unreleased has no Removed subsection");
+    let (sections, _, parse_failures) = parse_changelog(&changelog);
+    assert!(
+        parse_failures.is_empty(),
+        "the CHANGELOG could not be read:\n  {}",
+        parse_failures.join("\n  ")
+    );
+    let holders = removal_holders(&sections, &OLD_PAGES);
+    assert_eq!(
+        holders.len(),
+        1,
+        "the removal note is in {holders:?}; it must be in exactly one ruled section"
+    );
+    let holder_body = sections
+        .iter()
+        .find(|section| section.label == holders[0])
+        .expect("the removal section vanished")
+        .body
+        .join("\n");
+    let removed = subsection(&holder_body, "### Removed")
+        .expect("the removal section has no Removed subsection");
     for old in OLD_PAGES {
         assert!(
             removed.contains(old),
@@ -1807,6 +1905,60 @@ fn changelog_link_cases(good: &str) {
         &with_orphan,
         "no heading",
         "a definition with no heading is not refused",
+    );
+}
+
+#[test]
+fn stability_policy_ac_6_the_release_edit_keeps_the_rules_green() {
+    let repository = env!("CARGO_PKG_REPOSITORY");
+    let current = env!("CARGO_PKG_VERSION");
+    let version = next_minor(current).expect("the package version has no next minor");
+    let released = released_changelog(
+        &read_file("CHANGELOG.md"),
+        &version,
+        "2026-10-20",
+        repository,
+    );
+
+    let failures = changelog_failures(&released, repository);
+    assert!(
+        failures.is_empty(),
+        "a valid release edit breaks the CHANGELOG rules:\n  {}",
+        failures.join("\n  ")
+    );
+
+    let (sections, _, parse_failures) = parse_changelog(&released);
+    assert!(
+        parse_failures.is_empty(),
+        "the released CHANGELOG could not be read:\n  {}",
+        parse_failures.join("\n  ")
+    );
+    let holders = removal_holders(&sections, &OLD_PAGES);
+    assert_eq!(
+        holders.len(),
+        1,
+        "the release edit leaves the removal note in {holders:?}"
+    );
+
+    let (ledger, ledger_failures) = ledger_rows(&read_file("docs/reference/stability.md"));
+    assert!(
+        ledger_failures.is_empty(),
+        "the ledger could not be read:\n  {}",
+        ledger_failures.join("\n  ")
+    );
+    let due = due_failures(&ledger, &version);
+    assert!(
+        due.is_empty(),
+        "the {version} release leaves an open ledger row due:\n  {}",
+        due.join("\n  ")
+    );
+
+    let after = next_minor(&version).expect("the release version has no next minor");
+    let row = in_memory_row("widget", "Stable", "0.8.0", &after, "deprecated");
+    let refused = due_failures(&[row], &version);
+    assert!(
+        refused.is_empty(),
+        "a row due after {version} is refused at it: {refused:?}"
     );
 }
 
