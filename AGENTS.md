@@ -1,0 +1,59 @@
+# Agent instructions
+
+This is the one instruction file for coding agents that work on this repository.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists every gate that a pull request runs.
+
+## Comments
+
+Code shows how; a comment earns its place only by carrying a *why* the
+code can't. Test intent belongs in the test itself or the fixture
+README. A hook and CI reject "Case X:" notes, file:line citations,
+tracker ids, tool/model names, plan labels ("Unit A3 item 4", bare
+"item 7"), and test narration ("probes", "exercises the") in comments
+and commit messages.
+
+Bad:  `// Case a: Widget shares a name with Gadget -- probes bare-name lookup`
+Good: `// Bare-name lookup must skip nested types to avoid Widget/Gadget collisions`
+Scan: `python3 .claude/hooks/comment-hygiene.py --scan`
+Scan commits: `python3 .claude/hooks/comment-hygiene.py --scan-commits origin/main..HEAD`
+Selfcheck: `python3 .claude/hooks/comment-hygiene.py --selfcheck`
+
+## Fixtures
+
+Fixture sources carry no narrative headers. Case notes live in the fixture directory's own
+`README.md`.
+
+## Size and complexity
+
+`tools/size-ratchet.toml` caps every file under `src/` and the exemptions the tree can carry. A new
+file over the limit is split, not added to the list. Run
+`sh tools/check-size-and-complexity.sh`.
+
+## Tests that start the binary
+
+Each test that starts the binary uses a fresh temporary `HOME`, `SCOUT_REGISTRY` and
+`SCOUT_CONTENT_DB`. A shared store or configuration makes parallel tests collide.
+
+## Commits
+
+Every commit carries the sign-off: run `git commit -s`. Run `sh tools/check-dco.sh` on the range
+before a pull request.
+
+## Public prose
+
+Run `sh tools/check-docs-hygiene.sh`. It scans tracked Markdown and `llms.txt` for tracker ids and
+acceptance labels. Public prose carries no private path and no internal record.
+
+## Architecture table
+
+`ARCHITECTURE.md` maps every module under `src/` to its responsibility. When you add, move or
+remove a module, update the table. Run `sh tools/check-architecture.sh`.
+
+## Documentation index
+
+A page that joins the docs index (`docs/README.md`) also joins `llms.txt`.
+
+## Full gate list
+
+[CONTRIBUTING.md](CONTRIBUTING.md) lists every gate, the build and test commands, and the sign-off
+rule.

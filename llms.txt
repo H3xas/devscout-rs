@@ -1,0 +1,49 @@
+# devscout
+
+> Fast code index for C#, TypeScript, JavaScript and Rust: map, find, references, impact and tests from the command line.
+
+The links below are relative to this file at the commit that contains it. Every page describes the same commit.
+
+## Start here
+
+- [README](README.md): the project overview and the routing rules.
+- [Documentation map](docs/README.md): every page, by task.
+- [Agent guide](docs/agent-guide.md): each common agent question and the command that answers it.
+
+## Concepts and guides
+
+- [Concepts](docs/concepts.md): the graph, edges, tiers, seeds and outcomes, with a glossary.
+- [How names resolve](docs/explanation/resolution.md): tiers, receiver typing and binding rules.
+- [Limitations](docs/limitations.md): one line per known gap.
+- [Install](docs/install.md): crates, release binaries and building from source.
+- [Agent hooks](docs/guides/agent-hooks.md): what `init` installs and how to remove it.
+- [Compiler facts](docs/guides/compiler-facts.md): optional compiler-derived facts for C#.
+- [Cross-repo impact](docs/guides/cross-repo-impact.md): edges imported from another repository.
+- [Upgrading](docs/guides/upgrading.md): layout changes and moved pages.
+- [Troubleshooting](docs/guides/troubleshooting.md): stale, empty and ambiguous answers.
+
+## Reference
+
+- [CLI](docs/reference/cli.md): every command and flag.
+- [Language support matrix](docs/reference/support-matrix.md): each capability by language and its test.
+- [Stability](docs/reference/stability.md): the tiers, their change rules and the deprecation ledger.
+- [JSON output](docs/reference/json-output.md): the machine-readable answer contract.
+- [Exit codes](docs/reference/exit-codes.md): the four statuses a verb returns.
+- [Fact export](docs/reference/fact-export.md): the NDJSON stream `export` writes.
+- [Storage](docs/reference/storage.md): where artifacts and stores live.
+- [Environment variables](docs/reference/environment.md): the variables the binary reads.
+- [C# constructs](docs/reference/csharp-constructs.md): which constructs produce facts.
+- [Rust constructs](docs/reference/rust-constructs.md): which items and paths are indexed.
+- [.NET targets](docs/reference/dotnet-targets.md): the targets the compiler-fact path covers.
+- [Call-site evidence](docs/reference/call-site-evidence.md): what each surface records about a call site.
+
+## Contributing
+
+- [Contributing](CONTRIBUTING.md): building, testing, gates and sign-off.
+- [Architecture](ARCHITECTURE.md): the module map and where a change goes.
+- [Agent instructions](AGENTS.md): the rules a coding agent follows in this repository.
+
+## Optional
+
+- [Benchmarks](docs/benchmarks/README.md): the commands and results behind each claim.
+- [Compiler-backed enrichment design](docs/design/compiler-enrichment.md): a historical design record.

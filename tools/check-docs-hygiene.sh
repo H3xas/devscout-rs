@@ -14,8 +14,9 @@
 # two-digit labels never match).
 #
 # The scan set is every tracked lowercase `.md` path, at the root or any depth,
-# so root prose such as README.md, ROADMAP.md and CHANGELOG.md is covered too.
-# It comes from the index, so an untracked file never changes the result.
+# plus the root `llms.txt`, so root prose such as README.md, ROADMAP.md and
+# CHANGELOG.md and the agent index are covered too. It comes from the index, so
+# an untracked file never changes the result.
 #
 # Enumeration and reading both fail closed: CI consumes this exit status, so a
 # tree Git cannot enumerate, a tracked file that cannot be read, and a grep
@@ -64,7 +65,7 @@ scan_files() {
   fail=0
   for file in "$@"; do
     case "$file" in
-      *.md) ;;
+      *.md | llms.txt) ;;
       *) continue ;;
     esac
     if [ ! -f "$file" ] || [ ! -r "$file" ]; then
