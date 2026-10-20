@@ -464,6 +464,17 @@ fn support_matrix_ac_4_the_docs_index_links_the_page() {
 }
 
 #[test]
+fn support_matrix_ac_4_the_stable_promise_links_the_stability_policy() {
+    let page =
+        fs::read_to_string(root().join("docs/reference/support-matrix.md")).expect("the page");
+    assert!(page.contains("[stability policy](stability.md)"), "{page}");
+    assert!(
+        root().join("docs/reference/stability.md").exists(),
+        "the stability policy page is absent"
+    );
+}
+
+#[test]
 fn support_matrix_ac_4_drift_names_the_page_and_the_command() {
     let temp = temp_dir("drift");
     let path = temp.join("support-matrix.md");
