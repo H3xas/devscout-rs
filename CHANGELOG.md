@@ -9,60 +9,59 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- A language support matrix publishes, for each release, what devscout does for C#, TypeScript,
-  JavaScript and Rust. One committed data file, `docs/reference/support-matrix.json`, renders the
-  [Language support matrix](docs/reference/support-matrix.md) page and a compact block in the
-  README, and it goes on each GitHub release as `support-matrix.json`. Every Supported or Partial
-  cell names a test or fixture in the tree, and every language level names the entry bar it meets.
-  `cargo test --test support_matrix` fails when a claim outruns its evidence, and
-  `BLESS=1 cargo test --test support_matrix` regenerates the page and the README block.
+- A published [stability policy](docs/reference/stability.md) gives every documented
+  surface a tier: Stable, Preview, Experimental or Internal. Each tier states its change
+  rule. A deprecation ledger records the release that settles each surface.
+- A language support matrix publishes what devscout does for C#, TypeScript, JavaScript and Rust,
+  with the test behind each claim. `docs/reference/support-matrix.json` renders the
+  [matrix](docs/reference/support-matrix.md) page and README block and ships on each release.
 
 ### Changed
 
 - **The `init` language census prints the level names from the support matrix.** It prints
   `2 .cs (Stable); 1 .ts (Preview)` instead of `fully supported`, `narrower edge coverage` and
   `path-resolved edges`. A suffix with no language in the matrix keeps `(present, not indexed)`.
+- **Breaking: bare `clear` no longer removes the freshness cache.** Use `clear --all`
+  for the whole store. Bare `clear`, a positional argument and two forms exit 2 and
+  leave the store in place ([Upgrading](docs/guides/upgrading.md)).
+- **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
+  prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
+  stay, as before ([Storage](docs/reference/storage.md)).
 
-- **Breaking: bare `clear` no longer removes the whole freshness cache.** `clear` takes exactly
-  one form. Use `clear --all` to remove the whole cache store. Bare `clear`, `clear` with a
-  positional argument, and `clear` with two forms exit 2 with the `clear` usage and leave the
-  store in place.
+### Removed
 
-- **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and prints
-  `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files stay, as before.
+- The moved pages `docs/answer-contract.md`, `docs/csharp-coverage.md`,
+  `docs/dotnet-target-coverage.md` and `docs/call-site-evidence-matrix.md` are gone.
+  [Upgrading](docs/guides/upgrading.md) maps each old path to its new page.
 
 ### Fixed
 
-- **The `sections` example on the JSON output reference matches the renderer.** Each section
-  answer now keeps the typed query and lists its one member, as a real run on
-  `fixtures/candidate-sections/` prints it. The `ambiguous` examples and the four worked examples
-  on the same page are real fixture runs too. A new integration test pins all seven against the
-  binary.
+- **The `sections` example on the JSON output page matches the renderer.** Each
+  section answer keeps the typed query and lists its one member, as a real run prints
+  it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
+- **Every verb answers `--help` and `-h` instead of running with it.** `init --help`
+  no longer registers a scope, `map --help` no longer maps, and `clear --help` no
+  longer removes the cache ([CLI reference](docs/reference/cli.md)).
+- **A verb refuses a flag it does not declare.** The refusal names the token and
+  prints the verb's usage. The token never becomes a scope, a query word or a file
+  ([CLI reference](docs/reference/cli.md#help-and-unknown-flags)).
+- **A conditional `exports` or `imports` map falls through to the next condition.**
+  The resolver tries each matching condition in manifest order, and the first target
+  that resolves wins ([How names resolve](docs/explanation/resolution.md)).
+- The index, registry and settings writes create their temporary and backup files
+  exclusively, and skip a name that is already taken. A planted entry at such a
+  name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
+- The library API docs build again on docs.rs, and CI builds them with rustdoc
+  warnings denied.
 
-- **Every verb answers `--help` and `-h` instead of running with it.** `init --help` no longer
-  registers a scope directory, `map --help` no longer maps, and `clear --help` no longer removes
-  the whole cache store. Each verb prints its own usage on stdout, exit 0, and changes no state.
+### Upgrade
 
-- **A verb refuses a flag it does not declare.** The refusal is `error: unrecognized argument
-  '<token>'` and the verb's usage. The token never becomes a scope directory, a query word or a
-  file argument. A plumbing verb exits 1 on stderr, and the other verbs exit 2. A `next:` hint
-  never suggests a flag-shaped seed, so each suggested command still runs.
-
-- **A conditional `exports` or `imports` map now falls through to the next matching condition when
-  an earlier target does not resolve.** The resolver tries each condition that matches the usage,
-  in manifest order. Nested objects and arrays are walked depth first. The first target that
-  resolves wins. A `null` value, a target outside `./` and a target that names no indexed file let
-  the walk go on. A declaration file the index holds stops the walk with
-  `declaration-only-target`. A workspace member that an import names by package name gets the
-  TypeScript-family pass first. An existing index takes the change at its next `map` that rebuilds
-  the graph.
-
-- The index, registry and settings writes create their temporary and backup files exclusively,
-  and skip a name that is already taken. A planted entry at such a name is no longer followed or
-  truncated.
-
-- The library API docs build again on docs.rs, and CI now builds them with
-  rustdoc warnings denied.
+- Bare `clear` is now a usage error. Update scripts to `clear --all` for the
+  whole-store form, `clear --older-than <days>` or `clear --session <id>`
+  ([Upgrading](docs/guides/upgrading.md)).
+- A verb now refuses a flag it does not declare. Remove stray flags from scripts.
+  The refusal names the token and prints the usage
+  ([CLI reference](docs/reference/cli.md)).
 
 ## [0.10.0] - 2026-10-19
 
@@ -1279,3 +1278,14 @@ in its own method"). Both change observable output, hence the minor bump.
 
 Initial public release: `map`, `find`, `refs`, `impact`, `init`, `stats`, `clear` over a
 C# and TypeScript/JavaScript index.
+
+[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/H3xas/devscout-rs/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/H3xas/devscout-rs/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/H3xas/devscout-rs/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/H3xas/devscout-rs/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/H3xas/devscout-rs/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/H3xas/devscout-rs/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/H3xas/devscout-rs/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/H3xas/devscout-rs/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/H3xas/devscout-rs/tree/v0.2.0

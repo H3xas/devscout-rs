@@ -6,7 +6,7 @@
       "id": "stable",
       "name": "Stable",
       "bar": "All five query commands answer from this language's own edges; a construct catalogue page exists at `docs/reference/<name>-constructs.md`; and a cited result shows precise-tier precision of at least 0.98 on a public pinned corpus.",
-      "promise": "A change to answer content is stated in the release notes."
+      "promise": "A change to answer content is stated in the release notes, as the [stability policy](stability.md) requires."
     },
     {
       "id": "preview",

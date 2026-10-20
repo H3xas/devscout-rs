@@ -10,7 +10,7 @@ A level is a promise with a measurable entry bar.
 
 | Level | Entry bar | Promise |
 | --- | --- | --- |
-| **Stable** | All five query commands answer from this language's own edges; a construct catalogue page exists at `docs/reference/<name>-constructs.md`; and a cited result shows precise-tier precision of at least 0.98 on a public pinned corpus. | A change to answer content is stated in the release notes. |
+| **Stable** | All five query commands answer from this language's own edges; a construct catalogue page exists at `docs/reference/<name>-constructs.md`; and a cited result shows precise-tier precision of at least 0.98 on a public pinned corpus. | A change to answer content is stated in the release notes, as the [stability policy](stability.md) requires. |
 | **Preview** | The language is indexed and graphed, `find` is Supported, and every relationship cell that is Supported or Partial for it names a test. | Output may change in any minor release. |
 | **Experimental** | The language is behind a flag that the generated CLI reference documents. | The language may change or be removed in any release. |
 
