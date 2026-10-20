@@ -7,7 +7,8 @@ upgrade can need.
 
 While the version is `0.x`, minor bumps may change artifact layout — delete the artifact directory
 and re-run `devscout map` after upgrading. Where the artifact directory is depends on whether the
-root is a git repository; see [Storage](../reference/storage.md).
+root is a git repository; see [Storage](../reference/storage.md). The artifact names and layout
+are in the Internal tier of the [stability policy](../reference/stability.md).
 
 The per-file extraction cache and the compiler-fact artifact carry a generation in their file
 names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the artifact directory,
@@ -48,9 +49,13 @@ The `--json` answers carry their own `schema_version`, described in
 ## Moved documentation pages
 
 The JSON contract, the C# construct catalogue, the .NET target catalogue and the call-site
-evidence page moved under [`docs/reference/`](../README.md#reference) as
-[JSON output](../reference/json-output.md), [C# constructs](../reference/csharp-constructs.md),
-[.NET targets](../reference/dotnet-targets.md) and
-[Call-site evidence](../reference/call-site-evidence.md). Each old path answers with a one-line
-pointer for one release and is removed in the next minor release;
-[CHANGELOG.md](../../CHANGELOG.md) names the old paths.
+evidence page moved under [`docs/reference/`](../README.md#reference). Their old paths were
+removed in 0.11.0:
+
+- `docs/answer-contract.md` is now [JSON output](../reference/json-output.md).
+- `docs/csharp-coverage.md` is now [C# constructs](../reference/csharp-constructs.md).
+- `docs/dotnet-target-coverage.md` is now [.NET targets](../reference/dotnet-targets.md).
+- `docs/call-site-evidence-matrix.md` is now [Call-site evidence](../reference/call-site-evidence.md).
+
+The deprecation ledger in the [stability policy](../reference/stability.md) records each removal
+and its due version.

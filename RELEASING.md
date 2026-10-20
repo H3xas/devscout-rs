@@ -7,10 +7,15 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
 ## Cutting a release
 
 1. Update `CHANGELOG.md` (move `[Unreleased]` into a dated `[x.y.z]` section) and bump the
-   `version` in `Cargo.toml` in the same commit. Refresh `Cargo.lock` with
-   `cargo update -p devscout-rs --offline`, and update the release named in the benchmark note
-   in `docs/benchmarks/README.md` so the scorecard says whether this release changes resolver
-   output.
+   `version` in `Cargo.toml` in the same commit. Add the `[x.y.z]` compare-link definition and
+   change the `[Unreleased]` definition to compare the new tag with `HEAD`. Check that each
+   user step has its `### Upgrade` entry. For each open row of the deprecation ledger in
+   `docs/reference/stability.md` that is due at this version, settle the row. Remove the
+   surface and mark the row `removed`, or record Go or Drop for an Experimental row.
+   `cargo test --test stability_policy` fails after the version bump until every due row is
+   settled. Refresh `Cargo.lock` with `cargo update -p devscout-rs --offline`, and update the
+   release named in the benchmark note in `docs/benchmarks/README.md` so the scorecard says
+   whether this release changes resolver output.
 2. Merge that to `main`, then push a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
    A release branch that touches anything under `.github/workflows/` cannot be pushed over
