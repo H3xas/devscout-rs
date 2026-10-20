@@ -7,7 +7,9 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
 ## Cutting a release
 
 1. Update `CHANGELOG.md` (move `[Unreleased]` into a dated `[x.y.z]` section) and bump the
-   `version` in `Cargo.toml` in the same commit. Refresh `Cargo.lock` with
+   `version` in `Cargo.toml` in the same commit. Bump the `version` in
+   `docs/reference/support-matrix.json` to the same value, then regenerate its page and the
+   README block with `BLESS=1 cargo test --test support_matrix`. Refresh `Cargo.lock` with
    `cargo update -p devscout-rs --offline`, and update the release named in the benchmark note
    in `docs/benchmarks/README.md` so the scorecard says whether this release changes resolver
    output.
@@ -20,8 +22,8 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
    (`git@github.com:H3xas/devscout-rs.git`), or run `gh auth refresh -h github.com -s workflow`.
 3. The `Release` workflow builds Linux/macOS/Windows binaries, signs each with cosign
    (keyless), attests build provenance for each, generates a CycloneDX SBOM, and attaches
-   all of it — plus the pre-existing `.sha256` sidecars — to the GitHub Release created for
-   that tag. It never publishes to crates.io on its own.
+   all of it — plus the pre-existing `.sha256` sidecars and `support-matrix.json` — to the
+   GitHub Release created for that tag. It never publishes to crates.io on its own.
 4. To publish the same version to crates.io, run the `Release` workflow manually
    (`workflow_dispatch`) against the `vX.Y.Z` tag with the `publish` input set to `true`.
    This requires the one-time Trusted Publishing setup below to already be in place.

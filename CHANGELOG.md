@@ -7,7 +7,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A language support matrix publishes, for each release, what devscout does for C#, TypeScript,
+  JavaScript and Rust. One committed data file, `docs/reference/support-matrix.json`, renders the
+  [Language support matrix](docs/reference/support-matrix.md) page and a compact block in the
+  README, and it goes on each GitHub release as `support-matrix.json`. Every Supported or Partial
+  cell names a test or fixture in the tree, and every language level names the entry bar it meets.
+  `cargo test --test support_matrix` fails when a claim outruns its evidence, and
+  `BLESS=1 cargo test --test support_matrix` regenerates the page and the README block.
+
 ### Changed
+
+- **The `init` language census prints the level names from the support matrix.** It prints
+  `2 .cs (Stable); 1 .ts (Preview)` instead of `fully supported`, `narrower edge coverage` and
+  `path-resolved edges`. A suffix with no language in the matrix keeps `(present, not indexed)`.
 
 - **Breaking: bare `clear` no longer removes the whole freshness cache.** `clear` takes exactly
   one form. Use `clear --all` to remove the whole cache store. Bare `clear`, `clear` with a

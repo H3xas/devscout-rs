@@ -8,6 +8,7 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 | --- | --- |
 | Install devscout or verify a downloaded binary | [Install](install.md) |
 | Understand the graph, edges, tiers, seeds and outcomes | [Concepts](concepts.md) |
+| See what each language supports, and the test behind each claim | [Language support matrix](reference/support-matrix.md) |
 | Know what devscout does not do | [Limitations](limitations.md) |
 | Look up a command or flag | [CLI reference](reference/cli.md) |
 | Understand what an exit code means | [Exit codes](reference/exit-codes.md) |
@@ -37,6 +38,7 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 ## Reference
 
 - [CLI](reference/cli.md): every command and flag.
+- [Language support matrix](reference/support-matrix.md): every capability by language, and the test behind each claim.
 - [JSON output](reference/json-output.md): the `--json` answer contract.
 - [Exit codes](reference/exit-codes.md): the four statuses a verb returns, and what produces each.
 - [Fact export](reference/fact-export.md): the versioned NDJSON stream `export` writes, its

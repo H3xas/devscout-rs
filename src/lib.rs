@@ -70,6 +70,8 @@ pub mod semantic;
 pub mod store;
 /// Symbol-name suggestions for unsuccessful queries.
 pub mod suggest;
+/// The fail-closed reader of the committed language support matrix.
+pub mod support_matrix;
 /// Query-verb telemetry: one JSON line per invocation under `SCOUT_TELEMETRY=1`.
 pub mod telemetry;
 /// MassTransit transport configuration facts, recognized through a closed
