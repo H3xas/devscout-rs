@@ -15,6 +15,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A language support matrix publishes what devscout does for C#, TypeScript, JavaScript and Rust,
   with the test behind each claim. `docs/reference/support-matrix.json` renders the
   [matrix](docs/reference/support-matrix.md) page and README block and ships on each release.
+- An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
+  `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
+  of contributor rules for coding agents.
 
 ### Changed
 

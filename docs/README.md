@@ -1,6 +1,7 @@
 # devscout documentation
 
 Plain Markdown, versioned with the code: the copy under a release tag describes that release.
+The machine-readable index is [llms.txt](../llms.txt).
 
 ## I want to…
 
@@ -8,6 +9,7 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 | --- | --- |
 | Install devscout or verify a downloaded binary | [Install](install.md) |
 | Understand the graph, edges, tiers, seeds and outcomes | [Concepts](concepts.md) |
+| Work with a coding agent | [Agent guide](agent-guide.md) |
 | See what each language supports, and the test behind each claim | [Language support matrix](reference/support-matrix.md) |
 | Know what devscout does not do | [Limitations](limitations.md) |
 | Look up a command or flag | [CLI reference](reference/cli.md) |
@@ -27,6 +29,8 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 
 ## How-to guides
 
+- [Agent guide](agent-guide.md): each common agent question, the command that answers it, and how
+  to read the answer.
 - [Agent hooks](guides/agent-hooks.md): what `init` installs, what the hooks do, and how to remove
   them.
 - [Compiler facts](guides/compiler-facts.md): acquire, import and read an optional

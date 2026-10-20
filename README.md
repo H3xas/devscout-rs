@@ -108,8 +108,10 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
   interface, callers of a member through a base type, the blast radius of a file.
 - **Use `rg`** to find a distinctive string. It is as correct and faster there; the
   [benchmarks](docs/benchmarks/README.md) publish where each tool wins.
-- **Candidates are labelled.** Heuristic rows carry a `tier`; message-bus rows are possible
-  routes, not verified ones. `--no-guess` and `--no-bus` remove them.
+- **Heuristic rows are labelled.** A `uses-member` row carries a `tier`: `ext` or `guess`.
+  Message-bus rows are possible routes (`bus-hop`), not verified ones. `--no-guess`, `--no-dispatch`
+  and `--no-bus` remove them. The [agent guide](docs/agent-guide.md) maps each question to a
+  command.
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 
@@ -125,6 +127,7 @@ with a one-line marker. The index works the same without them.
 | I want to | Read |
 | --- | --- |
 | Find the right page | [Documentation map](docs/README.md) |
+| Work with a coding agent | [Agent guide](docs/agent-guide.md) |
 | Understand the graph, edges, tiers and seeds | [Concepts](docs/concepts.md) |
 | Look up a command, flag or variable | [Reference](docs/README.md#reference) |
 | Enrich C# with compiler-verified facts | [Compiler facts](docs/guides/compiler-facts.md) |

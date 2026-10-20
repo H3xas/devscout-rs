@@ -237,6 +237,23 @@ else
   assert_contains "unreadable tracked file" 'tracked file is missing or unreadable: locked.md'
 fi
 
+# The root llms.txt joins the scan set, so a tracker id there fails like one in
+# a Markdown page.
+new_fixture llms-txt-positive
+printf 'Clean prose.\nSecond line names ZZ-555.\n' > "$fixture/llms.txt"
+git -C "$fixture" add llms.txt
+run_gate "$fixture/tools/check-docs-hygiene.sh"
+assert "tracker id in llms.txt" fail
+assert_contains "tracker id in llms.txt" 'llms.txt: tracker id: 2:'
+
+# A .txt file other than the root llms.txt stays outside the scan set.
+new_fixture txt-near-miss
+printf 'Notes naming ZZ-556.\n' > "$fixture/notes.txt"
+git -C "$fixture" add notes.txt
+run_gate "$fixture/tools/check-docs-hygiene.sh"
+assert "text file outside the scan set" pass
+assert_absent "text file outside the scan set" 'notes.txt'
+
 if [ "$fail" -eq 0 ]; then
   printf 'check-docs-hygiene-selftest: all cases behaved as expected\n'
 fi
