@@ -1,21 +1,13 @@
 // The language census `init` prints: every file `walk::list_source_files`
-// enumerates, counted by extension and grouped by support tier. Kept in its
-// own sibling file (not inline in `initcmd.rs`) because that file sits at its
-// `tools/size-ratchet.toml` ceiling.
+// enumerates, counted by extension and grouped by the level the committed
+// support matrix gives its language. Kept in its own sibling file (not inline
+// in `initcmd.rs`) because that file sits at its `tools/size-ratchet.toml`
+// ceiling.
 
 use std::path::Path;
 
+use crate::support_matrix::{Refusal, SupportMatrix};
 use crate::walk;
-
-// C# gets the complete extraction path. TypeScript-family files are indexed
-// and resolved into the graph, but with narrower edge coverage. Rust files
-// are indexed and graphed through path resolution: edges a path names,
-// never a method call typed by its receiver. The remaining
-// extensions enumerated by `walk::SOURCE_EXT` are counted but not indexed.
-const FULLY_SUPPORTED_EXT: &[&str] = &[".cs"];
-const INDEXED_AND_GRAPHED_EXT: &[&str] =
-    &[".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
-const PATH_RESOLVED_EXT: &[&str] = &[".rs"];
 
 // ---------------------------------------------------------------------------
 // Language census. Rather than a second, independent recursive walker, this
@@ -36,6 +28,14 @@ fn walked_files(root: &Path) -> std::io::Result<Vec<String>> {
 }
 
 pub(super) fn census_line(root: &Path) -> String {
+    census_line_with(root, crate::support_matrix::embedded())
+}
+
+pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusal>) -> String {
+    let matrix = match matrix {
+        Ok(matrix) => matrix,
+        Err(refusal) => return format!("languages: error reading support matrix ({refusal})"),
+    };
     let files = match walked_files(root) {
         Ok(f) => f,
         Err(e) => return format!("languages: error walking sources ({e})"),
@@ -56,38 +56,25 @@ pub(super) fn census_line(root: &Path) -> String {
         }
     }
     counts.sort();
-    let (fully_supported, other): (Vec<_>, Vec<_>) = counts
-        .into_iter()
-        .partition(|(e, _)| FULLY_SUPPORTED_EXT.contains(&e.as_str()));
-    let (indexed_and_graphed, other): (Vec<_>, Vec<_>) = other
-        .into_iter()
-        .partition(|(e, _)| INDEXED_AND_GRAPHED_EXT.contains(&e.as_str()));
-    let (path_resolved, not_indexed): (Vec<_>, Vec<_>) = other
-        .into_iter()
-        .partition(|(e, _)| PATH_RESOLVED_EXT.contains(&e.as_str()));
-    let fmt_group = |g: &[(String, usize)]| {
-        g.iter()
-            .map(|(e, c)| format!("{c} {e}"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
 
     let mut groups = Vec::new();
-    if !fully_supported.is_empty() {
-        groups.push(format!("{} (fully supported)", fmt_group(&fully_supported)));
+    for level in matrix.levels() {
+        let group: Vec<&(String, usize)> = counts
+            .iter()
+            .filter(|(ext, _)| {
+                matrix
+                    .language_for_suffix(ext)
+                    .is_some_and(|language| language.level == level.id)
+            })
+            .collect();
+        if !group.is_empty() {
+            groups.push(format!("{} ({})", fmt_group(&group), level.name));
+        }
     }
-    if !indexed_and_graphed.is_empty() {
-        groups.push(format!(
-            "{} (indexed and graphed, narrower edge coverage)",
-            fmt_group(&indexed_and_graphed)
-        ));
-    }
-    if !path_resolved.is_empty() {
-        groups.push(format!(
-            "{} (indexed and graphed, path-resolved edges)",
-            fmt_group(&path_resolved)
-        ));
-    }
+    let not_indexed: Vec<&(String, usize)> = counts
+        .iter()
+        .filter(|(ext, _)| matrix.language_for_suffix(ext).is_none())
+        .collect();
     if !not_indexed.is_empty() {
         groups.push(format!(
             "{} (present, not indexed)",
@@ -95,6 +82,14 @@ pub(super) fn census_line(root: &Path) -> String {
         ));
     }
     format!("languages: {}", groups.join("; "))
+}
+
+fn fmt_group(group: &[&(String, usize)]) -> String {
+    group
+        .iter()
+        .map(|(ext, count)| format!("{count} {ext}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]
@@ -116,32 +111,39 @@ mod tests {
         dir
     }
 
+    fn matrix() -> SupportMatrix {
+        crate::support_matrix::embedded().expect("the committed data file parses")
+    }
+
     // -- census_line ---------------------------------------------------
 
     #[test]
-    fn census_line_reports_all_three_support_tiers() {
+    fn census_line_reports_each_level_and_the_unindexed_files() {
         let dir = temp_dir("census-mixed");
         fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
         fs::write(dir.join("B.cs"), "namespace X { class B {} }").unwrap();
         fs::write(dir.join("c.ts"), "export const x = 1;").unwrap();
         fs::write(dir.join("d.md"), "# doc").unwrap();
-        let line = census_line(&dir);
-        assert_eq!(line, "languages: 2 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 1 .md (present, not indexed)");
+        let line = census_line_with(&dir, Ok(matrix()));
+        assert_eq!(
+            line,
+            "languages: 2 .cs (Stable); 1 .ts (Preview); 1 .md (present, not indexed)"
+        );
     }
 
     #[test]
-    fn census_line_all_supported_omits_the_unsupported_clause() {
+    fn census_line_all_stable_omits_the_unsupported_clause() {
         let dir = temp_dir("census-cs-only");
         fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
-        let line = census_line(&dir);
-        assert_eq!(line, "languages: 1 .cs (fully supported)");
+        let line = census_line_with(&dir, Ok(matrix()));
+        assert_eq!(line, "languages: 1 .cs (Stable)");
     }
 
     #[test]
     fn census_line_no_supported_still_reports_unsupported() {
         let dir = temp_dir("census-unsupported-only");
         fs::write(dir.join("a.md"), "# doc").unwrap();
-        let line = census_line(&dir);
+        let line = census_line_with(&dir, Ok(matrix()));
         assert_eq!(line, "languages: 1 .md (present, not indexed)");
     }
 
@@ -151,19 +153,8 @@ mod tests {
         assert_eq!(census_line(&dir), "languages: no source files found");
     }
 
-    // -- language tier sanity ----------------------------------------------
-
     #[test]
-    fn census_language_tiers_are_explicit() {
-        assert_eq!(FULLY_SUPPORTED_EXT, &[".cs"]);
-        assert_eq!(
-            INDEXED_AND_GRAPHED_EXT,
-            &[".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]
-        );
-    }
-
-    #[test]
-    fn census_line_counts_every_module_suffix_in_the_indexed_tier() {
+    fn census_line_counts_every_module_suffix_in_one_preview_group() {
         let dir = temp_dir("census-module-suffixes");
         fs::write(dir.join("a.mjs"), "export const a = 1;").unwrap();
         fs::write(dir.join("b.cjs"), "module.exports = {};").unwrap();
@@ -171,13 +162,13 @@ mod tests {
         fs::write(dir.join("d.cts"), "export const d = 1;").unwrap();
         fs::write(dir.join("e.MJS"), "export const e = 1;").unwrap();
         assert_eq!(
-            census_line(&dir),
-            "languages: 1 .cjs, 1 .cts, 1 .mjs, 1 .mts (indexed and graphed, narrower edge coverage)"
+            census_line_with(&dir, Ok(matrix())),
+            "languages: 1 .cjs, 1 .cts, 1 .mjs, 1 .mts (Preview)"
         );
     }
 
     #[test]
-    fn census_line_puts_rust_between_the_typescript_tier_and_the_unindexed_files() {
+    fn census_line_groups_languages_at_the_same_level_together() {
         let dir = temp_dir("census-rust");
         fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
         fs::write(dir.join("b.ts"), "export const x = 1;").unwrap();
@@ -185,23 +176,31 @@ mod tests {
         fs::write(dir.join("d.rs"), "fn d() {}").unwrap();
         fs::write(dir.join("e.md"), "# doc").unwrap();
         assert_eq!(
-            census_line(&dir),
-            "languages: 1 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 2 .rs (indexed and graphed, path-resolved edges); 1 .md (present, not indexed)"
+            census_line_with(&dir, Ok(matrix())),
+            "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)"
         );
     }
 
     #[test]
-    fn census_line_rust_only_prints_only_the_rust_tier() {
+    fn census_line_rust_only_prints_only_the_preview_level() {
         let dir = temp_dir("census-rust-only");
         fs::write(dir.join("lib.rs"), "fn f() {}").unwrap();
         assert_eq!(
-            census_line(&dir),
-            "languages: 1 .rs (indexed and graphed, path-resolved edges)"
+            census_line_with(&dir, Ok(matrix())),
+            "languages: 1 .rs (Preview)"
         );
     }
 
     #[test]
-    fn census_rust_tier_is_explicit() {
-        assert_eq!(PATH_RESOLVED_EXT, &[".rs"]);
+    fn census_line_names_a_matrix_refusal_and_keeps_init_running() {
+        let dir = temp_dir("census-refusal");
+        let refusal =
+            crate::support_matrix::parse("support-matrix.json", "{").expect_err("refused");
+        let line = census_line_with(&dir, Err(refusal));
+        assert!(
+            line.starts_with("languages: error reading support matrix"),
+            "{line}"
+        );
+        assert!(line.contains("support-matrix.json"), "{line}");
     }
 }

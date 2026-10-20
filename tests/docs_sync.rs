@@ -282,7 +282,7 @@ fn require_structure() {
 /// Compare a rendered page with the committed one, or write it under `BLESS=1`.
 /// A drift names the page and the command that regenerates it.
 fn compare_page(path: &Path, content: &str) {
-    match sync::sync_page(path, content, bless()) {
+    match sync::sync_page(path, content, bless(), pages::REGENERATE) {
         Ok(_) => {}
         Err(message) => panic!("{message}"),
     }
@@ -432,7 +432,7 @@ fn docs_sync_ac_1_drift_names_the_page_and_the_command() {
     std::fs::create_dir_all(&directory).expect("a temporary directory is writable");
     std::fs::write(&path, "a page that is not what the code renders\n")
         .expect("write a stale page");
-    let message = sync::sync_page(&path, "what the code renders\n", false)
+    let message = sync::sync_page(&path, "what the code renders\n", false, pages::REGENERATE)
         .expect_err("a stale page is a failure");
     assert!(
         message.contains("cli.md"),
@@ -879,7 +879,8 @@ fn docs_sync_ac_7_bless_creates_missing_pages() {
     let mut written = Vec::new();
     for (name, content) in pages::pages(&help) {
         let path = directory.join(name);
-        let outcome = sync::sync_page(&path, &content, true).expect("a bless writes the page");
+        let outcome = sync::sync_page(&path, &content, true, pages::REGENERATE)
+            .expect("a bless writes the page");
         assert_eq!(outcome, sync::Outcome::Written);
         written.push((path, content));
     }
@@ -888,7 +889,8 @@ fn docs_sync_ac_7_bless_creates_missing_pages() {
         let observed = std::fs::read_to_string(path).expect("the page is readable");
         assert_eq!(&observed, content, "{} was not written", path.display());
         assert_eq!(
-            sync::sync_page(path, content, false).expect("a fresh page is not stale"),
+            sync::sync_page(path, content, false, pages::REGENERATE)
+                .expect("a fresh page is not stale"),
             sync::Outcome::Unchanged
         );
     }

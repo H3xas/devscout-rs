@@ -503,10 +503,8 @@ fn module_extensions_ac_4_vouches_javascript_test_paths_and_nothing_near_them() 
 fn module_extensions_ac_5_reports_the_suffixes_and_discloses_them() {
     let fx = Fixture::build("reporting");
     assert!(
-        fx.init_stdout.contains(
-            "languages: 5 .cjs, 2 .cts, 4 .js, 1 .jsx, 14 .mjs, 5 .mts \
-             (indexed and graphed, narrower edge coverage)"
-        ),
+        fx.init_stdout
+            .contains("languages: 5 .cjs, 2 .cts, 4 .js, 1 .jsx, 14 .mjs, 5 .mts (Preview)"),
         "{}",
         fx.init_stdout
     );

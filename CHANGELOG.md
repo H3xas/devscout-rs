@@ -12,9 +12,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A published [stability policy](docs/reference/stability.md) gives every documented
   surface a tier: Stable, Preview, Experimental or Internal. Each tier states its change
   rule. A deprecation ledger records the release that settles each surface.
+- A language support matrix publishes what devscout does for C#, TypeScript, JavaScript and Rust,
+  with the test behind each claim. `docs/reference/support-matrix.json` renders the
+  [matrix](docs/reference/support-matrix.md) page and README block and ships on each release.
 
 ### Changed
 
+- **The `init` language census prints the level names from the support matrix.** It prints
+  `2 .cs (Stable); 1 .ts (Preview)` instead of `fully supported`, `narrower edge coverage` and
+  `path-resolved edges`. A suffix with no language in the matrix keeps `(present, not indexed)`.
 - **Breaking: bare `clear` no longer removes the freshness cache.** Use `clear --all`
   for the whole store. Bare `clear`, a positional argument and two forms exit 2 and
   leave the store in place ([Upgrading](docs/guides/upgrading.md)).

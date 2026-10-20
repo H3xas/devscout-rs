@@ -348,10 +348,7 @@ fn all_mjs_ac_1_the_tree_is_pure_mjs() {
     }
     assert_eq!(paths, TREE, "the fixture's file set moved");
 
-    assert_eq!(
-        census(&fx.init_stdout),
-        "languages: 11 .mjs (indexed and graphed, narrower edge coverage)"
-    );
+    assert_eq!(census(&fx.init_stdout), "languages: 11 .mjs (Preview)");
 }
 
 #[test]

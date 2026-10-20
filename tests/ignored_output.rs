@@ -533,7 +533,7 @@ fn ignored_output_ac_5_init_census_counts_the_walked_set() {
         .find(|l| l.starts_with("languages:"))
         .expect("init prints a census line")
         .to_string();
-    assert_eq!(census, "languages: 1 .cs (fully supported)");
+    assert_eq!(census, "languages: 1 .cs (Stable)");
 }
 
 #[test]

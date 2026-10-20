@@ -81,35 +81,24 @@ candidate: `--pick N` answers the nth one, and `--pick all` answers each in its 
 
 ## Language support
 
-**C#** (`.cs`) is the complete story: definitions, inheritance, type and member references,
-implementations registered through dependency injection, and candidate message-bus routes, with
-optional compiler-verified enrichment ([Compiler facts](docs/guides/compiler-facts.md)). Which
-constructs produce facts is catalogued in [C# constructs](docs/reference/csharp-constructs.md),
-and the targets the compiler-fact path is qualified on in
-[.NET targets](docs/reference/dotnet-targets.md).
+<!-- support-matrix:begin -->
+devscout indexes C#, TypeScript, JavaScript and Rust. Each language is at one level, and a measurable entry bar decides that level:
 
-**TypeScript and JavaScript** (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) are
-indexed for `find` and file purposes and graphed with imports (tsconfig `paths` and re-export
-barrels), calls, JSX usage and dispatch. `refs`, `read`, `impact` and `tests` read those edges for
-TypeScript and JavaScript alike. File-scope declarations, including declarations in a top-level
-IIFE body, are indexed even without an export. Their references resolve within the same file only,
-except that a default import binds a declaration its file names in `export default <name>` or
-`export { <name> as default }`. Only the statement form `export default <name>` keeps the
-declaration `"local": true`. Access by its own name from another file stays unbound. The clause
-form `export { <name> as default }` exports the declaration, so its row omits `"local"`. An import
-by its own name binds it as for any exported definition. An exported definition wins a bare-name
-tie. JavaScript query quality is not measured.
+| Language | Suffixes | Level |
+| --- | --- | --- |
+| C# | `.cs` | Stable |
+| TypeScript | `.ts` `.tsx` `.mts` `.cts` | Preview |
+| JavaScript | `.js` `.jsx` `.mjs` `.cjs` | Preview |
+| Rust | `.rs` | Preview |
 
-**Angular templates** (`.html`) are read for the components that name them. Each member of an
-exported `@Component({...})` class gets a name row. A member read in the component's
-`templateUrl` file or inline `template` becomes a `uses-member` edge from the template line, so
-`refs <member>` lists the template lines that read it. TypeScript member reads (`this.x` in a
-class) are not indexed, and the `refs` answer prints a note that says so
-([Angular templates](docs/explanation/resolution.md#angular-templates)).
+JavaScript query quality is not measured.
 
-**Rust** (`.rs`) is indexed and graphed through path resolution: modules, `use` scope, calls,
-type uses, trait impls and `#[test]` functions, with no method-call typing
-([Rust constructs](docs/reference/rust-constructs.md)).
+TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
+
+[Compiler facts](docs/guides/compiler-facts.md) and [.NET targets](docs/reference/dotnet-targets.md) describe the optional C# enrichment and its coverage.
+
+[Language support matrix](docs/reference/support-matrix.md) lists every capability, cell by cell, and names the test behind each claim.
+<!-- support-matrix:end -->
 
 Every known gap, one line each: [Limitations](docs/limitations.md).
 

@@ -493,7 +493,10 @@ fn both_flags_together_skip_hooks_and_map_but_census_still_runs() {
     assert_eq!(code, 0, "stdout: {out}\nstderr: {err}");
     assert!(out.contains("hooks: skipped (--no-hooks)"), "got: {out}");
     assert!(out.contains("map: skipped (--no-map)"), "got: {out}");
-    assert!(out.contains("languages: 1 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 1 .md (present, not indexed)"), "got: {out}");
+    assert!(
+        out.contains("languages: 1 .cs (Stable); 1 .ts (Preview); 1 .md (present, not indexed)"),
+        "got: {out}"
+    );
 
     assert_eq!(
         fs::read(&path).unwrap(),
