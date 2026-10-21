@@ -59,7 +59,7 @@ This throwaway proof of concept asks whether a visitor can connect a task to com
 
 Release commit: `3231fd548ed4f965e8742278b7df1c9a89723091` (`v0.9.0`).
 
-Build: `cargo build --release --locked --offline` with a temporary target directory, from the release-pinned worktree. Binary SHA-256: `14bfb18b610a0cee0850814532715459390d4cd9e55e70cb3eae6a401329e0dd` (platform-specific build).
+Build: `cargo build --release --locked --offline` with a temporary target directory, from the release-pinned worktree. Binary SHA256: `14bfb18b610a0cee0850814532715459390d4cd9e55e70cb3eae6a401329e0dd` (platform-specific build).
 
 Captured 2026-10-15. A temporary copy of `fixtures/rust-edges` was initialized with `git init` and mapped using that binary. The page embeds 12 invocations with raw stdout/stderr/exit status and seven fixture source files. Use the evidence notebook to download those records. Capture timing may differ when repeated.
 
