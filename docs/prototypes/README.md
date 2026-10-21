@@ -34,7 +34,7 @@ node docs/prototypes/build-cinematic-demo.mjs
 
 The builder checks capture completion and decision/call/observation ordering. It does not make model calls or repeat the investigation. Replaying the commands described below reproduces tool evidence, not the original assistant decisions.
 
-Both embedded recordings match `cinematic-run.json`, and all twelve embedded source files match the pinned commit byte for byte. HTML structure, JavaScript syntax, capture ordering and graph evidence were inspected. No tests were written. Browser interaction, responsive visual inspection and representative-user learning validation remain pending because no browser session was available.
+Both embedded recordings match `cinematic-run.json`, and all twelve embedded source files match the pinned commit byte for byte. HTML structure, JavaScript syntax, capture ordering and graph evidence were inspected. No tests were written. On 2026-10-21, an independent review opened the page in Chrome at 1280 px and 390 px widths. It stepped through all eight scenes and every control. It found no horizontal scroll, no console error and no network request other than the page itself. Representative-user learning validation remains pending.
 
 ## Earlier explorations
 
@@ -44,7 +44,7 @@ The following notes describe the original workbench and the three-layout concept
 
 Open `release-explorer.html` directly in a modern browser. It is one self-contained file with no installation, external assets, server, or persistence.
 
-This throwaway proof of concept asks whether a visitor can connect a task to commands, evidence, and a justified change plan. It demonstrates devscout 0.9.0 using the existing `fixtures/rust-edges` example. The story (raise the wick cap from 10 to 12) is illustrative; no fixture or CLI behavior is changed.
+This first proof of concept asks whether a visitor can connect a task to commands, evidence, and a justified change plan. It demonstrates devscout 0.9.0 using the existing `fixtures/rust-edges` example. The story (raise the wick cap from 10 to 12) is illustrative; no fixture or CLI behavior is changed.
 
 ### Workbench interactions
 
@@ -67,17 +67,14 @@ To reproduce, build the release binary, copy `fixtures/rust-edges` to a scratch 
 
 ### Original workbench verification and limits
 
-The release binary was built successfully. HTML structure, embedded JSON, JavaScript syntax, and captures were inspected. No tests were written. Browser interaction and visual verification remain pending because no browser session was available. Representative-user learning validation is also pending.
+The release binary was built successfully. HTML structure, embedded JSON, JavaScript syntax, and captures were inspected. No tests were written. On 2026-10-21, an independent review loaded this page in Chrome at a 390 px width, with no console message and no horizontal scroll. Its interactions were not checked in a browser. Representative-user learning validation is also pending.
 
 This is a replay, not live code analysis. `tests` discovers indexed test references; it does not execute tests. Existing fixture tests were not run. Source inspection identifies an existing wiring-test inconsistency: `light(1)` evaluates to 3, while `common::expected()` returns 2. The proposed cap change and calculation are explanations, not an implemented or runtime-verified fix. The Rust receiver-method omission is demonstrated by the real `Lamp::beam` capture and the source call in `light`.
 
-Keep this prototype on its throwaway branch until a production direction is chosen.
-
-
 ### Graph-led visual concept
 
-`graph-demo-concept.html` is the next visual concept, delivered as an inline preview for signoff. It is an HTML fragment using the conversation's variant carousel, with three layouts: Cinematic, Agent console, and Guided story. The earlier standalone explorer remains as a source/evidence reference.
+`graph-demo-concept.html` is the next visual concept, delivered as an inline preview for signoff. It is an HTML fragment for a host page that supplies a variant carousel, with three layouts: Cinematic, Agent console, and Guided story. The earlier standalone explorer remains as a source/evidence reference.
 
 The same seven-beat sequence drives each layout: task, locate the rule, reveal callers, identify test obligations, expand review scope, expose a source-only relationship, and propose edits. Play/pause, step selection and source inspection are local. The index exists before this task-level reveal; the graph is a selected slice, not the full repository.
 
-Actual captured commands and fixture source are reused from the prior page. Agent narration is explicitly illustrative. Indexed arrows, source-inspected dashed links, and proposed edits have distinct labels and styles. A live LLM tool/evidence trace and further implementation are deferred until visual signoff. No tests were added; syntax was checked. Browser and user validation remain pending.
+Actual captured commands and fixture source are reused from the prior page. Agent narration is explicitly illustrative. Indexed arrows, source-inspected dashed links, and proposed edits have distinct labels and styles. The operator then selected the Cinematic layout, and the recorded investigation in `cinematic-demo.html` replaced the illustrative narration. No tests were added. Syntax was checked. Browser and user validation of this concept remain pending.
