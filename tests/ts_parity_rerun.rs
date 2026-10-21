@@ -452,6 +452,20 @@ fn ts_parity_rerun_ac_2_the_block_quotes_its_expansions() {
         unquoted.is_empty(),
         "{PAGE}: unquoted expansions at lines {unquoted:?}"
     );
+
+    // A comment holds prose and an escaped dollar holds no expansion, so only
+    // the assignment's value is unquoted.
+    let synthetic = page_with(concat!(
+        "# the store at $STORE and `backquote` stay prose\n",
+        "escaped=\\$STORE\n",
+        "arms=$STORE/runs/out-base\n",
+        "python3 -B \"$BENCH/ts_parity_preregistered.py\" score bench/truth/typescript",
+        " \"$BENCH/nx-crg\" \"$STORE/scores-preregistered.json\" \"crg=$STORE/runs/out-crg\"\n",
+        "python3 -B bench/ts_parity.py score bench/truth/typescript \"$BENCH/nx-crg\"",
+        " \"$STORE/scores.json\" \"crg=$STORE/runs/out-crg\""
+    ));
+    let synthetic = read_page("synthetic", &synthetic).expect("the synthetic page must parse");
+    assert_eq!(unquoted_expansions(&synthetic), vec![8]);
 }
 
 #[test]
@@ -481,6 +495,10 @@ fn ts_parity_rerun_ac_4_one_failure_for_an_unreadable_page() {
             format!(
                 "{SECTION}\n\n```sh\npython3 -B \"$BENCH/a.py\" score x\n```\n\n```sh\npython3 -B \"$BENCH/b.py\" score y\n```\n"
             ),
+        ),
+        (
+            "fence",
+            format!("{SECTION}\n\n```sh\npython3 -B \"$BENCH/a.py\" score x\n"),
         ),
         (
             "quote",
