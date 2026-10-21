@@ -7,6 +7,7 @@ The machine-readable index is [llms.txt](../llms.txt).
 
 | I want to | Read |
 | --- | --- |
+| Learn the tool on a small sample repository | [Getting started](getting-started.md) |
 | Install devscout or verify a downloaded binary | [Install](install.md) |
 | Understand the graph, edges, tiers, seeds and outcomes | [Concepts](concepts.md) |
 | Work with a coding agent | [Agent guide](agent-guide.md) |
@@ -26,6 +27,11 @@ The machine-readable index is [llms.txt](../llms.txt).
 | Fix a stale, empty or ambiguous answer | [Troubleshooting](guides/troubleshooting.md) |
 | Learn why a reference resolved the way it did | [How names resolve](explanation/resolution.md) |
 | See the evidence behind accuracy and cost claims | [Benchmarks](benchmarks/README.md) |
+
+## Tutorial
+
+[Getting started](getting-started.md) indexes the sample in `docs/sample/` and asks each question
+devscout answers. Every `console` block of the page runs in `cargo test`.
 
 ## How-to guides
 
