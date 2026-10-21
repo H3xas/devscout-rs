@@ -7,6 +7,7 @@ The links below are relative to this file at the commit that contains it. Every 
 ## Start here
 
 - [README](README.md): the project overview and the routing rules.
+- [Getting started](docs/getting-started.md): the tutorial that indexes the sample in `docs/sample/`.
 - [Documentation map](docs/README.md): every page, by task.
 - [Agent guide](docs/agent-guide.md): each common agent question and the command that answers it.
 

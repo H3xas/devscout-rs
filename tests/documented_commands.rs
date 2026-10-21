@@ -1,0 +1,1003 @@
+//! Every `console` block of the executed pages must equal what the built binary
+//! prints for its own commands on a fresh copy of `docs/sample/`.
+//!
+//! The pages come from the Git index, the sample comes from the files the index
+//! lists, and each page runs in its own sandbox. A documented line that no
+//! longer matches fails the test and names the page, the command line and both
+//! outputs, so there is no bless mode and no way to turn a check off.
+//!
+//! SAFETY: every spawned process gets `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB`
+//! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
+//! removed, so a run reads and writes nothing outside its own sandbox.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const SAMPLE_DIR: &str = "docs/sample";
+const README: &str = "README.md";
+const TUTORIAL: &str = "docs/getting-started.md";
+const GUIDES_DIR: &str = "docs/guides";
+const DOCS_INDEX: &str = "docs/README.md";
+const LLMS_TXT: &str = "llms.txt";
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug)]
+struct Refusal {
+    page: String,
+    line: usize,
+    what: String,
+}
+
+impl Refusal {
+    fn new(page: &str, line: usize, what: &str) -> Refusal {
+        Refusal {
+            page: page.to_string(),
+            line,
+            what: what.to_string(),
+        }
+    }
+
+    fn message(&self) -> String {
+        format!(
+            "{}:{}: cannot run this console block: {}",
+            self.page, self.line, self.what
+        )
+    }
+}
+
+#[derive(Debug)]
+struct Step {
+    line: usize,
+    argv: Vec<String>,
+    status: i32,
+    expected: Vec<String>,
+}
+
+#[derive(Debug)]
+struct Block {
+    #[allow(dead_code)]
+    fence_line: usize,
+    steps: Vec<Step>,
+}
+
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read_page(path: &str) -> String {
+    fs::read_to_string(manifest_dir().join(path))
+        .unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
+}
+
+/// Runs `git` with every inherited `GIT_` variable removed, so a hook that set
+/// `GIT_DIR` cannot point this process at another repository.
+fn git_output(dir: &Path, args: &[&str]) -> Output {
+    let mut command = Command::new("git");
+    command.args(args).current_dir(dir).stdin(Stdio::null());
+    for (name, _) in env::vars_os() {
+        if let Some(name) = name.to_str() {
+            if name.starts_with("GIT_") {
+                command.env_remove(name);
+            }
+        }
+    }
+    command
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run git {:?}: {error}", args))
+}
+
+fn git_lines(dir: &Path, args: &[&str]) -> Vec<String> {
+    let output = git_output(dir, args);
+    assert!(
+        output.status.success(),
+        "git {args:?} failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_string)
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// The executed pages, in run order: the README, the tutorial and every tracked
+/// guide. A missing README or tutorial is a failure, not an empty run.
+fn executed_pages() -> Vec<String> {
+    let listed = git_lines(
+        &manifest_dir(),
+        &["ls-files", "--", README, TUTORIAL, GUIDES_DIR],
+    );
+    let pages: Vec<String> = listed
+        .into_iter()
+        .filter(|path| path == README || path == TUTORIAL || path.ends_with(".md"))
+        .collect();
+    for required in [README, TUTORIAL] {
+        assert!(
+            pages.iter().any(|page| page == required),
+            "git ls-files does not list {required}"
+        );
+    }
+    pages
+}
+
+/// The sample files the index lists, as paths relative to `docs/sample/`.
+fn sample_files() -> Vec<String> {
+    git_lines(&manifest_dir(), &["ls-files", "--", SAMPLE_DIR])
+        .into_iter()
+        .map(|path| {
+            path.strip_prefix(SAMPLE_DIR)
+                .unwrap_or_else(|| panic!("{path} is not under {SAMPLE_DIR}/"))
+                .trim_start_matches('/')
+                .to_string()
+        })
+        .collect()
+}
+
+/// A fence line, its info string, and whether the line is indented or quoted.
+fn fence_at(line: &str) -> Option<(&str, &str, bool)> {
+    let mut rest = line;
+    let mut flagged = false;
+    loop {
+        let trimmed = rest.trim_start();
+        if trimmed.len() != rest.len() {
+            flagged = true;
+        }
+        match trimmed.strip_prefix('>') {
+            Some(after) => {
+                flagged = true;
+                rest = after;
+            }
+            None => {
+                rest = trimmed;
+                break;
+            }
+        }
+    }
+    let marker = rest.chars().next()?;
+    if marker != '`' && marker != '~' {
+        return None;
+    }
+    let run = rest.chars().take_while(|c| *c == marker).count();
+    if run < 3 {
+        return None;
+    }
+    Some((&rest[..run], &rest[run..], flagged))
+}
+
+fn is_fence_close(line: &str, fence: &str) -> bool {
+    let trimmed = line.trim();
+    let marker = fence.chars().next().unwrap_or('`');
+    !trimmed.is_empty() && trimmed.chars().all(|c| c == marker) && trimmed.len() >= fence.len()
+}
+
+fn parse_page(page: &str, text: &str) -> Result<Vec<Block>, Refusal> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut blocks = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let Some((fence, rest, flagged)) = fence_at(lines[index]) else {
+            index += 1;
+            continue;
+        };
+        let mut close = None;
+        let mut cursor = index + 1;
+        while cursor < lines.len() {
+            if is_fence_close(lines[cursor], fence) {
+                close = Some(cursor);
+                break;
+            }
+            cursor += 1;
+        }
+        let info = rest.trim();
+        let words: Vec<&str> = info.split_whitespace().collect();
+        let is_console = words
+            .first()
+            .is_some_and(|word| word.eq_ignore_ascii_case("console"));
+        if !is_console {
+            index = close.map_or(lines.len(), |line| line + 1);
+            continue;
+        }
+        let fence_line = index + 1;
+        if flagged {
+            return Err(Refusal::new(
+                page,
+                fence_line,
+                "a console fence that is indented or inside a block quote",
+            ));
+        }
+        if words.len() > 1 {
+            return Err(Refusal::new(
+                page,
+                fence_line,
+                "an info string with a word after `console`",
+            ));
+        }
+        let Some(end) = close else {
+            return Err(Refusal::new(
+                page,
+                fence_line,
+                "a console fence that does not close",
+            ));
+        };
+        blocks.push(parse_block(page, fence_line, &lines[index + 1..end])?);
+        index = end + 1;
+    }
+    Ok(blocks)
+}
+
+fn parse_block(page: &str, fence_line: usize, body: &[&str]) -> Result<Block, Refusal> {
+    let mut steps = Vec::new();
+    let mut index = 0;
+    while index < body.len() {
+        let text = body[index];
+        let line = fence_line + 1 + index;
+        if !text.starts_with("$ ") {
+            return Err(Refusal::new(
+                page,
+                line,
+                "a non-blank line before the first `$ ` line of the block",
+            ));
+        }
+        let argv = split_command(page, line, &text[2..])?;
+        if argv.first().map(String::as_str) != Some("devscout") {
+            return Err(Refusal::new(
+                page,
+                line,
+                "a command whose first word is not `devscout`",
+            ));
+        }
+        index += 1;
+        let mut status = 0;
+        if let Some(rest) = body.get(index).and_then(|line| line.strip_prefix("? ")) {
+            status = parse_status(page, fence_line + 1 + index, rest)?;
+            index += 1;
+        }
+        let mut expected = Vec::new();
+        while index < body.len() && !body[index].starts_with("$ ") {
+            expected.push(body[index].to_string());
+            index += 1;
+        }
+        while expected.last().is_some_and(|line| line.trim().is_empty()) {
+            expected.pop();
+        }
+        steps.push(Step {
+            line,
+            argv,
+            status,
+            expected,
+        });
+    }
+    Ok(Block { fence_line, steps })
+}
+
+fn parse_status(page: &str, line: usize, rest: &str) -> Result<i32, Refusal> {
+    let value = rest.trim();
+    let digits = value.strip_prefix('-').unwrap_or(value);
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Err(Refusal::new(
+            page,
+            line,
+            "a status line whose value is not one integer",
+        ));
+    }
+    value
+        .parse()
+        .map_err(|_| Refusal::new(page, line, "a status line whose value is not one integer"))
+}
+
+const SHELL_CHARS: &[char] = &[
+    '`', '|', '&', ';', '<', '>', '$', '(', ')', '*', '?', '[', ']', '{', '}', '~', '#', '\\',
+];
+
+fn split_command(page: &str, line: usize, text: &str) -> Result<Vec<String>, Refusal> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    for ch in text.chars() {
+        match quote {
+            Some('\'') => {
+                if ch == '\'' {
+                    quote = None;
+                } else {
+                    current.push(ch);
+                }
+                started = true;
+            }
+            Some(_) => {
+                if ch == '"' {
+                    quote = None;
+                } else if SHELL_CHARS.contains(&ch) {
+                    return Err(Refusal::new(
+                        page,
+                        line,
+                        "a backtick or a shell character outside single quotes",
+                    ));
+                } else {
+                    current.push(ch);
+                }
+                started = true;
+            }
+            None => {
+                if ch == ' ' || ch == '\t' {
+                    if started {
+                        words.push(std::mem::take(&mut current));
+                        started = false;
+                    }
+                } else if ch == '\'' || ch == '"' {
+                    quote = Some(ch);
+                    started = true;
+                } else if SHELL_CHARS.contains(&ch) {
+                    return Err(Refusal::new(
+                        page,
+                        line,
+                        "a backtick or a shell character outside single quotes",
+                    ));
+                } else {
+                    current.push(ch);
+                    started = true;
+                }
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err(Refusal::new(page, line, "a command with an unclosed quote"));
+    }
+    if started {
+        words.push(current);
+    }
+    Ok(words)
+}
+
+#[derive(Debug)]
+struct Sandbox {
+    base: PathBuf,
+    repo: PathBuf,
+    home: PathBuf,
+}
+
+impl Sandbox {
+    fn new(page: &str) -> Sandbox {
+        let serial = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let label: String = page
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let base = env::temp_dir().join(format!(
+            "devscout-documented-commands-{label}-{}-{serial}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("repo");
+        let home = base.join("home");
+        fs::create_dir_all(&repo).expect("create sandbox repository");
+        fs::create_dir_all(&home).expect("create sandbox home");
+        let source = manifest_dir().join(SAMPLE_DIR);
+        for relative in sample_files() {
+            let target = repo.join(&relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).expect("create sandbox directory");
+            }
+            fs::copy(source.join(&relative), &target).expect("copy a sample file");
+        }
+        let sandbox = Sandbox { base, repo, home };
+        sandbox.init_git();
+        sandbox
+    }
+
+    /// One commit, built without `git commit` so that no hook or signing rule of
+    /// the operator's Git configuration changes the sandbox.
+    fn init_git(&self) {
+        assert!(
+            git_output(&self.repo, &["init", "-q", "."])
+                .status
+                .success(),
+            "git init failed in {}",
+            self.repo.display()
+        );
+        assert!(
+            git_output(&self.repo, &["add", "-A"]).status.success(),
+            "git add failed in {}",
+            self.repo.display()
+        );
+        let tree = git_lines(&self.repo, &["write-tree"]).remove(0);
+        let mut commit = Command::new("git");
+        commit
+            .args(["commit-tree", &tree, "-m", "init"])
+            .current_dir(&self.repo)
+            .stdin(Stdio::null());
+        for (name, _) in env::vars_os() {
+            if let Some(name) = name.to_str() {
+                if name.starts_with("GIT_") {
+                    commit.env_remove(name);
+                }
+            }
+        }
+        commit
+            .env("GIT_AUTHOR_NAME", "devscout-test")
+            .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
+            .env("GIT_COMMITTER_NAME", "devscout-test")
+            .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com");
+        let output = commit.output().expect("git commit-tree must run");
+        assert!(
+            output.status.success(),
+            "git commit-tree failed: {output:?}"
+        );
+        let commit_id = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        assert!(
+            git_output(&self.repo, &["update-ref", "refs/heads/master", &commit_id])
+                .status
+                .success(),
+            "git update-ref failed"
+        );
+        assert!(
+            git_output(&self.repo, &["symbolic-ref", "HEAD", "refs/heads/master"])
+                .status
+                .success(),
+            "git symbolic-ref failed"
+        );
+    }
+
+    fn registry(&self) -> PathBuf {
+        self.home.join("repos.json")
+    }
+
+    fn command(&self, argv: &[String]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_devscout"));
+        command
+            .args(argv)
+            .current_dir(&self.repo)
+            .stdin(Stdio::null());
+        for (name, _) in env::vars_os() {
+            if let Some(name) = name.to_str() {
+                if name.starts_with("SCOUT_") || name.starts_with("GIT_") {
+                    command.env_remove(name);
+                }
+            }
+        }
+        command
+            .env("HOME", &self.home)
+            .env("SCOUT_REGISTRY", self.registry())
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        command
+    }
+
+    /// Standard output and standard error go to one file, so the comparison
+    /// sees them in the order the command wrote them.
+    fn run(&self, step: &Step) -> (String, i32) {
+        let merged = self.base.join("merged.out");
+        let file = fs::File::create(&merged).expect("create the merged output file");
+        let mut command = self.command(&step.argv[1..]);
+        command.stdout(Stdio::from(
+            file.try_clone().expect("duplicate the output file"),
+        ));
+        command.stderr(Stdio::from(
+            file.try_clone().expect("duplicate the output file"),
+        ));
+        let status = command.status().expect("the built binary must run");
+        let text = fs::read_to_string(&merged).unwrap_or_default();
+        (text, status.code().unwrap_or(-1))
+    }
+}
+
+fn compare(page: &str, step: &Step, actual: &str, status: i32) -> Result<(), String> {
+    let command = format!("devscout {}", step.argv[1..].join(" "));
+    if status != step.status {
+        return Err(format!(
+            "{page}:{}: `{command}` exited with status {status}, but the page declares {}\nactual output:\n{actual}",
+            step.line, step.status
+        ));
+    }
+    let trimmed = actual.strip_suffix('\n').unwrap_or(actual);
+    let actual_lines: Vec<String> = trimmed.lines().map(str::to_string).collect();
+    if lines_match(&step.expected, &actual_lines) {
+        return Ok(());
+    }
+    Err(format!(
+        "{page}:{}: `{command}` printed output that does not match its documented example\nexpected:\n{}\nactual:\n{actual}",
+        step.line,
+        step.expected.join("\n")
+    ))
+}
+
+const ELISION: &str = "...";
+
+fn lines_match(pattern: &[String], actual: &[String]) -> bool {
+    let rows = pattern.len();
+    let columns = actual.len();
+    let mut table = vec![vec![false; columns + 1]; rows + 1];
+    table[rows][columns] = true;
+    for row in (0..rows).rev() {
+        for column in (0..=columns).rev() {
+            table[row][column] = if pattern[row] == ELISION {
+                table[row + 1][column] || (column < columns && table[row][column + 1])
+            } else {
+                column < columns
+                    && line_matches(&pattern[row], &actual[column])
+                    && table[row + 1][column + 1]
+            };
+        }
+    }
+    table[0][0]
+}
+
+fn line_matches(pattern: &str, actual: &str) -> bool {
+    let parts: Vec<&str> = pattern.split(ELISION).collect();
+    if parts.len() == 1 {
+        return pattern == actual;
+    }
+    let first = parts[0];
+    let last = parts[parts.len() - 1];
+    if !actual.starts_with(first) || !actual.ends_with(last) {
+        return false;
+    }
+    if actual.len() < first.len() + last.len() {
+        return false;
+    }
+    let mut rest = &actual[first.len()..actual.len() - last.len()];
+    for part in &parts[1..parts.len() - 1] {
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
+        }
+    }
+    true
+}
+
+fn run_blocks(page: &str, blocks: &[Block]) -> Result<Sandbox, String> {
+    let sandbox = Sandbox::new(page);
+    for block in blocks {
+        for step in &block.steps {
+            let (actual, status) = sandbox.run(step);
+            compare(page, step, &actual, status)?;
+        }
+    }
+    Ok(sandbox)
+}
+
+fn run_page_text(page: &str, text: &str) -> Result<Sandbox, String> {
+    let blocks = parse_page(page, text).map_err(|refusal| refusal.message())?;
+    if blocks.is_empty() {
+        return Err(format!("{page} holds no console block"));
+    }
+    run_blocks(page, &blocks)
+}
+
+/// Runs every console block of a page. A guide that has none is skipped, while
+/// the README and the tutorial must each hold at least one.
+fn run_page(page: &str) -> Result<Option<Sandbox>, String> {
+    let text = read_page(page);
+    let blocks = parse_page(page, &text).map_err(|refusal| refusal.message())?;
+    if blocks.is_empty() {
+        if page == README || page == TUTORIAL {
+            return Err(format!("{page} holds no console block"));
+        }
+        return Ok(None);
+    }
+    run_blocks(page, &blocks).map(Some)
+}
+
+fn checkout_status() -> String {
+    let output = git_output(&manifest_dir(), &["status", "--porcelain"]);
+    assert!(output.status.success(), "git status failed in the checkout");
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+fn step_of(argv: &[&str]) -> Step {
+    Step {
+        line: 1,
+        argv: std::iter::once("devscout".to_string())
+            .chain(argv.iter().map(|arg| arg.to_string()))
+            .collect(),
+        status: 0,
+        expected: Vec::new(),
+    }
+}
+
+/// Runs one command in a fresh sandbox whose index the binary itself built.
+fn run_one(argv: &[&str]) -> String {
+    let sandbox = Sandbox::new("probe");
+    let init = sandbox.run(&step_of(&["init", "--no-hooks"]));
+    assert_eq!(init.1, 0, "init failed in a fresh sandbox:\n{}", init.0);
+    sandbox.run(&step_of(argv)).0
+}
+
+#[test]
+fn documented_commands_ac_1_sample_repository_answers_every_verb() {
+    let files = sample_files();
+    assert!(
+        !files.is_empty() && files.len() <= 12,
+        "{SAMPLE_DIR}/ must hold 12 files or fewer, found {}",
+        files.len()
+    );
+    for file in &files {
+        let name = Path::new(file)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(file);
+        for manifest in [
+            "Cargo.toml",
+            "package.json",
+            "tsconfig.json",
+            ".sln",
+            ".csproj",
+        ] {
+            assert!(
+                name != manifest && !name.ends_with(".sln") && !name.ends_with(".csproj"),
+                "{SAMPLE_DIR}/{file} is a build manifest"
+            );
+        }
+    }
+
+    let census = Sandbox::new("census")
+        .run(&step_of(&["init", "--no-hooks"]))
+        .0;
+    let languages = census
+        .lines()
+        .find(|line| line.starts_with("languages:"))
+        .unwrap_or_else(|| panic!("init printed no languages line:\n{census}"));
+    for suffix in [".cs", ".ts", ".rs"] {
+        assert!(
+            languages.contains(suffix),
+            "the languages line does not name {suffix} files: {languages}"
+        );
+    }
+
+    for argv in [
+        ["find", "Order"],
+        ["refs", "IOrderRepository"],
+        ["read", "OrderService.Place"],
+        ["impact", "src/OrderRepository.cs"],
+        ["tests", "OrderService"],
+    ] {
+        let output = run_one(&argv);
+        assert!(
+            !output.trim().is_empty(),
+            "`devscout {}` printed nothing on the sample",
+            argv.join(" ")
+        );
+    }
+
+    for symbol in ["IOrderRepository", "newOrder", "src/lib.rs#carts::Cart"] {
+        let output = run_one(&["refs", symbol]);
+        assert!(
+            !output.trim().is_empty(),
+            "`devscout refs {symbol}` printed nothing on the sample"
+        );
+    }
+}
+
+#[test]
+fn documented_commands_ac_2_tutorial_is_numbered_and_indexed() {
+    let page = read_page(TUTORIAL);
+    let headings: Vec<(usize, String)> = page
+        .lines()
+        .filter_map(|line| line.strip_prefix("## "))
+        .filter_map(|heading| {
+            let (number, title) = heading.split_once(". ")?;
+            let number = number.parse::<usize>().ok()?;
+            Some((number, title.to_string()))
+        })
+        .collect();
+    assert!(
+        headings.len() >= 5,
+        "{TUTORIAL} has {} numbered sections, expected at least 5",
+        headings.len()
+    );
+    for (position, (number, _)) in headings.iter().enumerate() {
+        assert_eq!(
+            *number,
+            position + 1,
+            "{TUTORIAL} section numbers are not in order"
+        );
+    }
+
+    let contents = page
+        .lines()
+        .find(|line| line.starts_with("Contents:"))
+        .unwrap_or_else(|| panic!("{TUTORIAL} has no contents line"));
+    for (number, title) in &headings {
+        assert!(
+            contents.contains(&format!("[{number}. {title}]")),
+            "{TUTORIAL} contents line does not link section {number}"
+        );
+    }
+
+    let blocks = parse_page(TUTORIAL, &page).expect("the tutorial parses");
+    let commands: Vec<String> = blocks
+        .iter()
+        .flat_map(|block| &block.steps)
+        .map(|step| step.argv[1..].join(" "))
+        .collect();
+    for verb in [
+        "init --no-hooks",
+        "find",
+        "refs",
+        "read",
+        "impact",
+        "tests",
+        "map",
+    ] {
+        assert!(
+            commands.iter().any(|command| command.starts_with(verb)),
+            "{TUTORIAL} has no console block that runs `{verb}`"
+        );
+    }
+
+    assert!(
+        read_page(DOCS_INDEX).contains("(getting-started.md)"),
+        "{DOCS_INDEX} does not link {TUTORIAL}"
+    );
+    assert!(
+        read_page(LLMS_TXT).contains(TUTORIAL),
+        "{LLMS_TXT} does not link {TUTORIAL}"
+    );
+    assert!(
+        read_page(README).contains(TUTORIAL),
+        "{README} does not link {TUTORIAL}"
+    );
+}
+
+#[test]
+fn documented_commands_ac_3_every_console_block_matches_the_binary() {
+    for page in executed_pages() {
+        run_page(&page).unwrap_or_else(|failure| panic!("{failure}"));
+    }
+}
+
+#[test]
+fn documented_commands_ac_4_a_run_writes_only_inside_its_sandbox() {
+    let before = checkout_status();
+    let sandbox = run_page(README)
+        .unwrap_or_else(|failure| panic!("{failure}"))
+        .expect("the README has a console block");
+    let after = checkout_status();
+    assert_eq!(
+        before, after,
+        "a documented run changed the checkout's Git status"
+    );
+    assert!(
+        sandbox.registry().starts_with(&sandbox.base),
+        "the registry written by init is outside the sandbox"
+    );
+    assert!(
+        sandbox.registry().exists(),
+        "init wrote no registry inside the sandbox"
+    );
+}
+
+#[test]
+fn documented_commands_ac_4_each_inherited_variable_is_removed() {
+    let sandbox = Sandbox::new("env");
+    let mut removed = std::collections::BTreeSet::new();
+    let mut kept = std::collections::BTreeSet::new();
+    for (name, value) in sandbox.command(&[]).get_envs() {
+        if value.is_none() {
+            removed.insert(name.to_os_string());
+        } else {
+            kept.insert(name.to_os_string());
+        }
+    }
+    for (name, _) in env::vars_os() {
+        let Some(name_as_text) = name.to_str() else {
+            continue;
+        };
+        let inherited = name_as_text.starts_with("GIT_")
+            || (name_as_text.starts_with("SCOUT_")
+                && name_as_text != "SCOUT_REGISTRY"
+                && name_as_text != "SCOUT_CONTENT_DB");
+        if inherited {
+            assert!(
+                removed.contains(&name),
+                "{name_as_text} is not removed from a sandbox command"
+            );
+        }
+    }
+    for name in ["SCOUT_REGISTRY", "SCOUT_CONTENT_DB"] {
+        assert!(
+            kept.contains(std::ffi::OsStr::new(name)),
+            "{name} is not set for a sandbox command"
+        );
+    }
+}
+
+#[test]
+fn documented_commands_ac_5_a_changed_output_fails_with_the_page_and_line() {
+    let text = read_page(README);
+    let documented = "Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)";
+    assert!(text.contains(documented), "{README} lost its refs example");
+    let changed = text.replace(
+        documented,
+        "Shop.Data.IOrderRepository  (interface)  9 inbound (showing 9)",
+    );
+    let refs_line = text
+        .lines()
+        .position(|line| line == "$ devscout refs IOrderRepository")
+        .map(|index| index + 1)
+        .expect("the README documents `refs IOrderRepository`");
+    let failure = run_page_text(README, &changed).expect_err("the changed line must fail");
+    assert!(
+        failure.contains(README),
+        "the failure does not name the page: {failure}"
+    );
+    assert!(
+        failure.contains(&format!("{README}:{refs_line}:")),
+        "the failure does not name the command line: {failure}"
+    );
+    assert!(
+        failure.contains("9 inbound (showing 9)"),
+        "the failure does not show the expected lines: {failure}"
+    );
+    assert!(
+        failure.contains("4 inbound (showing 4)"),
+        "the failure does not show the actual output: {failure}"
+    );
+
+    let page = "status.md";
+    let text =
+        "```console\n$ devscout init --no-hooks\n...\n$ devscout find Order\n? 7\n...\n```\n";
+    let failure = run_page_text(page, text).expect_err("a wrong declared status must fail");
+    assert!(
+        failure.contains("exited with status") && failure.contains("declares 7"),
+        "the failure does not compare the statuses: {failure}"
+    );
+}
+
+#[test]
+fn documented_commands_ac_6_elision_and_status_lines() {
+    let lines = |text: &[&str]| text.iter().map(|line| line.to_string()).collect::<Vec<_>>();
+
+    assert!(line_matches("before ... after", "before middle after"));
+    assert!(line_matches("before ... after", "before  after"));
+    assert!(!line_matches("before ... after", "before middle"));
+    assert!(line_matches("only ...", "only one"));
+    assert!(!line_matches("only ...", "start one"));
+
+    assert!(lines_match(&lines(&["..."]), &lines(&[])));
+    assert!(lines_match(&lines(&["..."]), &lines(&["a", "b"])));
+    assert!(lines_match(&lines(&["a", "...", "z"]), &lines(&["a", "z"])));
+    assert!(lines_match(
+        &lines(&["a", "...", "z"]),
+        &lines(&["a", "q", "z"])
+    ));
+    assert!(!lines_match(
+        &lines(&["a", "...", "z"]),
+        &lines(&["a", "q"])
+    ));
+
+    let page = "status.md";
+    let text = "```console\n$ devscout init --no-hooks\n...\n$ devscout refs Cart\n? 1\n...\n```\n";
+    run_page_text(page, text).expect("a declared status of 1 must match an ambiguous refs answer");
+    let text = "```console\n$ devscout init --no-hooks\n...\n$ devscout refs Cart\n? 2\n...\n```\n";
+    let failure = run_page_text(page, text).expect_err("a declared status of 2 must fail");
+    assert!(failure.contains("declares 2"), "{failure}");
+}
+
+#[test]
+fn documented_commands_ac_7_one_block_per_unrunnable_form() {
+    let page = "forms.md";
+    let forms: [(&str, &str); 9] = [
+        (
+            "non-blank line before the first command",
+            "```console\nprose first\n$ devscout find Order\n```\n",
+        ),
+        (
+            "first word is not devscout",
+            "```console\n$ echo hello\n```\n",
+        ),
+        (
+            "unclosed quote",
+            "```console\n$ devscout find \"Order\n```\n",
+        ),
+        (
+            "backtick or shell character",
+            "```console\n$ devscout find Order | cat\n```\n",
+        ),
+        ("backtick", "```console\n$ devscout find `Order`\n```\n"),
+        (
+            "status that is not one integer",
+            "```console\n$ devscout find Order\n? many\n```\n",
+        ),
+        (
+            "info string with a word after console",
+            "```console title\n$ devscout find Order\n```\n",
+        ),
+        (
+            "indented console fence",
+            "  ```console\n$ devscout find Order\n  ```\n",
+        ),
+        (
+            "unclosed console fence",
+            "```console\n$ devscout find Order\n",
+        ),
+    ];
+    for (what, text) in forms {
+        let failure = parse_page(page, text)
+            .err()
+            .unwrap_or_else(|| panic!("the form `{what}` was accepted"))
+            .message();
+        assert!(
+            failure.contains(page),
+            "the refusal does not name the page: {failure}"
+        );
+        assert!(
+            failure.contains(':'),
+            "the refusal does not name the line: {failure}"
+        );
+    }
+
+    let quoted = "> ```console\n> $ devscout find Order\n> ```\n";
+    let failure = parse_page(page, quoted)
+        .err()
+        .unwrap_or_else(|| panic!("a block-quoted console fence was accepted"))
+        .message();
+    assert!(
+        failure.contains(page),
+        "the refusal does not name the page: {failure}"
+    );
+
+    for character in SHELL_CHARS {
+        let text = format!("```console\n$ devscout find Order{character}\n```\n");
+        let failure = parse_page(page, &text)
+            .err()
+            .unwrap_or_else(|| panic!("the character {character:?} was accepted"))
+            .message();
+        assert!(
+            failure.contains(page),
+            "the refusal does not name the page: {failure}"
+        );
+    }
+
+    let quoted = "```console\n$ devscout refs 'src/lib.rs#carts::Cart'\n```\n";
+    let blocks = parse_page(page, quoted).expect("single quotes keep their text as written");
+    assert_eq!(
+        blocks[0].steps[0].argv,
+        ["devscout", "refs", "src/lib.rs#carts::Cart"]
+            .map(str::to_string)
+            .to_vec()
+    );
+}
+
+#[test]
+fn documented_commands_ac_8_the_quickstart_runs_on_the_sample() {
+    let text = read_page(README);
+    let lines: Vec<&str> = text.lines().collect();
+    let fence = lines
+        .iter()
+        .position(|line| line.trim_start().starts_with("```console"));
+    let fence = fence.unwrap_or_else(|| panic!("{README} has no console block"));
+    let before = lines[..fence].join("\n");
+    let paragraph = before.rsplit("\n\n").next().unwrap_or_default().to_string();
+    assert!(
+        paragraph.contains(SAMPLE_DIR),
+        "the sentence before the quickstart does not name {SAMPLE_DIR}/"
+    );
+    assert!(
+        paragraph.contains(TUTORIAL),
+        "the sentence before the quickstart does not link the tutorial"
+    );
+
+    let blocks = parse_page(README, &text).expect("the README parses");
+    let quickstart = &blocks
+        .first()
+        .expect("the README has a console block")
+        .steps;
+    let commands: Vec<String> = quickstart
+        .iter()
+        .map(|step| step.argv[1..].join(" "))
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "init --no-hooks",
+            "refs IOrderRepository",
+            "impact src/OrderRepository.cs --hops 2"
+        ],
+        "the README quickstart runs other commands than the three it documents"
+    );
+}

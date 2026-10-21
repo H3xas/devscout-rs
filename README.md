@@ -40,31 +40,29 @@ Signed binaries for Linux, macOS and Windows are on the
 
 ## Quickstart
 
-Run these from the root of any repository with C#, TypeScript or Rust in it. The output below
-comes from a small sample of three C# files and eleven TypeScript and JavaScript files:
+Run these from a copy of [`docs/sample/`](docs/sample/). [Getting started](docs/getting-started.md)
+shows how to make the copy. The output below comes from it:
 
 ```console
 $ devscout init --no-hooks
 devscout initialized at ...
-languages: ...
+languages: 6 .cs (Stable); 1 .rs, 3 .ts (Preview); 1 .md (present, not indexed)
 hooks: skipped (--no-hooks)
-map: mapped 14 files under . (preserved 0 agent purposes, downgraded 0 changed, 14 new, 0 removed, 14 ast signatures); graph rebuilt in ... (30 defs, 7 edges)
+map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 29 edges)
 
 $ devscout refs IOrderRepository
-Shop.Data.IOrderRepository  (interface)  1 inbound (showing 1)
+Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
 def: src/IOrderRepository.cs:3
-inbound:
-  inherits (1):
-    src/OrderRepository.cs:3  inherits  public class OrderRepository : IOrderRepository
-  uses-type (0):
-  uses-member (0):
+...
 next: devscout tests Shop.Data.IOrderRepository | devscout impact src/IOrderRepository.cs
 
 $ devscout impact src/OrderRepository.cs --hops 2
-impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  1 files (showing 1)
-affected files: 1  shown: 1  dropped: 0
+impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  3 files (showing 3)
+affected files: 3  shown: 3  dropped: 0 tests=1
 file  hops  via  top-symbols
-src/OrderController.cs  1  3  OrderRepository
+src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
+src/OrderServiceTests.cs  1  1  OrderRepository
+src/OrderController.cs  2  3  OrderService
 next: devscout refs Shop.Data.OrderRepository
 ```
 
@@ -126,6 +124,7 @@ with a one-line marker. The index works the same without them.
 
 | I want to | Read |
 | --- | --- |
+| Learn the tool on a sample | [Getting started](docs/getting-started.md) |
 | Find the right page | [Documentation map](docs/README.md) |
 | Work with a coding agent | [Agent guide](docs/agent-guide.md) |
 | Understand the graph, edges, tiers and seeds | [Concepts](docs/concepts.md) |

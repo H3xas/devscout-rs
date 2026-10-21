@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A tested [getting-started tutorial](docs/getting-started.md) indexes the new `docs/sample/`
+  repository, and `cargo test` runs every `console` block of the README, the tutorial and the
+  guides.
 - A published [stability policy](docs/reference/stability.md) gives every documented
   surface a tier: Stable, Preview, Experimental or Internal. Each tier states its change
   rule. A deprecation ledger records the release that settles each surface.
