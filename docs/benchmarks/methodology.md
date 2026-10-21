@@ -301,9 +301,11 @@ mkdir -p "$STORE/runs" && for out in out-base out-head out-crg; do cp -a "$BENCH
 # committed scorer, on the same stored outputs; the corpus root is spelled as the crg arm recorded
 # it and holds the pin's files
 git show 5f26493:bench/ts_parity.py > "$BENCH/ts_parity_preregistered.py"
-arms="devscout-base=$STORE/runs/out-base devscout-head=$STORE/runs/out-head crg=$STORE/runs/out-crg"
-python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores-preregistered.json" $arms
-python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" $arms
+python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" \
+  "$STORE/scores-preregistered.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
+python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
 
 # the whole results document, from the two score files and the pre-registered files
 python3 -B bench/ts_parity_report.py bench/truth/typescript "$STORE/scores-preregistered.json" "$STORE/scores.json" \
