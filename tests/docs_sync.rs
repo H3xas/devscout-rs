@@ -958,6 +958,156 @@ fn docs_sync_ac_8_dropped_heading_fails() {
 }
 
 #[test]
+fn inbound_anchors_ac_1_a_definition_into_a_generated_page_is_checked() {
+    let page = "# Storage\n\n## Ordering\n";
+    let root = tracked_tree(&[
+        ("docs/reference/storage.md", page),
+        (
+            "docs/limitations.md",
+            "Storage order is fixed; see [Ordering][ordering].\n\n[ordering]: reference/storage.md#ordering\n",
+        ),
+        (
+            "docs/broken.md",
+            "Storage order is in [Ordering][ordering].\n\n[ordering]: reference/storage.md#where-things-are-ordered\n",
+        ),
+    ]);
+    let links = anchors::inbound_links(&root, &["storage.md"])
+        .unwrap_or_else(|error| panic!("cannot collect inbound links: {error}"));
+    assert_eq!(
+        links.len(),
+        2,
+        "a link reference definition into a generated page was not collected"
+    );
+    let missing = anchors::missing_anchors(&[("storage.md", page.to_string())], &links);
+    assert_eq!(
+        missing.len(),
+        1,
+        "the anchor no heading answers to was not reported: {missing:?}"
+    );
+    assert!(missing[0].contains("docs/broken.md"), "{missing:?}");
+    assert!(
+        missing[0].contains("storage.md#where-things-are-ordered"),
+        "{missing:?}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn inbound_anchors_ac_2_each_spelling_gives_its_page_and_anchor() {
+    let page = "# CLI reference\n\n## One\n\n## Two\n\n## Three\n\n## Four\n\n## Five\n\n## Six\n\n## Seven\n\n## Eight\n\n## Nine\n\n## Ten\n\n## Eleven\n\n## Twelve\n\n## Thirteen\n\n## Fourteen\n";
+    let text = "\
+[a]: reference/cli.md#one
+[b]: <reference/cli.md#two>
+[c]: reference/cli.md#three \"Title\"
+[d]: <reference/cli.md#four> 'Title'
+[e]: reference/cli.md#five (Title)
+  [f]: reference/cli.md#six
+> [g]: reference/cli.md#seven
+- [h]: reference/cli.md#eight
+1. [i]: reference/cli.md#nine
+[Text](<reference/cli.md#ten>)
+[Text](reference/cli.md#eleven \"Title\")
+[Text](reference/cli.md#fourteen 'Title')
+* [j]: reference/cli.md#twelve
+1) [k]: reference/cli.md#thirteen
+";
+    let root = tracked_tree(&[("docs/reference/cli.md", page), ("docs/spellings.md", text)]);
+    let links = anchors::inbound_links(&root, &["cli.md"])
+        .unwrap_or_else(|error| panic!("cannot collect inbound links: {error}"));
+    let found: BTreeSet<(String, String)> = links
+        .iter()
+        .map(|link| (link.target.clone(), link.anchor.clone()))
+        .collect();
+    let expected: BTreeSet<(String, String)> = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve", "thirteen", "fourteen",
+    ]
+    .iter()
+    .map(|anchor| ("cli.md".to_string(), (*anchor).to_string()))
+    .collect();
+    assert_eq!(found, expected, "a supported spelling was not collected");
+    let missing = anchors::missing_anchors(&[("cli.md", page.to_string())], &links);
+    assert!(
+        missing.is_empty(),
+        "a spelling went unresolved: {missing:?}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn inbound_anchors_ac_3_a_link_line_that_cannot_be_read_is_one_refusal() {
+    let cases: [(&str, &str, usize); 9] = [
+        ("an empty destination", "[a]:\n", 2),
+        (
+            "a destination on the next line",
+            "[a]:\nreference/cli.md#one\n",
+            2,
+        ),
+        (
+            "an unclosed angle bracket",
+            "[a]: <reference/cli.md#one\n",
+            2,
+        ),
+        (
+            "an unclosed title",
+            "[a]: reference/cli.md#one \"Title\n",
+            2,
+        ),
+        (
+            "text after the destination",
+            "[a]: reference/cli.md#one stray\n",
+            2,
+        ),
+        (
+            "an unclosed inline angle bracket",
+            "[Text](<reference/cli.md#one)\n",
+            2,
+        ),
+        (
+            "an unclosed inline title",
+            "[Text](reference/cli.md#one \"Title)\n",
+            2,
+        ),
+        ("a defect inside a fenced block", "```\n[a]:\n```\n", 3),
+        ("a defect inside an HTML comment", "<!--\n[a]:\n-->\n", 3),
+    ];
+    for (defect, line, expected) in cases {
+        let root = tracked_tree(&[("docs/broken.md", &format!("Before.\n{line}"))]);
+        let error = match anchors::inbound_links(&root, &["cli.md"]) {
+            Ok(links) => panic!("{defect} was read as {links:?}"),
+            Err(error) => error,
+        };
+        assert!(error.contains("docs/broken.md"), "{defect}: {error}");
+        assert!(
+            error.contains(&format!(":{expected}:")),
+            "{defect}: {error}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+}
+
+#[test]
+fn inbound_anchors_ac_4_footnotes_absolute_urls_and_other_pages_stay_out() {
+    let page = "# Storage\n\n## Ordering\n";
+    let text = "\
+[^1]: A footnote, not a link definition.
+[home]: https://example.com/reference/storage.md#gone
+[site]: <https://example.com/reference/cli.md#gone>
+[other]: reference/other.md#gone
+[^2]: The footnote text links to [Ordering](reference/storage.md#ordering).
+";
+    let root = tracked_tree(&[("docs/reference/storage.md", page), ("docs/notes.md", text)]);
+    let links = anchors::inbound_links(&root, &["storage.md"])
+        .unwrap_or_else(|error| panic!("cannot collect inbound links: {error}"));
+    assert_eq!(links.len(), 1, "a skipped form was collected: {links:?}");
+    assert_eq!(links[0].target, "storage.md");
+    assert_eq!(links[0].anchor, "ordering");
+    let missing = anchors::missing_anchors(&[("storage.md", page.to_string())], &links);
+    assert!(missing.is_empty(), "{missing:?}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn docs_sync_pages_open_with_their_title_and_the_notice() {
     let help = stdout_of(&["--help"]);
     for (name, title) in PAGES {
@@ -1003,6 +1153,35 @@ fn synthetic_tree(files: &[(&str, &str)]) -> PathBuf {
     std::fs::create_dir_all(&source).expect("a temporary source tree is writable");
     for (name, text) in files {
         std::fs::write(source.join(name), text).expect("a synthetic file is writable");
+    }
+    root
+}
+
+/// A temporary Git repository whose tracked files are exactly those given, so
+/// the link check reads the same set from `git ls-files` that a checkout has.
+/// No commit is made, because a commit needs a Git identity.
+fn tracked_tree(files: &[(&str, &str)]) -> PathBuf {
+    let root = temp_dir("links");
+    for (name, text) in files {
+        let path = root.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("a temporary directory is writable");
+        }
+        std::fs::write(&path, text).expect("a synthetic file is writable");
+    }
+    for step in [["init", "-q"].as_slice(), ["add", "-A"].as_slice()] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(step)
+            .output()
+            .expect("git runs");
+        assert!(
+            output.status.success(),
+            "git {step:?} failed in {}: {}",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     root
 }
