@@ -48,7 +48,8 @@ about a position in it.
 ### Edge keys by kind
 
 `kind` is the edge's own kind, the same one the graph records. The keys after it
-are the recorded fields, renamed to camelCase, in this order:
+are the recorded fields, renamed to camelCase, in the order that a line of that
+kind writes them:
 
 | `kind` | Keys after `file`, `line`, `kind` |
 | --- | --- |
@@ -56,11 +57,11 @@ are the recorded fields, renamed to camelCase, in this order:
 | `uses-member` | `to`, `toFile`, `tier` (`ext`/`guess`), `heuristic`, `source` (`semantic`/`semantic-discovered`), `member`, `overloadSignature` |
 | `imports` | `target` (a C# `using`: a namespace, resolving to no file) |
 | `ambiguous` | `origin`, `raw`, `candidates[{id,file}]`, `candidateCount` |
-| `ctor-di` | `iface`, `resolution` (`plain`, `closed`, `open-generic`, `ambiguous`, `infra`, `unresolved`), `args`, `to`, `candidates[{id,file}]` |
-| `import` | `target`, `toFile`, `via`, `boundDefs` |
+| `ctor-di` | `to`, `candidates[{id,file}]`, `iface`, `resolution` (`plain`, `closed`, `open-generic`, `ambiguous`, `infra`, `unresolved`), `args` |
+| `import` | `toFile`, `target`, `via`, `boundDefs` |
 | `call`, `jsx-use`, `dispatch` | `to`, `toFile` |
 | `implements`, `overrides` | `to`, `toFile`, `member` |
-| `bus-hop` | `message`, `to`, `toFile`, `hopEvidence` |
+| `bus-hop` | `to`, `toFile`, `message`, `hopEvidence` |
 
 A `bus-hop` line's own `hopEvidence` is the recorded evidence word for the consumer
 shape the hop was established through. It is a different fact from the line's
