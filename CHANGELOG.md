@@ -56,6 +56,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
 - The library API docs build again on docs.rs, and CI builds them with rustdoc
   warnings denied.
+- The edge key-order table on the fact-export page matches the serialized lines, and the
+  `ctor-di`, `import` and `bus-hop` rows now state the order the export writes. The stream
+  did not change ([Fact export](docs/reference/fact-export.md#edge-keys-by-kind)).
 
 ### Upgrade
 

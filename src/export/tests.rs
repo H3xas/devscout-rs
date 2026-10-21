@@ -22,6 +22,8 @@ use super::refusal::ExportRefusal;
 use super::snapshot;
 use super::stream;
 
+mod key_order;
+
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn scratch(label: &str) -> PathBuf {

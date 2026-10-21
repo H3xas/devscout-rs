@@ -507,7 +507,7 @@ fn set_ctor_di(
     row.candidates = candidates.iter().map(CandidateRow::from).collect();
 }
 
-fn edge_line(edge: &Edge) -> Fact {
+pub(super) fn edge_line(edge: &Edge) -> Fact {
     let evidence = evidence::edge_evidence(edge);
     let (file, line) = edge_position(edge);
     let mut row = EdgeLine::new(evidence, edge_kind(edge), file.to_string(), line);
