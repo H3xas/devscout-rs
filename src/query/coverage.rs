@@ -29,8 +29,9 @@ pub enum TestVia {
     Attribute,
     /// No such def; the file's unit in the project model is a test project.
     Project,
-    /// Neither; the file is a `.ts`/`.tsx`/`.js`/`.mjs`/`.cjs` file named
+    /// Neither; the file is a TypeScript or JavaScript file named
     /// `*.spec.*`/`*.test.*` or sits below a `__tests__` directory.
+    /// `is_test_path` owns the list of classified suffixes.
     Path,
 }
 
