@@ -23,8 +23,7 @@ pub(super) fn property_hop_target(
 ) -> Option<usize> {
     let owner = r.receiver_property_owner.as_ref()?;
     let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
-    let Resolution::Resolved(owner_idx, _) =
-        resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    let Resolution::Resolved(owner_idx, _) = resolve_ref(&probe, usings, ns, index, file_contexts)
     else {
         return None;
     };

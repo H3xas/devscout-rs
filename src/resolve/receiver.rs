@@ -143,14 +143,12 @@ pub(super) fn bare_receiver_field_or_property_type(
     ns: &str,
     r: &FragRef,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
     use_kind: BareMemberLookup,
 ) -> Option<ReceiverFieldType> {
     let innermost = r.outer_types.last()?;
     let probe = name_probe(innermost.clone(), ns, r.outer_types.clone());
-    let Resolution::Resolved(start, _) =
-        resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    let Resolution::Resolved(start, _) = resolve_ref(&probe, usings, ns, index, file_contexts)
     else {
         return None;
     };
@@ -285,12 +283,11 @@ pub(super) fn lambda_slot_receiver_type(
     file_contexts: &HashMap<String, FileContext>,
     ns: &str,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     r: &FragRef,
     slot: &FragLambdaSlot,
 ) -> Option<ReceiverFieldType> {
     let probe = name_probe(slot.owner.clone(), ns, r.outer_types.clone());
-    let owner = match resolve_ref(&probe, usings, ns, index, aliases, file_contexts) {
+    let owner = match resolve_ref(&probe, usings, ns, index, file_contexts) {
         Resolution::Resolved(oidx, _) => Some(oidx),
         _ => None,
     };
@@ -434,7 +431,6 @@ fn descriptor_meaning(
             &ctx.usings,
             def.namespace.as_str(),
             index,
-            &ctx.aliases,
             file_contexts,
         ) {
             Resolution::Resolved(didx, _) => Some(index.defs[didx].id.clone()),

@@ -2,6 +2,7 @@ use super::*;
 use std::collections::HashMap;
 use std::fs;
 
+mod alias_levels;
 mod qualified_path_tokens;
 mod qualified_receiver;
 
@@ -29,7 +30,7 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
     // receiverCallMember pair, so a v12 fragment read back carries none and
     // every property hop and every var-from-invocation receiver would
     // silently stay unresolved.
-    assert_eq!(SUPERSEDED_CACHE_FILES.len(), 86, "v1..v43 pairs");
+    assert_eq!(SUPERSEDED_CACHE_FILES.len(), 88, "v1..v44 pairs");
     for stale in SUPERSEDED_CACHE_FILES {
         fs::write(graph_dir(&dir).join(stale), b"{}").unwrap();
     }
@@ -82,11 +83,11 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
     rebuild_graph(&dir, &graph_files, &fresh, true, None, None).unwrap();
 
     assert!(
-        graph_dir(&dir).join("fragments-v44.json").exists(),
-        "the v44 payload cache is what gets written"
+        graph_dir(&dir).join("fragments-v45.json").exists(),
+        "the v45 payload cache is what gets written"
     );
     assert!(
-        graph_dir(&dir).join("fragments-index-v44.json").exists(),
+        graph_dir(&dir).join("fragments-index-v45.json").exists(),
         "and its key-only index alongside it"
     );
     for stale in SUPERSEDED_CACHE_FILES {
@@ -97,18 +98,18 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
     }
 }
 
-// --- The v44 cache generation --------------------------
+// --- The v45 cache generation --------------------------
 
 #[test]
-fn fragments_cache_v44_supersedes_earlier_generations() {
-    let dir = temp_dir("fragments-cache-v44-paths");
+fn fragments_cache_v45_supersedes_earlier_generations() {
+    let dir = temp_dir("fragments-cache-v45-paths");
     assert_eq!(
         fragments_cache_path(&dir),
-        graph_dir(&dir).join("fragments-v44.json")
+        graph_dir(&dir).join("fragments-v45.json")
     );
     assert_eq!(
         fragments_index_path(&dir),
-        graph_dir(&dir).join("fragments-index-v44.json")
+        graph_dir(&dir).join("fragments-index-v45.json")
     );
     assert!(
         SUPERSEDED_CACHE_FILES.contains(&"fragments-v26.json"),
@@ -120,7 +121,7 @@ fn fragments_cache_v44_supersedes_earlier_generations() {
     );
     for generation in [
         "v27", "v28", "v29", "v30", "v31", "v32", "v33", "v34", "v35", "v36", "v37", "v38", "v39",
-        "v40", "v41", "v42", "v43",
+        "v40", "v41", "v42", "v43", "v44",
     ] {
         assert!(SUPERSEDED_CACHE_FILES.contains(&format!("fragments-{generation}.json").as_str()));
         assert!(
@@ -128,7 +129,7 @@ fn fragments_cache_v44_supersedes_earlier_generations() {
         );
     }
 
-    let dir = temp_dir("rebuild-v44");
+    let dir = temp_dir("rebuild-v45");
     fs::create_dir_all(graph_dir(&dir)).unwrap();
     for earlier in ["v40", "v41"] {
         fs::write(
@@ -161,8 +162,8 @@ fn fragments_cache_v44_supersedes_earlier_generations() {
     }];
     rebuild_graph(&dir, &graph_files, &fresh, true, None, None).unwrap();
 
-    assert!(graph_dir(&dir).join("fragments-v44.json").exists());
-    assert!(graph_dir(&dir).join("fragments-index-v44.json").exists());
+    assert!(graph_dir(&dir).join("fragments-v45.json").exists());
+    assert!(graph_dir(&dir).join("fragments-index-v45.json").exists());
     for earlier in ["v40", "v41"] {
         assert!(
             !graph_dir(&dir)
@@ -209,8 +210,8 @@ fn a_planted_earlier_rust_pair_is_never_read_and_is_removed() {
             RebuildOutcome::NotRebuilt => unreachable!("changed is true"),
         };
         assert!(g.defs.iter().all(|d| d.name != "stale"), "{generation}");
-        assert!(graph_dir(&dir).join("fragments-v44.json").exists());
-        assert!(graph_dir(&dir).join("fragments-index-v44.json").exists());
+        assert!(graph_dir(&dir).join("fragments-v45.json").exists());
+        assert!(graph_dir(&dir).join("fragments-index-v45.json").exists());
         assert!(!graph_dir(&dir)
             .join(format!("fragments{generation}.json"))
             .exists());
@@ -305,8 +306,8 @@ fn a_planted_v38_or_v39_pair_is_never_read_and_is_removed() {
             g.defs.iter().all(|d| d.id != "App.Planted"),
             "an earlier generation's entry is never reused, even at a matching mtime"
         );
-        assert!(graph_dir(&dir).join("fragments-v44.json").exists());
-        assert!(graph_dir(&dir).join("fragments-index-v44.json").exists());
+        assert!(graph_dir(&dir).join("fragments-v45.json").exists());
+        assert!(graph_dir(&dir).join("fragments-index-v45.json").exists());
         assert!(!graph_dir(&dir)
             .join(format!("fragments-{generation}.json"))
             .exists());
@@ -317,7 +318,7 @@ fn a_planted_v38_or_v39_pair_is_never_read_and_is_removed() {
 
     // The same entry at the current generation is reused on its matching
     // key, so the rename, not the payload, is what keeps it out.
-    let (_, control) = rebuilt_over_a_planted_pair("planted-v44-pair", "-v44");
+    let (_, control) = rebuilt_over_a_planted_pair("planted-v45-pair", "-v45");
     assert!(control.defs.iter().any(|d| d.id == "App.Planted"));
 }
 
@@ -475,7 +476,7 @@ fn a_pre_bump_fragment_cache_cannot_leave_a_supported_hop_unfound() {
     // half fails the moment the rename is reverted.
     let reused = temp_dir("bus-hop-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v44");
+    plant_cache_pair(&reused, &stale, index, "-v45");
     let g = rebuilt(&reused);
     assert_eq!(hop_count(&g), 0);
     assert_eq!(g.stats.edges_by_kind.bus_hop, None);
@@ -715,7 +716,7 @@ fn a_warm_v22_cache_is_rebuilt_rather_than_read_without_array_facts() {
     // prevents, so this half fails the moment the rename is reverted.
     let reused = temp_dir("bus-array-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v44");
+    plant_cache_pair(&reused, &stale, index, "-v45");
     let g = match rebuild_graph(
         &reused,
         &array_bus_files(),

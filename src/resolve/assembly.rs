@@ -187,7 +187,7 @@ pub fn resolve_graph_with_model(
                     res: result,
                     narrowed_away: result_narrowed_away,
                 } = narrow_tracked(
-                    resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                    resolve_ref(r, usings, ns, &index, &file_contexts),
                     site_unit,
                     &admission,
                 );
@@ -247,7 +247,6 @@ pub fn resolve_graph_with_model(
                             ns,
                             r,
                             usings,
-                            aliases,
                             &file_contexts,
                             BareMemberLookup::TypePriority,
                         );
@@ -434,7 +433,7 @@ pub fn resolve_graph_with_model(
                     {
                         let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
                         if let Resolution::Resolved(oidx, _) =
-                            resolve_ref(&probe, usings, ns, &index, aliases, &file_contexts)
+                            resolve_ref(&probe, usings, ns, &index, &file_contexts)
                         {
                             // `base.Make().Validate()`: the owner the
                             // extractor could name is the ENCLOSING type
@@ -512,15 +511,8 @@ pub fn resolve_graph_with_model(
                         // tier below -- precision, admission, narrowing --
                         // treats the site exactly like any other typed
                         // receiver.
-                        receiver_field = lambda_slot_receiver_type(
-                            &index,
-                            &file_contexts,
-                            ns,
-                            usings,
-                            aliases,
-                            r,
-                            slot,
-                        );
+                        receiver_field =
+                            lambda_slot_receiver_type(&index, &file_contexts, ns, usings, r, slot);
                         receiver_type_name = receiver_field.as_ref().map(|f| f.type_name.clone());
                     } else if r.qualified.is_none() && !r.generic && !r.receiver_local {
                         // `receiver_type` AND `receiver_call_owner` are both
@@ -552,7 +544,6 @@ pub fn resolve_graph_with_model(
                             ns,
                             r,
                             usings,
-                            aliases,
                             &file_contexts,
                             BareMemberLookup::ReceiverFallback,
                         );
@@ -1165,7 +1156,6 @@ pub fn resolve_graph_with_model(
                     usings,
                     ns,
                     &index,
-                    aliases,
                     &file_contexts,
                     &implementors_by_base_name,
                 );
@@ -1184,7 +1174,7 @@ pub fn resolve_graph_with_model(
             }
 
             match narrow_by_reachability(
-                resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                resolve_ref(r, usings, ns, &index, &file_contexts),
                 site_unit,
                 &admission,
             ) {

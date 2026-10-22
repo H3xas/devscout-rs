@@ -153,14 +153,7 @@ pub(super) fn resolve_type_text(
     file_contexts: &HashMap<String, FileContext>,
 ) -> Option<usize> {
     let probe = type_probe(raw, ns, outer_types);
-    match resolve_ref(
-        &probe,
-        &file_ctx.usings,
-        ns,
-        index,
-        &file_ctx.aliases,
-        file_contexts,
-    ) {
+    match resolve_ref(&probe, &file_ctx.usings, ns, index, file_contexts) {
         Resolution::Resolved(idx, _) => Some(idx),
         Resolution::Ambiguous(..) | Resolution::External => None,
     }

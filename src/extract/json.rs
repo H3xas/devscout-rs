@@ -333,26 +333,34 @@ fn using_to_json(u: &UsingRecord) -> Json {
             alias,
             target,
             global,
-        } => Json::Obj(vec![
-            ("alias", Json::Str(alias.clone())),
-            ("target", Json::Str(target.clone())),
-            ("global", Json::Bool(*global)),
-        ]),
+            namespace,
+        } => with_namespace(
+            vec![
+                ("alias", Json::Str(alias.clone())),
+                ("target", Json::Str(target.clone())),
+                ("global", Json::Bool(*global)),
+            ],
+            namespace,
+        ),
         UsingRecord::Plain {
             text,
             global,
             namespace,
-        } => {
-            let mut fields = vec![
+        } => with_namespace(
+            vec![
                 ("text", Json::Str(text.clone())),
                 ("global", Json::Bool(*global)),
-            ];
-            if !namespace.is_empty() {
-                fields.push(("namespace", Json::Str(namespace.clone())));
-            }
-            Json::Obj(fields)
-        }
+            ],
+            namespace,
+        ),
     }
+}
+
+fn with_namespace(mut fields: Vec<(&'static str, Json)>, namespace: &str) -> Json {
+    if !namespace.is_empty() {
+        fields.push(("namespace", Json::Str(namespace.to_string())));
+    }
+    Json::Obj(fields)
 }
 
 fn ref_to_json(r: &RefRecord) -> Json {

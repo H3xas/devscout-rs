@@ -564,7 +564,7 @@ fn resolve_type(
 ) -> Option<usize> {
     let ctx = contexts.get(file)?;
     let probe = type_probe(name, ns, outer);
-    match resolve_ref(&probe, &ctx.usings, ns, index, &ctx.aliases, contexts) {
+    match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
         Resolution::Resolved(found, _) => Some(found),
         _ => None,
     }

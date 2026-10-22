@@ -552,6 +552,9 @@ pub enum UsingRecord {
         target: String,
         /// Whether the directive is global.
         global: bool,
+        /// The namespace the directive is declared in, with the value a plain
+        /// using at the same place records.
+        namespace: String,
     },
     /// The value value.
     Plain {
