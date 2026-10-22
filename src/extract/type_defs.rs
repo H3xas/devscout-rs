@@ -250,11 +250,21 @@ pub(super) fn record_using(
     let is_global = node.child(0).map(|n| n.kind()) == Some("global");
     // Covers `using X.Y;`, `using static X.Y.Z;`, and `using Alias = X.Y.Z;`
     // -- in every case the last named child is the actual imported path.
-    // Alias directives (exactly 2 named children: [aliasName, target]) are
-    // kept distinct from plain/static imports because resolution
-    // short-circuits on them instead of treating the alias name as an
-    // ordinary using.
-    let kids = named_children(node);
+    // Alias directives are kept distinct from plain/static imports because
+    // resolution short-circuits on them instead of treating the alias name
+    // as an ordinary using.
+    //
+    // A comment can stand between any two tokens, so a cleanly parsed
+    // directive reads only its non-extra children, and only the alias branch
+    // of the grammar sets the `name` field. A directive with an ERROR or
+    // MISSING node keeps the reading over every named child, [aliasName,
+    // target] by count: the grammar reports an ERROR node as an extra, and
+    // skipping it would turn `using W = ;` into a plain using `W`.
+    let clean = !node.has_error();
+    let kids: Vec<Node> = named_children(node)
+        .into_iter()
+        .filter(|kid| !clean || !kid.is_extra())
+        .collect();
     let Some(target) = kids.last() else {
         return;
     };
@@ -262,8 +272,14 @@ pub(super) fn record_using(
     if text_val.is_empty() {
         return;
     }
-    if kids.len() == 2 {
-        let alias_name = path_text(kids[0], src).trim().to_string();
+    let alias_node = if clean {
+        node.child_by_field_name("name")
+            .filter(|name| name.kind() == "identifier")
+    } else {
+        (kids.len() == 2).then(|| kids[0])
+    };
+    if let Some(alias_node) = alias_node {
+        let alias_name = path_text(alias_node, src).trim().to_string();
         if !alias_name.is_empty() {
             usings.push(UsingRecord::Alias {
                 alias: alias_name,

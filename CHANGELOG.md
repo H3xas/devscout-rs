@@ -42,6 +42,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A C# using or alias directive with a comment records its using or alias.** The comment can be
+  between the keywords and the target, or before `;`, and the types the directive names resolve. The
+  cache moves from v44 to `fragments-v45.json`, so the first `map` extracts each file again once.
 - **The `sections` example on the JSON output page matches the renderer.** Each
   section answer keeps the typed query and lists its one member, as a real run prints
   it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).

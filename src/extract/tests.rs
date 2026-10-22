@@ -52,4 +52,5 @@ mod ts_purpose;
 mod ts_ref_fragment;
 mod type_param_site_facts;
 mod using_aliases;
+mod using_comment_extras;
 mod using_namespace_fact;

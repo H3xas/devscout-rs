@@ -234,6 +234,10 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v44 moves how a default export binds: a cached v43 fragment of a file whose
 // `export { X as default }` clause names a local declaration carries no
 // `default` name, so a map reusing it would keep the importer unbound.
+// v45 skips comments when a C# using directive picks its target and alias. A
+// cached v44 fragment of an unchanged file with `using W = /*c*/ T;` records a
+// plain using of `T` in place of the alias `W`, so a map reusing it would leave
+// every type named `W` unbound.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -349,6 +353,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v42.json",
     "fragments-v43.json",
     "fragments-index-v43.json",
+    "fragments-v44.json",
+    "fragments-index-v44.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
