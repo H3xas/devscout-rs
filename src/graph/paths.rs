@@ -234,6 +234,9 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v44 moves how a default export binds: a cached v43 fragment of a file whose
 // `export { X as default }` clause names a local declaration carries no
 // `default` name, so a map reusing it would keep the importer unbound.
+// v45 appends the parser points of each reference and definition record. A
+// cached v44 fragment carries none, so a map reusing it would mark a reference
+// on a definition's own line by its line alone.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -349,6 +352,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v42.json",
     "fragments-v43.json",
     "fragments-index-v43.json",
+    "fragments-v44.json",
+    "fragments-index-v44.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

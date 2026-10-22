@@ -28,6 +28,7 @@ mod method_type_arity_facts;
 mod misc_ref_edge_cases;
 mod names_list;
 mod outer_types_stack;
+mod points;
 mod preproc_duplicate_header;
 mod preproc_fluent_chain;
 mod property_types_fact;

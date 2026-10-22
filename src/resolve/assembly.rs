@@ -2,7 +2,7 @@ use super::arity::{arity_accepts, call_arity, generic_args_unify, resolve_receiv
 use super::bus::append_bus_edges;
 use super::dispatch::append_dispatch_edges;
 use super::edges::{
-    build_graph_names, build_implementor_index, heuristic_edge_key, resolve_ctor_param, type_edge,
+    build_graph_names, build_implementor_index, dedupe_heuristic, resolve_ctor_param, type_edge,
 };
 use super::index::{build_def_index, name_probe, ExtCandidate};
 use super::ladder::{
@@ -1150,6 +1150,9 @@ pub fn resolve_graph_with_model(
                     file,
                     r,
                 );
+                edges[semantic_pre_len..]
+                    .iter_mut()
+                    .for_each(|e| e.set_at(r.at));
                 continue;
             }
 
@@ -1189,7 +1192,7 @@ pub fn resolve_graph_with_model(
                 &admission,
             ) {
                 Resolution::Resolved(idx, _) => {
-                    edges.push(type_edge(&r.kind, file, r.line, &index.defs[idx]));
+                    edges.push(type_edge(&r.kind, file, r.line, &index.defs[idx]).at(r.at));
                     match r.kind.as_str() {
                         "inherits" => edges_by_kind.inherits += 1,
                         "uses-type" => edges_by_kind.uses_type += 1,
@@ -1243,32 +1246,11 @@ pub fn resolve_graph_with_model(
     // comment for the exact contract (build order, the markup exclusion).
     let names = build_graph_names(fragments_by_file);
 
-    // Heuristic-side dedup, single pass, first occurrence wins. Independent
-    // guess tiers (and repeated windows over one chain) can name the same
-    // (kind, from_file, from_line, to, to_file) more than once; a second
-    // byte-identical guess carries no information a reader can act on, so it
-    // is dropped and its count with it. PRECISE edges are untouched: a
-    // repeated precise edge is a repeated FACT about the source (two
-    // references on one line), and collapsing it would silently lose a real
-    // occurrence. `Vec::retain` keeps relative order, so the surviving first
-    // occurrence sits exactly where it did.
-    let mut seen_heuristic: HashSet<String> = HashSet::new();
-    edges.retain(|e| match heuristic_edge_key(e) {
-        None => true,
-        Some(key) => {
-            if seen_heuristic.insert(key) {
-                true
-            } else {
-                heuristic_edge_count -= 1;
-                match e.tier() {
-                    Some(HeuristicTier::Ext) => heuristic_by_tier.ext -= 1,
-                    Some(HeuristicTier::Guess) => heuristic_by_tier.guess -= 1,
-                    None => {}
-                }
-                false
-            }
-        }
-    });
+    dedupe_heuristic(
+        &mut edges,
+        &mut heuristic_edge_count,
+        &mut heuristic_by_tier,
+    );
 
     provenance::flush(&edges);
     let type_ref_attempts = edges_by_kind.inherits + edges_by_kind.uses_type + ambiguous_count;

@@ -13,7 +13,7 @@ use super::ladder::{resolve_ref, Resolution};
 use super::members::{declares_member, first_base_declaring};
 use super::scope::FileContext;
 use crate::extract::RegistrationRecord;
-use crate::graph::{Edge, EdgesByKind, Fragment};
+use crate::graph::{Edge, EdgesByKind, Fragment, Inside};
 use std::collections::HashMap;
 
 /// One registration's outcome once both type arguments have been resolved
@@ -103,6 +103,7 @@ pub(super) fn resolve_registrations(
                 to: service_def.id.clone(),
                 to_file: service_def.file.clone(),
                 member: None,
+                inside: Inside::at(impl_def.extent.0.map(|e| e.start)),
             });
             resolved.push(ResolvedRegistration {
                 implementation: impl_idx,
@@ -165,6 +166,7 @@ fn resolve_member_implements(index: &DefIndex, reg: ResolvedRegistration) -> (Ve
             to: service_def.id.clone(),
             to_file: service_def.file.clone(),
             member: Some(member),
+            inside: Inside::at(impl_def.extent.0.map(|e| e.start)),
         });
         count += 1;
     }
@@ -202,6 +204,7 @@ fn resolve_member_overrides(
             to: base_def.id.clone(),
             to_file: base_def.file.clone(),
             member: Some(member),
+            inside: Inside::at(impl_def.extent.0.map(|e| e.start)),
         });
         count += 1;
     }

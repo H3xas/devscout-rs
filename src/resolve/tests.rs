@@ -79,6 +79,8 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         array_message_bases: Vec::new(),
         delegate_signature: None,
         end_line: 0,
+        start_at: None,
+        end_at: None,
     }
 }
 
@@ -150,6 +152,7 @@ fn type_ref(kind: &str, name: &str, qualified: Option<&str>, ns: &str) -> FragRe
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }
 
@@ -181,6 +184,7 @@ fn member_ref(name: &str, qualified: Option<&str>, member: &str, ns: &str) -> Fr
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }
 

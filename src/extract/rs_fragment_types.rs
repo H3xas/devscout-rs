@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::point::Point;
 use super::rs_facts_types::{RsBlock, RsImpl, RsModPath, RsSite, RsUse};
 
 // ---------------------------------------------------------------------------
@@ -35,6 +36,12 @@ pub struct RsItem {
     /// The item's last line.
     #[serde(rename = "endLine")]
     pub end_line: usize,
+    /// The parser points that bound the span, from the v45 cache on.
+    #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<Point>,
+    /// See `start_at`.
+    #[serde(default, rename = "endAt", skip_serializing_if = "Option::is_none")]
+    pub end_at: Option<Point>,
 }
 
 /// The whole per-file Rust fragment, in serialization order: `rs`, `items`,

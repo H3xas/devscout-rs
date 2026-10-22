@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::point::{Extent, Point};
 use super::text::{named_children, text};
 use super::ts_fragment_types::TsFragmentDef;
 use super::ts_purpose::{ts_declared_name, ts_pattern_names};
@@ -11,6 +12,7 @@ pub(super) struct TsDecl {
     pub kind: &'static str,
     pub line: usize,
     pub end_line: usize,
+    pub extent: Extent,
     require_bound: bool,
 }
 
@@ -27,14 +29,7 @@ impl TsDecls {
         }
     }
 
-    fn add(
-        &mut self,
-        name: String,
-        kind: &'static str,
-        line: usize,
-        end_line: usize,
-        require_bound: bool,
-    ) {
+    fn add(&mut self, name: String, kind: &'static str, extent: Extent, require_bound: bool) {
         if name.is_empty() || self.by_name.contains_key(&name) {
             return;
         }
@@ -43,8 +38,9 @@ impl TsDecls {
             name,
             TsDecl {
                 kind,
-                line,
-                end_line,
+                line: extent.start.line(),
+                end_line: extent.end.line(),
+                extent,
                 require_bound,
             },
         );
@@ -61,25 +57,20 @@ impl TsDecls {
                 }
                 let require_bound = require_spec(declarator, src).is_some();
                 let name_node = declarator.child_by_field_name("name");
-                let line = name_node.unwrap_or(declarator).start_position().row + 1;
+                let extent = Extent {
+                    start: Point::start_of(name_node.unwrap_or(declarator)),
+                    end: Point::end_of(declarator),
+                };
                 for name in ts_pattern_names(name_node, src) {
-                    self.add(
-                        name,
-                        kind,
-                        line,
-                        declarator.end_position().row + 1,
-                        require_bound,
-                    );
+                    self.add(name, kind, extent, require_bound);
                 }
             }
         } else {
-            self.add(
-                ts_declared_name(node, src),
-                kind,
-                node.start_position().row + 1,
-                node.end_position().row + 1,
-                false,
-            );
+            let extent = Extent {
+                start: Point::start_of(node),
+                end: Point::end_of(node),
+            };
+            self.add(ts_declared_name(node, src), kind, extent, false);
         }
     }
 }
@@ -219,6 +210,8 @@ pub(super) fn local_defs(
                 line: decl.line,
                 end_line: decl.end_line,
                 local: true,
+                start_at: Some(decl.extent.start),
+                end_at: Some(decl.extent.end),
             });
         }
     }

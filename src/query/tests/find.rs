@@ -86,6 +86,7 @@ fn file_inbound_counts_excludes_heuristic_edges_and_non_reference_kinds() {
                 to_file: "Widgets/IWidget.ts".into(),
                 via: None,
                 bound_defs: Vec::new(),
+                inside: Default::default(),
             },
         ],
     );
@@ -114,18 +115,21 @@ fn file_inbound_counts_counts_the_ts_reference_kinds() {
                 from_line: 10,
                 to: "ui.Button".into(),
                 to_file: "src/Button.tsx".into(),
+                inside: Default::default(),
             },
             graph::Edge::JsxUse {
                 from_file: "src/Page.tsx".into(),
                 from_line: 20,
                 to: "ui.Button".into(),
                 to_file: "src/Button.tsx".into(),
+                inside: Default::default(),
             },
             graph::Edge::Dispatch {
                 from_file: "src/store.ts".into(),
                 from_line: 30,
                 to: "ui.Button".into(),
                 to_file: "src/Button.tsx".into(),
+                inside: Default::default(),
             },
         ],
     );

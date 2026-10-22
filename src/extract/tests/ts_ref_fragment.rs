@@ -218,7 +218,7 @@ fn a_file_with_no_default_export_keeps_the_shorter_fragment_shape() {
     let json = serde_json::to_string(&f).unwrap();
     assert_eq!(
         json,
-        r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[]}"#
+        r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1,"startAt":[0,26],"endAt":[0,36]}],"imports":[],"reexports":[],"refs":[]}"#
     );
 }
 
@@ -231,7 +231,7 @@ fn the_fragment_serializes_ts_first_and_default_last() {
     let json = serde_json::to_string(&f).unwrap();
     assert_eq!(
         json,
-        r#"{"ts":1,"defs":[{"name":"run","kind":"function","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[],"default":"run"}"#
+        r#"{"ts":1,"defs":[{"name":"run","kind":"function","line":1,"endLine":1,"startAt":[0,14],"endAt":[0,48]}],"imports":[],"reexports":[],"refs":[],"default":"run"}"#
     );
 }
 

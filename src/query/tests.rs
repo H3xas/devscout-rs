@@ -87,8 +87,11 @@ fn dummy_stats() -> graph::Stats {
     }
 }
 
+// Runs the containment pass, as `map` does before it writes a graph: these
+// hand-built edges carry no parser points, so the pass marks them by the line
+// rule and `read` answers as it did before the marker existed.
 fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
-    graph::Graph {
+    let mut g = graph::Graph {
         schema_version: graph::GRAPH_SCHEMA_VERSION,
         built_at_head: Some("deadbeef".to_string()),
         defs,
@@ -99,7 +102,9 @@ fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
-    }
+    };
+    graph::mark_inside(&mut g);
+    g
 }
 
 /// `make_graph` plus a `.csproj` project model -- `load_graph_index`
@@ -130,6 +135,7 @@ fn def(id: &str, name: &str, namespace: &str, kind: &str, file: &str, line: usiz
         also_in: vec![],
         end_line: 0,
         local: false,
+        extent: Default::default(),
     }
 }
 
@@ -160,6 +166,7 @@ fn def_also(
             .collect(),
         end_line: 0,
         local: false,
+        extent: Default::default(),
     }
 }
 
@@ -170,6 +177,7 @@ fn inherits(from_file: &str, from_line: usize, to: &str, to_file: &str) -> graph
         to: to.into(),
         to_file: to_file.into(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -180,6 +188,7 @@ fn uses_type(from_file: &str, from_line: usize, to: &str, to_file: &str) -> grap
         to: to.into(),
         to_file: to_file.into(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -194,6 +203,7 @@ fn uses_member(from_file: &str, from_line: usize, to: &str, to_file: &str) -> gr
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -215,6 +225,7 @@ fn heuristic_uses_member(
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -231,6 +242,7 @@ fn ext_uses_member(from_file: &str, from_line: usize, to: &str, to_file: &str) -
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -241,6 +253,7 @@ fn heuristic_uses_type(from_file: &str, from_line: usize, to: &str, to_file: &st
         to: to.into(),
         to_file: to_file.into(),
         heuristic: true,
+        inside: Default::default(),
     }
 }
 
