@@ -42,12 +42,36 @@ pub struct Fixture {
 
 fn scratch(prefix: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
+    let wanted = env::temp_dir().join(format!(
         "scout-fact-export-{prefix}-{}-{n}",
         std::process::id()
     ));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+    fs::canonicalize(fresh_dir(wanted)).expect("canonicalize scratch dir")
+}
+
+/// Claims a new directory at `wanted`, or at the first free `-<n>` variant.
+///
+/// A name is never reopened, because a run whose process id and counter repeat
+/// an earlier run's would otherwise land on that run's committed copy, and the
+/// fixture's own `git commit` would then find nothing to commit.
+pub fn fresh_dir(wanted: PathBuf) -> PathBuf {
+    let name = wanted
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    for attempt in 0..10_000u32 {
+        let candidate = if attempt == 0 {
+            wanted.clone()
+        } else {
+            wanted.with_file_name(format!("{name}-{attempt}"))
+        };
+        match fs::create_dir(&candidate) {
+            Ok(()) => return candidate,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
+        }
+    }
+    panic!("no free scratch directory name for {}", wanted.display());
 }
 
 fn fixture_root(language: &str) -> PathBuf {
