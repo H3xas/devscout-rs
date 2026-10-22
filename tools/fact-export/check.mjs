@@ -66,6 +66,8 @@ const NEGATIVES = {
   "malformed-line.ndjson": "is not JSON",
   "missing-trailer.ndjson": "the last line is not a trailer",
   "digest-mismatch.ndjson": "payloadDigest does not match the fact lines",
+  "inherited-proto-key.ndjson": "`__proto__` is not a declared key",
+  "inherited-constructor-key.ndjson": "`constructor` is not a declared key",
 };
 
 function fail(message) {
@@ -116,6 +118,13 @@ function typeMatches(value, type) {
   }
 }
 
+// A name from a line or a `$ref` is looked up only as the map's own key: read
+// through the prototype, `constructor` or `__proto__` finds an object in every
+// map and passes as a declared schema with no constraints.
+function own(map, name) {
+  return map !== undefined && Object.hasOwn(map, name) ? map[name] : undefined;
+}
+
 function validate(value, schema, root, where) {
   if (schema.$ref !== undefined) {
     const prefix = "#/$defs/";
@@ -123,7 +132,7 @@ function validate(value, schema, root, where) {
       fail(`${where}: \`${schema.$ref}\` is not a local $defs reference`);
     }
     const name = schema.$ref.slice(prefix.length);
-    const target = root.$defs?.[name];
+    const target = own(root.$defs, name);
     if (target === undefined) fail(`${where}: \`${schema.$ref}\` names no definition`);
     return validate(value, target, root, where);
   }
@@ -154,7 +163,7 @@ function validate(value, schema, root, where) {
   }
   if (schema.properties !== undefined) {
     for (const [name, sub] of Object.entries(value)) {
-      const property = schema.properties[name];
+      const property = own(schema.properties, name);
       if (property !== undefined) {
         validate(sub, property, root, `${where}.${name}`);
       } else if (schema.additionalProperties === false) {
@@ -209,7 +218,7 @@ function closestFailure(value, failures, root) {
 function declaredKeys(schema, root) {
   if (schema.$ref !== undefined) {
     const name = schema.$ref.slice("#/$defs/".length);
-    return declaredKeys(root.$defs?.[name] ?? {}, root);
+    return declaredKeys(own(root.$defs, name) ?? {}, root);
   }
   const keys = new Set(Object.keys(schema.properties ?? {}));
   for (const option of schema.oneOf ?? []) {
@@ -323,6 +332,76 @@ async function selftest(schema) {
     fail(`${name}: was accepted and must be refused`);
   }
   process.stdout.write(`negatives: ${refused} refused, each for its own reason\n`);
+  inheritedNameSelftest(schema, readFileSync(join(PIN_DIR, pins[0]), "utf8"));
+}
+
+// Every name the running Node puts on `Object.prototype`, not a fixed list: a
+// name a later runtime adds is exactly the one a hand-written list would miss.
+function inheritedNames() {
+  return Object.getOwnPropertyNames(Object.prototype).sort();
+}
+
+function expectRefusal(check, expected, label) {
+  try {
+    check();
+  } catch (error) {
+    if (!String(error.message).includes(expected)) {
+      fail(`${label}: refused for the wrong reason: ${error.message}`);
+    }
+    return;
+  }
+  fail(`${label}: was accepted and must be refused`);
+}
+
+// A plain assignment of `__proto__` sets the prototype instead of adding a
+// key, so the key is defined and the line re-read from its JSON text, as a
+// stream line would arrive.
+function withKey(line, path, name) {
+  const value = JSON.parse(line);
+  const target = path.reduce((node, key) => node[key], value);
+  Object.defineProperty(target, name, { value: 7, enumerable: true, writable: true, configurable: true });
+  return parseLine(JSON.stringify(value), "selftest");
+}
+
+function inheritedNameSelftest(schema, pinned) {
+  const lines = pinned.trimEnd().split("\n");
+  const last = lines.length;
+  const positions = [
+    { label: "header", number: 1, path: [] },
+    { label: "header provenance", number: 1, path: ["provenance"] },
+    { label: "fact line", number: 2, path: [] },
+    { label: "trailer", number: last, path: [] },
+    { label: "trailer counts", number: last, path: ["counts"] },
+  ];
+  const names = inheritedNames();
+  let refused = 0;
+  for (const name of [...names, "extra"]) {
+    for (const { label, number, path } of positions) {
+      const where = `line ${number}`;
+      const value = withKey(lines[number - 1], path, name);
+      expectRefusal(
+        () => validate(value, schema, schema, where),
+        `${[where, ...path].join(".")}: \`${name}\` is not a declared key`,
+        `\`${name}\` in the ${label}`,
+      );
+      if (name !== "extra") refused += 1;
+    }
+  }
+  process.stdout.write(
+    `inherited names: ${refused} refused (${names.length} names at ${positions.length} positions), each as an undeclared key\n`,
+  );
+
+  const header = JSON.parse(lines[0]);
+  for (const name of names) {
+    const copy = structuredClone(schema);
+    copy.$defs.header.properties.provenance = { $ref: `#/$defs/${name}` };
+    expectRefusal(
+      () => validate(header, copy, copy, "line 1"),
+      `\`#/$defs/${name}\` names no definition`,
+      `\`#/$defs/${name}\` as the header provenance`,
+    );
+  }
+  process.stdout.write(`inherited $ref names: ${names.length} refused, each as naming no definition\n`);
 }
 
 async function main(argv) {

@@ -65,6 +65,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git status` answer cut short before its final delimiter is no longer read as a path list.
   A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
   ([JSON output](docs/reference/json-output.md#freshness)).
+- The fact-export checker refuses a key such as `__proto__` or `constructor` where the schema
+  does not declare it, and a `$ref` to such a name finds no definition
+  ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
 
 ### Upgrade
 
