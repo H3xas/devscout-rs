@@ -293,6 +293,37 @@ namespace App.Host
 }
 
 #[test]
+fn alias_levels_ac_2_alias_of_a_namespace_sharing_only_a_name_prefix_does_not_apply() {
+    let g = resolve_sources(&[
+        ("Lib/Seals.cs", LIVE_AND_OLD),
+        (
+            "App/Blocks.cs",
+            r"
+namespace App
+{
+    using Seal = Lib.Live.Seal;
+}
+
+namespace AppX.Host
+{
+    using Lib.Old;
+
+    public class Clerk
+    {
+        public void Work()
+        {
+            var seal = new Seal();
+            seal.Press();
+        }
+    }
+}
+",
+        ),
+    ]);
+    assert_eq!(targets(&g, "App/Blocks.cs", "Press"), vec!["Lib.Old.Seal"]);
+}
+
+#[test]
 fn alias_levels_ac_2_local_compilation_unit_alias_answers_before_a_same_named_global_alias() {
     let g = resolve_sources(&[
         ("Lib/Seals.cs", LIVE_AND_OLD),
