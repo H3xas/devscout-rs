@@ -68,6 +68,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git status` answer cut short before its final delimiter is no longer read as a path list.
   A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
   ([JSON output](docs/reference/json-output.md#freshness)).
+- **`read` lists a reference on the first or last line of its declaration when it is outside it.**
+  `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
+  `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
 
 ### Upgrade
 
@@ -77,6 +80,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A verb now refuses a flag it does not declare. Remove stray flags from scripts.
   The refusal names the token and prints the usage
   ([CLI reference](docs/reference/cli.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 45. The next
+  `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
+  line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
 ## [0.10.0] - 2026-10-19
 
