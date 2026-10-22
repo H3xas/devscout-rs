@@ -56,9 +56,9 @@ fn fact_export_ac_6_an_unmapped_repository_refuses_with_no_index() {
 
 #[test]
 fn fact_export_ac_6_a_directory_outside_any_repository_refuses_with_no_index() {
-    let dir =
-        std::env::temp_dir().join(format!("scout-fact-export-outside-{}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create the outside directory");
+    let dir = support::fresh_dir(
+        std::env::temp_dir().join(format!("scout-fact-export-outside-{}", std::process::id())),
+    );
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_devscout"))
         .args(["export"])
         .current_dir(&dir)
