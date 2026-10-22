@@ -402,10 +402,10 @@ fn canonical(
             outer,
         );
     }
-    if bare_head(head) == "Nullable" && arguments.len() == 1 && suffix.is_empty() {
+    if bcl_name(head) == Some("Nullable") && arguments.len() == 1 && suffix.is_empty() {
         return arguments.into_iter().next();
     }
-    if bare_head(head) == "dynamic" {
+    if bcl_name(head) == Some("dynamic") {
         return Some(Canon::Generic(
             "object".to_string(),
             Vec::new(),
@@ -421,6 +421,18 @@ fn canonical(
 
 fn bare_head(head: &str) -> &str {
     head.rsplit('.').next().unwrap_or(head)
+}
+
+// The resolver reads only `System` as the BCL namespace, so a name it roots
+// there may lose its qualifier: a descriptor already dropped the other side's.
+fn rooted_in_system(name: &str) -> bool {
+    name.split('.').next() == Some("System")
+}
+
+// The BCL name a head spells: a bare name, or the last segment of a name rooted
+// in `System`. A name under any other namespace spells no BCL type.
+fn bcl_name(head: &str) -> Option<&str> {
+    (!head.contains('.') || rooted_in_system(head)).then(|| bare_head(head))
 }
 
 // `Head<A,B>[]` split into its head text, its top-level type arguments and the
@@ -479,11 +491,14 @@ fn is_array_suffix(text: &str) -> bool {
     text.chars().all(|ch| matches!(ch, '[' | ']'))
 }
 
-// An alias target rendered the way `type_descriptor` renders a type: every
-// dotted name reduced to its last segment, an alias qualifier (`global::Ns.T`)
-// dropped with its namespace, spacing removed, CLR primitive names as
-// keywords. The in-graph reading rewrites only a name the target writes
-// `System.`-qualified and leaves a bare one for `canonical` to resolve.
+// An alias target as text `canonical` can compare: an alias qualifier
+// (`global::Ns.T`) dropped, spacing removed, a name rooted in `System` reduced
+// to its last segment the way `type_descriptor` renders it, CLR primitive names
+// as keywords. Any other dotted name keeps its written text, so `canonical`
+// resolves it by that text or keeps it as an external name that matches only
+// the same text, never a type that shares its last segment. The in-graph
+// reading rewrites only a name the target writes `System.`-qualified and
+// leaves a bare one for `canonical` to resolve.
 fn normalize_alias_target(target: &str, reading: Reading) -> String {
     let mut out = String::with_capacity(target.len());
     let mut token = String::new();
@@ -514,13 +529,18 @@ fn normalize_alias_target(target: &str, reading: Reading) -> String {
 }
 
 fn flush_segment(out: &mut String, token: &mut String, reading: Reading) {
-    if !token.is_empty() {
-        let qualified_keyword = (reading == Reading::InGraph && token.starts_with("System."))
+    if token.is_empty() {
+        return;
+    }
+    if rooted_in_system(token) {
+        let qualified_keyword = (reading == Reading::InGraph)
             .then(|| primitive_keyword(token))
             .flatten();
         out.push_str(qualified_keyword.unwrap_or_else(|| bare_head(token)));
-        token.clear();
+    } else {
+        out.push_str(token);
     }
+    token.clear();
 }
 
 fn drop_last_segment(out: &mut String) {

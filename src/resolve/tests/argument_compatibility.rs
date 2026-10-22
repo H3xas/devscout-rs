@@ -426,3 +426,143 @@ fn primitive_named_type_ac_1_an_array_of_a_derived_string_binds_the_base_array()
     ];
     assert_eq!(targets(&files), vec!["App.Svc"]);
 }
+
+// --- alias targets outside the graph ---------------------------------------
+
+#[test]
+fn qualified_alias_target_ac_1_an_external_target_declines_a_bcl_type_of_its_last_name() {
+    let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_package_target_declines_another_package_type() {
+    let files = [
+        ("Domain/Types.cs", "using System.Text.Json; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<JsonSerializer> e) {} } }"),
+        ("Use/Run.cs", "using Json = Newtonsoft.Json.JsonSerializer; namespace App { public class Runner { public void Run(Svc s, Envelope<Json> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_aliases_of_different_targets_decline() {
+    let files = [
+        ("Domain/Types.cs", "using P = Vendor.Stream; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_parameter_side_target_declines_the_argument() {
+    let files = [
+        ("Domain/Types.cs", "using P = Other.Stream; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using System.IO; namespace App { public class Runner { public void Run(Svc s, Envelope<Stream> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_nested_position_declines() {
+    let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Bag<T> {} public class Envelope<T> {} public class Svc { public void Save(Envelope<Bag<Stream>> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<Bag<X>> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_an_external_name_inside_a_system_generic_declines() {
+    let files = [
+        ("Domain/Types.cs", "using System.Collections.Generic; using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<List<Stream>> e) {} } }"),
+        ("Use/Run.cs", "using Streams = System.Collections.Generic.List<Other.Stream>; namespace App { public class Runner { public void Run(Svc s, Envelope<Streams> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_primitive_and_nullable_last_names_outside_system_decline() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Svc { public void SaveLong(Envelope<long> e) {} public void SaveInt(Envelope<int> e) {} } }"),
+        ("Use/Run.cs", "using N = Other.Int64; using M = Other.Nullable<int>; namespace App { public class Runner { public void Run(Svc s, Envelope<N> n, Envelope<M> m) { s.SaveLong(n); s.SaveInt(m); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_1_the_equal_target_extension_wins_over_the_instance() {
+    let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} } }"),
+        ("Ext/Save.cs", "using P = Other.Stream; namespace App { public static class SvcExtensions { public static void Save(this Svc s, Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
+#[test]
+fn qualified_alias_target_ac_2_an_external_target_declines_the_in_graph_type_of_its_last_name() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void SaveOrder(Envelope<Order> e) {} } }"),
+        ("Use/Run.cs", "using Shadow = Other.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<Shadow> e) { s.SaveOrder(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_2_an_external_name_inside_a_system_generic_declines_the_in_graph_type()
+{
+    let files = [
+        ("Domain/Types.cs", "using System.Collections.Generic; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<List<Order>> e) {} } }"),
+        ("Use/Run.cs", "using Orders = System.Collections.Generic.List<Other.Order>; namespace App { public class Runner { public void Run(Svc s, Envelope<Orders> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_3_two_spellings_of_one_external_target_admit() {
+    let files = [
+        ("Domain/Types.cs", "using P = global::Other.Stream; namespace App { public class Bag<T> {} public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} public void SaveBag(Envelope<Bag<P>> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e, Envelope<Bag<X>> bag) { s.Save(e); s.SaveBag(bag); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+}
+
+#[test]
+fn qualified_alias_target_ac_3_a_namespace_level_single_name_target_admits() {
+    let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} } }"),
+        ("Use/Run.cs", "using System.IO; namespace App { using S = Stream; public class Runner { public void Run(Svc s, Envelope<S> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn qualified_alias_target_ac_3_system_and_primitive_targets_admit() {
+    let files = [
+        ("Domain/Types.cs", "using System; using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} public void SaveId(Envelope<Guid> e) {} } }"),
+        ("Use/Run.cs", "using S = System.IO.Stream; using G = global::System.Guid; namespace App { public class Runner { public void Run(Svc s, Envelope<S> e, Envelope<G> id) { s.Save(e); s.SaveId(id); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+}
+
+#[test]
+fn qualified_alias_target_ac_3_a_qualified_in_graph_name_resolves_by_its_written_text() {
+    let files = [
+        ("Domain/Types.cs", "using System.Collections.Generic; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void SaveList(Envelope<List<Order>> e) {} } }"),
+        ("Billing/Order.cs", "namespace Billing { public class Order {} }"),
+        ("Use/Run.cs", "using Orders = System.Collections.Generic.List<App.Order>; namespace Use { public class Runner { public void Run(App.Svc s, App.Envelope<Orders> e) { s.SaveList(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn qualified_alias_target_ac_4_a_tuple_target_makes_no_spelling_claim() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Svc { public void SaveInt(Envelope<int> e) {} public void SaveText(Envelope<string> e) {} } }"),
+        ("Use/Run.cs", "using Pair = (int, string); namespace App { public class Runner { public void Run(Svc s, Envelope<Pair> e) { s.SaveInt(e); s.SaveText(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
