@@ -10,6 +10,9 @@ with declaration files excluded. An unresolved row gives the resolver's stable r
   package's own name.
 - `capture-*` cases put the segment in the text that a `*` key captures. The target of
   `capture-unused` has no `*`, and its capture is checked all the same.
+- `capture-root-*`, `imports-capture-*` and `self-capture-root*` cases start a capture with a
+  root as TypeScript reads a path: `//` and the text through the next `/`, a drive such as `c:/`,
+  or a URL such as `xy://../`. A segment inside that root is not checked. A segment after it is.
 - `first-dotdot-*`, `array-dotdot` and `only-dotdot` give a refused target before a target that
   resolves, or no other target, so the walk goes on or reports `target-not-indexed`.
 - `target-dotted-names` holds names with dots that are not a `.` or `..` segment. Both tools resolve

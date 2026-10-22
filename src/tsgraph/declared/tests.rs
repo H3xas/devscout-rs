@@ -698,3 +698,29 @@ fn package_map_segments_ac_3_refused_target_does_not_set_the_reason() {
         Resolution::Unresolved(Reason::BuildOutputWithoutSourceMapping)
     ));
 }
+
+#[test]
+fn package_map_segments_ac_2_capture_root_keeps_the_edge_for_each_lookup() {
+    let root = segments_workspace(
+        "bundler",
+        r##"{"name":"@probe/lib","exports":{"./a/*":"./src/*.ts"},"imports":{"#a/*":"./src/*.ts"}}"##,
+    );
+    let member = ["app/main.ts", "packages/lib/x.ts"];
+    let own = ["packages/lib/src/use.ts", "packages/lib/x.ts"];
+    for (files, spec) in [
+        (member, "@probe/lib/a///../x"),
+        (own, "@probe/lib/a///../x"),
+        (own, "#a///../x"),
+    ] {
+        assert_eq!(
+            target(resolve(&root, &files, spec, Usage::Import)).as_deref(),
+            Some("packages/lib/x.ts"),
+            "{} {spec}",
+            files[0]
+        );
+    }
+    assert!(matches!(
+        resolve(&root, &own, "#a///x/../../x", Usage::Import),
+        Resolution::Unresolved(Reason::TargetNotIndexed)
+    ));
+}

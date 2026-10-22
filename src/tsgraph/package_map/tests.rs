@@ -449,3 +449,104 @@ fn package_map_segments_ac_4_only_exact_names_are_refused() {
         );
     }
 }
+
+#[test]
+fn package_map_segments_ac_4_capture_root_is_not_a_segment() {
+    let map = object(&[("#a*", path("./src/*.ts"))]);
+    for capture in [
+        "//../x",
+        "//..",
+        "//./x",
+        "//node_modules/x",
+        "\\\\..\\x",
+        "\\/../x",
+        "x:",
+        "x:..",
+        "x:../y",
+        "xy://../y",
+        "xy://..",
+        "a/../b://c/x",
+        "a/./b://",
+        "file:///c:..",
+        "",
+        "//\u{e9}/x",
+        "\u{e9}://../x",
+    ] {
+        assert_eq!(
+            targets(imports(
+                &map,
+                &format!("#a{capture}"),
+                "import",
+                Mode::Bundler,
+                &[]
+            )),
+            vec![format!("./src/{capture}.ts")],
+            "{capture}"
+        );
+    }
+}
+
+#[test]
+fn package_map_segments_ac_4_segments_after_the_capture_root_are_checked() {
+    let map = object(&[("#a*", path("./src/*.ts"))]);
+    for capture in [
+        "/../x",
+        "/x/./y",
+        "//x/../y",
+        "\\\\x\\..\\y",
+        "x:/../y",
+        "x:\\..\\y",
+        "Z:/./y",
+        "x://../y",
+        "1:/../y",
+        "xy://../../y",
+        "ab://c/../x",
+        "file:///c:/../x",
+        "file://localhost/c:/../x",
+        "file:///c%3a/../x",
+        "\u{e9}:/../y",
+        "//\u{e9}/../x",
+        "\u{e9}://x/../y",
+    ] {
+        assert!(
+            refused_only(imports(
+                &map,
+                &format!("#a{capture}"),
+                "import",
+                Mode::Bundler,
+                &[]
+            )),
+            "{capture}"
+        );
+    }
+}
+
+#[test]
+fn package_map_segments_ac_2_root_of_a_capture_after_a_key_slash_is_not_checked() {
+    let map = object(&[("./a/*", path("./src/*.ts"))]);
+    assert_eq!(
+        targets(exports(&map, "./a///../x", "import", Mode::NodeNext, &[])),
+        vec!["./src///../x.ts"]
+    );
+    assert!(refused_only(exports(
+        &map,
+        "./a///x/../y",
+        "import",
+        Mode::NodeNext,
+        &[]
+    )));
+}
+
+#[test]
+fn package_map_segments_ac_4_target_keeps_its_split_without_a_root() {
+    let map = object(&[
+        ("./u", path("./x://../src/x.ts")),
+        ("./w", path(".///../src/x.ts")),
+    ]);
+    for subpath in ["./u", "./w"] {
+        assert!(
+            refused_only(exports(&map, subpath, "import", Mode::Bundler, &[])),
+            "{subpath}"
+        );
+    }
+}

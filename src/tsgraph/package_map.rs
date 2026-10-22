@@ -83,7 +83,7 @@ fn target(
     match value {
         OrderedValue::Null => MapMatch::NoCondition,
         OrderedValue::String(path) => {
-            if path.starts_with("./") && (refused(&path[2..]) || refused(capture)) {
+            if path.starts_with("./") && (refused(&path[2..]) || capture_refused(capture)) {
                 return MapMatch::Targets(Vec::new());
             }
             let substituted = if path.contains('*') {
@@ -131,6 +131,40 @@ fn target(
 fn refused(path: &str) -> bool {
     path.split(['/', '\\'])
         .any(|segment| matches!(segment, "." | ".." | "node_modules"))
+}
+
+// TypeScript splits a capture as a path, so a root at its start, such as the
+// `//../` of `//../x`, is never one of its segments.
+fn capture_refused(capture: &str) -> bool {
+    let capture = capture.replace('\\', "/");
+    refused(&capture[root_length(&capture)..])
+}
+
+// The root forms of TypeScript, tried in its order. A `file:` URL with a drive
+// letter has a longer root there, but the extra part is a drive name, which is
+// never a refused segment.
+fn root_length(path: &str) -> usize {
+    let bytes = path.as_bytes();
+    if bytes.first() == Some(&b'/') {
+        if bytes.get(1) != Some(&b'/') {
+            return 1;
+        }
+        return path[2..].find('/').map_or(path.len(), |slash| slash + 3);
+    }
+    if bytes.first().is_some_and(u8::is_ascii_alphabetic) && bytes.get(1) == Some(&b':') {
+        match bytes.get(2) {
+            Some(b'/') => return 3,
+            None => return 2,
+            Some(_) => {}
+        }
+    }
+    let Some(scheme) = path.find("://") else {
+        return 0;
+    };
+    let authority = scheme + 3;
+    path[authority..]
+        .find('/')
+        .map_or(path.len(), |slash| authority + slash + 1)
 }
 
 #[cfg(test)]
