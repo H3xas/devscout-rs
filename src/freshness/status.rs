@@ -360,9 +360,18 @@ mod tests {
 
     #[test]
     fn status_framing_ac_3_terminated_records_give_their_paths() {
-        let answer = " M has space.cs\0?? has\"quote.cs\0 D café.cs\0AM plain.cs\0".as_bytes();
-        let want = set(&["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"]);
-        for cap in [None, Some(4), Some(10)] {
+        let answer =
+            " M has space.cs\0?? has\"quote.cs\0 D café.cs\0AM plain.cs\0?? new\nline.cs\0 M -dash.cs\0"
+                .as_bytes();
+        let want = set(&[
+            "has space.cs",
+            "has\"quote.cs",
+            "café.cs",
+            "plain.cs",
+            "new\nline.cs",
+            "-dash.cs",
+        ]);
+        for cap in [None, Some(6), Some(10)] {
             assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
         }
     }
