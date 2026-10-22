@@ -151,6 +151,11 @@ fn package_map_walk_ac_1_fixture_targets_and_reasons_match_truth() {
 }
 
 #[test]
+fn package_map_segments_ac_5_fixture_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution-segments");
+}
+
+#[test]
 fn module_resolution_ac_5_module_forms_bind_calls_and_count_nonliteral_imports() {
     for (name, target, expected_calls) in [
         ("forms-esm", "src/target.ts", 4),
