@@ -62,6 +62,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The edge key-order table on the fact-export page matches the serialized lines, and the
   `ctor-di`, `import` and `bus-hop` rows now state the order the export writes. The stream
   did not change ([Fact export](docs/reference/fact-export.md#edge-keys-by-kind)).
+- A `git status` answer cut short before its final delimiter is no longer read as a path list.
+  A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
+  ([JSON output](docs/reference/json-output.md#freshness)).
 
 ### Upgrade
 

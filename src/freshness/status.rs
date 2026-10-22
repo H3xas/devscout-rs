@@ -4,9 +4,10 @@
 //! set of paths Git reports as changed inside its scope, and a query wants the
 //! same set bounded by [`STATUS_ENTRY_CAP`] so a pathological tree cannot stall
 //! an answer. One parser serves both, always `-z` (NUL-separated), always
-//! fail-closed: a spawn failure, a non-zero exit, a malformed record or a
-//! non-UTF-8 path is [`StatusError::GitUnavailable`], never an empty set, so no
-//! caller mistakes "could not check" for "confirmed clean".
+//! fail-closed: a spawn failure, a non-zero exit, a truncated answer, a
+//! malformed record or a non-UTF-8 path is [`StatusError::GitUnavailable`],
+//! never an empty set, so no caller mistakes "could not check" for "confirmed
+//! clean".
 //!
 //! `--no-renames` deliberately: a rename then shows as a deletion plus an
 //! addition, which is exactly the pair of paths a content comparison needs, and
@@ -79,14 +80,25 @@ pub fn git_status_paths(
     if !output.status.success() {
         return Err(StatusError::GitUnavailable);
     }
+    parse_status(&output.stdout, entry_cap)
+}
 
+/// Splits a `git status --porcelain=v1 -z` answer into its paths.
+///
+/// Git terminates every record, so an answer whose last byte is not that
+/// terminator is truncated output, and its tail read as a record would be a
+/// path Git never reported. The frame is checked before any record, so a
+/// truncated answer is never mistaken for one that is merely over the cap. The
+/// empty piece a trailing NUL leaves behind is the only one dropped; an empty
+/// record anywhere else fails the record shape check.
+fn parse_status(bytes: &[u8], entry_cap: Option<usize>) -> Result<BTreeSet<String>, StatusError> {
+    let records = match bytes.split_last() {
+        None => return Ok(BTreeSet::new()),
+        Some((0, rest)) => rest.split(|b| *b == 0),
+        Some(_) => return Err(StatusError::GitUnavailable),
+    };
     let mut paths = BTreeSet::new();
-    for (index, record) in output
-        .stdout
-        .split(|b| *b == 0)
-        .filter(|r| !r.is_empty())
-        .enumerate()
-    {
+    for (index, record) in records.enumerate() {
         if entry_cap.is_some_and(|cap| index >= cap) {
             return Err(StatusError::BudgetExceeded);
         }
@@ -272,6 +284,105 @@ mod tests {
         commit_all(&dir);
         fs::write(dir.join("a.cs"), "class A { int X; }\n").unwrap();
         assert!(is_working_tree_dirty(&dir, &[".".to_string()]));
+    }
+
+    const CAPS: [Option<usize>; 3] = [None, Some(1), Some(10)];
+
+    fn refused(bytes: &[u8], caps: &[Option<usize>]) {
+        for cap in caps {
+            assert_eq!(
+                parse_status(bytes, *cap),
+                Err(StatusError::GitUnavailable),
+                "{:?} with cap {cap:?}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
+    }
+
+    fn set(paths: &[&str]) -> BTreeSet<String> {
+        paths.iter().map(|p| (*p).to_string()).collect()
+    }
+
+    #[test]
+    fn status_framing_ac_1_a_lone_cut_record_is_refused() {
+        refused(b" M src/WidgetImpl.cs", &CAPS);
+        refused(b" M src/WidgetImpl.c", &CAPS);
+    }
+
+    #[test]
+    fn status_framing_ac_1_complete_records_then_a_cut_record_are_refused() {
+        refused(b" M src/IWidget.cs\0 M src/Widget", &[None, Some(10)]);
+        refused(b" M a.cs\0?? b.cs\0 M c", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_1_a_cut_inside_the_status_letters_is_refused() {
+        refused(b" ", &CAPS);
+        refused(b"?", &CAPS);
+        refused(b" M a.cs\0?", &[None, Some(10)]);
+        refused(b" M a.cs\0 M", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_1_a_cut_answer_past_the_cap_is_refused_not_over_budget() {
+        refused(
+            b" M a.cs\0 M b.cs\0 M c.cs\0 M d",
+            &[Some(1), Some(2), Some(3)],
+        );
+    }
+
+    #[test]
+    fn status_framing_ac_2_a_lone_nul_is_refused() {
+        refused(b"\0", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_2_an_empty_first_record_is_refused() {
+        refused(b"\0 M src/WidgetImpl.cs\0", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_2_an_empty_record_between_records_is_refused() {
+        refused(b" M a.cs\0\0 M b.cs\0", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_2_a_second_nul_at_the_end_is_refused() {
+        refused(b" M src/WidgetImpl.cs\0\0", &[None, Some(10)]);
+    }
+
+    #[test]
+    fn status_framing_ac_3_an_empty_answer_is_the_empty_set() {
+        for cap in [None, Some(0), Some(10)] {
+            assert_eq!(parse_status(b"", cap), Ok(BTreeSet::new()), "cap {cap:?}");
+        }
+    }
+
+    #[test]
+    fn status_framing_ac_3_terminated_records_give_their_paths() {
+        let answer = " M has space.cs\0?? has\"quote.cs\0 D café.cs\0AM plain.cs\0".as_bytes();
+        let want = set(&["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"]);
+        for cap in [None, Some(4), Some(10)] {
+            assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
+        }
+    }
+
+    #[test]
+    fn status_framing_ac_3_a_well_formed_answer_past_the_cap_is_over_budget() {
+        let answer = b" M a.cs\0 M b.cs\0 M c.cs\0";
+        assert_eq!(
+            parse_status(answer, Some(2)),
+            Err(StatusError::BudgetExceeded)
+        );
+        assert_eq!(
+            parse_status(answer, Some(3)),
+            Ok(set(&["a.cs", "b.cs", "c.cs"]))
+        );
+        // The cap is still checked before the shape of the record it stops at.
+        assert_eq!(
+            parse_status(b" M a.cs\0 M b.cs\0x\0", Some(2)),
+            Err(StatusError::BudgetExceeded)
+        );
     }
 
     #[test]

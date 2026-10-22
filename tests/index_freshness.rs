@@ -242,14 +242,13 @@ fn index_freshness_ac_3_unavailable_git_reports_git_unavailable() {
     assert_eq!(stderr_of(&out), "", "unavailable git stays silent");
 }
 
+/// Runs the binary with a `git` stand-in first on its PATH: `git status`
+/// answers `answer` with exit 0, and every other Git call reaches the real Git.
+/// The stand-in is on the PATH of the started binary only, never the test's.
 #[cfg(unix)]
-#[test]
-fn index_freshness_ac_3_a_malformed_status_answer_is_git_unavailable() {
+fn run_with_status_answer(fx: &Fixture, answer: &[u8], args: &[&str]) -> std::process::Output {
     use std::os::unix::fs::PermissionsExt;
 
-    let (fx, _sha) = Fixture::mapped("ac3-shim", BASELINE);
-    let real_git = fixture::git(&fx.root, &["--version"]);
-    assert!(real_git.starts_with("git version"));
     let real = std::process::Command::new("sh")
         .args(["-c", "command -v git"])
         .output()
@@ -258,11 +257,14 @@ fn index_freshness_ac_3_a_malformed_status_answer_is_git_unavailable() {
 
     let shim_dir = fx.base.join("shim");
     fs::create_dir_all(&shim_dir).unwrap();
+    let answer_file = fx.base.join("status-answer");
+    fs::write(&answer_file, answer).unwrap();
     let shim = shim_dir.join("git");
     fs::write(
         &shim,
         format!(
-            "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"status\" ]; then\n    printf 'nonsense'\n    exit 0\n  fi\ndone\nexec {real} \"$@\"\n"
+            "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"status\" ]; then\n    cat '{}'\n    exit 0\n  fi\ndone\nexec '{real}' \"$@\"\n",
+            answer_file.display()
         ),
     )
     .unwrap();
@@ -273,20 +275,106 @@ fn index_freshness_ac_3_a_malformed_status_answer_is_git_unavailable() {
         shim_dir.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let out = std::process::Command::new(fixture::rust_bin())
-        .args(["refs", "IWidget", "--json"])
+    std::process::Command::new(fixture::rust_bin())
+        .args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
+        .env("XDG_CONFIG_HOME", &fx.home)
         .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
         .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
         .env("PATH", path)
         .output()
-        .expect("devscout must run");
+        .expect("devscout must run")
+}
+
+/// The answer the real Git gives for the whole tree, without its last two
+/// bytes: the NUL and the final letter of the last path.
+#[cfg(unix)]
+fn cut_status_answer(fx: &Fixture) -> Vec<u8> {
+    let out = std::process::Command::new("git")
+        .args([
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+            "--",
+            ".",
+        ])
+        .current_dir(&fx.root)
+        .env("HOME", &fx.home)
+        .env("XDG_CONFIG_HOME", &fx.home)
+        .output()
+        .expect("git status");
+    assert!(out.status.success(), "{out:?}");
+    let mut answer = out.stdout;
+    assert!(
+        answer.ends_with(b"src/WidgetImpl.cs\0"),
+        "the edit is the last record: {:?}",
+        String::from_utf8_lossy(&answer)
+    );
+    answer.truncate(answer.len() - 2);
+    answer
+}
+
+#[cfg(unix)]
+#[test]
+fn index_freshness_ac_3_a_malformed_status_answer_is_git_unavailable() {
+    let (fx, _sha) = Fixture::mapped("ac3-shim", BASELINE);
+    let real_git = fixture::git(&fx.root, &["--version"]);
+    assert!(real_git.starts_with("git version"));
+
+    let out = run_with_status_answer(&fx, b"nonsense", &["refs", "IWidget", "--json"]);
 
     assert_eq!(state_of(&out), "unknown", "{out:?}");
     assert_eq!(
         fixture::freshness_of(&out)["reason"].as_str().unwrap(),
         "git-unavailable"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn status_framing_ac_4_a_query_on_a_cut_status_answer_is_git_unavailable() {
+    let (fx, _sha) = Fixture::mapped("framing-query", BASELINE);
+    let committed = fx.read("src/WidgetImpl.cs");
+    fx.write(
+        "src/WidgetImpl.cs",
+        &committed.replace("{ }", "{ int x = 1; }"),
+    );
+    let cut = cut_status_answer(&fx);
+
+    let out = run_with_status_answer(&fx, &cut, &["refs", "IWidget", "--json"]);
+
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(state_of(&out), "unknown", "{out:?}");
+    assert_eq!(
+        fixture::freshness_of(&out)["reason"].as_str().unwrap(),
+        "git-unavailable"
+    );
+    assert_eq!(stderr_of(&out), "", "unavailable git stays silent");
+}
+
+#[cfg(unix)]
+#[test]
+fn status_framing_ac_5_a_map_on_a_cut_status_answer_publishes_no_dirty_set() {
+    let (fx, _sha) = Fixture::mapped("framing-map", BASELINE);
+    let committed = fx.read("src/WidgetImpl.cs");
+    fx.write(
+        "src/WidgetImpl.cs",
+        &committed.replace("{ }", "{ int x = 1; }"),
+    );
+    let cut = cut_status_answer(&fx);
+
+    let map = run_with_status_answer(&fx, &cut, &["map", "."]);
+    assert!(map.status.success(), "{map:?}");
+    fx.write("src/WidgetImpl.cs", &committed);
+
+    let out = fx.run(&["refs", "IWidget", "--json"]);
+    assert_eq!(state_of(&out), "unknown", "{out:?}");
+    assert_eq!(
+        fixture::freshness_of(&out)["reason"].as_str().unwrap(),
+        "no-index-state"
     );
 }
 
