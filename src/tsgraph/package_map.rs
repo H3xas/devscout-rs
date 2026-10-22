@@ -83,6 +83,9 @@ fn target(
     match value {
         OrderedValue::Null => MapMatch::NoCondition,
         OrderedValue::String(path) => {
+            if path.starts_with("./") && (refused(&path[2..]) || refused(capture)) {
+                return MapMatch::Targets(Vec::new());
+            }
             let substituted = if path.contains('*') {
                 path.replace('*', capture)
             } else if !capture.is_empty() && path.ends_with('/') {
@@ -93,20 +96,16 @@ fn target(
             MapMatch::Targets(vec![substituted])
         }
         OrderedValue::Array(values) => {
-            let mut targets = Vec::new();
+            let mut targets = None;
             for value in values {
                 if let MapMatch::Targets(more) = target(value, capture, usage, mode, custom) {
-                    targets.extend(more);
+                    targets.get_or_insert_with(Vec::new).extend(more);
                 }
             }
-            if targets.is_empty() {
-                MapMatch::NoCondition
-            } else {
-                MapMatch::Targets(targets)
-            }
+            targets.map_or(MapMatch::NoCondition, MapMatch::Targets)
         }
         OrderedValue::Object(object) => {
-            let mut targets = Vec::new();
+            let mut targets = None;
             for (condition, value) in object.iter() {
                 let matches = condition != "types"
                     && (condition == "default"
@@ -115,18 +114,23 @@ fn target(
                         || custom.iter().any(|extra| extra == condition));
                 if matches {
                     if let MapMatch::Targets(more) = target(value, capture, usage, mode, custom) {
-                        targets.extend(more);
+                        targets.get_or_insert_with(Vec::new).extend(more);
                     }
                 }
             }
-            if targets.is_empty() {
-                MapMatch::NoCondition
-            } else {
-                MapMatch::Targets(targets)
-            }
+            targets.map_or(MapMatch::NoCondition, MapMatch::Targets)
         }
         OrderedValue::Bool(_) | OrderedValue::Number(_) => MapMatch::NoCondition,
     }
+}
+
+// TypeScript refuses a `./` target, or a capture, that holds one of these
+// segments before it probes any file. A refused target still counts as
+// matched, so the walk goes on past it, and a map whose only targets are
+// refused reports a missing target rather than no matching condition.
+fn refused(path: &str) -> bool {
+    path.split(['/', '\\'])
+        .any(|segment| matches!(segment, "." | ".." | "node_modules"))
 }
 
 #[cfg(test)]

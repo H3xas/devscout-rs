@@ -30,6 +30,15 @@ stops the walk with `declaration-only-target`. An `imports` target that names a 
 also stops the walk, with `target-not-indexed`. When no target resolves, the reason is the one of
 the last `./` target that the walk tried.
 
+If a path segment after the leading `.` of a `./` target is `..`, `.` or `node_modules`, the
+resolver refuses that target. The resolver checks the target as the manifest writes it, before it
+puts in the text that a `*` key captured. It checks that captured text on its own against the same
+three names, also for a target without `*`. Both `/` and `\` separate segments, and a name matches
+only exactly and with its case. So `x.y.ts`, `..x.ts`, an empty segment and a percent-encoded form
+are not refused. A refused target lets the walk go on, as a target that does not start with `./`
+does. It does not set the reason, so a map whose only targets are refused reports
+`target-not-indexed`.
+
 A workspace member that an import names by package name gets two passes. The first pass accepts
 only a TypeScript-family file, named or reached by extension substitution: `.ts`, `.tsx`, `.mts`
 or `.cts`. The second pass accepts a JavaScript-family file or a declared `outDir` mapping. An
