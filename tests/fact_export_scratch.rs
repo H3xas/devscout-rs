@@ -138,6 +138,31 @@ fn fact_export_scratch_ac_1_a_taken_link_to_a_directory_is_never_followed() {
 }
 
 #[test]
+fn fact_export_scratch_ac_1_parallel_claims_of_one_name_get_distinct_directories() {
+    let parent = fresh_dir(env::temp_dir().join(format!(
+        "scout-fact-export-claim-race-{}",
+        std::process::id()
+    )));
+    let wanted = parent.join("shared");
+    let claims: Vec<PathBuf> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| fresh_dir(wanted.clone())))
+            .collect();
+        workers.into_iter().map(|w| w.join().unwrap()).collect()
+    });
+    let mut names: Vec<String> = claims
+        .iter()
+        .map(|c| c.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut expected: Vec<String> = std::iter::once("shared".to_string())
+        .chain((1..8).map(|k| format!("shared-{k}")))
+        .collect();
+    expected.sort();
+    assert_eq!(names, expected);
+}
+
+#[test]
 fn fact_export_scratch_ac_2_a_committed_copy_at_the_first_scratch_name_is_skipped() {
     let tmp = fs::canonicalize(env::temp_dir()).expect("canonicalize the temp dir");
     let name = format!("scout-fact-export-csharp-{}-0", std::process::id());
