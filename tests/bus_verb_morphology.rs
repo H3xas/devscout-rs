@@ -66,6 +66,42 @@ impl Fixture {
             })
             .collect()
     }
+
+    fn publishes(&self, file: &str) -> Vec<(String, String, usize)> {
+        let dir = self.root.join(".scout/graph");
+        let mut caches: Vec<PathBuf> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("fragments-v") && name.ends_with(".json"))
+            })
+            .collect();
+        caches.sort();
+        assert_eq!(caches.len(), 1, "one fragment cache: {caches:?}");
+        let cache: serde_json::Value =
+            serde_json::from_slice(&fs::read(&caches[0]).unwrap()).unwrap();
+        let fragment = &cache["entries"][file]["fragment"];
+        assert!(fragment.is_object(), "{file}: no fragment entry");
+        fragment["publishes"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row["verb"].as_str().expect("publish verb").to_string(),
+                            row["message"]
+                                .as_str()
+                                .expect("publish message")
+                                .to_string(),
+                            row["line"].as_u64().expect("publish line") as usize,
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 impl Drop for Fixture {
@@ -116,5 +152,17 @@ fn rootless_generic_call_emits_no_hop() {
 #[test]
 fn wrapper_around_a_rooted_house_verb_is_not_promoted() {
     let fixture = Fixture::new();
-    assert!(from_file(&fixture.hops(), "Wrapper.cs").is_empty());
+    let publishes = fixture.publishes("Wrapper.cs");
+    let forwards: Vec<_> = publishes
+        .iter()
+        .filter(|(verb, _, _)| verb == "Forward")
+        .collect();
+    assert_eq!(
+        forwards,
+        [&("Forward".to_string(), "QuietNotice".to_string(), 11)],
+        "the wrapper call must be a recorded publish site: {publishes:?}"
+    );
+    let hops = fixture.hops();
+    let wrapper = from_file(&hops, "Wrapper.cs");
+    assert!(wrapper.is_empty(), "Wrapper.cs hops: {wrapper:?}");
 }

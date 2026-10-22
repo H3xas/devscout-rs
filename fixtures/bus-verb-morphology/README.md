@@ -11,4 +11,4 @@ because its message lacks a handler.
 | `Guarded.cs` | All six first-word guards, with and without `Try`, emit no hop. |
 | `EmbeddedRoot.cs` | `Published`, `Sender`, `Dispatcher` and `Postgres` emit no hop. |
 | `Rootless.cs` | Generic mock-matcher-like and projection-like calls emit no hop. |
-| `Wrapper.cs` | `Forward` around `TryEmit` is not promoted and emits no hop. |
+| `Wrapper.cs` | The member call `this.Forward<QuietNotice>(…)` is a recorded publish site. `Forward` around `TryEmit` is not promoted, so that call emits no hop. |
