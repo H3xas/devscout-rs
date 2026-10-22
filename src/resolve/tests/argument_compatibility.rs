@@ -566,3 +566,21 @@ fn qualified_alias_target_ac_4_a_tuple_target_makes_no_spelling_claim() {
     ];
     assert!(targets(&files).is_empty());
 }
+
+#[test]
+fn qualified_alias_target_ac_1_a_namespace_that_only_starts_with_system_keeps_its_text() {
+    let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} } }"),
+        ("Use/Run.cs", "using X = SystemExtras.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn qualified_alias_target_ac_3_spacing_inside_a_written_target_admits_the_same_text() {
+    let files = [
+        ("Domain/Types.cs", "using P = System.Collections.Generic.List<Other.Stream>; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using X = System.Collections.Generic.List< Other . Stream >; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
