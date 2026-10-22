@@ -68,6 +68,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git status` answer cut short before its final delimiter is no longer read as a path list.
   A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
   ([JSON output](docs/reference/json-output.md#freshness)).
+- A `using` alias of an external type outside `System` now matches only the type its target
+  writes in a generic type argument. Before, `using X = Other.Stream;` matched any type named
+  `Stream`, so an overload that C# rejects got the call.
 - A `using` alias declared inside a namespace block applies only in that block and the blocks in
   it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
   declared further out ([How names resolve](docs/explanation/resolution.md)).
