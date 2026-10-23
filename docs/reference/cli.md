@@ -285,9 +285,17 @@ usage: devscout spans <file.cs>
 usage: devscout extract-dump <file.cs>
 ```
 
+### help
+
+```text
+usage: devscout help
+```
+
+`help` declares no flag. It prints the [help text](#help-text) on stdout and exits 0, and `-h` and `--help` give that text in any position. Any other flag-shaped argument is refused with exit 2 on stdout, and the refusal prints this usage line.
+
 ## Help and unknown flags
 
-Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it reads any other argument, the repository or stdin. A usage request changes no state. When a verb prints several usage lines, `--help` prints all of them, one per line.
+Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it reads any other argument, the repository or stdin. A usage request changes no state. When a verb prints several usage lines, `--help` prints all of them, one per line. `help` answers `-h` and `--help` with the top-level help text, not with its usage.
 
 ```text
 $ devscout clear --help

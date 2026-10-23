@@ -45,6 +45,7 @@ pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
     ("EXPORT_USAGE", usage::EXPORT_USAGE),
     ("EXTRACT_DUMP_USAGE", usage::EXTRACT_DUMP_USAGE),
     ("FIND_USAGE", usage::FIND_USAGE),
+    ("HELP_USAGE", usage::HELP_USAGE),
     ("HOOK_USAGE", usage::HOOK_USAGE),
     ("IMPACT_USAGE", usage::IMPACT_USAGE),
     ("IMPORT_EDGES_USAGE", usage::IMPORT_EDGES_USAGE),
@@ -468,12 +469,20 @@ pub fn cli_page(help: &str) -> String {
         page.push_str(&format!("### {name}\n\n"));
         page.push_str(&usage_block(constant));
     }
+    page.push_str("### help\n\n");
+    page.push_str(&usage_block("HELP_USAGE"));
+    page.push_str(
+        "`help` declares no flag. It prints the [help text](#help-text) on stdout and exits 0, \
+         and `-h` and `--help` give that text in any position. Any other flag-shaped argument \
+         is refused with exit 2 on stdout, and the refusal prints this usage line.\n\n",
+    );
 
     page.push_str("## Help and unknown flags\n\n");
     page.push_str(
         "Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it \
          reads any other argument, the repository or stdin. A usage request changes no state. \
-         When a verb prints several usage lines, `--help` prints all of them, one per line.\n\n",
+         When a verb prints several usage lines, `--help` prints all of them, one per line. \
+         `help` answers `-h` and `--help` with the top-level help text, not with its usage.\n\n",
     );
     page.push_str("```text\n");
     page.push_str("$ devscout clear --help\n");
@@ -934,6 +943,7 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("parse", "PARSE_USAGE"),
     ("spans", "SPANS_USAGE"),
     ("extract-dump", "EXTRACT_DUMP_USAGE"),
+    ("help", "HELP_USAGE"),
 ];
 
 /// Fence markers inside a body a page embeds verbatim: one would close the

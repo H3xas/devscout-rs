@@ -62,6 +62,10 @@ pub const EXPORT_USAGE: &str = "usage: devscout export [--out FILE]";
 /// `devscout find <query>`.
 pub const FIND_USAGE: &str = "usage: devscout find <query> [--resources]";
 
+/// `devscout help`. A help request on `help` answers with the top-level help
+/// text, so this line prints only after a refusal.
+pub const HELP_USAGE: &str = "usage: devscout help";
+
 /// `devscout init`.
 pub const INIT_USAGE: &str = "usage: devscout init [scope ...] [--label L] [--no-hooks] [--no-map]";
 
