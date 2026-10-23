@@ -197,7 +197,7 @@ impl Begin {
         published: &Record,
         id: &str,
     ) -> Result<BTreeSet<String>, Validation> {
-        let status_paths =
+        let status =
             match git_status_paths(root, &status_pathspecs(published), Some(STATUS_ENTRY_CAP)) {
                 Ok(paths) => paths,
                 Err(StatusError::GitUnavailable) => {
@@ -211,7 +211,22 @@ impl Begin {
                 }
             };
 
-        let mut candidates: BTreeSet<String> = status_paths
+        // A path the record and the digest table cannot name has no bytes to
+        // compare, so a relevant-shaped one keeps the base answer: `unknown`
+        // with `git-unavailable`. Judging it here, before the candidate cap,
+        // keeps the answer independent of how many other paths also changed.
+        // An irrelevant-shaped one compares with nothing the index reads, so
+        // it is dropped and freshness follows from the UTF-8 paths.
+        if status
+            .lossy
+            .iter()
+            .any(|p| relevance::is_relevant_non_utf8(p, &published.scope))
+        {
+            return Err(unknown(UnknownReason::GitUnavailable, None));
+        }
+
+        let mut candidates: BTreeSet<String> = status
+            .utf8
             .iter()
             .filter(|p| relevance::is_relevant(p, &published.scope))
             .cloned()
