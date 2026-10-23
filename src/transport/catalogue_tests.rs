@@ -16,6 +16,38 @@ fn is_type(name: &str) -> bool {
 }
 
 #[test]
+fn inherited_receivers_ac_4_sender_member_names_join_the_prefilter() {
+    let mut sent: Vec<&str> = members()
+        .filter(|m| m.overloads.iter().any(sent_on))
+        .map(|m| m.name)
+        .collect();
+    sent.sort_unstable();
+    sent.dedup();
+    assert_eq!(sent, vec!["GetSendEndpoint"]);
+    assert!(prefilter_words().contains(&"GetSendEndpoint"));
+}
+
+#[test]
+fn inherited_receivers_ac_4_the_first_case_holds_only_the_sender_member_name() {
+    let first =
+        include_str!("../../fixtures/transport-inherited-receivers/src/Alpha/Relay.Bare.cs");
+    let mut found: Vec<&str> = prefilter_words()
+        .into_iter()
+        .filter(|word| first.contains(word))
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    assert_eq!(found, vec!["GetSendEndpoint"]);
+    let outside = include_str!(
+        "../../fixtures/transport-inherited-receivers/src/Refusals/ConfiguratorOnly.cs"
+    );
+    assert!(
+        prefilter_words().iter().all(|word| !outside.contains(word)),
+        "a configurator member alone is outside the envelope"
+    );
+}
+
+#[test]
 fn transport_facts_ac_1_no_entry_is_listed_twice() {
     let mut types = BTreeSet::new();
     for entry in TYPES {
