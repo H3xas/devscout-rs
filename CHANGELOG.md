@@ -60,6 +60,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A package map target or capture with a `..`, `.` or `node_modules` segment gives no edge.**
   As in TypeScript, the next target is tried. An existing index takes the change at its next `map`
   that rebuilds the graph ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
+  not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
+  targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
 - The index, registry and settings writes create their temporary and backup files
   exclusively, and skip a name that is already taken. A planted entry at such a
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
