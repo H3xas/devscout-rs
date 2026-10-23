@@ -172,3 +172,40 @@ fn audit_answers_help_and_leaves_its_refusal_to_its_own_parser() {
 fn an_unknown_command_is_left_to_dispatch() {
     assert!(matches!(scan_of(&["frobnicate", "--bogus"]), Answer::Run));
 }
+
+#[test]
+fn help_refuses_an_undeclared_flag_with_its_own_usage() {
+    for (args, token) in [
+        (&["help", "--bogus"][..], "--bogus"),
+        (&["help", "foo", "--bogus", "-x"][..], "--bogus"),
+        (&["help", "--version"][..], "--version"),
+        (&["help", "--help=x"][..], "--help=x"),
+    ] {
+        let (text, code, on_stderr) = refusal(scan_of(args));
+        assert_eq!(
+            text,
+            format!(
+                "error: unrecognized argument '{token}'\n{}",
+                usage::HELP_USAGE
+            ),
+            "{args:?}"
+        );
+        assert_eq!(code, 2, "{args:?}");
+        assert!(!on_stderr, "{args:?}");
+    }
+}
+
+#[test]
+fn help_leaves_a_help_request_to_its_own_arm() {
+    for args in [
+        &["help"][..],
+        &["help", "foo"][..],
+        &["help", "-"][..],
+        &["help", "--help"][..],
+        &["help", "-h"][..],
+        &["help", "--bogus", "--help"][..],
+        &["help", "-h", "--bogus"][..],
+    ] {
+        assert!(matches!(scan_of(args), Answer::Run), "{args:?}");
+    }
+}
