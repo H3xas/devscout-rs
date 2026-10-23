@@ -21,6 +21,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
   `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
   of contributor rules for coding agents.
+- **A transport fact reads a receiver declared in another file.** Another part of the same partial
+  type, or a repository class on the class-base chain of the enclosing type, types the receiver.
+  See [Fact export](docs/reference/fact-export.md#transport-address).
 
 ### Changed
 
