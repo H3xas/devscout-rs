@@ -67,9 +67,7 @@ fn v8_nested_step_beats_the_namespace_and_usings_steps() {
 }
 
 #[test]
-fn v8_alias_still_short_circuits_above_the_nested_step() {
-    // C# puts type scope above a using-alias; devscout keeps the alias first
-    // by construction -- a documented deviation, pinned here.
+fn v8_the_enclosing_type_chain_answers_before_an_alias() {
     let files = vec![
         (
             "Other/Gamma.cs".to_string(),
@@ -87,6 +85,7 @@ fn v8_alias_still_short_circuits_above_the_nested_step() {
                     alias: "Gamma".into(),
                     target: "App.Other.Gamma".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![nested_ref("uses-type", "Gamma", "App.Core", &["Outer"])],
             ),
@@ -94,7 +93,7 @@ fn v8_alias_still_short_circuits_above_the_nested_step() {
     ];
     let g = resolve_graph(&no_git_root(), &files);
     match find_edge(&g, |e| matches!(e, Edge::UsesType { .. })).expect("resolved edge present") {
-        Edge::UsesType { to, .. } => assert_eq!(to, "App.Other.Gamma"),
+        Edge::UsesType { to, .. } => assert_eq!(to, "App.Core.Outer+Gamma"),
         _ => unreachable!(),
     }
 }

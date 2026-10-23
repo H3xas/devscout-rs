@@ -7,6 +7,7 @@ use crate::graph::{
 };
 use crate::manifest;
 
+mod alias_levels;
 mod argument_binding;
 mod argument_compatibility;
 mod base_members;

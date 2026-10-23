@@ -153,10 +153,12 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                     alias,
                     target,
                     global,
+                    namespace,
                 } => FragUsing::Alias {
                     alias: alias.clone(),
                     target: target.clone(),
                     global: *global,
+                    namespace: namespace.clone(),
                 },
                 extract::UsingRecord::Plain {
                     text,

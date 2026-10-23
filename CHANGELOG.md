@@ -68,6 +68,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git status` answer cut short before its final delimiter is no longer read as a path list.
   A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
   ([JSON output](docs/reference/json-output.md#freshness)).
+- A `using` alias of an external type outside `System` now matches only the type its target
+  writes in a generic type argument. Before, `using X = Other.Stream;` matched any type named
+  `Stream`, so an overload that C# rejects got the call.
+- A `using` alias declared inside a namespace block applies only in that block and the blocks in
+  it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
+  declared further out ([How names resolve](docs/explanation/resolution.md)).
 - The fact-export checker refuses a key such as `__proto__` or `constructor` where the schema
   does not declare it, and a `$ref` to such a name finds no definition
   ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
@@ -80,6 +86,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A verb now refuses a flag it does not declare. Remove stray flags from scripts.
   The refusal names the token and prints the usage
   ([CLI reference](docs/reference/cli.md)).
+- The first `map` after the upgrade extracts each file again once, so each `using` alias is
+  read at the namespace level that declares it.
 
 ## [0.10.0] - 2026-10-19
 

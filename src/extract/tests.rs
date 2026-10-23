@@ -8,6 +8,7 @@ fn find_def<'a>(e: &'a Extraction, id: &str) -> Option<&'a DefRecord> {
     e.defs.iter().find(|d| d.id == id)
 }
 
+mod alias_namespace_fact;
 mod arg_count_fact;
 mod argument_types_fact;
 mod bus_facts;

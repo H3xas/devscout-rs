@@ -542,21 +542,21 @@ fn default_import_local_ac_6_unchanged_index_gains_the_binding_on_its_next_map()
     let fixture = fresh("default-imports");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v44.json"),
+        dir.join("fragments-v45.json"),
         dir.join("fragments-v43.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v44.json"),
+        dir.join("fragments-index-v45.json"),
         dir.join("fragments-index-v43.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v44.json").exists());
-    assert!(dir.join("fragments-index-v44.json").exists());
+    assert!(dir.join("fragments-v45.json").exists());
+    assert!(dir.join("fragments-index-v45.json").exists());
     assert!(!dir.join("fragments-v43.json").exists());
     assert!(!dir.join("fragments-index-v43.json").exists());
-    let cache = fs::read_to_string(dir.join("fragments-v44.json")).unwrap();
+    let cache = fs::read_to_string(dir.join("fragments-v45.json")).unwrap();
     assert!(cache.contains("\"default\":\"dialReading\""), "{cache}");
     let graph = fixture.graph();
     assert_eq!(
@@ -652,18 +652,18 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
     let fixture = fresh("mixed");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v44.json"),
+        dir.join("fragments-v45.json"),
         dir.join("fragments-v33.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v44.json"),
+        dir.join("fragments-index-v45.json"),
         dir.join("fragments-index-v33.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v44.json").exists());
-    assert!(dir.join("fragments-index-v44.json").exists());
+    assert!(dir.join("fragments-v45.json").exists());
+    assert!(dir.join("fragments-index-v45.json").exists());
     assert!(!dir.join("fragments-v33.json").exists());
     assert!(!dir.join("fragments-index-v33.json").exists());
     assert_eq!(def(&fixture.graph(), "main.js#localFn")["local"], true);
@@ -672,7 +672,7 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
 #[test]
 fn file_scope_defs_ac_8_invalid_local_cache_value_reextracts() {
     let fixture = fresh("mixed");
-    let cache = fixture.repo.join(".scout/graph/fragments-v44.json");
+    let cache = fixture.repo.join(".scout/graph/fragments-v45.json");
     let text = fs::read_to_string(&cache).unwrap();
     assert!(text.contains("\"local\":true"));
     fs::write(

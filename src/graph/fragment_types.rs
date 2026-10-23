@@ -373,6 +373,9 @@ pub enum FragUsing {
         target: String,
         /// Whether the directive is global.
         global: bool,
+        /// The namespace the directive is declared in, read as `Plain`'s.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        namespace: String,
     },
     /// The value value.
     Plain {
