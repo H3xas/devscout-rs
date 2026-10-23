@@ -648,3 +648,194 @@ fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
         "the changelog names the bare-clear change as breaking"
     );
 }
+
+// The root's own tree is left alone whether the verb is reached from inside
+// it or through `-C`, and the refusal prints before any arm runs.
+#[test]
+fn help_verb_refusal_ac_1_help_refuses_an_undeclared_flag_before_any_work() {
+    let world = World::build("help-refusal");
+    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+        for (args, token) in [
+            (vec!["help", "--bogus"], "--bogus"),
+            (vec!["help", "-x"], "-x"),
+            (vec!["help", "foo", "--bogus"], "--bogus"),
+            (vec!["help", "--bogus", "-x"], "--bogus"),
+            (vec!["help", "--version"], "--version"),
+        ] {
+            let before = snapshot(&[&world.home, root]);
+            let out = world.run(root, &args);
+            let after = snapshot(&[&world.home, root]);
+            let what = format!("{args:?} in {}", root.display());
+            assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
+            assert_eq!(
+                stdout_of(&out),
+                format!(
+                    "error: unrecognized argument '{token}'\n{}\n",
+                    usage::HELP_USAGE
+                ),
+                "{what}"
+            );
+            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+            assert_unchanged(&before, &after, &what);
+        }
+    }
+
+    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+        let root_text = root.to_string_lossy().into_owned();
+        let args = ["-C", root_text.as_str(), "help", "--bogus"];
+        let before = snapshot(&[&world.home, &world.outside, root]);
+        let out = world.run(&world.outside, &args);
+        let after = snapshot(&[&world.home, &world.outside, root]);
+        let what = format!("{args:?}");
+        assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
+        assert_eq!(
+            stdout_of(&out),
+            format!(
+                "error: unrecognized argument '--bogus'\n{}\n",
+                usage::HELP_USAGE
+            ),
+            "{what}"
+        );
+        assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+        assert_unchanged(&before, &after, &what);
+    }
+}
+
+// A help request wins over a flag the row does not declare, and the answer is
+// the top-level text the binary prints for `--help`, byte for byte.
+#[test]
+fn help_verb_refusal_ac_2_help_answers_keep_the_top_level_bytes() {
+    let world = World::build("help-bytes");
+    let top_level = world.run_help(&world.outside, &["--help"]).stdout;
+    let git_root = world.git_root.to_string_lossy().into_owned();
+    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+        for args in [
+            vec!["help"],
+            vec!["help", "--help"],
+            vec!["help", "-h"],
+            vec!["help", "--bogus", "--help"],
+            vec!["help", "-h", "--bogus"],
+            vec!["help", "-x", "-h"],
+            vec!["help", "foo"],
+        ] {
+            let before = snapshot(&[&world.home, root]);
+            let out = world.run_help(root, &args);
+            let after = snapshot(&[&world.home, root]);
+            let what = format!("{args:?} in {}", root.display());
+            assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+            assert_eq!(out.stdout, top_level, "{what}");
+            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+            assert_unchanged(&before, &after, &what);
+        }
+    }
+
+    let args = ["-C", git_root.as_str(), "help", "-h", "--bogus"];
+    let before = snapshot(&[&world.home, &world.outside, &world.git_root]);
+    let out = world.run_help(&world.outside, &args);
+    let after = snapshot(&[&world.home, &world.outside, &world.git_root]);
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+    assert_eq!(out.stdout, top_level, "{args:?}");
+    assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
+    assert_unchanged(&before, &after, "-C help -h --bogus");
+}
+
+// The top-level options and the unknown-command line keep their answers, and
+// every other row answers help with its own usage text.
+#[test]
+fn help_verb_refusal_ac_3_the_rest_of_the_command_line_keeps_its_answers() {
+    let world = World::build("help-rest");
+    let top_level = world.run_help(&world.outside, &["--help"]).stdout;
+    for args in [&["--help", "--bogus"][..], &["-h", "-x"][..]] {
+        let out = world.run_help(&world.outside, args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert_eq!(out.stdout, top_level, "{args:?}");
+        assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
+    }
+    for args in [&["frobnicate"][..], &["frobnicate", "--bogus"][..]] {
+        let out = world.run(&world.outside, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+        assert_eq!(
+            stderr_of(&out),
+            format!("{}\n", usage::COMMANDS_USAGE),
+            "{args:?}"
+        );
+        assert!(out.stdout.is_empty(), "{args:?} wrote to stdout");
+    }
+    assert!(!command_verbs().contains(&"help"));
+
+    for row in VERBS.iter().filter(|row| row.verb != "help") {
+        let mut args = vec![row.verb];
+        if let Some(sub) = row.sub {
+            args.push(sub);
+        }
+        args.push("--help");
+        let expected = format!("{}\n", devscout_rs::cli::arg_scan::usage_text(row));
+        for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+            let out = world.run_help(root, &args);
+            let what = format!("{args:?} in {}", root.display());
+            assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+            assert_eq!(stdout_of(&out), expected, "{what}");
+            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+        }
+    }
+}
+
+// One constant feeds the refusal and the generated page, and the page renders
+// it under its own heading.
+#[test]
+fn help_verb_refusal_ac_4_one_usage_source_and_the_generated_page() {
+    assert_eq!(usage::HELP_USAGE, "usage: devscout help");
+    let row = row_for("help", &[]).expect("help has a scan row");
+    assert_eq!(
+        devscout_rs::cli::arg_scan::usage_text(row),
+        usage::HELP_USAGE
+    );
+
+    let world = World::build("help-page");
+    let out = world.run_help(&world.outside, &["help", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert_eq!(
+        stdout_of(&out),
+        format!(
+            "error: unrecognized argument '--bogus'\n{}\n",
+            usage::HELP_USAGE
+        )
+    );
+    assert!(out.stderr.is_empty(), "the refusal wrote to stderr");
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cli = fs::read_to_string(repo.join("docs/reference/cli.md")).expect("read cli.md");
+    let block = format!("```text\n{}\n```", usage::HELP_USAGE);
+    assert_eq!(
+        cli.matches(&block).count(),
+        1,
+        "cli.md renders HELP_USAGE once"
+    );
+    let position = cli
+        .find(&block)
+        .expect("cli.md carries the HELP_USAGE block");
+    let heading = cli[..position]
+        .lines()
+        .filter(|line| line.starts_with('#'))
+        .last();
+    assert_eq!(
+        heading,
+        Some("### help"),
+        "the block sits under its own heading"
+    );
+    assert!(
+        cli.contains("top-level help text"),
+        "the page says that help answers with the top-level help text"
+    );
+    assert!(
+        cli.contains("refused with exit 2"),
+        "the page says that help refuses an undeclared flag"
+    );
+
+    let pages = fs::read_to_string(repo.join("tests/docs_sync/pages.rs")).expect("read pages.rs");
+    assert!(pages.contains("(\"HELP_USAGE\", usage::HELP_USAGE)"));
+    assert!(pages.contains("(\"help\", \"HELP_USAGE\")"));
+
+    let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
+    assert!(changelog.contains("A verb refuses a flag it does not declare"));
+}
