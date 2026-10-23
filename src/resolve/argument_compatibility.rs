@@ -665,7 +665,7 @@ fn graph_declares_primitive_name(index: &DefIndex) -> bool {
         .any(|(name, _)| index.simple_name_to_defs.contains_key(*name))
 }
 
-fn canonical_primitives(descriptor: &str) -> String {
+pub(super) fn canonical_primitives(descriptor: &str) -> String {
     rewrite_names(descriptor, |token| {
         primitive_keyword(token).unwrap_or(token)
     })
