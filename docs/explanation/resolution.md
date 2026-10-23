@@ -162,8 +162,9 @@ guide](../guides/compiler-facts.md#consuming-an-admitted-artifact).
 ## TypeScript imports
 
 TypeScript and JavaScript file-scope declarations, including declarations in a top-level IIFE body,
-become definitions even when they are not exported. Calls, JSX tags and dispatch references to
-those definitions resolve within the same file only, except for one binding. A default import
+become definitions even when they are not exported. Calls, JSX tags and dispatch references to a
+definition that its file does not export resolve within the same file only, except for one binding.
+A definition that `export { <name> as default }` names counts as exported there. A default import
 binds a definition that its file names in `export default <name>` or `export { <name> as default }`,
 including through a default re-export barrel and through `ns.default`. Only the statement form
 `export default <name>` keeps the definition `"local": true`. A named import, a named re-export and
