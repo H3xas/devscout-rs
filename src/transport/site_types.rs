@@ -53,6 +53,12 @@ pub struct TransportSite {
     /// Whether the call states a registration filter.
     #[serde(default, skip_serializing_if = "is_false")]
     pub filtered: bool,
+    /// The member name of a receiver the walked file does not declare, for
+    /// the assembly stage to look up in the other parts of the enclosing
+    /// type and in its class bases. Appended last, and omitted when absent,
+    /// so a site the walk types from its own file keeps its exact bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inherited: Option<String>,
 }
 
 /// One written type and its role.

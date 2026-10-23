@@ -33,6 +33,7 @@ mod member_scope;
 mod method_type_arity;
 mod nested_end_to_end;
 mod nested_step;
+mod overload_abstention;
 mod project_admission;
 mod qualified_names;
 mod qualified_path_tokens;

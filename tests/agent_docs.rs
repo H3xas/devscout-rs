@@ -23,7 +23,7 @@ const JSON_OUTPUT: &str = "docs/reference/json-output.md";
 
 /// The cache generation names this build writes, from the storage reference at
 /// the implementation base.
-const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v45.json", "fragments-index-v45.json"];
+const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v46.json", "fragments-index-v46.json"];
 
 /// The comment rules carried unchanged from `CLAUDE.md`.
 const CARRIED_COMMENT_RULES: &str =
@@ -675,7 +675,7 @@ fn llms_parser_rejects_a_version_string() {
 
 #[test]
 fn llms_parser_rejects_a_cache_generation_name() {
-    let sample = "# devscout\n> The index keeps fragments-v45.json.\n";
+    let sample = "# devscout\n> The index keeps fragments-v46.json.\n";
     assert!(parse_llms_txt(sample).is_err());
 }
 
