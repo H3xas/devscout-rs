@@ -45,6 +45,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A `git status` path that is not UTF-8 no longer makes the whole index report `unknown`. The
+  query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
+  configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **The `sections` example on the JSON output page matches the renderer.** Each
   section answer keeps the typed query and lists its one member, as a real run prints
   it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
