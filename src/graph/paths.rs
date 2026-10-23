@@ -238,6 +238,13 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // fragment carries none, so it reads every alias at compilation-unit level,
 // and an alias declared in an outer namespace block would lose to a plain
 // using of that block in a map that reused it.
+// v46 appends the transport facts another change records for a receiver
+// declared outside the file that uses it. It is retired here rather than
+// reused, so those facts are never read as the output of this extractor.
+// v47 separates a concrete IIFE declaration from a same-name literal
+// `require` binding. A cached v45 fragment of an unchanged file records no
+// definition for the shadowed declaration and no reference to it, so a map
+// reusing it would keep that declaration and its calls missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -355,6 +362,10 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v43.json",
     "fragments-v44.json",
     "fragments-index-v44.json",
+    "fragments-v45.json",
+    "fragments-index-v45.json",
+    "fragments-v46.json",
+    "fragments-index-v46.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
