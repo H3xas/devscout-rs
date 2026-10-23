@@ -82,4 +82,16 @@ fn iife_require_shadow_ac_5_pre_fix_pair_is_replaced_and_the_result_holds() {
     let warm = rebuilt(&dir);
     assert!(helper_def(&warm).is_some());
     assert_eq!(helper_def(&warm).map(|d| d.line), Some(7));
+
+    // v46 landed between the base and this change and records other facts, so
+    // its pair is retired too: an unchanged file remaps instead of keeping the
+    // missing declaration.
+    let next = temp_dir("iife-require-shadow-retired-v46-cache");
+    fs::create_dir_all(graph_dir(&next)).unwrap();
+    plant_cache_pair(&next, &stale, index, "-v46");
+    let g = rebuilt(&next);
+    assert_eq!(helper_def(&g).map(|d| d.line), Some(7));
+    assert!(graph_dir(&next).join("fragments-v47.json").exists());
+    assert!(!graph_dir(&next).join("fragments-v46.json").exists());
+    assert!(!graph_dir(&next).join("fragments-index-v46.json").exists());
 }

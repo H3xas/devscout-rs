@@ -293,6 +293,32 @@ fn iife_require_shadow_ac_2_nested_wrappers_and_unrelated_names_keep_their_refs(
 }
 
 #[test]
+fn iife_require_shadow_ac_2_supported_wrapper_forms_keep_the_same_isolation() {
+    let wrappers = [
+        "(() => { const helper = require('./h'); helper(); })();",
+        "(async () => { const helper = require('./h'); helper(); })();",
+        "(async function () { const helper = require('./h'); helper(); })();",
+        "window.run = (function () { const helper = require('./h'); helper(); })();",
+        "const run = (function () { const helper = require('./h'); helper(); })();",
+    ];
+    for wrapper in wrappers {
+        let source =
+            format!("{wrapper}\n(function () {{ function helper() {{}} helper(); }})();\n");
+        let f = js(&source, crate::parse::TsGrammar::Javascript);
+        assert!(
+            def_rows(&f).contains(&("helper".to_string(), "function".to_string(), 2, 2, true)),
+            "{wrapper}: {:?}",
+            def_rows(&f)
+        );
+        assert_eq!(
+            ref_rows(&f),
+            vec![("call".to_string(), "helper".to_string(), 2)],
+            "{wrapper}"
+        );
+    }
+}
+
+#[test]
 fn iife_require_shadow_ac_2_non_ascii_source_before_a_wrapper_keeps_body_identity() {
     let source = "const pi = \"π\";\n(function () { const helper = require('./h'); helper(); })();\n(function () { function helper() {} helper(); })();\n";
     let f = js(source, crate::parse::TsGrammar::Javascript);

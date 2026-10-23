@@ -162,8 +162,9 @@ guide](../guides/compiler-facts.md#consuming-an-admitted-artifact).
 ## TypeScript imports
 
 TypeScript and JavaScript file-scope declarations, including declarations in a top-level IIFE body,
-become definitions even when they are not exported. Calls, JSX tags and dispatch references to
-those definitions resolve within the same file only, except for one binding. A default import
+become definitions even when they are not exported. Calls, JSX tags and dispatch references to a
+definition that its file does not export resolve within the same file only, except for one binding.
+A definition that `export { <name> as default }` names counts as exported there. A default import
 binds a definition that its file names in `export default <name>` or `export { <name> as default }`,
 including through a default re-export barrel and through `ns.default`. Only the statement form
 `export default <name>` keeps the definition `"local": true`. A named import, a named re-export and
@@ -178,10 +179,9 @@ body. The binding is not a definition, and it never takes the name slot of a con
 in a sibling of that wrapper. The concrete declaration keeps its own kind and span and stays
 `"local": true`. Inside its own wrapper, and in the wrappers nested in it, the binding also hides
 that name from references. Calls, constructors, dispatch arguments and JSX tags are all covered. A
-wrapper outside the binding keeps
-its own references, and so does a different name in the binding's wrapper. A nearer declaration or
-parameter that shadows the binding gets no special handling, and no general lexical resolution is
-attempted.
+wrapper outside the binding keeps its own references, and so does a different name in the binding's
+wrapper. A nearer declaration or parameter that shadows the binding gets no special handling, and
+no general lexical resolution is attempted.
 
 Import specifiers use the owning `tsconfig.json` chain's `paths`, `baseUrl` and declared
 `moduleResolution`, then the package and workspace rules that mode selects. A nested config that

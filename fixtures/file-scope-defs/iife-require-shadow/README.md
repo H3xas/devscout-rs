@@ -18,8 +18,9 @@ that nested wrapper is still inside the binding's scope and must not reach the
 sibling concrete declaration.
 
 `program.js` declares `helper` at program level and then binds the same name
-to a `require` inside a wrapper. The program declaration keeps its definition,
-and the wrapper's call still reaches only its own binding.
+to a `require` inside a wrapper. The program declaration keeps its definition.
+The wrapper's `helper()` call does not reference it. It names the require
+binding only.
 
 `consumer.js` imports `helper` by name and through a namespace from `s.js`.
 The declaration in `s.js` is file-private, so neither access binds it.

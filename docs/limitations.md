@@ -2,7 +2,8 @@
 
 Known, rather than hidden. One line per limit; each links the page that details it.
 
-- TypeScript and JavaScript file-scope and top-level IIFE declarations are indexed, and their edges stay in the same file.
+- TypeScript and JavaScript file-scope and top-level IIFE declarations are indexed.
+  The edges of one that its file does not export stay in the same file.
   A default import binds one that its file names in either default-export form.
   Only `export default <name>` leaves the declaration file-private by its own name;
   `export { <name> as default }` exports it, and an exported definition wins a bare-name tie:
