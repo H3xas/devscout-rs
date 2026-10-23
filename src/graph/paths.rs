@@ -238,6 +238,18 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // fragment carries none, so it reads every alias at compilation-unit level,
 // and an alias declared in an outer namespace block would lose to a plain
 // using of that block in a map that reused it.
+// v46 records the receiver name of a transport site whose receiver the walked
+// file does not bind, and binds the names C# binds without a readable type
+// (pattern, `out`, `catch`, query and deconstruction names) as untyped. A
+// cached v45 fragment of an unchanged file carries neither, so it still
+// records no site for a receiver declared in another part or in a class base,
+// and still types a use from a same-named field the language never binds
+// there. A fresh extraction of the same bytes disagrees on both, which is why
+// the pair has to move: the recorded sites of an unchanged file change.
+// v47 separates a concrete IIFE declaration from a same-name literal
+// `require` binding. A cached v46 fragment of an unchanged file records no
+// definition for the shadowed declaration and no reference to it, so a map
+// reusing it would keep that declaration and its calls missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -355,6 +367,10 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v43.json",
     "fragments-v44.json",
     "fragments-index-v44.json",
+    "fragments-v45.json",
+    "fragments-index-v45.json",
+    "fragments-v46.json",
+    "fragments-index-v46.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

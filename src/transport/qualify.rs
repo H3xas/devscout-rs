@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::catalogue;
+use super::inherited::{self, Parts};
 use super::inputs::TransportInputs;
+use super::site_types::TransportSite;
 use super::sites::written_parts;
 use crate::graph::{Def, FragUsing, Fragment, Graph};
 use crate::project::ProjectModel;
@@ -35,6 +37,7 @@ pub(crate) struct Ctx<'a> {
     def_ids: HashMap<&'a str, usize>,
     def_names: HashSet<&'a str>,
     extensions: HashMap<&'a str, Vec<&'a str>>,
+    parts: Parts<'a>,
     pub(crate) model: Option<&'a ProjectModel>,
     pub(crate) inputs: &'a TransportInputs,
 }
@@ -102,9 +105,17 @@ impl<'a> Ctx<'a> {
             def_ids,
             def_names,
             extensions,
+            parts: Parts::new(fragments),
             model,
             inputs,
         }
+    }
+
+    /// The catalogue type that types the receiver a site records as an
+    /// inherited name, when the walked file does not declare it.
+    pub(crate) fn inherited_type(&self, site: &TransportSite) -> Option<&'static str> {
+        let name = site.inherited.as_deref()?;
+        inherited::lookup(self, &self.parts, site, name)
     }
 
     pub(crate) fn def(&self, index: usize) -> &'a Def {

@@ -13,10 +13,12 @@
 //! `transport-address` family.
 
 mod assemble;
+mod bindings;
 mod catalogue;
 mod configuration;
 mod constants;
 mod fact_types;
+mod inherited;
 mod inputs;
 mod qualify;
 mod scope;

@@ -168,25 +168,15 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Picker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-numeric-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Sender",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-no-applicable-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
@@ -214,7 +204,7 @@
         "outcome": "precise-correct"
       },
       {
-        "count": 3,
+        "count": 1,
         "outcome": "precise-wrong"
       },
       {
@@ -222,7 +212,7 @@
         "outcome": "tiered"
       },
       {
-        "count": 3,
+        "count": 5,
         "outcome": "absent"
       }
     ],

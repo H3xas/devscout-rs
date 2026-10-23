@@ -21,6 +21,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
   `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
   of contributor rules for coding agents.
+- **A transport fact reads a receiver declared in another file.** Another part of the same partial
+  type, or a repository class on the class-base chain of the enclosing type, types the receiver.
+  See [Fact export](docs/reference/fact-export.md#transport-address).
 
 ### Changed
 
@@ -57,6 +60,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A package map target or capture with a `..`, `.` or `node_modules` segment gives no edge.**
   As in TypeScript, the next target is tried. An existing index takes the change at its next `map`
   that rebuilds the graph ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
+  not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
+  targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
 - The index, registry and settings writes create their temporary and backup files
   exclusively, and skip a name that is already taken. A planted entry at such a
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
@@ -74,6 +80,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `using` alias declared inside a namespace block applies only in that block and the blocks in
   it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
   declared further out ([How names resolve](docs/explanation/resolution.md)).
+- A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
+  another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
+  references it ([How names resolve](docs/explanation/resolution.md)).
 - **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
   sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
   stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
@@ -88,6 +97,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([CLI reference](docs/reference/cli.md)).
 - The first `map` after the upgrade extracts each file again once, so each `using` alias is
   read at the namespace level that declares it.
+- Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
+  unchanged file is extracted again and its recovered IIFE declaration appears
+  ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

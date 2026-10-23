@@ -1015,6 +1015,39 @@ fn negative_binding_ac_5_ratchet_gate() {
     assert!(failures.is_empty(), "{table}\n{}", failures.join("\n"));
 }
 
+/// The compiler refuses both pinned sites, so a precise edge there names a
+/// binding that does not exist. Each site is looked up by id, so a renumbered
+/// or renamed manifest cannot move the assertion away from the two negatives
+/// the resolver now abstains from.
+#[test]
+fn overload_abstention_ac_1_pinned_negative_sites_abstain() {
+    let cases = labels();
+    let workspace = Workspace::new();
+    let graph = workspace.graph().expect("the graph must be readable");
+    for id in [
+        "negative-ambiguous-numeric-overload",
+        "negative-ambiguous-no-applicable-overload",
+    ] {
+        let case = cases
+            .iter()
+            .find(|case| case.id == id)
+            .unwrap_or_else(|| panic!("{LABELS} holds no case '{id}'"));
+        let edges = site_edges(&graph, case).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            targets_at(&edges, &[Tier::Precise]).is_empty(),
+            "case '{id}' keeps a precise edge: {edges:?}"
+        );
+        let outcome = classify(case, &edges);
+        assert!(
+            case.accepted_outcomes
+                .iter()
+                .any(|accepted| accepted == outcome.as_str()),
+            "case '{id}' reads '{}', which the label does not accept",
+            outcome.as_str()
+        );
+    }
+}
+
 fn synthetic_case(id: &str, intent: Intent) -> Case {
     Case {
         id: id.to_string(),

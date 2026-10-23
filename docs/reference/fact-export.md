@@ -248,6 +248,11 @@ receiver is one of these:
 - a lambda parameter that a catalogue signature types, through nested lambdas
 - a field, property, parameter or explicitly typed local whose written type
   qualifies to a catalogue type
+- a field or property that a C# fragment records with a type, declared in
+  another part of the same partial type, in a repository class on the
+  class-base chain of the enclosing type, or in those places for an enclosing
+  type. The type qualifies in the context of its own declaring file, so the
+  walked file need not import the catalogue namespace
 - a static catalogue type, or the return value of another catalogue call
 - for a chain start (`AddMassTransit`, `AddMassTransitTestHarness`,
   `AddOptions<T>`, `Configure<T>`), any receiver, also a dotted or untyped one
