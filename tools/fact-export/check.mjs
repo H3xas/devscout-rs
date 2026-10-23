@@ -16,6 +16,9 @@ import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TextDecoder } from "node:util";
+
+import { runUtf8Selftest } from "./utf8-selftest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
@@ -24,6 +27,11 @@ const PIN_DIR = join(ROOT, "fixtures", "fact-export");
 const NEGATIVE_DIR = join(HERE, "negative");
 
 const FORMAT = "devscout-facts";
+
+// One reason for every byte spelling that fails to decode. A replacement
+// character in the text is not evidence of corruption: it can be a literal
+// U+FFFD the exporter meant to publish, so the bytes decide, not the strings.
+const UTF8_REFUSAL = "the stream is not valid UTF-8";
 
 // Every keyword the schema may use. A schema that reaches for one outside this
 // set is refused rather than partly applied: a check that silently ignored a
@@ -226,7 +234,7 @@ function parseLine(line, where) {
   }
 }
 
-async function checkStream(path, schema) {
+async function checkStream(path, schema, options = {}) {
   const hash = createHash("sha256");
   const counts = Object.fromEntries(FAMILIES.map((family) => [family, 0]));
   let header = null;
@@ -243,6 +251,8 @@ async function checkStream(path, schema) {
     counts[value.family] += 1;
     facts += 1;
     // The digest covers the fact lines' exact bytes, each with its newline.
+    // Strict decoding is byte-exact, so encoding the line again returns the
+    // bytes that arrived, with no normalization.
     hash.update(`${line}\n`, "utf8");
   };
 
@@ -257,10 +267,29 @@ async function checkStream(path, schema) {
     deferred = { line, where };
   };
 
-  const stream = createReadStream(path, { encoding: "utf8" });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const decodeChunk = (chunk) => {
+    try {
+      return decoder.decode(chunk, { stream: true });
+    } catch {
+      fail(UTF8_REFUSAL);
+    }
+  };
+  // The flush is what refuses a sequence the stream ends in the middle of: it
+  // is the decoder alone that holds those bytes, so nothing else can report them.
+  const flushDecoder = () => {
+    try {
+      return decoder.decode();
+    } catch {
+      fail(UTF8_REFUSAL);
+    }
+  };
+
+  const stream = options.chunks ?? createReadStream(path);
   for await (const chunk of stream) {
-    if (chunk.includes("\r")) sawCarriageReturn = true;
-    pending += chunk;
+    const text = decodeChunk(chunk);
+    if (text.includes("\r")) sawCarriageReturn = true;
+    pending += text;
     let index = pending.indexOf("\n");
     while (index >= 0) {
       const line = pending.slice(0, index);
@@ -270,6 +299,7 @@ async function checkStream(path, schema) {
       index = pending.indexOf("\n");
     }
   }
+  pending += flushDecoder();
   if (sawCarriageReturn) fail("the stream carries a carriage return");
   if (pending.length) fail("the stream does not end with a newline");
   if (header === null) fail("the stream has no header");
@@ -294,9 +324,19 @@ async function checkStream(path, schema) {
   return { facts, counts };
 }
 
-function checkFile(path, schema) {
-  return checkStream(path, schema);
+function checkFile(path, schema, options) {
+  return checkStream(path, schema, options);
 }
+
+// The pins are the acceptance control: a reader change that quietly stops
+// counting a family would still validate every line and still match the
+// trailer it produced itself.
+const PIN_COUNTS = {
+  "csharp.ndjson": 65,
+  "rust.ndjson": 17,
+  "transport.ndjson": 35,
+  "typescript.ndjson": 18,
+};
 
 async function selftest(schema) {
   const pins = readdirSync(PIN_DIR)
@@ -305,6 +345,10 @@ async function selftest(schema) {
   if (!pins.length) fail("no pinned export to check");
   for (const name of pins) {
     const summary = await checkFile(join(PIN_DIR, name), schema);
+    const expected = PIN_COUNTS[name];
+    if (expected !== undefined && summary.facts !== expected) {
+      fail(`${name}: carries ${summary.facts} facts and the pin records ${expected}`);
+    }
     process.stdout.write(`${name}: ok (${summary.facts} facts)\n`);
   }
   let refused = 0;
@@ -323,6 +367,14 @@ async function selftest(schema) {
     fail(`${name}: was accepted and must be refused`);
   }
   process.stdout.write(`negatives: ${refused} refused, each for its own reason\n`);
+  const utf8 = await runUtf8Selftest({
+    schema,
+    fail,
+    checkStream,
+    pinPath: join(PIN_DIR, pins[0]),
+    cliPath: fileURLToPath(import.meta.url),
+  });
+  process.stdout.write(`utf8: ${utf8.refused} malformed and ${utf8.accepted} well-formed streams checked\n`);
 }
 
 async function main(argv) {

@@ -83,6 +83,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
   another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
   references it ([How names resolve](docs/explanation/resolution.md)).
+- **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
+  sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
+  stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
 
 ### Upgrade
 
