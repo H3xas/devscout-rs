@@ -390,3 +390,10 @@ recomputes the payload digest and compares it with the trailer, and refuses a
 `\r`, a missing final newline, a missing trailer and a mismatched digest. It has
 no dependencies and holds one line at a time, so a consumer can lift it as a
 starting point.
+
+The checker decodes the stream as strict UTF-8. It refuses a byte sequence that
+UTF-8 cannot represent with `the stream is not valid UTF-8`. This rule covers a
+sequence that the stream ends in the middle of. A literal `U+FFFD` in the text
+stays valid, because the bytes decide and not the decoded characters. A leading
+byte order mark is not stripped, so it keeps its existing refusal as a line that
+is not JSON.

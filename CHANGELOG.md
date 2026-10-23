@@ -74,6 +74,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `using` alias declared inside a namespace block applies only in that block and the blocks in
   it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
   declared further out ([How names resolve](docs/explanation/resolution.md)).
+- **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
+  sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
+  stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
 
 ### Upgrade
 
