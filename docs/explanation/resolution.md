@@ -174,6 +174,15 @@ own name binds it as for any exported definition. A bare name shared by an expor
 a file-local definition resolves to the exported one; an exact `<file>#<name>` id can name the
 local definition. Manifest purposes still describe exports only.
 
+One narrow exception applies to a literal `require` binding declared directly in a top-level IIFE
+body. The binding is not a definition, and it never takes the name slot of a concrete declaration
+in a sibling of that wrapper. The concrete declaration keeps its own kind and span and stays
+`"local": true`. Inside its own wrapper, and in the wrappers nested in it, the binding also hides
+that name from references. Calls, constructors, dispatch arguments and JSX tags are all covered. A
+wrapper outside the binding keeps its own references, and so does a different name in the binding's
+wrapper. A nearer declaration or parameter that shadows the binding gets no special handling, and
+no general lexical resolution is attempted.
+
 Import specifiers use the owning `tsconfig.json` chain's `paths`, `baseUrl` and declared
 `moduleResolution`, then the package and workspace rules that mode selects. A nested config that
 declares no mode can inherit one from an ancestor. The resolver reads `package.json` format and

@@ -246,6 +246,10 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // and still types a use from a same-named field the language never binds
 // there. A fresh extraction of the same bytes disagrees on both, which is why
 // the pair has to move: the recorded sites of an unchanged file change.
+// v47 separates a concrete IIFE declaration from a same-name literal
+// `require` binding. A cached v46 fragment of an unchanged file records no
+// definition for the shadowed declaration and no reference to it, so a map
+// reusing it would keep that declaration and its calls missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -365,6 +369,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v44.json",
     "fragments-v45.json",
     "fragments-index-v45.json",
+    "fragments-v46.json",
+    "fragments-index-v46.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

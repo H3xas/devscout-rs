@@ -80,6 +80,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `using` alias declared inside a namespace block applies only in that block and the blocks in
   it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
   declared further out ([How names resolve](docs/explanation/resolution.md)).
+- A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
+  another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
+  references it ([How names resolve](docs/explanation/resolution.md)).
 
 ### Upgrade
 
@@ -91,6 +94,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([CLI reference](docs/reference/cli.md)).
 - The first `map` after the upgrade extracts each file again once, so each `using` alias is
   read at the namespace level that declares it.
+- Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
+  unchanged file is extracted again and its recovered IIFE declaration appears
+  ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 
