@@ -346,15 +346,24 @@ impl Resolver<'_> {
                 continue;
             }
             match pass {
-                Pass::Typescript => match self.probe_typescript(&path) {
-                    Some(hit) => return Walk::Resolved(hit),
-                    None => last = Reason::TargetNotIndexed,
-                },
-                Pass::Javascript => match self.package_file(package, &path, false, strict) {
-                    Resolution::Resolved(hit) => return Walk::Resolved(hit),
-                    Resolution::Unresolved(reason) => last = reason,
-                    Resolution::LegacyExternal => {}
-                },
+                Pass::Typescript if supported_target_extension(&path) => {
+                    match self.probe_typescript(&path) {
+                        Some(hit) => return Walk::Resolved(hit),
+                        None => last = Reason::TargetNotIndexed,
+                    }
+                }
+                Pass::Typescript => last = Reason::TargetNotIndexed,
+                Pass::Javascript if supported_target_extension(&path) => {
+                    match self.package_file(package, &path, false, strict) {
+                        Resolution::Resolved(hit) => return Walk::Resolved(hit),
+                        Resolution::Unresolved(reason) => last = reason,
+                        Resolution::LegacyExternal => {}
+                    }
+                }
+                Pass::Javascript if self.files.contains(path.as_str()) => {
+                    return Walk::Resolved(path);
+                }
+                Pass::Javascript => last = Reason::TargetNotIndexed,
             }
         }
         Walk::Missing(last)
@@ -481,6 +490,16 @@ impl Resolver<'_> {
         }
         self.probe_file(&format!("{path}/index"), false)
     }
+}
+
+// TypeScript takes a package-map target as the exact name the manifest writes.
+// A target with no suffix, or with one it does not recognize, can only match
+// that indexed entry; it never gains a source or output extension.
+fn supported_target_extension(path: &str) -> bool {
+    matches!(
+        extension_of(path),
+        ".ts" | ".tsx" | ".mts" | ".cts" | ".js" | ".jsx" | ".mjs" | ".cjs"
+    )
 }
 
 fn is_declaration(path: &str) -> bool {
