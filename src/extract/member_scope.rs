@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
 use super::qualifiers::MEMBER_SCOPE_NODES;
-use super::receivers::{add_fact, FactTable};
+use super::receivers::{add_fact, recovered_generic_fact, FactTable};
 use super::text::{named_children, text};
 use super::types::Fact;
 
@@ -33,7 +33,7 @@ fn span(node: Node) -> Option<Span> {
 pub(super) struct MemberTable {
     pub(super) facts: FactTable,
     constructs: HashMap<String, Vec<Span>>,
-    misread_loops: Vec<(String, Span)>,
+    misread_loops: Vec<(String, Span, Option<Fact>)>,
 }
 
 impl MemberTable {
@@ -75,29 +75,40 @@ impl MemberTable {
     }
 
     // Notes the variable of a `foreach` whose generic type the grammar misreads
-    // (see `misparsed_generic_variable`); applied once the walk has seen every
-    // other declaration.
-    pub(super) fn note_misread_loop(&mut self, node: Node, src: &[u8]) {
+    // (see `misparsed_generic_variable`), together with the type its header
+    // writes when that header is one this rule can read; applied once the walk
+    // has seen every other declaration.
+    pub(super) fn note_misread_loop(
+        &mut self,
+        node: Node,
+        src: &[u8],
+        type_params: &HashSet<String>,
+    ) {
         if node.kind() != "foreach_statement" {
             return;
         }
-        let name = node
-            .child_by_field_name("left")
-            .and_then(|l| misparsed_generic_variable(l, src));
+        let Some(left) = node.child_by_field_name("left") else {
+            return;
+        };
+        let name = misparsed_generic_variable(left, src);
         if let (Some(name), Some(loop_span)) = (name, span(node)) {
-            self.misread_loops.push((name, loop_span));
+            let fact = recovered_generic_type(left, src)
+                .map(|(base, argument)| recovered_generic_fact(&base, &argument, type_params));
+            self.misread_loops.push((name, loop_span, fact));
         }
     }
 
-    // A misread loop declares its variable with a type this walk cannot read.
-    // When another declaration of the name exists, the loop only adds where
-    // that entry applies, so a use in the loop body keeps the fact the
-    // member's other declaration supplies, as the table always gave it; with
-    // no other declaration the name is taken-but-unknown.
+    // Settles each misread loop as a declaration in its own right. A recovered
+    // type merges through the ordinary flat-table rule, so it agrees with an
+    // identical declaration and collapses against a different one or an
+    // existing unknown -- the same answer an ordinary explicitly typed
+    // declaration of that name gets. Without a recovered type the name is
+    // taken-but-unknown when nothing else declares it, and another
+    // declaration's fact keeps the loop body exactly as the table gave it.
     pub(super) fn settle_misread_loops(&mut self) {
-        for (name, loop_span) in std::mem::take(&mut self.misread_loops) {
-            if !self.constructs.contains_key(&name) {
-                add_fact(&mut self.facts, Some(name.clone()), None);
+        for (name, loop_span, fact) in std::mem::take(&mut self.misread_loops) {
+            if fact.is_some() || !self.constructs.contains_key(&name) {
+                add_fact(&mut self.facts, Some(name.clone()), fact);
             }
             self.constructs.entry(name).or_default().push(loop_span);
         }
@@ -284,6 +295,23 @@ fn misparsed_generic_variable(left: Node, src: &[u8]) -> Option<String> {
     let opened = left.child_by_field_name("left")?;
     let name = left.child_by_field_name("right")?;
     (is_op(left, ">") && is_op(opened, "<") && name.kind() == "identifier").then(|| text(name, src))
+}
+
+// The two type names the same header writes: the generic base and its single
+// type argument. Read only for a header `misparsed_generic_variable` already
+// recognized, and only when all three identifiers are the ordinary kind and
+// the header carries no error -- a qualified, verbatim, incomplete or
+// error-recovered candidate yields the one absence of a recovered type, never
+// a partial fact. Comments and whitespace between the tokens are trivia the
+// shape already steps over.
+fn recovered_generic_type(left: Node, src: &[u8]) -> Option<(String, String)> {
+    let opened = left.child_by_field_name("left")?;
+    let base = opened.child_by_field_name("left")?;
+    let argument = opened.child_by_field_name("right")?;
+    let variable = left.child_by_field_name("right")?;
+    let plain = |n: Node| n.kind() == "identifier" && !text(n, src).starts_with('@');
+    (plain(base) && plain(argument) && plain(variable) && !left.has_error())
+        .then(|| (text(base, src), text(argument, src)))
 }
 
 // The grammar has no rule for `e is var (x, y)` and reads it as an invocation

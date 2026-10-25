@@ -92,6 +92,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
   sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
   stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
+- **A `foreach` loop variable whose generic type the parser reads as a comparison now carries
+  that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
+  C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
 
 ### Upgrade
 
@@ -105,6 +108,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   read at the namespace level that declares it.
 - Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
   unchanged file is extracted again and its recovered IIFE declaration appears
+  ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading so a `foreach` loop variable the parser reads as a comparison
+  gains its written type. Until that map runs, a cached fragment keeps it untyped
   ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19

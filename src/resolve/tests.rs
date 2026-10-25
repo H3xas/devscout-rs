@@ -21,6 +21,7 @@ mod dotted_suffix;
 mod explicit_implementations;
 mod extension_generics;
 mod extension_tier;
+mod generic_foreach;
 mod generic_receiver_path;
 mod graph_invariants;
 mod ladder;
