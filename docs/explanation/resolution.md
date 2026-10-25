@@ -237,6 +237,13 @@ of the reference itself. A declaration the scanner cannot read refuses the whole
 expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
 literal stays outside the grammar, and a literal `&&` is still the operator.
 
+A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
+`a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
+ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
+whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
+reads.
+
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.
 `$event` covers its own event binding.

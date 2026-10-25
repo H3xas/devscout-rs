@@ -48,3 +48,14 @@ export class EntityBacktick {
   entityCaption = '';
   entityResult = '';
 }
+
+@Component({
+  selector: 'app-entity-conjunction',
+  template: '<p [title]="entityCaption&&entityLimit">{{ entityFirst &&entityReady }}</p>',
+})
+export class EntityConjunction {
+  entityCaption = '';
+  entityLimit = 0;
+  entityFirst = '';
+  entityReady = false;
+}

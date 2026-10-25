@@ -23,7 +23,7 @@ const JSON_OUTPUT: &str = "docs/reference/json-output.md";
 
 /// The cache generation names this build writes, from the storage reference at
 /// the implementation base.
-const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v49.json", "fragments-index-v49.json"];
+const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v50.json", "fragments-index-v50.json"];
 
 /// The comment rules carried unchanged from `CLAUDE.md`.
 const CARRIED_COMMENT_RULES: &str =

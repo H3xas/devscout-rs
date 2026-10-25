@@ -93,7 +93,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
   C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
-  both members at its own source line. The named and numeric forms decode the same way
+  reads both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 
 ### Upgrade
@@ -112,9 +112,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so a `foreach` loop variable the parser reads as a comparison
   gains its written type. Until that map runs, a cached fragment keeps it untyped
   ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so a template binding that holds a character reference gains
-  its reads. Until that map runs, the cached scan keeps its `unparsed-expression` row
-  ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading so an Angular binding gains the reads of its character
+  references and of a `&&` with no space after it. Until that map runs, the cached scan keeps
+  its missing reads and its `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

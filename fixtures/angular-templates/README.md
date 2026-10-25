@@ -20,6 +20,7 @@ are invented. Nothing here is meant to build.
 | `src/app/member-kinds.component.ts` | `MemberKinds` | inline |
 | `src/app/entity-forms.component.ts` | `EntityForms` | `./entity-forms.component.html` |
 | `src/app/entity-forms.component.ts` | `EntitySingle`, `EntityDouble`, `EntityBacktick` | inline, one for each quote form |
+| `src/app/entity-forms.component.ts` | `EntityConjunction` | inline, conjunctions with no space after the operator |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -44,13 +45,15 @@ outside the local's scope.
 The three panels declare a field with the same name. The first two templates
 read it, and the third template reads another field.
 
-`entity-forms.component.html` writes every binding with an HTML character
-reference instead of the character itself: named references, decimal and
-hexadecimal numerics, a reference inside a quoted literal, and an encoded
-newline. Its lines 8 and 9 split one binding across a literal newline, and its
-line 5 declares a structural local with a member's name. The three inline
+`entity-forms.component.html` writes its bindings with HTML character
+references: named references, decimal numerics, a reference inside a quoted
+literal, and an encoded newline. Its lines 8 and 9 split one binding across a
+literal newline, and its line 5 declares a structural local with a member's
+name. Lines 10 to 13 hold conjunctions. One writes a raw `&&` with no space.
+One encodes the second ampersand. One puts a space before the operator. The
+last is a raw pair that matches the encoded pair on line 1. The inline
 components hold the same forms in a single-, double- and backtick-quoted
-template.
+template. One more holds conjunctions written without a space.
 
 ## Sites without an edge
 

@@ -25,13 +25,13 @@ fn angular_entity_decoding_ac_2_external_forms_take_the_encoded_reads() {
     let graph = fx.graph();
     let forms = owner(ENTITY_TS, "EntityForms");
     for (member, lines) in [
-        ("entityFirst", vec![1, 3, 5, 6, 8]),
-        ("entityReady", vec![1, 3, 4, 5, 9]),
-        ("entityCaption", vec![1, 2, 6]),
+        ("entityFirst", vec![1, 3, 5, 6, 8, 11, 13]),
+        ("entityReady", vec![1, 3, 4, 5, 9, 11, 13]),
+        ("entityCaption", vec![1, 2, 6, 10]),
         ("entityDraft", vec![4]),
         ("entityPick", vec![3]),
-        ("entityResult", vec![7]),
-        ("entityLimit", vec![7]),
+        ("entityResult", vec![7, 12]),
+        ("entityLimit", vec![7, 10, 12]),
     ] {
         let expected: Vec<(String, u64)> = lines
             .into_iter()
@@ -101,8 +101,23 @@ fn angular_entity_decoding_ac_3_rows_keep_the_physical_line_and_the_raw_source()
     let first = inbound(&fx.refs_json("EntityForms.entityFirst"));
     assert_eq!(
         first.iter().map(|(_, line, _)| *line).collect::<Vec<_>>(),
-        [1, 3, 5, 6, 8],
+        [1, 3, 5, 6, 8, 11, 13],
         "the shortened references and the multibyte text move no line"
+    );
+    let encoded = first
+        .iter()
+        .find(|(_, line, _)| *line == 1)
+        .expect("the encoded binding");
+    let raw = first
+        .iter()
+        .find(|(_, line, _)| *line == 13)
+        .expect("the raw binding");
+    assert_eq!(raw.0, encoded.0, "both rows name the same template");
+    assert!(
+        encoded.2.contains("&amp;&amp;") && raw.2.contains("&&"),
+        "each row carries its own source: {} / {}",
+        encoded.2,
+        raw.2
     );
     let carried = first
         .iter()
@@ -116,7 +131,7 @@ fn angular_entity_decoding_ac_3_rows_keep_the_physical_line_and_the_raw_source()
     let ready = inbound(&fx.refs_json("EntityForms.entityReady"));
     assert_eq!(
         ready.iter().map(|(_, line, _)| *line).collect::<Vec<_>>(),
-        [1, 3, 4, 5, 9],
+        [1, 3, 4, 5, 9, 11, 13],
         "a literal newline moves the second half to the next physical line"
     );
     let second = ready
@@ -132,5 +147,51 @@ fn angular_entity_decoding_ac_3_rows_keep_the_physical_line_and_the_raw_source()
         rows(&fx.refs_json("EntityBacktick.entityResult")),
         [site(ENTITY_TS, 42)],
         "an inline template keeps its file offsets"
+    );
+}
+
+#[test]
+fn angular_entity_decoding_ac_4_unspaced_conjunction_cli() {
+    let fx = Fixture::build("entity-ac4-conjunction");
+    let graph = fx.graph();
+    let forms = owner(ENTITY_TS, "EntityForms");
+    for (member, line) in [
+        ("entityCaption", 10),
+        ("entityLimit", 10),
+        ("entityFirst", 11),
+        ("entityReady", 11),
+        ("entityResult", 12),
+        ("entityLimit", 12),
+        ("entityFirst", 13),
+        ("entityReady", 13),
+    ] {
+        assert!(
+            edges_of(&graph, &forms, member).contains(&site(ENTITY_HTML, line)),
+            "{member} at line {line}"
+        );
+    }
+    let conjunction = owner(ENTITY_TS, "EntityConjunction");
+    for member in ["entityCaption", "entityLimit", "entityFirst", "entityReady"] {
+        assert_eq!(
+            edges_of(&graph, &conjunction, member),
+            [site(ENTITY_TS, 54)],
+            "{member}"
+        );
+    }
+    let rows = graph["template_unsupported"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row["file"] == ENTITY_HTML && matches!(row["line"].as_u64(), Some(10..=13))),
+        "no conjunction on any of these lines refuses"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row["file"] == ENTITY_TS && row["line"] == 54),
+        "the inline conjunction refuses nothing"
     );
 }

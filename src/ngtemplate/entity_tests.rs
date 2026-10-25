@@ -263,6 +263,8 @@ fn angular_entity_decoding_ac_4_a_refused_expression_keeps_no_partial_reads() {
 fn angular_entity_decoding_ac_4_a_malformed_reference_inside_a_literal_refuses() {
     one_gap("{{ 'text &nbsp; text' && caption }}");
     one_gap("<a [x]=\"'&amp' + caption\"></a>");
+    one_gap("<a [href]=\"'/s?q=' + term + '&page=' + page\"></a>");
+    one_gap("{{ 'Tom&Jerry' + caption }}");
 }
 
 #[test]
@@ -271,6 +273,28 @@ fn angular_entity_decoding_ac_4_bare_ampersands_and_literal_operators_stay_conte
     assert_eq!(names("{{ 'a && b' && caption }}"), ["caption"]);
     assert_eq!(names("{{ a && b }}"), ["a", "b"]);
     assert_eq!(gaps("{{ 'a & b' }}"), []);
+}
+
+#[test]
+fn angular_entity_decoding_ac_4_unspaced_conjunction_scanner() {
+    for template in ["{{ a&&b }}", "{{ a &&b }}", "{{ a&& b }}"] {
+        assert_eq!(names(template), ["a", "b"], "{template}");
+    }
+    assert_eq!(names("{{ 'a&&b' && caption }}"), ["caption"]);
+    assert_eq!(names("{{ 'a && b' }}"), Vec::<String>::new());
+    assert_eq!(names("<a (click)=\"a&&=b\"></a>"), ["a", "b"]);
+    for template in ["{{ a&&amp;b }}", "{{ a&&#38;b }}", "{{ a&&#x26;b }}"] {
+        assert_eq!(names(template), ["a", "b"], "{template}");
+    }
+    assert_eq!(names("{{ a&&b }}"), names("{{ a && b }}"));
+    one_gap("{{ a&&b &nbsp; }}");
+    assert_eq!(names("{{ a&&b &nbsp; }}"), Vec::<String>::new());
+    one_gap("{{ a&&b &amp }}");
+    assert_eq!(names("{{ a&&b }}{{ c &nbsp; }}"), ["a", "b"]);
+    assert_eq!(
+        gaps("{{ a&&b }}{{ c &nbsp; }}"),
+        [(1, GapReason::UnparsedExpression)]
+    );
 }
 
 #[test]

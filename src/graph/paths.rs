@@ -259,6 +259,11 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // cached v48 fragment of an unchanged template records an entity-caused
 // `unparsed-expression` gap where a fresh scan records the member reads, so a
 // map reusing it would keep those reads and their edges missing.
+// v50 reads a raw `&&` as one operator when its second ampersand begins no
+// complete reference. A cached v49 fragment of an unchanged template records a
+// gap and no reads for a conjunction written without a following space, where
+// a fresh scan records both operands, so a map reusing it would keep those
+// reads and their edges missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -384,6 +389,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v47.json",
     "fragments-v48.json",
     "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
