@@ -255,6 +255,10 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // fragment of an unchanged file records no type for that variable, so a map
 // reusing it would keep it taken-but-unknown and leave every overload choice
 // that depends on it fail-open.
+// v49 decodes HTML character references in an Angular template expression. A
+// cached v48 fragment of an unchanged template records an entity-caused
+// `unparsed-expression` gap where a fresh scan records the member reads, so a
+// map reusing it would keep those reads and their edges missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -378,6 +382,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v46.json",
     "fragments-v47.json",
     "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

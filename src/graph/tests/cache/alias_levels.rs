@@ -103,6 +103,6 @@ fn alias_levels_ac_6_a_prior_generation_fragment_is_not_reused_for_an_outer_bloc
     // block's plain using answers first. The rename is what prevents that.
     let reused = temp_dir("alias-levels-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v48");
+    plant_cache_pair(&reused, &stale, index, "-v49");
     assert_eq!(press_targets(&rebuild(&reused)), vec!["Lib.Old.Seal"]);
 }

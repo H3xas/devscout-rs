@@ -143,8 +143,8 @@ fn inherited_receivers_ac_6_a_prior_generation_fragment_is_not_reused() {
     let fixture = Fixture::build_from(&source(), "transport-inherited-cold");
     let before = facts(&fixture);
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v48.json");
-    let current_index = graph.join("fragments-index-v48.json");
+    let current = graph.join("fragments-v49.json");
+    let current_index = graph.join("fragments-index-v49.json");
     let prior = graph.join("fragments-v46.json");
     let prior_index = graph.join("fragments-index-v46.json");
 

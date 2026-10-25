@@ -5,6 +5,8 @@
 // An expression outside the subset is refused whole, so the caller records one
 // gap instead of a partial read set.
 
+use super::entities;
+
 /// One root identifier an expression reads, with the 1-based line it sits on.
 pub(super) type Read = (String, usize);
 
@@ -51,15 +53,15 @@ fn is_ident_part(c: u8) -> bool {
     is_ident_start(c) || c.is_ascii_digit()
 }
 
-// The index of the byte after the closing quote, counting the newlines the
-// string spans, or `None` when the string never closes.
-fn skip_string(bytes: &[u8], open: usize, line: &mut usize) -> Option<usize> {
+// The index of the byte after the closing quote, or `None` when the string
+// never closes. A newline inside the string moves no line: the source map
+// already answered the line of every token.
+fn skip_string(bytes: &[u8], open: usize) -> Option<usize> {
     let quote = bytes[open];
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
             b'\\' => i += 1,
-            b'\n' => *line += 1,
             c if c == quote => return Some(i + 1),
             _ => {}
         }
@@ -68,21 +70,21 @@ fn skip_string(bytes: &[u8], open: usize, line: &mut usize) -> Option<usize> {
     None
 }
 
-/// Splits `text` into tokens. A character outside the subset (a backtick, an
-/// entity's `&`, a non-ASCII identifier) or an unterminated string refuses the
-/// whole text.
+/// Splits `text` into tokens, decoding its HTML character references first so
+/// an encoded operator or literal delimiter reads as the character it names. A
+/// character outside the subset (a backtick, a bare `&`, a non-ASCII
+/// identifier), a reference the decoder refuses, or an unterminated string
+/// refuses the whole text.
 pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
+    let decoded = entities::decode(text, first_line)?;
+    let text = decoded.text.as_str();
     let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut line = first_line;
     let mut i = 0;
     while i < bytes.len() {
         let c = bytes[i];
-        let at = line;
-        if c == b'\n' {
-            line += 1;
-            i += 1;
-        } else if c.is_ascii_whitespace() {
+        let at = decoded.lines[i];
+        if c.is_ascii_whitespace() {
             i += 1;
         } else if is_ident_start(c) {
             let start = i;
@@ -102,7 +104,7 @@ pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
                 line: at,
             });
         } else if c == b'\'' || c == b'"' {
-            i = skip_string(bytes, i, &mut line).ok_or(())?;
+            i = skip_string(bytes, i).ok_or(())?;
             out.push(Token {
                 tok: Tok::Literal,
                 line: at,
