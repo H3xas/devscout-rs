@@ -92,7 +92,7 @@ fn language_groups(matrix: &SupportMatrix, counts: &[(String, usize)]) -> Vec<St
             })
             .collect();
         if !group.is_empty() {
-            groups.push(format!("{} ({})", fmt_group(&group), level.name));
+            groups.push(format!("{} ({})", fmt_group(&group), one_line(&level.name)));
         }
     }
     let not_indexed: Vec<&(String, usize)> = counts
@@ -119,10 +119,17 @@ fn supporting_groups(matrix: &SupportMatrix, counts: &[(String, usize)]) -> Vec<
             .filter(|(ext, _)| input.suffixes.iter().any(|known| known == ext))
             .collect();
         if !group.is_empty() {
-            groups.push(format!("{} ({})", fmt_group(&group), input.name));
+            groups.push(format!("{} ({})", fmt_group(&group), one_line(&input.name)));
         }
     }
     groups
+}
+
+/// A label read from the matrix as it appears in the census: a line break
+/// inside it would end the census line and start one that `init` did not
+/// print.
+fn one_line(label: &str) -> String {
+    label.replace(['\n', '\r'], " ")
 }
 
 fn fmt_group(group: &[&(String, usize)]) -> String {
@@ -317,6 +324,20 @@ mod tests {
             census_line_with(&dir, Ok(matrix())),
             "supporting inputs: 1 .html (Angular templates); 1 .resw, 1 .resx (Resources)"
         );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_a_label_with_a_line_break_stays_one_census_line() {
+        let dir = temp_dir("census-supporting-break");
+        write(&dir, "card.html");
+        write(&dir, "A.cs");
+        let mut broken = matrix();
+        broken.supporting_inputs[0].name = "Angular\ntemplates".to_string();
+        broken.levels[0].name = "Stable\r\nfor now".to_string();
+        let line = census_line_with(&dir, Ok(broken));
+        assert_eq!(line.lines().count(), 2, "{line}");
+        assert!(line.contains("(Angular templates)"), "{line}");
+        assert!(line.contains("(Stable  for now)"), "{line}");
     }
 
     #[test]
