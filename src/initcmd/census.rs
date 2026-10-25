@@ -1,8 +1,9 @@
-// The language census `init` prints: every file `walk::list_source_files`
+// The input census `init` prints: every file `walk::list_source_files`
 // enumerates, counted by extension and grouped by the level the committed
-// support matrix gives its language. Kept in its own sibling file (not inline
-// in `initcmd.rs`) because that file sits at its `tools/size-ratchet.toml`
-// ceiling.
+// support matrix gives its language, with the indexed inputs that carry no
+// level of their own on their own line. Kept in its own sibling file (not
+// inline in `initcmd.rs`) because that file sits at its
+// `tools/size-ratchet.toml` ceiling.
 
 use std::path::Path;
 
@@ -10,10 +11,13 @@ use crate::support_matrix::{Refusal, SupportMatrix};
 use crate::walk;
 
 // ---------------------------------------------------------------------------
-// Language census. Rather than a second, independent recursive walker, this
+// Input census. Rather than a second, independent recursive walker, this
 // counts extensions over exactly the file set `walk::list_source_files` already
 // enumerates (its `SKIP_DIRS`/`SOURCE_EXT` contract, in a Git root minus the
-// paths Git reports as ignored). Bounded consequence, noted
+// paths Git reports as ignored). A counted supporting input states that
+// devscout processes that format; it says nothing about whether any file of
+// the format reaches a component or contributes an edge, so no graph, cache or
+// component state is read here. Bounded consequence, noted
 // rather than solved: a real-but-unsupported language outside `walk::SOURCE_EXT`
 // entirely (Python, Go, ...) is invisible to this census, same as it is
 // invisible to `devscout map` itself.
@@ -44,8 +48,25 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
         return "languages: no source files found".to_string();
     }
 
+    let counts = count_suffixes(&files);
+    let mut lines = Vec::new();
+    // A supporting-input count is a capability statement of its own, so a root
+    // that holds only those files prints no language line at all rather than
+    // an empty one.
+    let languages = language_groups(&matrix, &counts);
+    if !languages.is_empty() {
+        lines.push(format!("languages: {}", languages.join("; ")));
+    }
+    let supporting = supporting_groups(&matrix, &counts);
+    if !supporting.is_empty() {
+        lines.push(format!("supporting inputs: {}", supporting.join("; ")));
+    }
+    lines.join("\n")
+}
+
+fn count_suffixes(files: &[String]) -> Vec<(String, usize)> {
     let mut counts: Vec<(String, usize)> = Vec::new();
-    for f in &files {
+    for f in files {
         let ext = match f.rfind('.') {
             Some(i) => f[i..].to_string(),
             None => String::new(),
@@ -56,7 +77,10 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
         }
     }
     counts.sort();
+    counts
+}
 
+fn language_groups(matrix: &SupportMatrix, counts: &[(String, usize)]) -> Vec<String> {
     let mut groups = Vec::new();
     for level in matrix.levels() {
         let group: Vec<&(String, usize)> = counts
@@ -73,7 +97,10 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
     }
     let not_indexed: Vec<&(String, usize)> = counts
         .iter()
-        .filter(|(ext, _)| matrix.language_for_suffix(ext).is_none())
+        .filter(|(ext, _)| {
+            matrix.language_for_suffix(ext).is_none()
+                && matrix.supporting_input_for_suffix(ext).is_none()
+        })
         .collect();
     if !not_indexed.is_empty() {
         groups.push(format!(
@@ -81,7 +108,21 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
             fmt_group(&not_indexed)
         ));
     }
-    format!("languages: {}", groups.join("; "))
+    groups
+}
+
+fn supporting_groups(matrix: &SupportMatrix, counts: &[(String, usize)]) -> Vec<String> {
+    let mut groups = Vec::new();
+    for input in matrix.supporting_inputs() {
+        let group: Vec<&(String, usize)> = counts
+            .iter()
+            .filter(|(ext, _)| input.suffixes.iter().any(|known| known == ext))
+            .collect();
+        if !group.is_empty() {
+            groups.push(format!("{} ({})", fmt_group(&group), input.name));
+        }
+    }
+    groups
 }
 
 fn fmt_group(group: &[&(String, usize)]) -> String {
@@ -188,6 +229,166 @@ mod tests {
         assert_eq!(
             census_line_with(&dir, Ok(matrix())),
             "languages: 1 .rs (Preview)"
+        );
+    }
+
+    // -- supporting inputs ---------------------------------------------
+
+    fn write(dir: &Path, name: &str) {
+        fs::write(dir.join(name), "x").unwrap();
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_a_mixed_root_prints_the_supporting_line_after_the_language_line() {
+        let dir = temp_dir("census-supporting-mixed");
+        write(&dir, "A.cs");
+        write(&dir, "b.ts");
+        write(&dir, "one.html");
+        write(&dir, "two.html");
+        write(&dir, "panel.xaml");
+        write(&dir, "Strings.resw");
+        write(&dir, "Labels.resx");
+        assert_eq!(
+            census_line_with(&dir, Ok(matrix())),
+            "languages: 1 .cs (Stable); 1 .ts (Preview)\n\
+             supporting inputs: 2 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw, 1 .resx (Resources)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_a_supporting_only_root_prints_no_language_line() {
+        let dir = temp_dir("census-supporting-only");
+        write(&dir, "card.html");
+        write(&dir, "panel.xaml");
+        write(&dir, "Strings.resw");
+        let line = census_line_with(&dir, Ok(matrix()));
+        assert_eq!(
+            line,
+            "supporting inputs: 1 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw (Resources)"
+        );
+        assert!(!line.contains("languages:"), "{line}");
+        assert!(!line.contains("no source files"), "{line}");
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_a_counted_supporting_suffix_is_not_reported_unindexed() {
+        let dir = temp_dir("census-supporting-not-indexed");
+        write(&dir, "card.html");
+        write(&dir, "notes.md");
+        assert_eq!(
+            census_line_with(&dir, Ok(matrix())),
+            "languages: 1 .md (present, not indexed)\n\
+             supporting inputs: 1 .html (Angular templates)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_a_root_without_supporting_files_keeps_the_old_text() {
+        let dir = temp_dir("census-supporting-absent");
+        write(&dir, "A.cs");
+        write(&dir, "notes.md");
+        let line = census_line_with(&dir, Ok(matrix()));
+        assert_eq!(
+            line,
+            "languages: 1 .cs (Stable); 1 .md (present, not indexed)"
+        );
+        assert!(!line.contains("supporting inputs"), "{line}");
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_the_label_comes_from_the_matrix_not_the_census_code() {
+        let dir = temp_dir("census-supporting-label");
+        write(&dir, "card.html");
+        let mut relabelled = matrix();
+        relabelled.supporting_inputs[0].name = "Templates".to_string();
+        assert_eq!(
+            census_line_with(&dir, Ok(relabelled)),
+            "supporting inputs: 1 .html (Templates)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_groups_follow_the_matrix_and_suffixes_sort_lexically() {
+        let dir = temp_dir("census-supporting-order");
+        write(&dir, "Labels.resx");
+        write(&dir, "Strings.resw");
+        write(&dir, "card.html");
+        assert_eq!(
+            census_line_with(&dir, Ok(matrix())),
+            "supporting inputs: 1 .html (Angular templates); 1 .resw, 1 .resx (Resources)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_3_an_empty_collection_keeps_the_language_only_text() {
+        let dir = temp_dir("census-supporting-empty-collection");
+        write(&dir, "card.html");
+        write(&dir, "notes.md");
+        let mut empty = matrix();
+        empty.supporting_inputs.clear();
+        assert_eq!(
+            census_line_with(&dir, Ok(empty)),
+            "languages: 1 .html, 1 .md (present, not indexed)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_4_each_supporting_group_alone_prints_its_own_group() {
+        let cases = [
+            ("census-supporting-html", "card.html", ".html"),
+            ("census-supporting-xaml", "panel.xaml", ".xaml"),
+            ("census-supporting-resources", "Strings.resw", ".resw"),
+        ];
+        for (prefix, file, suffix) in cases {
+            let dir = temp_dir(prefix);
+            write(&dir, file);
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(
+                line,
+                format!(
+                    "supporting inputs: 1 {suffix} ({})",
+                    match suffix {
+                        ".html" => "Angular templates",
+                        ".xaml" => "XAML markup",
+                        _ => "Resources",
+                    }
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn supporting_inputs_ac_4_every_supporting_format_together_names_each_group() {
+        let dir = temp_dir("census-supporting-all");
+        write(&dir, "card.html");
+        write(&dir, "panel.xaml");
+        write(&dir, "Strings.resw");
+        write(&dir, "Labels.resx");
+        assert_eq!(
+            census_line_with(&dir, Ok(matrix())),
+            "supporting inputs: 1 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw, 1 .resx (Resources)"
+        );
+    }
+
+    #[test]
+    fn supporting_inputs_ac_4_uppercase_and_near_match_suffixes_stay_outside_the_walk() {
+        let dir = temp_dir("census-supporting-case");
+        write(&dir, "card.HTML");
+        write(&dir, "panel.XAML");
+        write(&dir, "page.htm");
+        write(&dir, "App.xml");
+        assert_eq!(census_line(&dir), "languages: no source files found");
+    }
+
+    #[test]
+    fn supporting_inputs_ac_4_an_unwalkable_root_keeps_the_walk_diagnostic() {
+        let dir = temp_dir("census-supporting-unwalkable");
+        let file = dir.join("not-a-directory");
+        fs::write(&file, "x").unwrap();
+        let line = census_line(&file);
+        assert!(
+            line.starts_with("languages: error walking sources"),
+            "{line}"
         );
     }
 

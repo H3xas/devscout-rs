@@ -36,6 +36,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
   prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
   stay, as before ([Storage](docs/reference/storage.md)).
+- **The `init` census names indexed templates, markup and resources.** A counted `.html`, `.xaml`,
+  `.resw` or `.resx` file prints on a `supporting inputs:` line instead of
+  `(present, not indexed)` ([Support matrix](docs/reference/support-matrix.md#supporting-inputs)).
+- **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
+  `supporting_inputs` collection, and the reader refuses schema version 1
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 
 ### Removed
 
@@ -103,6 +109,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
   unchanged file is extracted again and its recovered IIFE declaration appears
   ([Upgrading](docs/guides/upgrading.md)).
+- A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
+  `supporting_inputs` collection. The schema version is independent of the crate version
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 
 ## [0.10.0] - 2026-10-19
 

@@ -20,6 +20,7 @@ pub fn page(matrix: &SupportMatrix) -> String {
     out.push_str(
         "What devscout does for each language, as of this release. Every cell with a status other than Not supported names the test or fixture that proves it, and `cargo test` fails when a claim outruns its evidence. The machine-readable copy of this page is `support-matrix.json`, attached to each GitHub release.\n\n",
     );
+    out.push_str(&data_file_section());
     out.push_str("## Levels\n\nA level is a promise with a measurable entry bar.\n\n");
     out.push_str("| Level | Entry bar | Promise |\n| --- | --- | --- |\n");
     for level in matrix.levels() {
@@ -62,6 +63,7 @@ pub fn page(matrix: &SupportMatrix) -> String {
             language.name, suffixes, level
         ));
     }
+    out.push_str(&supporting_section(matrix));
     for group in &matrix.groups {
         out.push_str(&format!("\n## {}\n\n", group.title));
         out.push_str("| Capability |");
@@ -74,7 +76,11 @@ pub fn page(matrix: &SupportMatrix) -> String {
         }
         out.push('\n');
         for row in &group.rows {
-            out.push_str(&format!("| {} |", row.capability));
+            out.push_str(&format!(
+                "| <a id=\"{}\"></a>{} |",
+                row_anchor(&row.id),
+                row.capability
+            ));
             for language in matrix.languages() {
                 let text = row
                     .cells
@@ -87,6 +93,87 @@ pub fn page(matrix: &SupportMatrix) -> String {
         }
     }
     out
+}
+
+/// The anchor a supporting input links to for one capability row.
+pub fn row_anchor(row: &str) -> String {
+    format!("row-{row}")
+}
+
+/// The data-file contract: what the schema version means, what it is
+/// independent of, and which version this reader accepts.
+fn data_file_section() -> String {
+    let mut out = String::from("## The data file\n\n");
+    out.push_str(
+        "`schema_version` names the shape of `support-matrix.json`. It is independent of the release `version` beside it. This release writes schema version 2, which adds the required `supporting_inputs` collection.\n\n",
+    );
+    out.push_str(
+        "The reader accepts schema version 2 only. It refuses any other version and never infers a missing field. A consumer that read version 1 must accept version 2 and the new collection before it selects this release. A file published with an earlier release keeps its own version and shape.\n\n",
+    );
+    out
+}
+
+/// The indexed inputs that carry no language level of their own, each linked
+/// to the capability rows that hold its claim and its limit.
+fn supporting_section(matrix: &SupportMatrix) -> String {
+    if matrix.supporting_inputs().is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n## Supporting inputs\n\n");
+    out.push_str(
+        "devscout reads these formats beside the language columns. A counted file states that devscout processes the format. It does not state that the file reaches a component or contributes an edge.\n\n",
+    );
+    out.push_str("| Input | Suffixes | Language context | Capability and limit |\n");
+    out.push_str("| --- | --- | --- | --- |\n");
+    for input in matrix.supporting_inputs() {
+        let suffixes = input
+            .suffixes
+            .iter()
+            .map(|suffix| format!("`{suffix}`"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let language = matrix
+            .language(&input.language)
+            .map(|language| language.name.as_str())
+            .unwrap_or(input.language.as_str());
+        let claims = input
+            .capabilities
+            .iter()
+            .map(|id| capability_link(matrix, id, &input.language))
+            .collect::<Vec<_>>()
+            .join("; ");
+        out.push_str(&format!(
+            "| {} | {} | {} | {} |\n",
+            table_cell(&input.name),
+            table_cell(&suffixes),
+            table_cell(language),
+            table_cell(&claims)
+        ));
+    }
+    out
+}
+
+/// One rendered value inside a table row: a pipe or a line break in the data
+/// cannot split the row.
+fn table_cell(text: &str) -> String {
+    text.replace('|', "\\|").replace(['\n', '\r'], " ")
+}
+
+/// One capability row linked by its anchor, with the linked cell's own status,
+/// version and limit. A row the file does not hold renders as its bare id: the
+/// reader refuses such a reference before this runs.
+fn capability_link(matrix: &SupportMatrix, id: &str, language: &str) -> String {
+    match matrix.row(id) {
+        Some(row) => {
+            let claim = row
+                .cells
+                .get(language)
+                .map(|cell| cell_text(matrix, cell))
+                .unwrap_or_default();
+            format!("[{}](#{}): {claim}", row.capability, row_anchor(id))
+        }
+        None => format!("`{id}`"),
+    }
 }
 
 fn cell_text(matrix: &SupportMatrix, cell: &Cell) -> String {
@@ -136,6 +223,9 @@ pub fn readme_block(matrix: &SupportMatrix) -> String {
         ));
     }
     out.push_str("\nJavaScript query quality is not measured.\n\n");
+    if !matrix.supporting_inputs().is_empty() {
+        out.push_str(&supporting_summary(matrix));
+    }
     out.push_str(
         "TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.\n\n",
     );
@@ -146,6 +236,29 @@ pub fn readme_block(matrix: &SupportMatrix) -> String {
         "\n[Language support matrix](docs/reference/support-matrix.md) lists every capability, cell by cell, and names the test behind each claim.\n",
     );
     out
+}
+
+/// The README sentence that names each supporting input with its suffixes and
+/// links to the full table.
+fn supporting_summary(matrix: &SupportMatrix) -> String {
+    let names: Vec<String> = matrix
+        .supporting_inputs()
+        .iter()
+        .map(|input| {
+            let suffixes = input
+                .suffixes
+                .iter()
+                .map(|suffix| format!("`{suffix}`"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!("{} ({suffixes})", input.name)
+        })
+        .collect();
+    let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
+    format!(
+        "devscout also reads {} beside these columns. [Supporting inputs](docs/reference/support-matrix.md#supporting-inputs) names the capability and the limit behind each.\n\n",
+        name_list(&borrowed)
+    )
 }
 
 fn name_list(names: &[&str]) -> String {
