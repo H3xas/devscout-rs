@@ -135,6 +135,23 @@ fn supporting_inputs_ac_1_another_schema_version_is_refused() {
     );
 }
 
+#[test]
+fn supporting_inputs_ac_1_a_missing_or_wrongly_typed_version_is_refused() {
+    refused(
+        parse_mutated(|value| {
+            value
+                .as_object_mut()
+                .expect("a top-level object")
+                .remove("schema_version");
+        }),
+        "schema_version",
+    );
+    refused(
+        parse_mutated(|value| value["schema_version"] = serde_json::json!("2")),
+        "invalid type",
+    );
+}
+
 // ---------------------------------------------------------------- AC 2
 
 #[test]
