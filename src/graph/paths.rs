@@ -250,6 +250,11 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // `require` binding. A cached v46 fragment of an unchanged file records no
 // definition for the shadowed declaration and no reference to it, so a map
 // reusing it would keep that declaration and its calls missing.
+// v48 recovers the declared type of a `foreach` loop variable the grammar
+// reads as a comparison (`foreach (Box<Item> x in xs)`). A cached v47
+// fragment of an unchanged file records no type for that variable, so a map
+// reusing it would keep it taken-but-unknown and leave every overload choice
+// that depends on it fail-open.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -371,6 +376,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v45.json",
     "fragments-v46.json",
     "fragments-index-v46.json",
+    "fragments-v47.json",
+    "fragments-index-v47.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

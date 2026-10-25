@@ -19,8 +19,9 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. There are no test-only
-dependencies beyond a stable Rust toolchain; nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite has one test-only
+dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
+process on Linux and macOS. Nothing in the test suite reaches the network.
 
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
