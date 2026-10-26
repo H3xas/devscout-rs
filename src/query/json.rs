@@ -495,8 +495,51 @@ pub(super) fn refs_model_fields(
     // Appended absolute LAST, after `bus-hop`: every path building this
     // model already resolved, so the word is `hit` unless the caller knows the
     // answer is empty -- additive, since no key here changes value or moves.
+    if !model.interface_callers.is_empty() {
+        fields.push((
+            "interfaceCallers",
+            J::Arr(
+                model
+                    .interface_callers
+                    .iter()
+                    .map(j_interface_callers)
+                    .collect(),
+            ),
+        ));
+    }
     fields.push(("outcome", J::Str(outcome.as_str().to_string())));
     fields
+}
+
+fn j_interface_callers(group: &query::InterfaceCallerGroup) -> J {
+    J::Obj(vec![
+        ("interfaceMember", identifier_json(&group.interface_member)),
+        (
+            "sites",
+            J::Arr(
+                group
+                    .sites
+                    .iter()
+                    .map(|s| {
+                        J::Obj(vec![
+                            ("file", path_json(&s.file)),
+                            ("line", J::UInt(s.line as u64)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "callers",
+            j_table(&group.callers, |r| {
+                let J::Obj(mut fields) = j_inbound_row(r, RowKind::UsesMember) else {
+                    unreachable!()
+                };
+                fields.push(("possible", J::Bool(true)));
+                J::Obj(fields)
+            }),
+        ),
+    ])
 }
 
 fn j_impact_row(r: &query::ImpactRow) -> J {

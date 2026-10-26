@@ -96,5 +96,6 @@ fn json_refs_model(rows: Vec<query::InboundRow>, out: bool) -> query::RefsModel 
         },
         manifest_gap: 0,
         member_refs: None,
+        interface_callers: Vec::new(),
     }
 }

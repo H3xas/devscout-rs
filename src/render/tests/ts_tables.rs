@@ -62,6 +62,7 @@ fn model(
         bus: table(vec![], 0),
         manifest_gap: 0,
         member_refs: None,
+        interface_callers: Vec::new(),
     }
 }
 
