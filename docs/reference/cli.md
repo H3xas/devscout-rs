@@ -161,6 +161,8 @@ usage: devscout find <query> [--resources]
 | --- | --- |
 | `--resources` | Include resource keys in the match list; by default they are reduced to a one-line trailer |
 
+A hit whose source file is not valid UTF-8 keeps its row. The row shows the undecodable byte as U+FFFD.
+
 ### at
 
 ```text
@@ -190,6 +192,8 @@ usage: devscout impact <file|symbol> [--hops N] [--no-iface] [--no-guess] [--no-
 usage: devscout tests <symbol> [--no-guess] [--no-dispatch] [--no-bus] [--pick N] [--json|--compact]
        --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section
 ```
+
+A `read` answer keeps its declaration span when the source file is not valid UTF-8, and an undecodable byte shows as U+FFFD.
 
 | Flag | Verbs | Effect |
 | --- | --- | --- |

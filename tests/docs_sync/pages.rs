@@ -505,6 +505,10 @@ pub fn cli_page(help: &str) -> String {
         "| `--resources` | Include resource keys in the match list; by default they are reduced \
          to a one-line trailer |\n\n",
     );
+    page.push_str(
+        "A hit whose source file is not valid UTF-8 keeps its row. The row shows the undecodable \
+         byte as U+FFFD.\n\n",
+    );
     page.push_str("### at\n\n");
     page.push_str(&usage_block("AT_USAGE"));
     page.push_str(
@@ -517,6 +521,10 @@ pub fn cli_page(help: &str) -> String {
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
         page.push_str(&usage_block(constant));
     }
+    page.push_str(
+        "A `read` answer keeps its declaration span when the source file is not valid UTF-8, and \
+         an undecodable byte shows as U+FFFD.\n\n",
+    );
     page.push_str("| Flag | Verbs | Effect |\n| --- | --- | --- |\n");
     page.push_str(
         "| `--json` | all four | A versioned, machine-readable answer; see \

@@ -1106,7 +1106,7 @@ mod tests {
     fn invalid_utf8_byte_is_read_lossily_not_dropped() {
         // Regression: a stray CP1252 byte (0x97, em-dash) inside a `//` comment
         // must not cause the whole file to be silently excluded from extraction
-        // (see `read_source_lossy`'s doc comment).
+        // (the same rule as the query side's `query::source::LineCache`).
         let root = temp_dir("lossy-utf8");
         let path = root.join("src/Weird.cs");
         fs::create_dir_all(path.parent().unwrap()).unwrap();

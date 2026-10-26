@@ -79,17 +79,11 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
                     }
                 }
                 let pool: Vec<&graph::GraphName> = if resources { named } else { primary };
+                let mut source_cache = query::LineCache::new();
                 let mut out: Vec<String> = pool
                     .iter()
                     .take(FIND_NAMES_CAP)
-                    .map(|n| {
-                        let text = query::source_line(&root, &n.file, n.line);
-                        if text.is_empty() {
-                            format!("{}:{}", n.file, n.line)
-                        } else {
-                            format!("{}:{}  {text}", n.file, n.line)
-                        }
-                    })
+                    .map(|n| query::declaration_row(&root, &n.file, n.line, &mut source_cache))
                     .collect();
                 if pool.len() > FIND_NAMES_CAP {
                     out.push(format!(

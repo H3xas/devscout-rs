@@ -21,6 +21,7 @@ use super::member::{exact_member_owner, qualified_seed, MemberCandidate};
 use super::read::{build_read_model, read_result_from_refs, ReadResult};
 use super::refs::{build_refs_model, member_refs_from_owners, MemberRefsOutcome, RefsResult};
 use super::refs_tables::{DEFAULT_CAP, INBOUND_CAP, OUTBOUND_CAP};
+use super::source::LineCache;
 
 /// Which candidate an answer starts from: a member's exact declaring type, or
 /// a type's def id.
@@ -111,7 +112,9 @@ pub fn pick_read(index: &GraphIndex, picked: &PickedSeed) -> ReadResult {
                 OUTBOUND_CAP,
                 false,
             );
-            read_result_from_refs(index, refs)
+            // A member candidate carries no declaration span, so this cache is
+            // never read; it exists because the mapping takes one cache.
+            read_result_from_refs(index, refs, &mut LineCache::new())
         }
     }
 }
@@ -181,5 +184,12 @@ fn member_refs_for_candidate(
     let owners = exact_member_owner(index, &c.name, &c.owner)
         .into_iter()
         .collect::<Vec<_>>();
-    member_refs_from_owners(index, &qualified_seed(c), &c.name, owners, inbound_cap)
+    member_refs_from_owners(
+        index,
+        &qualified_seed(c),
+        &c.name,
+        owners,
+        inbound_cap,
+        &mut LineCache::new(),
+    )
 }

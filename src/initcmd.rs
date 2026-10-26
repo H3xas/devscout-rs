@@ -121,11 +121,12 @@ fn nested_git_repos(root: &Path) -> io::Result<Vec<String>> {
 
 // ---------------------------------------------------------------------------
 // `.git/info/exclude` handling -- the body of `cmd_init`'s git-root branch. The
-// exclude file is read with LOSSY UTF-8 decoding (see mapcmd.rs's
-// `read_source_lossy` for the same convention and why `fs::read_to_string` --
-// strict -- is the wrong primitive to reach for by default in this codebase); a
-// git exclude file is effectively guaranteed plain ASCII/UTF-8 in practice, but
-// the lossy read costs nothing and keeps the convention uniform.
+// exclude file is read with LOSSY UTF-8 decoding, the same rule the query
+// side's `query::source::LineCache` applies: one undecodable sequence becomes
+// U+FFFD and no other byte moves, so a strict decode is the wrong primitive to
+// reach for by default in this codebase. A git exclude file is effectively
+// guaranteed plain ASCII/UTF-8 in practice, but the lossy read costs nothing
+// and keeps the convention uniform.
 // ---------------------------------------------------------------------------
 
 fn ensure_scout_excluded(info_dir: &Path) -> io::Result<()> {

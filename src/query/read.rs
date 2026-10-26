@@ -4,6 +4,7 @@ use super::index::GraphIndex;
 use super::member::MemberCandidate;
 use super::refs::{build_refs_model_inner, RefsModel, RefsResult};
 use super::refs_tables::{DEFAULT_CAP, INBOUND_CAP, OUTBOUND_CAP};
+use super::source::LineCache;
 
 // ============================================================================
 // build_read_model -- the declaration span plus the same inbound answer.
@@ -62,24 +63,24 @@ pub enum ReadResult {
 // Slices the mapped span out of the current file text. Fails closed: an
 // unreadable file or a span past EOF degrades to "no span", which the
 // renderer shows as a start-line-only answer, never as invented text.
-fn read_span(root: &Path, model: &RefsModel, end_line: usize) -> Option<ReadSpan> {
+fn read_span(
+    root: &Path,
+    model: &RefsModel,
+    end_line: usize,
+    cache: &mut LineCache,
+) -> Option<ReadSpan> {
     let site = model.sites.first()?;
     if end_line < site.line {
         return None;
     }
-    let body = std::fs::read_to_string(root.join(&site.file)).ok()?;
-    let lines: Vec<&str> = body.split('\n').collect();
+    let lines = cache.lines(root, &site.file)?;
     if site.line < 1 || site.line > lines.len() {
         return None;
     }
     // The map may be behind the working tree; quoting past EOF would invent
     // lines, so the end clamps to what the file actually has.
     let end = end_line.min(lines.len());
-    let mut start_text = lines[site.line - 1];
-    if site.line == 1 {
-        start_text = start_text.strip_prefix('\u{feff}').unwrap_or(start_text);
-    }
-    let mut source = String::from(start_text);
+    let mut source = String::from(lines[site.line - 1].as_str());
     for line in &lines[site.line..end] {
         source.push('\n');
         source.push_str(line);
@@ -97,19 +98,19 @@ fn read_span(root: &Path, model: &RefsModel, end_line: usize) -> Option<ReadSpan
 /// wholesale (`out` stays off -- the verb answers "what declares this and
 /// what points at it"), plus the one new fact: the declaration span.
 pub fn build_read_model(index: &GraphIndex, query: &str) -> ReadResult {
-    read_result_from_refs(
+    let mut cache = LineCache::new();
+    let refs = build_refs_model_inner(
         index,
-        build_refs_model_inner(
-            index,
-            query,
-            false,
-            DEFAULT_CAP,
-            INBOUND_CAP,
-            OUTBOUND_CAP,
-            false,
-            true,
-        ),
-    )
+        query,
+        false,
+        DEFAULT_CAP,
+        INBOUND_CAP,
+        OUTBOUND_CAP,
+        false,
+        true,
+        &mut cache,
+    );
+    read_result_from_refs(index, refs, &mut cache)
 }
 
 /// The `read` answer for an ALREADY RESOLVED `refs` result: every
@@ -119,12 +120,16 @@ pub fn build_read_model(index: &GraphIndex, query: &str) -> ReadResult {
 /// Split so a caller that resolved the refs side itself -- a `--pick`
 /// candidate -- reaches the declaration span through the same mapping a
 /// typed seed does, rather than a second copy of it.
-pub(super) fn read_result_from_refs(index: &GraphIndex, refs: RefsResult) -> ReadResult {
+pub(super) fn read_result_from_refs(
+    index: &GraphIndex,
+    refs: RefsResult,
+    cache: &mut LineCache,
+) -> ReadResult {
     match refs {
         RefsResult::Resolved(m) => {
             let end_line = index.def(&m.id).map(|d| d.end_line).unwrap_or(0);
             let span = if end_line > 0 {
-                read_span(&index.root, &m, end_line)
+                read_span(&index.root, &m, end_line, cache)
             } else {
                 None
             };
