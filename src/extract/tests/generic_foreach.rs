@@ -288,7 +288,7 @@ fn generic_foreach_ac_4_ordinary_foreach_forms_keep_their_behavior() {
     assert_eq!(
         use_records(&parsed),
         (
-            Some("Box<Item,Other>".to_string()),
+            Some("Box<Item, Other>".to_string()),
             Some("Box".to_string()),
             Some(vec!["Item".to_string(), "Other".to_string()])
         )
