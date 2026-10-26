@@ -342,7 +342,7 @@ fn private_status_index_ac_5_a_git_variable_in_the_environment_falls_back() {
 fn private_status_index_ac_5_a_root_without_its_own_git_entry_falls_back() {
     let root = repo("ac5-subdir");
     let sub = root.join("src");
-    let outcome = read(&sub, &all(), None, &no_env);
+    let outcome = read(&sub, &all(), None, &process_env_without_index_overrides);
     assert_eq!(outcome, Outcome::Fallback(Cause::NoGitDir));
     assert_eq!(
         git_status_paths(&sub, &all(), None),
@@ -428,8 +428,14 @@ fn private_status_index_ac_5_a_snapshot_that_cannot_be_published_keeps_the_previ
 #[test]
 fn private_status_index_ac_5_a_corrupt_copy_falls_back_and_is_removed() {
     let root = repo("ac5-corrupt");
-    fs::create_dir(status_dir(&root)).unwrap();
-    fs::write(copy_name(&root), b"not an index").unwrap();
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let bytes = fs::read(copy_name(&root)).unwrap();
+    let (record, _) = super::pair::decode(&bytes).unwrap();
+    fs::write(
+        copy_name(&root),
+        super::pair::encode(record, b"not an index"),
+    )
+    .unwrap();
 
     let outcome = private(&root, None);
 
@@ -537,11 +543,13 @@ fn private_status_index_ac_5_a_symlink_to_the_real_index_never_reaches_git() {
 }
 
 #[test]
-fn private_status_index_names_only_its_own_six_forms() {
+fn private_status_index_names_only_its_own_forms() {
     let w = "00112233445566ff";
     let i = "0123456789abcdef";
     let named = [
-        (format!("{w}.{i}.kept"), Some(Entry::Kept(i))),
+        (format!("{w}.{i}.pair"), Some(Entry::Pair(i))),
+        (format!("{w}.{i}.kept"), Some(Entry::EarlierCopy)),
+        (format!("{w}.publish.12.3"), Some(Entry::Publish)),
         (format!("{w}.snapshot.12.3"), Some(Entry::Snapshot)),
         (format!("{w}.snapshot.12.3.lock"), Some(Entry::SnapshotLock)),
         (format!("{w}.{i}.index"), Some(Entry::EarlierCopy)),

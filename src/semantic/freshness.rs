@@ -206,6 +206,48 @@ mod tests {
         manifest::git_head(dir).expect("head available")
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn attribute_inputs_ac_3_compiler_fact_freshness_agrees() {
+        use std::fs;
+        use std::time::{Duration, SystemTime};
+        let root = scratch_repo("attribute-freshness");
+        fs::write(root.join("a.txt"), b"a\r\nb\r\n").unwrap();
+        let run = |args: &[&str]| {
+            let output = crate::test_process::git_command()
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        };
+        run(&["config", "core.autocrlf", "false"]);
+        run(&["add", "a.txt"]);
+        run(&["commit", "-q", "-m", "line endings"]);
+        for path in ["a.txt", ".git/config"] {
+            fs::File::options()
+                .write(true)
+                .open(root.join(path))
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(30))
+                .unwrap();
+        }
+        fs::create_dir(root.join(".git/scout")).unwrap();
+        let head = head_of(&root);
+        assert_eq!(evaluate(&root, Some(&head), false, &[]), Freshness::Fresh);
+        fs::write(root.join(".git/info/attributes"), b"* text\n").unwrap();
+        let private = evaluate(&root, Some(&head), false, &[]);
+        fs::rename(root.join(".git/scout"), root.join(".git/scout-held")).unwrap();
+        let shared = evaluate(&root, Some(&head), false, &[]);
+        assert_eq!(private, shared);
+        assert_eq!(
+            private,
+            Freshness::Stale {
+                reason: "working-tree-dirty".into()
+            }
+        );
+    }
+
     #[test]
     fn dirty_at_admission_is_stale_regardless_of_the_current_tree() {
         let dir = scratch_repo("dirty-admission");
