@@ -63,6 +63,24 @@ and the variables that move them, are in [Storage](../reference/storage.md) and
 [Environment variables](../reference/environment.md). `SCOUT_DEBUG=1`, or a `.scout/debug`
 file, turns on hook debug output.
 
+## A refused SQLite store
+
+Before SQLite opens the cache or resolved content database, devscout checks the owning Git
+index for that database, its `-wal` and `-shm` sidecars, and symlink components. A tracked path
+refuses that store, even when it is ignored or missing from disk. If Git or its metadata cannot
+establish tracking, the store is refused with `store tracking check failed`.
+
+Hooks still exit 0 and write the diagnostic to stderr. A cache refusal leaves the tool result
+untouched; a content refusal skips cross-repository dedup while the admitted root read continues.
+`stats` and age/session `clear` refusals exit 1 with their error on stdout.
+
+The content path is normally `$HOME/.claude/scout/content.db`. `SCOUT_CONTENT_DB` can select an
+absolute or relative path inside a repository; with both `HOME` and `SCOUT_CONTENT_DB` unset,
+`content.db` is relative to cwd and is guarded there too. Untracked, ignored and non-Git stores
+retain their existing behavior. See [Storage recovery](../reference/storage.md#sqlite-store-admission-and-recovery)
+for manual index removal followed by discarding and regenerating untrusted copies. An ignore
+rule alone does not remove existing tracking; devscout never performs recovery automatically.
+
 ## Remove the hooks
 
 1. Open `$HOME/.claude/settings.json`.
