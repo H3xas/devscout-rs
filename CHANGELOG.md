@@ -54,6 +54,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A CLR primitive name inside a longer non-ASCII name no longer reads as its keyword.** The
+  rewriter reads such a name as one name at the top level, in type arguments and in alias
+  targets. A call then gets the edge that C# binds.
 - Reads of private properties and fields from outside their type no longer get a precise edge
   to that type, and those members no longer hide base members from outside
   ([resolution](docs/explanation/resolution.md)).

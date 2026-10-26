@@ -729,9 +729,9 @@ fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t
     let mut rest = descriptor;
     while !rest.is_empty() {
         let token_len = rest
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.'))
-            .count();
+            .char_indices()
+            .find(|(_, ch)| !is_name_char(*ch))
+            .map_or(rest.len(), |(at, _)| at);
         if token_len > 0 {
             result.push_str(rename(&rest[..token_len]));
             rest = &rest[token_len..];
