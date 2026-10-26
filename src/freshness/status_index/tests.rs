@@ -697,6 +697,25 @@ fn private_status_index_ac_5_a_warmed_split_copy_falls_back_after_its_shared_ind
 }
 
 #[test]
+fn private_status_index_ac_5_a_git_dir_that_cannot_be_listed_falls_back() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = split_repo("ac5-unlisted");
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let git_dir = root.join(".git");
+    fs::set_permissions(&git_dir, fs::Permissions::from_mode(0o311)).unwrap();
+    let outcome = private(&root, None);
+    let listed = fs::read_dir(&git_dir).is_ok();
+    fs::set_permissions(&git_dir, fs::Permissions::from_mode(0o755)).unwrap();
+    if listed {
+        eprintln!("skipped: this user lists a directory without read permission");
+        return;
+    }
+    assert_eq!(copies(&root), Vec::<PathBuf>::new(), "no copy remains");
+    falls_back(&root, outcome, Cause::RealIndex);
+}
+
+#[test]
 fn private_status_index_ac_5_malformed_entries_fall_back() {
     let root = repo("ac5-dir-copy");
     fs::create_dir_all(copy_name(&root)).unwrap();
