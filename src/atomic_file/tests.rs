@@ -363,3 +363,194 @@ fn atomic_write_ac_6_concurrent_writers_keep_complete_artifacts() {
         .count();
     assert_eq!(leftovers, 0, "no temporary entry is left");
 }
+
+// The file-size limit and the signal disposition are process state, so a child
+// process applies them: the runner's own limits must survive for later writes.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn atomic_partial_write_ac_1_a_post_create_write_failure_leaves_no_temporary_file() {
+    partial_write::check_parent();
+}
+
+// The child mode of the case above. Without its directory value it returns at
+// once, so the ordinary suite runs it green.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn atomic_partial_write_ac_1_child_writes_past_the_limit() {
+    partial_write::run_child_body();
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod partial_write {
+    use super::*;
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    const TARGET: &str = "target.json";
+    const SENTINEL: &str = "sentinel.txt";
+    const TARGET_BYTES: &[u8] = b"earlier target bytes";
+    const SENTINEL_BYTES: &[u8] = b"unrelated sentinel bytes";
+    const CHILD_DIR: &str = "SCOUT_ATOMIC_PARTIAL_WRITE_DIR";
+    const CHILD_TEST: &str =
+        "atomic_file::tests::atomic_partial_write_ac_1_child_writes_past_the_limit";
+    const CHILD_COMPLETE: &str = "atomic-partial-write-child=complete";
+    const CHILD_LIMIT: libc::rlim_t = 1024;
+    const PAYLOAD: usize = 8192;
+    const CHILD_WAIT: Duration = Duration::from_secs(120);
+
+    fn payload() -> Vec<u8> {
+        vec![b'w'; PAYLOAD]
+    }
+
+    pub(super) fn check_parent() {
+        let dir = scratch("partial-write");
+        let target = dir.join(TARGET);
+        let sentinel = dir.join(SENTINEL);
+        plant_file(&target, TARGET_BYTES);
+        plant_file(&sentinel, SENTINEL_BYTES);
+        let before_target = snapshot_entry(&target);
+        let before_sentinel = snapshot_entry(&sentinel);
+        let before_entries = entries(&dir);
+        let before_limit = fsize_limit();
+
+        let child = run_child(&dir);
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        let stderr = String::from_utf8_lossy(&child.stderr);
+        assert!(
+            child.status.success(),
+            "the child did not exit cleanly: {} -- {stderr}",
+            child.status
+        );
+        assert!(
+            stdout.contains(CHILD_COMPLETE),
+            "the child never reported the write failure -- {stdout}"
+        );
+
+        assert_eq!(
+            fsize_limit(),
+            before_limit,
+            "the parent's file-size limit changed"
+        );
+        unchanged(before_target, &target);
+        unchanged(before_sentinel, &sentinel);
+        assert_eq!(
+            entries(&dir),
+            before_entries,
+            "the failed run left an entry behind"
+        );
+
+        let after = scratch("partial-write-after");
+        let after_target = after.join(TARGET);
+        replace(&after_target, &payload()).expect("the parent writes past the child's limit");
+        assert_eq!(
+            fs::read(&after_target).expect("read the new target"),
+            payload()
+        );
+    }
+
+    pub(super) fn run_child_body() {
+        let Some(dir) = std::env::var_os(CHILD_DIR) else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let target = dir.join(TARGET);
+
+        ignore_size_signal();
+        limit_file_size(CHILD_LIMIT);
+
+        let error = replace(&target, &payload()).expect_err("the write exceeds the limit");
+        assert_eq!(
+            error.raw_os_error(),
+            Some(libc::EFBIG),
+            "the failure must come from the write, not a create or a rename: {error}"
+        );
+        println!("{CHILD_COMPLETE}");
+    }
+
+    fn ignore_size_signal() {
+        let previous = unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) };
+        assert_ne!(
+            previous,
+            libc::SIG_ERR,
+            "ignoring SIGXFSZ failed: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+
+    fn limit_file_size(bytes: libc::rlim_t) {
+        let limit = libc::rlimit {
+            rlim_cur: bytes,
+            rlim_max: bytes,
+        };
+        let status = unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &limit) };
+        assert_eq!(
+            status,
+            0,
+            "setting the file-size limit failed: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+
+    fn fsize_limit() -> (libc::rlim_t, libc::rlim_t) {
+        let mut limit = std::mem::MaybeUninit::<libc::rlimit>::zeroed();
+        let status = unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, limit.as_mut_ptr()) };
+        assert_eq!(status, 0, "reading the file-size limit failed");
+        let limit = unsafe { limit.assume_init() };
+        (limit.rlim_cur, limit.rlim_max)
+    }
+
+    struct ChildRun {
+        status: std::process::ExitStatus,
+        stdout: Vec<u8>,
+        stderr: Vec<u8>,
+    }
+
+    // The child gets no inherited environment and exactly one test, so a name
+    // that reaches nothing shows up as a missing completion line.
+    fn run_child(dir: &Path) -> ChildRun {
+        let exe = std::env::current_exe().expect("resolve the test executable");
+        let mut child = Command::new(exe)
+            .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
+            .env_clear()
+            .env(CHILD_DIR, dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start the child test executable");
+
+        let deadline = Instant::now() + CHILD_WAIT;
+        let status = loop {
+            match child.try_wait().expect("poll the child") {
+                Some(status) => break status,
+                None if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("the child did not finish within {CHILD_WAIT:?}");
+                }
+                None => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        child
+            .stdout
+            .take()
+            .expect("a piped child stdout")
+            .read_to_end(&mut stdout)
+            .expect("read the child stdout");
+        child
+            .stderr
+            .take()
+            .expect("a piped child stderr")
+            .read_to_end(&mut stderr)
+            .expect("read the child stderr");
+        ChildRun {
+            status,
+            stdout,
+            stderr,
+        }
+    }
+}

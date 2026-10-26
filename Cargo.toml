@@ -48,6 +48,12 @@ tree-sitter-javascript = "=0.25.0"
 # runtime above with no version conflict, like the two grammar pins above.
 tree-sitter-rust = "=0.24.2"
 
+[dev-dependencies]
+# The atomic writer's post-create failure case sets a file-size limit and the
+# SIGXFSZ disposition in a child process. Only Linux and macOS compile it, and
+# only test code calls these typed platform APIs.
+libc = "=0.2.189"
+
 [profile.release]
 lto = true
 strip = true
