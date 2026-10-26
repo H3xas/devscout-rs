@@ -151,7 +151,7 @@ fixture must keep compiling) and re-measure every row whose node kind changed.
 | `global::Ns.T.M()` | `alias_qualified_name` | member-ref | must | silent | — | `MemberAccess.cs` | follow-up |
 | Conditional access `a?.M()` | `conditional_access_expression`, `member_binding_expression` | member-ref | must | produces (at the expression's own line) | precise member | `MemberAccess.cs` | asserted |
 | Chained conditional access `a?.B?.C` | nested `conditional_access_expression` | member-ref | must | partial: the first hop produces, the hop reached through the second `?.` is dropped | precise member | `MemberAccess.cs` | asserted (working shape); follow-up |
-| Null-forgiving receiver `a.B!.C` | `postfix_unary_expression` | member-ref | must | partial: `a.B` produces, the member read through `!` is dropped | precise member | `MemberAccess.cs` | follow-up |
+| Null-forgiving receiver `a.B!.C` | `postfix_unary_expression` | member-ref | must | partial: `a.B` produces and the member read through `!` binds as the same access without `!`; the member hop `a.B.C` is a guess | precise member | `MemberAccess.cs` | follow-up |
 | Element access `a[i]`, `a?[i]`, `a[i].M()` | `element_access_expression`, `element_binding_expression` | member-ref | may | silent | — | `MemberAccess.cs` | — |
 | One-hop call chain `a.M().N()` | nested `invocation_expression` | member-ref | must | produces (both hops) | precise member | `MemberAccess.cs` | asserted |
 | Member hop then call `a.B.M()` | nested `member_access_expression` | member-ref | must | partial: `a.B` produces, the call on `B`'s declared type is a guess | precise member, guess | `MemberAccess.cs` | asserted (working shape); follow-up |
@@ -183,6 +183,7 @@ fixture must keep compiling) and re-measure every row whose node kind changed.
 | `sizeof(T)`, `default(T)`, `default` | `sizeof_expression`, `default_expression` | type-ref | may | silent | — | `TypeOperators.cs` | — |
 | Cast `(T)x` as a bare expression | `cast_expression` | type-ref | may | partial (only a generic argument inside the cast produces) | type ladder | `TypeOperators.cs` | — |
 | Cast typing a local `var x = (T)o` | `variable_declaration` > `cast_expression` | receiver-type | must | produces | receiver facts, precise member | `TypeOperators.cs` | asserted |
+| `as` typing a local `var x = o as T` | `variable_declaration` > `as_expression` | receiver-type | must | produces | receiver facts, precise member | `TypeOperators.cs` | asserted |
 | `x as T`, `x is T` | `as_expression`, `is_expression` | type-ref | may | silent | — | `TypeOperators.cs` | — |
 | Declaration pattern `x is T t` typing `t` | `declaration_pattern` | receiver-type | must | produces (the `T` itself is not a type-ref) | receiver facts, precise member | `TypeOperators.cs`, `Patterns.cs` | asserted |
 | Property pattern `{ A: 1 }`, extended `{ A.B: 1 }` | `property_pattern_clause` | member-ref | may | silent | — | `Patterns.cs` | — |
@@ -262,8 +263,8 @@ Rows whose obligation and base status disagree, grouped by the extractor change 
 Where a row is `partial`, the pin test asserts the shape that produces today and nothing about
 the missing shape; a `silent` or `leaks` row is not asserted in either direction.
 
-- **Receiver shapes with no fact**: `global::` qualified access; the hop after a second `?.`
-  or a `!`; the tail of a member hop `a.B.M()`; invocations on a parenthesised `new T()`,
+- **Receiver shapes with no fact**: `global::` qualified access; the hop after a second `?.`;
+  the tail of a member hop `a.B.M()`; invocations on a parenthesised `new T()`,
   cast, or `await`; a top-level `var` local; the `var` form of `await foreach`; a lambda on a
   chained receiver and a query range variable; `catch (T e)` inside its filter; a lambda
   parameter name reused by an ineligible lambda in the same member.

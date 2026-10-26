@@ -1184,6 +1184,46 @@ fn negative_binding_ac_6_deterministic() {
 }
 
 #[test]
+fn as_cast_receiver_ac_1_the_narrowed_receiver_binds_buffer() {
+    let cases = labels();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "receiver-narrowed-by-as-cast")
+        .expect("the as-cast case is labelled");
+    let workspace = Workspace::new();
+    let graph = workspace.graph().unwrap();
+    let edges = site_edges(&graph, case).unwrap();
+    assert_eq!(
+        edges,
+        vec![Edge {
+            target: "NegativeBinding.Overload.Buffer".to_string(),
+            tier: Tier::Precise,
+        }],
+        "the compiler binds Overload.Buffer through the as-cast and the `!` receiver"
+    );
+}
+
+#[test]
+fn extension_layer_ac_4_the_closer_namespace_binds_local_hooks() {
+    let cases = labels();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "extension-closer-namespace-wins")
+        .expect("the closer-namespace case is labelled");
+    let workspace = Workspace::new();
+    let graph = workspace.graph().unwrap();
+    let edges = site_edges(&graph, case).unwrap();
+    assert_eq!(
+        edges,
+        vec![Edge {
+            target: "NegativeBinding.Ext.LocalHooks".to_string(),
+            tier: Tier::Ext,
+        }],
+        "the site's own namespace decides an extension lookup before a compilation-unit using"
+    );
+}
+
+#[test]
 fn negative_binding_ac_7_malformed_input_fails_closed() {
     let cases = labels();
     let workspace = Workspace::new();
