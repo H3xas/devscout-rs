@@ -91,6 +91,7 @@ pub(super) fn read(
 mod unix {
     use std::fs::{self, File};
     use std::io;
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -124,14 +125,13 @@ mod unix {
         if readers.try_lock_shared().is_err() {
             return Outcome::Fallback(Cause::ReaderLock);
         }
-        let real_index = git_dir.join("index");
-        let run = private_run(root, pathspecs, entry_cap, &dir, &worktree, &real_index);
+        let run = private_run(root, pathspecs, entry_cap, &dir, &worktree, &git_dir);
         let _ = readers.unlock();
         let failed = run
             .as_ref()
             .err()
             .and_then(|failure| failure.copy.as_deref());
-        cleanup(&readers, &dir, &worktree, &real_index, failed);
+        cleanup(&readers, &dir, &worktree, &git_dir, failed);
         match run {
             Ok(answer) => Outcome::Private(answer),
             Err(failure) => Outcome::Fallback(failure.cause),
@@ -213,10 +213,15 @@ mod unix {
         hex
     }
 
-    /// The key of a real index's file identity. Git replaces the index by a
-    /// rename, so every rewrite gives a new key.
-    pub(super) fn identity_key(meta: &fs::Metadata) -> String {
-        key(format!(
+    /// The key of a copy's inputs: the real index's file identity, then each
+    /// `sharedindex.*` file of the Git directory by name, inode, size and
+    /// mode. Git replaces the index by a rename, so every rewrite gives a new
+    /// key. A copy Git has written no longer reads its shared index, so
+    /// without those files in the key a removed one would leave the copy
+    /// answering where the shared read fails. Their times stay out because
+    /// every read renews them. `None` when the Git directory cannot be listed.
+    pub(super) fn identity_key(meta: &fs::Metadata, git_dir: &Path) -> Option<String> {
+        let mut input = format!(
             "{} {} {} {} {} {} {}",
             meta.dev(),
             meta.ino(),
@@ -226,7 +231,22 @@ mod unix {
             meta.ctime(),
             meta.ctime_nsec()
         )
-        .as_bytes())
+        .into_bytes();
+        let mut shared = fs::read_dir(git_dir)
+            .ok()?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<io::Result<Vec<_>>>()
+            .ok()?;
+        shared.retain(|name| name.as_bytes().starts_with(b"sharedindex."));
+        shared.sort();
+        for name in shared {
+            input.push(b'\n');
+            input.extend_from_slice(name.as_bytes());
+            let found = fs::metadata(git_dir.join(&name))
+                .map(|file| format!(" {} {} {}", file.ino(), file.size(), file.mode()));
+            input.extend_from_slice(found.as_deref().unwrap_or(" missing").as_bytes());
+        }
+        Some(key(&input))
     }
 
     fn private_run(
@@ -235,11 +255,12 @@ mod unix {
         entry_cap: Option<usize>,
         dir: &Path,
         worktree: &str,
-        real_index: &Path,
+        git_dir: &Path,
     ) -> Result<Result<StatusPaths, StatusError>, Failure> {
-        let mut real = File::open(real_index).map_err(|_| Cause::RealIndex)?;
+        let mut real = File::open(git_dir.join("index")).map_err(|_| Cause::RealIndex)?;
         let meta = real.metadata().map_err(|_| Cause::RealIndex)?;
-        let name = format!("{worktree}.{}.index", identity_key(&meta));
+        let identity = identity_key(&meta, git_dir).ok_or(Cause::RealIndex)?;
+        let name = format!("{worktree}.{identity}.index");
         let copy = dir.join(&name);
         let suspect = |cause| Failure {
             cause,
@@ -358,19 +379,13 @@ mod unix {
     /// While that lock is held no private run and no copy step of this
     /// worktree is active, so each lock and temporary file found is dead.
     /// Errors are ignored: a cleanup never changes an answer.
-    fn cleanup(
-        readers: &File,
-        dir: &Path,
-        worktree: &str,
-        real_index: &Path,
-        failed: Option<&str>,
-    ) {
+    fn cleanup(readers: &File, dir: &Path, worktree: &str, git_dir: &Path, failed: Option<&str>) {
         if readers.try_lock().is_err() {
             return;
         }
-        let current = fs::metadata(real_index)
+        let current = fs::metadata(git_dir.join("index"))
             .ok()
-            .map(|meta| identity_key(&meta));
+            .and_then(|meta| identity_key(&meta, git_dir));
         if let Ok(entries) = fs::read_dir(dir) {
             for entry in entries.flatten() {
                 let file_name = entry.file_name();

@@ -171,8 +171,25 @@ fn leftovers(root: &Path) -> Vec<String> {
 /// The name the read gives the copy of `root`'s current real index.
 fn copy_name(root: &Path) -> PathBuf {
     let worktree = key(owner_of(root).unwrap().as_bytes());
-    let identity = identity_key(&fs::metadata(root.join(".git/index")).unwrap());
+    let meta = fs::metadata(root.join(".git/index")).unwrap();
+    let identity = identity_key(&meta, &root.join(".git")).unwrap();
     status_dir(root).join(format!("{worktree}.{identity}.index"))
+}
+
+fn shared_indexes(root: &Path) -> Vec<PathBuf> {
+    entries(&root.join(".git"))
+        .into_iter()
+        .filter(|name| name.starts_with("sharedindex."))
+        .map(|name| root.join(".git").join(name))
+        .collect()
+}
+
+/// A split-index repository whose tracked files are all stale.
+fn split_repo(label: &str) -> PathBuf {
+    let root = repo(label);
+    git(&root, &["update-index", "--split-index"]);
+    touch(&root, &FILES);
+    root
 }
 
 fn diff_files(root: &Path, index: &Path) -> String {
@@ -270,6 +287,20 @@ fn private_status_index_ac_1_a_dirty_check_refreshes_the_copy() {
 }
 
 #[test]
+fn private_status_index_ac_1_a_split_copy_is_kept_between_reads() {
+    let root = split_repo("ac1-split");
+
+    assert_eq!(git_status_paths(&root, &all(), None), Ok(utf8(&[])));
+    let copy = the_copy(&root);
+    assert_eq!(copy, copy_name(&root));
+    assert_eq!(diff_files(&root, &copy), "");
+
+    assert_eq!(git_status_paths(&root, &all(), None), Ok(utf8(&[])));
+    assert_eq!(the_copy(&root), copy, "the second read keeps the copy");
+    assert!(!diff_files(&root, &root.join(".git/index")).is_empty());
+}
+
+#[test]
 fn private_status_index_ac_2_the_real_index_and_the_git_dir_are_untouched() {
     let stale = repo("ac2-stale");
     touch(&stale, &FILES);
@@ -358,6 +389,22 @@ fn private_status_index_ac_3_a_split_index_answers_as_the_shared_read() {
     write(&root, "new.txt", "new\n");
 
     same_answer(&root, None, "split index");
+}
+
+#[test]
+fn private_status_index_ac_3_a_changed_set_of_shared_files_answers_as_the_shared_read() {
+    let root = split_repo("ac3-shared-set");
+    write(&root, "a.txt", "a.txt v2\n");
+    same_answer(&root, None, "a warmed split copy");
+    let extra = root
+        .join(".git")
+        .join(format!("sharedindex.{}", "0".repeat(40)));
+    fs::write(&extra, b"unreferenced").unwrap();
+    same_answer(&root, None, "an extra shared file");
+
+    fs::remove_file(&extra).unwrap();
+    git(&root, &["update-index", "--split-index"]);
+    same_answer(&root, None, "the shared index written again");
 }
 
 #[test]
@@ -477,6 +524,27 @@ fn private_status_index_ac_4_each_rewrite_of_the_real_index_names_a_new_copy() {
         assert!(seen.insert(copy), "a rewrite names a new copy: round {n}");
         assert_eq!(leftovers(&root), Vec::<String>::new());
     }
+}
+
+#[test]
+fn private_status_index_ac_4_a_change_of_shared_files_leaves_one_copy() {
+    let root = split_repo("ac4-shared-set");
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let warmed = the_copy(&root);
+    let extra = root
+        .join(".git")
+        .join(format!("sharedindex.{}", "f".repeat(40)));
+    fs::write(extra, b"unreferenced").unwrap();
+
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+
+    assert_ne!(
+        copy_name(&root),
+        warmed,
+        "a new shared file names a new copy"
+    );
+    assert_eq!(copies(&root), vec![copy_name(&root)]);
+    assert_eq!(leftovers(&root), Vec::<String>::new());
 }
 
 #[test]
@@ -603,13 +671,29 @@ fn private_status_index_ac_5_a_corrupt_copy_falls_back_and_is_removed() {
 fn private_status_index_ac_5_a_split_index_without_its_shared_index_falls_back() {
     let root = repo("ac5-shared");
     git(&root, &["update-index", "--split-index"]);
-    for name in entries(&root.join(".git")) {
-        if name.starts_with("sharedindex.") {
-            fs::remove_file(root.join(".git").join(name)).unwrap();
-        }
+    for shared in shared_indexes(&root) {
+        fs::remove_file(shared).unwrap();
     }
     let outcome = private(&root, None);
     falls_back(&root, outcome, Cause::GitRun);
+}
+
+#[test]
+fn private_status_index_ac_5_a_warmed_split_copy_falls_back_after_its_shared_index_is_removed() {
+    let root = split_repo("ac5-warmed");
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    for shared in shared_indexes(&root) {
+        fs::remove_file(shared).unwrap();
+    }
+
+    let outcome = private(&root, None);
+
+    assert_eq!(copies(&root), Vec::<PathBuf>::new(), "no copy remains");
+    falls_back(&root, outcome, Cause::GitRun);
+    assert_eq!(
+        shared_status_paths(&root, &all(), None),
+        Err(StatusError::GitUnavailable)
+    );
 }
 
 #[test]

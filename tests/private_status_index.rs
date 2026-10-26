@@ -13,7 +13,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, SystemTime};
 
 use devscout_rs::freshness::status::git_status_paths;
-use fixture::{git, state_of, stdout_of, Fixture, BASELINE};
+use fixture::{freshness_of, git, state_of, stdout_of, Fixture, BASELINE};
 
 const TRACKED: [&str; 2] = ["src/IWidget.cs", "src/WidgetImpl.cs"];
 
@@ -181,6 +181,38 @@ fn private_status_index_ac_5_an_unparsable_private_answer_takes_the_shared_read(
         Vec::<PathBuf>::new(),
         "the copy is dropped"
     );
+}
+
+#[test]
+fn private_status_index_ac_5_a_query_after_the_shared_index_is_removed_answers_as_the_shared_read()
+{
+    let (fx, _) = Fixture::mapped("psi-ac5-shared", BASELINE);
+    git(&fx.root, &["update-index", "--split-index"]);
+    let warm = fx.run(&["refs", "IWidget", "--json"]);
+    assert_eq!(state_of(&warm), "fresh", "{warm:?}");
+    for entry in fs::read_dir(fx.root.join(".git")).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("sharedindex.")
+        {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    let index = fx.root.join(".git/index");
+
+    let private = fx.run(&["refs", "IWidget", "--json"]);
+    let shared = run_with_env(
+        &fx,
+        &[("GIT_INDEX_FILE", index.to_str().unwrap())],
+        &["refs", "IWidget", "--json"],
+    );
+
+    assert_eq!(freshness_of(&private), freshness_of(&shared));
+    assert_eq!(state_of(&private), "unknown");
+    assert_eq!(freshness_of(&private)["reason"], "git-unavailable");
 }
 
 const CHILD_ROOT: &str = "SCOUT_PRIVATE_STATUS_INDEX_CHILD_ROOT";
