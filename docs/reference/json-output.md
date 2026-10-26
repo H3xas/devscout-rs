@@ -128,6 +128,18 @@ The answer is one object, with its keys in this order:
 Each `chain` row has its keys in this order: `kind`, `name`, `startLine`, `endLine` and `depth`.
 `depth` counts the rows that hold the row, so the outermost row is `0`.
 
+For TypeScript, TSX and JavaScript classes, methods, fields and getters/setters, an attached
+decorator run starts the inclusive span at its first decorator. Intervening line/block comments
+and blank lines belong to that span; a comment before the first decorator stays outside.
+The end remains the declaration's parser end. Export keywords before the first decorator do
+not move that start. Undecorated declarations retain their existing boundaries.
+
+A decorated non-callable or uninitialized field yields a class-qualified `property` row.
+A direct arrow/function field retains `arrow`/`function`, and each getter/setter remains a
+separate `method` row. A decorated object-valued property adds one row and one depth level;
+its descendants include the property name once. Undecorated scalar fields add no row;
+other undecorated field behavior is unchanged.
+
 The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
 git repository. Line 11 of that fixture is inside `CountItems`.
 
