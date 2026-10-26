@@ -105,7 +105,7 @@ fn generic_foreach_ac_5_a_prior_generation_fragment_is_re_extracted() {
 
     let dir = temp_dir("generic-foreach-prior-generation-cache");
     fs::create_dir_all(graph_dir(&dir)).unwrap();
-    plant_cache_pair(&dir, &stale, index, "-v47");
+    plant_cache_pair(&dir, &stale, index, "-v48");
     let warm = rebuilt(&dir);
 
     let cold_dir = temp_dir("generic-foreach-cold-cache");
@@ -128,10 +128,10 @@ fn generic_foreach_ac_5_a_prior_generation_fragment_is_re_extracted() {
         vec!["App.Box".to_string()],
         "and so does the receiver call"
     );
-    assert!(!graph_dir(&dir).join("fragments-v47.json").exists());
-    assert!(!graph_dir(&dir).join("fragments-index-v47.json").exists());
-    assert!(graph_dir(&dir).join("fragments-v48.json").exists());
-    assert!(graph_dir(&dir).join("fragments-index-v48.json").exists());
+    assert!(!graph_dir(&dir).join("fragments-v48.json").exists());
+    assert!(!graph_dir(&dir).join("fragments-index-v48.json").exists());
+    assert!(graph_dir(&dir).join("fragments-v50.json").exists());
+    assert!(graph_dir(&dir).join("fragments-index-v50.json").exists());
 
     // A later warm run reuses the corrected pair and keeps the result.
     let later = rebuilt(&dir);
@@ -152,7 +152,7 @@ fn generic_foreach_ac_5_the_current_generation_reuses_the_same_payload() {
     // modelling a pre-fix entry.
     let reused = temp_dir("generic-foreach-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v48");
+    plant_cache_pair(&reused, &stale, index, "-v50");
     let g = rebuilt(&reused);
     assert_eq!(
         targets(&g, "Use"),

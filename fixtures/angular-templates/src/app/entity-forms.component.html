@@ -1,0 +1,13 @@
+<a [title]="entityFirst &amp;&amp; entityReady">{{ entityCaption }}</a>
+<p [attr.aria-label]="&quot;quoted&quot; &amp;&amp; entityCaption"></p>
+<button (click)="entityPick(entityReady &amp;&amp; entityFirst)">go</button>
+<input [(ngModel)]="entityDraft &amp;&amp; entityReady">
+<div *ngIf="entityReady &amp;&amp; entityFirst as entityLimit">{{ entityLimit }}</div>
+<img alt="{{ entityCaption &amp;&amp; entityFirst }}">
+<p>{{ entityResult &lt;= entityLimit }}</p>
+<p [title]="entityFirst &#38;&#38;
+         entityReady&#10;">split</p>
+<p [title]="entityCaption&&entityLimit">tight</p>
+<p [title]="entityFirst&&amp;entityReady">encoded pair</p>
+<p [title]="entityResult &&entityLimit">space before</p>
+<p [title]="entityFirst && entityReady">raw pair</p>

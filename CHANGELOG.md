@@ -110,6 +110,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A `foreach` loop variable whose generic type the parser reads as a comparison now carries
   that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
   C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
+- **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
+  both members. The named and numeric forms agree, and so does a `&&` with no space
+  ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 
 ### Upgrade
 
@@ -130,6 +133,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
+- Run `map` once after upgrading so an Angular binding gains the reads of its character
+  references. Until that map runs, the cached scan keeps its missing reads and its
+  `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 
