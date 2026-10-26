@@ -74,7 +74,7 @@ fn expand_replacement(capture: &str, before: &str, after: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tsgraph::{alias_targets, read_ts_path_aliases, read_tsconfig_chain};
+    use crate::tsgraph::{alias_targets, read_ts_path_aliases, read_tsconfig_chain, InputReader};
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -135,7 +135,7 @@ mod tests {
             "tsconfig.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@alias/*":["packages\\lib\\src\\*"]}}}"#,
         );
-        let aliases = read_ts_path_aliases(&temp.0);
+        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
         assert_eq!(
             alias_targets("@alias/x", &aliases.aliases),
             vec![Some("packages/lib/src/x".to_string())]
@@ -145,7 +145,7 @@ mod tests {
             "tsconfig.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@s/*":["packages/lib/src/*\\index.ts"]}}}"#,
         );
-        let aliases = read_ts_path_aliases(&temp.0);
+        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
         assert_eq!(
             alias_targets("@s/deep", &aliases.aliases),
             vec![Some("packages/lib/src/deep/index.ts".to_string())]
@@ -158,7 +158,7 @@ mod tests {
             "tsconfig.json",
             &format!(r#"{{"compilerOptions":{{"baseUrl":".","paths":{paths}}}}}"#),
         );
-        let aliases = read_ts_path_aliases(&temp.0);
+        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
         alias_targets(spec, &aliases.aliases)
     }
 
@@ -265,7 +265,9 @@ mod tests {
             r#"{"compilerOptions":{"baseUrl":".\\packages"}}"#,
         );
         assert_eq!(
-            read_ts_path_aliases(&temp.0).base_url_dir.as_deref(),
+            read_ts_path_aliases(&InputReader::new(&temp.0))
+                .base_url_dir
+                .as_deref(),
             Some("packages")
         );
     }
@@ -278,8 +280,11 @@ mod tests {
             "cfg/base.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@alias/*":["packages/lib/src/*"]}}}"#,
         );
-        assert_eq!(read_tsconfig_chain(&temp.0, "tsconfig.json").len(), 2);
-        let aliases = read_ts_path_aliases(&temp.0);
+        assert_eq!(
+            read_tsconfig_chain(&InputReader::new(&temp.0), "tsconfig.json").len(),
+            2
+        );
+        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
         assert_eq!(
             alias_targets("@alias/x", &aliases.aliases),
             vec![Some("cfg/packages/lib/src/x".to_string())]

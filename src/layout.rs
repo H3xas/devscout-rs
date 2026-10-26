@@ -83,6 +83,13 @@ pub const RUST_CRATES_FILE: &str = "rust-crates.json";
 /// the digest of each settings file a transport binding reads.
 pub const TRANSPORT_INPUTS_FILE: &str = "transport-inputs.json";
 
+/// TypeScript resolution-input staleness sidecar, written only when a
+/// resolution read a configuration file.
+///
+/// It holds the digest of each `tsconfig.json`, `extends` target,
+/// `package.json` and `pnpm-workspace.yaml` the last rebuild resolved from.
+pub const TS_INPUTS_FILE: &str = "ts-inputs.json";
+
 /// The imported cross-repo edge set `import-edges` writes.
 pub const IMPORTED_EDGES_FILE: &str = "imported-edges.json";
 
