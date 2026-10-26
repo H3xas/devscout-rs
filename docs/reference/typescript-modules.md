@@ -39,10 +39,10 @@ absent. A `main` that names a declaration file in the index stops the lookup wit
 with its own `package.json` follows the `main` of that file, by the rules of its own `type`. A
 CommonJS import, bundler and node10 keep the package rules of the table.
 
-A package's `exports` map can be a root
-target, subpath map, pattern or nested condition map; a present map that does not match blocks a
-directory fallback. `null` excludes a target. The `types` condition, `types`/`typings` fields and
-the package `module` field do not produce an implementation edge.
+A package's `exports` map can be a root target, a subpath map, a pattern or a nested condition
+map. A present map that does not match blocks a directory fallback. `null` excludes a target. The
+`types` condition, `types`/`typings` fields and the package `module` field do not produce an
+implementation edge.
 
 A map that gives several targets is walked in order. The matching conditions are `default` where
 it occurs, `import` or `require` for the usage, `node` outside bundler scope, and each
