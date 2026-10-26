@@ -10,6 +10,8 @@
 //! Page content is produced by pure functions, so the same tree renders the
 //! same bytes in a check, in a bless and in a diff of a stale page.
 
+use devscout_rs::cli::arg_scan::{Refusal, VerbScan, VERBS};
+use devscout_rs::exit;
 use devscout_rs::graph;
 use devscout_rs::layout;
 use devscout_rs::telemetry;
@@ -196,6 +198,142 @@ pub const EXIT_CODES: &[ExitRow] = &[
                       row matched.",
     },
 ];
+
+/// One verb's refusal rule that the scan table cannot carry, because the verb
+/// keeps its own parser and its stream depends on another argument.
+pub struct OwnRefusal {
+    /// The verb whose own parser refuses.
+    pub verb: &'static str,
+    /// The status every argument error returns.
+    pub code: i32,
+    /// Whether the message goes to stderr when `--json` is absent.
+    pub text_on_stderr: bool,
+    /// Whether the message goes to stderr when `--json` is present.
+    pub json_on_stderr: bool,
+}
+
+/// `audit` refuses in its own parser, so the page states its streams from this
+/// value and a check holds the value to the binary.
+pub const AUDIT_REFUSAL: OwnRefusal = OwnRefusal {
+    verb: "audit",
+    code: exit::EXIT_FAILURE,
+    text_on_stderr: false,
+    json_on_stderr: true,
+};
+
+/// Verbs that refuse alike, in the order the table first shows the group.
+struct RefusalGroup {
+    code: i32,
+    on_stderr: bool,
+    verbs: Vec<&'static str>,
+}
+
+/// The unknown-flag sentence for the rows the scan itself refuses. A verb
+/// appears once, so its sub-verb rows fold into it, and a verb carried by two
+/// different refusals stops the render rather than stating both.
+pub fn scan_refusal_text(rows: &[VerbScan]) -> String {
+    let mut groups: Vec<RefusalGroup> = Vec::new();
+    let mut seen: Vec<(&'static str, Option<(i32, bool)>)> = Vec::new();
+    for row in rows {
+        let key = match row.refusal {
+            Refusal::Scan { code, on_stderr } => Some((code, on_stderr)),
+            Refusal::VerbOwn => None,
+        };
+        if let Some((_, previous)) = seen.iter().find(|(verb, _)| *verb == row.verb) {
+            assert!(
+                *previous == key,
+                "the scan table gives '{}' two different refusals, so one sentence cannot state it",
+                row.verb
+            );
+            continue;
+        }
+        seen.push((row.verb, key));
+        let Some((code, on_stderr)) = key else {
+            continue;
+        };
+        match groups
+            .iter_mut()
+            .find(|group| group.code == code && group.on_stderr == on_stderr)
+        {
+            Some(group) => group.verbs.push(row.verb),
+            None => groups.push(RefusalGroup {
+                code,
+                on_stderr,
+                verbs: vec![row.verb],
+            }),
+        }
+    }
+    groups
+        .iter()
+        .map(|group| {
+            let verb_word = if group.verbs.len() == 1 {
+                "refuses"
+            } else {
+                "refuse"
+            };
+            format!(
+                "{} {verb_word} with exit {} on {}.",
+                verb_list(&group.verbs),
+                group.code,
+                stream_name(group.on_stderr)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The verbs as inline code spans, in table order, joined as a written list.
+fn verb_list(verbs: &[&str]) -> String {
+    let spans: Vec<String> = verbs.iter().map(|verb| format!("`{verb}`")).collect();
+    match spans.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// The stream a message goes to.
+fn stream_name(on_stderr: bool) -> &'static str {
+    if on_stderr {
+        "stderr"
+    } else {
+        "stdout"
+    }
+}
+
+/// The stream half of an own-parser refusal rule, for a passage that states the
+/// status already.
+pub fn own_refusal_streams(rule: &OwnRefusal) -> String {
+    let text_mode = stream_name(rule.text_on_stderr);
+    let json_mode = stream_name(rule.json_on_stderr);
+    let quiet = stream_name(!rule.json_on_stderr);
+    format!(
+        "In text mode its message and usage go to {text_mode}. With `--json` among the \
+         arguments, they go to {json_mode} and {quiet} stays empty."
+    )
+}
+
+/// The whole own-parser refusal rule, status included.
+pub fn own_refusal_text(rule: &OwnRefusal) -> String {
+    format!(
+        "`{}` exits {} on an argument error. {}",
+        rule.verb,
+        rule.code,
+        own_refusal_streams(rule)
+    )
+}
+
+/// The own-parser rule as a verb section states it: the status set against the
+/// usage status, then the streams.
+pub fn own_refusal_line(rule: &OwnRefusal) -> String {
+    format!(
+        "An `{}` argument error exits {}, not {}. {}",
+        rule.verb,
+        rule.code,
+        exit::EXIT_USAGE,
+        own_refusal_streams(rule)
+    )
+}
 
 /// Render `docs/reference/cli.md`.
 pub fn cli_page(help: &str) -> String {
@@ -447,10 +585,10 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("### audit\n\n");
     page.push_str(&usage_block("AUDIT_USAGE"));
-    page.push_str(
-        "See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` \
-         argument error exits 1, not 2.\n\n",
-    );
+    page.push_str(&format!(
+        "See [methodology](../benchmarks/methodology.md#resolver-precision). {}\n\n",
+        own_refusal_line(&AUDIT_REFUSAL)
+    ));
     page.push_str("### hook\n\n");
     page.push_str(&usage_block("HOOK_USAGE"));
     page.push_str(
@@ -493,12 +631,12 @@ pub fn cli_page(help: &str) -> String {
         usage::CLEAR_SESSION_USAGE
     ));
     page.push_str("```\n\n");
-    page.push_str(
+    page.push_str(&format!(
         "A flag-shaped argument that a verb does not declare is refused before the verb runs. \
-         The refusal names the token and then prints the verb's usage. A plumbing verb, and \
-         `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on \
-         stderr, and every other verb on stdout.\n\n",
-    );
+         The refusal names the token and then prints the verb's usage. {} {}\n\n",
+        scan_refusal_text(VERBS),
+        own_refusal_text(&AUDIT_REFUSAL)
+    ));
     page.push_str("```text\n");
     page.push_str("$ devscout find Record --json\n");
     page.push_str(&format!(
