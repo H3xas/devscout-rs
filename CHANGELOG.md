@@ -205,6 +205,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A TypeScript configuration edit re-resolves at the next `map`.** A changed resolution input,
   such as `tsconfig.json`, an `extends` target or `package.json`, that Git does not ignore makes a
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
+- Split-index repositories retain refreshed private status copies when Git compresses
+  deletion or replacement bitmaps, restoring cache reuse across repeated queries.
 
 ### Upgrade
 
