@@ -814,7 +814,8 @@ reaches the network.
 | `tests/fact_export.rs` | Canonical fact stream, schema pins and read-only export behavior. | Header/fact/trailer ordering and counts match the index; deterministic exports and refusals leave index bytes unchanged. |
 | `tests/fixture_packages.rs` | Offline fixture package builds on disposable copies. | Runnable fixture packages succeed without modifying their committed trees. |
 | `tests/json_output_examples.rs` | Documentation JSON examples executed against fixtures. | Ambiguous, candidate-section and batch examples match real answers without swallowing adjacent examples. |
-| `tests/stability_policy.rs` | Surface tiers, deprecation windows and changelog structure. | Each surface has its decided tier; due entries and malformed release headings, bullets or links fail. |
+| `tests/stability_policy.rs` | Surface tiers, release-asset promises, deprecation windows and changelog structure. | Each surface has its decided tier; malformed policy tables, due entries and malformed changelog entries fail. |
+| `tests/stability_policy/` | Offline release-workflow extraction and asset-policy regression support. | Complete static publication declarations match exactly one suitable tier row; unknown execution or ambiguous inputs refuse. |
 | `tests/strict_decode_scan.rs` | Strict decode policy and refusal diagnostics. | Unlisted strict decoders and malformed policy entries fail with their file; lossy display remains a distinct reader. |
 | `tests/support_matrix.rs` | Language support evidence, levels and rendered public summaries. | Claims require real nonignored tests/fixtures and supported evidence; invalid data cannot be blessed into documentation. |
 | `tests/ts_parity_rerun.rs` | Shell quoting in the documented TypeScript parity rerun. | Every argument reaches the scorer whole and unreadable pages or unsafe expansions fail explicitly. |

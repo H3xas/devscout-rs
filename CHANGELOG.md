@@ -33,6 +33,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
+  signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.
+  An offline policy check requires each workflow-published file to have a tier row.
+
 - Fragment caches use one numeric generation per release and a source-content build identity.
   A changed build refreshes the same pair; identical builds reuse unchanged inputs
   ([Storage](docs/reference/storage.md#fragment-release-generation-and-build-identity)).
