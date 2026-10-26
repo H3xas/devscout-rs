@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **C# generic names skip same-named using aliases**, including receiver/base retries and nested
+  argument comparisons, while keeping ordinary lookup and applicable aliases
+  ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).
 - Queries distinguish unusable freshness metadata from an observed index change, including on
   clean trees. Export preserves the same distinction in its
   [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
