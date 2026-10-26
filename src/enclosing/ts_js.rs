@@ -54,6 +54,15 @@ fn function_kind(node: Node) -> Option<&'static str> {
     }
 }
 
+fn parenthesized_arrow(mut value: Node) -> Option<Node> {
+    while value.kind() == "parenthesized_expression" {
+        value = tree::named_children(value)
+            .into_iter()
+            .find(|child| child.kind() != "comment")?;
+    }
+    (value.kind() == "arrow_function").then_some(value)
+}
+
 fn direct_decorator_start(node: Node) -> Option<usize> {
     tree::named_children(node)
         .into_iter()
@@ -79,9 +88,11 @@ fn bound(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) -> bo
     let start = decorator_start(node);
     let decorated =
         start.is_some() && matches!(node.kind(), "public_field_definition" | "field_definition");
-    let value = node.child_by_field_name("value");
+    let value = node
+        .child_by_field_name("value")
+        .map(|value| parenthesized_arrow(value).unwrap_or(value));
     if decorated {
-        let Some(name) = binding_name(node, src, true) else {
+        let Some(name) = binding_name(node, src) else {
             return false;
         };
         let kind = value.and_then(function_kind).unwrap_or("property");
@@ -94,7 +105,7 @@ fn bound(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) -> bo
     let Some(value) = value else {
         return false;
     };
-    let Some(name) = binding_name(node, src, false) else {
+    let Some(name) = binding_name(node, src) else {
         return false;
     };
     if value.kind() == "object" {
@@ -140,10 +151,10 @@ fn default_export(node: Node, parent: Option<usize>, src: &[u8], out: &mut Build
     true
 }
 
-fn binding_name(node: Node, src: &[u8], decorated: bool) -> Option<String> {
+fn binding_name(node: Node, src: &[u8]) -> Option<String> {
     let field = match node.kind() {
         "pair" => "key",
-        "field_definition" if decorated => "property",
+        "field_definition" => "property",
         _ => "name",
     };
     let name = node.child_by_field_name(field)?;
