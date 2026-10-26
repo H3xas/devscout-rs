@@ -309,3 +309,54 @@ fn non_nested_generic_base_records_no_base_type_args_entry() {
         "every argument here is a plain identifier, so the flattened baseGenericArgs already carries the whole fact and a second copy would add nothing"
     );
 }
+
+#[test]
+fn lossy_call_arguments_ac_3_bus_positions_and_first_arguments_match_clean_calls() {
+    for (body, position, count) in [
+        ("mock.Verify(�x => x.Publish(�new Notice()));", 0, 1),
+        ("mock.Verify(�1, �x => x.Publish(�new Notice()), �2);", 1, 3),
+        (
+            "mock.Outer(�mock.Verify(�x => x.Publish(�new Notice())), �2);",
+            0,
+            1,
+        ),
+    ] {
+        let source = format!("class Host {{ void Run() {{ {body} }} }}");
+        let clean = extract_src(&source.replace('�', ""));
+        let damaged = extract_src(&source);
+        let expected = by_verb(&clean, "Publish");
+        assert_eq!(expected.message, "Notice");
+        assert_eq!(expected.arg_count, 1);
+        assert_eq!(
+            expected.enclosing_call,
+            Some(EnclosingCallFact {
+                verb: "Verify".into(),
+                arg_position: position,
+                arg_count: count,
+            })
+        );
+        assert_eq!(by_verb(&damaged, "Publish"), expected);
+    }
+}
+
+#[test]
+fn lossy_call_arguments_ac_3_bus_identifier_and_lambda_construction_keep_first_argument() {
+    for (body, verb) in [
+        (
+            "Notice message = new Notice(); bus.Publish(�message, �default);",
+            "Publish",
+        ),
+        (
+            "bus.PublishAsync(�context => context.Init(new Notice()), �default);",
+            "PublishAsync",
+        ),
+    ] {
+        let source = format!("class Host {{ void Run(IBus bus) {{ {body} }} }}");
+        let clean = extract_src(&source.replace('�', ""));
+        let damaged = extract_src(&source);
+        let expected = by_verb(&clean, verb);
+        assert_eq!(expected.message, "Notice");
+        assert_eq!(expected.arg_count, 2);
+        assert_eq!(damaged.publishes, clean.publishes);
+    }
+}

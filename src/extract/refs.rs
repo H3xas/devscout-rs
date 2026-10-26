@@ -4,7 +4,9 @@ use tree_sitter::Node;
 
 use super::delegate_args::delegate_argument_param_count;
 use super::point::Point;
-use super::text::{name_text, path_text, semantic_named_children as named_children, text};
+use super::text::{
+    csharp_arguments, name_text, path_text, semantic_named_children as named_children, text,
+};
 use super::types::{Fact, RefRecord, RegistrationRecord};
 
 // Unwraps nullable/array/alias-qualified wrappers,
@@ -383,7 +385,7 @@ pub(super) fn invocation_arguments(node: Node) -> Option<Vec<Node>> {
     if args.kind() != "argument_list" {
         return None;
     }
-    Some(named_children(args))
+    Some(csharp_arguments(args))
 }
 
 pub(super) fn invocation_arg_count(node: Node) -> Option<usize> {
