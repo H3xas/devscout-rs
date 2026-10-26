@@ -321,6 +321,12 @@ pub fn ts_inputs_path(root: &Path) -> PathBuf {
 // assembly stage. But with an older cache pair, `map` would skip the rebuild of
 // an unchanged repository and keep a `graph.json` that holds such a fact, so the
 // pair moves with it and every file extracts once more.
+// v61 (v60 is taken by another change) binds an Angular `this['name']` read to
+// the component member and refuses every other use of `this` in an expression.
+// A cached v60 fragment of an unchanged template records no read and no row for
+// a quoted key on `this`, and keeps the old partial reads for `this[key]` and
+// `handle(this)`, so a map reusing it would keep that member's edge missing and
+// the refusal row absent.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -468,6 +474,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v58.json",
     "fragments-v59.json",
     "fragments-index-v59.json",
+    "fragments-v60.json",
+    "fragments-index-v60.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

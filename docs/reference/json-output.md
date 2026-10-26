@@ -558,7 +558,7 @@ the line are absent from every other answer, C# member answers included.
 | `reason` | The site |
 |---|---|
 | `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
-| `unparsed-expression` | a binding or interpolation expression the scanner cannot parse |
+| `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
 | `unknown-member` | a read that is not a template local, not `true`, `false`, `null`, `undefined`, `this` or `$any`, and not a member of the component class. A member inherited from a base class is one. |
