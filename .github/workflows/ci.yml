@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
 
 permissions:
   contents: read
@@ -148,6 +148,36 @@ jobs:
         if: steps.rustfmt_cfg.outputs.present == 'true'
         run: cargo fmt --all -- --check
 
+  compile-release-targets:
+    name: Compile (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One row's failure must not cancel the other platforms' compile
+      # evidence, so the run reports every release target it reached.
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      # Library and binaries only: the integration suite imports
+      # std::os::unix, so --all-targets would fail on Windows for a reason
+      # unrelated to the shipped code this gate proves.
+      - name: Build (locked)
+        run: cargo build --locked --lib --bins --target ${{ matrix.target }}
+
   publish-dry-run:
     name: cargo publish --dry-run
     runs-on: ubuntu-latest
@@ -160,7 +190,7 @@ jobs:
           toolchain: stable
 
       # Keeps Cargo.toml / crate metadata publishable at all times, without
-      # publishing anything. Runs on every push/PR to main.
+      # publishing anything. Runs on every push/PR to main and release/**.
       - name: cargo publish --dry-run
         run: cargo publish --dry-run
 
