@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use devscout_rs::support_matrix::{self, Refusal, SupportMatrix};
+use devscout_rs::support_matrix::{self, Refusal, SupportMatrix, SupportingInput};
 
 use super::{data_text, matrix, regenerate, root, temp_dir};
 
@@ -33,49 +33,63 @@ fn first_input(value: &mut serde_json::Value) -> &mut serde_json::Value {
     &mut value["supporting_inputs"][0]
 }
 
+/// One matrix descriptor, so an expected row names its fields.
+#[derive(Debug, PartialEq)]
+struct InputDescriptor<'a> {
+    id: &'a str,
+    name: &'a str,
+    suffixes: Vec<&'a str>,
+    language: &'a str,
+    capabilities: Vec<&'a str>,
+}
+
+impl<'a> InputDescriptor<'a> {
+    fn of(input: &'a SupportingInput) -> Self {
+        Self {
+            id: input.id.as_str(),
+            name: input.name.as_str(),
+            suffixes: input.suffixes.iter().map(String::as_str).collect(),
+            language: input.language.as_str(),
+            capabilities: input.capabilities.iter().map(String::as_str).collect(),
+        }
+    }
+}
+
 // ---------------------------------------------------------------- AC 1
 
 #[test]
 fn supporting_inputs_ac_1_the_committed_file_declares_three_inputs_in_matrix_order() {
     let matrix = matrix();
     assert_eq!(matrix.schema_version, 2);
-    let inputs: Vec<(&str, &str, Vec<&str>, &str, Vec<&str>)> = matrix
+    let inputs: Vec<InputDescriptor> = matrix
         .supporting_inputs()
         .iter()
-        .map(|input| {
-            (
-                input.id.as_str(),
-                input.name.as_str(),
-                input.suffixes.iter().map(String::as_str).collect(),
-                input.language.as_str(),
-                input.capabilities.iter().map(String::as_str).collect(),
-            )
-        })
+        .map(InputDescriptor::of)
         .collect();
     assert_eq!(
         inputs,
         vec![
-            (
-                "angular-templates",
-                "Angular templates",
-                vec![".html"],
-                "typescript",
-                vec!["angular-template-reads"]
-            ),
-            (
-                "xaml-markup",
-                "XAML markup",
-                vec![".xaml"],
-                "csharp",
-                vec!["xaml-markup"]
-            ),
-            (
-                "resources",
-                "Resources",
-                vec![".resw", ".resx"],
-                "csharp",
-                vec!["resource-names"]
-            ),
+            InputDescriptor {
+                id: "angular-templates",
+                name: "Angular templates",
+                suffixes: vec![".html"],
+                language: "typescript",
+                capabilities: vec!["angular-template-reads"],
+            },
+            InputDescriptor {
+                id: "xaml-markup",
+                name: "XAML markup",
+                suffixes: vec![".xaml"],
+                language: "csharp",
+                capabilities: vec!["xaml-markup"],
+            },
+            InputDescriptor {
+                id: "resources",
+                name: "Resources",
+                suffixes: vec![".resw", ".resx"],
+                language: "csharp",
+                capabilities: vec!["resource-names"],
+            },
         ]
     );
 }
