@@ -701,3 +701,6 @@ fn angular_templates_ac_8_a_deleted_template_becomes_an_unresolved_row() {
             && r["line"] == 5
             && r["reason"] == "template-url-unresolved"));
 }
+
+#[path = "cli_angular_templates/interpolation_boundaries.rs"]
+mod interpolation_boundaries;

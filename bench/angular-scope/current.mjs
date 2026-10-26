@@ -8,16 +8,17 @@ import {oracle} from './oracle.mjs';
 import {loadCurrentCorpus, validateStructural} from './structural.mjs';
 import {compare} from './compare.mjs';
 import {checkProjection} from './projection.mjs';
+import {originalLiteral} from './source-origins.mjs';
 import {validateTrace, validatePositiveRules} from './validate.mjs';
 
-export function checkCurrent(root) {
+export function checkCurrent(root, {origins = false} = {}) {
   const {cases, digest, frozenDigest, revision} = loadCurrentCorpus(root);
   const repo = fileURLToPath(new URL('../..', import.meta.url));
   const temporary = mkdtempSync(join(tmpdir(), 'angular-scope-'));
   const path = join(temporary, 'trace.json');
   const input = join(temporary, 'cases.json');
-  writeFileSync(input, json(cases));
-  const oracleRows = cases.map(c => oracle(c, root));
+  writeFileSync(input, json(origins ? cases.map(c => ({...c, sourceOrigin: originalLiteral(c, root)})) : cases));
+  const oracleRows = cases.map(c => oracle(c, root, {originalCoordinates: true}));
   execFileSync('cargo', ['test', '--offline', '--locked', '--lib', 'ngtemplate::oracle_tests::angular_scope_current_trace', '--', '--ignored', '--exact'], {
     cwd: repo, stdio: 'inherit', env: {...process.env, ANGULAR_SCOPE_INPUT: input, ANGULAR_SCOPE_OUTPUT: path},
   });

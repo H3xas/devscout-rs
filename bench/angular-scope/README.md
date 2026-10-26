@@ -69,3 +69,58 @@ The locked historical compiler has npm advisories for generated application rend
 sanitization. This process only parses and binds vendored text, produces JSON, runs
 without install scripts, and never generates or renders application code. Updating
 its version changes the oracle contract and requires a new measured baseline.
+
+## Boundary evaluation
+
+`node boundaries.mjs <candidate-binary>` measures exact UTF-8 interpolation expression spans and
+accepted/refused outcomes over the complete registered union, preserving the frozen cohort.
+The candidate binary accepts JSON lines with `id` and `source`, and returns `id` and a recursive
+`grammar` node (`kind`, `start`, `end`, `error`, `missing`, `hasError`, `children`). Use
+tree-sitter-angular-html 1.0.0 with tree-sitter 0.27.0. The report retains raw compiler property
+targets, scanner analysis, diagnostics, source provenance and candidate ERROR/missing spans under
+`out/angular-boundaries/`. Run `node --test boundaries.test.mjs` for the measurement contracts.
+
+This is an evaluation entry point, not a conformance gate. It reports disagreements without
+changing the refusal ledger. Whole-template candidate refusal is measured conservatively;
+candidate binding identities and baseline-version filtering remain unrepresented. It cannot
+authorize a parser switch or claim original TypeScript literal offsets from cooked-template
+coordinates. Recovery and version groups stay separate from ordinary conformance counts.
+
+Build `candidate.rs` as `src/main.rs` in an isolated Cargo package with `serde_json = "1"`,
+`tree-sitter = "=0.27.0"` and `tree-sitter-angular-html = "=1.0.0"`. Retain its Cargo lock,
+source hashes and build output with the report. A local archive extraction may replace the grammar
+dependency path after verifying the published crate SHA256
+`80484c7fc5254573baba43acf0a0f6e7b4b57db0facefa8deacfc20829c72c7a`.
+The evaluator hashes the supplied executable; its version labels describe the required build,
+and do not independently authenticate an arbitrary executable.
+
+## Boundary delivery gates
+
+`node bench/angular-scope/check.mjs --check-parser-selection` validates the frozen pre-correction
+171-template observation at its recorded source/tree, recomputes every difference and count,
+and reproduces the pinned live compiler results. Conformance disagrees on 13/161 scanner cases
+and 19/161 candidate cases; mixed, recovery and version groups remain separate. The selected
+current-scanner correction follows both the failed strict-improvement predicate and missing
+candidate recovery/filter/binding evidence. `boundary-selection.json` retains the raw observations;
+its content hash is pinned by the checker. Missing or malformed observations fail closed.
+
+`--check-boundaries` runs the live shared binding/projection check, validates exact interpolation
+UTF-8 spans, and maps occurrences, declaration targets and refusals into original escaped inline
+source bytes and physical lines. It also verifies original literal coordinates against the
+vendored TypeScript source snapshots and records their source hashes. Existing individually
+listed scope refusals remain visible, rather than being counted as boundary agreements. The two
+named damaged-quote cases are explicit recovery exceptions to Angular's whole-run Text result;
+they retain one independently parsed `later` read and one bounded refusal. The frozen historical
+baseline is unchanged; the current refusal ledger records the narrower recovered ranges.
+
+`--check-versions` reports recognition/refusal for both parsers and checks the live scanner against
+the single 18.2.10 baseline. The syntax milestones are @if/@for 17.0, @let 18.1, untagged template
+literals 19.2, and exponentiation/`in` 20.0. These six probes do not claim whole-version support.
+Multiple-version support requires evidence that one template form has different meanings or
+binding targets in two versions. Run boundary contract tests with
+`node --test bench/angular-scope/boundary-delivery.test.mjs`.
+
+`corpus/recovery.json` adds twelve live compiler comparisons for markup between a damaged
+interpolation and a later expression. `--check-boundaries` checks their declaration targets,
+comment and raw-text suppression, conservative block refusal, refusal spans and escaped inline origins.
+These supplemental recovery cases leave the frozen 171-template parser-selection report intact.
