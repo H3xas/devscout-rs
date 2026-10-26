@@ -273,6 +273,14 @@ impl Begin {
             .cloned()
             .collect();
         candidates.extend(published.dirty_at_map.clone().unwrap_or_default());
+        // Git can report a new symlink ancestor instead of the missing lookup beneath it.
+        candidates.extend(
+            published
+                .config_inputs
+                .iter()
+                .filter(|(_, digest)| digest.as_str() == record::MISSING_INPUT)
+                .map(|(path, _)| path.clone()),
+        );
         if candidates.len() > CANDIDATE_PATH_CAP {
             return Err(unknown(
                 UnknownReason::ValidationBudget,
@@ -293,6 +301,11 @@ fn changed_candidates(
 ) -> Result<usize, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
+        if recorded_digest(published, digests, candidate)
+            .is_some_and(|digest| digest == record::MISSING_INPUT)
+        {
+            continue;
+        }
         if let Ok(meta) =
             crate::repo_path::source_path(root, candidate).and_then(fs::symlink_metadata)
         {
@@ -307,7 +320,11 @@ fn changed_candidates(
 
     let reads: Vec<CandidateRead> = candidates
         .par_iter()
-        .map(|candidate| read_candidate(root, candidate))
+        .map(|candidate| {
+            let missing = recorded_digest(published, digests, candidate)
+                .is_some_and(|digest| digest == record::MISSING_INPUT);
+            read_candidate(root, candidate, missing)
+        })
         .collect();
 
     let read_bytes: u64 = reads
@@ -327,8 +344,8 @@ fn changed_candidates(
 // Whether a candidate's bytes now differ from what the record holds for it.
 fn differs(recorded: Option<&String>, read: &CandidateRead) -> bool {
     match recorded {
-        // Looked for at map time and not there: only a file now is a change.
-        Some(expected) if expected == record::MISSING_INPUT => read.regular,
+        // An absent lookup is invalidated by any present or unsafe path component.
+        Some(expected) if expected == record::MISSING_INPUT => !read.absent,
         // Not readable at map time: it changed once it reads or is gone.
         Some(expected) if expected == record::UNREADABLE_INPUT => {
             read.digest.is_some() || !read.regular
@@ -391,15 +408,26 @@ struct CandidateRead {
     digest: Option<String>,
     bytes: Option<u64>,
     regular: bool,
+    absent: bool,
 }
 
-fn read_candidate(root: &Path, rel: &str) -> CandidateRead {
+fn read_candidate(root: &Path, rel: &str, missing: bool) -> CandidateRead {
+    if missing {
+        return CandidateRead {
+            path: rel.to_string(),
+            digest: None,
+            bytes: None,
+            regular: false,
+            absent: lookup_is_absent(root, rel),
+        };
+    }
     let Ok(path) = crate::repo_path::source_path(root, rel) else {
         return CandidateRead {
             path: rel.to_string(),
             digest: None,
             bytes: None,
             regular: false,
+            absent: false,
         };
     };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
@@ -409,14 +437,33 @@ fn read_candidate(root: &Path, rel: &str) -> CandidateRead {
             bytes: Some(bytes.len() as u64),
             digest: Some(record::sha256_hex(&bytes)),
             regular,
+            absent: false,
         },
         Err(_) => CandidateRead {
             path: rel.to_string(),
             digest: None,
             bytes: None,
             regular,
+            absent: false,
         },
     }
+}
+
+fn lookup_is_absent(root: &Path, rel: &str) -> bool {
+    let mut path = root.to_path_buf();
+    let mut parts = Path::new(rel).components().peekable();
+    while let Some(part) = parts.next() {
+        let std::path::Component::Normal(name) = part else {
+            return false;
+        };
+        path.push(name);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() && parts.peek().is_some() => {}
+            Ok(_) => return false,
+            Err(error) => return error.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+    false
 }
 
 /// Whether a record parses as this build's published shape, used by tests and
@@ -508,6 +555,7 @@ mod tests {
             digest: digest.map(str::to_string),
             bytes: None,
             regular,
+            absent: !regular,
         }
     }
 

@@ -142,7 +142,7 @@ fn transport_facts_ac_1_every_name_is_fully_qualified() {
     for name in tables {
         assert!(is_type(name), "{name}");
     }
-    for (sdk, namespaces) in IMPLICIT_USINGS {
+    for (sdk, namespaces) in crate::transport::usings::sdk::IMPLICIT_USINGS {
         assert!(sdk.starts_with("Microsoft.NET.Sdk"), "{sdk}");
         for namespace in *namespaces {
             assert!(

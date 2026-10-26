@@ -1,0 +1,1 @@
+<Project><ItemGroup><Using Include="Fixture.Project" Condition="Exists('Flag.txt')"/><Using Include="Fixture.File" Condition="Exists('$(MSBuildThisFileDirectory)Flag.txt')"/></ItemGroup></Project>

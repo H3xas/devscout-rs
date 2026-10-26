@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::freshness::record::sha256_hex;
+use super::inputs::{Observation, ProjectInputSnapshot};
 use crate::repo;
 use crate::walk::Ignored;
 
@@ -46,7 +46,7 @@ pub(super) fn scan_ancestor_dirs(
     ignored: &Ignored,
     csproj_files: &mut std::collections::HashSet<PathBuf>,
     props_by_dir: &mut HashMap<PathBuf, String>,
-    digests: &mut ConfigDigests,
+    snapshot: &mut ProjectInputSnapshot<'_>,
 ) {
     for d in scope {
         let scope_abs = if d == "." {
@@ -61,7 +61,7 @@ pub(super) fn scan_ancestor_dirs(
                 ignored,
                 csproj_files,
                 props_by_dir,
-                digests,
+                snapshot,
             );
         }
     }
@@ -80,7 +80,7 @@ pub(super) fn scan_ancestor_dir(
     ignored: &Ignored,
     csproj_files: &mut std::collections::HashSet<PathBuf>,
     props_by_dir: &mut HashMap<PathBuf, String>,
-    digests: &mut ConfigDigests,
+    snapshot: &mut ProjectInputSnapshot<'_>,
 ) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -107,7 +107,7 @@ pub(super) fn scan_ancestor_dir(
         {
             csproj_files.insert(path);
         } else if is_directory_build_props(&path) {
-            if let Some(text) = read_lossy(root, &path, digests) {
+            if let Some(text) = read_lossy(root, &path, snapshot) {
                 props_by_dir.insert(dir.to_path_buf(), text);
             }
         }
@@ -121,8 +121,13 @@ pub(super) fn is_directory_build_props(path: &Path) -> bool {
 // Lossy UTF-8 decode, never failing on bad encoding -- only on a real I/O
 // failure. The digest is of the bytes read here, which are the same bytes the
 // caller parses.
-pub(super) fn read_lossy(root: &Path, path: &Path, digests: &mut ConfigDigests) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    digests.insert(repo::rel_path(root, path), sha256_hex(&bytes));
+pub(super) fn read_lossy(
+    root: &Path,
+    path: &Path,
+    snapshot: &mut ProjectInputSnapshot<'_>,
+) -> Option<String> {
+    let Observation::Bytes(bytes) = snapshot.read(&repo::rel_path(root, path)) else {
+        return None;
+    };
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
