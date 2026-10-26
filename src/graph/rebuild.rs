@@ -8,7 +8,8 @@ use crate::extract;
 
 use super::artifact::{write_graph, Graph, GRAPH_SCHEMA_VERSION};
 use super::cache::{
-    read_fragments_cache, write_fragments_cache, write_fragments_index, FragmentCacheEntry,
+    read_fragment_pair, write_fragments_cache, write_fragments_index, FragmentCacheEntry,
+    FragmentPair,
 };
 use super::fragment_types::{AnyFragment, Fragment, HtmlFragment};
 use super::lane::LaneStats;
@@ -174,11 +175,41 @@ pub fn rebuild_graph_with_crates(
     transport: Option<&crate::transport::TransportInputs>,
     ts: Option<&crate::tsgraph::TsResolution>,
 ) -> io::Result<RebuildOutcome> {
-    if !changed && graph_json_path(root).exists() && graph_schema_is_current(root) {
+    rebuild_with_pair(
+        root,
+        graph_files,
+        fresh_fragments,
+        changed,
+        model,
+        lane,
+        crates,
+        transport,
+        ts,
+        read_fragment_pair(root),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the admitted pair accompanies the independently discovered resolution inputs"
+)]
+pub(crate) fn rebuild_with_pair(
+    root: &Path,
+    graph_files: &[GraphFile],
+    fresh_fragments: &HashMap<String, AnyFragment>,
+    changed: bool,
+    model: Option<&crate::project::ProjectModel>,
+    lane: Option<&crate::semantic::LaneDecision>,
+    crates: Option<&crate::rsgraph::crates::RustCrates>,
+    transport: Option<&crate::transport::TransportInputs>,
+    ts: Option<&crate::tsgraph::TsResolution>,
+    pair: FragmentPair,
+) -> io::Result<RebuildOutcome> {
+    if pair.usable && !changed && graph_json_path(root).exists() && graph_schema_is_current(root) {
         return Ok(RebuildOutcome::NotRebuilt);
     }
 
-    let cache = read_fragments_cache(root);
+    let cache = pair.cache;
     // Split at the door: the shapes share no field beyond `defs`, and letting
     // one resolver see another's names would resolve a C# type reference onto
     // a same-named TypeScript const. Rust fragments reach no resolver at all;
