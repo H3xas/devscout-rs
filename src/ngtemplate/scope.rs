@@ -1,5 +1,7 @@
 // Declarations belong to views rather than HTML elements. Collecting the full
 // view graph before lookup preserves forward references and declaration identity.
+// Structural expressions and explicit-template host bindings use the containing
+// view; new locals belong to the embedded view's bindings and body.
 
 use super::entities::Context::{self, AttributeExpression, Interpolation};
 use super::expr::{parse_action, parse_binding, Read};
@@ -218,11 +220,18 @@ impl Collector {
                         event: false,
                         project: true,
                     });
-                    for name in micro.locals {
+                    for local in micro.locals {
                         self.declare(Entity {
                             kind: "Variable",
-                            name: name.clone(),
-                            span: micro_span(attr, &name),
+                            name: local.name,
+                            span: Span {
+                                start: if local.from_directive {
+                                    attr.span.start + 1
+                                } else {
+                                    attr.value_start + local.span.start
+                                },
+                                end: attr.value_start + local.span.end,
+                            },
                         });
                     }
                 }
@@ -565,22 +574,4 @@ fn valid_binding_name(name: &str) -> bool {
         }
     }
     true
-}
-
-fn micro_span(attr: &Attr, name: &str) -> Span {
-    let text = attr.value.as_ref().map_or("", |(text, _)| text.as_str());
-    let pattern = format!("let {name}");
-    if let Some(at) = text.find(&pattern) {
-        let end = at + pattern.len();
-        let whitespace = text[end..].len() - text[end..].trim_start().len();
-        Span {
-            start: attr.value_start + at,
-            end: attr.value_start + end + whitespace,
-        }
-    } else {
-        Span {
-            start: attr.span.start + 1,
-            end: attr.value_start + text.len(),
-        }
-    }
 }
