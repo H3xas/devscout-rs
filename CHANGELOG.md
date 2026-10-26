@@ -69,6 +69,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
 - A private field or property in one duplicate C# type no longer hides a public same-named member
   in another declaration
   ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).

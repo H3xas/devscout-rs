@@ -198,7 +198,7 @@ guide](../guides/compiler-facts.md#consuming-an-admitted-artifact).
 
 ## TypeScript imports
 
-TypeScript and JavaScript file-scope declarations, including declarations in a top-level IIFE body,
+TypeScript and JavaScript file-scope declarations, including declarations in recursively collected IIFE bodies,
 become definitions even when they are not exported. Calls, JSX tags and dispatch references to a
 definition that its file does not export resolve within the same file only, except for one binding.
 A definition that `export { <name> as default }` names counts as exported there. A default import
@@ -211,14 +211,18 @@ own name binds it as for any exported definition. A bare name shared by an expor
 a file-local definition resolves to the exported one; an exact `<file>#<name>` id can name the
 local definition. Manifest purposes still describe exports only.
 
-One narrow exception applies to a literal `require` binding declared directly in a top-level IIFE
-body. The binding is not a definition, and it never takes the name slot of a concrete declaration
-in a sibling of that wrapper. The concrete declaration keeps its own kind and span and stays
-`"local": true`. Inside its own wrapper, and in the wrappers nested in it, the binding also hides
-that name from references. Calls, constructors, dispatch arguments and JSX tags are all covered. A
-wrapper outside the binding keeps its own references, and so does a different name in the binding's
-wrapper. A nearer declaration or parameter that shadows the binding gets no special handling, and
-no general lexical resolution is attempted.
+Collected IIFE bodies have one narrow binding rule. A literal `require` binding declared directly
+in one of these bodies is not a definition and never takes a concrete declaration's retained name
+slot. For a bare reference, the innermost enclosing collected body that directly declares the name
+decides; bodies that do not declare it are skipped. A literal require in that body withholds the
+reference. A concrete declaration permits it only when its declaration extent matches the file's
+retained definition. Thus a nearer concrete declaration can restore references inside a
+require-bearing wrapper, but cannot send them to a same-name sibling's definition. The first
+concrete definition keeps its slot, and program declarations retain precedence over IIFE ones.
+Calls, identifier constructors, dispatch arguments and bare component JSX tags share this rule.
+Collected bodies include recursively discovered nested IIFEs; this does not extend collection to
+ordinary function or block bodies. Parameter, block and ordinary-function shadowing remain outside
+coverage, and no general lexical resolution is attempted.
 
 Import specifiers use the owning `tsconfig.json` chain's `paths`, `baseUrl` and declared
 `moduleResolution`, then the package and workspace rules that mode selects. A nested config that
