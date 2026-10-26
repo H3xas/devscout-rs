@@ -255,6 +255,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+- Malformed fact-export edges report errors from their matching kind, naming undeclared keys
+  in the [stream checker](docs/reference/fact-export.md#checking-a-stream).
 
 - The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
   answer after a qualified retry, choosing text search by outcome and capability.
