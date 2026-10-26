@@ -73,7 +73,7 @@ pub(super) fn namespace_prefixes(ns: &str) -> Vec<String> {
 ///
 /// The first non-empty set decides. Two or more distinct classes there give no
 /// edge. One class gives the edge, except that a call which passes a value
-/// argument and finds a candidate in a later set gives no edge: the closer
+/// argument and finds a distinct class in a later set gives no edge: the closer
 /// class can be inapplicable for the argument where the farther one is not.
 /// The global level's own set counts only at a site in the global namespace, so
 /// a static class declared with no namespace admits nothing from a named one.
@@ -103,8 +103,8 @@ pub(super) fn extension_level_winner(
             if set.is_empty() {
                 continue;
             }
-            if decided.is_some() {
-                later_candidate = true;
+            if let Some(decided) = &decided {
+                later_candidate |= set.iter().any(|idx| !decided.contains(idx));
                 continue;
             }
             decided = Some(set);
