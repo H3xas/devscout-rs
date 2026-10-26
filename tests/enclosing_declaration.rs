@@ -295,7 +295,7 @@ fn enclosing_declaration_ac_2_a_typescript_chain_names_each_declaration_form() {
     expect_rows(
         &repo.at("typescript/widget.ts:2"),
         &[
-            "typescript/widget.ts:2-2 method Widget.constructor",
+            "typescript/widget.ts:2-2 constructor Widget.constructor",
             "typescript/widget.ts:1-16 class Widget",
         ],
     );
@@ -1264,4 +1264,339 @@ fn parenthesized_arrows_ac_3_decorated_fields_keep_arrow_rows_and_attached_spans
             }
         }
     }
+}
+
+#[derive(serde::Deserialize)]
+struct KindAuditCase {
+    group: String,
+    file: String,
+    line: usize,
+    status: i32,
+    text: String,
+    json: String,
+}
+
+fn expect_kind_audit(group: &str) {
+    let cases: Vec<KindAuditCase> =
+        serde_json::from_str(include_str!("enclosing_declaration/kind_audit.json")).unwrap();
+    let cases: Vec<_> = cases.iter().filter(|case| case.group == group).collect();
+    assert!(!cases.is_empty(), "missing kind audit group {group}");
+    let files: Vec<_> = cases.iter().map(|case| case.file.as_str()).collect();
+    let repo = Repo::build(&files);
+    for case in cases {
+        let position = format!("{}:{}", case.file, case.line);
+        for (json, expected) in [(false, &case.text), (true, &case.json)] {
+            let home = temp_dir("kind-invocation");
+            let mut command = test_process::devscout_command();
+            command
+                .current_dir(&repo.root)
+                .args(["at", &position])
+                .env("SCOUT_EXPERIMENTAL", "at")
+                .env("HOME", &home)
+                .env("SCOUT_REGISTRY", home.join("repos.json"))
+                .env("SCOUT_CONTENT_DB", home.join("content.db"));
+            if json {
+                command.arg("--json");
+            }
+            let output = command.output().unwrap();
+            assert_eq!(
+                output.status.code(),
+                Some(case.status),
+                "{position}: {output:?}"
+            );
+            assert_eq!(stderr(&output), "", "{position}");
+            assert_eq!(stdout(&output), *expected, "{position}");
+        }
+    }
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_types() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_types");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_abstract_members() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_abstract_members");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_methods() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_methods");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_constructors() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_constructors");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_destructor() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_destructor");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_operators() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_operators");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_accessors() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_accessors");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_local_function() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_local_function");
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_no_rows() {
+    expect_kind_audit("at_kind_audit_ac_4_csharp_no_rows");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_types() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_types");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_default_exports() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_default_exports");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_functions() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_functions");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_bindings() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_bindings");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_methods() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_methods");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_accessors() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_accessors");
+}
+
+#[test]
+fn constructor_kind_ac_1_class_declaration_and_body() {
+    expect_kind_audit("constructor_kind_ac_1_class_declaration_and_body");
+}
+
+#[test]
+fn constructor_kind_ac_1_nested_classes() {
+    expect_kind_audit("constructor_kind_ac_1_nested_classes");
+}
+
+#[test]
+fn constructor_kind_ac_2_syntax_boundaries() {
+    expect_kind_audit("constructor_kind_ac_2_syntax_boundaries");
+}
+
+#[test]
+fn constructor_kind_ac_1_quoted_class_constructor() {
+    expect_kind_audit("constructor_kind_ac_1_quoted_class_constructor");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_static_blocks() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_static_blocks");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_object_qualifiers() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_object_qualifiers");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_no_rows() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_no_rows");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_abstract_members() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_abstract_members");
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_signatures() {
+    expect_kind_audit("at_kind_audit_ac_5_typescript_signatures");
+}
+
+#[test]
+fn constructor_kind_ac_1_typescript_signatures() {
+    expect_kind_audit("constructor_kind_ac_1_typescript_signatures");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_types() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_types");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_default_exports() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_default_exports");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_functions() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_functions");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_bindings() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_bindings");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_methods() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_methods");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_accessors() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_accessors");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_static_blocks() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_static_blocks");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_object_qualifiers() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_object_qualifiers");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_no_rows() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_no_rows");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_abstract_members() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_abstract_members");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_signatures() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_signatures");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_types() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_types");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_default_exports() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_default_exports");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_functions() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_functions");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_bindings() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_bindings");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_function_values() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_field_function_values");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_plain_arrows() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_field_plain_arrows");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_methods() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_methods");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_accessors() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_accessors");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_static_blocks() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_static_blocks");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_object_qualifiers() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_object_qualifiers");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_no_rows() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_no_rows");
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_jsx() {
+    expect_kind_audit("at_kind_audit_ac_5_tsx_jsx");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_jsx() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_jsx");
+}
+
+#[test]
+fn constructor_kind_ac_1_extension_routing() {
+    expect_kind_audit("constructor_kind_ac_1_extension_routing");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_items() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_items");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_impls() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_impls");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_functions() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_functions");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_macro() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_macro");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_no_rows() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_no_rows");
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_nesting() {
+    expect_kind_audit("at_kind_audit_ac_6_rust_nesting");
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_parenthesized_arrows() {
+    expect_kind_audit("at_kind_audit_ac_5_javascript_field_parenthesized_arrows");
+}
+
+#[test]
+fn constructor_kind_ac_3_output_contract() {
+    expect_kind_audit("constructor_kind_ac_1_nested_classes");
+    expect_kind_audit("at_kind_audit_ac_5_javascript_field_parenthesized_arrows");
 }
