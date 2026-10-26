@@ -870,3 +870,41 @@ fn fact_export_pin_coverage_ac_4_the_evidence_word_follows_the_recorded_fields()
         );
     }
 }
+
+#[test]
+fn escaped_string_values_ac_8_unresolved_facts_carry_the_decoded_target() {
+    let source = test_process::fresh_dir("scout-escaped-string-export");
+    fs::create_dir_all(source.join("src")).expect("create the scratch repository");
+    fs::write(
+        source.join("tsconfig.json"),
+        r#"{"compilerOptions":{"module":"esnext","moduleResolution":"bundler"}}"#,
+    )
+    .expect("write the compiler configuration");
+    fs::write(
+        source.join("src/main.ts"),
+        "import a from \"./missing\\\\x\";\nimport b from \"./nul\\0\";\n",
+    )
+    .expect("write the source");
+
+    let fixture = Fixture::build_from(&source, "typescript");
+    let lines = fixture.lines();
+    let unresolved = family_lines(&lines, "unresolved-import");
+    let mut targets: Vec<&str> = unresolved
+        .iter()
+        .map(|fact| fact["target"].as_str().expect("a target"))
+        .collect();
+    targets.sort();
+    assert_eq!(targets, ["./missing\\x", "./nul\u{0}"]);
+
+    let root = schema();
+    for (index, line) in lines.iter().enumerate() {
+        let value: Value = serde_json::from_str(line).expect("a fact line parses");
+        validate(&value, &root, &root).unwrap_or_else(|e| panic!("line {index}: {e}\n{line}"));
+    }
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains(r#""target":"./nul\u0000""#)),
+        "the NUL target is written as the JSON escape"
+    );
+}
