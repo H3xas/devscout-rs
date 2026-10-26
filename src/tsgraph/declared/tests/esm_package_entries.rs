@@ -262,6 +262,8 @@ fn host(mode: &str) -> Temp {
         ("modext", r#"{"type":"module","main":"./impl.js"}"#),
         ("modbare", r#"{"type":"module","main":"./impl"}"#),
         ("nomain", "{}"),
+        ("emptymain", r#"{"main":""}"#),
+        ("modemptymain", r#"{"type":"module","main":""}"#),
         ("cjsfail", r#"{"main":"./dist/index.js"}"#),
     ] {
         root.write(&format!("packages/pkg/{dir}/package.json"), manifest);
@@ -269,7 +271,7 @@ fn host(mode: &str) -> Temp {
     root
 }
 
-const HOST_FILES: [&str; 11] = [
+const HOST_FILES: [&str; 13] = [
     "src/use.ts",
     "packages/pkg/cjsext/impl.ts",
     "packages/pkg/cjsext/index.ts",
@@ -280,6 +282,8 @@ const HOST_FILES: [&str; 11] = [
     "packages/pkg/modbare/impl.ts",
     "packages/pkg/modbare/index.ts",
     "packages/pkg/nomain/index.ts",
+    "packages/pkg/emptymain/index.ts",
+    "packages/pkg/modemptymain/index.ts",
     "packages/pkg/cjsfail/index.ts",
 ];
 
@@ -306,7 +310,12 @@ fn esm_package_entries_ac_4_subpath_directory_follows_its_own_main() {
 fn esm_package_entries_ac_4_subpath_directory_without_a_main_target_is_a_directory_import() {
     for mode in ESM_MODES {
         let root = host(mode);
-        for spec in ["pkg/nomain", "pkg/cjsfail"] {
+        for spec in [
+            "pkg/nomain",
+            "pkg/emptymain",
+            "pkg/modemptymain",
+            "pkg/cjsfail",
+        ] {
             assert!(
                 unresolved(
                     resolve(&root, &HOST_FILES, spec, Usage::Import),
