@@ -90,7 +90,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps only stat data and the fsmonitor, untracked-cache and end-of-entries
-  extensions. The real index stays untouched ([Storage](docs/reference/storage.md)).
+  extensions, and a read clears a removed worktree's files ([Storage](docs/reference/storage.md)).
 - **Attribute and configuration changes invalidate a private status copy.** A stale tracked file
   stays visible after its line-ending or filter rules change
   ([Storage](docs/reference/storage.md)).

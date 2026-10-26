@@ -206,9 +206,18 @@ pub fn lock_path(root: &Path) -> PathBuf {
 /// cannot split one worktree's identity in two. No Git process is spawned.
 #[must_use]
 pub fn owner_of(root: &Path) -> Option<String> {
-    let dir = git_dir_for(root)?;
-    let canonical = fs::canonicalize(&dir).unwrap_or(dir);
-    Some(canonical.to_string_lossy().into_owned())
+    git_dir_for(root).map(|dir| owner_of_git_dir(&dir))
+}
+
+/// The name of one Git administrative directory: its canonical path, else the
+/// path as given.
+///
+/// The reader of a worktree and the live-set scan of the repository both key a
+/// worktree through this one function, so one worktree has one key.
+#[must_use]
+pub fn owner_of_git_dir(dir: &Path) -> String {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    canonical.to_string_lossy().into_owned()
 }
 
 // The digest table's `{format, version, generation, files}` shape. `files`
