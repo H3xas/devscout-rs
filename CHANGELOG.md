@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/install-windows.ps1` installs devscout on Windows. By default it downloads the
+  release binary and checks its checksum. With `-FromSource` it installs the missing Build Tools
+  for Visual Studio C++ workload and rustup first, then runs `cargo install`. The install guide
+  now names the Windows build prerequisites.
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned
