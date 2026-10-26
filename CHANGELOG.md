@@ -71,6 +71,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   flag's effect and states that no flag drops `ext` edges.
 - Angular structural expressions and explicit-template host bindings use the enclosing scope;
   new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
+
+- [Concepts](docs/concepts.md#edges) distinguishes language answer shape and content stability,
+  with tested coverage highlights and links to the language support matrix.
+
 - Experimental `at` includes decorators across comments for classes, methods, fields and accessors
   in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
   ([JSON contract](docs/reference/json-output.md#at)).
