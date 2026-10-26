@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
 - **C# generic names skip same-named using aliases**, including receiver/base retries and nested
   argument comparisons, while keeping ordinary lookup and applicable aliases
   ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).

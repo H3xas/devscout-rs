@@ -128,6 +128,11 @@ fn write_rust_crates(
 /// enriched-lane decision, which supplies the layer resolution may use and
 /// the `stats.lane` record written with the graph; the caller is expected to
 /// have folded its `forces_rebuild` into `changed` as well.
+///
+/// # Errors
+///
+/// A rebuild returns `InvalidData` naming the source when a graph file has
+/// neither a matching cached fragment nor a fresh fragment, before writing artifacts.
 pub fn rebuild_graph(
     root: &Path,
     graph_files: &[GraphFile],
@@ -160,6 +165,10 @@ pub fn rebuild_graph(
 /// `ts` is the TypeScript resolution `map` read, which the rebuild resolves
 /// from and mirrors into the `ts_inputs_path` sidecar; `None` reads it during
 /// resolution and leaves that sidecar untouched.
+///
+/// # Errors
+///
+/// Like [`rebuild_graph`], rejects missing fragments before writing artifacts.
 #[allow(
     clippy::too_many_arguments,
     reason = "the rebuild takes each independently discovered model `map` folded into `changed`"
@@ -226,7 +235,12 @@ pub(crate) fn rebuild_with_pair(
             Some(entry) if entry.mtime == f.mtime => Some(entry.fragment.clone()),
             _ => fresh_fragments.get(&f.rel).cloned(),
         };
-        let Some(fragment) = fragment else { continue };
+        let fragment = fragment.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("missing graph fragment for {}", f.rel),
+            )
+        })?;
         match &fragment {
             AnyFragment::Cs(c) => merged_cs.push((f.rel.clone(), c.clone())),
             AnyFragment::Ts(t) => merged_ts.push((f.rel.clone(), t.clone())),
