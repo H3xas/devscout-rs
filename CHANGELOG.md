@@ -51,6 +51,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A query on a tree with a stale Git index no longer re-hashes the stale files every time.**
+  `git status` now runs on a private copy of the worktree's index in
+  `<git-common-dir>/scout/status-index/`, so the stat data that Git refreshes stays for the next
+  query, `map` or dirty check. devscout still never writes the real index or takes its
+  `index.lock`, and each status answer stays the same
+  ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
+
 - **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
   hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
   as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).

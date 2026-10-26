@@ -702,6 +702,11 @@ pub fn storage_page() -> String {
             "the lock a `map` holds while it publishes",
         ),
         (
+            format!("{common}{}/", layout::STATUS_INDEX_DIR),
+            "one private Git index copy for each worktree, which `git status` refreshes in place \
+             of the real index (devscout recreates it, so you can delete it)",
+        ),
+        (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
             "definitions, edges, and project units",
         ),
@@ -904,6 +909,7 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::INDEX_STATE_FILE.to_string(),
         layout::INDEX_DIGESTS_FILE.to_string(),
         layout::MAP_LOCK_FILE.to_string(),
+        layout::STATUS_INDEX_DIR.to_string(),
         layout::GRAPH_FILE.to_string(),
         layout::FRAGMENT_CACHE_FILE.to_string(),
         layout::FRAGMENT_INDEX_FILE.to_string(),
