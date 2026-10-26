@@ -51,6 +51,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
+  letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
+  no longer panics the resolver, so `map` writes its graph.
 - **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
   hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
   as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
