@@ -183,20 +183,26 @@ freshness_state() {
 }
 
 # Every tracked file gets the current time as its modification time and keeps
-# its bytes. No Git command runs, so the index stays stale for the whole tree.
+# its bytes. No Git command writes the index, so it stays stale for the whole
+# tree; a touch that leaves it fresh fails the run rather than measuring nothing.
 touch_tracked() {
 	arm_dir="$work/$1"
-	(cd "$arm_dir/repo" && git ls-files -z) | python3 -I - "$arm_dir/repo" <<'PY'
+	(cd "$arm_dir/repo" && git ls-files -z) >"$arm_dir/tracked.list"
+	python3 -I - "$arm_dir/repo" "$arm_dir/tracked.list" <<'PY'
 import os, sys
-root = sys.argv[1]
-for rel in sys.stdin.buffer.read().split(b"\0"):
+root, listing = os.fsencode(sys.argv[1]), sys.argv[2]
+for rel in open(listing, "rb").read().split(b"\0"):
     if not rel:
         continue
-    path = os.path.join(os.fsencode(root), rel)
+    path = os.path.join(root, rel)
     if os.path.islink(path) or not os.path.isfile(path):
         continue
     os.utime(path, None)
 PY
+	if (cd "$arm_dir/repo" && git diff-files --quiet); then
+		echo "the touch left the $1 arm's index fresh" >&2
+		exit 1
+	fi
 }
 
 # The median, in milliseconds, of `stale_rounds` timed queries after

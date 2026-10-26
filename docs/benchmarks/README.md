@@ -199,5 +199,6 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-15-typescript-reference-parity-2.md](results/2026-10-15-typescript-reference-parity-2.md) | Sealed nx recall rerun at the corrected head |
 | [2026-10-15-typescript-reference-parity-3.md](results/2026-10-15-typescript-reference-parity-3.md) | Sealed nx recall rerun after the package-map target fix |
 | [2026-10-14-freshness-latency.md](results/2026-10-14-freshness-latency.md) | What a query pays for certifying a dirty index, against the previous release at the same state |
+| [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |
 | [2026-10-12-release-0.9.0.md](results/2026-10-12-release-0.9.0.md) | The 0.9.0 release tree: default lane with the precise-tier fixes attributed, `bus-hop` reach, the opt-in enriched lane in three passes and the scripted scorecard |
