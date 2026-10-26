@@ -757,3 +757,114 @@ fn fact_export_ac_4_a_dirty_path_the_index_kept_no_digest_of_reads_null() {
         "a path whose bytes the index kept no digest of reads null, never a fabricated digest: {deleted}"
     );
 }
+
+fn pinned_facts(language: &str) -> Vec<Value> {
+    let path = pin_path(language);
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        lines.len() >= 3,
+        "{language}: a pin has a header, facts and a trailer"
+    );
+    lines[1..lines.len() - 1]
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("a pinned fact line parses"))
+        .collect()
+}
+
+fn pinned_edges(language: &str) -> Vec<Value> {
+    pinned_facts(language)
+        .into_iter()
+        .filter(|fact| fact["family"] == "edge")
+        .collect()
+}
+
+fn two_candidates(edge: &Value) -> bool {
+    edge["candidates"]
+        .as_array()
+        .is_some_and(|candidates| candidates.len() == 2)
+}
+
+#[test]
+fn fact_export_pin_coverage_ac_1_the_csharp_pin_carries_an_ext_tier_member_edge() {
+    let edges = pinned_edges("csharp");
+    let found = edges.iter().any(|edge| {
+        edge["kind"] == "uses-member"
+            && edge["tier"] == "ext"
+            && edge["heuristic"] == true
+            && edge["evidence"] == "heuristic-ext"
+    });
+    assert!(
+        found,
+        "the csharp pin carries no ext-tier uses-member edge with heuristic-ext evidence"
+    );
+}
+
+#[test]
+fn fact_export_pin_coverage_ac_2_the_csharp_pin_carries_both_ambiguous_forms() {
+    let edges = pinned_edges("csharp");
+    let type_use = edges.iter().any(|edge| {
+        edge["kind"] == "ambiguous"
+            && edge["origin"] == "uses-type"
+            && edge["evidence"] == "ambiguous"
+            && two_candidates(edge)
+    });
+    let ctor_di = edges.iter().any(|edge| {
+        edge["kind"] == "ctor-di"
+            && edge["resolution"] == "ambiguous"
+            && edge["evidence"] == "ambiguous"
+            && two_candidates(edge)
+    });
+    assert!(
+        type_use,
+        "the csharp pin carries no ambiguous type reference with two candidates"
+    );
+    assert!(
+        ctor_di,
+        "the csharp pin carries no ambiguous constructor injection with two candidates"
+    );
+}
+
+#[test]
+fn fact_export_pin_coverage_ac_3_the_rust_pin_carries_an_ambiguous_reference() {
+    let edges = pinned_edges("rust");
+    let found = edges.iter().any(|edge| {
+        edge["kind"] == "ambiguous" && edge["evidence"] == "ambiguous" && two_candidates(edge)
+    });
+    assert!(
+        found,
+        "the rust pin carries no ambiguous reference with two candidates"
+    );
+}
+
+#[test]
+fn fact_export_pin_coverage_ac_4_the_evidence_word_follows_the_recorded_fields() {
+    for language in LANGUAGES {
+        let edges = pinned_edges(language);
+        let ext_evidence = edges
+            .iter()
+            .filter(|edge| edge["evidence"] == "heuristic-ext")
+            .count();
+        let ext_tier = edges.iter().filter(|edge| edge["tier"] == "ext").count();
+        assert_eq!(
+            ext_evidence, ext_tier,
+            "{language}: the ext-tier edges and the heuristic-ext evidence describe one population"
+        );
+        let ambiguous_evidence = edges
+            .iter()
+            .filter(|edge| edge["evidence"] == "ambiguous")
+            .count();
+        let ambiguous_lines = edges
+            .iter()
+            .filter(|edge| edge["kind"] == "ambiguous")
+            .count()
+            + edges
+                .iter()
+                .filter(|edge| edge["kind"] == "ctor-di" && edge["resolution"] == "ambiguous")
+                .count();
+        assert_eq!(
+            ambiguous_evidence, ambiguous_lines,
+            "{language}: the ambiguous evidence describes the ambiguous lines and no others"
+        );
+    }
+}
