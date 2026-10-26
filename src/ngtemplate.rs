@@ -12,7 +12,9 @@
 use serde::{Deserialize, Serialize};
 
 mod entities;
+mod entity_names;
 mod expr;
+mod lexer;
 mod markup;
 mod micro;
 mod scope;
@@ -83,3 +85,9 @@ pub struct TemplateScan {
 pub fn scan_template(text: &str, first_line: usize) -> TemplateScan {
     scope::walk(markup::events(text, first_line))
 }
+
+#[cfg(test)]
+mod literal_entity_tests;
+
+#[cfg(test)]
+mod lexer_tests;

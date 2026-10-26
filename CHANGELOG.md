@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Angular quoted literals preserve URL ampersands and decode named references by context,
+  following Angular 18.2.x ([Resolution](docs/explanation/resolution.md)).
 - Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
   omissions after extraction fails ([storage](docs/reference/storage.md)).
 
