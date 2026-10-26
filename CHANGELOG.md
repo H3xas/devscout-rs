@@ -54,7 +54,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
   ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
-
+- **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
+  letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
+  no longer panics the resolver, so `map` writes its graph.
 - **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
   hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
   as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
