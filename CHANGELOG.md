@@ -24,6 +24,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A transport fact reads a receiver declared in another file.** Another part of the same partial
   type, or a repository class on the class-base chain of the enclosing type, types the receiver.
   See [Fact export](docs/reference/fact-export.md#transport-address).
+- **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
+  first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
 
 ### Changed
 
