@@ -6,18 +6,19 @@
 //! `scout-fact-export-csharp-<pid>-0`, which is the name an earlier run with the
 //! same process id left behind.
 
+mod test_process;
+
 #[path = "fact_export_support/mod.rs"]
 mod support;
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use support::{fresh_dir, Fixture};
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00+00:00")

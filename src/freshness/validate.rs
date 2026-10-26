@@ -430,7 +430,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::test_process::git_command()
                 .args(args)
                 .env("GIT_AUTHOR_NAME", "devscout-test")
                 .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")

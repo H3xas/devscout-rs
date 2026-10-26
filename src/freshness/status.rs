@@ -259,7 +259,7 @@ mod tests {
     }
 
     fn git(dir: &Path, args: &[&str]) {
-        let out = Command::new("git")
+        let out = crate::test_process::git_command()
             .args(args)
             .current_dir(dir)
             .stdin(Stdio::null())
@@ -279,7 +279,7 @@ mod tests {
     }
 
     fn capture(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
+        let out = crate::test_process::git_command()
             .args(args)
             .env("GIT_AUTHOR_NAME", "devscout-test")
             .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
