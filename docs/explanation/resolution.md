@@ -64,7 +64,8 @@ Without compiler facts, a read of a private property or field from outside its d
 no precise edge to that type. This holds for a property or field that a class, struct or record
 declares. The lookup goes on to the in-graph bases, so a private `new` field or property hides no
 base member from outside. A read from inside the type, from a type nested in it, or from another
-part of a partial type keeps its precise edge.
+part of a partial type keeps its precise edge. A private member in one duplicate declaration does not
+suppress the read when another declaration exposes that name.
 One shape is decided by information the graph does not carry and binds the wrong side of an
 `inherits` edge: an `internal new` member hiding a public base member (only `public` counts as
 visible to a receiver other than `this`, so an `internal override` is a silent miss instead). It is
