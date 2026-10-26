@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
+  Self-reference and packages without exports keep their existing resolution rules
+  ([module resolution](docs/reference/typescript-modules.md)).
 - [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
   flag's effect and states that no flag drops `ext` edges.
 - `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
