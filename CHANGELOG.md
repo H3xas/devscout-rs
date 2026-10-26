@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
+  for that method across its parts, including duplicate retention and bus helper detection
+  ([C# binding](docs/reference/support-matrix.md)).
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
 - Bare references in nested collected IIFEs use the nearest declaring body and retain the

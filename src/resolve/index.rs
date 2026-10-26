@@ -5,7 +5,7 @@ use crate::graph::{
 };
 use std::collections::{HashMap, HashSet};
 
-use super::explicit_overloads::{readable_marks, ReadableMarks};
+use super::explicit_overloads::{effective_marks, refused_names, ReadableMarks};
 
 // ---------------------------------------------------------------------------
 // Def index.
@@ -345,10 +345,13 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
         });
     }
 
+    // Duplicate selection can discard a declaring file, so refusal must be
+    // complete before any marked overload enters the merge.
+    let refused = refused_names(fragments_by_file);
     for (file, frag) in fragments_by_file {
         for d in &frag.defs {
-            let marks = readable_marks(d);
             let def_key = (d.id.clone(), d.type_params.len());
+            let marks = effective_marks(d, &refused[&def_key]);
             let accessible_members = d
                 .fields
                 .iter()
@@ -543,11 +546,6 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                             .insert(name.clone(), merged);
                     }
                     pair_overload_counts(&mut member_lists[idx], d);
-                    for name in &marks.unknown {
-                        if !member_lists[idx].unknown_explicit_names.contains(name) {
-                            member_lists[idx].unknown_explicit_names.push(name.clone());
-                        }
-                    }
                     // A UNION per NAME, same as `method_arities` just above:
                     // every declaring part's overloads are admitted. The one
                     // duplicate rule that looks at the mark is the partial
