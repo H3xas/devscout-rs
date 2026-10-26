@@ -91,9 +91,10 @@ Use text search in exactly three cases:
 - the capability is one that the [language support matrix](reference/support-matrix.md) marks as
   not supported
 
-A `zero-hit` answer does not go to text search. If a bare name returns no answer, retry once with a
-qualified spelling: `Type.Member` or `Namespace.Type.Member`. If that retry is empty too, use text
-search.
+A resolved `zero-hit` remains an answer before and after a retry. For a bare-name query,
+you may retry once with a qualified spelling: `Type.Member` or `Namespace.Type.Member`.
+Route the retry by its outcome and the three cases above; a resolved `zero-hit` still does not
+call for text search.
 
 Text search wins on a distinctive string because the index records declarations and references,
 not the whole file. It also wins on a file that devscout does not index. The

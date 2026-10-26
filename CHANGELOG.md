@@ -242,6 +242,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
 
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
+
 ### Security
 
 - Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
