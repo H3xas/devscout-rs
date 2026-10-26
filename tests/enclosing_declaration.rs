@@ -1326,6 +1326,10 @@ struct KindAuditCase {
     status: i32,
     text: String,
     json: String,
+    #[serde(default)]
+    stderr: String,
+    #[serde(default)]
+    crlf: bool,
 }
 
 fn expect_kind_audit(group: &str) {
@@ -1335,6 +1339,11 @@ fn expect_kind_audit(group: &str) {
     assert!(!cases.is_empty(), "missing kind audit group {group}");
     let files: Vec<_> = cases.iter().map(|case| case.file.as_str()).collect();
     let repo = Repo::build(&files);
+    for case in cases.iter().filter(|case| case.crlf) {
+        let path = repo.root.join(&case.file);
+        let source = fs::read_to_string(&path).unwrap();
+        fs::write(path, source.replace("\r\n", "\n").replace('\n', "\r\n")).unwrap();
+    }
     for case in cases {
         let position = format!("{}:{}", case.file, case.line);
         for (json, expected) in [(false, &case.text), (true, &case.json)] {
@@ -1356,7 +1365,11 @@ fn expect_kind_audit(group: &str) {
                 Some(case.status),
                 "{position}: {output:?}"
             );
-            assert_eq!(stderr(&output), "", "{position}");
+            assert_eq!(
+                stderr(&output),
+                if json { "" } else { &case.stderr },
+                "{position}"
+            );
             assert_eq!(stdout(&output), *expected, "{position}");
         }
     }
@@ -1766,5 +1779,68 @@ fn constructor_kind_ac_3_output_contract() {
     crate::test_process::run_test(None, || {
         expect_kind_audit("constructor_kind_ac_1_nested_classes");
         expect_kind_audit("at_kind_audit_ac_5_javascript_field_parenthesized_arrows");
+    })
+}
+
+#[test]
+fn line_broken_static_ac_1_suffixes() {
+    test_process::run_test(None, || {
+        expect_kind_audit("line_broken_static_ac_1_suffixes");
+    })
+}
+
+#[test]
+fn line_broken_static_ac_2_spans() {
+    test_process::run_test(None, || {
+        expect_kind_audit("line_broken_static_ac_2_spans");
+    })
+}
+
+#[test]
+fn line_broken_static_ac_3_boundaries() {
+    test_process::run_test(None, || {
+        expect_kind_audit("line_broken_static_ac_3_boundaries");
+    })
+}
+
+#[test]
+fn line_broken_static_ac_4_output() {
+    test_process::run_test(None, || {
+        expect_kind_audit("line_broken_static_ac_4_output");
+        expect_kind_audit("line_broken_static_ac_1_suffixes");
+        expect_kind_audit("line_broken_static_ac_2_spans");
+        expect_kind_audit("line_broken_static_ac_3_boundaries");
+    })
+}
+
+#[test]
+fn line_broken_static_ac_3_current_bytes() {
+    test_process::run_test(None, || {
+        let repo = Repo::build(&[]);
+        for ext in ["js", "ts", "tsx"] {
+            let file = format!("current.{ext}");
+            for (modifier, kind, start) in [
+                ("static", "method", 2),
+                ("static;", "constructor", 3),
+                ("static = 1", "constructor", 3),
+                ("static", "method", 2),
+            ] {
+                fs::write(
+                    repo.root.join(&file),
+                    format!("class C {{\n {modifier}\n constructor() {{}}\n}}\n"),
+                )
+                .unwrap();
+                expect_chain(
+                    &repo,
+                    &file,
+                    3,
+                    serde_json::json!([
+                        {"kind": kind, "name": "C.constructor", "startLine": start, "endLine": 3, "depth": 1},
+                        {"kind": "class", "name": "C", "startLine": 1, "endLine": 4, "depth": 0}
+                    ]),
+                );
+            }
+        }
+        assert!(!repo.root.join(".scout").exists());
     })
 }
