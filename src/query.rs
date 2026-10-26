@@ -157,3 +157,5 @@ pub use why::Why;
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) mod reference_coverage;

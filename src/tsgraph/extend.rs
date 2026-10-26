@@ -32,6 +32,7 @@ pub(crate) fn extend_graph(
     graph.stats.edges_by_kind.import = Some(ts.edges_by_kind.import);
     graph.stats.edges_by_kind.call = Some(ts.edges_by_kind.call);
     graph.stats.edges_by_kind.jsx_use = Some(ts.edges_by_kind.jsx_use);
+    graph.stats.edges_by_kind.value_use = Some(ts.edges_by_kind.value_use);
     graph.stats.edges_by_kind.dispatch = Some(ts.edges_by_kind.dispatch);
     graph.stats.ts = Some(ts.stats);
     graph.unresolved_imports = ts.unresolved_imports;

@@ -285,7 +285,6 @@ fn iife_require_shadow_ac_2_nested_wrappers_and_unrelated_names_keep_their_refs(
     assert_eq!(
         ref_rows(&f),
         vec![
-            ("call".to_string(), "shared".to_string(), 1),
             ("call".to_string(), "helper".to_string(), 2),
             ("call".to_string(), "shared".to_string(), 2),
         ]
@@ -344,7 +343,10 @@ fn iife_require_shadow_ac_3_program_precedence_and_first_concrete_win() {
     let f = js(duplicates, crate::parse::TsGrammar::Javascript);
     assert_eq!(
         def_rows(&f),
-        vec![("helper".to_string(), "function".to_string(), 1, 1, true)]
+        vec![
+            ("helper".to_string(), "function".to_string(), 1, 1, true),
+            ("helper".to_string(), "function".to_string(), 2, 2, true)
+        ]
     );
 
     let non_colliding = "(function () { const helper = require('./h'); helper(); })();\n(function () { function helper() {} helper(); function other() {} other(); })();\n";
@@ -374,7 +376,12 @@ fn assert_nested_binding(
     retained: usize,
 ) {
     let f = fragment(source, grammar);
-    assert_eq!(f.defs.len(), 1, "{source}: {:?}", f.defs);
+    assert_eq!(
+        f.defs.len(),
+        source.matches("function Widget() {}").count(),
+        "{source}: {:?}",
+        f.defs
+    );
     let d = &f.defs[0];
     assert_eq!(d.name, "Widget", "{source}");
     assert_eq!(d.kind, "function", "{source}");
@@ -429,7 +436,7 @@ fn nested_binding_matrix(route: &str, kind: &str, grammar: crate::parse::TsGramm
                 "const Widget = require('./w');",
                 "function Widget() {}",
             ],
-            vec![0],
+            vec![0, 2],
         ),
         (
             ["const Widget = require('./w');", "", "function Widget() {}"],
@@ -497,7 +504,12 @@ fn nested_collision_matrix(route: &str, kind: &str, grammar: crate::parse::TsGra
             };
             let retained = source.find("function Widget() {}").unwrap();
             let site = retained + "function Widget() {} ".len() + route.find("Widget").unwrap();
-            assert_nested_binding(&source, grammar, kind, &[site], retained);
+            let sites: Vec<usize> = source
+                .match_indices(route)
+                .map(|(at, _)| at + route.find("Widget").unwrap())
+                .collect();
+            assert!(sites.contains(&site));
+            assert_nested_binding(&source, grammar, kind, &sites, retained);
         }
         for program_first in [false, true] {
             let program = format!("function Widget() {{}} {route}");
@@ -512,7 +524,12 @@ fn nested_collision_matrix(route: &str, kind: &str, grammar: crate::parse::TsGra
                 nest.len() + separator.len()
             };
             let site = retained + "function Widget() {} ".len() + route.find("Widget").unwrap();
-            assert_nested_binding(&source, grammar, kind, &[site], retained);
+            let sites: Vec<usize> = source
+                .match_indices(route)
+                .map(|(at, _)| at + route.find("Widget").unwrap())
+                .collect();
+            assert!(sites.contains(&site));
+            assert_nested_binding(&source, grammar, kind, &sites, retained);
         }
     }
 }
@@ -571,6 +588,10 @@ fn nested_iife_binding_ac_1_concrete_declaration_forms_restore_their_own_refs() 
                 start
             };
             assert_eq!(d.start_at, Some(source_point(&source, start)), "{source}");
+            if matches!(kind, "interface" | "type") {
+                assert!(f.refs.is_empty(), "{source}");
+                continue;
+            }
             assert_eq!(
                 ref_rows(&f),
                 vec![("call".into(), "Widget".into(), 1)],
@@ -607,10 +628,16 @@ fn nested_iife_binding_ac_3_import_and_export_precedence_stays_intact() {
             let f = fragment(&source, grammar);
             assert_eq!(
                 ref_rows(&f),
-                vec![("call".into(), "Widget".into(), 2)],
+                vec![
+                    ("call".into(), "Widget".into(), 2),
+                    ("call".into(), "Widget".into(), 3)
+                ],
                 "{source}"
             );
-            assert!(f.defs.iter().all(|d| !d.local), "{source}");
+            assert!(
+                f.defs.iter().any(|d| d.local && d.name == "Widget"),
+                "{source}"
+            );
         }
     }
 }

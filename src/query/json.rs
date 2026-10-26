@@ -244,7 +244,7 @@ fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
 // resolved.
 #[cfg(test)]
 pub(crate) fn refs_model_to_json(model: &query::RefsModel) -> String {
-    refs_model_j(model, query::Outcome::Hit).to_json_string()
+    refs_model_j(model, model.reference_outcome()).to_json_string()
 }
 
 // The resolved `read` JSON shape: exactly the refs shape with ONE key
@@ -506,6 +506,15 @@ pub(super) fn refs_model_fields(
                     .collect(),
             ),
         ));
+    }
+    if model.reference_coverage_partial() {
+        fields.push(("referenceCoverage", J::Str("partial".into())));
+        if model.reference_outcome() == query::Outcome::ZeroHit {
+            fields.push((
+                "referenceCoverageNote",
+                J::Str(query::reference_coverage::EMPTY_NOTE.into()),
+            ));
+        }
     }
     fields.push(("outcome", J::Str(outcome.as_str().to_string())));
     fields

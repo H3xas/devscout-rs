@@ -522,6 +522,7 @@ pub fn load_graph_index_with<'g>(
             graph::Edge::Import { .. }
             | graph::Edge::Call { .. }
             | graph::Edge::JsxUse { .. }
+            | graph::Edge::ValueUse { .. }
             | graph::Edge::Dispatch { .. } => {
                 if let Some((from_file, to_file)) =
                     ts_edges::record_ts_edge(e, i, &mut inbound, &mut outbound_by_file)

@@ -29,6 +29,7 @@ pub(crate) struct SectionAnswer {
     pub(crate) outcome: query::Outcome,
     pub(crate) count: usize,
     pub(crate) next: Vec<Vec<String>>,
+    pub(crate) reference_coverage_partial: bool,
 }
 
 impl SectionAnswer {
@@ -45,7 +46,13 @@ impl SectionAnswer {
             outcome,
             count,
             next,
+            reference_coverage_partial: false,
         }
+    }
+
+    pub(crate) fn with_reference_coverage(mut self, partial: bool) -> Self {
+        self.reference_coverage_partial = partial;
+        self
     }
 
     /// The four facts `finish_query` takes, so a narrowed answer and a base
@@ -166,7 +173,13 @@ where
     } else {
         sections_text(candidates, &answers)
     };
+    let out = if json && answers.iter().any(|a| a.reference_coverage_partial) {
+        query::reference_coverage::qualify(out, true)
+    } else {
+        out
+    };
     SectionAnswer::new(code, out, outcome, count, next)
+        .with_reference_coverage(answers.iter().any(|a| a.reference_coverage_partial))
 }
 
 // The section bodies, each under its own label line and separated by one

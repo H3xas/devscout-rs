@@ -144,3 +144,67 @@ fn admitted_ts_edges_count_toward_the_hub_indegree_and_unbound_imports_do_not() 
         );
     })
 }
+
+#[test]
+fn nested_declarations_ac_8_value_use_alone_drives_tables_and_traversal() {
+    crate::test_process::run_test(None, || {
+        let defs = vec![
+            ts_def("lib/value.ts", "value"),
+            ts_def("app/bridge.ts", "bridge"),
+        ];
+        let edges = vec![
+            graph::Edge::ts_reference(
+                "value-use",
+                "app/bridge.ts".into(),
+                3,
+                "lib/value.ts#value".into(),
+                "lib/value.ts".into(),
+            )
+            .unwrap(),
+            graph::Edge::ts_reference(
+                "value-use",
+                "app/value.test.ts".into(),
+                7,
+                "app/bridge.ts#bridge".into(),
+                "app/bridge.ts".into(),
+            )
+            .unwrap(),
+            graph::Edge::ts_reference(
+                "value-use",
+                "app/direct.test.ts".into(),
+                9,
+                "lib/value.ts#value".into(),
+                "lib/value.ts".into(),
+            )
+            .unwrap(),
+        ];
+        let root = stage4_root(&defs, &edges, "value-dependency");
+        let serialized = serde_json::to_vec(&make_graph(defs, edges)).unwrap();
+        let g: graph::Graph = serde_json::from_slice(&serialized).unwrap();
+        let index = load_graph_index(&g, &root);
+        let RefsResult::Resolved(model) = build_refs_model(
+            &index,
+            "value",
+            true,
+            DEFAULT_CAP,
+            INBOUND_CAP,
+            OUTBOUND_CAP,
+            false,
+        ) else {
+            panic!("unresolved")
+        };
+        assert_eq!(model.inbound.ts.value_use.total, 2);
+        assert_eq!(model.inbound.ts.call.total, 0);
+        assert!(json::refs_model_to_json(&model).contains("\"why\":\"value-use\""));
+        assert_eq!(model.inbound.ts.value_use.rows[0].line, 3);
+        let tests = build_tests_model(&index, "value");
+        let text = format!("{tests:?}");
+        assert!(text.contains("app/direct.test.ts"), "{text}");
+        let impact = build_impact_model(&index, "value", 2, DEFAULT_CAP, false, 100, 1000);
+        let text = format!("{impact:?}");
+        assert!(
+            text.contains("app/value.test.ts") && text.contains("ValueUse"),
+            "{text}"
+        );
+    });
+}

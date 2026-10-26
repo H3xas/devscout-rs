@@ -2,6 +2,7 @@
 {"family":"definition","evidence":"declared","id":"src/actions.ts#loadCart","name":"loadCart","namespace":"src","kind":"function","file":"src/actions.ts","line":1,"endLine":3,"methods":[]}
 {"family":"definition","evidence":"declared","id":"src/badge.tsx#CartBadge","name":"CartBadge","namespace":"src","kind":"function","file":"src/badge.tsx","line":1,"endLine":3,"methods":[]}
 {"family":"definition","evidence":"declared","id":"src/main.ts#run","name":"run","namespace":"src","kind":"function","file":"src/main.ts","line":5,"endLine":9,"methods":[]}
+{"family":"definition","evidence":"declared","id":"src/main.ts#run.store","name":"store","namespace":"src","kind":"const","file":"src/main.ts","line":6,"endLine":6,"methods":[]}
 {"family":"definition","evidence":"declared","id":"src/page.spec.ts#rendersThePage","name":"rendersThePage","namespace":"src","kind":"function","file":"src/page.spec.ts","line":3,"endLine":5,"methods":[]}
 {"family":"definition","evidence":"declared","id":"src/page.tsx#CartPage","name":"CartPage","namespace":"src","kind":"function","file":"src/page.tsx","line":6,"endLine":9,"methods":[]}
 {"family":"definition","evidence":"declared","id":"src/target.ts#target","name":"target","namespace":"src","kind":"function","file":"src/target.ts","line":1,"endLine":3,"methods":[]}
@@ -17,4 +18,4 @@
 {"family":"edge","evidence":"exact","file":"src/page.tsx","line":8,"kind":"jsx-use","to":"src/badge.tsx#CartBadge","toFile":"src/badge.tsx"}
 {"family":"unresolved-import","evidence":"unresolved","file":"src/main.ts","line":2,"target":"./target","reason":"esm-extension-required"}
 {"family":"test-file","evidence":"convention","file":"src/page.spec.ts","via":"path"}
-{"trailer":"devscout-facts","counts":{"definition":7,"edge":9,"publish-site":0,"handler-registration":0,"di-registration":0,"unresolved-import":1,"test-file":1,"transport-address":0},"facts":18,"payloadDigest":"sha256:269d3d28327bc28097dc5c59c11cdbc43fb78d1a6157871af8b2a6386f3cdb34"}
+{"trailer":"devscout-facts","counts":{"definition":8,"edge":9,"publish-site":0,"handler-registration":0,"di-registration":0,"unresolved-import":1,"test-file":1,"transport-address":0},"facts":19,"payloadDigest":"sha256:8d3100afc9bcf573e970b497aa5c4bfb88aacb2e8b23d1ed8eaf69b7f86de932"}

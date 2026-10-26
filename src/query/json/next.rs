@@ -49,7 +49,7 @@ pub(crate) fn refs_model_to_json_with_next(
     model: &query::RefsModel,
     next: &[Vec<String>],
 ) -> String {
-    refs_j_with_next(model, query::Outcome::Hit, next).to_json_string()
+    refs_j_with_next(model, model.reference_outcome(), next).to_json_string()
 }
 
 /// The resolved `read` shape, with `next` immediately before `outcome`.

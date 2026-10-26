@@ -22,13 +22,21 @@ pub struct TsKinds {
     pub dispatch: Vec<usize>,
     /// `import` edges that bind at least one definition.
     pub import: Vec<usize>,
+    /// Direct identifier value dependencies.
+    pub value_use: Vec<usize>,
 }
 
 impl TsKinds {
-    /// The four lists in their fixed order: `call`, `jsx-use`, `dispatch`,
-    /// `import`.
-    pub fn lists(&self) -> [&Vec<usize>; 4] {
-        [&self.call, &self.jsx_use, &self.dispatch, &self.import]
+    /// The five lists in their fixed order: `call`, `jsx-use`, `dispatch`,
+    /// `import`, `value-use`.
+    pub fn lists(&self) -> [&Vec<usize>; 5] {
+        [
+            &self.call,
+            &self.jsx_use,
+            &self.dispatch,
+            &self.import,
+            &self.value_use,
+        ]
     }
 
     pub(super) fn extend_from(&mut self, other: &TsKinds) {
@@ -36,12 +44,13 @@ impl TsKinds {
         self.jsx_use.extend(other.jsx_use.iter().copied());
         self.dispatch.extend(other.dispatch.iter().copied());
         self.import.extend(other.import.iter().copied());
+        self.value_use.extend(other.value_use.iter().copied());
     }
 }
 
 // The parts of an admitted TS edge the adjacency needs: where it starts,
 // the file it names, the definitions it is keyed under inbound, and which of
-// the four lists it joins.
+// the five lists it joins.
 struct Admitted<'e> {
     from_file: &'e String,
     to_file: &'e String,
@@ -64,6 +73,12 @@ fn admitted(e: &graph::Edge) -> Option<Admitted<'_>> {
                 to_file,
                 ..
             } => (from_file, to_file, vec![to], |k| &mut k.jsx_use),
+            graph::Edge::ValueUse {
+                from_file,
+                to,
+                to_file,
+                ..
+            } => (from_file, to_file, vec![to], |k| &mut k.value_use),
             graph::Edge::Dispatch {
                 from_file,
                 to,

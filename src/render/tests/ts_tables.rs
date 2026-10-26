@@ -107,7 +107,7 @@ fn text_shows_only_non_empty_ts_tables_after_the_older_kinds_and_counts_their_dr
          +2 more\n\
          outbound:\n  inherits (0):\n  uses-type (0):\n  uses-member (0):\n  imports (0):\n  \
          import (2):\n    src/page.tsx:2  import  -> src/model.ts#Item\n    \
-         src/page.tsx:2  import  -> src/model.ts#ItemId"
+         src/page.tsx:2  import  -> src/model.ts#ItemId\nreference coverage: partial"
     );
 }
 
@@ -121,7 +121,7 @@ fn compact_labels_each_ts_table_by_direction_and_sums_them_in_the_summary() {
          in:call (4, 2 dropped):\n  src/a.ts:4\n  src/b.ts:9\n\
          in:import (1):\n  src/a.ts:1\n\
          out:import (2):\n  src/page.tsx:2x2\n\
-         summary: edges=7 shown=5 dropped=2 ambiguous=0"
+         summary: edges=7 shown=5 dropped=2 ambiguous=0\nreference coverage: partial"
     );
 }
 

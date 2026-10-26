@@ -114,9 +114,13 @@ pub enum TestsResult {
 }
 
 // The inbound kinds of one adjacency, walked in `REF_KINDS` order (plus
-// `implements`/`overrides` and the four TS kinds, which never carry a
+// `implements`/`overrides` and the five TS kinds, which never carry a
 // heuristic tier).
-fn collect_test_rows(index: &GraphIndex, kinds: [&[usize]; 9], heuristic: bool) -> Vec<TestRow> {
+fn collect_test_rows<const N: usize>(
+    index: &GraphIndex,
+    kinds: [&[usize]; N],
+    heuristic: bool,
+) -> Vec<TestRow> {
     let mut rows: Vec<TestRow> = Vec::new();
     let mut by_file: HashMap<String, usize> = HashMap::new();
     for idxs in kinds {
@@ -222,6 +226,7 @@ pub(super) fn tests_model_for_id(index: &GraphIndex, id: &str, query_echo: &str)
             &refs.inbound_overrides,
             &refs.inbound_ts.call,
             &refs.inbound_ts.jsx_use,
+            &refs.inbound_ts.value_use,
             &refs.inbound_ts.dispatch,
             &refs.inbound_ts.import,
         ],

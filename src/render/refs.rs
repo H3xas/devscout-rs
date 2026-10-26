@@ -326,6 +326,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         ));
     }
     interface_caller_blocks(&mut out, model, false);
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
 }
 
@@ -558,6 +559,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
         "summary: edges={edges} shown={shown} dropped={dropped} ambiguous={ambiguous}{gap}"
     ));
     interface_caller_blocks(&mut out, model, true);
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
 }
 

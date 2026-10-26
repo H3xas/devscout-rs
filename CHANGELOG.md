@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Read nested JS/TS declarations by enclosing name, with lexical references and bounded
+  `value-use` dependencies. Reference answers disclose partial coverage
+  ([JS/TS](docs/reference/typescript-modules.md)).
+
 - C# `read` and `refs` explain evidenced types “outside this index” with one source-use location.
   Advice stays on stderr without package attribution ([CLI reference](docs/reference/cli.md)).
 

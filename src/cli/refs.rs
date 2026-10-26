@@ -242,22 +242,44 @@ fn refs_answer(
     compact: bool,
     result: query::RefsResult,
 ) -> SectionAnswer {
-    match result {
+    let partial = match &result {
+        query::RefsResult::Resolved(model) => model.reference_coverage_partial(),
+        query::RefsResult::Members(models) => models.iter().any(|m| m.reference_coverage_partial()),
+        query::RefsResult::Ambiguous(ids) => query::reference_coverage::applicable(index, q, ids),
+        query::RefsResult::MemberAmbiguous(candidates) => candidates
+            .iter()
+            .any(|c| crate::parse::ts_grammar_for(&c.file).is_some()),
+        query::RefsResult::NotFound => query::reference_coverage::applicable(index, q, &[]),
+    };
+    let answer = match result {
         query::RefsResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let out = qualify(index, q, &[], out, json);
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
         }
         query::RefsResult::Ambiguous(ids) => {
             let count = ids.len();
             let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let out = qualify(index, q, &ids, out, json);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::RefsResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
             let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let out = if partial {
+                query::reference_coverage::qualify(out, json)
+            } else {
+                out
+            };
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
-        query::RefsResult::Members(models) => member_models_out(index, q, json, compact, &models),
+        query::RefsResult::Members(models) => {
+            let mut answer = member_models_out(index, q, json, compact, &models);
+            if partial && json {
+                answer.out = query::reference_coverage::qualify(answer.out, true);
+            }
+            answer
+        }
         query::RefsResult::Resolved(model) => {
             let count = refs_model_row_count(&model);
             let next = query::refs_next(index, &model);
@@ -268,7 +290,28 @@ fn refs_answer(
             } else {
                 with_next_trailer(render::render_refs_text(&model), &next)
             };
-            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
+            let outcome = model.reference_outcome();
+            let code = if outcome == query::Outcome::ZeroHit {
+                EXIT_NO_RESULT
+            } else {
+                EXIT_OK
+            };
+            SectionAnswer::new(code, out, outcome, count, next)
         }
+    };
+    answer.with_reference_coverage(partial)
+}
+
+fn qualify(
+    index: &query::GraphIndex,
+    q: &str,
+    candidates: &[String],
+    out: String,
+    json: bool,
+) -> String {
+    if query::reference_coverage::applicable(index, q, candidates) {
+        query::reference_coverage::qualify(out, json)
+    } else {
+        out
     }
 }
