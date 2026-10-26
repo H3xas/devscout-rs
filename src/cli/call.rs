@@ -113,11 +113,11 @@ pub(crate) fn query_call(start_dir: &Path, argv: &[String]) -> Captured {
         }
         Some("impact") => {
             let (code, out) = cmd_impact(&cwd, rest);
-            (code, out, Some(ZERO_HIT_IMPACT), None)
+            (code, out, Some(ZERO_HIT_IMPACT.into()), None)
         }
         Some("tests") => {
             let (code, out) = cmd_tests(&cwd, rest);
-            (code, out, Some(ZERO_HIT_TESTS), None)
+            (code, out, Some(ZERO_HIT_TESTS.into()), None)
         }
         Some("find") => {
             // `--resources` is parsed out first, then every remaining argument
@@ -130,7 +130,7 @@ pub(crate) fn query_call(start_dir: &Path, argv: &[String]) -> Captured {
                 .collect::<Vec<_>>()
                 .join(" ");
             let (code, out) = cmd_find(&cwd, &query, resources);
-            (code, out, Some(ZERO_HIT_FIND), Some(query))
+            (code, out, Some(ZERO_HIT_FIND.into()), Some(query))
         }
         _ => {
             let mut call = call;
@@ -142,6 +142,12 @@ pub(crate) fn query_call(start_dir: &Path, argv: &[String]) -> Captured {
     };
     let mut call = call.stdout_line(code, &out);
     emit_freshness_warning(&mut call.stderr, &cwd);
-    emit_zero_hit_note(&mut call.stderr, code, note, &cwd, query.as_deref());
+    emit_zero_hit_note(
+        &mut call.stderr,
+        code,
+        note.as_ref(),
+        &cwd,
+        query.as_deref(),
+    );
     call
 }

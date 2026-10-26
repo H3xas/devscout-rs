@@ -357,6 +357,15 @@ The line is written to be pasted, so an argument a shell would read as its own �
 
 Every status a verb returns is one of four named constants; [Exit codes](exit-codes.md) lists them, what produces each, and the statuses of the plumbing verbs that differ from the query verbs' convention. On `refs`, `read`, `impact` and `tests` the exit code follows the answer's outcome, as [JSON output](json-output.md#outcome) describes.
 
+For an unresolved C# named type, `read` and `refs` can add “outside this index” on stderr
+with one repository-relative source-use location. The type must have an exact, unambiguous
+ordinary named-type use in the same fresh graph; a generic method's bound type parameter is
+excluded. An explicitly qualified query needs that written qualification. `Type.Member` explains
+only the owner type, without asserting that the member exists. The explanation replaces nearest-name
+suggestions; otherwise existing advice remains. Stdout, JSON fields and exit 3 stay unchanged.
+This establishes no package, assembly or external declaration identity. Run `devscout map` after
+upgrading to refresh older indexes, which remain readable with their existing advice.
+
 ## read
 
 `devscout read <symbol>` returns the indexed declaration's start and end lines, the verbatim source in that span, and its inbound references. `<symbol>` is a type name or a member seed (see [Seeds](../concepts.md#seeds) — a bare name, `Type.Member`, or `Namespace.Type.Member`); a member seed answers with its own declaration line and inbound references, carrying no span (nothing records an end line for a member on its own). Use `--compact` for a line-oriented summary or `--json` for structured output. References that originate inside the target declaration itself are excluded from inbound rows and counts, so recursive and other self-references do not look like external callers.
