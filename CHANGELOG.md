@@ -33,6 +33,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Contributor policy and CI now share an explicit-base preflight with identified diagnostic debt,
+  base-owned suppression review and advisory file lengths. Lint configuration attributes refuse
+  inspection instead of bypassing that policy. See [contributing](CONTRIBUTING.md).
 - Displayed source composites and type descriptors use stable token spacing across comments.
   Tight and spaced descriptors retain the same graph answers
   ([C# constructs](docs/reference/csharp-constructs.md#directives-and-trivia)).

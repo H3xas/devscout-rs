@@ -108,72 +108,89 @@ refusals still apply. Standalone indented fences have no inferred list context. 
 combined list/quote containers, lazy quote continuation, tab-based structure, HTML/table wrappers
 and indented code blocks are outside this grammar.
 
-Before opening a pull request, run:
+Before opening a pull request, run the same policy inventory as CI against your intended target:
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --lib --bins
-cargo clippy --all-targets
-sh tools/check-clippy-baseline.sh origin/main
-sh tools/check-architecture.sh
-sh tools/check-architecture-selftest.sh
-sh tools/check-size-and-complexity.sh
-sh tools/check-support-matrix-since.sh
-sh tools/check-docs-hygiene.sh
-sh tools/check-docs-hygiene-selftest.sh
-python3 tools/check-markdown-links.py
-python3 -m unittest discover -s tools -p test_markdown_links.py
+rustup toolchain install 1.97.1 --profile minimal --component clippy --component rustfmt
+sh tools/preflight.sh --base origin/main --submitted-head "$(git rev-parse HEAD)"
 ```
 
-The docs hygiene gate checks public prose for private tracker/acceptance labels and runs the
-relative Markdown link checker. It uses Git, POSIX shell and Python 3 offline. The checker scans
-tracked Markdown using working-tree content, resolves local file/directory destinations from the
-containing page, and requires tracked targets. External URLs and heading fragments are not
-validated. The checker exits 0 for a clean scan, 1 for broken destinations and 2 when it cannot
-complete the check; either failure also fails the hygiene gate. The two self-test commands use
-isolated temporary Git repositories.
+Use your actual target, such as `origin/release/0.11.0`, in place of `origin/main`. The command
+requires macOS or Linux, POSIX shell, Git with shared target history and release tags, Python
+3.11+, and rustup with the exact producer in `tools/preflight-toolchain.toml`. It verifies the
+canonical compiler binaries and uses the same producer on both sides. It does not install tools.
+Run `sh tools/preflight.sh --list` for the versioned JSON inventory, command templates and
+applicability. No gate is run by listing.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
-integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and
-immediate fixture folders under `fixtures/` to their responsibilities and invariants. Read it
-before editing code. Add, move or remove each canonical backticked first-column path row in
-the same change as its path; folder rows end in `/`, and nested support/fixture files belong
-to their folder row. CI runs the checker and its isolated shell self-test on every push.
-Missing, stale, duplicate and malformed rows fail the check; prose references do not count.
+The inventory includes the vendored classifier selfcheck, strict tracked-source/comment scan,
+submitted commit hygiene and DCO, docs privacy and relative links, architecture mapping,
+base exception policy and size advisories, shipped-code complexity, identified all-target
+Clippy diagnostics, rustfmt when a configuration exists, rustdoc with warnings denied, and
+policy self-tests including support-matrix dates. The tracked working-tree set includes staged
+additions; untracked and ignored source is outside the authoritative scan. Stage new files first.
+Enumeration, read/decode, policy, compiler and incomplete-stream failures refuse the run.
 
-`cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
+`--base` is required. The command prints the resolved target, candidate and comparison merge base.
+It never substitutes the candidate after a bad base. `--submitted-head` takes a full commit id;
+commit checks inspect its nonempty submitted range above the target merge base, excluding a
+synthetic PR merge commit. Omit submitted context for local work before commits exist: those
+checks visibly report **not applicable**. Supply it before a PR. Exit 0 means the applicable policy
+inventory completed, exit 1 is a policy violation, and exit 2 is `preflight: unreadable-input`.
+A refusal names its failed operation and a correction; retry after fixing that input.
 
-Two clippy lints are denied at their default thresholds: `too_many_lines` at 100 lines and
-`cognitive_complexity` at 25. The denies are crate attributes on each shipped crate root,
-guarded by `not(test)`. They gate shipped code only, so a long or complex test function
-trips neither lint, and `cargo clippy --all-targets` exits 0. A function under `src/` that
-trips either is split. An existing one that cannot be is carried by a single
-`#[allow(...)]` attribute whose `reason` says why. `tools/size-ratchet.toml` caps how many
-of those attributes the tree may hold. That same ratchet caps every file under `src/` at
-800 lines, except the large files it names individually at their current length.
-Those numbers only shrink: a new file over the limit is split, never added to the list. CI
-runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption. CI also runs
-`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
-all targets, including tests, while allowing the existing baseline.
+Clippy debt is identified by lint, target/package and source owner/anchor with occurrence
+multiplicity. Removing unrelated warnings cannot pay for a new warning, even for the same lint in
+the same file. Line-only movement and Git-recognized renames retain identity. Unmatchable or
+ambiguous source evidence refuses comparison. Parallel runs have separate source snapshots and
+build roots; keep tracked inputs stable for a run and retry if it observes a change.
 
-`cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
-`too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing
-guide and CI does not gate on it — see [ROADMAP.md](ROADMAP.md)). What CI does expect,
-and what review will ask for, is that a pull request does not make clippy's opinion of the
-files it touches any worse than it found them, and that any new module you add is clean
-under `cargo clippy --all-targets -- -D warnings` on its own. When in doubt, run the
-deny-warnings form locally and treat every new warning your diff introduces as a defect to
-fix before requesting review.
+The comparison base owns lint and suppression policy. Existing reasoned exceptions remain usable;
+removals and provable narrowing are allowed. New/replaced suppressions, broader groups or
+conditions and raised enforcing thresholds fail `policy-review-required`. Remove or narrow the
+change, or obtain separate target-policy review and incorporate that accepted policy into the
+comparison base. Editing a reason, approval field, exemption count or candidate configuration
+cannot grant an exception. The ordinary command has no baseline-refresh or approval switch.
+Clippy tool attributes such as `#[clippy::msrv]` and `#[clippy::cognitive_complexity]`, and
+`#[automatically_derived]` and `#[doc(hidden)]`, are unsupported lint configuration and refuse
+inspection, including inside `cfg_attr`. Remove these attributes and use the base-owned
+lint/Clippy policy; supporting these forms requires separate target-policy review.
 
-If you add or change a dependency, also run the license/advisory check CI runs:
+File length is an advisory review signal. `tools/size-ratchet.toml` retains historical line/count
+summaries; crossing 800 lines or a historical per-file ceiling alone does not fail or require a
+file-list addition. Review cohesion and dependencies using the architecture map and build/test
+evidence. Shipped code still denies function length above 100 and cognitive complexity above 25,
+under `not(test)` crate attributes. Refactor a failing function along its behavior boundaries;
+existing reasoned base exceptions remain available. A large cohesive module need not be split
+merely to distribute lines.
 
-```sh
-cargo install cargo-deny --locked
-cargo deny check
-```
+The strict source adapter imports `.claude/hooks/comment-hygiene.py` without changing its rules,
+self hash or editor-hook installation. Its declared source extensions remain Rust, C#, TypeScript,
+TSX, JavaScript, Python, shell, YAML and TOML, with the shared scanner/self-fixture exclusions.
+Docs retain their own tracked Markdown/`llms.txt` scope and offline relative-link checker. External
+URLs and heading fragments are not checked. Every canonical architecture row follows its source,
+integration test or immediate support/fixture folder; missing/stale/duplicate/malformed rows fail.
 
-Its policy lives in `deny.toml` at the repo root.
+Policy success is one lane. CI runs on pushes to `main` and `release/**`, and on PRs targeting
+those branches. PR policy receives the event target and submitted head; push policy receives the
+before commit and no submitted context. A zero/unavailable before commit refuses and needs a
+usable target; it does not produce a clean scan. The separate DCO workflow also checks submitted
+PR commits. Native Windows shell preflight is outside the supported policy platforms.
+
+The other CI lanes remain separate, with these prerequisites and applicability:
+
+| Lane | Commands and prerequisites | Applicability |
+| --- | --- | --- |
+| Build/test and CLI stability | Stable Rust; `cargo build --locked --all-targets`, `cargo test --all-targets`, `python3 tools/check-native-paths.py`, `python3 tools/check-stability-inventory.py --self-test`, `python3 tools/check-stability-inventory.py --binary target/debug/devscout`. CI retains an unlocked build fallback only when Cargo.lock is absent. | Ubuntu, the CI events above; native filename matrix requires Linux. |
+| Fact export | Node 24.22.1; `node tools/fact-export/check.mjs --selftest` and `node tools/fact-export/check.mjs fixtures/fact-export/*.ndjson`. | Build/test job, the CI events above. |
+| Native compilation | Stable Rust with the selected target; `cargo build --locked --lib --bins --target <target>`. | Linux, macOS and Windows matrix below, the CI events above; no test compilation in this lane. |
+| Package metadata | Stable Rust; `cargo publish --dry-run`. | Ubuntu, the CI events above; this does not publish. |
+| Semantic oracle | .NET restore/build/test and pinned snapshot SDK workflow in `ci.yml`; `python3 tools/dotnet-snapshots.py --sdk-root "$SNAPSHOT_DOTNET_ROOT" --check` and `python3 tools/qualify-dotnet-targets.py --check`, oracle regeneration/diffs and isolated devscout audit assertions. Use the workflow's exact SDK roots, fixture commands and fresh stores. | Ubuntu semantic job, the CI events above; requires .NET SDKs and offline/restore packages listed there. |
+| Supply chain | `cargo install cargo-deny --locked`, `cargo deny check`; policy in `deny.toml`. | Ubuntu, the CI events above; run locally for dependency changes. |
+| Additional workflows | Angular scope and semantic truth profiles retain their workflow-specific triggers, prerequisites and commands; Scorecard retains its hosted permissions/events. | See `.github/workflows/` for their event filters; a policy pass does not certify them. |
+
+The finite policy fixture suite is `sh tools/check-preflight-selftest.sh`. An individual selector
+from its listing in `tools/tests/preflight/README.md` can be run while developing a gate. The docs,
+architecture, DCO and support-date self-tests remain available as standalone shell delegates.
 
 ## Compile gate for release targets
 

@@ -1,0 +1,6 @@
+version = 1
+toolchain = "1.97.1"
+rustc_commit = "8bab26f4f68e0e26f0bb7960be334d5b520ea452"
+cargo = "cargo 1.97.1 (c980f4866 2026-06-30)"
+clippy = "clippy 0.1.97 (8bab26f4f6 2026-07-14)"
+rustfmt = "rustfmt 1.9.0-stable (8bab26f4f6 2026-07-14)"

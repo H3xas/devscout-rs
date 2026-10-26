@@ -21,49 +21,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Comment hygiene
-        run: python3 .claude/hooks/comment-hygiene.py --scan
-
-      - name: Comment hygiene (commit messages)
-        if: github.event_name == 'pull_request'
-        run: python3 .claude/hooks/comment-hygiene.py --scan-commits origin/${{ github.base_ref }}..HEAD
-
-      - name: Comment hygiene (selfcheck)
-        run: python3 .claude/hooks/comment-hygiene.py --selfcheck
-
-      - name: Architecture guide covers source, integration tests and fixture/support folders
-        run: sh tools/check-architecture.sh
-
-      - name: Architecture guide checker self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-architecture-selftest.sh
-
-      - name: Docs hygiene (privacy and relative Markdown links)
-        run: sh tools/check-docs-hygiene.sh
-
-      - name: Docs hygiene self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-docs-hygiene-selftest.sh
-
-      - name: Relative Markdown link checker self-tests
-        run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_markdown_links.py
-
-      - name: Size and complexity ratchet
-        run: sh tools/check-size-and-complexity.sh
-
-      - name: Size and complexity ratchet self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-size-and-complexity-selftest.sh
-
-      - name: DCO sign-off checker self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-dco-selftest.sh
-
-      - name: Clippy baseline self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-clippy-baseline-selftest.sh
-
-      - name: Support matrix since dates
-        run: sh tools/check-support-matrix-since.sh
-
-      - name: Support matrix since dates self-test
-        run: python3 tools/check-test-temp-cleanup.py -- sh tools/check-support-matrix-since-selftest.sh
-
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
         with:
@@ -106,18 +63,19 @@ jobs:
       - name: Stability inventory covers binary help
         run: python3 tools/check-stability-inventory.py --binary target/debug/devscout
 
-      - name: cargo clippy
-        run: cargo clippy --lib --bins --locked
+      - name: Install qualified policy producer
+        run: rustup toolchain install 1.97.1 --profile minimal --component clippy --component rustfmt
 
-      - name: Clippy baseline against the merge base
+      - name: Policy preflight
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-        run: sh tools/check-clippy-baseline.sh "$BASE"
-
-      - name: Library docs (rustdoc warnings denied)
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --no-deps --lib --locked
+          SUBMITTED_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
+        run: |
+          if [ -n "$SUBMITTED_HEAD" ]; then
+            python3 tools/check-test-temp-cleanup.py -- sh tools/preflight.sh --base "$BASE" --submitted-head "$SUBMITTED_HEAD"
+          else
+            python3 tools/check-test-temp-cleanup.py -- sh tools/preflight.sh --base "$BASE"
+          fi
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -151,22 +109,6 @@ jobs:
           node --version
           python3 tools/check-test-temp-cleanup.py -- node tools/fact-export/check.mjs --selftest
           node tools/fact-export/check.mjs fixtures/fact-export/*.ndjson
-
-      # v0.1.0: fmt/clippy gates are intentionally skipped so first release
-      # isn't blocked on style convergence. fmt only runs, and only as a
-      # check, once the project has opted into a convention via rustfmt.toml.
-      - name: Check for rustfmt.toml
-        id: rustfmt_cfg
-        run: |
-          if [ -f rustfmt.toml ] || [ -f .rustfmt.toml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: cargo fmt --check
-        if: steps.rustfmt_cfg.outputs.present == 'true'
-        run: cargo fmt --all -- --check
 
   native-temp-cleanup:
     name: Native temporary folder cleanup (${{ matrix.os }})
