@@ -22,6 +22,7 @@ mod impact_ranking;
 mod imported;
 mod index;
 mod member;
+mod member_rows;
 mod name_hint;
 mod next;
 mod pick;
@@ -233,6 +234,14 @@ fn ext_uses_member(from_file: &str, from_line: usize, to: &str, to_file: &str) -
         source: None,
         overload_signature: None,
     }
+}
+
+// The same `uses-member` edge, recording the member its line reads.
+fn reads(mut edge: graph::Edge, name: &str) -> graph::Edge {
+    if let graph::Edge::UsesMember { member, .. } = &mut edge {
+        *member = Some(name.into());
+    }
+    edge
 }
 
 fn heuristic_uses_type(from_file: &str, from_line: usize, to: &str, to_file: &str) -> graph::Edge {

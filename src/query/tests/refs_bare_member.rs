@@ -47,29 +47,41 @@ fn member_fixture() -> (graph::Graph, PathBuf) {
             ),
         ],
         vec![
-            uses_member(
-                "Books/Consumer.cs",
-                1,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    1,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "Post",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                2,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    2,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "PostEx",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                3,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    3,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "Approve",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                4,
-                "App.Books.Journal",
-                "Books/Journal.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    4,
+                    "App.Books.Journal",
+                    "Books/Journal.cs",
+                ),
+                "Approve",
             ),
         ],
     );

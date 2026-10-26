@@ -41,13 +41,13 @@ fn lossy_graph() -> graph::Graph {
             ),
         ],
         vec![
-            uses_member(CONSUMER, 1, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 2, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 3, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 4, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 5, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 6, "App.Books.Ledger", LEDGER),
-            uses_member(CONSUMER, 7, "App.Books.Ledger", LEDGER),
+            reads(uses_member(CONSUMER, 1, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 2, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 3, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 4, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 5, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 6, "App.Books.Ledger", LEDGER), "Post"),
+            reads(uses_member(CONSUMER, 7, "App.Books.Ledger", LEDGER), "Post"),
             uses_type(CONSUMER, 1, "App.Books.Widget", WIDGET),
             uses_type(CONSUMER, 2, "App.Books.Widget", WIDGET),
             uses_type(CONSUMER, 3, "App.Books.Widget", WIDGET),
@@ -214,11 +214,9 @@ fn refs_lossy_ac_3_missing_files_and_out_of_range_lines_keep_previous_behavior()
     let body: &[u8] = b"Ledger.Post(1);\n";
     let root = lossy_root(body);
     let mut g = lossy_graph();
-    g.edges.push(uses_member(
-        "Books/Missing.cs",
-        5,
-        "App.Books.Ledger",
-        LEDGER,
+    g.edges.push(reads(
+        uses_member("Books/Missing.cs", 5, "App.Books.Ledger", LEDGER),
+        "Post",
     ));
     g.edges
         .push(uses_type("Books/Missing.cs", 5, "App.Books.Widget", WIDGET));
