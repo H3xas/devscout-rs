@@ -327,6 +327,10 @@ pub fn ts_inputs_path(root: &Path) -> PathBuf {
 // a quoted key on `this`, and keeps the old partial reads for `this[key]` and
 // `handle(this)`, so a map reusing it would keep that member's edge missing and
 // the refusal row absent.
+//
+// v62 admits the short and namespace-qualified attribute forms in the transport
+// prefilter. A cached fragment of an unchanged file with only either form lacks
+// its entity-name site, so reusing it would keep the fact missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -476,6 +480,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v59.json",
     "fragments-v60.json",
     "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

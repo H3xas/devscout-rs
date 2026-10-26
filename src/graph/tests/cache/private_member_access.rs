@@ -44,6 +44,6 @@ fn private_member_access_ac_6_old_cache_is_swept_and_matches_cold() {
     assert_eq!(precise(&rebuild(&cold)), 0);
     let reused = temp_dir("private-member-current-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, r#"{"Private.cs":7}"#, "-v61");
+    plant_cache_pair(&reused, &stale, r#"{"Private.cs":7}"#, "-v62");
     assert_eq!(precise(&rebuild(&reused)), 1);
 }

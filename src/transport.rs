@@ -20,6 +20,7 @@ mod constants;
 mod fact_types;
 mod inherited;
 mod inputs;
+mod prefilter;
 mod qualify;
 mod scope;
 mod site_types;
