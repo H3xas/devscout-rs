@@ -4,6 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod dot_directories;
+mod esm_package_entries;
 mod package_map_targets;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -42,6 +44,30 @@ fn resolve(root: &Temp, files: &[&str], spec: &str, usage: Usage) -> Resolution 
         config: &config,
     }
     .resolve(files[0], spec, usage)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Form {
+    Static,
+    Require,
+    Dynamic,
+}
+
+// A static import and an export-from both take the importing file's format.
+fn resolve_as(root: &Temp, files: &[&str], from: &str, spec: &str, form: Form) -> Resolution {
+    let (alias, config) = read_ts_resolution(&root.0, files.iter().copied());
+    let file_set: HashSet<&str> = files.iter().copied().collect();
+    let resolver = Resolver {
+        files: &file_set,
+        alias: &alias,
+        config: &config,
+    };
+    let usage = match form {
+        Form::Static => resolver.static_usage(from),
+        Form::Require => Usage::Require,
+        Form::Dynamic => Usage::Import,
+    };
+    resolver.resolve(from, spec, usage)
 }
 
 fn target(answer: Resolution) -> Option<String> {
@@ -202,28 +228,6 @@ fn module_resolution_ac_3_esm_maps_do_not_append_extensions_to_dotted_targets() 
     ];
     assert!(target(resolve(&root, &files, "#own", Usage::Import)).is_none());
     assert!(target(resolve(&root, &files, "pkg", Usage::Import)).is_none());
-}
-
-#[test]
-fn module_resolution_ac_3_esm_package_main_can_probe_dotted_targets() {
-    let root = Temp::new();
-    root.write(
-        "tsconfig.json",
-        r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
-    );
-    root.write(
-        "package.json",
-        r#"{"type":"module","workspaces":["packages/*"]}"#,
-    );
-    root.write(
-        "packages/pkg/package.json",
-        r#"{"name":"pkg","type":"module","main":"./src/user.service"}"#,
-    );
-    let files = ["src/use.ts", "packages/pkg/src/user.service.ts"];
-    assert_eq!(
-        target(resolve(&root, &files, "pkg", Usage::Import)).as_deref(),
-        Some("packages/pkg/src/user.service.ts")
-    );
 }
 
 #[test]

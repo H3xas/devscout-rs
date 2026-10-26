@@ -15,7 +15,31 @@ resolution. A scope with no declared mode also keeps the previous resolution.
 | `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. A map target never gains an invented extension. |
 
 Format comes from `.mts`/`.mjs` (ESM), `.cts`/`.cjs` (CommonJS), or the nearest accepted
-`package.json` `type` for `.ts`, `.tsx`, `.js` and `.jsx`. A package's `exports` map can be a root
+`package.json` `type` for `.ts`, `.tsx`, `.js` and `.jsx`. A static import and an export-from
+take the format of the importing file. A `require()` is a CommonJS import, and a literal dynamic
+`import()` is an ESM import.
+
+A relative specifier can end in a `.` or `..` path segment, such as `.`, `./`, `..` or
+`../../utils/.`. Such a specifier names a directory in every declared mode. In bundler and
+node10, and for a CommonJS import under node16 or nodenext, it resolves only through that
+directory: the `main` of its `package.json`, then its index. A same-named file beside the
+directory, such as `utils.ts` beside `utils/`, does not answer it. An ESM import under node16 or
+nodenext gets no edge for it. If the directory has a target in the index, the reason is
+`directory-import-not-allowed`. Otherwise, the reason is `target-not-indexed`.
+
+An ESM import under node16 or nodenext reads a workspace package without `exports` by the ESM
+rules. A `type: module` package reads its `main` as the exact name that the manifest writes. A
+`main` with a supported extension resolves as a map target does, and it can use a declared
+`outDir` mapping. A `main` with no extension, or one that names a directory, gets no extension
+and no index. Another package reads its `main` by the CommonJS rules. An empty `main` counts as
+absent. A `main` that names a declaration file in the index stops the lookup with
+`declaration-only-target`. When the `main` has no target, the package root falls back to its
+`index.js`, which can reach `index.ts`, `index.tsx` or `index.js`. A subpath such as
+`pkg/src/helper` must write its extension, and it has no directory index. A subpath directory
+with its own `package.json` follows the `main` of that file, by the rules of its own `type`. A
+CommonJS import, bundler and node10 keep the package rules of the table.
+
+A package's `exports` map can be a root
 target, subpath map, pattern or nested condition map; a present map that does not match blocks a
 directory fallback. `null` excludes a target. The `types` condition, `types`/`typings` fields and
 the package `module` field do not produce an implementation edge.
@@ -80,7 +104,7 @@ are omitted when empty.
 | Reason | Meaning |
 | --- | --- |
 | `bare-package-outside-workspace` | No workspace member or local alias names the package. |
-| `esm-extension-required` | A node16/nodenext ESM relative import omits the required extension. |
+| `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a package `main` or a package subpath. |
 | `directory-import-not-allowed` | A node16/nodenext ESM import names a directory. |
 | `exports-subpath-not-matched` | A present `exports` map has no matching subpath. |
 | `imports-specifier-not-matched` | The package's `imports` map has no matching `#` name. |
