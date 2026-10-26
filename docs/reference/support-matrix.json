@@ -300,7 +300,7 @@
             "csharp": {
               "status": "supported",
               "since": "0.1",
-              "note": "Precise edges, plus heuristic ext and guess edges that `--no-guess` removes.",
+              "note": "Precise edges, plus heuristic ext and guess edges; `--no-guess` drops only guess and keeps ext.",
               "evidence": [
                 { "test": "tests/csharp_syntax_matrix.rs::every_must_row_that_produces_at_base_keeps_producing" },
                 { "test": "tests/cli_no_guess.rs::refs_names_each_tier_with_its_own_word_and_marks_it_with_its_own_compact_character" }

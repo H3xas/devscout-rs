@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
+  flag's effect and states that no flag drops `ext` edges.
 - Angular structural expressions and explicit-template host bindings use the enclosing scope;
   new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
 - Experimental `at` includes decorators across comments for classes, methods, fields and accessors
