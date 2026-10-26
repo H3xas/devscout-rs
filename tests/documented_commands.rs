@@ -10,11 +10,13 @@
 //!
 //! SAFETY: every spawned process gets `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB`
 //! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
-//! removed, so a run reads and writes nothing outside its own sandbox.
+//! removed from its start, the Git starts included, so a run reads and writes
+//! nothing outside its own sandbox.
 
 mod test_process;
 
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -77,11 +79,26 @@ fn read_page(path: &str) -> String {
         .unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
 }
 
-/// Runs `git` through the shared helper, so every inherited `GIT_` name is
-/// already gone and a hook that set `GIT_DIR` cannot point this process at
-/// another repository.
+/// A Git start built from `vars`: every inherited `GIT_` and `SCOUT_` name is
+/// removed and the fixture Git identity is set.
+///
+/// The runner gives this builder the process environment, so a hook that
+/// exported a `SCOUT_` name cannot reach a Git process the runner starts.
+fn git_command_from(vars: &[(OsString, OsString)]) -> Command {
+    let mut command = test_process::clean_command_from("git", vars);
+    for (name, _) in vars {
+        if test_process::is_inherited_scout_name(name) {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
+/// Runs `git` through the runner Git builder, so every inherited `GIT_` and
+/// `SCOUT_` name is already gone and a hook that set `GIT_DIR` cannot point
+/// this process at another repository.
 fn git_output(dir: &Path, args: &[&str]) -> Output {
-    test_process::git_command()
+    git_command_from(&env::vars_os().collect::<Vec<_>>())
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -410,12 +427,7 @@ impl Sandbox {
             self.repo.display()
         );
         let tree = git_lines(&self.repo, &["write-tree"]).remove(0);
-        let output = test_process::git_command()
-            .args(["commit-tree", &tree, "-m", "init"])
-            .current_dir(&self.repo)
-            .stdin(Stdio::null())
-            .output()
-            .expect("git commit-tree must run");
+        let output = git_output(&self.repo, &["commit-tree", tree.as_str(), "-m", "init"]);
         assert!(
             output.status.success(),
             "git commit-tree failed: {output:?}"
@@ -445,13 +457,6 @@ impl Sandbox {
             .args(argv)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
-        for (name, _) in env::vars_os() {
-            if let Some(name) = name.to_str() {
-                if name.starts_with("SCOUT_") {
-                    command.env_remove(name);
-                }
-            }
-        }
         command
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", self.registry())
@@ -1297,4 +1302,207 @@ fn console_prefix_ac_3_later_errors_keep_physical_lines() {
         .expect("an opener without the space stays output");
     assert_eq!(blocks[0].steps.len(), 1);
     assert_eq!(blocks[0].steps[0].expected, ["ok", "$devscout find Order"]);
+}
+
+/// The variable a parent run gives its child to name the folder the child
+/// writes into. It starts with `SCOUT_`, so the runner also removes it from
+/// every start and the parent can prove that.
+const RUNNER_CHILD_ROOT: &str = "SCOUT_RUNNER_ENV_ROOT";
+const RUNNER_CHILD_SENTINEL: &str = "SCOUT_REVIEW_SENTINEL";
+
+/// The last value a start carries for `name`: `None` when neither the builder
+/// nor the helper mentions the name, `Some(None)` when the start removes it,
+/// and `Some(Some(value))` when the start sets it.
+fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
+    command
+        .get_envs()
+        .filter(|(key, _)| *key == name)
+        .last()
+        .map(|(_, value)| value)
+}
+
+#[cfg(unix)]
+fn non_utf8_scout_name() -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+    OsString::from_vec(b"SCOUT_\xff".to_vec())
+}
+
+/// A fresh folder the parent gives the child test, with no earlier run in it.
+fn runner_child_root(label: &str) -> PathBuf {
+    let base = env::temp_dir().join(format!(
+        "devscout-runner-env-{label}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).expect("create the child root");
+    fs::canonicalize(&base).expect("canonicalize the child root")
+}
+
+/// Starts one child test of this binary again, with the inherited `SCOUT_`
+/// names that the runner must remove.
+fn start_runner_child(test_name: &str, base: &Path) -> Output {
+    let mut command =
+        test_process::clean_command(std::env::current_exe().expect("test executable"));
+    command
+        .args([test_name, "--exact", "--nocapture", "--test-threads=1"])
+        .env(RUNNER_CHILD_ROOT, base)
+        .env(RUNNER_CHILD_SENTINEL, "1")
+        .stdin(Stdio::null());
+    #[cfg(unix)]
+    command.env(non_utf8_scout_name(), "1");
+    command.output().expect("start the child test")
+}
+
+#[test]
+fn runner_scout_env_ac_1_the_git_builder_removes_each_inherited_scout_name() {
+    let mut vars: Vec<(OsString, OsString)> = vec![
+        ("SCOUT_REVIEW_SENTINEL".into(), "1".into()),
+        ("SCOUT_REGISTRY".into(), "/decoy/repos.json".into()),
+        ("SCOUT_CONTENT_DB".into(), "/decoy/content.db".into()),
+        ("SCOUT_EXPERIMENTAL".into(), "1".into()),
+        ("XSCOUT_A".into(), "1".into()),
+        ("scout_a".into(), "1".into()),
+        ("GIT_DIR".into(), "/decoy/.git".into()),
+    ];
+    #[cfg(unix)]
+    let binary_name = {
+        let name = non_utf8_scout_name();
+        vars.push((name.clone(), "1".into()));
+        name
+    };
+
+    let command = git_command_from(&vars);
+    for name in [
+        "SCOUT_REVIEW_SENTINEL",
+        "SCOUT_REGISTRY",
+        "SCOUT_CONTENT_DB",
+        "SCOUT_EXPERIMENTAL",
+        "GIT_DIR",
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(None),
+            "{name} is not removed"
+        );
+    }
+    #[cfg(unix)]
+    assert_eq!(
+        last_env(&command, &binary_name),
+        Some(None),
+        "a non-utf-8 SCOUT_ name is not removed"
+    );
+    for name in ["XSCOUT_A", "scout_a"] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            None,
+            "{name} reaches the start"
+        );
+    }
+    for (name, value) in [
+        ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
+        ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
+        ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
+        ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(Some(OsStr::new(value))),
+            "{name} carries the wrong value"
+        );
+    }
+}
+
+#[test]
+fn runner_scout_env_ac_3_a_spawned_git_process_holds_no_scout_name() {
+    let base = runner_child_root("git");
+    let output = start_runner_child("runner_scout_env_ac_3_child", &base);
+
+    assert!(
+        output.status.success(),
+        "the child failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let file = base.join("git-env");
+    assert!(file.exists(), "the child wrote no Git environment");
+    let bytes = fs::read(&file).expect("read the Git environment");
+    for line in bytes.split(|byte| *byte == b'\n') {
+        assert!(
+            !line.starts_with(b"SCOUT_"),
+            "the Git process holds an inherited SCOUT_ name: {}",
+            String::from_utf8_lossy(line)
+        );
+    }
+}
+
+#[test]
+fn runner_scout_env_ac_3_child() {
+    let Some(root) = env::var_os(RUNNER_CHILD_ROOT) else {
+        return;
+    };
+    assert!(
+        env::var_os(RUNNER_CHILD_SENTINEL).is_some(),
+        "the child holds no inherited sentinel"
+    );
+    let base = PathBuf::from(root);
+    let output = git_output(&base, &["-c", "alias.dumpenv=!env", "dumpenv"]);
+    assert!(
+        output.status.success(),
+        "git alias failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    fs::write(base.join("git-env"), &output.stdout).expect("write the Git environment");
+}
+
+#[test]
+fn runner_scout_env_ac_4_the_devscout_start_keeps_its_sandbox_values() {
+    let base = runner_child_root("devscout");
+    let output = start_runner_child("runner_scout_env_ac_4_child", &base);
+
+    assert!(
+        output.status.success(),
+        "the child failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        base.join("devscout-env").exists(),
+        "the child wrote no environment marker"
+    );
+}
+
+#[test]
+fn runner_scout_env_ac_4_child() {
+    let Some(root) = env::var_os(RUNNER_CHILD_ROOT) else {
+        return;
+    };
+    assert!(
+        env::var_os(RUNNER_CHILD_SENTINEL).is_some(),
+        "the child holds no inherited sentinel"
+    );
+    let sandbox = Sandbox::new("env-child");
+    let command = sandbox.command(&[]);
+    assert_eq!(
+        last_env(&command, OsStr::new(RUNNER_CHILD_SENTINEL)),
+        Some(None),
+        "the sentinel is not removed"
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        last_env(&command, &non_utf8_scout_name()),
+        Some(None),
+        "a non-utf-8 SCOUT_ name is not removed"
+    );
+    let registry = sandbox.registry();
+    let content_db = sandbox.home.join("content.db");
+    for (name, value) in [
+        ("HOME", sandbox.home.as_os_str()),
+        ("SCOUT_REGISTRY", registry.as_os_str()),
+        ("SCOUT_CONTENT_DB", content_db.as_os_str()),
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(Some(value)),
+            "{name} carries the wrong value"
+        );
+    }
+    fs::write(PathBuf::from(root).join("devscout-env"), "ok").expect("write the marker");
 }
