@@ -141,9 +141,9 @@ two.
 
 | Surface | Tier | Since | Due | Status | Note |
 | --- | --- | --- | --- | --- | --- |
-| docs/answer-contract.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [JSON output](reference/json-output.md). |
-| docs/csharp-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [C# constructs](reference/csharp-constructs.md). |
-| docs/dotnet-target-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [.NET targets](reference/dotnet-targets.md). |
-| docs/call-site-evidence-matrix.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [Call-site evidence](reference/call-site-evidence.md). |
+| docs/answer-contract.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [JSON output](json-output.md). |
+| docs/csharp-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [C# constructs](csharp-constructs.md). |
+| docs/dotnet-target-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [.NET targets](dotnet-targets.md). |
+| docs/call-site-evidence-matrix.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [Call-site evidence](call-site-evidence.md). |
 | at | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=at`. |
 | batch | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=batch`. |
