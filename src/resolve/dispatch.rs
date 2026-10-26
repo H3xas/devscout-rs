@@ -42,7 +42,7 @@ fn resolve_registered_type(
     let probe = type_probe(raw, ns, &[]);
     match resolve_ref(&probe, &file_ctx.usings, ns, index, file_contexts) {
         Resolution::Resolved(idx, _) => Some(idx),
-        Resolution::Ambiguous(..) | Resolution::External => None,
+        Resolution::Ambiguous(..) | Resolution::External | Resolution::SettledExternal => None,
     }
 }
 
