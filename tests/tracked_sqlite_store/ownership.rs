@@ -116,12 +116,12 @@ fn tracked_sqlite_store_ac_4_symlinks_and_resolved_sidecars() {
             let f = Fixture::new(true);
             let other = Fixture::new(false);
             let link = if kind == "ancestor" {
-                f.root.as_path().join("alias")
+                f.root.join("alias")
             } else {
                 f.db()
             };
             let target = if kind == "ancestor" {
-                other.root.as_path().to_path_buf()
+                other.root.clone()
             } else {
                 other.db()
             };
@@ -137,7 +137,7 @@ fn tracked_sqlite_store_ac_4_symlinks_and_resolved_sidecars() {
             let root = if kind == "ancestor" {
                 link.join("sub/..")
             } else {
-                f.root.as_path().to_path_buf()
+                f.root.clone()
             };
             if kind == "ancestor" {
                 fs::create_dir(other.root.join("sub")).unwrap();

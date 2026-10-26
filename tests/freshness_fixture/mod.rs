@@ -161,7 +161,7 @@ impl Fixture {
 
     /// A linked worktree at the current HEAD, detached so both worktrees share
     /// one commit.
-    pub fn add_worktree(&self, name: &str) -> PathBuf {
+    pub fn add_worktree(&self, name: &str) -> test_process::TestPath {
         let path = self.base.join(name);
         git(
             &self.root,
@@ -173,7 +173,7 @@ impl Fixture {
                 "HEAD",
             ],
         );
-        fs::canonicalize(&path).expect("canonicalize linked worktree")
+        path.canonicalize().expect("canonicalize linked worktree")
     }
 
     pub fn run(&self, args: &[&str]) -> Output {

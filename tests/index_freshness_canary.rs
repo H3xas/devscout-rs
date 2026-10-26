@@ -47,7 +47,7 @@ fn cold_answer(fx: &Fixture, args: &[&str]) -> String {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dst = fx.base.join(format!("cold-{n}"));
-    let _ = fs::remove_dir_all(&dst);
+    assert!(!dst.exists(), "cold copy needs a fresh destination");
     copy_tree(&fx.root, &dst, &|rel| {
         rel == ".git/scout" || rel == ".git/worktrees"
     });

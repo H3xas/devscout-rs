@@ -81,3 +81,41 @@ fn fixture_dir_claim_ac_2_the_unit_seam_skips_a_taken_base_name() {
         );
     })
 }
+
+#[test]
+fn fixture_cleanup_ac_1_drop_final_derived_owner_removes_nested_tree() {
+    crate::test_process::run_test(None, || {
+        let dir = fresh_dir("nested-drop");
+        let raw = dir.as_path().to_path_buf();
+        let clone = dir.clone();
+        let nested = dir.join("nested/child");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("data"), "owned").unwrap();
+        let canonical = nested.canonicalize().unwrap();
+        drop(dir);
+        drop(clone);
+        drop(nested);
+        assert!(raw.is_dir());
+        assert_eq!(fs::read_to_string(canonical.join("data")).unwrap(), "owned");
+        drop(canonical);
+        assert!(!raw.exists());
+    });
+}
+
+#[test]
+fn fixture_cleanup_ac_1_caught_panic_removes_partial_nested_tree() {
+    crate::test_process::run_test(None, || {
+        let mut raw = None;
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let dir = fresh_dir("partial-construction");
+            raw = Some(dir.as_path().to_path_buf());
+            let nested = dir.join("nested/child");
+            fs::create_dir_all(&nested).unwrap();
+            fs::write(nested.join("data"), "owned").unwrap();
+            assert!(dir.is_dir());
+            panic!("partial fixture construction");
+        }));
+        assert!(caught.is_err());
+        assert!(!raw.unwrap().exists());
+    });
+}

@@ -6,14 +6,16 @@ use std::path::{Path, PathBuf};
 use super::test_process;
 
 pub struct Fixture {
+    _base: TestPath,
     pub root: TestPath,
 }
 
 impl Fixture {
     pub fn new(git: bool) -> Self {
-        let root = test_process::fresh_dir("devscout-store-admission");
-        fs::create_dir(root.join(".scout")).unwrap();
-        let fixture = Self { root };
+        let base = test_process::fresh_dir("devscout-store-admission");
+        let root = base.join("repo");
+        fs::create_dir_all(root.join(".scout")).unwrap();
+        let fixture = Self { _base: base, root };
         if git {
             fixture.git(["init", "-q"]);
         }
@@ -44,8 +46,8 @@ impl Fixture {
         out.stdout
     }
 
-    pub fn db(&self) -> PathBuf {
-        self.root.as_path().join(".scout/cache.db")
+    pub fn db(&self) -> TestPath {
+        self.root.join(".scout/cache.db")
     }
 
     pub fn stage(&self, path: &Path) {
@@ -61,6 +63,8 @@ impl Fixture {
         let home = test_process::fresh_dir("devscout-store-home");
         let mut command = test_process::devscout_command();
         command
+            .lease(&self.root)
+            .lease(&home)
             .current_dir(&self.root)
             .env("HOME", &home)
             .env("SCOUT_REGISTRY", home.join("repos.json"))

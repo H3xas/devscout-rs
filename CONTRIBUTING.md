@@ -55,6 +55,52 @@ remove that supplied parent. Invalid declarations or checker arguments refuse wi
 `test-temp-input-invalid` before allocating or launching tests. Creation/removal errors remain
 operational failures. These inputs do not configure the shipped binary.
 
+**Historical temporary folders.** For a one-time cleanup of folders left by older test runs,
+stop all devscout test runs and their children across worktrees. Inspect the absolute temporary
+directory you intend to clean, substitute it below, and run the preview. Inspect every printed
+path, then run the identical block with `delete` in place of `preview`. Keep that directory
+quiescent throughout preview and deletion. Deletion cannot be undone; never run this as part of
+a test run. The command selects only the three listed historical directory families directly
+under the selected root. It skips files, links and reparse points and leaves other prefixes alone.
+
+```sh
+python3 - '/absolute/temporary/root' preview <<'PY'
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+
+root = Path(sys.argv[1])
+mode = sys.argv[2]
+if mode not in ("preview", "delete"):
+    raise SystemExit("mode must be preview or delete")
+root_metadata = root.lstat()
+reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+if (not root.is_absolute() or not stat.S_ISDIR(root_metadata.st_mode)
+        or getattr(root_metadata, "st_file_attributes", 0) & reparse):
+    raise SystemExit("select an absolute, existing directory, not a link")
+prefixes = (
+    "devscout-test-home-",
+    "scout-resolve-test-",
+    "scout-transport-readme-",
+)
+selected = []
+with os.scandir(root) as entries:
+    for entry in entries:
+        if entry.name.startswith(prefixes):
+            metadata = entry.stat(follow_symlinks=False)
+            if (stat.S_ISDIR(metadata.st_mode)
+                    and not getattr(metadata, "st_file_attributes", 0) & reparse):
+                selected.append(root / entry.name)
+for path in sorted(selected):
+    print(repr(os.fspath(path)))
+    if mode == "delete":
+        shutil.rmtree(path)
+print(f"{mode}: {len(selected)} directories")
+PY
+```
+
 CI runs the complete applicable suite and cleanup checks natively on Linux, macOS and Windows.
 Private-index optimization tests are Unix-only. Eight compiler-facts cases use shell engines and
 are Unix-only; its fourteen portable import/status/refusal cases still execute on Windows.
