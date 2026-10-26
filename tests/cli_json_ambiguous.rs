@@ -3,7 +3,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 // `First.Owner` and `Second.Owner` carry the same simple name, so the bare seed
@@ -11,8 +11,8 @@ use std::process::Output;
 const SEED: &str = "Owner";
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -35,12 +35,6 @@ impl Fixture {
             .args(args)
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -69,20 +63,24 @@ fn assert_ambiguous_json(out: &Output) {
 
 #[test]
 fn every_verb_answers_an_ambiguous_type_seed_as_json_under_json() {
-    let fixture = Fixture::new();
-    for verb in ["refs", "read", "impact", "tests"] {
-        let out = fixture.run(&[verb, SEED, "--json"]);
-        assert_ambiguous_json(&out);
-    }
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        for verb in ["refs", "read", "impact", "tests"] {
+            let out = fixture.run(&[verb, SEED, "--json"]);
+            assert_ambiguous_json(&out);
+        }
+    })
 }
 
 #[test]
 fn the_text_candidate_list_is_what_it_was_without_the_flag() {
-    let fixture = Fixture::new();
-    let want = "ambiguous symbol \"Owner\" — 2 candidates:\nFirst.Owner  Collisions.cs:3  class\nSecond.Owner  Collisions.cs:11  class\n";
-    for verb in ["refs", "read", "impact", "tests"] {
-        let out = fixture.run(&[verb, SEED]);
-        assert_eq!(out.status.code(), Some(1), "{verb}: {out:?}");
-        assert_eq!(String::from_utf8(out.stdout).unwrap(), want, "{verb}");
-    }
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let want = "ambiguous symbol \"Owner\" — 2 candidates:\nFirst.Owner  Collisions.cs:3  class\nSecond.Owner  Collisions.cs:11  class\n";
+        for verb in ["refs", "read", "impact", "tests"] {
+            let out = fixture.run(&[verb, SEED]);
+            assert_eq!(out.status.code(), Some(1), "{verb}: {out:?}");
+            assert_eq!(String::from_utf8(out.stdout).unwrap(), want, "{verb}");
+        }
+    })
 }

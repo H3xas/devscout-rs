@@ -17,14 +17,14 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 use sha2::{Digest, Sha256};
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -63,13 +63,6 @@ impl Fixture {
 
     fn graph_json_bytes(&self) -> Vec<u8> {
         fs::read(self.root.join(".scout/graph/graph.json")).unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
     }
 }
 
@@ -129,40 +122,44 @@ const DIRECTION_SHA256: &str = "1d1fe92bb393515efbda2438a44430fb2a9cdfcfb80e1915
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
-    let fx = Fixture::new("csharp-semantic", &["src", "tests"]);
-    let bytes = fx.graph_json_bytes();
-    assert_eq!(
-        bytes.len(),
-        SEMANTIC_LEN,
-        "graph.json length moved on a repository with no bus hop"
-    );
-    assert_eq!(
-        hex_sha256(&bytes),
-        SEMANTIC_SHA256,
-        "graph.json bytes moved on a repository with no bus hop"
-    );
-    assert!(
-        bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 5"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new("csharp-semantic", &["src", "tests"]);
+        let bytes = fx.graph_json_bytes();
+        assert_eq!(
+            bytes.len(),
+            SEMANTIC_LEN,
+            "graph.json length moved on a repository with no bus hop"
+        );
+        assert_eq!(
+            hex_sha256(&bytes),
+            SEMANTIC_SHA256,
+            "graph.json bytes moved on a repository with no bus hop"
+        );
+        assert!(
+            bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
+            "schema_version must stay 5"
+        );
+    })
 }
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
-    let fx = Fixture::new("csharp-direction", &["src"]);
-    let bytes = fx.graph_json_bytes();
-    assert_eq!(
-        bytes.len(),
-        DIRECTION_LEN,
-        "graph.json length moved on a repository with no bus hop"
-    );
-    assert_eq!(
-        hex_sha256(&bytes),
-        DIRECTION_SHA256,
-        "graph.json bytes moved on a repository with no bus hop"
-    );
-    assert!(
-        bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 5"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new("csharp-direction", &["src"]);
+        let bytes = fx.graph_json_bytes();
+        assert_eq!(
+            bytes.len(),
+            DIRECTION_LEN,
+            "graph.json length moved on a repository with no bus hop"
+        );
+        assert_eq!(
+            hex_sha256(&bytes),
+            DIRECTION_SHA256,
+            "graph.json bytes moved on a repository with no bus hop"
+        );
+        assert!(
+            bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
+            "schema_version must stay 5"
+        );
+    })
 }

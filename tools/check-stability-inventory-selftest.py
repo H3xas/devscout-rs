@@ -3,7 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
+import test_temp
 import unittest
 from pathlib import Path
 
@@ -56,7 +56,7 @@ def page():
     )
 
 
-class Parsers(unittest.TestCase):
+class Parsers(test_temp.TestCase):
     def test_complete_inventory_and_repeated_usage(self):
         self.assertEqual(inventory.compare(HELP, page()), [])
         self.assertEqual(inventory.parse_help(HELP), {v for rows in ROWS.values() for v in rows})
@@ -134,9 +134,9 @@ class Parsers(unittest.TestCase):
                     inventory.parse_help(text)
 
 
-class Processes(unittest.TestCase):
+class Processes(test_temp.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="inventory tests ")
+        self.temp = test_temp.TemporaryDirectory(prefix="inventory tests ")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.tools = self.root / "tools"

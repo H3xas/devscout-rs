@@ -8,8 +8,7 @@
 
 #![allow(dead_code)]
 
-#[path = "../test_process/mod.rs"]
-mod test_process;
+pub(crate) use crate::test_process;
 
 use std::env;
 use std::fs;
@@ -26,8 +25,9 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 pub const CALLER_FILE: &str = "src/Caller.cs";
 pub const COMPILATION_FINGERPRINT: &str = "1111111111111111111111111111111111111111";
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!("scout-lane-{prefix}")))
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-lane-{prefix}")))
+        .canonicalize()
         .expect("canonicalize temp dir")
 }
 
@@ -103,8 +103,8 @@ pub fn sha1_hex(bytes: &[u8]) -> String {
 }
 
 pub struct Fixture {
-    pub repo: PathBuf,
-    pub home: PathBuf,
+    pub repo: test_process::TestPath,
+    pub home: test_process::TestPath,
 }
 
 impl Fixture {

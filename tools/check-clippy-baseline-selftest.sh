@@ -38,6 +38,8 @@ import time
 import unittest
 
 ROOT = Path(sys.argv[1])
+sys.path.insert(0, str(ROOT / "tools"))
+import test_temp
 ENV = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 ENV.pop("CARGO_TARGET_DIR", None)
 if sys.platform == "darwin":
@@ -57,11 +59,11 @@ def stream(*messages):
                    (*messages, {"reason": "build-finished", "success": True}))
 
 
-class BaselineTests(unittest.TestCase):
+class BaselineTests(test_temp.TestCase):
     driver_shell = "sh"
 
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="clippy-selftest-")
+        self.temp = test_temp.TemporaryDirectory(prefix="clippy-selftest-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
         self.repo = self.root / "repo with spaces"

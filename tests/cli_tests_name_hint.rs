@@ -22,14 +22,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-tests-hint-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-tests-hint-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -84,8 +83,8 @@ fn files_with(test_file: &str) -> Vec<(String, String)> {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -185,120 +184,128 @@ fn assert_hint_text_says_what_it_is(text: &str) {
 
 #[test]
 fn tests_name_hint_ac_1_no_reference_answer_names_a_same_named_test_file() {
-    let fx = Fixture::named_after_the_symbol();
-    let bar = def_id_named(&fx.graph(), "Bar");
-    let kinds = precise_kinds(&fx.graph(), "Tests/FooTests.cs", &bar);
-    assert!(
-        !kinds.is_empty(),
-        "the fixture must reference Bar over a precise edge, not a guess: {kinds:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::named_after_the_symbol();
+        let bar = def_id_named(&fx.graph(), "Bar");
+        let kinds = precise_kinds(&fx.graph(), "Tests/FooTests.cs", &bar);
+        assert!(
+            !kinds.is_empty(),
+            "the fixture must reference Bar over a precise edge, not a guess: {kinds:?}"
+        );
 
-    let out = fx.run(&["tests", "Foo"]);
-    let text = stdout_of(&out);
-    assert_eq!(out.status.code(), Some(0), "{out:?} {}", stderr_of(&out));
-    assert!(text.contains("0 files"), "{text}");
-    assert!(text.contains("no test references found"), "{text}");
-    assert_hint_text_says_what_it_is(&text);
-    assert!(
-        text.contains(&format!("  Tests/FooTests.cs  references {bar}")),
-        "{text}"
-    );
+        let out = fx.run(&["tests", "Foo"]);
+        let text = stdout_of(&out);
+        assert_eq!(out.status.code(), Some(0), "{out:?} {}", stderr_of(&out));
+        assert!(text.contains("0 files"), "{text}");
+        assert!(text.contains("no test references found"), "{text}");
+        assert_hint_text_says_what_it_is(&text);
+        assert!(
+            text.contains(&format!("  Tests/FooTests.cs  references {bar}")),
+            "{text}"
+        );
 
-    let json = stdout_json(&fx.run(&["tests", "Foo", "--json"]));
-    assert_eq!(json["outcome"], "hit", "{json}");
-    assert_eq!(json["nameHint"][0]["file"], "Tests/FooTests.cs", "{json}");
-    assert_eq!(json["nameHint"][0]["references"][0], bar.as_str(), "{json}");
-    assert_eq!(json["nameHint"][0]["referenceTotal"], 1, "{json}");
+        let json = stdout_json(&fx.run(&["tests", "Foo", "--json"]));
+        assert_eq!(json["outcome"], "hit", "{json}");
+        assert_eq!(json["nameHint"][0]["file"], "Tests/FooTests.cs", "{json}");
+        assert_eq!(json["nameHint"][0]["references"][0], bar.as_str(), "{json}");
+        assert_eq!(json["nameHint"][0]["referenceTotal"], 1, "{json}");
+    })
 }
 
 #[test]
 fn tests_name_hint_ac_2_a_real_reference_answer_carries_no_hint() {
-    let fx = Fixture::named_after_the_symbol();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::named_after_the_symbol();
 
-    let out = fx.run(&["tests", "Bar"]);
-    let text = stdout_of(&out);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(text.contains("Tests/FooTests.cs"), "{text}");
-    assert!(!text.contains("hint ("), "{text}");
+        let out = fx.run(&["tests", "Bar"]);
+        let text = stdout_of(&out);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(text.contains("Tests/FooTests.cs"), "{text}");
+        assert!(!text.contains("hint ("), "{text}");
 
-    let compact = stdout_of(&fx.run(&["tests", "Bar", "--compact"]));
-    assert!(compact.contains("Tests/FooTests.cs"), "{compact}");
-    assert!(!compact.contains("hint "), "{compact}");
+        let compact = stdout_of(&fx.run(&["tests", "Bar", "--compact"]));
+        assert!(compact.contains("Tests/FooTests.cs"), "{compact}");
+        assert!(!compact.contains("hint "), "{compact}");
 
-    let json = stdout_json(&fx.run(&["tests", "Bar", "--json"]));
-    assert_eq!(json["outcome"], "hit", "{json}");
-    assert!(
-        json.get("nameHint").is_none(),
-        "a row is an answer, so no name observation joins it: {json}"
-    );
+        let json = stdout_json(&fx.run(&["tests", "Bar", "--json"]));
+        assert_eq!(json["outcome"], "hit", "{json}");
+        assert!(
+            json.get("nameHint").is_none(),
+            "a row is an answer, so no name observation joins it: {json}"
+        );
+    })
 }
 
 #[test]
 fn tests_name_hint_ac_3_the_hint_changes_nothing_but_its_own_block() {
-    let hinted = Fixture::named_after_the_symbol();
-    let twin = Fixture::twin_with_no_matching_name();
+    crate::test_process::run_test(None, || {
+        let hinted = Fixture::named_after_the_symbol();
+        let twin = Fixture::twin_with_no_matching_name();
 
-    let bar = def_id_named(&hinted.graph(), "Bar");
-    let heading = "hint (file name only, not a test reference):\n";
-    let row = format!("  Tests/FooTests.cs  references {bar}\n");
-    let hinted_text = stdout_of(&hinted.run(&["tests", "Foo"]));
-    let twin_text = stdout_of(&twin.run(&["tests", "Foo"]));
-    assert!(hinted_text.contains(heading), "{hinted_text}");
-    assert!(
-        hinted_text.replace(heading, "").replace(&row, "") == twin_text,
-        "the heading and the hint rows are the whole difference\n{hinted_text}\n{twin_text}"
-    );
+        let bar = def_id_named(&hinted.graph(), "Bar");
+        let heading = "hint (file name only, not a test reference):\n";
+        let row = format!("  Tests/FooTests.cs  references {bar}\n");
+        let hinted_text = stdout_of(&hinted.run(&["tests", "Foo"]));
+        let twin_text = stdout_of(&twin.run(&["tests", "Foo"]));
+        assert!(hinted_text.contains(heading), "{hinted_text}");
+        assert!(
+            hinted_text.replace(heading, "").replace(&row, "") == twin_text,
+            "the heading and the hint rows are the whole difference\n{hinted_text}\n{twin_text}"
+        );
 
-    let hinted_text_out = hinted.run(&["tests", "Foo"]);
-    let twin_text_out = twin.run(&["tests", "Foo"]);
-    assert_eq!(hinted_text_out.status.code(), twin_text_out.status.code());
+        let hinted_text_out = hinted.run(&["tests", "Foo"]);
+        let twin_text_out = twin.run(&["tests", "Foo"]);
+        assert_eq!(hinted_text_out.status.code(), twin_text_out.status.code());
 
-    let hinted_out = hinted.run(&["tests", "Foo", "--json"]);
-    let twin_out = twin.run(&["tests", "Foo", "--json"]);
-    assert_eq!(hinted_out.status.code(), twin_out.status.code());
+        let hinted_out = hinted.run(&["tests", "Foo", "--json"]);
+        let twin_out = twin.run(&["tests", "Foo", "--json"]);
+        assert_eq!(hinted_out.status.code(), twin_out.status.code());
 
-    let hinted_json = stdout_of(&hinted_out);
-    let twin_json = stdout_of(&twin_out);
-    let member = format!(
-        r#""nameHint":[{{"file":"Tests/FooTests.cs","references":["{bar}"],"referenceTotal":1}}],"#
-    );
-    assert!(hinted_json.contains(&member), "{hinted_json}");
-    assert_eq!(
-        hinted_json.replace(&member, ""),
-        twin_json,
-        "the json answers must be equal once the hint member is removed"
-    );
+        let hinted_json = stdout_of(&hinted_out);
+        let twin_json = stdout_of(&twin_out);
+        let member = format!(
+            r#""nameHint":[{{"file":"Tests/FooTests.cs","references":["{bar}"],"referenceTotal":1}}],"#
+        );
+        assert!(hinted_json.contains(&member), "{hinted_json}");
+        assert_eq!(
+            hinted_json.replace(&member, ""),
+            twin_json,
+            "the json answers must be equal once the hint member is removed"
+        );
 
-    let hinted_value = stdout_json(&hinted_out);
-    let twin_value = stdout_json(&twin_out);
-    for key in [
-        "rows",
-        "testFileCount",
-        "refCount",
-        "heuristicFileCount",
-        "heuristicRefCount",
-        "outcome",
-        "next",
-        "schema_version",
-    ] {
-        assert_eq!(hinted_value[key], twin_value[key], "{key}");
-    }
+        let hinted_value = stdout_json(&hinted_out);
+        let twin_value = stdout_json(&twin_out);
+        for key in [
+            "rows",
+            "testFileCount",
+            "refCount",
+            "heuristicFileCount",
+            "heuristicRefCount",
+            "outcome",
+            "next",
+            "schema_version",
+        ] {
+            assert_eq!(hinted_value[key], twin_value[key], "{key}");
+        }
+    })
 }
 
 #[test]
 fn tests_name_hint_lists_every_matching_file_in_path_order() {
-    let fx = Fixture::named_after_the_symbol();
-    let second = fx.root.join("Tests/Deep/FooTests.cs");
-    fs::create_dir_all(second.parent().unwrap()).unwrap();
-    fs::write(&second, FOOTESTS).unwrap();
-    assert!(fx.run(&["map", "."]).status.success());
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::named_after_the_symbol();
+        let second = fx.root.join("Tests/Deep/FooTests.cs");
+        fs::create_dir_all(second.parent().unwrap()).unwrap();
+        fs::write(&second, FOOTESTS).unwrap();
+        assert!(fx.run(&["map", "."]).status.success());
 
-    let json = stdout_json(&fx.run(&["tests", "Foo", "--json"]));
-    let files: Vec<&str> = json["nameHint"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["file"].as_str().unwrap())
-        .collect();
-    assert_eq!(files, vec!["Tests/Deep/FooTests.cs", "Tests/FooTests.cs"]);
+        let json = stdout_json(&fx.run(&["tests", "Foo", "--json"]));
+        let files: Vec<&str> = json["nameHint"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["file"].as_str().unwrap())
+            .collect();
+        assert_eq!(files, vec!["Tests/Deep/FooTests.cs", "Tests/FooTests.cs"]);
+    })
 }

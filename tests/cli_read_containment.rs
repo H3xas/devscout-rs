@@ -12,7 +12,6 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
@@ -20,8 +19,8 @@ use serde_json::Value;
 const CARGO_TOML: &str = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -32,7 +31,7 @@ impl Fixture {
         fs::create_dir_all(&root).expect("create root");
         fs::create_dir_all(&home).expect("create home");
         let fx = Fixture {
-            root: fs::canonicalize(&root).expect("canonicalize root"),
+            root: root.canonicalize().expect("canonicalize root"),
             home,
         };
         for (rel, body) in files {
@@ -73,7 +72,7 @@ impl Fixture {
         serde_json::from_str(self.stdout(args).trim()).expect("json answer")
     }
 
-    fn graph_dir(&self) -> PathBuf {
+    fn graph_dir(&self) -> test_process::TestPath {
         self.root.join(".scout/graph")
     }
 
@@ -166,41 +165,46 @@ fn ts_shapes() -> Vec<(String, String)> {
 
 #[test]
 fn read_containment_ac_1_javascript_lists_outside_references_on_shared_lines() {
-    let fx = Fixture::new("ac1-js", JS_SHAPES);
-    for symbol in [
-        "src/one.js#one",
-        "src/three.js#three",
-        "src/five.js#five",
-        "src/six.js#six",
-    ] {
-        assert_read_matches_refs(&fx, symbol, 1);
-    }
-    assert_read_rows(&fx, "src/one.js#one", &["call src/one.js:1"], 1);
-    assert_read_rows(&fx, "src/three.js#three", &["call src/three.js:3"], 1);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new("ac1-js", JS_SHAPES);
+        for symbol in [
+            "src/one.js#one",
+            "src/three.js#three",
+            "src/five.js#five",
+            "src/six.js#six",
+        ] {
+            assert_read_matches_refs(&fx, symbol, 1);
+        }
+        assert_read_rows(&fx, "src/one.js#one", &["call src/one.js:1"], 1);
+        assert_read_rows(&fx, "src/three.js#three", &["call src/three.js:3"], 1);
+    })
 }
 
 #[test]
 fn read_containment_ac_1_typescript_lists_outside_references_on_shared_lines() {
-    let shapes = ts_shapes();
-    let files: Vec<(&str, &str)> = shapes
-        .iter()
-        .map(|(rel, body)| (rel.as_str(), body.as_str()))
-        .collect();
-    let fx = Fixture::new("ac1-ts", &files);
-    for symbol in [
-        "src/one.ts#one",
-        "src/three.ts#three",
-        "src/five.ts#five",
-        "src/six.ts#six",
-    ] {
-        assert_read_matches_refs(&fx, symbol, 1);
-    }
-    assert_read_rows(&fx, "src/five.ts#five", &["call src/five.ts:1"], 1);
+    crate::test_process::run_test(None, || {
+        let shapes = ts_shapes();
+        let files: Vec<(&str, &str)> = shapes
+            .iter()
+            .map(|(rel, body)| (rel.as_str(), body.as_str()))
+            .collect();
+        let fx = Fixture::new("ac1-ts", &files);
+        for symbol in [
+            "src/one.ts#one",
+            "src/three.ts#three",
+            "src/five.ts#five",
+            "src/six.ts#six",
+        ] {
+            assert_read_matches_refs(&fx, symbol, 1);
+        }
+        assert_read_rows(&fx, "src/five.ts#five", &["call src/five.ts:1"], 1);
+    })
 }
 
 #[test]
 fn read_containment_ac_1_csharp_lists_outside_references_on_shared_lines() {
-    let fx = Fixture::new(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
         "ac1-cs",
         &[
             (
@@ -221,18 +225,20 @@ fn read_containment_ac_1_csharp_lists_outside_references_on_shared_lines() {
             ),
         ],
     );
-    for symbol in ["N.Alpha", "N.Opener", "N.Gamma", "Solo"] {
-        assert_read_matches_refs(&fx, symbol, 1);
-    }
-    assert_read_rows(&fx, "N.Alpha", &["inherits src/Alpha.cs:1"], 1);
-    assert_read_rows(&fx, "N.Opener", &["uses-type src/First.cs:2"], 1);
-    assert_read_rows(&fx, "N.Gamma", &["inherits src/Gamma.cs:4"], 1);
-    assert_read_rows(&fx, "Solo", &["uses-type src/Solo.cs:1"], 1);
+        for symbol in ["N.Alpha", "N.Opener", "N.Gamma", "Solo"] {
+            assert_read_matches_refs(&fx, symbol, 1);
+        }
+        assert_read_rows(&fx, "N.Alpha", &["inherits src/Alpha.cs:1"], 1);
+        assert_read_rows(&fx, "N.Opener", &["uses-type src/First.cs:2"], 1);
+        assert_read_rows(&fx, "N.Gamma", &["inherits src/Gamma.cs:4"], 1);
+        assert_read_rows(&fx, "Solo", &["uses-type src/Solo.cs:1"], 1);
+    })
 }
 
 #[test]
 fn read_containment_ac_1_rust_lists_outside_references_on_shared_lines() {
-    let fx = Fixture::new(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
         "ac1-rs",
         &[
             ("Cargo.toml", CARGO_TOML),
@@ -242,11 +248,12 @@ fn read_containment_ac_1_rust_lists_outside_references_on_shared_lines() {
             ),
         ],
     );
-    for symbol in ["src/lib.rs#one", "src/lib.rs#three", "src/lib.rs#five"] {
-        assert_read_matches_refs(&fx, symbol, 1);
-    }
-    assert_read_rows(&fx, "src/lib.rs#three", &["uses-member src/lib.rs:3"], 1);
-    assert_read_rows(&fx, "src/lib.rs#five", &["uses-member src/lib.rs:4"], 1);
+        for symbol in ["src/lib.rs#one", "src/lib.rs#three", "src/lib.rs#five"] {
+            assert_read_matches_refs(&fx, symbol, 1);
+        }
+        assert_read_rows(&fx, "src/lib.rs#three", &["uses-member src/lib.rs:3"], 1);
+        assert_read_rows(&fx, "src/lib.rs#five", &["uses-member src/lib.rs:4"], 1);
+    })
 }
 
 const RECURSION_JS: &str = "export function seven(){ return seven() }\nexport function eight() {\n  return eight()\n}\nexport function nine(){ return nine() } export function ten(){ return nine() }\n";
@@ -258,25 +265,28 @@ const NODE_CS: &str =
 
 #[test]
 fn read_containment_ac_2_references_inside_the_declaration_stay_hidden() {
-    let fx = Fixture::new(
-        "ac2",
-        &[
-            ("src/rec.js", RECURSION_JS),
-            ("Cargo.toml", CARGO_TOML),
-            ("src/lib.rs", RECURSION_RS),
-            ("src/Node.cs", NODE_CS),
-        ],
-    );
-    assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
-    assert_read_rows(&fx, "src/rec.js#eight", &[], 1);
-    assert_read_rows(&fx, "src/lib.rs#r1", &[], 1);
-    assert_read_rows(&fx, "src/lib.rs#r2", &[], 1);
-    assert_read_rows(&fx, "N.Node", &[], 2);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "ac2",
+            &[
+                ("src/rec.js", RECURSION_JS),
+                ("Cargo.toml", CARGO_TOML),
+                ("src/lib.rs", RECURSION_RS),
+                ("src/Node.cs", NODE_CS),
+            ],
+        );
+        assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
+        assert_read_rows(&fx, "src/rec.js#eight", &[], 1);
+        assert_read_rows(&fx, "src/lib.rs#r1", &[], 1);
+        assert_read_rows(&fx, "src/lib.rs#r2", &[], 1);
+        assert_read_rows(&fx, "N.Node", &[], 2);
+    })
 }
 
 #[test]
 fn read_containment_ac_3_one_line_with_an_inside_and_an_outside_reference() {
-    let fx = Fixture::new(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
         "ac3",
         &[
             ("src/rec.js", RECURSION_JS),
@@ -286,16 +296,18 @@ fn read_containment_ac_3_one_line_with_an_inside_and_an_outside_reference() {
             ),
         ],
     );
-    assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
-    assert_read_rows(&fx, "src/foo.ts#Foo", &["call src/foo.ts:1"], 2);
-    let read = fx.json(&["read", "src/rec.js#nine", "--json"]);
-    let row = &read["inbound"]["call"]["rows"][0];
-    assert!(row.get("occurrenceIndex").is_none(), "{row}");
+        assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
+        assert_read_rows(&fx, "src/foo.ts#Foo", &["call src/foo.ts:1"], 2);
+        let read = fx.json(&["read", "src/rec.js#nine", "--json"]);
+        let row = &read["inbound"]["call"]["rows"][0];
+        assert!(row.get("occurrenceIndex").is_none(), "{row}");
+    })
 }
 
 #[test]
 fn read_containment_ac_4_enum_members_on_a_shared_line() {
-    let fx = Fixture::new(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
         "ac4",
         &[
             (
@@ -308,21 +320,22 @@ fn read_containment_ac_4_enum_members_on_a_shared_line() {
             ),
         ],
     );
-    assert_read_matches_refs(&fx, "N.Color", 2);
-    assert_read_rows(
-        &fx,
-        "N.Color",
-        &["uses-member src/Color.cs:1", "uses-type src/Color.cs:1"],
-        2,
-    );
-    assert_read_rows(&fx, "N.Color.Red", &["uses-member src/Color.cs:1"], 1);
-    assert_read_rows(
-        &fx,
-        "N.Size",
-        &["uses-member src/Size.cs:3", "uses-type src/Size.cs:3"],
-        2,
-    );
-    assert_read_rows(&fx, "N.Size.Big", &["uses-member src/Size.cs:3"], 1);
+        assert_read_matches_refs(&fx, "N.Color", 2);
+        assert_read_rows(
+            &fx,
+            "N.Color",
+            &["uses-member src/Color.cs:1", "uses-type src/Color.cs:1"],
+            2,
+        );
+        assert_read_rows(&fx, "N.Color.Red", &["uses-member src/Color.cs:1"], 1);
+        assert_read_rows(
+            &fx,
+            "N.Size",
+            &["uses-member src/Size.cs:3", "uses-type src/Size.cs:3"],
+            2,
+        );
+        assert_read_rows(&fx, "N.Size.Big", &["uses-member src/Size.cs:3"], 1);
+    })
 }
 
 /// `(kind, from_file, from_line, to)` of each marked edge, with its value.
@@ -348,37 +361,39 @@ fn marked_edges(graph: &Value) -> Vec<String> {
 
 #[test]
 fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
-    let fx = Fixture::new(
-        "ac5",
-        &[
-            ("src/rec.js", RECURSION_JS),
-            ("src/Node.cs", NODE_CS),
-            (
-                "src/Alpha.cs",
-                "namespace N { public class Alpha { } public class Beta : Alpha { } }\n",
-            ),
-        ],
-    );
-    let text = fx.graph_text();
-    assert!(text.starts_with(r#"{"schema_version":5,"#), "{text}");
-    let mut marked = marked_edges(&fx.graph());
-    marked.sort();
-    assert_eq!(
-        marked,
-        vec![
-            "call src/rec.js:1 src/rec.js#seven target",
-            "call src/rec.js:3 src/rec.js#eight target",
-            "call src/rec.js:5 src/rec.js#nine target",
-            "uses-type src/Node.cs:1 N.Node target",
-            "uses-type src/Node.cs:1 N.Node target",
-        ]
-    );
-    assert_eq!(
-        text.matches(r#","inside":"target"}"#).count(),
-        5,
-        "the key is the last key of its edge: {text}"
-    );
-    assert!(!text.contains(r#""inside":"enum""#), "{text}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "ac5",
+            &[
+                ("src/rec.js", RECURSION_JS),
+                ("src/Node.cs", NODE_CS),
+                (
+                    "src/Alpha.cs",
+                    "namespace N { public class Alpha { } public class Beta : Alpha { } }\n",
+                ),
+            ],
+        );
+        let text = fx.graph_text();
+        assert!(text.starts_with(r#"{"schema_version":5,"#), "{text}");
+        let mut marked = marked_edges(&fx.graph());
+        marked.sort();
+        assert_eq!(
+            marked,
+            vec![
+                "call src/rec.js:1 src/rec.js#seven target",
+                "call src/rec.js:3 src/rec.js#eight target",
+                "call src/rec.js:5 src/rec.js#nine target",
+                "uses-type src/Node.cs:1 N.Node target",
+                "uses-type src/Node.cs:1 N.Node target",
+            ]
+        );
+        assert_eq!(
+            text.matches(r#","inside":"target"}"#).count(),
+            5,
+            "the key is the last key of its edge: {text}"
+        );
+        assert!(!text.contains(r#""inside":"enum""#), "{text}");
+    })
 }
 
 fn cache(fx: &Fixture) -> Value {
@@ -393,72 +408,76 @@ fn is_point(v: &Value) -> bool {
 
 #[test]
 fn read_containment_ac_6_every_record_carries_its_parser_points() {
-    let fx = Fixture::new(
-        "ac6",
-        &[
-            ("src/rec.js", RECURSION_JS),
-            (
-                "src/foo.ts",
-                "export class Foo {}\nexport const f = () => new Foo();\n",
-            ),
-            ("Cargo.toml", CARGO_TOML),
-            ("src/lib.rs", RECURSION_RS),
-            ("src/Node.cs", NODE_CS),
-        ],
-    );
-    let cache = cache(&fx);
-    let entries = cache["entries"].as_object().expect("entries");
-    let mut seen = 0;
-    for (file, entry) in entries {
-        let fragment = &entry["fragment"];
-        let (defs, refs) = if fragment.get("rs").is_some() {
-            ("items", "sites")
-        } else {
-            ("defs", "refs")
-        };
-        for def in fragment[defs].as_array().expect("defs") {
-            assert!(
-                is_point(&def["startAt"]) && is_point(&def["endAt"]),
-                "{file}: {def}"
-            );
-            seen += 1;
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "ac6",
+            &[
+                ("src/rec.js", RECURSION_JS),
+                (
+                    "src/foo.ts",
+                    "export class Foo {}\nexport const f = () => new Foo();\n",
+                ),
+                ("Cargo.toml", CARGO_TOML),
+                ("src/lib.rs", RECURSION_RS),
+                ("src/Node.cs", NODE_CS),
+            ],
+        );
+        let cache = cache(&fx);
+        let entries = cache["entries"].as_object().expect("entries");
+        let mut seen = 0;
+        for (file, entry) in entries {
+            let fragment = &entry["fragment"];
+            let (defs, refs) = if fragment.get("rs").is_some() {
+                ("items", "sites")
+            } else {
+                ("defs", "refs")
+            };
+            for def in fragment[defs].as_array().expect("defs") {
+                assert!(
+                    is_point(&def["startAt"]) && is_point(&def["endAt"]),
+                    "{file}: {def}"
+                );
+                seen += 1;
+            }
+            for r in fragment[refs].as_array().expect("refs") {
+                assert!(is_point(&r["at"]), "{file}: {r}");
+                assert_eq!(
+                    r["at"][0].as_u64().unwrap() + 1,
+                    r["line"].as_u64().unwrap(),
+                    "{file}: the point sits on the record's line: {r}"
+                );
+                seen += 1;
+            }
         }
-        for r in fragment[refs].as_array().expect("refs") {
-            assert!(is_point(&r["at"]), "{file}: {r}");
-            assert_eq!(
-                r["at"][0].as_u64().unwrap() + 1,
-                r["line"].as_u64().unwrap(),
-                "{file}: the point sits on the record's line: {r}"
-            );
-            seen += 1;
-        }
-    }
-    assert!(seen >= 10, "{cache}");
+        assert!(seen >= 10, "{cache}");
+    })
 }
 
 #[test]
 fn read_containment_ac_6_a_previous_generation_gains_the_marker_on_the_next_map() {
-    let fx = Fixture::new("ac6-prior", &[("src/rec.js", RECURSION_JS)]);
-    let dir = fx.graph_dir();
-    fs::rename(
-        dir.join("fragments-v65.json"),
-        dir.join("fragments-v53.json"),
-    )
-    .unwrap();
-    fs::rename(
-        dir.join("fragments-index-v65.json"),
-        dir.join("fragments-index-v53.json"),
-    )
-    .unwrap();
-    write_schema_3(&fx);
-    fx.map();
-    assert!(dir.join("fragments-v65.json").exists());
-    assert!(dir.join("fragments-index-v65.json").exists());
-    assert!(!dir.join("fragments-v53.json").exists());
-    assert!(!dir.join("fragments-index-v53.json").exists());
-    assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
-    assert_eq!(marked_edges(&fx.graph()).len(), 3);
-    assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new("ac6-prior", &[("src/rec.js", RECURSION_JS)]);
+        let dir = fx.graph_dir();
+        fs::rename(
+            dir.join("fragments-v65.json"),
+            dir.join("fragments-v53.json"),
+        )
+        .unwrap();
+        fs::rename(
+            dir.join("fragments-index-v65.json"),
+            dir.join("fragments-index-v53.json"),
+        )
+        .unwrap();
+        write_schema_3(&fx);
+        fx.map();
+        assert!(dir.join("fragments-v65.json").exists());
+        assert!(dir.join("fragments-index-v65.json").exists());
+        assert!(!dir.join("fragments-v53.json").exists());
+        assert!(!dir.join("fragments-index-v53.json").exists());
+        assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
+        assert_eq!(marked_edges(&fx.graph()).len(), 3);
+        assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
+    })
 }
 
 /// Rewrites `graph.json` into the shape an earlier build writes: schema 3
@@ -477,28 +496,32 @@ fn write_schema_3(fx: &Fixture) {
 
 #[test]
 fn read_containment_ac_7_an_older_graph_requires_a_rebuild() {
-    let fx = Fixture::new(
-        "ac7",
-        &[("src/rec.js", RECURSION_JS), ("src/Node.cs", NODE_CS)],
-    );
-    write_schema_3(&fx);
-    let refused = fx.run(&["read", "src/rec.js#nine"]);
-    assert_ne!(refused.status.code(), Some(0), "{refused:?}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "ac7",
+            &[("src/rec.js", RECURSION_JS), ("src/Node.cs", NODE_CS)],
+        );
+        write_schema_3(&fx);
+        let refused = fx.run(&["read", "src/rec.js#nine"]);
+        assert_ne!(refused.status.code(), Some(0), "{refused:?}");
 
-    fx.map();
-    assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
-    assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
-    assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
+        fx.map();
+        assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
+        assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
+        assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
+    })
 }
 
 #[test]
 fn read_containment_ac_7_an_unparseable_marker_stops_read_like_any_malformed_graph() {
-    let fx = Fixture::new("ac7-bad", &[("src/rec.js", RECURSION_JS)]);
-    let path = fx.graph_dir().join("graph.json");
-    let text = fx
-        .graph_text()
-        .replacen(r#""inside":"target""#, r#""inside":"outer""#, 1);
-    fs::write(&path, text).unwrap();
-    let out = fx.run(&["read", "src/rec.js#nine"]);
-    assert_ne!(out.status.code(), Some(0), "{out:?}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new("ac7-bad", &[("src/rec.js", RECURSION_JS)]);
+        let path = fx.graph_dir().join("graph.json");
+        let text = fx
+            .graph_text()
+            .replacen(r#""inside":"target""#, r#""inside":"outer""#, 1);
+        fs::write(&path, text).unwrap();
+        let out = fx.run(&["read", "src/rec.js#nine"]);
+        assert_ne!(out.status.code(), Some(0), "{out:?}");
+    })
 }

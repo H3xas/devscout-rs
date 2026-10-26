@@ -25,17 +25,18 @@ fn targets(g: &Graph, file: &str, member: &str) -> Vec<String> {
     edges.into_iter().map(|(to, _)| to.to_string()).collect()
 }
 
-fn resolve_sources(files: &[(&str, &str)]) -> Graph {
+fn resolve_sources(files: &[(&str, &str)]) -> OwnedValue<Graph> {
     resolve_graph(&no_git_root(), &fragments_for(files))
 }
 
 #[test]
 fn alias_levels_ac_2_a_sibling_block_alias_does_not_reach_the_site_block() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Shadowing.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Shadowing.cs",
+                r"
 namespace App.Host
 {
     using Lib;
@@ -67,21 +68,23 @@ namespace App.Depot
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        targets(&g, "App/Shadowing.cs", "Press"),
-        vec!["App.Host.Seal", "Lib.Live.Seal"]
-    );
+            ),
+        ]);
+        assert_eq!(
+            targets(&g, "App/Shadowing.cs", "Press"),
+            vec!["App.Host.Seal", "Lib.Live.Seal"]
+        );
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_b_compilation_unit_alias_loses_to_a_type_of_the_site_namespace() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Seal = Lib.Live.Seal;
 
 namespace App.Host
@@ -98,18 +101,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["App.Host.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["App.Host.Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_c_compilation_unit_alias_loses_to_a_nested_type_of_the_enclosing_type() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Outer.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Outer.cs",
+                r"
 using Seal = Lib.Live.Seal;
 
 namespace App
@@ -126,18 +131,20 @@ namespace App
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Outer.cs", "Press"), vec!["App.Outer+Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Outer.cs", "Press"), vec!["App.Outer+Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_d_site_block_using_answers_where_only_a_sibling_declares_the_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Blocks.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Blocks.cs",
+                r"
 namespace App.Depot
 {
     using Seal = Lib.Live.Seal;
@@ -166,21 +173,23 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        targets(&g, "App/Blocks.cs", "Press"),
-        vec!["Lib.Live.Seal", "Lib.Old.Seal"]
-    );
+            ),
+        ]);
+        assert_eq!(
+            targets(&g, "App/Blocks.cs", "Press"),
+            vec!["Lib.Live.Seal", "Lib.Old.Seal"]
+        );
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_e_inner_block_using_answers_before_an_outer_block_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Inner.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Inner.cs",
+                r"
 namespace App
 {
     using Seal = Lib.Live.Seal;
@@ -200,18 +209,20 @@ namespace App
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Inner.cs", "Press"), vec!["Lib.Old.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Inner.cs", "Press"), vec!["Lib.Old.Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_f_block_using_answers_before_a_compilation_unit_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Seal = Lib.Live.Seal;
 
 namespace App.Host
@@ -228,18 +239,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["Lib.Old.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["Lib.Old.Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_g_outer_block_alias_applies_in_a_nested_block_before_its_own_level_using() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Inner.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Inner.cs",
+                r"
 namespace App
 {
     using Lib.Old;
@@ -258,18 +271,20 @@ namespace App
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Inner.cs", "Press"), vec!["Lib.Live.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Inner.cs", "Press"), vec!["Lib.Live.Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_h_site_level_alias_to_an_outside_target_gives_no_edge() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -286,20 +301,22 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert!(targets(&g, "App/Clerk.cs", "Press").is_empty());
-    assert!(type_edge_targets_from(&g, "App/Clerk.cs").is_empty());
-    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+            ),
+        ]);
+        assert!(targets(&g, "App/Clerk.cs", "Press").is_empty());
+        assert!(type_edge_targets_from(&g, "App/Clerk.cs").is_empty());
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_alias_of_a_namespace_sharing_only_a_name_prefix_does_not_apply() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Blocks.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Blocks.cs",
+                r"
 namespace App
 {
     using Seal = Lib.Live.Seal;
@@ -319,19 +336,21 @@ namespace AppX.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Blocks.cs", "Press"), vec!["Lib.Old.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Blocks.cs", "Press"), vec!["Lib.Old.Seal"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_2_local_compilation_unit_alias_answers_before_a_same_named_global_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        ("GlobalUsings.cs", "global using Seal = Lib.Old.Seal;\n"),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            ("GlobalUsings.cs", "global using Seal = Lib.Old.Seal;\n"),
+            (
+                "App/Clerk.cs",
+                r"
 using Seal = Lib.Live.Seal;
 
 namespace App.Host
@@ -346,10 +365,10 @@ namespace App.Host
     }
 }
 ",
-        ),
-        (
-            "App/Other.cs",
-            r"
+            ),
+            (
+                "App/Other.cs",
+                r"
 namespace App.Host
 {
     public class Other
@@ -362,10 +381,11 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["Lib.Live.Seal"]);
-    assert_eq!(targets(&g, "App/Other.cs", "Press"), vec!["Lib.Old.Seal"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Clerk.cs", "Press"), vec!["Lib.Live.Seal"]);
+        assert_eq!(targets(&g, "App/Other.cs", "Press"), vec!["Lib.Old.Seal"]);
+    })
 }
 
 const TOOLS_GAUGE: &str = r"
@@ -377,11 +397,12 @@ namespace Lib.Tools
 
 #[test]
 fn alias_levels_ac_3_a_dotted_head_alias_applies_in_its_block_and_not_in_a_sibling() {
-    let g = resolve_sources(&[
-        ("Lib/Gauge.cs", TOOLS_GAUGE),
-        (
-            "App/Blocks.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Gauge.cs", TOOLS_GAUGE),
+            (
+                "App/Blocks.cs",
+                r"
 namespace App.A
 {
     using Kit = Lib.Tools;
@@ -413,21 +434,23 @@ namespace App.B
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        targets(&g, "App/Blocks.cs", "Read"),
-        vec!["Lib.Tools.Gauge", "App.B.Kit+Gauge"]
-    );
+            ),
+        ]);
+        assert_eq!(
+            targets(&g, "App/Blocks.cs", "Read"),
+            vec!["Lib.Tools.Gauge", "App.B.Kit+Gauge"]
+        );
+    })
 }
 
 #[test]
 fn alias_levels_ac_3_b_compilation_unit_alias_head_loses_to_a_type_of_the_site_namespace() {
-    let g = resolve_sources(&[
-        ("Lib/Gauge.cs", TOOLS_GAUGE),
-        (
-            "App/Bench.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Gauge.cs", TOOLS_GAUGE),
+            (
+                "App/Bench.cs",
+                r"
 using Kit = Lib.Tools;
 
 namespace App.B
@@ -447,18 +470,20 @@ namespace App.B
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Bench.cs", "Read"), vec!["App.B.Kit+Gauge"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Bench.cs", "Read"), vec!["App.B.Kit+Gauge"]);
+    })
 }
 
 #[test]
 fn alias_levels_ac_3_c_compilation_unit_alias_head_loses_to_a_type_the_block_using_imports() {
-    let g = resolve_sources(&[
-        ("Lib/Gauge.cs", TOOLS_GAUGE),
-        (
-            "Other/Kit.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Gauge.cs", TOOLS_GAUGE),
+            (
+                "Other/Kit.cs",
+                r"
 namespace Other
 {
     public class Kit
@@ -467,10 +492,10 @@ namespace Other
     }
 }
 ",
-        ),
-        (
-            "App/Bench.cs",
-            r"
+            ),
+            (
+                "App/Bench.cs",
+                r"
 using Kit = Lib.Tools;
 
 namespace App
@@ -487,7 +512,8 @@ namespace App
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(targets(&g, "App/Bench.cs", "Read"), vec!["Other.Kit+Gauge"]);
+            ),
+        ]);
+        assert_eq!(targets(&g, "App/Bench.cs", "Read"), vec!["Other.Kit+Gauge"]);
+    })
 }

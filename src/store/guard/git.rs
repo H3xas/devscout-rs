@@ -46,11 +46,11 @@ fn command(owner: &Path) -> Command {
 }
 
 pub(super) fn entries(owner: &Path) -> Result<Vec<Entry>, ()> {
-    query(command(owner))
+    query(command(owner).output())
 }
 
-fn query(mut command: Command) -> Result<Vec<Entry>, ()> {
-    let output = command.output().map_err(|_| ())?;
+fn query(output: std::io::Result<std::process::Output>) -> Result<Vec<Entry>, ()> {
+    let output = output.map_err(|_| ())?;
     if !output.status.success() {
         return Err(());
     }
@@ -159,16 +159,16 @@ mod tests {
 
     #[test]
     fn tracked_sqlite_store_ac_5_runner_errors_and_unparseable_output() {
-        assert!(query(crate::test_process::clean_command(
-            "devscout-nonexistent-git-executable"
-        ))
+        assert!(query(
+            crate::test_process::clean_command("devscout-nonexistent-git-executable").output()
+        )
         .is_err());
         let mut failed = crate::test_process::clean_command(std::env::current_exe().unwrap());
         failed.arg("--invalid-test-runner-argument");
-        assert!(query(failed).is_err());
+        assert!(query(failed.output()).is_err());
         let mut malformed = crate::test_process::clean_command(std::env::current_exe().unwrap());
         malformed.arg("--list");
-        assert!(query(malformed).is_err());
+        assert!(query(malformed.output()).is_err());
     }
 
     #[cfg(unix)]

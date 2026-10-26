@@ -641,153 +641,180 @@ fn tracked_headings(tracked: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<Str
 
 #[test]
 fn agent_docs_ac_1_llms_txt_has_the_llmstxt_shape() {
-    parse_llms_txt(&read(LLMS_TXT)).unwrap_or_else(|error| panic!("{error}"));
+    crate::test_process::run_test(None, || {
+        parse_llms_txt(&read(LLMS_TXT)).unwrap_or_else(|error| panic!("{error}"));
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_line_of_unknown_form() {
-    let sample = "# devscout\n\n> Summary.\n\nProse.\n\n## Start\n\n* [README](README.md)\n";
-    let error = parse_llms_txt(sample).expect_err("the list marker must be a dash");
-    assert!(error.contains("llms.txt:9"), "{error}");
-    assert!(error.contains("is not an llms.txt line"), "{error}");
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n\n> Summary.\n\nProse.\n\n## Start\n\n* [README](README.md)\n";
+        let error = parse_llms_txt(sample).expect_err("the list marker must be a dash");
+        assert!(error.contains("llms.txt:9"), "{error}");
+        assert!(error.contains("is not an llms.txt line"), "{error}");
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_list_item_in_prose_position() {
-    let sample = "# devscout\n> Summary.\n- [README](README.md)\n";
-    assert!(parse_llms_txt(sample).is_err());
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n> Summary.\n- [README](README.md)\n";
+        assert!(parse_llms_txt(sample).is_err());
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_missing_blockquote() {
-    let sample = "# devscout\n\nProse without a summary.\n";
-    assert!(parse_llms_txt(sample).is_err());
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n\nProse without a summary.\n";
+        assert!(parse_llms_txt(sample).is_err());
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_last_section_that_is_not_optional() {
-    let sample = "# devscout\n> Summary.\n## Start\n- [README](README.md)\n";
-    assert!(parse_llms_txt(sample).is_err());
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n> Summary.\n## Start\n- [README](README.md)\n";
+        assert!(parse_llms_txt(sample).is_err());
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_version_string() {
-    let sample = "# devscout\n> Release 0.11 is current.\n";
-    let error = parse_llms_txt(sample).expect_err("a version is not allowed");
-    assert!(error.contains("llms.txt:2"), "{error}");
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n> Release 0.11 is current.\n";
+        let error = parse_llms_txt(sample).expect_err("a version is not allowed");
+        assert!(error.contains("llms.txt:2"), "{error}");
+    })
 }
 
 #[test]
 fn llms_parser_rejects_a_cache_generation_name() {
-    let sample = "# devscout\n> The index keeps fragments-v48.json.\n";
-    assert!(parse_llms_txt(sample).is_err());
+    crate::test_process::run_test(None, || {
+        let sample = "# devscout\n> The index keeps fragments-v48.json.\n";
+        assert!(parse_llms_txt(sample).is_err());
+    })
 }
 
 #[test]
 fn agent_docs_ac_2_links_resolve_at_the_same_commit() {
-    let tracked = tracked();
-    let headings = tracked_headings(&tracked);
-    let llms = read(LLMS_TXT);
-    for link in inline_links(&llms) {
-        let (file, _) = split_target(&link.target);
-        if has_scheme(&link.target) || file.starts_with('/') {
-            panic!(
-                "{LLMS_TXT}:{}: the link {} is not relative",
-                link.line, link.target
-            );
+    crate::test_process::run_test(None, || {
+        let tracked = tracked();
+        let headings = tracked_headings(&tracked);
+        let llms = read(LLMS_TXT);
+        for link in inline_links(&llms) {
+            let (file, _) = split_target(&link.target);
+            if has_scheme(&link.target) || file.starts_with('/') {
+                panic!(
+                    "{LLMS_TXT}:{}: the link {} is not relative",
+                    link.line, link.target
+                );
+            }
         }
-    }
-    for source in [LLMS_TXT, AGENT_GUIDE, AGENTS_MD] {
-        check_links(source, &read(source), &tracked, &headings)
-            .unwrap_or_else(|error| panic!("{error}"));
-    }
+        for source in [LLMS_TXT, AGENT_GUIDE, AGENTS_MD] {
+            check_links(source, &read(source), &tracked, &headings)
+                .unwrap_or_else(|error| panic!("{error}"));
+        }
+    })
 }
 
 #[test]
 fn link_checker_rejects_an_absolute_link() {
-    let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
-    let headings = BTreeMap::new();
-    let error = check_links("docs/x.md", "[a](/docs/a.md)", &tracked, &headings)
-        .expect_err("an absolute link must fail");
-    assert!(error.contains("/docs/a.md"), "{error}");
+    crate::test_process::run_test(None, || {
+        let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
+        let headings = BTreeMap::new();
+        let error = check_links("docs/x.md", "[a](/docs/a.md)", &tracked, &headings)
+            .expect_err("an absolute link must fail");
+        assert!(error.contains("/docs/a.md"), "{error}");
+    })
 }
 
 #[test]
 fn link_checker_rejects_a_target_no_tracked_file_names() {
-    let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
-    let headings = BTreeMap::new();
-    let error = check_links("docs/x.md", "[a](b.md)", &tracked, &headings)
-        .expect_err("a missing target must fail");
-    assert!(error.contains("docs/b.md"), "{error}");
+    crate::test_process::run_test(None, || {
+        let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
+        let headings = BTreeMap::new();
+        let error = check_links("docs/x.md", "[a](b.md)", &tracked, &headings)
+            .expect_err("a missing target must fail");
+        assert!(error.contains("docs/b.md"), "{error}");
+    })
 }
 
 #[test]
 fn link_checker_rejects_an_anchor_no_heading_answers() {
-    let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
-    let headings: BTreeMap<String, BTreeSet<String>> = [(
-        "docs/a.md".to_string(),
-        ["present".to_string()].into_iter().collect(),
-    )]
-    .into_iter()
-    .collect();
-    let error = check_links("docs/x.md", "[a](a.md#absent)", &tracked, &headings)
-        .expect_err("a missing anchor must fail");
-    assert!(error.contains("absent"), "{error}");
+    crate::test_process::run_test(None, || {
+        let tracked: BTreeSet<String> = ["docs/a.md".to_string()].into_iter().collect();
+        let headings: BTreeMap<String, BTreeSet<String>> = [(
+            "docs/a.md".to_string(),
+            ["present".to_string()].into_iter().collect(),
+        )]
+        .into_iter()
+        .collect();
+        let error = check_links("docs/x.md", "[a](a.md#absent)", &tracked, &headings)
+            .expect_err("a missing anchor must fail");
+        assert!(error.contains("absent"), "{error}");
+    })
 }
 
 #[test]
 fn agent_docs_ac_3_llms_txt_indexes_every_docs_page() {
-    let tracked = tracked();
-    let llms = read(LLMS_TXT);
-    let llms_targets: BTreeSet<String> = inline_links(&llms)
-        .iter()
-        .map(|link| normalize_relative(LLMS_TXT, split_target(&link.target).0))
-        .collect();
-    let mut missing = Vec::new();
-    for link in inline_links(&read(DOCS_INDEX)) {
-        let resolved = normalize_relative(DOCS_INDEX, split_target(&link.target).0);
-        if resolved == LLMS_TXT {
-            continue;
+    crate::test_process::run_test(None, || {
+        let tracked = tracked();
+        let llms = read(LLMS_TXT);
+        let llms_targets: BTreeSet<String> = inline_links(&llms)
+            .iter()
+            .map(|link| normalize_relative(LLMS_TXT, split_target(&link.target).0))
+            .collect();
+        let mut missing = Vec::new();
+        for link in inline_links(&read(DOCS_INDEX)) {
+            let resolved = normalize_relative(DOCS_INDEX, split_target(&link.target).0);
+            if resolved == LLMS_TXT {
+                continue;
+            }
+            if tracked.contains(&resolved) && !llms_targets.contains(&resolved) {
+                missing.push(resolved);
+            }
         }
-        if tracked.contains(&resolved) && !llms_targets.contains(&resolved) {
-            missing.push(resolved);
-        }
-    }
-    missing.sort();
-    missing.dedup();
-    assert!(
-        missing.is_empty(),
-        "{LLMS_TXT} does not link these pages linked by {DOCS_INDEX}: {}",
-        missing.join(", ")
-    );
-    for required in [
-        README,
-        DOCS_INDEX,
-        "CONTRIBUTING.md",
-        "ARCHITECTURE.md",
-        AGENTS_MD,
-    ] {
+        missing.sort();
+        missing.dedup();
         assert!(
-            llms_targets.contains(required),
-            "{LLMS_TXT} does not link {required}"
+            missing.is_empty(),
+            "{LLMS_TXT} does not link these pages linked by {DOCS_INDEX}: {}",
+            missing.join(", ")
         );
-    }
-    for required in [AGENT_GUIDE, LLMS_TXT] {
+        for required in [
+            README,
+            DOCS_INDEX,
+            "CONTRIBUTING.md",
+            "ARCHITECTURE.md",
+            AGENTS_MD,
+        ] {
+            assert!(
+                llms_targets.contains(required),
+                "{LLMS_TXT} does not link {required}"
+            );
+        }
+        for required in [AGENT_GUIDE, LLMS_TXT] {
+            assert!(
+                inline_links(&read(DOCS_INDEX))
+                    .iter()
+                    .any(
+                        |link| normalize_relative(DOCS_INDEX, split_target(&link.target).0)
+                            == required
+                    ),
+                "{DOCS_INDEX} does not link {required}"
+            );
+        }
         assert!(
-            inline_links(&read(DOCS_INDEX))
+            inline_links(&read(README))
                 .iter()
                 .any(
-                    |link| normalize_relative(DOCS_INDEX, split_target(&link.target).0) == required
+                    |link| normalize_relative(README, split_target(&link.target).0) == AGENT_GUIDE
                 ),
-            "{DOCS_INDEX} does not link {required}"
+            "{README} does not link {AGENT_GUIDE}"
         );
-    }
-    assert!(
-        inline_links(&read(README))
-            .iter()
-            .any(|link| normalize_relative(README, split_target(&link.target).0) == AGENT_GUIDE),
-        "{README} does not link {AGENT_GUIDE}"
-    );
+    })
 }
 
 fn sample_table(rows: &[(&str, &str, &str)]) -> String {
@@ -804,85 +831,100 @@ fn good_rows(count: usize) -> Vec<(&'static str, &'static str, &'static str)> {
 
 #[test]
 fn guide_table_rejects_a_command_cell_of_another_form() {
-    let mut rows = good_rows(13);
-    rows.push(("Where?", "look it up", "none"));
-    let cli = read(CLI_REFERENCE);
-    let error =
-        check_guide_table(&sample_table(&rows), &cli).expect_err("a plain command cell must fail");
-    assert!(error.contains("agent-guide.md:16"), "{error}");
+    crate::test_process::run_test(None, || {
+        let mut rows = good_rows(13);
+        rows.push(("Where?", "look it up", "none"));
+        let cli = read(CLI_REFERENCE);
+        let error = check_guide_table(&sample_table(&rows), &cli)
+            .expect_err("a plain command cell must fail");
+        assert!(error.contains("agent-guide.md:16"), "{error}");
+    })
 }
 
 #[test]
 fn guide_table_rejects_a_flag_the_verb_does_not_declare() {
-    let mut rows = good_rows(13);
-    rows.push(("Which files match?", "`devscout find <query>`", "`--json`"));
-    let cli = read(CLI_REFERENCE);
-    let error =
-        check_guide_table(&sample_table(&rows), &cli).expect_err("find does not take --json");
-    assert!(error.contains("agent-guide.md:16"), "{error}");
+    crate::test_process::run_test(None, || {
+        let mut rows = good_rows(13);
+        rows.push(("Which files match?", "`devscout find <query>`", "`--json`"));
+        let cli = read(CLI_REFERENCE);
+        let error =
+            check_guide_table(&sample_table(&rows), &cli).expect_err("find does not take --json");
+        assert!(error.contains("agent-guide.md:16"), "{error}");
+    })
 }
 
 #[test]
 fn guide_table_rejects_fewer_than_fourteen_rows() {
-    let rows = good_rows(2);
-    let cli = read(CLI_REFERENCE);
-    let error = check_guide_table(&sample_table(&rows), &cli).expect_err("two rows are not enough");
-    assert!(error.contains("fewer than 14"), "{error}");
+    crate::test_process::run_test(None, || {
+        let rows = good_rows(2);
+        let cli = read(CLI_REFERENCE);
+        let error =
+            check_guide_table(&sample_table(&rows), &cli).expect_err("two rows are not enough");
+        assert!(error.contains("fewer than 14"), "{error}");
+    })
 }
 
 #[test]
 fn guide_table_accepts_a_well_formed_table() {
-    let rows = good_rows(14);
-    let cli = read(CLI_REFERENCE);
-    check_guide_table(&sample_table(&rows), &cli).unwrap_or_else(|error| panic!("{error}"));
+    crate::test_process::run_test(None, || {
+        let rows = good_rows(14);
+        let cli = read(CLI_REFERENCE);
+        check_guide_table(&sample_table(&rows), &cli).unwrap_or_else(|error| panic!("{error}"));
+    })
 }
 
 #[test]
 fn agent_docs_ac_4_question_table_rows_are_well_formed() {
-    check_guide_table(&read(AGENT_GUIDE), &read(CLI_REFERENCE))
-        .unwrap_or_else(|error| panic!("{error}"));
+    crate::test_process::run_test(None, || {
+        check_guide_table(&read(AGENT_GUIDE), &read(CLI_REFERENCE))
+            .unwrap_or_else(|error| panic!("{error}"));
+    })
 }
 
 #[test]
 fn agent_docs_ac_5_guide_names_every_outcome() {
-    let guide = read(AGENT_GUIDE);
-    let outcomes = json_outcomes(&read(JSON_OUTPUT));
-    assert!(!outcomes.is_empty(), "no outcome word was read");
-    let missing: Vec<&String> = outcomes
-        .iter()
-        .filter(|outcome| !guide.contains(&format!("`{outcome}`")))
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "{AGENT_GUIDE} does not name these outcomes: {missing:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let guide = read(AGENT_GUIDE);
+        let outcomes = json_outcomes(&read(JSON_OUTPUT));
+        assert!(!outcomes.is_empty(), "no outcome word was read");
+        let missing: Vec<&String> = outcomes
+            .iter()
+            .filter(|outcome| !guide.contains(&format!("`{outcome}`")))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{AGENT_GUIDE} does not name these outcomes: {missing:?}"
+        );
+    })
 }
 
 #[test]
 fn agent_docs_ac_6_guide_names_drop_flags_and_text_search() {
-    let guide = read(AGENT_GUIDE);
-    for needle in [
-        "--no-guess",
-        "--no-bus",
-        "--no-dispatch",
-        "fallback-advised",
-        "ext",
-        "guess",
-        "bus-hop",
-        "implements",
-        "overrides",
-    ] {
+    crate::test_process::run_test(None, || {
+        let guide = read(AGENT_GUIDE);
+        for needle in [
+            "--no-guess",
+            "--no-bus",
+            "--no-dispatch",
+            "fallback-advised",
+            "ext",
+            "guess",
+            "bus-hop",
+            "implements",
+            "overrides",
+        ] {
+            assert!(
+                guide.contains(&format!("`{needle}`")),
+                "{AGENT_GUIDE} does not name `{needle}`"
+            );
+        }
         assert!(
-            guide.contains(&format!("`{needle}`")),
-            "{AGENT_GUIDE} does not name `{needle}`"
+            inline_links(&guide)
+                .iter()
+                .any(|link| link.target.starts_with("reference/support-matrix.md")),
+            "{AGENT_GUIDE} does not link the support matrix"
         );
-    }
-    assert!(
-        inline_links(&guide)
-            .iter()
-            .any(|link| link.target.starts_with("reference/support-matrix.md")),
-        "{AGENT_GUIDE} does not link the support matrix"
-    );
+    })
 }
 
 fn routing_unreadable(source: &str, error: impl std::fmt::Display) -> String {
@@ -1338,38 +1380,40 @@ fn zero_hit_routing_ac_4_each_unreadable_or_non_utf8_page_refuses() {
 
 #[test]
 fn agent_docs_ac_7_agents_md_replaces_claude_md() {
-    let tracked = tracked();
-    assert!(!tracked.contains("CLAUDE.md"), "CLAUDE.md is still tracked");
-    for path in tracked.iter().filter(|path| path.ends_with(".md")) {
-        for link in inline_links(&read(path)) {
-            let (file, _) = split_target(&link.target);
-            if Path::new(file)
-                .file_name()
-                .is_some_and(|name| name == "CLAUDE.md")
-            {
-                panic!("{path}:{} links CLAUDE.md", link.line);
+    crate::test_process::run_test(None, || {
+        let tracked = tracked();
+        assert!(!tracked.contains("CLAUDE.md"), "CLAUDE.md is still tracked");
+        for path in tracked.iter().filter(|path| path.ends_with(".md")) {
+            for link in inline_links(&read(path)) {
+                let (file, _) = split_target(&link.target);
+                if Path::new(file)
+                    .file_name()
+                    .is_some_and(|name| name == "CLAUDE.md")
+                {
+                    panic!("{path}:{} links CLAUDE.md", link.line);
+                }
             }
         }
-    }
-    let agents = read(AGENTS_MD);
-    assert!(
-        agents.contains(CARRIED_COMMENT_RULES),
-        "{AGENTS_MD} changed the carried comment rules"
-    );
-    for span in code_spans(&agents) {
-        let trimmed = span.trim();
-        let checked = [".claude/", "docs/", "fixtures/", "src/", "tests/", "tools/"]
-            .iter()
-            .any(|prefix| trimmed.starts_with(prefix));
-        if !checked {
-            continue;
-        }
-        let token = trimmed.split_whitespace().next().unwrap_or(trimmed);
+        let agents = read(AGENTS_MD);
         assert!(
-            is_tracked_path(&tracked, token),
-            "{AGENTS_MD} names `{token}`, which is no tracked file or directory"
+            agents.contains(CARRIED_COMMENT_RULES),
+            "{AGENTS_MD} changed the carried comment rules"
         );
-    }
+        for span in code_spans(&agents) {
+            let trimmed = span.trim();
+            let checked = [".claude/", "docs/", "fixtures/", "src/", "tests/", "tools/"]
+                .iter()
+                .any(|prefix| trimmed.starts_with(prefix));
+            if !checked {
+                continue;
+            }
+            let token = trimmed.split_whitespace().next().unwrap_or(trimmed);
+            assert!(
+                is_tracked_path(&tracked, token),
+                "{AGENTS_MD} names `{token}`, which is no tracked file or directory"
+            );
+        }
+    })
 }
 
 #[test]

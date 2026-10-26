@@ -20,14 +20,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-bare-member-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-bare-member-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -78,8 +77,8 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -121,12 +120,13 @@ fn stdout_of(out: &Output) -> String {
 
 #[test]
 fn a_bare_member_answers_with_its_declaring_type_and_only_the_lines_that_name_it() {
-    let fx = Fixture::build("unique");
-    let out = fx.run(&["refs", "PostEx"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(
-        stdout_of(&out),
-        "App.Books.Ledger.PostEx  (member)  1 inbound (showing 1)\n\
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("unique");
+        let out = fx.run(&["refs", "PostEx"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(
+            stdout_of(&out),
+            "App.Books.Ledger.PostEx  (member)  1 inbound (showing 1)\n\
          def: src/Ledger.cs:7\n\
          inbound:\n\
          \x20 inherits (0):\n\
@@ -134,40 +134,45 @@ fn a_bare_member_answers_with_its_declaring_type_and_only_the_lines_that_name_it
          \x20 uses-member (1):\n\
          \x20   src/Consumer.cs:10  uses-member  Ledger.PostEx(2);\n\
          next: devscout tests App.Books.Ledger.PostEx | devscout impact src/Ledger.cs\n"
-    );
+        );
+    })
 }
 
 #[test]
 fn a_bare_member_never_matches_a_longer_identifier_that_starts_with_it() {
-    let fx = Fixture::build("token");
-    let out = fx.run(&["refs", "Post"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let text = stdout_of(&out);
-    assert!(
-        text.contains("src/Consumer.cs:9  uses-member  Ledger.Post(1);"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("PostEx"),
-        "line 10 is a substring hit that must not survive verification: {text}"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("token");
+        let out = fx.run(&["refs", "Post"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let text = stdout_of(&out);
+        assert!(
+            text.contains("src/Consumer.cs:9  uses-member  Ledger.Post(1);"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("PostEx"),
+            "line 10 is a substring hit that must not survive verification: {text}"
+        );
+    })
 }
 
 #[test]
 fn a_member_no_edge_line_names_keeps_its_exit_code_and_resolves_to_an_empty_list() {
-    let fx = Fixture::build("unverified");
-    let out = fx.run(&["refs", "Reconcile"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert_eq!(
-        stdout_of(&out),
-        "App.Books.Ledger.Reconcile  (member)  0 inbound (showing 0)\n\
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("unverified");
+        let out = fx.run(&["refs", "Reconcile"]);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert_eq!(
+            stdout_of(&out),
+            "App.Books.Ledger.Reconcile  (member)  0 inbound (showing 0)\n\
          def: src/Ledger.cs:9\n\
          inbound:\n\
          \x20 inherits (0):\n\
          \x20 uses-type (0):\n\
          \x20 uses-member (0):\n\
          next: devscout tests App.Books.Ledger.Reconcile | devscout impact src/Ledger.cs\n"
-    );
+        );
+    })
 }
 
 // `Approve` is a static method declared on two independent classes, each with
@@ -226,10 +231,12 @@ const AMBIGUOUS_APPROVE_JSON: &str =
 #[test]
 fn a_bare_member_declared_on_two_types_renders_the_ambiguous_candidate_list_never_a_members_block()
 {
-    let fx = ambiguous_member_fixture("ambiguous");
-    let out = fx.run(&["refs", "Approve"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(stdout_of(&out), AMBIGUOUS_APPROVE_OUT);
+    crate::test_process::run_test(None, || {
+        let fx = ambiguous_member_fixture("ambiguous");
+        let out = fx.run(&["refs", "Approve"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert_eq!(stdout_of(&out), AMBIGUOUS_APPROVE_OUT);
+    })
 }
 
 // Unlike an ambiguous TYPE name (which always ignores `--json`/`--compact`
@@ -238,10 +245,12 @@ fn a_bare_member_declared_on_two_types_renders_the_ambiguous_candidate_list_neve
 // `outcome` is purely additive rather than a change to an existing key.
 #[test]
 fn an_ambiguous_member_carries_outcome_under_json_and_keeps_the_plain_list_under_compact() {
-    let fx = ambiguous_member_fixture("ambiguous-flags");
-    let json = fx.run(&["refs", "Approve", "--json"]);
-    assert_eq!(json.status.code(), Some(1), "{json:?}");
-    assert_eq!(stdout_of(&json), AMBIGUOUS_APPROVE_JSON);
-    let compact = fx.run(&["refs", "Approve", "--compact"]);
-    assert_eq!(stdout_of(&compact), AMBIGUOUS_APPROVE_OUT);
+    crate::test_process::run_test(None, || {
+        let fx = ambiguous_member_fixture("ambiguous-flags");
+        let json = fx.run(&["refs", "Approve", "--json"]);
+        assert_eq!(json.status.code(), Some(1), "{json:?}");
+        assert_eq!(stdout_of(&json), AMBIGUOUS_APPROVE_JSON);
+        let compact = fx.run(&["refs", "Approve", "--compact"]);
+        assert_eq!(stdout_of(&compact), AMBIGUOUS_APPROVE_OUT);
+    })
 }

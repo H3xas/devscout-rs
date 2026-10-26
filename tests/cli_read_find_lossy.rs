@@ -13,7 +13,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
@@ -24,11 +24,10 @@ const LEDGER_CS: &[u8] = b"namespace App.Books\n{\n    public class Widget\n    
 
 const LOSSY_SPAN: &str = "    public class W\u{fffd}idget\n    {\n        // n\u{fffd}ote\n        public static void Post(int amount) { }\n    }";
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-read-find-lossy-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-read-find-lossy-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -64,15 +63,9 @@ fn bootstrap_initial_commit(dir: &Path) {
 }
 
 struct Fixture {
-    base: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
-    }
+    base: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -96,6 +89,7 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         test_process::devscout_command()
+            .lease(&self.base)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -125,44 +119,48 @@ impl Fixture {
 
 #[test]
 fn read_find_lossy_ac_1_the_span_reaches_both_answers() {
-    let fx = Fixture::build("span");
-    fx.corrupt();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("span");
+        fx.corrupt();
 
-    let text = fx.stdout(&["read", "Widget"]);
-    for line in LOSSY_SPAN.split('\n') {
+        let text = fx.stdout(&["read", "Widget"]);
+        for line in LOSSY_SPAN.split('\n') {
+            assert!(
+                text.contains(line),
+                "the text answer lost the span line {line:?}:\n{text}"
+            );
+        }
         assert!(
-            text.contains(line),
-            "the text answer lost the span line {line:?}:\n{text}"
+            text.contains("def: src/Ledger.cs:3-7"),
+            "the text answer lost the indexed span: \n{text}"
         );
-    }
-    assert!(
-        text.contains("def: src/Ledger.cs:3-7"),
-        "the text answer lost the indexed span: \n{text}"
-    );
 
-    let json: Value =
-        serde_json::from_str(&fx.stdout(&["read", "Widget", "--json"])).expect("read prints JSON");
-    assert_eq!(json["span"]["file"], Value::String(LEDGER.to_string()));
-    assert_eq!(json["span"]["startLine"], Value::from(3));
-    assert_eq!(json["span"]["endLine"], Value::from(7));
-    assert_eq!(
-        json["span"]["source"],
-        Value::String(LOSSY_SPAN.to_string())
-    );
+        let json: Value = serde_json::from_str(&fx.stdout(&["read", "Widget", "--json"]))
+            .expect("read prints JSON");
+        assert_eq!(json["span"]["file"], Value::String(LEDGER.to_string()));
+        assert_eq!(json["span"]["startLine"], Value::from(3));
+        assert_eq!(json["span"]["endLine"], Value::from(7));
+        assert_eq!(
+            json["span"]["source"],
+            Value::String(LOSSY_SPAN.to_string())
+        );
+    })
 }
 
 #[test]
 fn read_find_lossy_ac_2_a_hit_line_and_its_sibling_keep_their_text() {
-    let fx = Fixture::build("find");
-    fx.corrupt();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("find");
+        fx.corrupt();
 
-    let text = fx.stdout(&["find", "Widget"]);
-    assert!(
-        text.contains("src/Ledger.cs:3  public class W\u{fffd}idget"),
-        "the hit line lost its text:\n{text}"
-    );
-    assert!(
-        text.contains("src/Ledger.cs:9  public class WidgetFactory"),
-        "the valid sibling lost its text:\n{text}"
-    );
+        let text = fx.stdout(&["find", "Widget"]);
+        assert!(
+            text.contains("src/Ledger.cs:3  public class W\u{fffd}idget"),
+            "the hit line lost its text:\n{text}"
+        );
+        assert!(
+            text.contains("src/Ledger.cs:9  public class WidgetFactory"),
+            "the valid sibling lost its text:\n{text}"
+        );
+    })
 }

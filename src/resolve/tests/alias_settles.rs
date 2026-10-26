@@ -19,7 +19,7 @@ namespace Lib.Old
 }
 ";
 
-fn resolve_sources(files: &[(&str, &str)]) -> Graph {
+fn resolve_sources(files: &[(&str, &str)]) -> OwnedValue<Graph> {
     resolve_graph(&no_git_root(), &fragments_for(files))
 }
 
@@ -39,11 +39,12 @@ fn assert_no_member_edges(g: &Graph, file: &str) {
 
 #[test]
 fn alias_settles_ac_1_a_case_h_alias_answers_a_bare_receiver() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -60,18 +61,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_b_alias_answers_a_static_qualifier() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -84,18 +87,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_c_alias_answers_a_field_receiver() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -110,18 +115,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_d_block_alias_without_a_plain_using() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Seal = Vendor.Pkg.Seal;
@@ -136,18 +143,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_e_compilation_unit_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Seal = Vendor.Pkg.Seal;
 
 namespace App.Host
@@ -163,18 +172,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_f_renamed_alias() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -192,19 +203,21 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_g_global_using_alias_in_another_file() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        ("GlobalUsings.cs", "global using Seal = Vendor.Pkg.Seal;\n"),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            ("GlobalUsings.cs", "global using Seal = Vendor.Pkg.Seal;\n"),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -219,18 +232,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_2_a_dotted_name_through_an_alias_head() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -248,18 +263,20 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 #[test]
 fn alias_settles_ac_2_b_a_dotted_name_written_in_full_keeps_its_guesses() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     public class Clerk
@@ -268,13 +285,14 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
+            ),
+        ]);
+        assert_eq!(
         heuristic_member_edges_from(&g, "App/Clerk.cs"),
         vec![("Lib.Live.Seal", 6), ("Lib.Old.Seal", 6)],
         "an unaliased dotted name that finishes external is an unanswered name, and its guesses stay"
     );
+    })
 }
 
 const NESTED_LIB: &str = r"
@@ -311,11 +329,12 @@ namespace Far.Lib
 
 #[test]
 fn alias_settles_ac_3_a_an_alias_to_a_nested_type_written_with_dots_binds_it() {
-    let g = resolve_sources(&[
-        ("Lib/Outer.cs", NESTED_LIB),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Outer.cs", NESTED_LIB),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Seal = Lib.Outer.Seal;
@@ -331,37 +350,39 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        type_edge_targets_from(&g, "App/Clerk.cs"),
-        vec!["Lib.Outer+Seal"],
-        "the declared type binds the nested def the alias spells"
-    );
-    assert_eq!(
-        member_edges_named(&g, "App/Clerk.cs", "Press")
-            .into_iter()
-            .map(|(to, _)| to)
-            .collect::<Vec<_>>(),
-        vec!["Lib.Outer+Seal"]
-    );
-    assert_eq!(
-        member_edges_named(&g, "App/Clerk.cs", "Make")
-            .into_iter()
-            .map(|(to, _)| to)
-            .collect::<Vec<_>>(),
-        vec!["Lib.Outer+Seal"]
-    );
-    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+            ),
+        ]);
+        assert_eq!(
+            type_edge_targets_from(&g, "App/Clerk.cs"),
+            vec!["Lib.Outer+Seal"],
+            "the declared type binds the nested def the alias spells"
+        );
+        assert_eq!(
+            member_edges_named(&g, "App/Clerk.cs", "Press")
+                .into_iter()
+                .map(|(to, _)| to)
+                .collect::<Vec<_>>(),
+            vec!["Lib.Outer+Seal"]
+        );
+        assert_eq!(
+            member_edges_named(&g, "App/Clerk.cs", "Make")
+                .into_iter()
+                .map(|(to, _)| to)
+                .collect::<Vec<_>>(),
+            vec!["Lib.Outer+Seal"]
+        );
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+    })
 }
 
 #[test]
 fn alias_settles_ac_3_b_an_alias_to_a_deeply_nested_type_binds_it() {
-    let g = resolve_sources(&[
-        ("Lib/Outer.cs", NESTED_LIB),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Outer.cs", NESTED_LIB),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Seal = Lib.Outer.Mid.Seal;
@@ -376,25 +397,27 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        member_edges_named(&g, "App/Clerk.cs", "Press")
-            .into_iter()
-            .map(|(to, _)| to)
-            .collect::<Vec<_>>(),
-        vec!["Lib.Outer+Mid+Seal"]
-    );
-    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+            ),
+        ]);
+        assert_eq!(
+            member_edges_named(&g, "App/Clerk.cs", "Press")
+                .into_iter()
+                .map(|(to, _)| to)
+                .collect::<Vec<_>>(),
+            vec!["Lib.Outer+Mid+Seal"]
+        );
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+    })
 }
 
 #[test]
 fn alias_settles_ac_3_c_an_alias_to_a_nested_type_as_a_dotted_head_binds_it() {
-    let g = resolve_sources(&[
-        ("Lib/Outer.cs", NESTED_LIB),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Outer.cs", NESTED_LIB),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Kit = Lib.Outer.Seal;
@@ -405,25 +428,27 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        member_edges_named(&g, "App/Clerk.cs", "Make")
-            .into_iter()
-            .map(|(to, _)| to)
-            .collect::<Vec<_>>(),
-        vec!["Lib.Outer+Seal+Inner"]
-    );
-    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+            ),
+        ]);
+        assert_eq!(
+            member_edges_named(&g, "App/Clerk.cs", "Make")
+                .into_iter()
+                .map(|(to, _)| to)
+                .collect::<Vec<_>>(),
+            vec!["Lib.Outer+Seal+Inner"]
+        );
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+    })
 }
 
 #[test]
 fn alias_settles_ac_3_d_an_alias_head_over_a_nested_type_beats_a_same_text_suffix() {
-    let g = resolve_sources(&[
-        ("Lib/Outer.cs", NESTED_LIB),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Outer.cs", NESTED_LIB),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Kit = Lib.Outer;
@@ -434,26 +459,28 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_eq!(
-        member_edges_named(&g, "App/Clerk.cs", "Make")
-            .into_iter()
-            .map(|(to, _)| to)
-            .collect::<Vec<_>>(),
-        vec!["Lib.Outer+Seal"],
-        "the nested reading settles the exact def, not the Far.Lib.Outer+Seal suffix match"
-    );
-    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+            ),
+        ]);
+        assert_eq!(
+            member_edges_named(&g, "App/Clerk.cs", "Make")
+                .into_iter()
+                .map(|(to, _)| to)
+                .collect::<Vec<_>>(),
+            vec!["Lib.Outer+Seal"],
+            "the nested reading settles the exact def, not the Far.Lib.Outer+Seal suffix match"
+        );
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
+    })
 }
 
 #[test]
 fn alias_settles_ac_1_h_a_non_ascii_alias_target_settles_the_name() {
-    let g = resolve_sources(&[
-        ("Lib/Seals.cs", LIVE_AND_OLD),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Seals.cs", LIVE_AND_OLD),
+            (
+                "App/Clerk.cs",
+                r"
 using Lib.Live;
 
 namespace App.Host
@@ -470,9 +497,10 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }
 
 const LIB_WITH_BARE_OUTER: &str = r"
@@ -494,11 +522,12 @@ namespace Lib
 
 #[test]
 fn alias_settles_ac_3_e_an_incomplete_nested_reading_settles_the_name() {
-    let g = resolve_sources(&[
-        ("Lib/Outer.cs", LIB_WITH_BARE_OUTER),
-        (
-            "App/Clerk.cs",
-            r"
+    crate::test_process::run_test(None, || {
+        let g = resolve_sources(&[
+            ("Lib/Outer.cs", LIB_WITH_BARE_OUTER),
+            (
+                "App/Clerk.cs",
+                r"
 namespace App.Host
 {
     using Seal = Lib.Outer.Seal;
@@ -513,7 +542,8 @@ namespace App.Host
     }
 }
 ",
-        ),
-    ]);
-    assert_no_member_edges(&g, "App/Clerk.cs");
+            ),
+        ]);
+        assert_no_member_edges(&g, "App/Clerk.cs");
+    })
 }

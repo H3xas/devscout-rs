@@ -15,11 +15,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-root-{prefix}")))
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-cli-root-{prefix}")))
+        .canonicalize()
         .expect("canonicalize temp dir")
 }
 
@@ -56,9 +57,9 @@ fn bootstrap_initial_commit(dir: &Path) {
 }
 
 struct Fixture {
-    root: PathBuf,
-    outside: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    outside: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 const FILES: &[(&str, &str)] = &[
@@ -129,192 +130,208 @@ fn stdout_of(out: &Output) -> String {
 
 #[test]
 fn dash_c_answers_every_root_resolving_verb_byte_identically_from_an_unrelated_cwd() {
-    let fx = Fixture::build("dash-c");
-    let root = fx.root_str();
-    let matrix: &[&[&str]] = &[
-        &["find", "thing"],
-        &["refs", "IThing"],
-        &["refs", "IThing", "--compact"],
-        &["refs", "IThing", "--json"],
-        &["impact", "src/IThing.cs"],
-        &["impact", "IThing", "--hops", "1", "--compact"],
-        &["tests", "Thing"],
-        &["tests", "Thing", "--json"],
-        &["map", "."],
-    ];
-    for args in matrix {
-        let inside = fx.run(&fx.root, args);
-        let mut with_flag: Vec<&str> = vec!["-C", &root];
-        with_flag.extend_from_slice(args);
-        let outside = fx.run(&fx.outside, &with_flag);
-        assert_eq!(
-            stdout_of(&inside),
-            stdout_of(&outside),
-            "stdout differs for {args:?}"
-        );
-        assert_eq!(inside.stderr, outside.stderr, "stderr differs for {args:?}");
-        assert_eq!(
-            inside.status.code(),
-            outside.status.code(),
-            "exit code differs for {args:?}"
-        );
-        assert_eq!(
-            inside.status.code(),
-            Some(0),
-            "{args:?} did not answer from inside the repo either"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dash-c");
+        let root = fx.root_str();
+        let matrix: &[&[&str]] = &[
+            &["find", "thing"],
+            &["refs", "IThing"],
+            &["refs", "IThing", "--compact"],
+            &["refs", "IThing", "--json"],
+            &["impact", "src/IThing.cs"],
+            &["impact", "IThing", "--hops", "1", "--compact"],
+            &["tests", "Thing"],
+            &["tests", "Thing", "--json"],
+            &["map", "."],
+        ];
+        for args in matrix {
+            let inside = fx.run(&fx.root, args);
+            let mut with_flag: Vec<&str> = vec!["-C", &root];
+            with_flag.extend_from_slice(args);
+            let outside = fx.run(&fx.outside, &with_flag);
+            assert_eq!(
+                stdout_of(&inside),
+                stdout_of(&outside),
+                "stdout differs for {args:?}"
+            );
+            assert_eq!(inside.stderr, outside.stderr, "stderr differs for {args:?}");
+            assert_eq!(
+                inside.status.code(),
+                outside.status.code(),
+                "exit code differs for {args:?}"
+            );
+            assert_eq!(
+                inside.status.code(),
+                Some(0),
+                "{args:?} did not answer from inside the repo either"
+            );
+        }
+    })
 }
 
 #[test]
 fn dash_c_reaches_stats_and_init_too() {
-    let fx = Fixture::build("dash-c-write");
-    let root = fx.root_str();
-    let stats = fx.expect_ok(&fx.outside, &["-C", &root, "stats"]);
-    assert!(
-        stats.starts_with(&format!("devscout stats ({root}):")),
-        "stats named a different root: {stats}"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dash-c-write");
+        let root = fx.root_str();
+        let stats = fx.expect_ok(&fx.outside, &["-C", &root, "stats"]);
+        assert!(
+            stats.starts_with(&format!("devscout stats ({root}):")),
+            "stats named a different root: {stats}"
+        );
 
-    let sub = fx.root.join("sub");
-    fs::create_dir_all(&sub).expect("create sub dir");
-    let out = fx.expect_ok(
-        &fx.outside,
-        &[
-            "-C",
-            &sub.to_string_lossy(),
-            "init",
-            "--no-hooks",
-            "--no-map",
-        ],
-    );
-    // `-C` decides the directory init resolves FROM, not what init does with
-    // it: the `.git` ancestor still wins over the subdirectory named.
-    assert!(
-        out.contains(&fx.root.join(".scout").to_string_lossy().into_owned()),
-        "init resolved elsewhere: {out}"
-    );
-    assert!(!sub.join(".scout").exists());
-    assert!(!fx.outside.join(".scout").exists());
+        let sub = fx.root.join("sub");
+        fs::create_dir_all(&sub).expect("create sub dir");
+        let out = fx.expect_ok(
+            &fx.outside,
+            &[
+                "-C",
+                &sub.to_string_lossy(),
+                "init",
+                "--no-hooks",
+                "--no-map",
+            ],
+        );
+        // `-C` decides the directory init resolves FROM, not what init does with
+        // it: the `.git` ancestor still wins over the subdirectory named.
+        assert!(
+            out.contains(&fx.root.join(".scout").to_string_lossy().into_owned()),
+            "init resolved elsewhere: {out}"
+        );
+        assert!(!sub.join(".scout").exists());
+        assert!(!fx.outside.join(".scout").exists());
+    })
 }
 
 #[test]
 fn dash_c_composes_on_repeat_like_git() {
-    let fx = Fixture::build("dash-c-compose");
-    let parent = fx
-        .root
-        .parent()
-        .expect("fixture root has a parent")
-        .to_string_lossy()
-        .into_owned();
-    let direct = fx.expect_ok(&fx.root, &["refs", "IThing", "--compact"]);
-    let composed = fx.expect_ok(
-        &fx.outside,
-        &["-C", &parent, "-C", "repo", "refs", "IThing", "--compact"],
-    );
-    assert_eq!(direct, composed);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dash-c-compose");
+        let parent = fx
+            .root
+            .parent()
+            .expect("fixture root has a parent")
+            .to_string_lossy()
+            .into_owned();
+        let direct = fx.expect_ok(&fx.root, &["refs", "IThing", "--compact"]);
+        let composed = fx.expect_ok(
+            &fx.outside,
+            &["-C", &parent, "-C", "repo", "refs", "IThing", "--compact"],
+        );
+        assert_eq!(direct, composed);
+    })
 }
 
 #[test]
 fn dash_c_rejects_a_missing_or_nonexistent_directory() {
-    let fx = Fixture::build("dash-c-bad");
-    let missing = fx.run(&fx.outside, &["-C"]);
-    assert_eq!(missing.status.code(), Some(1));
-    assert_eq!(
-        stdout_of(&missing),
-        "error: no directory given for '-C' option\n"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dash-c-bad");
+        let missing = fx.run(&fx.outside, &["-C"]);
+        assert_eq!(missing.status.code(), Some(1));
+        assert_eq!(
+            stdout_of(&missing),
+            "error: no directory given for '-C' option\n"
+        );
 
-    let nonexistent = fx.run(&fx.outside, &["-C", "nope", "find", "thing"]);
-    assert_eq!(nonexistent.status.code(), Some(1));
-    assert_eq!(
-        stdout_of(&nonexistent),
-        "error: cannot change to 'nope': no such directory\n"
-    );
+        let nonexistent = fx.run(&fx.outside, &["-C", "nope", "find", "thing"]);
+        assert_eq!(nonexistent.status.code(), Some(1));
+        assert_eq!(
+            stdout_of(&nonexistent),
+            "error: cannot change to 'nope': no such directory\n"
+        );
+    })
 }
 
 #[test]
 fn impact_derives_the_root_from_an_absolute_path_argument_with_no_flag() {
-    let fx = Fixture::build("arg-abs");
-    let seed = fx.root.join("src/IThing.cs");
-    let inside = fx.expect_ok(&fx.root, &["impact", "src/IThing.cs", "--compact"]);
-    let outside = fx.expect_ok(
-        &fx.outside,
-        &["impact", &seed.to_string_lossy(), "--compact"],
-    );
-    assert_eq!(inside, outside);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("arg-abs");
+        let seed = fx.root.join("src/IThing.cs");
+        let inside = fx.expect_ok(&fx.root, &["impact", "src/IThing.cs", "--compact"]);
+        let outside = fx.expect_ok(
+            &fx.outside,
+            &["impact", &seed.to_string_lossy(), "--compact"],
+        );
+        assert_eq!(inside, outside);
+    })
 }
 
 #[test]
 fn impact_reads_a_relative_path_argument_from_the_directory_it_was_given() {
-    let fx = Fixture::build("arg-rel");
-    let inside = fx.expect_ok(&fx.root, &["impact", "src/IThing.cs", "--compact"]);
-    // Same file, named from a subdirectory of the repo and from `-C`'s
-    // directory: both rewrite to the repo-relative form the manifest keys on.
-    let from_sub = fx.expect_ok(&fx.root.join("src"), &["impact", "IThing.cs", "--compact"]);
-    let from_flag = fx.expect_ok(
-        &fx.outside,
-        &["-C", &fx.root_str(), "impact", "src/IThing.cs", "--compact"],
-    );
-    assert_eq!(inside, from_sub);
-    assert_eq!(inside, from_flag);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("arg-rel");
+        let inside = fx.expect_ok(&fx.root, &["impact", "src/IThing.cs", "--compact"]);
+        // Same file, named from a subdirectory of the repo and from `-C`'s
+        // directory: both rewrite to the repo-relative form the manifest keys on.
+        let from_sub = fx.expect_ok(&fx.root.join("src"), &["impact", "IThing.cs", "--compact"]);
+        let from_flag = fx.expect_ok(
+            &fx.outside,
+            &["-C", &fx.root_str(), "impact", "src/IThing.cs", "--compact"],
+        );
+        assert_eq!(inside, from_sub);
+        assert_eq!(inside, from_flag);
+    })
 }
 
 #[test]
 fn the_callers_directory_wins_over_the_argument_path_unless_dash_c_says_otherwise() {
-    let a = Fixture::build("two-repos-a");
-    let b = Fixture::build("two-repos-b");
-    let seed_in_b = b.root.join("src/IThing.cs");
-    let seed_str = seed_in_b.to_string_lossy().into_owned();
+    crate::test_process::run_test(None, || {
+        let a = Fixture::build("two-repos-a");
+        let b = Fixture::build("two-repos-b");
+        let seed_in_b = b.root.join("src/IThing.cs");
+        let seed_str = seed_in_b.to_string_lossy().into_owned();
 
-    // Standing in repo A, an argument pointing into repo B is answered
-    // against A -- where that path is not a file the manifest knows.
-    let from_a = a.run(&a.root, &["impact", &seed_str, "--compact"]);
-    // A path the manifest does not know is a zero hit, not an error.
-    assert_eq!(from_a.status.code(), Some(3));
-    assert_eq!(
-        stdout_of(&from_a),
-        format!("no file match for \"{seed_str}\"\n")
-    );
+        // Standing in repo A, an argument pointing into repo B is answered
+        // against A -- where that path is not a file the manifest knows.
+        let from_a = a.run(&a.root, &["impact", &seed_str, "--compact"]);
+        // A path the manifest does not know is a zero hit, not an error.
+        assert_eq!(from_a.status.code(), Some(3));
+        assert_eq!(
+            stdout_of(&from_a),
+            format!("no file match for \"{seed_str}\"\n")
+        );
 
-    // The same argument with `-C` naming repo B resolves there instead.
-    let inside_b = b.expect_ok(&b.root, &["impact", "src/IThing.cs", "--compact"]);
-    let via_flag = a.expect_ok(
-        &a.root,
-        &[
-            "-C",
-            &b.root.to_string_lossy(),
-            "impact",
-            &seed_str,
-            "--compact",
-        ],
-    );
-    assert_eq!(inside_b, via_flag);
+        // The same argument with `-C` naming repo B resolves there instead.
+        let inside_b = b.expect_ok(&b.root, &["impact", "src/IThing.cs", "--compact"]);
+        let via_flag = a.expect_ok(
+            &a.root,
+            &[
+                "-C",
+                &b.root.to_string_lossy(),
+                "impact",
+                &seed_str,
+                "--compact",
+            ],
+        );
+        assert_eq!(inside_b, via_flag);
+    })
 }
 
 #[test]
 fn a_symbol_argument_never_decides_the_root_and_the_error_text_is_unchanged() {
-    let fx = Fixture::build("no-root");
-    for args in [
-        &["refs", "IThing"][..],
-        &["tests", "IThing"][..],
-        &["impact", "IThing"][..],
-        &["find", "thing"][..],
-    ] {
-        let out = fx.run(&fx.outside, args);
-        assert_eq!(out.status.code(), Some(1), "{args:?}");
-        assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("no-root");
+        for args in [
+            &["refs", "IThing"][..],
+            &["tests", "IThing"][..],
+            &["impact", "IThing"][..],
+            &["find", "thing"][..],
+        ] {
+            let out = fx.run(&fx.outside, args);
+            assert_eq!(out.status.code(), Some(1), "{args:?}");
+            assert_eq!(
             stdout_of(&out),
             "error: no .scout or .git ancestor; run 'devscout init' from the repo or directory root\n",
             "{args:?}",
         );
-    }
-    // A path-shaped argument that names nothing on disk is refused the same
-    // way: the fallback needs a real path, not a repo-relative guess.
-    let out = fx.run(&fx.outside, &["impact", "src/IThing.cs"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(
+        }
+        // A path-shaped argument that names nothing on disk is refused the same
+        // way: the fallback needs a real path, not a repo-relative guess.
+        let out = fx.run(&fx.outside, &["impact", "src/IThing.cs"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(
         stdout_of(&out),
         "error: no .scout or .git ancestor; run 'devscout init' from the repo or directory root\n"
     );
+    })
 }

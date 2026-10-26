@@ -19,14 +19,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-freshness-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-freshness-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -60,8 +59,8 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -137,93 +136,103 @@ fn stderr_of(out: &Output) -> String {
 
 #[test]
 fn fresh_index_prints_no_freshness_warning_on_any_query_verb() {
-    let (fx, _sha) = Fixture::build("fresh");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("fresh");
 
-    let find = fx.run(&["find", "IWidget"]);
-    assert_eq!(stderr_of(&find), "", "{find:?}");
+        let find = fx.run(&["find", "IWidget"]);
+        assert_eq!(stderr_of(&find), "", "{find:?}");
 
-    let refs = fx.run(&["refs", "IWidget"]);
-    assert_eq!(stderr_of(&refs), "", "{refs:?}");
+        let refs = fx.run(&["refs", "IWidget"]);
+        assert_eq!(stderr_of(&refs), "", "{refs:?}");
 
-    let tests = fx.run(&["tests", "IWidget"]);
-    assert_eq!(stderr_of(&tests), "", "{tests:?}");
+        let tests = fx.run(&["tests", "IWidget"]);
+        assert_eq!(stderr_of(&tests), "", "{tests:?}");
 
-    let impact = fx.run(&["impact", "src/IWidget.cs"]);
-    assert_eq!(stderr_of(&impact), "", "{impact:?}");
-    assert_eq!(
-        impact.status.code(),
-        Some(0),
-        "WidgetImpl.cs gives impact a real inbound edge to reach: {impact:?}"
-    );
+        let impact = fx.run(&["impact", "src/IWidget.cs"]);
+        assert_eq!(stderr_of(&impact), "", "{impact:?}");
+        assert_eq!(
+            impact.status.code(),
+            Some(0),
+            "WidgetImpl.cs gives impact a real inbound edge to reach: {impact:?}"
+        );
+    })
 }
 
 #[test]
 fn head_moved_since_map_prints_exactly_one_stale_index_line() {
-    let (fx, initial_sha) = Fixture::build("head-moved");
-    let new_sha = fx.advance_head(&initial_sha);
-    assert_ne!(new_sha, initial_sha);
+    crate::test_process::run_test(None, || {
+        let (fx, initial_sha) = Fixture::build("head-moved");
+        let new_sha = fx.advance_head(&initial_sha);
+        assert_ne!(new_sha, initial_sha);
 
-    let refs = fx.run(&["refs", "IWidget"]);
-    let want = format!(
+        let refs = fx.run(&["refs", "IWidget"]);
+        let want = format!(
         "devscout: index for repo is stale (indexed at {}, HEAD {}; 0 changed files) — rebuild with devscout map\n",
         &initial_sha[..7],
         &new_sha[..7],
     );
-    assert_eq!(stderr_of(&refs), want);
+        assert_eq!(stderr_of(&refs), want);
+    })
 }
 
 #[test]
 fn head_moved_since_map_is_reported_by_tests_too() {
-    let (fx, initial_sha) = Fixture::build("head-moved-tests");
-    let new_sha = fx.advance_head(&initial_sha);
+    crate::test_process::run_test(None, || {
+        let (fx, initial_sha) = Fixture::build("head-moved-tests");
+        let new_sha = fx.advance_head(&initial_sha);
 
-    let tests = fx.run(&["tests", "IWidget"]);
-    let want = format!(
+        let tests = fx.run(&["tests", "IWidget"]);
+        let want = format!(
         "devscout: index for repo is stale (indexed at {}, HEAD {}; 0 changed files) — rebuild with devscout map\n",
         &initial_sha[..7],
         &new_sha[..7],
     );
-    assert_eq!(stderr_of(&tests), want);
+        assert_eq!(stderr_of(&tests), want);
+    })
 }
 
 #[test]
 fn a_modified_indexed_file_head_unchanged_is_reported_as_one_changed_file() {
-    let (fx, _sha) = Fixture::build("modified-file");
-    fs::write(
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("modified-file");
+        fs::write(
         fx.root.join("src").join("IWidget.cs"),
         "namespace App.Widgets\n{\n    public interface IWidget\n    {\n        void Render();\n        void Resize();\n    }\n}\n",
     )
     .unwrap();
 
-    let find = fx.run(&["find", "IWidget"]);
-    let stderr = stderr_of(&find);
-    assert!(
-        stderr.starts_with("devscout: index for repo is stale (indexed at "),
-        "{stderr:?}"
-    );
-    assert!(
-        stderr.contains("; 1 changed files) — rebuild with devscout map\n"),
-        "{stderr:?}"
-    );
+        let find = fx.run(&["find", "IWidget"]);
+        let stderr = stderr_of(&find);
+        assert!(
+            stderr.starts_with("devscout: index for repo is stale (indexed at "),
+            "{stderr:?}"
+        );
+        assert!(
+            stderr.contains("; 1 changed files) — rebuild with devscout map\n"),
+            "{stderr:?}"
+        );
+    })
 }
 
 #[test]
 fn legacy_index_with_no_index_state_json_prints_no_warning_and_does_not_crash() {
-    let (fx, _sha) = Fixture::build("legacy");
-    // Simulate an index built before the sidecar existed.
-    let state_path = fx.root.join(".git").join("scout").join("index-state.json");
-    assert!(
-        state_path.exists(),
-        "map must have written the sidecar: {state_path:?}"
-    );
-    fs::remove_file(&state_path).unwrap();
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("legacy");
+        // Simulate an index built before the sidecar existed.
+        let state_path = fx.root.join(".git").join("scout").join("index-state.json");
+        assert!(
+            state_path.exists(),
+            "map must have written the sidecar: {state_path:?}"
+        );
+        fs::remove_file(&state_path).unwrap();
 
-    let find = fx.run(&["find", "IWidget"]);
-    assert_eq!(find.status.code(), Some(0), "{find:?}");
-    assert_eq!(stderr_of(&find), "");
+        let find = fx.run(&["find", "IWidget"]);
+        assert_eq!(find.status.code(), Some(0), "{find:?}");
+        assert_eq!(stderr_of(&find), "");
 
-    let refs = fx.run(&["refs", "IWidget"]);
-    assert_eq!(stderr_of(&refs), "");
+        let refs = fx.run(&["refs", "IWidget"]);
+        assert_eq!(stderr_of(&refs), "");
+    })
 }
 
 // -- JSON-side companions: the same four conditions above, reaching a
@@ -237,58 +246,66 @@ fn stdout_of(out: &Output) -> String {
 
 #[test]
 fn fresh_index_carries_freshness_fresh_on_json() {
-    let (fx, _sha) = Fixture::build("fresh-json");
-    let out = fx.run(&["refs", "IWidget", "--json"]);
-    let text = stdout_of(&out);
-    assert!(
-        text.trim_end()
-            .ends_with(r#","freshness":{"state":"fresh"}}"#),
-        "{text}"
-    );
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("fresh-json");
+        let out = fx.run(&["refs", "IWidget", "--json"]);
+        let text = stdout_of(&out);
+        assert!(
+            text.trim_end()
+                .ends_with(r#","freshness":{"state":"fresh"}}"#),
+            "{text}"
+        );
+    })
 }
 
 #[test]
 fn head_moved_since_map_carries_freshness_stale_with_both_heads_on_json() {
-    let (fx, initial_sha) = Fixture::build("head-moved-json");
-    let new_sha = fx.advance_head(&initial_sha);
+    crate::test_process::run_test(None, || {
+        let (fx, initial_sha) = Fixture::build("head-moved-json");
+        let new_sha = fx.advance_head(&initial_sha);
 
-    let out = fx.run(&["refs", "IWidget", "--json"]);
-    let text = stdout_of(&out);
-    let want_tail = format!(
-        r#","freshness":{{"state":"stale","indexedHead":"{initial_sha}","currentHead":"{new_sha}","changedFiles":0}}}}"#
-    );
-    assert!(
-        text.trim_end().ends_with(&want_tail),
-        "want tail {want_tail:?} in {text}"
-    );
+        let out = fx.run(&["refs", "IWidget", "--json"]);
+        let text = stdout_of(&out);
+        let want_tail = format!(
+            r#","freshness":{{"state":"stale","indexedHead":"{initial_sha}","currentHead":"{new_sha}","changedFiles":0}}}}"#
+        );
+        assert!(
+            text.trim_end().ends_with(&want_tail),
+            "want tail {want_tail:?} in {text}"
+        );
+    })
 }
 
 #[test]
 fn a_modified_indexed_file_head_unchanged_carries_one_changed_file_on_json() {
-    let (fx, _sha) = Fixture::build("modified-file-json");
-    fs::write(
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("modified-file-json");
+        fs::write(
         fx.root.join("src").join("IWidget.cs"),
         "namespace App.Widgets\n{\n    public interface IWidget\n    {\n        void Render();\n        void Resize();\n    }\n}\n",
     )
     .unwrap();
 
-    let out = fx.run(&["refs", "IWidget", "--json"]);
-    let text = stdout_of(&out);
-    assert!(text.contains(r#""freshness":{"state":"stale","#), "{text}");
-    assert!(text.contains(r#""changedFiles":1}"#), "{text}");
+        let out = fx.run(&["refs", "IWidget", "--json"]);
+        let text = stdout_of(&out);
+        assert!(text.contains(r#""freshness":{"state":"stale","#), "{text}");
+        assert!(text.contains(r#""changedFiles":1}"#), "{text}");
+    })
 }
 
 #[test]
 fn legacy_index_with_no_index_state_json_carries_freshness_unknown_on_json() {
-    let (fx, _sha) = Fixture::build("legacy-json");
-    let state_path = fx.root.join(".git").join("scout").join("index-state.json");
-    fs::remove_file(&state_path).unwrap();
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::build("legacy-json");
+        let state_path = fx.root.join(".git").join("scout").join("index-state.json");
+        fs::remove_file(&state_path).unwrap();
 
-    let out = fx.run(&["refs", "IWidget", "--json"]);
-    let text = stdout_of(&out);
-    assert!(
-        text.trim_end()
-            .ends_with(r#","freshness":{"state":"unknown","reason":"no-index-state"}}"#),
-        "{text}"
-    );
+        let out = fx.run(&["refs", "IWidget", "--json"]);
+        let text = stdout_of(&out);
+        assert!(
+            text.trim_end()
+                .ends_with(r#","freshness":{"state":"unknown","reason":"no-index-state"}}"#),
+            "{text}"
+        );
+    })
 }

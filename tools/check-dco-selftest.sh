@@ -17,8 +17,7 @@ if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ]; then
   python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-dco-selftest.sh" "${BASH:-sh}" || exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+. tools/test-temp.sh
 
 mkdir -p "$work/.claude/hooks" "$work/tools"
 cp .claude/hooks/comment-hygiene.py "$work/.claude/hooks/comment-hygiene.py"

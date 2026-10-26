@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::cli::batch;
 use crate::cli::call::query_call;
@@ -10,7 +10,7 @@ const CALLER_CS: &str = "namespace Gadgets;\n\npublic class Caller\n{\n\tprivate
 
 // A mapped root with no Git repository: the graph and the manifest a `map`
 // would write for two files, built through the real resolver.
-fn mapped_root(prefix: &str) -> PathBuf {
+fn mapped_root(prefix: &str) -> crate::test_process::TestPath {
     let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src").join("Widget.cs"), WIDGET_CS).unwrap();
@@ -57,67 +57,71 @@ fn run_batch(start: &Path, input: &str) -> Vec<serde_json::Value> {
 
 #[test]
 fn batch_verb_ac_5_each_root_reads_its_graph_once_and_builds_each_option_set_once() {
-    let first = mapped_root("batch-loads-first");
-    let second = mapped_root("batch-loads-second");
-    let second_dir = second.to_str().unwrap();
-    let mut input = String::new();
-    for args in [
-        &["refs", "Widget"][..],
-        &["refs", "Widget", "--no-guess"],
-        &["read", "Widget"],
-        &["impact", "Widget"],
-        &["tests", "Widget"],
-        &["find", "Widget"],
-        &["refs", "Widgte"],
-        &["find", "Zzqx"],
-        &["-C", second_dir, "refs", "Widget"],
-        &["-C", second_dir, "refs", "Widget", "--no-guess"],
-        &["-C", second_dir, "refs", "Widgte"],
-    ] {
-        input.push_str(&line(args));
-    }
-
-    session::reset_loads();
-    let records = run_batch(&first, &input);
-    let loads = session::loads();
-
-    let exits: Vec<i64> = records
-        .iter()
-        .map(|r| r["exit"].as_i64().unwrap())
-        .collect();
-    assert_eq!(exits, [0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 3]);
-    assert!(records[6]["stderr"]
-        .as_str()
-        .unwrap()
-        .contains("did you mean:"));
-    assert_eq!(
-        loads,
-        session::Loads {
-            graph_reads: 2,
-            index_builds: 4,
-            validations: 2,
+    crate::test_process::run_test(None, || {
+        let first = mapped_root("batch-loads-first");
+        let second = mapped_root("batch-loads-second");
+        let second_dir = second.to_str().unwrap();
+        let mut input = String::new();
+        for args in [
+            &["refs", "Widget"][..],
+            &["refs", "Widget", "--no-guess"],
+            &["read", "Widget"],
+            &["impact", "Widget"],
+            &["tests", "Widget"],
+            &["find", "Widget"],
+            &["refs", "Widgte"],
+            &["find", "Zzqx"],
+            &["-C", second_dir, "refs", "Widget"],
+            &["-C", second_dir, "refs", "Widget", "--no-guess"],
+            &["-C", second_dir, "refs", "Widgte"],
+        ] {
+            input.push_str(&line(args));
         }
-    );
+
+        session::reset_loads();
+        let records = run_batch(&first, &input);
+        let loads = session::loads();
+
+        let exits: Vec<i64> = records
+            .iter()
+            .map(|r| r["exit"].as_i64().unwrap())
+            .collect();
+        assert_eq!(exits, [0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 3]);
+        assert!(records[6]["stderr"]
+            .as_str()
+            .unwrap()
+            .contains("did you mean:"));
+        assert_eq!(
+            loads,
+            session::Loads {
+                graph_reads: 2,
+                index_builds: 4,
+                validations: 2,
+            }
+        );
+    })
 }
 
 #[test]
 fn batch_verb_ac_5_a_single_call_keeps_its_own_reads() {
-    let root = mapped_root("batch-loads-single");
-    session::reset_loads();
-    let call = query_call(&root, &["refs".to_string(), "Widgte".to_string()]);
-    assert_eq!(call.code, crate::exit::EXIT_NO_RESULT);
-    // The zero-hit names read the graph a second time, as a single call
-    // always did.
-    assert_eq!(session::loads().graph_reads, 2);
-    assert_eq!(session::loads().validations, 1);
+    crate::test_process::run_test(None, || {
+        let root = mapped_root("batch-loads-single");
+        session::reset_loads();
+        let call = query_call(&root, &["refs".to_string(), "Widgte".to_string()]);
+        assert_eq!(call.code, crate::exit::EXIT_NO_RESULT);
+        // The zero-hit names read the graph a second time, as a single call
+        // always did.
+        assert_eq!(session::loads().graph_reads, 2);
+        assert_eq!(session::loads().validations, 1);
 
-    // The batch caches leave nothing behind for the next single call.
-    run_batch(&root, &line(&["refs", "Widget"]));
-    session::reset_loads();
-    let call = query_call(&root, &["refs".to_string(), "Widget".to_string()]);
-    assert_eq!(call.code, crate::exit::EXIT_OK);
-    assert_eq!(session::loads().graph_reads, 1);
-    assert_eq!(session::loads().index_builds, 1);
+        // The batch caches leave nothing behind for the next single call.
+        run_batch(&root, &line(&["refs", "Widget"]));
+        session::reset_loads();
+        let call = query_call(&root, &["refs".to_string(), "Widget".to_string()]);
+        assert_eq!(call.code, crate::exit::EXIT_OK);
+        assert_eq!(session::loads().graph_reads, 1);
+        assert_eq!(session::loads().index_builds, 1);
+    })
 }
 
 struct FailingRead;
@@ -144,47 +148,53 @@ impl std::io::Write for ClosedWrite {
 // stay written, so the caller keeps every answer it got.
 #[test]
 fn batch_verb_ac_1_a_stdin_read_error_stops_after_the_records_written() {
-    use std::io::Read;
+    crate::test_process::run_test(None, || {
+        use std::io::Read;
 
-    let root = mapped_root("batch-read-error");
-    let first = line(&["refs", "Widget"]);
-    let mut input = std::io::BufReader::new(first.as_bytes().chain(FailingRead));
-    let mut output = Vec::new();
+        let root = mapped_root("batch-read-error");
+        let first = line(&["refs", "Widget"]);
+        let mut input = std::io::BufReader::new(first.as_bytes().chain(FailingRead));
+        let mut output = Vec::new();
 
-    let stopped = batch::run(&root, &mut input, &mut output);
+        let stopped = batch::run(&root, &mut input, &mut output);
 
-    assert!(matches!(stopped, Err(batch::Stop::Read(_))), "{stopped:?}");
-    let records: Vec<serde_json::Value> = String::from_utf8_lossy(&output)
-        .lines()
-        .map(|record| serde_json::from_str(record).unwrap())
-        .collect();
-    assert_eq!(records.len(), 1);
-    assert_eq!(records[0]["line"], 1);
-    assert_eq!(records[0]["exit"], 0);
+        assert!(matches!(stopped, Err(batch::Stop::Read(_))), "{stopped:?}");
+        let records: Vec<serde_json::Value> = String::from_utf8_lossy(&output)
+            .lines()
+            .map(|record| serde_json::from_str(record).unwrap())
+            .collect();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["line"], 1);
+        assert_eq!(records[0]["exit"], 0);
+    })
 }
 
 // A closed stdout stops the batch before it reads another line: no later line
 // runs for a caller that can no longer see its answer.
 #[test]
 fn batch_verb_ac_3_a_closed_stdout_stops_before_the_next_line() {
-    let root = mapped_root("batch-closed-stdout");
-    let second = line(&["refs", "Widget", "--json"]);
-    let both = format!("{}{second}", line(&["refs", "Widget"]));
-    let mut input = both.as_bytes();
+    crate::test_process::run_test(None, || {
+        let root = mapped_root("batch-closed-stdout");
+        let second = line(&["refs", "Widget", "--json"]);
+        let both = format!("{}{second}", line(&["refs", "Widget"]));
+        let mut input = both.as_bytes();
 
-    let stopped = batch::run(&root, &mut input, &mut ClosedWrite);
+        let stopped = batch::run(&root, &mut input, &mut ClosedWrite);
 
-    assert!(matches!(stopped, Err(batch::Stop::Write)), "{stopped:?}");
-    assert_eq!(input, second.as_bytes());
+        assert!(matches!(stopped, Err(batch::Stop::Write)), "{stopped:?}");
+        assert_eq!(input, second.as_bytes());
+    })
 }
 
 #[test]
 fn batch_verb_ac_3_a_batch_record_holds_the_single_call_capture() {
-    let root = mapped_root("batch-capture");
-    let args = ["refs", "Widget", "--json"];
-    let records = run_batch(&root, &line(&args));
-    let single = query_call(&root, &args.map(str::to_string));
-    assert_eq!(records[0]["exit"], single.code);
-    assert_eq!(records[0]["stdout"], single.stdout);
-    assert_eq!(records[0]["stderr"], single.stderr);
+    crate::test_process::run_test(None, || {
+        let root = mapped_root("batch-capture");
+        let args = ["refs", "Widget", "--json"];
+        let records = run_batch(&root, &line(&args));
+        let single = query_call(&root, &args.map(str::to_string));
+        assert_eq!(records[0]["exit"], single.code);
+        assert_eq!(records[0]["stdout"], single.stdout);
+        assert_eq!(records[0]["stderr"], single.stderr);
+    })
 }
