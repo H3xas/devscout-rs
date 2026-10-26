@@ -97,6 +97,12 @@ jobs:
         if: steps.lockfile.outputs.present == 'false'
         run: cargo build --all-targets
 
+      - name: Stability inventory checker self-tests
+        run: python3 tools/check-stability-inventory.py --self-test
+
+      - name: Stability inventory covers binary help
+        run: python3 tools/check-stability-inventory.py --binary target/debug/devscout
+
       - name: cargo clippy
         run: cargo clippy --lib --bins --locked
 
