@@ -429,6 +429,15 @@ fn content_dedup(
     })
 }
 
+fn initialized_root(path: &Path) -> HookResult<Option<PathBuf>> {
+    let Some(root) = repo::find_scout_root(path).and_then(|_| repo::resolve_root(path)) else {
+        return Ok(None);
+    };
+    // An ancestor can activate a nested worktree before it has a local read cache.
+    fs::create_dir_all(repo::scout_dir(&root))?;
+    Ok(Some(root))
+}
+
 // The read hook's decision: stub, cross-repo stub, fresh record, or stale-manifest note.
 #[allow(
     clippy::too_many_lines,
@@ -445,7 +454,7 @@ fn handle_read(input: &JVal) -> HookResult<String> {
         _ => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(Path::new(file_path)) {
+    let root = match initialized_root(Path::new(file_path))? {
         Some(r) => r,
         None => return Ok(String::new()),
     };
@@ -848,7 +857,7 @@ fn handle_bash(input: &JVal) -> HookResult<String> {
         None => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(&target.anchor_path) {
+    let root = match initialized_root(&target.anchor_path)? {
         Some(r) => r,
         None => return Ok(String::new()),
     };

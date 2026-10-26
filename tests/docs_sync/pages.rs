@@ -1034,7 +1034,8 @@ pub fn storage_page() -> String {
          worktree reports `unknown` with reason `other-worktree` rather than an answer labelled \
          `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one \
          worktree also reuses no extracted fragment another worktree wrote: the fragment cache \
-         carries its owner too.\n\n",
+         carries its owner too. Nested worktrees resolve to themselves and are excluded from the \
+         outer map, while sharing the index owned by the last mapper.\n\n",
     );
     page.push_str(
         "The freshness record is written by atomic rename and before that is preceded by an \
