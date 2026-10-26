@@ -20,6 +20,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
+#[cfg(unix)]
+pub mod paused_map;
+
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// The C# pair every fixture starts from: a type and one implementation of it,

@@ -332,10 +332,6 @@ fn plan_entry(
 /// graph.rs (resolve + graph) and manifest.rs. `scope_dirs` is the CLI's
 /// positional dir arguments with `--refresh` already stripped (module header) --
 /// an empty slice means "no explicit scope".
-#[allow(
-    clippy::too_many_lines,
-    reason = "one ordered pipeline stage by stage (walk, extract, resolve, manifest); the stages share state that would only be split apart by an artificial seam"
-)]
 pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Result<MapReport> {
     let scope = manifest::scope_for(
         root,
@@ -348,17 +344,46 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     .map_err(io_err)?;
 
     // The lock and this run's identity, held until the report is returned: two
-    // `map` runs over one repository serialize here rather than interleave.
-    let session = freshness::publish::begin(root)?;
+    // `map` runs over one repository serialize here rather than interleave. The
+    // marker follows at once, so the run that holds the lock is the run every
+    // other process sees.
+    let mut session = freshness::publish::begin(root)?;
 
-    // The prior record decides how much of the previous run this one may
-    // reuse. Only the worktree that published an index may reuse its manifest
-    // entries or trust its graph, and only while the graph on disk is still the
-    // one that record certified.
-    let prior_record = match freshness::record::read_record(root) {
+    // The prior record is read once, just before the marker replaces it, and
+    // that one read decides how much of the previous run this one may reuse.
+    // The marker lands before the HEAD read, the status read and the walk, so a
+    // query, the read hook or `export` running beside any of them sees a map in
+    // progress rather than the prior publication.
+    let prior_record = match session.mark_in_progress()? {
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
+
+    let result = map_locked(root, scope, opts, &mut session, prior_record);
+    if result.is_err() {
+        // Still under the lock. Before the first artifact write this puts the
+        // prior record back; after it, it does nothing and the marker stays. A
+        // failed restore also leaves the marker, and the run's own error is the
+        // one worth reporting.
+        let _ = session.restore_prior();
+    }
+    result
+}
+
+// The locked run, from the marker to the published record. Only the worktree
+// that published an index may reuse its manifest entries or trust its graph,
+// and only while the graph on disk is still the one `prior_record` certified.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one ordered pipeline stage by stage (walk, extract, resolve, manifest); the stages share state that would only be split apart by an artificial seam"
+)]
+fn map_locked(
+    root: &Path,
+    scope: Vec<String>,
+    opts: MapOptions,
+    session: &mut freshness::publish::MapSession,
+    prior_record: Option<freshness::record::Record>,
+) -> io::Result<MapReport> {
     // A root with no Git administrative directory keeps its state privately
     // under `<root>/.scout`, where no sibling worktree can reach it, so its
     // previous manifest is always its own and it publishes no record to say so.
@@ -379,8 +404,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     let status0 = freshness::status::git_status_paths(root, &pathspecs, None).ok();
     // One ignore set for the whole run, so the source walk and both model
     // discoveries cannot disagree about a path. It is computed before the first
-    // artifact write, so a query that cannot be answered fails the run and
-    // leaves the prior publication as it was.
+    // artifact write, so a query that cannot be answered fails the run and the
+    // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
     let files = walk::list_source_files(root, &scope, &ignored)?;
 
@@ -571,10 +596,11 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         || crate::transport::sidecar_differs(root, &transport_inputs)
         || lane.forces_rebuild();
 
-    // From here every write belongs to the new generation, so the record
-    // becomes a marker first: a reader that arrives mid-run -- or after a crash
-    // -- sees a run in progress, never a record certifying a half-written pair.
-    session.mark_in_progress()?;
+    // The first artifact write. From here every write belongs to the new
+    // generation, so an error keeps the marker the run wrote after the lock: a
+    // reader that arrives later -- or after a crash -- sees a run in progress,
+    // never a record certifying a half-written pair.
+    session.begin_artifact_writes();
 
     manifest::write_manifest(root, &manifest_value)?;
 

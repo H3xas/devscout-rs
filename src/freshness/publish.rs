@@ -1,12 +1,19 @@
 //! The `map` side of a published generation: the exclusive lock, the
 //! in-progress marker, and the record that certifies the run.
 //!
-//! The order is what makes a query safe. A `map` takes the lock, replaces the
-//! record with a marker, writes every artifact, and only then publishes the
-//! record that names them -- so a query either sees the previous generation
-//! intact, or the marker (a run in flight or one that never finished), and never
-//! a half-written pair. A run that fails after the marker leaves the marker
-//! behind deliberately: an uncertified index is honest, a certifying record over
+//! The order is what makes a query safe. A `map` takes the lock, reads the
+//! prior record once, and replaces it with a marker before it reads HEAD, Git
+//! status or any file. Only then does it walk, extract and write every
+//! artifact, and it publishes the record that names them last. So from the
+//! moment the lock is held until the publication, a query sees either the
+//! marker (a run in flight, or one that never finished) or, before the marker
+//! lands, the previous generation intact -- never a half-written pair.
+//!
+//! A run that returns an error before its first artifact write puts the prior
+//! record back, byte for byte, still under the lock: nothing it certified was
+//! touched, so the prior publication is still true. From the first artifact
+//! write on, an error leaves the marker behind deliberately, and so does a
+//! killed run: an uncertified index is honest, a certifying record over
 //! artifacts this run did not finish is not.
 //!
 //! The lock is [`std::fs::File::lock`] on `<state dir>/map.lock`, released when
@@ -23,8 +30,9 @@ use crate::graph::graph_json_path;
 use crate::layout;
 
 use super::record::{
-    new_generation, owner_of, record_path, remove_state, state_dir, write_digests, write_marker,
-    write_record, ArtifactIdentity, Artifacts, Record, RECORD_FORMAT, RECORD_VERSION,
+    new_generation, owner_of, read_record_file, record_path, remove_state, restore_record,
+    state_dir, write_digests, write_marker, write_record, ArtifactIdentity, Artifacts, Record,
+    RecordFile, RecordState, RECORD_FORMAT, RECORD_VERSION,
 };
 
 /// A `map` run's claim on a root's index, held for as long as the run lasts.
@@ -32,6 +40,9 @@ pub struct MapSession {
     root: PathBuf,
     owner: Option<String>,
     generation: Option<String>,
+    // The record file as it was before the marker, kept only until the first
+    // artifact write; `None` once there is nothing a restore may put back.
+    prior: Option<RecordFile>,
     // Held only to keep the lock; dropped with the session.
     _lock: Option<File>,
 }
@@ -50,13 +61,52 @@ impl MapSession {
         self.generation.as_deref().unwrap_or("")
     }
 
-    /// Enters the in-progress state: the marker record, written before the run
-    /// touches any index artifact. A root with no owner instead clears whatever
-    /// record it finds, because it must never carry a certification.
-    pub fn mark_in_progress(&self) -> io::Result<()> {
+    /// Enters the in-progress state, directly after the lock: reads the prior
+    /// record once, keeps its bytes, and writes the marker before the run reads
+    /// HEAD, Git status or any file. Returns what the prior record certified,
+    /// which decides how much of the previous run this one may reuse.
+    ///
+    /// A root with no owner instead clears whatever record it finds, because it
+    /// must never carry a certification, and keeps nothing to restore. A prior
+    /// file that cannot be read is not kept either, so an error leaves the
+    /// marker.
+    ///
+    /// # Errors
+    ///
+    /// The marker write or the state removal error.
+    pub fn mark_in_progress(&mut self) -> io::Result<RecordState> {
+        let prior = read_record_file(&self.root);
+        let state = prior.state();
         match self.owner.as_deref() {
-            Some(owner) => write_marker(&self.root, owner),
-            None => remove_state(&self.root),
+            Some(owner) => {
+                write_marker(&self.root, owner)?;
+                if prior != RecordFile::Unreadable {
+                    self.prior = Some(prior);
+                }
+            }
+            None => remove_state(&self.root)?,
+        }
+        Ok(state)
+    }
+
+    /// Marks the point of no return, called right before the first artifact
+    /// write: from here an error keeps the marker, because the artifacts the
+    /// prior record certified may already be replaced.
+    pub fn begin_artifact_writes(&mut self) {
+        self.prior = None;
+    }
+
+    /// Puts the prior record back after an error before the first artifact
+    /// write. Does nothing after [`MapSession::begin_artifact_writes`], or when
+    /// no prior bytes were kept, so the marker stays.
+    ///
+    /// # Errors
+    ///
+    /// The restore's write error; the marker then stays.
+    pub fn restore_prior(&mut self) -> io::Result<()> {
+        match self.prior.take() {
+            Some(prior) => restore_record(&self.root, &prior),
+            None => Ok(()),
         }
     }
 
@@ -112,6 +162,7 @@ pub fn begin(root: &Path) -> io::Result<MapSession> {
         root: root.to_path_buf(),
         owner,
         generation,
+        prior: None,
         _lock: Some(lock),
     })
 }
@@ -148,4 +199,78 @@ fn acquire_lock(root: &Path) -> io::Result<File> {
 #[must_use]
 pub fn record_exists(root: &Path) -> bool {
     record_path(root).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use crate::freshness::record::read_record;
+
+    // A root whose `.git` directory gives it an owner, so its session writes a
+    // marker rather than clearing the state.
+    fn git_root(label: &str) -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "scout-freshness-publish-{label}-{}-{n}",
+            std::process::id()
+        ));
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        dir
+    }
+
+    fn publish_once(root: &Path) -> Vec<u8> {
+        let mut session = begin(root).unwrap();
+        session.mark_in_progress().unwrap();
+        session.begin_artifact_writes();
+        session
+            .publish(
+                None,
+                &[".".to_string()],
+                0,
+                Some(Vec::new()),
+                BTreeMap::new(),
+            )
+            .unwrap();
+        fs::read(record_path(root)).unwrap()
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_a_session_restores_only_before_its_first_artifact_write() {
+        let root = git_root("restore");
+        let published = publish_once(&root);
+
+        let mut early = begin(&root).unwrap();
+        let prior = early.mark_in_progress().unwrap();
+        assert!(matches!(prior, RecordState::Published(_)), "{prior:?}");
+        assert!(matches!(read_record(&root), RecordState::InProgress(_)));
+        early.restore_prior().unwrap();
+        assert_eq!(fs::read(record_path(&root)).unwrap(), published);
+        drop(early);
+
+        let mut late = begin(&root).unwrap();
+        late.mark_in_progress().unwrap();
+        late.begin_artifact_writes();
+        late.restore_prior().unwrap();
+        assert!(matches!(read_record(&root), RecordState::InProgress(_)));
+    }
+
+    #[test]
+    fn a_root_with_no_owner_clears_its_state_and_keeps_nothing_to_restore() {
+        let root = git_root("no-owner");
+        fs::remove_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(state_dir(&root)).unwrap();
+        fs::write(record_path(&root), b"{}").unwrap();
+
+        let mut session = begin(&root).unwrap();
+        assert_eq!(
+            session.mark_in_progress().unwrap(),
+            RecordState::Uncertifiable
+        );
+        assert!(!record_path(&root).exists());
+        session.restore_prior().unwrap();
+        assert!(!record_path(&root).exists());
+    }
 }

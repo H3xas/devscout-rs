@@ -306,13 +306,73 @@ struct RawRecord {
     started_at: Option<String>,
 }
 
+/// The record file's bytes as one read found them. A `map` keeps them from
+/// before its marker, so a run that fails before its first artifact write can
+/// put the prior publication back exactly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RecordFile {
+    /// No record file at all.
+    Absent,
+    /// The file's bytes, whatever they hold.
+    Bytes(Vec<u8>),
+    /// A file that is there but could not be read.
+    Unreadable,
+}
+
+impl RecordFile {
+    /// What these bytes certify, judged exactly as [`read_record`] judges the
+    /// file: a file that cannot be read, or is not UTF-8, reads as missing.
+    pub(crate) fn state(&self) -> RecordState {
+        match self {
+            RecordFile::Bytes(bytes) => match std::str::from_utf8(bytes) {
+                Ok(text) => parse_record(text),
+                Err(_) => RecordState::Missing,
+            },
+            RecordFile::Absent | RecordFile::Unreadable => RecordState::Missing,
+        }
+    }
+}
+
+/// Reads the record file once, as bytes.
+pub(crate) fn read_record_file(root: &Path) -> RecordFile {
+    match fs::read(record_path(root)) {
+        Ok(bytes) => RecordFile::Bytes(bytes),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => RecordFile::Absent,
+        Err(_) => RecordFile::Unreadable,
+    }
+}
+
+/// Puts a record file back as `prior` found it: its bytes by atomic rename, or,
+/// when there was no file, no record file at all. The digest table is never
+/// touched, because the marker never replaced it.
+///
+/// # Errors
+///
+/// The write or removal error, and an error for an unreadable prior file,
+/// whose bytes are not known.
+pub(crate) fn restore_record(root: &Path, prior: &RecordFile) -> io::Result<()> {
+    let path = record_path(root);
+    match prior {
+        RecordFile::Bytes(bytes) => crate::atomic_file::replace(&path, bytes),
+        RecordFile::Absent => match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        },
+        RecordFile::Unreadable => Err(io::Error::other(
+            "the prior record could not be read, so it cannot be restored",
+        )),
+    }
+}
+
 /// Reads what the record file at `root` currently holds.
 #[must_use]
 pub fn read_record(root: &Path) -> RecordState {
-    let Ok(text) = fs::read_to_string(record_path(root)) else {
-        return RecordState::Missing;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+    read_record_file(root).state()
+}
+
+fn parse_record(text: &str) -> RecordState {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return RecordState::Uncertifiable;
     };
     // `indexed_head` is legitimately null in a repository with no commit, so
@@ -585,6 +645,60 @@ mod tests {
         remove_state(&dir).unwrap();
         assert_eq!(read_record(&dir), RecordState::Missing);
         assert!(read_digests(&dir).is_none());
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_a_restore_puts_the_bytes_back() {
+        let dir = scratch("restore-bytes");
+        let record = sample();
+        write_record(&dir, &record).unwrap();
+        let prior = read_record_file(&dir);
+        let RecordFile::Bytes(bytes) = &prior else {
+            panic!("expected the record's bytes, got {prior:?}");
+        };
+        write_marker(&dir, "/tmp/repo/.git").unwrap();
+
+        restore_record(&dir, &prior).unwrap();
+
+        assert_eq!(&fs::read(record_path(&dir)).unwrap(), bytes);
+        assert_eq!(read_record(&dir), RecordState::Published(Box::new(record)));
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_a_restore_of_no_record_removes_the_marker_only() {
+        let dir = scratch("restore-absent");
+        write_digests(&dir, "gen", &BTreeMap::new()).unwrap();
+        let prior = read_record_file(&dir);
+        assert_eq!(prior, RecordFile::Absent);
+        write_marker(&dir, "/tmp/repo/.git").unwrap();
+
+        restore_record(&dir, &prior).unwrap();
+        restore_record(&dir, &prior).unwrap();
+
+        assert!(!record_path(&dir).exists());
+        assert_eq!(read_digests(&dir).unwrap().generation, "gen");
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_an_unreadable_record_is_not_restored() {
+        let dir = scratch("restore-unreadable");
+        fs::create_dir_all(record_path(&dir)).unwrap();
+        let prior = read_record_file(&dir);
+        assert_eq!(prior, RecordFile::Unreadable);
+        assert_eq!(prior.state(), RecordState::Missing);
+        assert_eq!(read_record(&dir), RecordState::Missing);
+
+        restore_record(&dir, &prior).expect_err("unknown bytes cannot be restored");
+        assert!(record_path(&dir).is_dir());
+    }
+
+    #[test]
+    fn a_record_that_is_not_utf8_reads_as_missing() {
+        let dir = scratch("not-utf8");
+        fs::create_dir_all(state_dir(&dir)).unwrap();
+        fs::write(record_path(&dir), [0xff, 0xfe, b'{']).unwrap();
+        assert_eq!(read_record(&dir), RecordState::Missing);
+        assert_eq!(read_record_file(&dir).state(), RecordState::Missing);
     }
 
     #[test]
