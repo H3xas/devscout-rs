@@ -21,6 +21,7 @@ pub(super) enum Policy {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LocatedChar {
+    pub(super) start: usize,
     pub(super) value: char,
     pub(super) line: usize,
 }
@@ -34,6 +35,7 @@ pub(super) struct Cursor<'a> {
     semi: usize,
     pending: &'static str,
     pending_line: usize,
+    pending_start: usize,
     opaque_end: usize,
 }
 
@@ -47,8 +49,13 @@ impl<'a> Cursor<'a> {
             semi: 0,
             pending: "",
             pending_line: first_line,
+            pending_start: 0,
             opaque_end: 0,
         }
+    }
+
+    pub(super) fn position(&self) -> usize {
+        self.pos
     }
 
     fn advance(&mut self, bytes: usize) {
@@ -69,13 +76,15 @@ impl<'a> Cursor<'a> {
     fn raw(&mut self) -> Option<LocatedChar> {
         let value = self.source[self.pos..].chars().next()?;
         let line = self.line;
+        let start = self.pos;
         self.advance(value.len_utf8());
-        Some(LocatedChar { value, line })
+        Some(LocatedChar { value, line, start })
     }
 
     fn emit(&mut self, text: &'static str, bytes: usize) -> LocatedChar {
         self.pending = text;
         self.pending_line = self.line;
+        self.pending_start = self.pos;
         self.advance(bytes);
         self.pop_pending().unwrap()
     }
@@ -86,6 +95,7 @@ impl<'a> Cursor<'a> {
         Some(LocatedChar {
             value,
             line: self.pending_line,
+            start: self.pending_start,
         })
     }
 
@@ -115,8 +125,9 @@ impl<'a> Cursor<'a> {
         let value = u32::from_str_radix(digits, radix).map_err(|_| ())?;
         let value = char::from_u32(value).filter(|_| value != 0).ok_or(())?;
         let line = self.line;
+        let start = self.pos;
         self.advance(end + 1 - self.pos);
-        Ok(LocatedChar { value, line })
+        Ok(LocatedChar { value, line, start })
     }
 
     fn legacy_reference(&mut self) -> Result<Option<LocatedChar>, ()> {

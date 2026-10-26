@@ -14,6 +14,8 @@ pub(super) enum Tok {
 
 #[derive(Debug, Clone)]
 pub(super) struct Token {
+    pub(super) start: usize,
+    pub(super) end: usize,
     pub(super) tok: Tok,
     pub(super) line: usize,
 }
@@ -143,7 +145,12 @@ pub(super) fn lex(text: &str, first_line: usize, context: Context) -> Result<Vec
         } else {
             Tok::Punct(punct(&mut cursor, value)?)
         };
-        out.push(Token { tok, line: c.line });
+        out.push(Token {
+            tok,
+            line: c.line,
+            start: c.start,
+            end: cursor.position(),
+        });
     }
     Ok(out)
 }

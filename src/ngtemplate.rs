@@ -3,14 +3,15 @@
 // so an external `.html` template and an inline `template:` string go through
 // the same function; the caller supplies the line the text starts on.
 //
-// Locals are resolved here, not at graph time, because what a local hides
-// depends on the template text alone. A scan therefore holds only root
-// identifier reads that no local hides, and the gaps the scanner itself found.
+// Locals are resolved here because their lexical identity depends on view
+// boundaries and declarations, not component metadata. Only component-context
+// roots and explicit refusals reach the persisted projection.
 // Whether a read names a member is the graph join's question
 // (`tsgraph::templates`), since only the component knows its members.
 
 use serde::{Deserialize, Serialize};
 
+mod blocks;
 mod entities;
 mod entity_names;
 mod expr;
@@ -18,6 +19,7 @@ mod lexer;
 mod markup;
 mod micro;
 mod scope;
+mod syntax;
 
 #[cfg(test)]
 mod entity_tests;
@@ -30,6 +32,12 @@ mod tests;
 
 #[cfg(test)]
 mod this_tests;
+
+#[cfg(test)]
+mod scope_tests;
+
+#[cfg(test)]
+mod oracle_tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json
 /// sorts rows of one line by.
@@ -83,7 +91,7 @@ pub struct TemplateScan {
 
 /// Scans one template whose first line is `first_line` in its file.
 pub fn scan_template(text: &str, first_line: usize) -> TemplateScan {
-    scope::walk(markup::events(text, first_line))
+    scope::analyze(text, first_line).scan
 }
 
 #[cfg(test)]

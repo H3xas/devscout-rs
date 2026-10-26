@@ -95,6 +95,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An Angular `this['name']` binding reads the component member.** `this['title']` and the
   other bound forms read the member, and a local never hides the keyed read. Each other use of
   `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
+- Bind Angular control-flow locals, let declarations and references by view under Angular 18.2.10;
+  refuse uncertain scopes without speculative member reads. See
+  [resolution](docs/explanation/resolution.md).
+
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
   bundler rules.
