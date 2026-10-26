@@ -1,4 +1,61 @@
 use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+struct Temp(std::path::PathBuf);
+
+impl Temp {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "devscout-build-output-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn write(&self, name: &str, content: &str) {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn written_path_separators_ac_6_extends_build_output_chain_reads_backslash_as_slash() {
+    let temp = Temp::new();
+    temp.write(
+        "packages/a/tsconfig.json",
+        r#"{"extends":".\\cfg\\base.json"}"#,
+    );
+    temp.write(
+        "packages/a/cfg/base.json",
+        r#"{"compilerOptions":{"rootDir":"src","outDir":"dist"}}"#,
+    );
+    let mapping = read_mapping(&temp.0, "packages/a/tsconfig.json", &mut Vec::new()).unwrap();
+    assert_eq!(mapping.out_dir, "packages/a/cfg/dist");
+    assert_eq!(mapping.root_dir.as_deref(), Some("packages/a/cfg/src"));
+}
+
+#[test]
+fn written_path_separators_ac_7_out_dir_and_root_dir_read_backslash_as_slash() {
+    let temp = Temp::new();
+    temp.write(
+        "packages/a/tsconfig.json",
+        r#"{"compilerOptions":{"rootDir":".\\src","outDir":".\\dist"}}"#,
+    );
+    let mapping = read_mapping(&temp.0, "packages/a/tsconfig.json", &mut Vec::new()).unwrap();
+    assert_eq!(mapping.out_dir, "packages/a/dist");
+    assert_eq!(mapping.root_dir.as_deref(), Some("packages/a/src"));
+}
 
 #[test]
 fn module_resolution_ac_4_declared_output_maps_to_indexed_source() {

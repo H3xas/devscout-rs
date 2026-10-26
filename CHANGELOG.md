@@ -63,6 +63,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
+  `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
+  bundler rules. The cache moves to `fragments-v59.json`, so the next `map` rebuilds the graph.
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
@@ -105,7 +108,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v58.json`, so the first `map` extracts each file again once.
+  cache moves from v44 to `fragments-v59.json`, so the first `map` extracts each file again once.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
   gives the reads `title` and `suffix` instead of an `unparsed-expression` row. A call argument
   list keeps its refusal ([Angular templates](docs/explanation/resolution.md#angular-templates)).
