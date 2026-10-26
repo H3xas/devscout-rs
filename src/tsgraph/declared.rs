@@ -590,7 +590,7 @@ fn names_directory(spec: &str) -> bool {
     let relative = matches!(spec, "." | "..") || spec.starts_with("./") || spec.starts_with("../");
     relative
         && matches!(
-            spec.split('/').filter(|segment| !segment.is_empty()).last(),
+            spec.rsplit('/').find(|segment| !segment.is_empty()),
             Some("." | "..")
         )
 }
