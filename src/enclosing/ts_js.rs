@@ -187,8 +187,55 @@ fn form(node: Node, src: &[u8]) -> Option<(&'static str, String)> {
         _ => return None,
     };
     let name = name_node(node)?;
-    let text = tree::text(name, src);
-    (!text.is_empty()).then_some((kind, text))
+    let raw = tree::text(name, src);
+    if raw.is_empty() {
+        return None;
+    }
+    let text = if kind == "method" && !node.has_error() && !node.is_missing() {
+        normalized_method_name(name, src).unwrap_or(raw)
+    } else {
+        raw
+    };
+    Some((kind, text))
+}
+
+fn normalized_method_name(name: Node, src: &[u8]) -> Option<String> {
+    if name.has_error() || name.is_missing() {
+        return None;
+    }
+    let literal = match name.kind() {
+        "string" => name,
+        "computed_property_name" => computed_literal(name)?,
+        _ => return None,
+    };
+    match literal.kind() {
+        "string" => crate::extract::ts_string_value::string_value(literal, src),
+        "number" => {
+            let raw = tree::text(literal, src);
+            (!raw.is_empty() && !raw.ends_with('n')).then_some(raw)
+        }
+        _ => None,
+    }
+}
+
+fn computed_literal(name: Node) -> Option<Node> {
+    if name.child(0)?.kind() != "[" || name.child(name.child_count() - 1)?.kind() != "]" {
+        return None;
+    }
+    let mut cursor = name.walk();
+    let mut expression = None;
+    for child in name.children(&mut cursor) {
+        if child.is_missing() || child.has_error() {
+            return None;
+        }
+        if child.is_named() && child.kind() != "comment" {
+            if expression.is_some() {
+                return None;
+            }
+            expression = Some(child);
+        }
+    }
+    expression
 }
 
 // A signature in an interface or a type literal carries its name as a plain

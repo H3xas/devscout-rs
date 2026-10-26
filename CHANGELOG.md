@@ -69,6 +69,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
   flag's effect and states that no flag drops `ext` edges.
+- `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
+  including nested names ([JSON reference](docs/reference/json-output.md#at)).
 - Angular structural expressions and explicit-template host bindings use the enclosing scope;
   new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
 
@@ -78,7 +80,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Experimental `at` includes decorators across comments for classes, methods, fields and accessors
   in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
   ([JSON contract](docs/reference/json-output.md#at)).
-
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
