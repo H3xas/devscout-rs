@@ -31,11 +31,11 @@ refreshed once and is then mapped.
 
 | Measurement | Branch | Baseline |
 |---|---|---|
-| Refreshed median | 205.4 ms | not measured |
-| First stale query | 888.9 ms | 753.3 ms |
-| Stale median after the first | 223.1 ms | 721.0 ms |
+| Refreshed median | 191.0 ms | not measured |
+| First stale query | 681.5 ms | 680.0 ms |
+| Stale median after the first | 195.0 ms | 637.0 ms |
 
-The stale median of the branch is 1.086 times its refreshed median. The stale state answered
+The stale median of the branch is 1.021 times its refreshed median. The stale state answered
 `fresh`. After the run, the real index of the branch arm still had 10,444 stale entries, and its
 private copy had none.
 
