@@ -566,8 +566,8 @@ fn unchanged_remap_reuses_everything_and_one_edit_moves_only_its_rows() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v54.json",
-        "graph/fragments-index-v54.json",
+        "graph/fragments-v55.json",
+        "graph/fragments-index-v55.json",
     ];
     let before: Vec<Vec<u8>> = artifacts
         .iter()

@@ -281,6 +281,10 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // type, so `x.M()` stays untyped and earns guesses or nothing, and its `R!.M`
 // site recorded no reference at all. A map reusing that fragment would keep
 // both edges missing.
+// v55 skips comments when a C# using directive picks its target and alias. A
+// cached v54 fragment of an unchanged file with `using W = /*c*/ T;` records a
+// plain using of `T` in place of the alias `W`, so a map reusing it would leave
+// every type named `W` unbound.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -416,6 +420,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v52.json",
     "fragments-v53.json",
     "fragments-index-v53.json",
+    "fragments-v54.json",
+    "fragments-index-v54.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
