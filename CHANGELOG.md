@@ -102,10 +102,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v57.json`, so the first `map` extracts each file again once.
+  cache moves from v44 to `fragments-v58.json`, so the first `map` extracts each file again once.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
   gives the reads `title` and `suffix` instead of an `unparsed-expression` row. A call argument
   list keeps its refusal ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **An Angular expression reads a number where Angular reads one.** `count + .5` and
+  `count + 1_000` read `count`, and `[title]="123title"` gives one `unparsed-expression` row
+  ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 - **The `sections` example on the JSON output page matches the renderer.** Each
   section answer keeps the typed query and lists its one member, as a real run prints
   it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
@@ -187,7 +190,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular array literal with one trailing comma gains the
   reads of its elements. Until that map runs, the cached scan keeps its gap and its missing reads
   ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 57. The next
+- Run `map` once after upgrading so an Angular expression reads its number forms. Until that map
+  runs, the cached scan keeps the missing row of a number before an identifier and the missing
+  reads of `count + .5` ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 58. The next
   `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
   line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
