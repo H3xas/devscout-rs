@@ -271,6 +271,9 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v51 adds privateMembers: an unchanged file cached without these names
 // still permits precise reads from outside the declaring type. A fresh
 // extraction skips those inaccessible declarations and continues into bases.
+// v52 appends the parser points of each reference and definition record. A
+// cached v51 fragment carries none, so a map reusing it would mark a reference
+// on a definition's own line by its line alone.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -396,6 +399,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v49.json",
     "fragments-v50.json",
     "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

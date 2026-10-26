@@ -23,8 +23,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::extract::TsFragment;
-use crate::graph::{Def, Edge, GraphName, OrderedMap};
+use crate::extract::{Extent, TsFragment};
+use crate::graph::{BuildOnly, Def, Edge, GraphName, OrderedMap};
 
 mod bindings;
 mod build_output;
@@ -771,6 +771,7 @@ pub fn resolve_ts_graph_in(
                 also_in: Vec::new(),
                 end_line: d.end_line,
                 local: d.local,
+                extent: BuildOnly(Extent::from_points(d.start_at, d.end_at)),
             });
         }
         // `export default Foo` makes the SAME declaration importable under the
@@ -833,40 +834,20 @@ pub fn resolve_ts_graph_in(
             };
             let to = defs[target].id.clone();
             let to_file = defs[target].file.clone();
-            match r.kind.as_str() {
-                "call" => {
-                    edges.push(Edge::Call {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.call += 1;
-                }
-                "jsx-use" => {
-                    edges.push(Edge::JsxUse {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.jsx_use += 1;
-                }
-                "dispatch" => {
-                    edges.push(Edge::Dispatch {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.dispatch += 1;
-                }
+            let Some(edge) = Edge::ts_reference(&r.kind, file.clone(), r.line, to, to_file) else {
                 // Unreachable over a fragment this crate produced: the
-                // extractor emits exactly the three ref kinds above. A cached
+                // extractor emits exactly the three ref kinds. A cached
                 // fragment carrying anything else is dropped rather than
                 // guessed at, the same stance every other unknown fact gets.
-                _ => unresolved_refs += 1,
+                unresolved_refs += 1;
+                continue;
+            };
+            match edge {
+                Edge::Call { .. } => counts.call += 1,
+                Edge::JsxUse { .. } => counts.jsx_use += 1,
+                _ => counts.dispatch += 1,
             }
+            edges.push(edge.at(r.at));
         }
     }
 
@@ -952,6 +933,8 @@ mod tests {
                     line: l,
                     end_line: l,
                     local: false,
+                    start_at: None,
+                    end_at: None,
                 })
                 .collect(),
             imports,
@@ -983,6 +966,7 @@ mod tests {
             name: name.into(),
             member: None,
             line,
+            at: None,
         }
     }
 
@@ -1689,6 +1673,7 @@ mod tests {
                             name: "ns".into(),
                             member: Some("go".into()),
                             line: 3,
+                            at: None,
                         },
                         call_ref("ns", 4),
                     ],

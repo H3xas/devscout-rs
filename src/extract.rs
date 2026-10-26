@@ -55,6 +55,7 @@ mod lambda_shape;
 mod lambdas;
 mod member_scope;
 mod members;
+mod point;
 mod private_members;
 mod qualifiers;
 mod receivers;
@@ -84,6 +85,7 @@ mod walk;
 
 pub use dump::run_extract_dump;
 pub use json::{extraction_to_json, ts_extraction_to_json};
+pub use point::{Extent, Point};
 pub use rs_facts_types::{RsBlock, RsImpl, RsModPath, RsRole, RsSite, RsUse};
 pub use rs_fragment::extract_rs_file;
 pub use rs_fragment_types::{RsFileExtraction, RsFragment, RsItem};

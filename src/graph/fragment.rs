@@ -144,6 +144,8 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                         type_params: s.type_params.clone(),
                     }),
                 end_line: d.end_line,
+                start_at: Some(d.extent.start),
+                end_at: Some(d.extent.end),
             })
             .collect(),
         usings: e
@@ -241,6 +243,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                         })
                         .collect()
                 }),
+                at: r.at,
             })
             .collect(),
         names: e
@@ -348,6 +351,8 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 array_message_bases: Vec::new(),
                 delegate_signature: None,
                 end_line: d.line,
+                start_at: None,
+                end_at: None,
             })
             .collect(),
         usings: Vec::new(),
@@ -384,6 +389,7 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 lambda_arg_shape: None,
                 receiver_type_qualified: None,
                 arg_types: None,
+                at: None,
             })
             .collect(),
         names: facts

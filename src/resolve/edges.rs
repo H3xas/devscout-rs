@@ -2,7 +2,9 @@ use super::arity::generic_args_unify;
 use super::index::{name_probe, DefIndex};
 use super::ladder::{capped_candidates, resolve_ref, Resolution};
 use super::scope::{FileContext, FileUsings};
-use crate::graph::{Candidate, Def, Edge, FragRef, Fragment, GraphName, HeuristicTier};
+use crate::graph::{
+    Candidate, Def, Edge, FragRef, Fragment, GraphName, HeuristicByTier, HeuristicTier, Inside,
+};
 use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
@@ -217,6 +219,7 @@ pub(super) fn type_probe(raw: &str, ns: &str, outer_types: &[String]) -> FragRef
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }
 
@@ -235,6 +238,7 @@ pub(super) fn type_edge(kind: &str, file: &str, line: usize, target: &Def) -> Ed
             to,
             to_file,
             heuristic: false,
+            inside: Inside::default(),
         },
         _ => Edge::UsesType {
             from_file,
@@ -242,8 +246,50 @@ pub(super) fn type_edge(kind: &str, file: &str, line: usize, target: &Def) -> Ed
             to,
             to_file,
             heuristic: false,
+            inside: Inside::default(),
         },
     }
+}
+
+// Heuristic-side dedup, single pass, first occurrence wins. Independent
+// guess tiers (and repeated windows over one chain) can name the same
+// (kind, from_file, from_line, to, to_file) more than once; a second
+// byte-identical guess carries no information a reader can act on, so it
+// is dropped and its count with it. PRECISE edges are untouched: a
+// repeated precise edge is a repeated FACT about the source (two
+// references on one line), and collapsing it would silently lose a real
+// occurrence. Relative order is kept, so the surviving first occurrence
+// sits exactly where it did. The survivor takes the reference points of
+// each dropped guess: if one of them lies outside the target's own
+// declaration, `read` lists the row, as `refs` does.
+pub(super) fn dedupe_heuristic(
+    edges: &mut Vec<Edge>,
+    heuristic_edge_count: &mut usize,
+    heuristic_by_tier: &mut HeuristicByTier,
+) {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut kept: Vec<Edge> = Vec::with_capacity(edges.len());
+    for e in edges.drain(..) {
+        let Some(key) = heuristic_edge_key(&e) else {
+            kept.push(e);
+            continue;
+        };
+        let Some(&first) = seen.get(&key) else {
+            seen.insert(key, kept.len());
+            kept.push(e);
+            continue;
+        };
+        if let (Some(survivor), Some(dropped)) = (kept[first].inside_mut(), e.inside()) {
+            survivor.absorb(dropped);
+        }
+        *heuristic_edge_count -= 1;
+        match e.tier() {
+            Some(HeuristicTier::Ext) => heuristic_by_tier.ext -= 1,
+            Some(HeuristicTier::Guess) => heuristic_by_tier.guess -= 1,
+            None => {}
+        }
+    }
+    *edges = kept;
 }
 
 // The identity a heuristic edge is deduped on: everything its serialized form
@@ -261,6 +307,7 @@ pub(super) fn heuristic_edge_key(e: &Edge) -> Option<String> {
             to,
             to_file,
             heuristic: true,
+            ..
         } => ("inherits", from_file, from_line, to, to_file, None, None),
         Edge::UsesType {
             from_file,
@@ -268,6 +315,7 @@ pub(super) fn heuristic_edge_key(e: &Edge) -> Option<String> {
             to,
             to_file,
             heuristic: true,
+            ..
         } => ("uses-type", from_file, from_line, to, to_file, None, None),
         Edge::UsesMember {
             from_file,
