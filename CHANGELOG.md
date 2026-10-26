@@ -54,6 +54,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
+  written extension is tried first, then the JavaScript twin's candidates
+  ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
   ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
