@@ -249,7 +249,7 @@ Any other argument — a positional, an unknown flag, `--out` with no value or w
 usage: devscout audit --semantic <refs.jsonl> [--units F] [--defs F] [--json] [--assert F] [--fp-sites F]
 ```
 
-See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` argument error exits 1, not 2.
+See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` argument error exits 1, not 2. In text mode its message and usage go to stdout. With `--json` among the arguments, they go to stderr and stdout stays empty.
 
 ### hook
 
@@ -304,7 +304,7 @@ usage: devscout clear --older-than <days>
 usage: devscout clear --session <id-or-prefix>
 ```
 
-A flag-shaped argument that a verb does not declare is refused before the verb runs. The refusal names the token and then prints the verb's usage. A plumbing verb, and `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on stderr, and every other verb on stdout.
+A flag-shaped argument that a verb does not declare is refused before the verb runs. The refusal names the token and then prints the verb's usage. `noop`, `parse`, `spans`, `extract-dump` and `hook` refuse with exit 1 on stderr. `refs`, `read`, `impact`, `tests`, `find`, `import-edges`, `compiler-facts`, `map`, `stats`, `clear`, `init` and `help` refuse with exit 2 on stdout. `export` refuses with exit 2 on stderr. `audit` exits 1 on an argument error. In text mode its message and usage go to stdout. With `--json` among the arguments, they go to stderr and stdout stays empty.
 
 ```text
 $ devscout find Record --json
