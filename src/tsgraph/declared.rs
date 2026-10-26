@@ -572,7 +572,7 @@ impl Resolver<'_> {
             .as_ref()
             .and_then(|packages| packages.by_dir.get(path))
         {
-            if let Some(main) = &package.main {
+            if let Some(main) = entry_main(package) {
                 if let Some(candidate) = join_rel(path, main) {
                     if let Some(hit) = self.probe_file(&candidate, false) {
                         return Some(hit);

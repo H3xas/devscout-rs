@@ -75,6 +75,31 @@ fn dot_directories_ac_1_directory_main_wins_beside_a_same_named_file() {
 }
 
 #[test]
+fn dot_directories_ac_1_empty_directory_main_is_absent() {
+    let bare = ["src/feat/x.ts", "src/feat.ts"];
+    for (mode, manifest) in COMMONJS_SCOPES {
+        let root = project(mode, manifest);
+        root.write("src/feat/package.json", r#"{"main":""}"#);
+        for spec in [".", "./"] {
+            for form in [Form::Static, Form::Require] {
+                assert_eq!(
+                    target(resolve_as(&root, &FEAT, "src/feat/x.ts", spec, form)).as_deref(),
+                    Some("src/feat/index.ts"),
+                    "{mode} {form:?} {spec}"
+                );
+                assert!(
+                    matches!(
+                        resolve_as(&root, &bare, "src/feat/x.ts", spec, form),
+                        Resolution::Unresolved(Reason::TargetNotIndexed)
+                    ),
+                    "{mode} {form:?} {spec}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn dot_directories_ac_1_directory_without_an_entry_gives_no_edge() {
     let files = ["src/utils/a.ts", "src/utils/inner/b.ts", "src/utils.ts"];
     for (mode, manifest) in COMMONJS_SCOPES {
@@ -183,6 +208,27 @@ fn dot_directories_ac_2_esm_sibling_file_does_not_ask_for_an_extension() {
                     "{mode} {form:?} {from} {spec}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn dot_directories_ac_2_esm_empty_directory_main_finds_no_target() {
+    let files = ["src/feat/x.ts", "src/feat.ts"];
+    for mode in ["node16", "nodenext"] {
+        for (package_type, form) in ESM_USAGES {
+            let root = project(mode, "{}");
+            root.write(
+                "src/feat/package.json",
+                &format!(r#"{{"type":"{package_type}","main":""}}"#),
+            );
+            assert!(
+                matches!(
+                    resolve_as(&root, &files, "src/feat/x.ts", ".", form),
+                    Resolution::Unresolved(Reason::TargetNotIndexed)
+                ),
+                "{mode} {form:?}"
+            );
         }
     }
 }
