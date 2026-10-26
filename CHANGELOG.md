@@ -45,6 +45,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
+  hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
+  as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
 - A `git status` path that is not UTF-8 no longer makes the whole index report `unknown`. The
   query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
