@@ -31,6 +31,13 @@ use crate::bus_seed::{has_dispatch_root, is_publish_verb};
 /// `invocation_arg_count` gate `registration_fact` sits behind); this never
 /// re-walks that check itself.
 ///
+/// One rule covers the three callee kinds a C# call site can write: a member
+/// access (`a.M(…)`, `this.M(…)`, `a?.b.M(…)`), a bare identifier or generic
+/// name (`M(…)`, `M<T>(…)`), and a conditional member binding (`a?.M(…)`).
+/// `callee_name_node` is the only place that tells them apart, so the verb
+/// rule, the three message readers and the pass-through rule cannot drift
+/// between kinds.
+///
 /// Which verbs count is NOT settled here. A message named by the call
 /// itself -- a generic type argument, or a type constructed as its first
 /// argument -- is recorded whatever the method is called, because a
@@ -47,7 +54,7 @@ pub(super) fn publish_fact(
     src: &[u8],
     scope: &Scope,
 ) -> Option<PublishRecord> {
-    let name_node = function.child_by_field_name("name")?;
+    let name_node = callee_name_node(function)?;
     let verb = member_name_text(Some(name_node), src)?;
     let known_verb = is_publish_verb(&verb);
     let message = match named_message(function, name_node, src, &scope.type_params) {
@@ -96,19 +103,37 @@ pub(super) fn publish_fact(
     })
 }
 
-// The member name a callee expression's own invoked-name node spells,
-// covering every callee shape an invocation's `function` field can take
-// that carries a name at all (`member_access_expression`/`qualified_name`'s
-// own `name` field, or a bare `identifier`/`generic_name` callee) -- the
-// same normalization `member_name_text` already applies to a `generic_name`.
-fn callee_bare_name(function: Node, src: &[u8]) -> Option<String> {
+// The node that spells the invoked name, for every callee kind a call site
+// can write: a member access's own `name` field, a bare `identifier` or
+// `generic_name` itself, or the `member_binding_expression` child a
+// conditional access carries. The grammar makes `member_binding_expression` a
+// CHILD of the conditional access rather than a field, and gives an element
+// binding (`a?[i]`) the same node type as its sibling, so the member binding
+// is found by kind and an element binding answers `None`.
+fn callee_name_node(function: Node) -> Option<Node> {
     match function.kind() {
-        "member_access_expression" | "qualified_name" => {
-            member_name_text(function.child_by_field_name("name"), src)
-        }
-        "generic_name" | "identifier" => member_name_text(Some(function), src),
+        "member_access_expression" | "qualified_name" => function.child_by_field_name("name"),
+        "identifier" | "generic_name" => Some(function),
+        "conditional_access_expression" => named_children(function)
+            .into_iter()
+            .find(|c| c.kind() == "member_binding_expression")
+            .and_then(|binding| binding.child_by_field_name("name")),
         _ => None,
     }
+}
+
+// The member name a callee expression's own invoked-name node spells, covering
+// every callee shape an invocation's `function` field can take that carries a
+// name at all -- the same normalization `member_name_text` already applies to
+// a `generic_name`. A conditional access is deliberately absent: this feeds
+// only the `enclosingCall` fact, whose documented shape stays as it was.
+fn callee_bare_name(function: Node, src: &[u8]) -> Option<String> {
+    let name_node = match function.kind() {
+        "member_access_expression" | "qualified_name" => function.child_by_field_name("name"),
+        "identifier" | "generic_name" => Some(function),
+        _ => None,
+    };
+    member_name_text(name_node, src)
 }
 
 // Whether `function`'s own invocation sits inside a lambda body that is
