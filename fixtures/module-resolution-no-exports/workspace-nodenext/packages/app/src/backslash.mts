@@ -1,0 +1,12 @@
+import { y0 } from "@probe/lib/..\\q\\secret.js";
+import { y1 } from "@probe/lib/..\\..\\q\\secret.js";
+import { y2 } from "@probe/lib/..\\..\\secret.js";
+import { y3 } from "@probe/lib/..\\..\\@probe\\q\\secret.js";
+import { y4 } from "@probe/lib/..\\..\\..\\secret.js";
+import { y5 } from "@probe/lib/../..\\secret.js";
+import { y6 } from "@probe/lib/sub\\..\\x.js";
+import { y7 } from "@probe/lib/..\\odd\\z.js";
+import { y8 } from "@probe/lib\\..\\q\\secret.js";
+import { y9 } from "plain\\..\\secret.js";
+import { y10 } from "plain\\..\\@probe\\q\\secret.js";
+import { y11 } from "@probe/qx/..\\q\\secret.js";
