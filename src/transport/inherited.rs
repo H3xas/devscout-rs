@@ -21,11 +21,13 @@ use super::sites::written_parts;
 use crate::graph::{FragDef, Fragment};
 
 /// One part of one declared type: the file it sits in, its own fragment
-/// record, and the types that enclose it.
+/// record, the types that enclose it, and the types a written name inside it
+/// qualifies in.
 pub(crate) struct Part<'a> {
     file: &'a str,
     def: &'a FragDef,
     outer: Vec<String>,
+    scope: Vec<String>,
 }
 
 /// Every part of every type, keyed by the declared type's id.
@@ -47,6 +49,7 @@ impl<'a> Parts<'a> {
                     file: file.as_str(),
                     def,
                     outer: enclosing(&def.namespace, &def.id),
+                    scope: scope_of(&def.namespace, &def.id),
                 });
             }
         }
@@ -60,8 +63,11 @@ pub(super) enum ClassBase {
     None,
     /// Every part that names one names the same repository class base.
     One(String),
-    /// The parts name two or more different repository class bases.
-    Conflict,
+    /// The parts name two or more different repository class bases, each
+    /// listed once. The receiver lookup refuses a type whose parts disagree;
+    /// the type scope still reads the nested types of every named base,
+    /// because the compiler binds a member name through all of them.
+    Conflict(Vec<String>),
 }
 
 /// What one type on the class-base chain says about the name.
@@ -114,7 +120,7 @@ fn walk(
         return Answer::Absent;
     };
     let base = match class_base(ctx, group) {
-        ClassBase::Conflict => return Answer::Declared,
+        ClassBase::Conflict(_) => return Answer::Declared,
         ClassBase::None => None,
         ClassBase::One(base) => Some(base),
     };
@@ -149,7 +155,7 @@ fn classify(ctx: &Ctx<'_>, part: &Part<'_>, name: &str) -> Answer {
     if part.def.type_params.contains(&base) {
         return Answer::Declared;
     }
-    match ctx.qualify(written, part.file, &part.def.namespace, &part.outer) {
+    match ctx.qualify(written, part.file, &part.def.namespace, &part.scope) {
         Qual::Catalogue(ty) => Answer::Typed(ty),
         _ => Answer::Declared,
     }
@@ -178,20 +184,30 @@ pub(super) fn class_base(ctx: &Ctx<'_>, group: &[Part<'_>]) -> ClassBase {
     match bases.as_slice() {
         [] => ClassBase::None,
         [one] => ClassBase::One((*one).to_string()),
-        _ => ClassBase::Conflict,
+        _ => ClassBase::Conflict(bases.iter().map(|base| (*base).to_string()).collect()),
     }
 }
 
 /// The type names that enclose a declared type, outermost first.
 fn enclosing(namespace: &str, id: &str) -> Vec<String> {
-    let tail = if namespace.is_empty() {
+    let mut types: Vec<String> = tail(namespace, id).split('+').map(str::to_string).collect();
+    types.pop();
+    types
+}
+
+/// The type names a written name inside the declared type qualifies in: its
+/// enclosing types, outermost first, and then the declared type itself.
+fn scope_of(namespace: &str, id: &str) -> Vec<String> {
+    tail(namespace, id).split('+').map(str::to_string).collect()
+}
+
+/// The part of a def id that names the type and its enclosing types.
+fn tail<'a>(namespace: &str, id: &'a str) -> &'a str {
+    if namespace.is_empty() {
         id
     } else {
         id.strip_prefix(namespace)
             .and_then(|rest| rest.strip_prefix('.'))
             .unwrap_or(id)
-    };
-    let mut types: Vec<String> = tail.split('+').map(str::to_string).collect();
-    types.pop();
-    types
+    }
 }
