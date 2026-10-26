@@ -313,6 +313,25 @@ pub(super) fn def_to_json(d: &DefRecord) -> Json {
             Json::Arr(d.private_members.iter().cloned().map(Json::Str).collect()),
         ));
     }
+    // Appended LAST of all, after privateMembers, only when the def declares
+    // an explicit interface implementation. The name order is the extractor's
+    // first-declaration order and each position list is ascending.
+    if !d.explicit_overloads.is_empty() {
+        fields.push((
+            "explicitOverloads",
+            Json::Map(
+                d.explicit_overloads
+                    .iter()
+                    .map(|(name, positions)| {
+                        (
+                            name.clone(),
+                            Json::Arr(positions.iter().copied().map(Json::Num).collect()),
+                        )
+                    })
+                    .collect(),
+            ),
+        ));
+    }
     Json::Obj(fields)
 }
 
