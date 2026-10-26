@@ -77,6 +77,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The cinematic demo stands alone without the host conversation.** The page, the recording
+  metadata and the README name the guided Codex investigation recorded on 2026-10-15 and the
+  browser check of 2026-10-21 ([Cinematic demo](docs/prototypes/README.md)).
+
 - C# calls keep their target edges and argument positions when source arguments contain
   undecodable bytes beside recoverable values or lambdas.
 

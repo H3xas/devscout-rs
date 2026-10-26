@@ -2,7 +2,7 @@
   "schema_version": 1,
   "run_id": "devscout-demo-db815a329833",
   "started_at": "2026-10-15T11:45:36.026817+00:00",
-  "actor": "Codex assistant in this conversation",
+  "actor": "Codex assistant, guided investigation recorded on 2026-10-15",
   "model_id": null,
   "recording_type": "actual guided assistant/tool session",
   "context": "The assistant already inspected this fixture while preparing the visual prototype. This recording is a guided investigation, not an independent or cold-start benchmark. Decisions are public summaries authored before each captured tool call; they are not hidden model chain-of-thought.",
