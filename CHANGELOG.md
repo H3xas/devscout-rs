@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Queries distinguish unusable freshness metadata from an observed index change, including on
+  clean trees. Export preserves the same distinction in its
+  [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).

@@ -59,7 +59,14 @@ pub(crate) fn run(
     invocation_dir: &Path,
     out: Option<&Path>,
 ) -> Result<(), ExportError> {
-    let snapshot = snapshot::load(root, invocation_dir)?;
+    write_export(snapshot::load(root, invocation_dir), out)
+}
+
+fn write_export(
+    snapshot: Result<snapshot::Snapshot, ExportRefusal>,
+    out: Option<&Path>,
+) -> Result<(), ExportError> {
+    let snapshot = snapshot?;
     // The freshness warning goes to stderr, as it does for every query: stdout
     // is the stream, and a warning is advice for a human reading alongside it.
     if let Some(warning) = &snapshot.freshness_warning {
