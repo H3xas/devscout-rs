@@ -55,17 +55,17 @@ fn entries(root: &Path) -> BTreeSet<String> {
 fn copies(root: &Path) -> Vec<PathBuf> {
     entries(root)
         .into_iter()
-        .filter(|name| name.ends_with(".index"))
+        .filter(|name| name.ends_with(".kept"))
         .map(|name| status_dir(root).join(name))
         .collect()
 }
 
-/// Entries that are neither a copy nor a reader lock: Git locks and
-/// temporary files.
+/// Entries that are neither a kept copy nor a reader lock: snapshots,
+/// snapshot locks and the earlier build's forms.
 fn leftovers(root: &Path) -> Vec<String> {
     entries(root)
         .into_iter()
-        .filter(|name| !name.ends_with(".index") && !name.ends_with(".readers"))
+        .filter(|name| !name.ends_with(".kept") && !name.ends_with(".readers"))
         .collect()
 }
 
@@ -218,7 +218,7 @@ fn private_status_index_ac_5_a_query_after_the_shared_index_is_removed_answers_a
 }
 
 const CHILD_ROOT: &str = "SCOUT_PRIVATE_STATUS_INDEX_CHILD_ROOT";
-const CHILD_TEST: &str = "private_status_index_ac_6_child_read";
+const CHILD_TEST: &str = "stat_only_refresh_ac_6_child_read";
 const CHILD_MARK: &str = "status-path=";
 const READERS: usize = 8;
 const FILE_COUNT: usize = 2_000;
@@ -227,7 +227,7 @@ const DIRTY: [&str; 3] = ["many/f0.txt", "many/f999.txt", "many/f1999.txt"];
 /// The child side of the parallel test: one status read, printed. Without
 /// the variable it does nothing, so the ordinary run passes it.
 #[test]
-fn private_status_index_ac_6_child_read() {
+fn stat_only_refresh_ac_6_child_read() {
     let Some(root) = std::env::var_os(CHILD_ROOT) else {
         return;
     };
@@ -265,7 +265,7 @@ fn printed_paths(out: &Output) -> BTreeSet<String> {
 }
 
 #[test]
-fn private_status_index_ac_6_parallel_reads_agree_while_the_index_is_rewritten() {
+fn stat_only_refresh_ac_6_parallel_reads_agree_while_the_index_is_rewritten() {
     let fx = Fixture::empty("psi-ac6");
     let names: Vec<String> = (0..FILE_COUNT).map(|i| format!("many/f{i}.txt")).collect();
     for name in &names {

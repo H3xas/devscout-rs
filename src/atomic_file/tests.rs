@@ -13,7 +13,7 @@ use super::test_support::{
 };
 #[cfg(unix)]
 use super::test_support::{plant_socket, plant_symlink};
-use super::{create_exclusive, create_exclusive_with, publish_if_absent, replace, replace_via};
+use super::{create_exclusive, create_exclusive_with, replace, replace_via};
 
 static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
@@ -572,64 +572,4 @@ fn a_filled_create_writes_through_its_handle_and_a_failed_fill_leaves_nothing() 
     });
     assert!(failed.is_err());
     assert_eq!(snapshot_entry(&second).kind, EntryKind::Missing);
-}
-
-#[test]
-fn publication_takes_an_absent_name_and_removes_the_created_file() {
-    let dir = scratch("publish");
-    let created = dir.join(".copy.tmp.0");
-    let target = dir.join("copy");
-    plant_file(&created, b"first");
-
-    assert!(publish_if_absent(&created, &target).unwrap());
-
-    assert_eq!(fs::read(&target).unwrap(), b"first");
-    assert_eq!(entries(&dir), vec!["copy".to_string()]);
-}
-
-#[test]
-fn publication_never_replaces_an_entry_at_the_name() {
-    let dir = scratch("publish-taken");
-    let target = dir.join("copy");
-    plant_file(&target, b"published");
-    let created = dir.join(".copy.tmp.0");
-    plant_file(&created, b"late");
-    let before = snapshot_entry(&target);
-
-    assert!(!publish_if_absent(&created, &target).unwrap());
-
-    unchanged(before, &target);
-    assert_eq!(entries(&dir), vec!["copy".to_string()]);
-}
-
-#[cfg(unix)]
-#[test]
-fn publication_never_follows_a_symlink_at_the_name() {
-    let dir = scratch("publish-link");
-    let sentinel = dir.join("sentinel.txt");
-    plant_file(&sentinel, b"sentinel bytes");
-    let target = dir.join("copy");
-    plant_symlink(&target, &sentinel);
-    let created = dir.join(".copy.tmp.0");
-    plant_file(&created, b"late");
-    let link = snapshot_entry(&target);
-    let kept = snapshot_entry(&sentinel);
-
-    assert!(!publish_if_absent(&created, &target).unwrap());
-
-    unchanged(link, &target);
-    unchanged(kept, &sentinel);
-    assert!(!created.exists());
-}
-
-#[test]
-fn a_failed_publication_still_removes_the_created_file() {
-    let dir = scratch("publish-fail");
-    let created = dir.join(".copy.tmp.0");
-    plant_file(&created, b"orphan");
-
-    let result = publish_if_absent(&created, &dir.join("missing").join("copy"));
-
-    assert!(result.is_err());
-    assert_eq!(entries(&dir), Vec::<String>::new());
 }

@@ -32,9 +32,18 @@
 #                command refreshes it; time the first query alone, then take
 #                the median of the queries after it, in both arms
 #
-# A median is of 50 measured times. That run fails (non-zero) when the branch's
-# stale median is more than 1.25 times its own refreshed median, when the stale
-# state does not report `fresh`, or when either arm's run fails.
+# The two states of the branch run in two copies of the clone and their blocks
+# alternate, refreshed then stale, so both arms are timed under the same load
+# and the same thermal state. A run that times one state after the other can
+# differ by about a third between its first and its last block with no change of
+# state, and that drift alone can cross the ratio bound. A block is
+# `stale_block_runs` queries, and the median of each state pools the samples of
+# its blocks.
+#
+# In the clean and dirty states a median is of 50 measured times. The
+# stale-index run fails (non-zero) when the branch's stale median is more than
+# 1.25 times its own refreshed median, when the stale state does not report
+# `fresh`, or when either arm's run fails.
 
 set -eu
 
@@ -64,6 +73,8 @@ dirty_budget_ms=50
 clean_budget_ms=10
 stale_rounds=50
 stale_warmup=5
+stale_blocks=3
+stale_block_runs=20
 stale_ratio_bound=1.25
 baseline_tag=v0.9.0
 if [ "$mode" = stale-index ]; then
@@ -242,20 +253,61 @@ PY
 	)
 }
 
-run_stale_index() {
-	branch_refreshed=$(measure_median branch "$branch_bin" "$work/branch/refreshed.json")
+# The median, in milliseconds, of one block of `stale_block_runs` timed
+# queries after `stale_warmup` untimed ones.
+measure_block() {
+	arm="$1"
+	bin="$2"
+	json="$3"
+	arm_dir="$work/$arm"
+	(cd "$arm_dir/repo" && hyperfine --warmup "$stale_warmup" --runs "$stale_block_runs" \
+		--export-json "$json" \
+		"env HOME=$arm_dir/state SCOUT_REGISTRY=$arm_dir/state/repos.json SCOUT_CONTENT_DB=$arm_dir/state/content.db $bin refs $seed --json" \
+		>/dev/null 2>&1)
+	python3 -I - "$json" <<'PY'
+import json, statistics, sys
+data = json.load(open(sys.argv[1]))
+times = [m["time_wall_clock"]["value"] for m in data["results"][0]["measurements"]]
+print(f"{statistics.median(times) * 1000:.1f}")
+PY
+}
 
-	touch_tracked branch
+# The median, in milliseconds, of every measurement in the given block files.
+pooled_median() {
+	python3 -I - "$@" <<'PY'
+import json, statistics, sys
+times = []
+for path in sys.argv[1:]:
+    data = json.load(open(path))
+    times += [m["time_wall_clock"]["value"] for m in data["results"][0]["measurements"]]
+print(f"{statistics.median(times) * 1000:.1f}")
+PY
+}
+
+run_stale_index() {
+	touch_tracked branch-stale
 	touch_tracked baseline
 	# Whole seconds between the touch and the first Git write, so no touched
 	# file is as new as the index Git writes and none is read as racily clean.
 	sleep 2
 
-	branch_first=$(time_one branch "$branch_bin")
-	branch_stale=$(measure_median branch "$branch_bin" "$work/branch/stale.json")
+	branch_first=$(time_one branch-stale "$branch_bin")
 	baseline_first=$(time_one baseline "$baseline_bin")
+
+	block=1
+	while [ "$block" -le "$stale_blocks" ]; do
+		refreshed_median=$(measure_block branch "$branch_bin" \
+			"$work/branch/refreshed.$block.json")
+		stale_median=$(measure_block branch-stale "$branch_bin" \
+			"$work/branch-stale/stale.$block.json")
+		echo "block $block: refreshed $refreshed_median ms, stale $stale_median ms"
+		block=$((block + 1))
+	done
+
+	branch_refreshed=$(pooled_median "$work"/branch/refreshed.*.json)
+	branch_stale=$(pooled_median "$work"/branch-stale/stale.*.json)
 	baseline_stale=$(measure_median baseline "$baseline_bin" "$work/baseline/stale.json")
-	stale_state=$(freshness_state branch "$branch_bin")
+	stale_state=$(freshness_state branch-stale "$branch_bin")
 
 	python3 -I - "$branch_refreshed" "$branch_first" "$branch_stale" "$baseline_first" \
 		"$baseline_stale" "$stale_state" "$stale_ratio_bound" <<'PY'
@@ -281,11 +333,14 @@ sys.exit(1 if failures else 0)
 PY
 }
 
-for arm in branch baseline; do
+for arm in branch branch-stale baseline; do
 	case "$arm" in
-	branch) bin="$branch_bin" ;;
+	branch | branch-stale) bin="$branch_bin" ;;
 	baseline) bin="$baseline_bin" ;;
 	esac
+	if [ "$arm" = branch-stale ] && [ "$mode" != stale-index ]; then
+		continue
+	fi
 	prepare_arm "$arm" "$bin"
 done
 

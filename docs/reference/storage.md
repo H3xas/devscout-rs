@@ -14,7 +14,7 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/index-state.json                the freshness record: owner, generation, indexed HEAD, content digests, and the identities of the two artifacts
 <git-common-dir>/scout/index-digests.json              per-file content digest for every indexed file, for this generation
 <git-common-dir>/scout/map.lock                        the lock a `map` holds while it publishes
-<git-common-dir>/scout/status-index/                   one private Git index copy for each worktree, which `git status` refreshes in place of the real index (devscout recreates it, so you can delete it)
+<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.kept` is the copy a worktree keeps and `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index (devscout recreates them, so you can delete them)
 <git-common-dir>/scout/graph/graph.json                definitions, edges, and project units
 <git-common-dir>/scout/graph/fragments-v54.json        per-file extraction cache (incremental map), stamped with its owning worktree
 <git-common-dir>/scout/graph/fragments-index-v54.json  the fragment cache's own index of what it holds
