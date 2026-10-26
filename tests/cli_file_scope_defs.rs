@@ -2,15 +2,11 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     base: PathBuf,
@@ -41,8 +37,7 @@ fn copy_tree(source: &Path, target: &Path) {
 
 impl Fixture {
     fn build(source: &str) -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let base = env::temp_dir().join(format!("scout-file-scope-{}-{n}", std::process::id()));
+        let base = test_process::fresh_dir("scout-file-scope");
         let repo = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).unwrap();

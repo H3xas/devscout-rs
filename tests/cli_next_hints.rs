@@ -12,13 +12,9 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // Sources a test adds on top of the committed fixture, so the quoting rule
 // reaches a repository-relative path that carries a space without committing
@@ -124,12 +120,7 @@ fn bootstrap_initial_commit(dir: &Path) {
 
 impl Fixture {
     fn build(label: &str, extra: Vec<(String, String)>) -> Fixture {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = env::temp_dir().join(format!(
-            "scout-next-hints-{label}-{}-{n}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
+        let base = test_process::fresh_dir(&format!("scout-next-hints-{label}"));
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).expect("create home dir");
