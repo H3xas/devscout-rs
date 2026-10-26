@@ -7,6 +7,8 @@
 
 `devscout --help` prints the same command list. Every verb runs against the repository that contains the current directory, or the one `-C <dir>` names.
 
+User arguments must be valid UTF-8. A native non-UTF-8 user argument exits 2 before dispatch with `devscout: arguments must be valid UTF-8; use symbol queries for non-UTF-8 source paths`. Unix source filenames may use native bytes; select them by UTF-8 symbol queries and candidate picks. Encoded output keys and byte-path objects are not CLI or batch input syntax. Repository roots, configured scopes and required configuration paths remain UTF-8. `find` remains text-only.
+
 ## Commands
 
 | Command | What you get |

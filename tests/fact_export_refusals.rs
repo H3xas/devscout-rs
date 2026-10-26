@@ -150,7 +150,14 @@ fn fact_export_ac_6_a_map_in_progress_refuses_with_index_changed() {
     let fixture = Fixture::build("csharp");
     fs::write(
         fixture.state_path().join("index-state.json"),
-        r#"{"format":"devscout-index-state","version":2,"state":"in-progress","owner":"/tmp/git","started_at":"2026-01-01T00:00:00Z"}"#,
+        serde_json::to_vec(&serde_json::json!({
+            "format": "devscout-index-state",
+            "version": devscout_rs::freshness::record::RECORD_VERSION,
+            "state": "in-progress",
+            "owner": "/tmp/git",
+            "started_at": "2026-01-01T00:00:00Z",
+        }))
+        .unwrap(),
     )
     .expect("write the marker");
     assert_refused(&fixture, "index-changed", None);

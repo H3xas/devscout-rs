@@ -68,7 +68,11 @@ pub(super) fn indexed_root(label: &str) -> PathBuf {
 
     let manifest = record::state_dir(&root).join("manifest.json");
     fs::create_dir_all(record::state_dir(&root)).expect("create state dir");
-    fs::write(&manifest, b"{}").expect("write manifest");
+    fs::write(
+        &manifest,
+        br#"{"path_encoding":"unix-hex-v1","entries":{}}"#,
+    )
+    .expect("write manifest");
 
     let graph = Graph {
         schema_version: GRAPH_SCHEMA_VERSION,
@@ -354,7 +358,7 @@ fn fact_export_ac_3_the_coverage_table_states_what_this_release_extracts() {
 }
 
 #[test]
-fn fact_export_ac_6_every_refusal_variant_renders_one_line_naming_the_reason_and_map() {
+fn fact_export_ac_6_every_refusal_variant_names_its_reason_and_recovery() {
     for refusal in ExportRefusal::every_variant() {
         let line = refusal.line();
         assert!(!line.contains('\n'), "a refusal is one stderr line: {line}");
@@ -362,10 +366,12 @@ fn fact_export_ac_6_every_refusal_variant_renders_one_line_naming_the_reason_and
             line.contains(&format!("({})", refusal.reason())),
             "the reason word is stated: {line}"
         );
-        assert!(
-            line.contains("devscout map"),
-            "every refusal names the one recovery: {line}"
-        );
+        if refusal.reason() == "unsupported-path-encoding" {
+            assert!(line.contains("UTF-8-only scope"));
+            assert!(!line.contains("run `devscout map`, then export again"));
+        } else {
+            assert!(line.contains("devscout map"), "{line}");
+        }
     }
 }
 
@@ -435,7 +441,7 @@ fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
     let bytes = stream::render(&loaded).bytes();
     let header: serde_json::Value =
         serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
-    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 64);
+    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 65);
     assert!(header.get("build_identity").is_none());
     assert!(header.get("buildIdentity").is_none());
 }

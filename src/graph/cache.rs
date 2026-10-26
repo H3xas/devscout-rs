@@ -57,6 +57,10 @@ fn parse_stamped<V: serde::de::DeserializeOwned>(text: &str) -> Option<OwnerStam
         .ok()
         .filter(|stamped| {
             stamped.payload == PAYLOAD_FORM
+                && stamped
+                    .entries
+                    .iter()
+                    .all(|(key, _)| crate::repo_path::validate_key(key).is_ok())
                 && stamped.build_identity.len() == 64
                 && stamped
                     .build_identity
@@ -92,11 +96,27 @@ fn pair_matches<V>(
 }
 
 pub(crate) fn read_fragment_pair(root: &Path) -> FragmentPair {
+    read_fragment_pair_for_reuse(root).unwrap_or_default()
+}
+
+pub(crate) fn read_fragment_pair_for_reuse(root: &Path) -> io::Result<FragmentPair> {
+    let mut texts = Vec::new();
+    for path in [fragments_cache_path(root), fragments_index_path(root)] {
+        let Ok(text) = fs::read_to_string(path) else {
+            return Ok(FragmentPair::default());
+        };
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(entries) = value.get("entries").and_then(serde_json::Value::as_object) {
+                for key in entries.keys() {
+                    crate::repo_path::validate_key(key)?;
+                }
+            }
+        }
+        texts.push(text);
+    }
     let read = || {
-        let cache = parse_stamped::<FragmentCacheEntry>(
-            &fs::read_to_string(fragments_cache_path(root)).ok()?,
-        )?;
-        let index = parse_stamped::<i64>(&fs::read_to_string(fragments_index_path(root)).ok()?)?;
+        let cache = parse_stamped::<FragmentCacheEntry>(&texts[0])?;
+        let index = parse_stamped::<i64>(&texts[1])?;
         if cache.owner != owning_worktree(root)
             || !pair_matches(&cache, &index, |entry| entry.mtime)
         {
@@ -108,7 +128,7 @@ pub(crate) fn read_fragment_pair(root: &Path) -> FragmentPair {
             usable: true,
         })
     };
-    read().unwrap_or_default()
+    Ok(read().unwrap_or_default())
 }
 
 #[cfg(test)]

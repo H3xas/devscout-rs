@@ -69,6 +69,8 @@ pub mod query;
 pub mod render;
 /// Repository discovery and registry access.
 pub mod repo;
+/// Exact repository-relative source paths.
+pub mod repo_path;
 /// Resolution of extracted C# fragments into a graph.
 pub mod resolve;
 /// Projection of Rust fragments into graph definitions and names.

@@ -248,3 +248,37 @@ fn freshness_cause_ac_1_unreadable_table_file() {
         "digest-table-unavailable",
     );
 }
+
+#[test]
+fn non_utf8_paths_ac_5_malformed_digest_identity_has_static_cause() {
+    table_failure(
+        |f| {
+            let mut value: Value =
+                serde_json::from_slice(&fs::read(f.digests_path()).unwrap()).unwrap();
+            value["files"]["\0unix:ff00"] = json!("digest");
+            fs::write(f.digests_path(), serde_json::to_vec(&value).unwrap()).unwrap();
+        },
+        "digest-table-unavailable",
+    );
+}
+
+#[test]
+fn non_utf8_paths_ac_5_unsupported_manifest_encoding_is_static_uncertifiability() {
+    let (f, _) = Fixture::mapped("manifest-encoding", BASELINE);
+    let path = f.record_path().with_file_name("manifest.json");
+    let mut value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    value["path_encoding"] = json!("unsupported");
+    fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+    let mut record: Value = serde_json::from_slice(&fs::read(f.record_path()).unwrap()).unwrap();
+    record["artifacts"]["manifest"] =
+        serde_json::to_value(devscout_rs::freshness::record::ArtifactIdentity::of(&path).unwrap())
+            .unwrap();
+    fs::write(f.record_path(), serde_json::to_vec(&record).unwrap()).unwrap();
+    let begin = devscout_rs::freshness::validate::begin(&f.root, &f.root);
+    assert_eq!(
+        begin.finish().state,
+        devscout_rs::freshness::FreshnessState::Unknown {
+            reason: devscout_rs::freshness::UnknownReason::NoIndexState,
+        }
+    );
+}

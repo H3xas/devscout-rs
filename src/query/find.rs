@@ -24,6 +24,7 @@ pub fn source_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) 
 /// `file:line` when the line has no text to show.
 pub fn declaration_row(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
     let text = source_line(root, file, line, cache);
+    let file = crate::repo_path::human_path(file);
     if text.is_empty() {
         format!("{file}:{line}")
     } else {

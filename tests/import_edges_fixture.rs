@@ -84,7 +84,7 @@ fn direct_and_composed_imported_edges_appear_in_text_compact_and_json() {
     fx.import("export.json");
 
     let json = fx.ok_json(&["impact", "CheckoutController.cs", "--json"]);
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
     assert_eq!(json["importedAffected"], 2);
     assert_eq!(json["provenance"]["id"], "a1b2c3d4e5f60718");
     let rows = json["importedRows"].as_array().unwrap();
@@ -181,7 +181,7 @@ fn no_imports_flag_matches_the_artifact_deleted_case() {
 }
 
 #[test]
-fn answer_contract_documents_imported_edge_and_the_schema_version_stays_one() {
+fn answer_contract_documents_imported_edges_at_the_shared_query_schema() {
     let contract = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/reference/json-output.md"),
     )
@@ -201,5 +201,5 @@ fn answer_contract_documents_imported_edge_and_the_schema_version_stays_one() {
     let fx = Fixture::new();
     fx.import("export.json");
     let json = fx.ok_json(&["impact", "CheckoutController.cs", "--json"]);
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
 }
