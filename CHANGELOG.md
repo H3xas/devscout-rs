@@ -101,6 +101,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `using` alias declared inside a namespace block applies only in that block and the blocks in
   it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
   declared further out ([How names resolve](docs/explanation/resolution.md)).
+- The fact-export checker refuses a key such as `__proto__` or `constructor` where the schema
+  does not declare it, and a `$ref` to such a name finds no definition
+  ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
 - A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
   another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
   references it ([How names resolve](docs/explanation/resolution.md)).
