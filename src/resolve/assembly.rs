@@ -15,6 +15,7 @@ use super::members::{
     typed_receiver_precise_target,
 };
 use super::overload_abstention::abstains;
+use super::private_members::private_member_in_closure;
 use super::property_hop::property_hop_target;
 use super::provenance::{self, Step};
 use super::reach::attach_reach;
@@ -357,8 +358,9 @@ pub fn resolve_graph_with_model(
                                 file,
                             ) {
                                 Some(target)
-                            } else if (r.generic && r.qualified.is_none())
-                                || (r.qualified.is_some() && via == Via::Qualified)
+                            } else if ((r.generic && r.qualified.is_none())
+                                || (r.qualified.is_some() && via == Via::Qualified))
+                                && !private_member_in_closure(&index, &file_contexts, idx, r)
                             {
                                 Some(idx)
                             } else {
