@@ -51,6 +51,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The cinematic demo stands alone without the host conversation.** The page, the recording
+  metadata and the README name the guided Codex investigation recorded on 2026-10-15 and the
+  browser check of 2026-10-21 ([Cinematic demo](docs/prototypes/README.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
   ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
