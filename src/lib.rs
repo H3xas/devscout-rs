@@ -18,8 +18,14 @@ pub mod audit;
 pub mod bus_seed;
 /// Command-line argument parsing and dispatch.
 pub mod cli;
+/// The declarations whose span holds a file line, parsed from the bytes at
+/// hand.
+pub mod enclosing;
 /// The process exit statuses every command returns.
 pub mod exit;
+/// The one reader of `SCOUT_EXPERIMENTAL`, the switch that turns Experimental
+/// surfaces on.
+pub mod experimental;
 /// The versioned NDJSON export of one repository's whole fact set.
 pub mod export;
 /// C#, TypeScript and Rust declaration extraction, and C# and TypeScript
