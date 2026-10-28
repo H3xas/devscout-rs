@@ -258,6 +258,24 @@ fn enclosing_declaration_ac_1_a_csharp_chain_names_each_declaration_form() {
 }
 
 #[test]
+fn enclosing_declaration_ac_1_a_crlf_file_keeps_the_same_rows() {
+    let repo = Repo::build(&["csharp/FileScoped.cs"]);
+    let source = fs::read_to_string(repo.root.join("csharp/FileScoped.cs")).expect("read fixture");
+    fs::write(repo.root.join("crlf.cs"), source.replace('\n', "\r\n")).expect("write");
+    expect_rows(
+        &repo.at("crlf.cs:6"),
+        &[
+            "crlf.cs:5-7 method Ns.Shelf.Box.Put",
+            "crlf.cs:3-8 class Ns.Shelf.Box",
+        ],
+    );
+    expect_refusal(
+        &repo.at("crlf.cs:99"),
+        "error: crlf.cs: line 99 is past the last line (8)\n",
+    );
+}
+
+#[test]
 fn enclosing_declaration_ac_2_a_typescript_chain_names_each_declaration_form() {
     let repo = Repo::build(&[
         "typescript/widget.ts",
@@ -342,6 +360,23 @@ fn enclosing_declaration_ac_2_a_typescript_chain_names_each_declaration_form() {
         &[
             "typescript/panel.tsx:2-4 arrow Panel.handleClick",
             "typescript/panel.tsx:1-6 function Panel",
+        ],
+    );
+}
+
+#[test]
+fn enclosing_declaration_ac_2_a_non_ascii_file_keeps_the_same_rows() {
+    let repo = Repo::build(&[]);
+    fs::write(
+        repo.root.join("nonascii.ts"),
+        "// \u{da}\u{10d}et z\u{e1}kazn\u{ed}ka\nexport function spo\u{10d}ti(cena: number) {\n  const zaokrouhli = () => Math.round(cena);\n  return zaokrouhli();\n}\n",
+    )
+    .expect("write the non-ASCII fixture");
+    expect_rows(
+        &repo.at("nonascii.ts:3"),
+        &[
+            "nonascii.ts:3-3 arrow spo\u{10d}ti.zaokrouhli",
+            "nonascii.ts:2-5 function spo\u{10d}ti",
         ],
     );
 }
