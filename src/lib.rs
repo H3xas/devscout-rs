@@ -7,6 +7,11 @@
 //! `ARCHITECTURE.md` at the repository root maps every module to its
 //! responsibility and invariants and says where a change goes.
 
+// Size and complexity gate shipped code only. The test modules below hold
+// long table-driven functions on purpose, and a package lint table cannot
+// exempt them.
+#![cfg_attr(not(test), deny(clippy::too_many_lines, clippy::cognitive_complexity))]
+
 /// The crate's one exclusive atomic writer for a computed temporary or backup
 /// name beside its target.
 mod atomic_file;
