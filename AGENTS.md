@@ -53,6 +53,14 @@ remove a module, update the table. Run `sh tools/check-architecture.sh`.
 
 A page that joins the docs index (`docs/README.md`) also joins `llms.txt`.
 
+## Pre-1.0 design decisions
+
+Until version 1.0, prefer stronger correctness, clearer domain boundaries and lower long-term
+maintenance cost over the smallest change that works. Judge simplicity across the whole result,
+not the size of one diff. Added complexity must serve an evidenced use case: name the case and the
+test or fixture that shows it. These choices stay inside the
+[stability policy](docs/reference/stability.md), which still decides what each release can change.
+
 ## Full gate list
 
 [CONTRIBUTING.md](CONTRIBUTING.md) lists every gate, the build and test commands, and the sign-off

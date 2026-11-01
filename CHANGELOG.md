@@ -24,6 +24,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A transport fact reads a receiver declared in another file.** Another part of the same partial
   type, or a repository class on the class-base chain of the enclosing type, types the receiver.
   See [Fact export](docs/reference/fact-export.md#transport-address).
+- **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
+  first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
 
 ### Changed
 
@@ -36,6 +39,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
   prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
   stay, as before ([Storage](docs/reference/storage.md)).
+- **The `init` census names indexed templates, markup and resources.** A counted `.html`, `.xaml`,
+  `.resw` or `.resx` file prints on a `supporting inputs:` line instead of
+  `(present, not indexed)` ([Support matrix](docs/reference/support-matrix.md#supporting-inputs)).
+- **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
+  `supporting_inputs` collection, and the reader refuses schema version 1
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 
 ### Removed
 
@@ -45,6 +54,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
+  index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
+  ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
+- **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
+  letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
+  no longer panics the resolver, so `map` writes its graph.
 - **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
   hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
   as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
@@ -96,7 +111,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
   C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
-  reads both members. The named and numeric forms agree, and so does a `&&` with no space
+  both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 
 ### Upgrade
@@ -115,9 +130,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so a `foreach` loop variable the parser reads as a comparison
   gains its written type. Until that map runs, a cached fragment keeps it untyped
   ([Upgrading](docs/guides/upgrading.md)).
+- A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
+  `supporting_inputs` collection. The schema version is independent of the crate version
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 - Run `map` once after upgrading so an Angular binding gains the reads of its character
-  references and of a `&&` with no space after it. Until that map runs, the cached scan keeps
-  its missing reads and its `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
+  references. Until that map runs, the cached scan keeps its missing reads and its
+  `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

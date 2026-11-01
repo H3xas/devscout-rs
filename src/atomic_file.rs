@@ -30,6 +30,17 @@ pub(crate) fn create_exclusive(
     names: impl Iterator<Item = PathBuf>,
     bytes: &[u8],
 ) -> io::Result<PathBuf> {
+    create_exclusive_with(names, |file| file.write_all(bytes))
+}
+
+/// [`create_exclusive`] for content that is not in memory: `fill` writes the
+/// new file through its handle, once, and may set its metadata too.
+///
+/// A failed `fill` or flush removes the file this run created.
+pub(crate) fn create_exclusive_with(
+    names: impl Iterator<Item = PathBuf>,
+    fill: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     for name in names {
         #[cfg(test)]
         test_support::record_try(&name);
@@ -42,7 +53,7 @@ pub(crate) fn create_exclusive(
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         };
-        if let Err(error) = file.write_all(bytes).and_then(|()| file.flush()) {
+        if let Err(error) = fill(&mut file).and_then(|()| file.flush()) {
             drop(file);
             let _ = fs::remove_file(&name);
             return Err(error);
@@ -79,6 +90,23 @@ fn replace_via(
         return Err(error);
     }
     Ok(())
+}
+
+/// Publishes the file at `created` under `target` only when no entry holds
+/// `target`, and removes `created` in every case.
+///
+/// The hard link never replaces or follows an entry at `target`, so of several
+/// writers racing for one name exactly one publishes. `Ok(false)` means an
+/// entry was already there; the caller decides whether it may use it.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn publish_if_absent(created: &Path, target: &Path) -> io::Result<bool> {
+    let linked = fs::hard_link(created, target);
+    let _ = fs::remove_file(created);
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// The candidate temporary names for `target`: `.{name}.tmp.{pid}.{counter}`,

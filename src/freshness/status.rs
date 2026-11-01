@@ -18,12 +18,44 @@
 //! `--no-renames` deliberately: a rename then shows as a deletion plus an
 //! addition, which is exactly the pair of paths a content comparison needs, and
 //! it removes the `-z` rename record's second path field from the grammar.
-//! `--no-optional-locks` keeps a query from taking `index.lock` out from under a
-//! user running Git in the same tree.
+//!
+//! The read runs on a private copy of the worktree's index, so the stat data
+//! Git refreshes is kept and the next read does not hash the same files again.
+//! The rule:
+//!
+//! - Each worktree has at most one copy, in `<git-common-dir>/scout/status-index/`.
+//!   Its name joins a key of the worktree's Git directory and a key of the real
+//!   index's file identity (device, inode, size, modification and change
+//!   time) and of the Git directory's `sharedindex.*` files (name, inode, size
+//!   and mode). Git rewrites the index by a rename, so each rewrite names a new
+//!   copy, and a Git write into a copy never lands under another index's name.
+//!   A copy Git has written no longer reads a shared index, so a removed or
+//!   replaced shared file must name a new copy, which then fails as the shared
+//!   read does.
+//! - A new copy holds the real index's bytes and modification time, so Git's
+//!   racy-timestamp rule reads it as it reads the real index. It is written
+//!   under a temporary name and published by a hard link only where no entry
+//!   is; a read that loses that race uses the published copy.
+//! - Git runs with `GIT_INDEX_FILE` set to the copy and with split index off,
+//!   so the only lock it takes is the copy's own and it creates no file in the
+//!   Git directory. Like the shared read, a read of a split index renews the
+//!   modification time of its shared file. The real index and its
+//!   `index.lock` are never written, locked or removed.
+//! - A read holds a shared lock on the worktree's reader lock until its Git run
+//!   exits. Old copies, dead Git locks and temporary files are removed only
+//!   under the exclusive lock, which a read only tries for, so no read waits
+//!   and no copy is removed under a running read.
+//! - Any step that fails, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
+//!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
+//!   index: today's read, with `--no-optional-locks` so it never takes
+//!   `index.lock` out from under a user running Git in the same tree. That read
+//!   is also the only one on a platform other than Unix.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
+
+use super::status_index::{self, Outcome};
 
 /// The most `git status` records a bounded read accepts.
 ///
@@ -84,16 +116,32 @@ pub fn git_status_paths(
     pathspecs: &[String],
     entry_cap: Option<usize>,
 ) -> Result<StatusPaths, StatusError> {
+    match status_index::read(root, pathspecs, entry_cap, &|name| std::env::var_os(name)) {
+        Outcome::Private(answer) => answer,
+        Outcome::Fallback(_) => shared_status_paths(root, pathspecs, entry_cap),
+    }
+}
+
+/// The arguments after `status` that both reads pass, before the pathspecs.
+pub(super) const STATUS_ARGS: [&str; 5] = [
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=all",
+    "--no-renames",
+    "--",
+];
+
+/// The shared read: `git status` on the real index, without optional locks.
+pub(super) fn shared_status_paths(
+    root: &Path,
+    pathspecs: &[String],
+    entry_cap: Option<usize>,
+) -> Result<StatusPaths, StatusError> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(root).args([
-        "--no-optional-locks",
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--untracked-files=all",
-        "--no-renames",
-        "--",
-    ]);
+    cmd.arg("-C")
+        .arg(root)
+        .args(["--no-optional-locks", "status"])
+        .args(STATUS_ARGS);
     for p in pathspecs {
         cmd.arg(p);
     }
@@ -116,7 +164,10 @@ pub fn git_status_paths(
 /// The cap, the frame and the record shape are checked before the UTF-8 split,
 /// so a cut answer or an empty record still fails when the rest of the answer
 /// holds a non-UTF-8 path.
-fn parse_status(bytes: &[u8], entry_cap: Option<usize>) -> Result<StatusPaths, StatusError> {
+pub(super) fn parse_status(
+    bytes: &[u8],
+    entry_cap: Option<usize>,
+) -> Result<StatusPaths, StatusError> {
     let records = match bytes.split_last() {
         None => return Ok(StatusPaths::default()),
         Some((0, rest)) => rest.split(|b| *b == 0),

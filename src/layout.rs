@@ -16,6 +16,10 @@ pub const SCOUT_DIR: &str = "scout";
 /// The graph artifacts' subdirectory of [`SCOUT_DIR`].
 pub const GRAPH_DIR: &str = "graph";
 
+/// The private Git index copies' subdirectory of [`SCOUT_DIR`]: one copy for
+/// each worktree, which `git status` refreshes in place of the real index.
+pub const STATUS_INDEX_DIR: &str = "status-index";
+
 /// The telemetry log's subdirectory of [`SCOUT_DIR`], and of [`FALLBACK_DIR`].
 pub const LOG_DIR: &str = "log";
 

@@ -128,14 +128,22 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_devscout"));
+        command
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", self.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
-            .output()
-            .expect("devscout must run")
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        // The one Experimental verb on the page answers only while the switch
+        // names it, so its own run sets the switch and every other run leaves
+        // it unset.
+        if args.first() == Some(&"at") {
+            command.env("SCOUT_EXPERIMENTAL", "at");
+        } else {
+            command.env_remove("SCOUT_EXPERIMENTAL");
+        }
+        command.output().expect("devscout must run")
     }
 }
 
@@ -160,6 +168,10 @@ const EXAMPLES: &[(&str, FixtureKind)] = &[
     ),
     (
         "devscout tests InMemoryCatalogStore --json",
+        FixtureKind::Conformance,
+    ),
+    (
+        "devscout at InMemoryCatalogStore.cs:11 --json",
         FixtureKind::Conformance,
     ),
 ];
@@ -455,6 +467,28 @@ fn json_output_examples_ac_3_the_worked_examples_are_pinned() {
         ends_its_object(&read.json, "\"occurrenceIndex\": 1", 1),
         "occurrenceIndex 1 must be the last key of its row"
     );
+}
+
+#[test]
+fn enclosing_declaration_ac_6_the_page_example_is_a_fixture_run() {
+    let page = page_text();
+    let examples = check_page(&page).expect("the page holds its examples");
+    let command = "devscout at InMemoryCatalogStore.cs:11 --json";
+    let example = example(&examples, command);
+    let fx = Fixture::build(FixtureKind::Conformance);
+
+    let (output, real) = answer_of(&fx, command);
+    assert_eq!(output.status.code(), Some(0), "{command}: {output:?}");
+    compare(example, &page_value(example), &real).unwrap();
+
+    let block = page_value(example);
+    assert_eq!(block["outcome"], "hit");
+    assert_eq!(block["parseErrors"], false);
+    assert_eq!(
+        block["chain"][0]["name"],
+        "Widgetworks.Catalog.InMemoryCatalogStore.CountItems"
+    );
+    assert_eq!(block["chain"][1]["depth"], 0);
 }
 
 #[test]

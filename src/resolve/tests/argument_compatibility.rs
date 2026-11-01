@@ -576,6 +576,51 @@ fn qualified_alias_target_ac_1_a_namespace_that_only_starts_with_system_keeps_it
     assert!(targets(&files).is_empty());
 }
 
+// --- non-ASCII names in generic type arguments ----------------------------
+
+#[test]
+fn non_ascii_type_argument_ac_1_non_ascii_names_admit() {
+    let files = [
+        ("Domain/Types.cs", "using É = App.Order; using Ö = App.Ördnung; using O = App.Order; using 注文 = App.Order; using З = App.Заказ; namespace App { public class Order {} public class Ördnung {} public class Заказ {} public class Bag<T> {} public class Envelope<T> {} public class Hülle<T> {} public class Pair<TFirst, TSecond> {} public class Svc { public void SaveIntake(Envelope<É> e) {} public void SaveArgAlias(Envelope<Order> e) {} public void SaveOrd(Envelope<Ö> e) {} public void SaveHead(Hülle<O> e) {} public void SaveCjk(Envelope<注文> e) {} public void SaveNested(Envelope<Bag<З>> e) {} public void SaveArray(Envelope<З[]> e) {} public void SavePair(Pair<int, З> p) {} } }"),
+        ("Use/Run.cs", "using É = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<Order> intake, Envelope<É> aliasArg, Envelope<Ördnung> ord, Hülle<Order> head, Envelope<Order> cjk, Envelope<Bag<Заказ>> nested, Envelope<Заказ[]> array, Pair<int, Заказ> pair) { s.SaveIntake(intake); s.SaveArgAlias(aliasArg); s.SaveOrd(ord); s.SaveHead(head); s.SaveCjk(cjk); s.SaveNested(nested); s.SaveArray(array); s.SavePair(pair); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"; 8]);
+}
+
+#[test]
+fn non_ascii_type_argument_ac_2_external_targets_compare_by_written_text() {
+    let files = [
+        ("Domain/Types.cs", "extern alias Ä; using P = Vendör.Order; using Q = Ä::Vendor.Order; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void SaveText(Envelope<P> e) {} public void SaveQualified(Envelope<Q> e) {} public void SaveShadow(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "extern alias Ä; using Y = Vendör.Order; using Z = Ä::Vendor.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<Y> text, Envelope<Z> qualified, Envelope<Order> shadow) { s.SaveText(text); s.SaveQualified(qualified); s.SaveShadow(shadow); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+}
+
+#[test]
+fn non_ascii_type_argument_ac_3_a_qualifier_after_a_multibyte_character_does_not_panic() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Order {} public class Envelope<T> {} }"),
+        ("Domain/Qualified.cs", "extern alias Ä; using X = Ä::Vendor.Order; namespace App { public class SvcQualified { public void Save(Envelope<X> e) {} } }"),
+        ("Domain/Marked.cs", "extern alias Cafe\u{301}; using X = Cafe\u{301}::Vendor.Order; namespace App { public class SvcMarked { public void Save(Envelope<X> e) {} } }"),
+        ("Domain/Malformed.cs", "using X = A€::Vendor.Order; namespace App { public class SvcMalformed { public void Save(Envelope<X> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(SvcQualified q, SvcMarked m, SvcMalformed b, Envelope<Order> e) { q.Save(e); m.Save(e); b.Save(e); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn non_ascii_type_argument_ac_4_distinct_and_unreadable_names_still_decline() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Order {} public class Customer {} public class Order\u{301} {} public class Äpfel {} public class Öl {} public class Envelope<T> {} }"),
+        ("Domain/Alias.cs", "using É = App.Order; namespace App { public class SvcAlias { public void Save(Envelope<É> e) {} } }"),
+        ("Domain/Kind.cs", "namespace App { public class SvcKind { public void Save(Envelope<Äpfel> e) {} } }"),
+        ("Domain/Marked.cs", "namespace App { public class SvcMarked { public void Save(Envelope<Order\u{301}> e) {} } }"),
+        ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this SvcKind s, Envelope<Öl> e) {} } }"),
+        ("Use/Run.cs", "using Ö = App.Öl; namespace App { public class Runner { public void Run(SvcAlias a, SvcKind k, SvcMarked m, Envelope<Customer> customer, Envelope<Ö> oil, Envelope<Order> order) { a.Save(customer); k.Save(oil); m.Save(order); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
 #[test]
 fn qualified_alias_target_ac_3_spacing_inside_a_written_target_admits_the_same_text() {
     let files = [

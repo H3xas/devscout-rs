@@ -49,6 +49,14 @@ fn print_out(out: &str) {
         .and_then(|()| lock.write_all(b"\n"));
 }
 
+// A verb whose answer carries a note beside its stdout answer prints it here,
+// so the dispatch arm stays one call per step.
+fn emit_note(note: Option<String>) {
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
+}
+
 // `devscout help` / `--help`. Written to stdout with exit 0 so a shell
 // `devscout --help` is a success, unlike the usage line the unknown-command
 // arm sends to stderr.
@@ -73,6 +81,7 @@ index
 
 query
   find <query> [--resources] search the manifest by name or purpose
+  at <file>:<line>           enclosing declarations [--json] (Experimental)
   refs <symbol>              references to a symbol   [--out --all --no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   read <symbol>              decl span + inbound refs [--no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   impact <file|symbol>       blast radius             [--hops N --no-guess --no-dispatch --no-bus --no-imports --pick N|all --json|--compact]
@@ -209,6 +218,12 @@ pub fn dispatch(args: Vec<String>) {
             print_out(&out);
             emit_freshness_warning(&cwd);
             emit_zero_hit_note(code, Some(ZERO_HIT_TESTS), &cwd, None);
+            process::exit(code);
+        }
+        Some("at") => {
+            let (code, out, note) = super::at::cmd_at(&cwd, &args[2..]);
+            print_out(&out);
+            emit_note(note);
             process::exit(code);
         }
         Some("find") => {

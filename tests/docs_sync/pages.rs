@@ -10,6 +10,8 @@
 //! Page content is produced by pure functions, so the same tree renders the
 //! same bytes in a check, in a bless and in a diff of a stale page.
 
+use devscout_rs::cli::arg_scan::{Refusal, VerbScan, VERBS};
+use devscout_rs::exit;
 use devscout_rs::graph;
 use devscout_rs::layout;
 use devscout_rs::telemetry;
@@ -27,6 +29,7 @@ const NOTICE: &str =
 
 /// One `usage: devscout …` constant, by the name `cli.md` renders it under.
 pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
+    ("AT_USAGE", usage::AT_USAGE),
     ("AUDIT_USAGE", usage::AUDIT_USAGE),
     ("CLEAR_ALL_USAGE", usage::CLEAR_ALL_USAGE),
     ("CLEAR_OLDER_THAN_USAGE", usage::CLEAR_OLDER_THAN_USAGE),
@@ -115,6 +118,14 @@ pub const ENVIRONMENT: &[EnvRow] = &[
         default_value: DefaultValue::Text("unset — nothing is written"),
     },
     EnvRow {
+        name: "SCOUT_EXPERIMENTAL",
+        effect: "Turns on the Experimental surfaces that its value names. The value is a \
+                 comma-separated list of lowercase names such as `at`. Any other value is one \
+                 refusal that names the variable, and a name the build does not know is \
+                 ignored. Only an Experimental surface reads it.",
+        default_value: DefaultValue::Text("unset — every Experimental surface is off"),
+    },
+    EnvRow {
         name: "SCOUT_COMPILER_ENGINE",
         effect: "Path to a built compiler-facts engine executable. Read only by \
                  `compiler-facts run`.",
@@ -169,7 +180,8 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; the usage paths of the plumbing verbs — \
+                      `map` before it writes; an `at` switch refusal or file refusal; the usage \
+                      paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
                       `audit` argument error, and the unknown-command line; and an unknown-flag \
                       refusal on a plumbing verb.",
@@ -193,9 +205,145 @@ pub const EXIT_CODES: &[ExitRow] = &[
         meaning: "A query resolved but reached nothing: the index was read and the answer is \
                   empty. Neither success nor failure.",
         produced_by: "`refs`, `read`, `impact` and `tests`, when the graph was searched and no \
-                      row matched.",
+                      row matched; and `at`, when no declaration holds the line.",
     },
 ];
+
+/// One verb's refusal rule that the scan table cannot carry, because the verb
+/// keeps its own parser and its stream depends on another argument.
+pub struct OwnRefusal {
+    /// The verb whose own parser refuses.
+    pub verb: &'static str,
+    /// The status every argument error returns.
+    pub code: i32,
+    /// Whether the message goes to stderr when `--json` is absent.
+    pub text_on_stderr: bool,
+    /// Whether the message goes to stderr when `--json` is present.
+    pub json_on_stderr: bool,
+}
+
+/// `audit` refuses in its own parser, so the page states its streams from this
+/// value and a check holds the value to the binary.
+pub const AUDIT_REFUSAL: OwnRefusal = OwnRefusal {
+    verb: "audit",
+    code: exit::EXIT_FAILURE,
+    text_on_stderr: false,
+    json_on_stderr: true,
+};
+
+/// Verbs that refuse alike, in the order the table first shows the group.
+struct RefusalGroup {
+    code: i32,
+    on_stderr: bool,
+    verbs: Vec<&'static str>,
+}
+
+/// The unknown-flag sentence for the rows the scan itself refuses. A verb
+/// appears once, so its sub-verb rows fold into it, and a verb carried by two
+/// different refusals stops the render rather than stating both.
+pub fn scan_refusal_text(rows: &[VerbScan]) -> String {
+    let mut groups: Vec<RefusalGroup> = Vec::new();
+    let mut seen: Vec<(&'static str, Option<(i32, bool)>)> = Vec::new();
+    for row in rows {
+        let key = match row.refusal {
+            Refusal::Scan { code, on_stderr } => Some((code, on_stderr)),
+            Refusal::VerbOwn => None,
+        };
+        if let Some((_, previous)) = seen.iter().find(|(verb, _)| *verb == row.verb) {
+            assert!(
+                *previous == key,
+                "the scan table gives '{}' two different refusals, so one sentence cannot state it",
+                row.verb
+            );
+            continue;
+        }
+        seen.push((row.verb, key));
+        let Some((code, on_stderr)) = key else {
+            continue;
+        };
+        match groups
+            .iter_mut()
+            .find(|group| group.code == code && group.on_stderr == on_stderr)
+        {
+            Some(group) => group.verbs.push(row.verb),
+            None => groups.push(RefusalGroup {
+                code,
+                on_stderr,
+                verbs: vec![row.verb],
+            }),
+        }
+    }
+    groups
+        .iter()
+        .map(|group| {
+            let verb_word = if group.verbs.len() == 1 {
+                "refuses"
+            } else {
+                "refuse"
+            };
+            format!(
+                "{} {verb_word} with exit {} on {}.",
+                verb_list(&group.verbs),
+                group.code,
+                stream_name(group.on_stderr)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The verbs as inline code spans, in table order, joined as a written list.
+fn verb_list(verbs: &[&str]) -> String {
+    let spans: Vec<String> = verbs.iter().map(|verb| format!("`{verb}`")).collect();
+    match spans.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// The stream a message goes to.
+fn stream_name(on_stderr: bool) -> &'static str {
+    if on_stderr {
+        "stderr"
+    } else {
+        "stdout"
+    }
+}
+
+/// The stream half of an own-parser refusal rule, for a passage that states the
+/// status already.
+pub fn own_refusal_streams(rule: &OwnRefusal) -> String {
+    let text_mode = stream_name(rule.text_on_stderr);
+    let json_mode = stream_name(rule.json_on_stderr);
+    let quiet = stream_name(!rule.json_on_stderr);
+    format!(
+        "In text mode its message and usage go to {text_mode}. With `--json` among the \
+         arguments, they go to {json_mode} and {quiet} stays empty."
+    )
+}
+
+/// The whole own-parser refusal rule, status included.
+pub fn own_refusal_text(rule: &OwnRefusal) -> String {
+    format!(
+        "`{}` exits {} on an argument error. {}",
+        rule.verb,
+        rule.code,
+        own_refusal_streams(rule)
+    )
+}
+
+/// The own-parser rule as a verb section states it: the status set against the
+/// usage status, then the streams.
+pub fn own_refusal_line(rule: &OwnRefusal) -> String {
+    format!(
+        "An `{}` argument error exits {}, not {}. {}",
+        rule.verb,
+        rule.code,
+        exit::EXIT_USAGE,
+        own_refusal_streams(rule)
+    )
+}
 
 /// Render `docs/reference/cli.md`.
 pub fn cli_page(help: &str) -> String {
@@ -219,6 +367,10 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str(
         "| `devscout find <query>` | Search the manifest by symbol name or by file purpose |\n",
+    );
+    page.push_str(
+        "| `devscout at <file>:<line>` | Experimental: the declarations whose span holds one \
+         line, innermost first. It answers only when `SCOUT_EXPERIMENTAL` names `at` |\n",
     );
     page.push_str(
         "| `devscout refs <symbol>` | Inbound references to a symbol, grouped by edge kind \
@@ -353,6 +505,14 @@ pub fn cli_page(help: &str) -> String {
         "| `--resources` | Include resource keys in the match list; by default they are reduced \
          to a one-line trailer |\n\n",
     );
+    page.push_str("### at\n\n");
+    page.push_str(&usage_block("AT_USAGE"));
+    page.push_str(
+        "`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. It prints \
+         one row per declaration that holds the line, as `<file>:<startLine>-<endLine> <kind> \
+         <name>`, innermost first, and it exits 3 when no declaration holds the line. \
+         `--json` gives the same answer as one object; see [JSON output](json-output.md#at).\n\n",
+    );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
         page.push_str(&usage_block(constant));
@@ -447,10 +607,10 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("### audit\n\n");
     page.push_str(&usage_block("AUDIT_USAGE"));
-    page.push_str(
-        "See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` \
-         argument error exits 1, not 2.\n\n",
-    );
+    page.push_str(&format!(
+        "See [methodology](../benchmarks/methodology.md#resolver-precision). {}\n\n",
+        own_refusal_line(&AUDIT_REFUSAL)
+    ));
     page.push_str("### hook\n\n");
     page.push_str(&usage_block("HOOK_USAGE"));
     page.push_str(
@@ -493,12 +653,12 @@ pub fn cli_page(help: &str) -> String {
         usage::CLEAR_SESSION_USAGE
     ));
     page.push_str("```\n\n");
-    page.push_str(
+    page.push_str(&format!(
         "A flag-shaped argument that a verb does not declare is refused before the verb runs. \
-         The refusal names the token and then prints the verb's usage. A plumbing verb, and \
-         `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on \
-         stderr, and every other verb on stdout.\n\n",
-    );
+         The refusal names the token and then prints the verb's usage. {} {}\n\n",
+        scan_refusal_text(VERBS),
+        own_refusal_text(&AUDIT_REFUSAL)
+    ));
     page.push_str("```text\n");
     page.push_str("$ devscout find Record --json\n");
     page.push_str(&format!(
@@ -700,6 +860,11 @@ pub fn storage_page() -> String {
         (
             format!("{common}{}", layout::MAP_LOCK_FILE),
             "the lock a `map` holds while it publishes",
+        ),
+        (
+            format!("{common}{}/", layout::STATUS_INDEX_DIR),
+            "one private Git index copy for each worktree, which `git status` refreshes in place \
+             of the real index (devscout recreates it, so you can delete it)",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
@@ -904,6 +1069,7 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::INDEX_STATE_FILE.to_string(),
         layout::INDEX_DIGESTS_FILE.to_string(),
         layout::MAP_LOCK_FILE.to_string(),
+        layout::STATUS_INDEX_DIR.to_string(),
         layout::GRAPH_FILE.to_string(),
         layout::FRAGMENT_CACHE_FILE.to_string(),
         layout::FRAGMENT_INDEX_FILE.to_string(),
@@ -927,6 +1093,7 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("clear", "CLEAR_SESSION_USAGE"),
     ("stats", "STATS_USAGE"),
     ("find", "FIND_USAGE"),
+    ("at", "AT_USAGE"),
     ("refs, read, impact and tests", "REFS_USAGE"),
     ("refs, read, impact and tests", "READ_USAGE"),
     ("refs, read, impact and tests", "IMPACT_USAGE"),
