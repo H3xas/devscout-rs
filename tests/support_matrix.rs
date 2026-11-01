@@ -12,6 +12,8 @@ mod evidence;
 mod levels;
 #[path = "support_matrix/render.rs"]
 mod render;
+#[path = "support_matrix/supporting_inputs.rs"]
+mod supporting_inputs;
 #[path = "docs_sync/sync.rs"]
 mod sync;
 

@@ -639,9 +639,12 @@ pub(crate) fn is_member_name(name: &str) -> bool {
 }
 
 /// The words a file must contain for any site to be possible: every
-/// catalogue type simple name and every bus root member name. The service
-/// collection, the options builder and the address wrapper are left out,
-/// because no chain starts at them alone.
+/// catalogue type simple name, every bus root member name, and the name of
+/// every member an address sender declares. The service collection, the
+/// options builder and the address wrapper are left out, because no chain
+/// starts at them alone. A sender member is admitted because its receiver
+/// may be declared in another file, so its call site need not spell the
+/// sender type anywhere.
 pub(crate) fn prefilter_words() -> Vec<&'static str> {
     let mut words: Vec<&'static str> = TYPES
         .iter()
@@ -653,9 +656,19 @@ pub(crate) fn prefilter_words() -> Vec<&'static str> {
             .filter(|m| m.start && m.act == Act::Bus)
             .map(|m| m.name),
     );
+    words.extend(
+        members()
+            .filter(|m| m.overloads.iter().any(sent_on))
+            .map(|m| m.name),
+    );
     words.sort_unstable();
     words.dedup();
     words
+}
+
+/// Whether an overload is declared on a type that sends an address.
+fn sent_on(overload: &Overload) -> bool {
+    type_entry(overload.on).is_some_and(|t| t.role == Role::SendAddress)
 }
 
 const UNFILTERED: [&str; 3] = [

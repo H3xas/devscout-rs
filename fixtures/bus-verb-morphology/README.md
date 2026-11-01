@@ -8,7 +8,7 @@ because its message lacks a handler.
 | --- | --- |
 | `TryRoot.cs` | `TryEmit` yields a hop in generic, constructed and identifier argument forms. |
 | `MoreRoot.cs` | `EnqueueMessages` yields a hop in the same three forms. |
-| `Guarded.cs` | All six first-word guards, with and without `Try`, emit no hop. |
+| `Guarded.cs` | All six first-word guards, with and without `Try`, emit no hop. The generic and constructed forms name `QuietNotice` at the call site, so extraction records them. The identifier form reaches no publish fact. |
 | `EmbeddedRoot.cs` | `Published`, `Sender`, `Dispatcher` and `Postgres` emit no hop. |
 | `Rootless.cs` | Generic mock-matcher-like and projection-like calls emit no hop. |
 | `Wrapper.cs` | `Forward` around `TryEmit` is not promoted and emits no hop. |

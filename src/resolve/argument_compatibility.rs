@@ -484,7 +484,7 @@ fn split_descriptor(descriptor: &str) -> Option<(&str, Vec<&str>, &str)> {
 }
 
 fn is_name_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.')
+    ch.is_alphanumeric() || matches!(ch, '_' | '.')
 }
 
 fn is_array_suffix(text: &str) -> bool {
@@ -544,9 +544,9 @@ fn flush_segment(out: &mut String, token: &mut String, reading: Reading) {
 }
 
 fn drop_last_segment(out: &mut String) {
-    let cut = out
-        .rfind(|ch: char| !is_name_char(ch))
-        .map_or(0, |at| at + 1);
+    let cut = out.rfind(|ch: char| !is_name_char(ch)).map_or(0, |at| {
+        at + out[at..].chars().next().map_or(0, char::len_utf8)
+    });
     out.truncate(cut);
 }
 
@@ -665,7 +665,7 @@ fn graph_declares_primitive_name(index: &DefIndex) -> bool {
         .any(|(name, _)| index.simple_name_to_defs.contains_key(*name))
 }
 
-fn canonical_primitives(descriptor: &str) -> String {
+pub(super) fn canonical_primitives(descriptor: &str) -> String {
     rewrite_names(descriptor, |token| {
         primitive_keyword(token).unwrap_or(token)
     })

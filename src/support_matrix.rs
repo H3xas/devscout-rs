@@ -14,8 +14,13 @@ use std::path::Path;
 use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 
+mod validate;
+
 /// The data file, relative to the crate root, that every output reads.
 pub const DATA_FILE: &str = "docs/reference/support-matrix.json";
+
+/// The one contract version this reader accepts.
+pub const SCHEMA_VERSION: u32 = 2;
 
 const DATA: &str = include_str!("../docs/reference/support-matrix.json");
 
@@ -145,6 +150,24 @@ pub struct Precision {
     pub value: String,
 }
 
+/// One indexed input that carries no language level of its own: a template, a
+/// markup file or a resource file, whose coverage lives in the capability
+/// cells this descriptor links.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SupportingInput {
+    /// The stable id, unique in the file.
+    pub id: String,
+    /// The label the page, the README and the census print.
+    pub name: String,
+    /// The exact file suffixes the input covers.
+    pub suffixes: Vec<String>,
+    /// The language the input is read in context of, not a level claim.
+    pub language: String,
+    /// The capability rows that carry the claim and the evidence.
+    pub capabilities: Vec<String>,
+}
+
 /// One group of capability rows.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -205,7 +228,7 @@ pub struct Evidence {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SupportMatrix {
-    /// The contract version, which is 1.
+    /// The contract version, which is 2.
     pub schema_version: u32,
     /// The release version, which equals the crate version.
     pub version: String,
@@ -215,6 +238,8 @@ pub struct SupportMatrix {
     pub legend: Legend,
     /// The language columns.
     pub languages: Vec<Language>,
+    /// The indexed inputs that are not a language column.
+    pub supporting_inputs: Vec<SupportingInput>,
     /// The capability groups.
     pub groups: Vec<Group>,
 }
@@ -245,6 +270,18 @@ impl SupportMatrix {
         self.languages
             .iter()
             .find(|language| language.suffixes.iter().any(|known| known == suffix))
+    }
+
+    /// The supporting inputs, in data order.
+    pub fn supporting_inputs(&self) -> &[SupportingInput] {
+        &self.supporting_inputs
+    }
+
+    /// The supporting input that indexes this file suffix.
+    pub fn supporting_input_for_suffix(&self, suffix: &str) -> Option<&SupportingInput> {
+        self.supporting_inputs
+            .iter()
+            .find(|input| input.suffixes.iter().any(|known| known == suffix))
     }
 
     /// The status with this id.
@@ -279,10 +316,30 @@ impl SupportMatrix {
 pub fn parse(name: &str, text: &str) -> Result<SupportMatrix, Refusal> {
     let raw: Raw =
         serde_json::from_str(text).map_err(|error| Refusal::new(name, error.to_string()))?;
-    let matrix: SupportMatrix = serde_json::from_value(raw.into_json())
-        .map_err(|error| Refusal::new(name, error.to_string()))?;
-    validate(&matrix, name)?;
+    let value = raw.into_json();
+    // The version is checked before the typed read: data written for an older
+    // contract lacks fields this one requires, and a missing-field message
+    // would name the wrong cause.
+    check_schema_version(&value, name)?;
+    let matrix: SupportMatrix =
+        serde_json::from_value(value).map_err(|error| Refusal::new(name, error.to_string()))?;
+    validate::validate(&matrix, name)?;
     Ok(matrix)
+}
+
+/// Refuse a declared version other than the one this reader accepts. A
+/// missing or non-numeric value is left to the typed read, which names the
+/// field and its expected type.
+fn check_schema_version(value: &serde_json::Value, name: &str) -> Result<(), Refusal> {
+    if let Some(declared) = value.get("schema_version").and_then(|value| value.as_u64()) {
+        if declared != u64::from(SCHEMA_VERSION) {
+            return Err(Refusal::new(
+                name,
+                format!("schema_version {declared} is not supported"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Read and validate the data file at `path`.
@@ -296,267 +353,6 @@ pub fn load(path: &Path) -> Result<SupportMatrix, Refusal> {
 /// Parse the data file embedded in the binary.
 pub fn embedded() -> Result<SupportMatrix, Refusal> {
     parse(DATA_FILE, DATA)
-}
-
-impl SupportMatrix {
-    fn has_level(&self, id: &str) -> bool {
-        self.level(id).is_some()
-    }
-}
-
-fn validate(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
-    check_header(matrix, name)?;
-    check_set(
-        matrix.levels.iter().map(|level| level.id.as_str()),
-        &LEVEL_IDS,
-        "level",
-        name,
-    )?;
-    check_set(
-        matrix
-            .legend
-            .statuses
-            .iter()
-            .map(|status| status.id.as_str()),
-        &STATUS_IDS,
-        "status",
-        name,
-    )?;
-    check_set(
-        matrix
-            .legend
-            .modifiers
-            .iter()
-            .map(|modifier| modifier.id.as_str()),
-        &MODIFIER_IDS,
-        "modifier",
-        name,
-    )?;
-    check_set(
-        matrix.languages.iter().map(|language| language.id.as_str()),
-        &LANGUAGE_IDS,
-        "language",
-        name,
-    )?;
-    check_set(
-        matrix.groups.iter().map(|group| group.id.as_str()),
-        &GROUP_IDS,
-        "group",
-        name,
-    )?;
-    check_languages(matrix, name)?;
-    check_groups(matrix, name)
-}
-
-fn check_header(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
-    if matrix.schema_version != 1 {
-        return Err(Refusal::new(
-            name,
-            format!("schema_version {} is not supported", matrix.schema_version),
-        ));
-    }
-    if !number_parts(&matrix.version, 3) {
-        return Err(Refusal::new(
-            name,
-            format!("version {:?} is not three numbers", matrix.version),
-        ));
-    }
-    Ok(())
-}
-
-/// A closed id set: every id known, no id twice, and none missing.
-fn check_set<'a>(
-    ids: impl Iterator<Item = &'a str>,
-    expected: &[&str],
-    kind: &str,
-    name: &str,
-) -> Result<(), Refusal> {
-    let mut seen = BTreeSet::new();
-    for id in ids {
-        if !seen.insert(id) {
-            return Err(Refusal::new(name, format!("duplicate {kind} {id:?}")));
-        }
-        if !expected.contains(&id) {
-            return Err(Refusal::new(name, format!("unknown {kind} {id:?}")));
-        }
-    }
-    for wanted in expected {
-        if !seen.contains(wanted) {
-            return Err(Refusal::new(name, format!("missing {kind} {wanted:?}")));
-        }
-    }
-    Ok(())
-}
-
-fn check_languages(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
-    let mut suffixes = BTreeSet::new();
-    for language in &matrix.languages {
-        if !matrix.has_level(&language.level) {
-            return Err(Refusal::new(
-                name,
-                format!(
-                    "language {:?} names level {:?}, which is unknown",
-                    language.id, language.level
-                ),
-            ));
-        }
-        if language.suffixes.is_empty() {
-            return Err(Refusal::new(
-                name,
-                format!("language {:?} lists no suffix", language.id),
-            ));
-        }
-        for suffix in &language.suffixes {
-            if !suffix.starts_with('.') {
-                return Err(Refusal::new(
-                    name,
-                    format!("language {:?} lists suffix {suffix:?}", language.id),
-                ));
-            }
-            if !suffixes.insert(suffix) {
-                return Err(Refusal::new(
-                    name,
-                    format!("suffix {suffix:?} is listed twice"),
-                ));
-            }
-        }
-        check_optional_text(&language.catalogue, "catalogue", &language.id, name)?;
-        check_optional_text(&language.flag, "flag", &language.id, name)?;
-    }
-    Ok(())
-}
-
-fn check_optional_text(
-    value: &Option<String>,
-    field: &str,
-    owner: &str,
-    name: &str,
-) -> Result<(), Refusal> {
-    if let Some(text) = value {
-        if text.trim().is_empty() {
-            return Err(Refusal::new(name, format!("{owner} has an empty {field}")));
-        }
-    }
-    Ok(())
-}
-
-fn check_groups(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
-    let mut rows = BTreeSet::new();
-    for group in &matrix.groups {
-        if group.rows.is_empty() {
-            return Err(Refusal::new(
-                name,
-                format!("group {:?} lists no row", group.id),
-            ));
-        }
-        for row in &group.rows {
-            if !rows.insert(row.id.as_str()) {
-                return Err(Refusal::new(name, format!("duplicate row {:?}", row.id)));
-            }
-            check_cells(matrix, row, name)?;
-        }
-    }
-    Ok(())
-}
-
-fn check_cells(matrix: &SupportMatrix, row: &Row, name: &str) -> Result<(), Refusal> {
-    let keys: BTreeSet<&str> = row.cells.keys().map(String::as_str).collect();
-    for language in LANGUAGE_IDS {
-        if !keys.contains(language) {
-            return Err(Refusal::new(
-                name,
-                format!("row {:?} has no cell for {language:?}", row.id),
-            ));
-        }
-    }
-    for key in &keys {
-        if !LANGUAGE_IDS.contains(key) {
-            return Err(Refusal::new(
-                name,
-                format!(
-                    "row {:?} has a cell for {key:?}, which is not a language",
-                    row.id
-                ),
-            ));
-        }
-    }
-    for (language, cell) in &row.cells {
-        check_cell(matrix, row, language, cell, name)?;
-    }
-    Ok(())
-}
-
-fn check_cell(
-    matrix: &SupportMatrix,
-    row: &Row,
-    language: &str,
-    cell: &Cell,
-    name: &str,
-) -> Result<(), Refusal> {
-    let owner = format!("{}/{}", row.id, language);
-    if matrix.status(&cell.status).is_none() {
-        return Err(Refusal::new(
-            name,
-            format!(
-                "cell {owner} has status {:?}, which is unknown",
-                cell.status
-            ),
-        ));
-    }
-    if let Some(modifiers) = &cell.modifiers {
-        let mut seen = BTreeSet::new();
-        for modifier in modifiers {
-            if matrix.modifier(modifier).is_none() {
-                return Err(Refusal::new(
-                    name,
-                    format!("cell {owner} has modifier {modifier:?}, which is unknown"),
-                ));
-            }
-            if !seen.insert(modifier) {
-                return Err(Refusal::new(
-                    name,
-                    format!("cell {owner} lists modifier {modifier:?} twice"),
-                ));
-            }
-        }
-    }
-    if let Some(since) = &cell.since {
-        if !number_parts(since, 2) {
-            return Err(Refusal::new(
-                name,
-                format!("cell {owner} has since {since:?}, which is not two numbers"),
-            ));
-        }
-    }
-    if let Some(evidence) = &cell.evidence {
-        for item in evidence {
-            check_evidence(item, &owner, name)?;
-        }
-    }
-    Ok(())
-}
-
-fn check_evidence(item: &Evidence, owner: &str, name: &str) -> Result<(), Refusal> {
-    match (&item.test, &item.fixture) {
-        (Some(test), None) if !test.trim().is_empty() => Ok(()),
-        (None, Some(fixture)) if !fixture.trim().is_empty() => Ok(()),
-        (Some(_), Some(_)) => Err(Refusal::new(
-            name,
-            format!("cell {owner} names both a test and a fixture in one evidence item"),
-        )),
-        _ => Err(Refusal::new(
-            name,
-            format!("cell {owner} has an evidence item with no test or fixture"),
-        )),
-    }
-}
-
-fn number_parts(text: &str, count: usize) -> bool {
-    let parts: Vec<&str> = text.split('.').collect();
-    parts.len() == count
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// A JSON value read with duplicate keys refused, before serde sees it.
@@ -677,7 +473,7 @@ mod tests {
     #[test]
     fn embedded_data_parses() {
         let matrix = embedded().expect("the committed data file parses");
-        assert_eq!(matrix.schema_version, 1);
+        assert_eq!(matrix.schema_version, SCHEMA_VERSION);
         assert_eq!(matrix.version, env!("CARGO_PKG_VERSION"));
     }
 

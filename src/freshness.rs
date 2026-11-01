@@ -16,6 +16,7 @@
 //! - [`crate::freshness::validate`] owns the query side -- one validation per invocation,
 //!   bracketing the artifacts the answer came from, inside three caps;
 //! - [`crate::freshness::status`] owns the one `git status` reader both sides call;
+//! - `crate::freshness::status_index` owns that reader's private index copy;
 //! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index.
 //!
 //! The stderr lines live here, next to the states they describe, so a reader
@@ -25,6 +26,7 @@ pub mod publish;
 pub mod record;
 pub mod relevance;
 pub mod status;
+mod status_index;
 pub mod validate;
 
 use std::path::Path;

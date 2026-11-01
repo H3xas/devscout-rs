@@ -363,7 +363,9 @@ fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy().to_string();
-        if name == "log" {
+        // The status index copies are Git's stat cache, not published index
+        // data: a status read refreshes them without changing the index.
+        if name == "log" || name == devscout_rs::layout::STATUS_INDEX_DIR {
             continue;
         }
         if path.is_dir() {

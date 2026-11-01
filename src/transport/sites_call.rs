@@ -226,8 +226,16 @@ impl Walk<'_> {
         };
         let args = arguments(field(node, "arguments"));
         let matched = self.matched(node, &name, &type_args, &receiver, &args, Form::Call);
-        self.visit_args(&args, matched.as_ref(), &receiver);
-        matched.map(|(index, _)| index)
+        let typed = matched
+            .as_ref()
+            .and_then(|(_, _, on)| *on)
+            .map(|ty| Recv::Typed {
+                ty,
+                parent: None,
+                written: None,
+            });
+        self.visit_args(&args, matched.as_ref(), typed.as_ref().unwrap_or(&receiver));
+        matched.map(|(index, _, _)| index)
     }
 
     pub(super) fn assignment(&mut self, node: Node) {
@@ -279,7 +287,7 @@ impl Walk<'_> {
             for overload in member.overloads {
                 let reachable = match receiver {
                     Recv::Typed { ty, .. } => catalogue::derives(ty, overload.on),
-                    Recv::Known(_) | Recv::Untyped => member.start,
+                    Recv::Known(_) | Recv::Untyped | Recv::Lookup(_) => member.start,
                     Recv::Bare => false,
                 };
                 if reachable {
@@ -291,7 +299,8 @@ impl Walk<'_> {
     }
 
     // Matches the call, records its site and returns the index with the
-    // per-argument plans.
+    // per-argument plans and, for a receiver the walk could not type, the one
+    // receiver type every fitting overload agrees on.
     fn matched(
         &mut self,
         node: Node,
@@ -300,13 +309,27 @@ impl Walk<'_> {
         receiver: &Recv,
         args: &[Node],
         form: Form,
-    ) -> Option<(usize, Vec<Plan>)> {
+    ) -> Option<(usize, Vec<Plan>, Option<&'static str>)> {
         let forms: Vec<ArgForm> = args.iter().map(|a| self.form(*a)).collect();
-        let fitting: Vec<(&Member, &Overload)> = Self::candidates(name, form, receiver)
-            .into_iter()
-            .filter(|(_, o)| o.types.len() == type_args.len() && fits(o, &forms))
-            .collect();
+        let fits_all = |o: &Overload| o.types.len() == type_args.len() && fits(o, &forms);
+        let reachable = Self::candidates(name, form, receiver);
+        // A name the walked file does not bind is a site when the fitting
+        // overloads agree on the one type that declares them; the assembly
+        // stage decides whether the name really resolves to it.
+        let lookup =
+            form == Form::Call && matches!(receiver, Recv::Lookup(_)) && reachable.is_empty();
+        let fitting: Vec<(&Member, &Overload)> = if lookup {
+            catalogue::members_named(name, form)
+                .flat_map(|m| m.overloads.iter().map(move |o| (m, o)))
+                .filter(|(_, o)| fits_all(o))
+                .collect()
+        } else {
+            reachable.into_iter().filter(|(_, o)| fits_all(o)).collect()
+        };
         let (member, first) = *fitting.first()?;
+        if lookup && fitting.iter().any(|(_, o)| o.on != first.on) {
+            return None;
+        }
         let overloads: Vec<&Overload> = fitting
             .iter()
             .filter(|(m, _)| std::ptr::eq(*m, member))
@@ -316,6 +339,11 @@ impl Walk<'_> {
             .map(|i| merged_plan(&overloads, i))
             .collect();
         let mut site = self.site(line(node), format!("{}.{name}", first.decl));
+        if lookup {
+            if let Recv::Lookup(receiver) = receiver {
+                site.inherited = Some(receiver.clone());
+            }
+        }
         apply_receiver(&mut site, receiver);
         for (written, role) in type_args.iter().zip(first.types) {
             if *role != Ty::Unused {
@@ -330,7 +358,7 @@ impl Walk<'_> {
                 self.read_plan(&mut site, *arg, *plan);
             }
         }
-        Some((self.push(site), plans))
+        Some((self.push(site), plans, lookup.then_some(first.on)))
     }
 
     fn read_plan(&self, site: &mut super::site_types::TransportSite, arg: Node, plan: Plan) {
@@ -366,9 +394,14 @@ impl Walk<'_> {
         }
     }
 
-    fn visit_args(&mut self, args: &[Node], matched: Option<&(usize, Vec<Plan>)>, receiver: &Recv) {
+    fn visit_args(
+        &mut self,
+        args: &[Node],
+        matched: Option<&(usize, Vec<Plan>, Option<&'static str>)>,
+        receiver: &Recv,
+    ) {
         for (i, arg) in args.iter().enumerate() {
-            let plan = matched.and_then(|(index, plans)| plans.get(i).map(|p| (*index, *p)));
+            let plan = matched.and_then(|(index, plans, _)| plans.get(i).map(|p| (*index, *p)));
             match plan {
                 Some((index, Plan::Lambda(types))) if self.form(*arg) == ArgForm::Lambda => {
                     let resolved = types

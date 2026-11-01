@@ -20,6 +20,7 @@ mod extension_method_facts;
 mod foreach_element_fact;
 mod fqn;
 mod generic_arity;
+mod generic_foreach;
 mod handler_registration_fact;
 mod lambda_shape_fact;
 mod lambda_slot_fact;

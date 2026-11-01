@@ -1,5 +1,6 @@
 //! Publish verb word matching through extraction and resolution.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,6 +10,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
+    home: PathBuf,
     registry: PathBuf,
 }
 
@@ -20,6 +22,8 @@ impl Fixture {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(&root).unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-verb-morphology");
         for entry in fs::read_dir(source).unwrap() {
             let entry = entry.unwrap();
@@ -28,7 +32,11 @@ impl Fixture {
             }
         }
         let registry = root.join("registry.json");
-        let fixture = Self { root, registry };
+        let fixture = Self {
+            root,
+            home,
+            registry,
+        };
         fixture.run(&["init", "--no-hooks"]);
         fixture.run(&["map", "."]);
         fixture
@@ -37,7 +45,9 @@ impl Fixture {
     fn run(&self, args: &[&str]) {
         let output = Command::new(env!("CARGO_BIN_EXE_devscout"))
             .current_dir(&self.root)
+            .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
             .args(args)
             .output()
             .unwrap();
@@ -98,7 +108,98 @@ fn rooted_house_verb_reaches_its_handler() {
 #[test]
 fn guarded_verb_emits_no_hop() {
     let fixture = Fixture::new();
-    assert!(from_file(&fixture.hops(), "Guarded.cs").is_empty());
+    let hops = fixture.hops();
+    let matching = from_file(&hops, "Guarded.cs");
+    assert_eq!(
+        matching.len(),
+        0,
+        "Guarded.cs must not reach a registered handler: {matching:?}"
+    );
+}
+
+const GUARDED_GUARDS: [&str; 6] = ["Get", "Cancel", "Connect", "Can", "Is", "Has"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum MessageShape {
+    Generic,
+    Constructed,
+}
+
+impl MessageShape {
+    fn call(self, verb: &str) -> String {
+        match self {
+            Self::Generic => format!("_bus.{verb}<QuietNotice>(default);"),
+            Self::Constructed => format!("_bus.{verb}(new QuietNotice());"),
+        }
+    }
+}
+
+#[test]
+fn guarded_verb_named_message_matrix_is_extracted() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-verb-morphology/Guarded.cs");
+    let source = fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = source.lines().map(str::trim).collect();
+    let extraction = devscout_rs::extract::extract(&source);
+
+    let mut expected = Vec::new();
+    for guard in GUARDED_GUARDS {
+        for prefix in ["", "Try"] {
+            let verb = format!("{prefix}{guard}Publish");
+            for shape in [MessageShape::Generic, MessageShape::Constructed] {
+                expected.push((verb.clone(), shape));
+            }
+        }
+    }
+
+    let mut seen = HashSet::new();
+    let mut publish_lines = HashSet::new();
+    for publish in &extraction.publishes {
+        let line = *lines
+            .get(publish.line - 1)
+            .unwrap_or_else(|| panic!("publish line {} is outside the fixture", publish.line));
+        let (verb, shape) = expected
+            .iter()
+            .find(|(verb, shape)| *verb == publish.verb && shape.call(verb) == line)
+            .unwrap_or_else(|| {
+                panic!(
+                    "unexpected publish site: {publish:?} at line {}: {line}",
+                    publish.line
+                )
+            });
+        assert_eq!(publish.message, "QuietNotice", "{publish:?}");
+        assert_eq!(publish.arg_count, 1, "{publish:?}");
+        assert!(publish.enclosing_method.is_none(), "{publish:?}");
+        assert!(publish.enclosing_call.is_none(), "{publish:?}");
+        assert!(
+            seen.insert((verb.clone(), *shape)),
+            "duplicate matrix cell: {publish:?} at line {}: {line}",
+            publish.line
+        );
+        assert!(publish_lines.insert(line), "duplicate publish line: {line}");
+    }
+
+    assert_eq!(
+        seen.len(),
+        expected.len(),
+        "missing matrix cells: {:?}",
+        expected
+            .iter()
+            .filter(|cell| !seen.contains(*cell))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(extraction.publishes.len(), expected.len());
+
+    for guard in GUARDED_GUARDS {
+        for prefix in ["", "Try"] {
+            let verb = format!("{prefix}{guard}Publish");
+            let identifier = format!("_bus.{verb}(notice);");
+            assert!(
+                !publish_lines.contains(identifier.as_str()),
+                "the identifier site must stay outside the extracted set: {identifier}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -12,7 +12,7 @@ resolution. A scope with no declared mode also keeps the previous resolution.
 | `node` / `node10` | Extensionless and directory index imports are allowed; emitted `.js` names can reach `.ts` or `.tsx` source. | Reads `main`, then a directory index. Ignores `exports` and `imports`. |
 | `node16` | The importing file's CommonJS or ESM format matters. ESM requires an explicit extension and forbids directory imports; `.js`, `.mjs` and `.cjs` names can reach their TypeScript source extensions. | Reads `exports` and `#` `imports` under the selected `import` or `require`, `node`, `default` and custom conditions. |
 | `nodenext` | Applies the same format-sensitive extension and directory rules as node16. | Reads conditional `exports` and `imports` for the usage mode. |
-| `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. |
+| `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. A map target never gains an invented extension. |
 
 Format comes from `.mts`/`.mjs` (ESM), `.cts`/`.cjs` (CommonJS), or the nearest accepted
 `package.json` `type` for `.ts`, `.tsx`, `.js` and `.jsx`. A package's `exports` map can be a root
@@ -29,6 +29,14 @@ target that names no indexed file let the walk go on. A declaration file that th
 stops the walk with `declaration-only-target`. An `imports` target that names a workspace member
 also stops the walk, with `target-not-indexed`. When no target resolves, the reason is the one of
 the last `./` target that the walk tried.
+
+A map target is the exact file name that the manifest writes. The resolver appends no extension to
+it, in every declared mode. A target that ends in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
+`.mjs` or `.cjs` keeps the resolution above. An explicit TypeScript extension resolves the written
+path. An explicit JavaScript extension can reach its TypeScript source or a declared `outDir`
+mapping. A target with no extension, or with another final suffix, cannot use an appended
+extension, a directory index or an `outDir` mapping. It matches only an index entry with the exact
+name. Such a target gives no implementation edge and lets the walk continue to the next target.
 
 If a path segment after the leading `.` of a `./` target is `..`, `.` or `node_modules`, the
 resolver refuses that target. The resolver checks the target as the manifest writes it, before it

@@ -19,8 +19,9 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. There are no test-only
-dependencies beyond a stable Rust toolchain; nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite has one test-only
+dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
+process on Linux and macOS. Nothing in the test suite reaches the network.
 
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
@@ -47,14 +48,14 @@ row or a row names a module that no longer exists, and CI runs it on every push.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 
-Two clippy lints are denied and CI gates on them: `too_many_lines` at 100 lines and
-`cognitive_complexity` at 25, with the thresholds in `clippy.toml`. Both gate library and
-binary code only — CI runs `cargo clippy --lib --bins --locked`, never against `--tests`, so
-test code is exempt by design and a long or complex test function trips neither lint. A
-function under `src/` that trips either is split; an existing one that cannot be is carried
-by a single `#[allow(...)]` attribute whose `reason` says why, and `tools/size-ratchet.toml`
-caps how many of those attributes the tree may hold. That same ratchet caps every file under
-`src/` at 800 lines, except the large files it names individually at their current length.
+Two clippy lints are denied at their default thresholds: `too_many_lines` at 100 lines and
+`cognitive_complexity` at 25. The denies are crate attributes on each shipped crate root,
+guarded by `not(test)`. They gate shipped code only, so a long or complex test function
+trips neither lint, and `cargo clippy --all-targets` exits 0. A function under `src/` that
+trips either is split. An existing one that cannot be is carried by a single
+`#[allow(...)]` attribute whose `reason` says why. `tools/size-ratchet.toml` caps how many
+of those attributes the tree may hold. That same ratchet caps every file under `src/` at
+800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
 check rejects an oversized file and an extra exemption.

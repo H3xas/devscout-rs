@@ -11,6 +11,9 @@ added to these answers over time (`schema_version` and `why` are themselves two 
 an existing key is never renamed, removed, or given a different meaning without `schema_version`
 changing.
 
+The `at` answer has its own shape, described under [`at`](#at): it shares the `schema_version`
+and `outcome` keys, and it carries no `next`, `why` or `freshness` key.
+
 ## `schema_version`
 
 `schema_version` is the version of the answer *shape* -- not of the graph (`graph.json` carries
@@ -81,6 +84,59 @@ has neither. A resolved answer that reached nothing still opens with `0 inbound 
 Nothing in the JSON changed to make that possible -- the totals were always here, and the text
 output now states them rather than leaving a capped table looking complete. The
 [CLI reference](cli.md#output-formats) describes the line and the `next:` trailer under it.
+
+## `at`
+
+`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names `at`; see the
+[stability page](stability.md#experimental). It parses the current bytes of the file at query
+time and reads no index, so its answer carries no `next`, no `why` and no `freshness` key.
+
+The answer is one object, with its keys in this order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | Always `1`. |
+| `file` | The repository-relative file, with `/` separators. |
+| `line` | The line asked for. |
+| `chain` | The declarations that hold the line, innermost first. Empty when none does. |
+| `parseErrors` | `true` when the parse tree holds an error or missing node, so the spans come from the recovered tree. |
+| `outcome` | `hit` with exit code 0 on a non-empty chain, `zero-hit` with exit code 3 on an empty one. |
+
+Each `chain` row has its keys in this order: `kind`, `name`, `startLine`, `endLine` and `depth`.
+`depth` counts the rows that hold the row, so the outermost row is `0`.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository. Line 11 of that fixture is inside `CountItems`.
+
+```
+devscout at InMemoryCatalogStore.cs:11 --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "file": "InMemoryCatalogStore.cs",
+  "line": 11,
+  "chain": [
+    {
+      "kind": "method",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore.CountItems",
+      "startLine": 9,
+      "endLine": 12,
+      "depth": 1
+    },
+    {
+      "kind": "class",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore",
+      "startLine": 5,
+      "endLine": 18,
+      "depth": 0
+    }
+  ],
+  "parseErrors": false,
+  "outcome": "hit"
+}
+```
 
 ## The `ambiguous` envelope
 
@@ -376,7 +432,7 @@ query.
 | `reason` | Meaning |
 | --- | --- |
 | `"no-index-state"` | No `index-state.json`, or one this build cannot certify: an index built by 0.9.0, an interrupted one, or a corrupt one. The stderr line distinguishes a missing record, which stays silent, from an uncertifiable one, which asks for a re-run. |
-| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. |
+| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a `git status` record whose path is not UTF-8 and has the shape of an indexed file or a configuration input, because the index cannot name that path. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
