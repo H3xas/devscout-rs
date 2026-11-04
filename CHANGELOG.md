@@ -57,7 +57,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reads of private properties and fields from outside their type no longer get a precise edge
   to that type, and those members no longer hide base members from outside
   ([resolution](docs/explanation/resolution.md)).
-
 - **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
   written extension is tried first, then the JavaScript twin's candidates
   ([Module resolution](docs/reference/typescript-modules.md)).
