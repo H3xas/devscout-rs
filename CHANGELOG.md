@@ -45,6 +45,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
   `supporting_inputs` collection, and the reader refuses schema version 1
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
+- **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
+  yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
+  ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
 
 ### Removed
 
@@ -139,6 +142,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular binding gains the reads of its character
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row.
+  The fragment cache moves to `fragments-v51.json`, so an existing cache re-extracts once
+  ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

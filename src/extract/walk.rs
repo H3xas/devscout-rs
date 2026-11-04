@@ -54,6 +54,24 @@ fn walk_list<'a>(
     }
 }
 
+// One publish-site check shared by the three callee arms, so the invocation
+// gate and the push live in one place rather than once per callee shape.
+fn record_publish<'a>(
+    function: Node<'a>,
+    ns: &str,
+    type_stack: &[String],
+    src: &[u8],
+    scope: &Scope<'a>,
+    out: &mut Extraction,
+) {
+    if invocation_arg_count(function).is_none() {
+        return;
+    }
+    if let Some(publish) = publish_fact(function, ns, type_stack, src, scope) {
+        out.publishes.push(publish);
+    }
+}
+
 // type_stack (see type_id) also doubles as the "am I inside a type" signal
 // for nothing else -- ref extraction runs at every depth regardless of
 // nesting.
@@ -492,6 +510,22 @@ fn walk<'a>(
                 scope,
             );
         }
+        // A callee written without a receiver: `M(…)` or `M<T>(…)`. It names
+        // its own method, so the publish rule reads the same name node a
+        // member access's `name` field supplies. Only an invocation's own
+        // `function` qualifies, which is what keeps an ordinary identifier
+        // used as a value or a type argument out of this arm's publish path.
+        "identifier" | "generic_name" => {
+            record_publish(node, ns, type_stack, src, scope, out);
+            walk_list(
+                named_children(node),
+                ns.to_string(),
+                type_stack,
+                src,
+                out,
+                scope,
+            );
+        }
         // `a?.B` / `a?.B(...)` -- a conditional-access window emits the
         // SAME uses-member ref an unconditional `a.B` would, through the
         // identical qualifier resolution (`resolve_member_qualifier`); only
@@ -508,6 +542,10 @@ fn walk<'a>(
                 .into_iter()
                 .find(|c| c.kind() == "member_binding_expression");
             if let Some(binding) = binding {
+                // `a?.M(…)` is a publish site on the same terms as `a.M(…)`:
+                // the invoked name is the binding's own `name` field, and an
+                // element binding (`a?[i]`) never reaches this arm.
+                record_publish(node, ns, type_stack, src, scope, out);
                 let member = member_name_text(binding.child_by_field_name("name"), src);
                 let qualifier = resolve_member_qualifier(condition, src, type_stack, scope);
                 if let (Some(q), Some(m)) = (&qualifier, &member) {

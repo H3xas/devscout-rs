@@ -502,6 +502,10 @@ and `schema_version` stays `1`.
 
 ## `bus-hop`
 
+A publish site is a call whose callee is a member access (`a.M(…)`, `this.M(…)`, `base.M(…)`), a
+bare identifier or generic name (`M(…)`, `M<T>(…)`), or a conditional member binding
+(`a?.M(…)`). All three callee kinds follow the same verb and message rules.
+
 `refs`/`read`'s `bus` table is a separate, always-built table (`RefsModel.bus`, after `memberRefs`
 and before `outcome` on the top-level JSON object) combining every inbound (this symbol is the
 handler) and outbound (this symbol's own file publishes) `bus-hop` row for the resolved symbol.
