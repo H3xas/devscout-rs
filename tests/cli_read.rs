@@ -14,11 +14,12 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real ~/.claude/settings.json
 // and repos.json are never read and never written.
+mod test_process;
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Spelled out here rather than imported from `src/cli.rs`: an integration
@@ -39,7 +40,7 @@ fn temp_dir(prefix: &str) -> PathBuf {
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -51,7 +52,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -68,10 +69,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 // Line-numbered shapes, so the span assertions can name exact bounds:
@@ -123,7 +120,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)

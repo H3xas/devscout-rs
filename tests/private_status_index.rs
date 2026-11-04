@@ -2,6 +2,8 @@
 //! and `map` callers, and parallel processes that read one stale tree while
 //! its real index is rewritten.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -68,7 +70,7 @@ fn leftovers(root: &Path) -> Vec<String> {
 }
 
 fn diff_files(root: &Path, index: &Path) -> String {
-    let out = Command::new("git")
+    let out = test_process::git_command()
         .args(["diff-files", "--name-only"])
         .current_dir(root)
         .env("GIT_INDEX_FILE", index)
@@ -112,7 +114,7 @@ fn private_status_index_ac_1_a_map_refreshes_the_copy() {
 }
 
 fn run_with_env(fx: &Fixture, envs: &[(&str, &str)], args: &[&str]) -> Output {
-    let mut cmd = Command::new(fixture::rust_bin());
+    let mut cmd = test_process::devscout_command();
     cmd.args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)

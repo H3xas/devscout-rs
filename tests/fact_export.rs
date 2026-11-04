@@ -3,6 +3,8 @@
 //! an assertion compares the contract against the index rather than against a
 //! second copy of the same claim.
 
+mod test_process;
+
 #[path = "fact_export_support/mod.rs"]
 mod support;
 
@@ -682,7 +684,7 @@ fn fact_export_ac_9_the_existing_answers_are_unchanged() {
 fn fact_export_ac_1_the_global_directory_option_exports_the_named_root() {
     let fixture = Fixture::build("rust");
     // Run from OUTSIDE the repository: only `-C` names the tree to export.
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_devscout"))
+    let out = test_process::devscout_command()
         .args(["-C", fixture.root.to_str().expect("utf-8 path"), "export"])
         .current_dir(&fixture.home)
         .env("HOME", &fixture.home)

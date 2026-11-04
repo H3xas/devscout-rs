@@ -1,9 +1,10 @@
 //! Publish verb word matching through extraction and resolution.
 
+mod test_process;
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -43,7 +44,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) {
-        let output = Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let output = test_process::devscout_command()
             .current_dir(&self.root)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)

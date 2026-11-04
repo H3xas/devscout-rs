@@ -5,13 +5,14 @@
 //! text as a parameter, so a bad sample can show the message a real page would
 //! produce without a fixture repository.
 
+mod test_process;
+
 #[path = "docs_sync/anchors.rs"]
 #[allow(dead_code)]
 mod anchors;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 const LLMS_TXT: &str = "llms.txt";
 const AGENT_GUIDE: &str = "docs/agent-guide.md";
@@ -50,7 +51,7 @@ fn read(relative: &str) -> String {
 }
 
 fn tracked() -> BTreeSet<String> {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .arg("-C")
         .arg(root())
         .args(["ls-files", "-z"])

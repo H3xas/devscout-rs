@@ -5,10 +5,11 @@
 // HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB pointed at a scratch directory
 // outside the mapped root, so no real settings, registry or content store is
 // read or written. The fixture tree is copied, never mapped in place.
+mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -75,7 +76,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
