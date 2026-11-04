@@ -186,14 +186,9 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Locker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-inaccessible-private-field",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     }
   ],
   "contract": "csharp-negative-binding-observed-v1",
@@ -204,7 +199,7 @@
         "outcome": "precise-correct"
       },
       {
-        "count": 1,
+        "count": 0,
         "outcome": "precise-wrong"
       },
       {
@@ -212,7 +207,7 @@
         "outcome": "tiered"
       },
       {
-        "count": 5,
+        "count": 6,
         "outcome": "absent"
       }
     ],

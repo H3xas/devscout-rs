@@ -10,10 +10,12 @@
 //! `SCOUT_CONTENT_DB` pointed at a fresh temp dir, so the operator's real
 //! `~/.claude/settings.json` and `repos.json` are never read and never written.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -92,7 +94,7 @@ fn copy_tree(from: &Path, to: &Path) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -111,7 +113,7 @@ fn bootstrap_initial_commit(dir: &Path) {
         vec!["update-ref", "refs/heads/master", &sha],
         vec!["symbolic-ref", "HEAD", "refs/heads/master"],
     ] {
-        let status = Command::new("git")
+        let status = test_process::git_command()
             .args(&args)
             .current_dir(dir)
             .status()
@@ -138,7 +140,7 @@ impl Fixture {
             fs::create_dir_all(path.parent().unwrap()).expect("create extra dir");
             fs::write(path, body).expect("write extra source");
         }
-        let status = Command::new("git")
+        let status = test_process::git_command()
             .args(["init", "-q", "."])
             .current_dir(&root)
             .status()
@@ -169,7 +171,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)

@@ -3,15 +3,16 @@
 //! `cargo package --list`'s own file list, rather than inferred from
 //! `Cargo.toml`'s `exclude` setting.
 
+mod test_process;
+
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn cargo_package_list_excludes_the_engine_and_every_dotnet_artifact() {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
 
-    let out = Command::new(cargo)
+    let out = test_process::clean_command(cargo)
         .current_dir(manifest_dir)
         .args(["package", "--list", "--allow-dirty"])
         .output()

@@ -9,7 +9,7 @@ fn resolve_graph_threads_the_real_head_hash_through_built_at_head() {
     let dir = std::env::temp_dir().join(format!("scout-resolve-head-test-{nanos}"));
     std::fs::create_dir_all(&dir).unwrap();
     let run = |args: &[&str]| {
-        assert!(std::process::Command::new("git")
+        assert!(crate::test_process::git_command()
             .args(args)
             .current_dir(&dir)
             .status()
