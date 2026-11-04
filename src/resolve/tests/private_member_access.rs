@@ -190,3 +190,33 @@ fn private_member_access_ac_5_global_and_unicode_nested_sites() {
         );
     }
 }
+
+#[test]
+fn private_member_access_ac_2_partial_private_names_block_outside_reads() {
+    let sources = [
+        (
+            "A.cs",
+            "namespace App; partial class Box { public int Open; }",
+        ),
+        (
+            "B.cs",
+            "namespace App; partial class Box { private int code; private int P { get; } }",
+        ),
+        (
+            "Read.cs",
+            "namespace App; class Reader { int Read(Box x) => x.code + x.P; }",
+        ),
+    ];
+    for member in ["code", "P"] {
+        assert!(targets(&sources, "Read.cs", member).is_empty());
+    }
+}
+
+#[test]
+fn private_member_access_ac_5_private_member_of_type_nested_in_generic() {
+    let source = "namespace App; class Outer<T> { class Inner { private int code; int Read(Inner other) => other.code; } }";
+    assert_eq!(
+        targets(&[("Types.cs", source)], "Types.cs", "code"),
+        ["App.Outer+Inner"]
+    );
+}
