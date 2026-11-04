@@ -11,5 +11,6 @@ member-access publish site per message.
 | `ControlSites.cs` | One member-access site for each message. This is the control that fixes the message's evidence word. |
 | `Wrapper.cs` | `Forward` gives its own type parameter to a bare seed-verb call. A member-access call and a bare call of it each reach the handler. |
 | `RefusedGuarded.cs` | Guarded names, with and without `Try`, emit no hop in any message shape, bare or conditional. |
+| `RefusedHandleBind.cs` | Names whose first word is `Handle` or `Bind`, with and without `Try`, emit no hop in any message shape, bare or conditional. |
 | `RefusedRootless.cs` | Names that hold a root inside a longer word, and names with no root, emit no hop in any message shape, bare or conditional. |
 | `RefusedRelay.cs` | `Relay` gives its caller's message to a rooted non-seed verb, so neither a call of it nor its own body is promoted. |

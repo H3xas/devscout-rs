@@ -14,6 +14,10 @@ namespace CallShapes
         void Postgres<T>(T message);
         void IsAny<T>(T message);
         void ProjectTo<T>(T message);
+        void HandlePublish<T>(T message);
+        void TryHandlePublish<T>(T message);
+        void BindSend<T>(T message);
+        void TryBindSend<T>(T message);
     }
 
     public abstract class HarbourSender
@@ -30,6 +34,10 @@ namespace CallShapes
         protected void Postgres<T>(T message) { }
         protected void IsAny<T>(T message) { }
         protected void ProjectTo<T>(T message) { }
+        protected void HandlePublish<T>(T message) { }
+        protected void TryHandlePublish<T>(T message) { }
+        protected void BindSend<T>(T message) { }
+        protected void TryBindSend<T>(T message) { }
     }
 
     public abstract class CrateWorkerBase<T>

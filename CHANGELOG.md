@@ -48,6 +48,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
   yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
   ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- **`Handle` and `Bind` are guard words.** A publish-method name whose first word is `Handle`
+  or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
+  helper emit no `bus-hop`.
 
 ### Removed
 
@@ -143,7 +146,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 - Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row.
-  The fragment cache moves to `fragments-v51.json`, so an existing cache re-extracts once
+  The fragment cache moves to `fragments-v52.json`, so an existing cache re-extracts once
   ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19

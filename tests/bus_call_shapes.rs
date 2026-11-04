@@ -230,6 +230,18 @@ fn rootless_bare_and_conditional_calls_emit_no_hop() {
 }
 
 #[test]
+fn handle_and_bind_first_words_emit_no_hop() {
+    let fixture = Fixture::new();
+    let hops = fixture.hops();
+    let refused = from_file(&hops, "RefusedHandleBind.cs");
+    assert!(refused.is_empty(), "{refused:?}");
+    assert!(
+        !from_file(&hops, "ControlSites.cs").is_empty(),
+        "the refused sites name messages a handler does receive, so no hop is not vacuous"
+    );
+}
+
+#[test]
 fn bare_wrapper_around_a_rooted_house_verb_is_not_promoted() {
     let fixture = Fixture::new();
     let hops = fixture.hops();
