@@ -151,6 +151,10 @@ impl Fixture {
 
 const EXAMPLES: &[(&str, FixtureKind)] = &[
     (
+        "devscout at InMemoryCatalogStore.cs:11 --json",
+        FixtureKind::Conformance,
+    ),
+    (
         "devscout refs Manifest --json",
         FixtureKind::CandidateSections,
     ),
@@ -170,10 +174,6 @@ const EXAMPLES: &[(&str, FixtureKind)] = &[
     ),
     (
         "devscout tests InMemoryCatalogStore --json",
-        FixtureKind::Conformance,
-    ),
-    (
-        "devscout at InMemoryCatalogStore.cs:11 --json",
         FixtureKind::Conformance,
     ),
 ];
@@ -696,10 +696,10 @@ fn json_example_location_ac_1_a_dropped_example_names_the_line_after_the_one_bef
 fn json_example_location_ac_2_a_dropped_first_example_names_the_line_before_the_next_one() {
     let page = page_text();
     let held = check_page(&page).expect("the page holds its examples");
-    let dropped = example(&held, "devscout refs Manifest --json");
+    let dropped = example(&held, "devscout at InMemoryCatalogStore.cs:11 --json");
     let stripped = without(&page, dropped);
     let stripped_held = parse_page(&stripped).expect("the page without the example still parses");
-    let later = example(&stripped_held, "devscout refs Stow --json");
+    let later = example(&stripped_held, "devscout refs Manifest --json");
 
     let error = check_page(&stripped).unwrap_err();
     assert_eq!(
