@@ -341,8 +341,8 @@ function checkFile(path, schema, options) {
 // counting a family would still validate every line and still match the
 // trailer it produced itself.
 const PIN_COUNTS = {
-  "csharp.ndjson": 65,
-  "rust.ndjson": 17,
+  "csharp.ndjson": 86,
+  "rust.ndjson": 24,
   "transport.ndjson": 35,
   "typescript.ndjson": 18,
 };
