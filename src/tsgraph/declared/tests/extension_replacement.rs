@@ -443,6 +443,16 @@ fn extension_replacement_ac_5_other_names_keep_their_candidates() {
 }
 
 #[test]
+fn extension_replacement_ac_5_an_upper_case_extension_is_not_a_typescript_name() {
+    for (mode, usage) in MODES {
+        assert!(
+            misses(mode, "src/use.ts", &["src/comp.tsx"], "./comp.TS", usage),
+            "{mode}"
+        );
+    }
+}
+
+#[test]
 fn extension_replacement_ac_5_extensionless_names_keep_their_candidates() {
     let cases: &[(&[&str], &str, &str)] = &[
         (&["src/comp.ts"], "./comp", "src/comp.ts"),
