@@ -60,7 +60,9 @@ impl Fixture {
     fn run(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_devscout"))
             .current_dir(&self.root)
+            .env("HOME", &self.root)
             .env("SCOUT_REGISTRY", &self.registry)
+            .env("SCOUT_CONTENT_DB", self.root.join("content.db"))
             .args(args)
             .output()
             .unwrap()
@@ -121,8 +123,11 @@ const SEMANTIC_SHA256: &str = "c0e5ef806be97b02f37fb6e7db0e64622d9de53a9f86290d5
 // Re-derived when `overload.Same(1)` selected OverloadBase.Same(int) instead
 // of OverloadDerived.Same(string). The 107-edge count and every other graph
 // field stayed identical to the previous fixture graph.
-const DIRECTION_LEN: usize = 29859;
-const DIRECTION_SHA256: &str = "cc05beeebbe3cda973678c9af7dbd54739390fd22b0754c8bd07563b137ee441";
+// Re-derived when a private field stopped hiding an accessible base member:
+// `shadow.InheritedProp` selects Root instead of ShadowField. Every other
+// graph byte stays unchanged.
+const DIRECTION_LEN: usize = 29845;
+const DIRECTION_SHA256: &str = "967b2a46f27a82352d602a3c4d2ef8399d5d385b3fe755b6a45c9bac526ff971";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
