@@ -68,6 +68,7 @@ mod lambda_arity;
 mod levels;
 mod members;
 mod overload_abstention;
+mod private_members;
 mod property_hop;
 mod provenance;
 mod reach;

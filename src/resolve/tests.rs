@@ -62,6 +62,7 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         methods: vec![],
         properties: vec![],
         fields: vec![],
+        private_members: Vec::new(),
         method_returns: crate::graph::OrderedMap::new(),
         extension_methods: vec![],
         bases: vec![],
@@ -663,3 +664,5 @@ fn member_edges_named<'a>(g: &'a Graph, from: &str, member: &str) -> Vec<(&'a st
         })
         .collect()
 }
+
+mod private_member_access;

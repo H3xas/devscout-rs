@@ -54,6 +54,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Reads of private properties and fields from outside their type no longer get a precise edge
+  to that type, and those members no longer hide base members from outside
+  ([resolution](docs/explanation/resolution.md)).
+
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
   ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).

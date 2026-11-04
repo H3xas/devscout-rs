@@ -307,6 +307,12 @@ pub(super) fn def_to_json(d: &DefRecord) -> Json {
             ]),
         ));
     }
+    if !d.private_members.is_empty() {
+        fields.push((
+            "privateMembers",
+            Json::Arr(d.private_members.iter().cloned().map(Json::Str).collect()),
+        ));
+    }
     Json::Obj(fields)
 }
 

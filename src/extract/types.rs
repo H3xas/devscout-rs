@@ -35,6 +35,8 @@ pub struct DefRecord {
     /// and is NOT a field for this purpose. Same no-accessibility-filter
     /// rule as `properties`.
     pub fields: Vec<String>,
+    /// Private property and field names in source order, retained for site-aware lookup.
+    pub private_members: Vec<String>,
     /// (method name, declared return type NAME) pairs in
     /// FIRST-declaration source order, parallel to `methods` (same
     /// `is_recorded_method` predicate, so the two can never drift). The

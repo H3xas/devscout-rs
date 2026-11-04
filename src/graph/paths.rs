@@ -268,6 +268,9 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
 // superseded generation (see `remove_superseded_caches`).
+// v51 adds privateMembers: an unchanged file cached without these names
+// still permits precise reads from outside the declaring type. A fresh
+// extraction skips those inaccessible declarations and continues into bases.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -391,6 +394,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v48.json",
     "fragments-v49.json",
     "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
