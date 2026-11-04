@@ -14,12 +14,15 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -42,12 +45,36 @@ pub struct Fixture {
 
 fn scratch(prefix: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
+    let wanted = env::temp_dir().join(format!(
         "scout-fact-export-{prefix}-{}-{n}",
         std::process::id()
     ));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+    fs::canonicalize(fresh_dir(wanted)).expect("canonicalize scratch dir")
+}
+
+/// Claims a new directory at `wanted`, or at the first free `-<n>` variant.
+///
+/// A name is never reopened, because a run whose process id and counter repeat
+/// an earlier run's would otherwise land on that run's committed copy, and the
+/// fixture's own `git commit` would then find nothing to commit.
+pub fn fresh_dir(wanted: PathBuf) -> PathBuf {
+    let name = wanted
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    for attempt in 0..10_000u32 {
+        let candidate = if attempt == 0 {
+            wanted.clone()
+        } else {
+            wanted.with_file_name(format!("{name}-{attempt}"))
+        };
+        match fs::create_dir(&candidate) {
+            Ok(()) => return candidate,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
+        }
+    }
+    panic!("no free scratch directory name for {}", wanted.display());
 }
 
 fn fixture_root(language: &str) -> PathBuf {
@@ -93,7 +120,7 @@ impl Fixture {
         fixture.git(&["config", "user.email", "fixture@example.com"]);
         fixture.git(&["config", "user.name", "fixture"]);
         fixture.git(&["add", "."]);
-        let commit = Command::new("git")
+        let commit = test_process::git_command()
             .args(["commit", "-q", "-m", "fixture"])
             .env("GIT_AUTHOR_DATE", AUTHOR_DATE)
             .env("GIT_COMMITTER_DATE", AUTHOR_DATE)
@@ -124,7 +151,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -135,7 +162,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.root)
             .output()
@@ -339,7 +366,9 @@ fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy().to_string();
-        if name == "log" {
+        // The status index copies are Git's stat cache, not published index
+        // data: a status read refreshes them without changing the index.
+        if name == "log" || name == devscout_rs::layout::STATUS_INDEX_DIR {
             continue;
         }
         if path.is_dir() {

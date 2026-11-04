@@ -15,12 +15,13 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real ~/.claude/settings.json,
 // repos.json and content store are never read and never written.
+mod test_process;
 
 use std::env;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -35,12 +36,8 @@ fn temp_dir(prefix: &str) -> PathBuf {
     fs::canonicalize(&dir).expect("canonicalize temp dir")
 }
 
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
-}
-
 fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -137,7 +134,7 @@ impl Fixture {
     }
 
     fn run_raw(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -167,7 +164,7 @@ impl Fixture {
 
     // Feeds one PostToolUse payload to `devscout hook read` on stdin.
     fn hook_read(&self, payload: &str) -> String {
-        let mut child = Command::new(rust_bin())
+        let mut child = test_process::devscout_command()
             .args(["hook", "read"])
             .current_dir(&self.root)
             .env("HOME", &self.home)

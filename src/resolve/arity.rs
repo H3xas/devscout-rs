@@ -40,14 +40,14 @@ pub(super) fn resolve_ref_by_arity(
         let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
         if shared {
             probe.type_arg_count = Some(n);
-            let exact = resolve_ref(&probe, usings, ns, index, aliases, file_contexts);
+            let exact = resolve_ref(&probe, usings, ns, index, file_contexts);
             if !matches!(exact, Resolution::External) {
                 return exact;
             }
             probe.type_arg_count = None;
         }
     }
-    resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    resolve_ref(&probe, usings, ns, index, file_contexts)
 }
 
 // The receiver-type counterpart of `resolve_ref_by_arity`, for a probe built
@@ -79,7 +79,7 @@ pub(super) fn resolve_receiver_type(
 ) -> Resolution {
     if probe.qualified.is_some() {
         probe.type_arg_count = arity;
-        return resolve_ref(&probe, usings, ns, index, aliases, file_contexts);
+        return resolve_ref(&probe, usings, ns, index, file_contexts);
     }
     if let Some(n) = arity {
         if n >= 1 {
@@ -88,7 +88,7 @@ pub(super) fn resolve_receiver_type(
             let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
             if shared {
                 probe.type_arg_count = Some(n);
-                return resolve_ref(&probe, usings, ns, index, aliases, file_contexts);
+                return resolve_ref(&probe, usings, ns, index, file_contexts);
             }
         }
     }

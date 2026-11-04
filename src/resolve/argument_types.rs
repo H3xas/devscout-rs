@@ -29,7 +29,7 @@ pub(super) fn materialize(
     let ctx = contexts.get(source_file)?;
     let ns = r.namespace.as_deref().unwrap_or_default();
     let probe = type_probe(owner, ns, &r.outer_types);
-    let idx = match resolve_ref(&probe, &ctx.usings, ns, index, &ctx.aliases, contexts) {
+    let idx = match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
         Resolution::Resolved(idx, _) => idx,
         Resolution::External => return bcl_member_type(owner, member, *call).map(str::to_string),
         Resolution::Ambiguous(_, _) => return None,

@@ -12,10 +12,13 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -77,7 +80,7 @@ pub fn rust_bin() -> PathBuf {
 
 /// Runs `git` in `dir` and returns trimmed stdout, asserting success.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -176,7 +179,7 @@ impl Fixture {
     }
 
     pub fn head(&self) -> String {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(["rev-parse", "HEAD"])
             .current_dir(&self.root)
             .output()
@@ -209,7 +212,8 @@ impl Fixture {
     }
 
     pub fn run_in(&self, dir: &Path, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        let mut command = test_process::devscout_command();
+        command
             .args(args)
             .current_dir(dir)
             .env("HOME", &self.home)
@@ -218,9 +222,14 @@ impl Fixture {
             // file, so a rule the fixture never wrote could decide the run.
             .env("XDG_CONFIG_HOME", &self.home)
             .env("SCOUT_REGISTRY", self.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
-            .output()
-            .expect("devscout must run")
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        // A sandbox that wrote its own global configuration reads that one. The
+        // helper turns the operator's off, so a fixture rule still decides.
+        let global = self.home.join(".gitconfig");
+        if global.is_file() {
+            command.env("GIT_CONFIG_GLOBAL", global);
+        }
+        command.output().expect("devscout must run")
     }
 
     /// The record file's path, beside the manifest under the shared scout dir.

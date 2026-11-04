@@ -124,7 +124,6 @@ fn in_graph_delegate(
         &ctx.usings,
         def.namespace.as_str(),
         index,
-        &ctx.aliases,
         file_contexts,
     ) else {
         return None;

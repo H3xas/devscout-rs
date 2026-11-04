@@ -41,6 +41,13 @@ pub struct FragDef {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     /// The fields value.
     pub fields: Vec<String>,
+    /// Private property and field names; absent in fragments from an older generation.
+    #[serde(
+        default,
+        rename = "privateMembers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub private_members: Vec<String>,
     /// Member name -> declared return type NAME, in FIRST-DECLARATION SOURCE
     /// ORDER -- deliberately `OrderedMap`, never a `BTreeMap`: this is an
     /// ordered pair list, and sorting the keys here would break the
@@ -373,6 +380,9 @@ pub enum FragUsing {
         target: String,
         /// Whether the directive is global.
         global: bool,
+        /// The namespace the directive is declared in, read as `Plain`'s.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        namespace: String,
     },
     /// The value value.
     Plain {

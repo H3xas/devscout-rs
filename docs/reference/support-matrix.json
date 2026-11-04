@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "version": "0.10.0",
   "levels": [
     {
@@ -95,6 +95,29 @@
       "suffixes": [".rs"],
       "level": "preview",
       "catalogue": "docs/reference/rust-constructs.md"
+    }
+  ],
+  "supporting_inputs": [
+    {
+      "id": "angular-templates",
+      "name": "Angular templates",
+      "suffixes": [".html"],
+      "language": "typescript",
+      "capabilities": ["angular-template-reads"]
+    },
+    {
+      "id": "xaml-markup",
+      "name": "XAML markup",
+      "suffixes": [".xaml"],
+      "language": "csharp",
+      "capabilities": ["xaml-markup"]
+    },
+    {
+      "id": "resources",
+      "name": "Resources",
+      "suffixes": [".resw", ".resx"],
+      "language": "csharp",
+      "capabilities": ["resource-names"]
     }
   ],
   "groups": [
@@ -505,6 +528,44 @@
               "note": "Module tree, path modules and Cargo targets; no macro expansion and no cfg evaluation.",
               "evidence": [{ "test": "tests/cli_rust_targets.rs::nested_targets_call_the_library_by_name_and_their_siblings_resolve" }]
             }
+          }
+        },
+        {
+          "id": "xaml-markup",
+          "capability": "XAML markup names (`x:Class`, `x:Name`, `x:Bind`)",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.11",
+              "note": "`x:Class`, every `x:Name` and a prefixed element's type reference; `x:Bind` names a member of the markup file's own class, and a runtime binding names no member.",
+              "evidence": [
+                { "test": "src/markup.rs::xaml_records_class_and_every_element_name_in_source_order" },
+                { "test": "src/markup.rs::x_class_becomes_a_def_with_the_code_behind_id" },
+                { "test": "src/markup.rs::a_prefixed_element_becomes_a_uses_type_ref_at_the_mapped_namespace" },
+                { "test": "src/markup.rs::x_bind_earns_a_member_ref_against_the_files_own_class_and_binding_does_not" }
+              ]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "resource-names",
+          "capability": "Resource names from `.resw` and `.resx`",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.11",
+              "note": "The `name` attribute of each `data` element only; no value, comment or file reference is read.",
+              "evidence": [
+                { "test": "src/markup.rs::resw_keys_come_from_data_elements_only" },
+                { "test": "src/markup.rs::resx_keys_come_from_data_elements_only_same_as_resw" }
+              ]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
           }
         }
       ]

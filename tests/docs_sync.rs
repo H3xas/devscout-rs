@@ -19,6 +19,9 @@
 
 // The support modules live beside this file rather than next to it: `tests/docs_sync/` holds no
 // test target of its own, so each one is named explicitly.
+
+mod test_process;
+
 #[path = "docs_sync/anchors.rs"]
 mod anchors;
 #[path = "docs_sync/facts.rs"]
@@ -32,7 +35,9 @@ mod sync;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use devscout_rs::cli::arg_scan::{self, Refusal, VerbScan};
+use devscout_rs::exit;
 
 use scan::Scanned;
 
@@ -64,7 +69,7 @@ fn scan_sources(root: &Path) -> Vec<Scanned> {
 }
 
 fn run_binary(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_devscout"))
+    test_process::devscout_command()
         .args(args)
         .output()
         .expect("the test-built binary runs")
@@ -1133,6 +1138,159 @@ fn docs_sync_pages_open_with_their_title_and_the_notice() {
     }
 }
 
+// ------------------------------------------------------- refusal streams
+
+/// A copy of the scan table that a check may edit, because the real one is a
+/// static.
+fn copied_rows() -> Vec<VerbScan> {
+    arg_scan::VERBS
+        .iter()
+        .map(|row| VerbScan {
+            verb: row.verb,
+            sub: row.sub,
+            usage: row.usage,
+            flags: row.flags,
+            refusal: row.refusal,
+            help: row.help,
+        })
+        .collect()
+}
+
+/// The status and stream a rendered scan sentence states, when it carries one.
+fn stated_refusal(sentence: &str) -> Option<(i32, bool)> {
+    let (_, tail) = sentence.rsplit_once("with exit ")?;
+    let mut words = tail.split_whitespace();
+    let code = words.next()?.parse().ok()?;
+    match (words.next()?, words.next()?.trim_end_matches('.')) {
+        ("on", "stderr") => Some((code, true)),
+        ("on", "stdout") => Some((code, false)),
+        _ => None,
+    }
+}
+
+#[test]
+fn docs_sync_refusal_streams_ac_1_every_scan_row_is_named_in_its_group() {
+    let text = pages::scan_refusal_text(arg_scan::VERBS);
+    for row in arg_scan::VERBS {
+        let span = format!("`{}`", row.verb);
+        let Refusal::Scan { code, on_stderr } = row.refusal else {
+            assert!(
+                !text.contains(&span),
+                "the scan sentence states `{}`, which refuses in its own parser: {text}",
+                row.verb
+            );
+            continue;
+        };
+        assert_eq!(
+            text.matches(&span).count(),
+            1,
+            "`{}` is not named exactly once: {text}",
+            row.verb
+        );
+        let sentence = text
+            .split(". ")
+            .find(|sentence| sentence.contains(&span))
+            .unwrap_or_else(|| panic!("`{}` has no sentence: {text}", row.verb));
+        assert_eq!(
+            stated_refusal(sentence),
+            Some((code, on_stderr)),
+            "`{}` is not stated with its own status and stream: {sentence}",
+            row.verb
+        );
+    }
+}
+
+#[test]
+fn docs_sync_refusal_streams_ac_2_a_moved_row_moves_its_verb() {
+    let mut rows = copied_rows();
+    let moved = rows
+        .iter_mut()
+        .find(|row| row.verb == "find" && row.sub.is_none())
+        .expect("`find` has a row");
+    moved.refusal = Refusal::Scan {
+        code: exit::EXIT_FAILURE,
+        on_stderr: true,
+    };
+    let text = pages::scan_refusal_text(&rows);
+    let sentence = text
+        .split(". ")
+        .find(|sentence| sentence.contains("`find`"))
+        .unwrap_or_else(|| panic!("`find` has no sentence: {text}"));
+    assert_eq!(
+        stated_refusal(sentence),
+        Some((exit::EXIT_FAILURE, true)),
+        "`find` did not move with its edited row: {sentence}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "compiler-facts")]
+fn docs_sync_refusal_streams_ac_3_two_refusals_of_one_verb_are_refused() {
+    let mut rows = copied_rows();
+    let split = rows
+        .iter_mut()
+        .find(|row| row.verb == "compiler-facts" && row.sub == Some("status"))
+        .expect("the `status` sub-verb has a row");
+    split.refusal = Refusal::Scan {
+        code: exit::EXIT_FAILURE,
+        on_stderr: true,
+    };
+    pages::scan_refusal_text(&rows);
+}
+
+#[test]
+fn docs_sync_refusal_streams_ac_4_the_audit_streams_match_the_binary() {
+    let rule = &pages::AUDIT_REFUSAL;
+    let usage_line = pages::usage_value("AUDIT_USAGE").expect("the audit usage is a constant");
+    for arguments in [
+        vec!["audit", "--bogus"],
+        vec!["audit", "--json", "--bogus"],
+        vec!["audit", "--bogus", "--json"],
+    ] {
+        let output = run_binary(&arguments);
+        assert_eq!(
+            output.status.code(),
+            Some(rule.code),
+            "{arguments:?} does not exit {}",
+            rule.code
+        );
+        let json = arguments.contains(&"--json");
+        let on_stderr = if json {
+            rule.json_on_stderr
+        } else {
+            rule.text_on_stderr
+        };
+        let (stated, other) = if on_stderr {
+            (&output.stderr, &output.stdout)
+        } else {
+            (&output.stdout, &output.stderr)
+        };
+        assert!(
+            other.is_empty(),
+            "{arguments:?} writes the stream the rule leaves empty"
+        );
+        let message = std::str::from_utf8(stated).expect("the refusal is UTF-8");
+        assert!(
+            message.starts_with("error: unrecognized argument '--bogus'\n"),
+            "{arguments:?} does not open the stated stream with the refusal: {message:?}"
+        );
+        assert!(
+            message.contains(usage_line),
+            "{arguments:?} does not print the audit usage line: {message:?}"
+        );
+    }
+    let page = pages::cli_page(&stdout_of(&["--help"]));
+    assert_eq!(
+        page.matches(&pages::own_refusal_streams(rule)).count(),
+        2,
+        "the page does not state the audit streams in both passages"
+    );
+    assert!(
+        page.contains("exits 1, not 2"),
+        "the audit section lost its status clause"
+    );
+}
+
 // ------------------------------------------------------------------ support
 
 /// A temporary directory no other check shares: the process id and a counter
@@ -1172,7 +1330,7 @@ fn tracked_tree(files: &[(&str, &str)]) -> PathBuf {
         std::fs::write(&path, text).expect("a synthetic file is writable");
     }
     for step in [["init", "-q"].as_slice(), ["add", "-A"].as_slice()] {
-        let output = Command::new("git")
+        let output = test_process::git_command()
             .arg("-C")
             .arg(&root)
             .args(step)
