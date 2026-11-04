@@ -5,7 +5,7 @@ use super::*;
 // target or counted as its alias name.
 
 /// The using as one comparable tuple: `(alias, target, global, namespace)`,
-/// with `alias` empty and `namespace` set for a plain using.
+/// with `alias` empty for a plain using.
 fn records(e: &Extraction) -> Vec<(String, String, bool, String)> {
     e.usings
         .iter()
@@ -14,7 +14,8 @@ fn records(e: &Extraction) -> Vec<(String, String, bool, String)> {
                 alias,
                 target,
                 global,
-            } => (alias.clone(), target.clone(), *global, String::new()),
+                namespace,
+            } => (alias.clone(), target.clone(), *global, namespace.clone()),
             UsingRecord::Plain {
                 text,
                 global,
@@ -147,6 +148,21 @@ fn using_comment_extras_ac_2_an_alias_keeps_its_name_past_a_comment() {
         ],
         alias("W", "App.Widgets.Widget", false),
     );
+}
+
+#[test]
+fn using_comment_extras_ac_2_a_namespace_block_alias_keeps_its_namespace() {
+    let clean = "namespace App\n{\n    using W = Widgets.Widget;\n}\n";
+    let written = "namespace App\n{\n    using W = /*c*/ Widgets.Widget;\n}\n";
+    assert!(using_directives_parse_cleanly(written));
+    let base = extract_src(clean);
+    let commented = extract_src(written);
+    assert_eq!(
+        records(&base),
+        vec![("W".into(), "Widgets.Widget".into(), false, "App".into())]
+    );
+    assert_eq!(records(&commented), records(&base));
+    assert_eq!(imports(&commented), imports(&base));
 }
 
 #[test]

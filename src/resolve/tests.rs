@@ -7,6 +7,7 @@ use crate::graph::{
 };
 use crate::manifest;
 
+mod alias_levels;
 mod argument_binding;
 mod argument_compatibility;
 mod base_members;
@@ -20,6 +21,7 @@ mod dotted_suffix;
 mod explicit_implementations;
 mod extension_generics;
 mod extension_tier;
+mod generic_foreach;
 mod generic_receiver_path;
 mod graph_invariants;
 mod ladder;
@@ -32,6 +34,7 @@ mod member_scope;
 mod method_type_arity;
 mod nested_end_to_end;
 mod nested_step;
+mod overload_abstention;
 mod project_admission;
 mod qualified_names;
 mod qualified_path_tokens;
@@ -60,6 +63,7 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         methods: vec![],
         properties: vec![],
         fields: vec![],
+        private_members: Vec::new(),
         method_returns: crate::graph::OrderedMap::new(),
         extension_methods: vec![],
         bases: vec![],
@@ -661,3 +665,5 @@ fn member_edges_named<'a>(g: &'a Graph, from: &str, member: &str) -> Vec<(&'a st
         })
         .collect()
 }
+
+mod private_member_access;

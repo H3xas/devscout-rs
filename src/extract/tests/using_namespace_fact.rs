@@ -76,12 +76,13 @@ fn sibling_namespace_blocks_keep_their_own_usings() {
 }
 
 #[test]
-fn alias_directive_inside_a_namespace_is_unchanged() {
+fn alias_directive_inside_a_namespace_records_that_namespace() {
     let e = extract_src("namespace A { using W = X.Widget; }");
     assert!(plain_usings(&e).is_empty());
     assert!(matches!(
         &e.usings[0],
-        UsingRecord::Alias { alias, target, global: false } if alias == "W" && target == "X.Widget"
+        UsingRecord::Alias { alias, target, global: false, namespace }
+            if alias == "W" && target == "X.Widget" && namespace == "A"
     ));
 }
 

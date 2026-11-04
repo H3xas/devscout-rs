@@ -21,6 +21,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
   `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
   of contributor rules for coding agents.
+- **A transport fact reads a receiver declared in another file.** Another part of the same partial
+  type, or a repository class on the class-base chain of the enclosing type, types the receiver.
+  See [Fact export](docs/reference/fact-export.md#transport-address).
+- **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
+  first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
 
 ### Changed
 
@@ -33,6 +39,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
   prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
   stay, as before ([Storage](docs/reference/storage.md)).
+- **The `init` census names indexed templates, markup and resources.** A counted `.html`, `.xaml`,
+  `.resw` or `.resx` file prints on a `supporting inputs:` line instead of
+  `(present, not indexed)` ([Support matrix](docs/reference/support-matrix.md#supporting-inputs)).
+- **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
+  `supporting_inputs` collection, and the reader refuses schema version 1
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 
 ### Removed
 
@@ -42,9 +54,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Reads of private properties and fields from outside their type no longer get a precise edge
+  to that type, and those members no longer hide base members from outside
+  ([resolution](docs/explanation/resolution.md)).
+
+- **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
+  written extension is tried first, then the JavaScript twin's candidates
+  ([Module resolution](docs/reference/typescript-modules.md)).
+- **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
+  index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
+  ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
+- **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
+  letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
+  no longer panics the resolver, so `map` writes its graph.
+- **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
+  hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
+  as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
+- A `git status` path that is not UTF-8 no longer makes the whole index report `unknown`. The
+  query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
+  configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v45.json`, so the first `map` extracts each file again once.
+  cache moves from v44 to `fragments-v52.json`, so the first `map` extracts each file again once.
 - **The `sections` example on the JSON output page matches the renderer.** Each
   section answer keeps the typed query and lists its one member, as a real run prints
   it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
@@ -57,6 +88,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A conditional `exports` or `imports` map falls through to the next condition.**
   The resolver tries each matching condition in manifest order, and the first target
   that resolves wins ([How names resolve](docs/explanation/resolution.md)).
+- **A package map target or capture with a `..`, `.` or `node_modules` segment gives no edge.**
+  As in TypeScript, the next target is tried. An existing index takes the change at its next `map`
+  that rebuilds the graph ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
+  not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
+  targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
 - The index, registry and settings writes create their temporary and backup files
   exclusively, and skip a name that is already taken. A planted entry at such a
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
@@ -65,6 +102,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The edge key-order table on the fact-export page matches the serialized lines, and the
   `ctor-di`, `import` and `bus-hop` rows now state the order the export writes. The stream
   did not change ([Fact export](docs/reference/fact-export.md#edge-keys-by-kind)).
+- A `git status` answer cut short before its final delimiter is no longer read as a path list.
+  A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
+  ([JSON output](docs/reference/json-output.md#freshness)).
+- A `using` alias of an external type outside `System` now matches only the type its target
+  writes in a generic type argument. Before, `using X = Other.Stream;` matched any type named
+  `Stream`, so an overload that C# rejects got the call.
+- A `using` alias declared inside a namespace block applies only in that block and the blocks in
+  it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
+  declared further out ([How names resolve](docs/explanation/resolution.md)).
+- The fact-export checker refuses a key such as `__proto__` or `constructor` where the schema
+  does not declare it, and a `$ref` to such a name finds no definition
+  ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
+- A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
+  another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
+  references it ([How names resolve](docs/explanation/resolution.md)).
+- **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
+  sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
+  stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
+- **A `foreach` loop variable whose generic type the parser reads as a comparison now carries
+  that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
+  C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
+- **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
+  both members. The named and numeric forms agree, and so does a `&&` with no space
+  ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 
 ### Upgrade
 
@@ -74,6 +135,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A verb now refuses a flag it does not declare. Remove stray flags from scripts.
   The refusal names the token and prints the usage
   ([CLI reference](docs/reference/cli.md)).
+- The first `map` after the upgrade extracts each file again once, so each `using` alias is
+  read at the namespace level that declares it.
+- Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
+  unchanged file is extracted again and its recovered IIFE declaration appears
+  ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading so a `foreach` loop variable the parser reads as a comparison
+  gains its written type. Until that map runs, a cached fragment keeps it untyped
+  ([Upgrading](docs/guides/upgrading.md)).
+- A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
+  `supporting_inputs` collection. The schema version is independent of the crate version
+  ([The data file](docs/reference/support-matrix.md#the-data-file)).
+- Run `map` once after upgrading so an Angular binding gains the reads of its character
+  references. Until that map runs, the cached scan keeps its missing reads and its
+  `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

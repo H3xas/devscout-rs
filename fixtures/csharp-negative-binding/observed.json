@@ -15,12 +15,12 @@
       "category": "namespace-shadowing",
       "edges": [
         {
-          "target": "NegativeBinding.Tools.Live.Seal",
+          "target": "NegativeBinding.Host.Seal",
           "tier": "precise"
         }
       ],
       "id": "shadow-namespace-member-over-using",
-      "outcome": "precise-wrong"
+      "outcome": "precise-correct"
     },
     {
       "category": "namespace-shadowing",
@@ -168,25 +168,15 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Picker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-numeric-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Sender",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-no-applicable-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
@@ -196,25 +186,20 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Locker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-inaccessible-private-field",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     }
   ],
   "contract": "csharp-negative-binding-observed-v1",
   "totals": {
     "byOutcome": [
       {
-        "count": 11,
+        "count": 12,
         "outcome": "precise-correct"
       },
       {
-        "count": 4,
+        "count": 0,
         "outcome": "precise-wrong"
       },
       {
@@ -222,14 +207,14 @@
         "outcome": "tiered"
       },
       {
-        "count": 3,
+        "count": 6,
         "outcome": "absent"
       }
     ],
     "cases": 20,
     "negative": 4,
-    "preciseOnly": 11,
-    "recovered": 13,
+    "preciseOnly": 12,
+    "recovered": 14,
     "resolvable": 16
   }
 }

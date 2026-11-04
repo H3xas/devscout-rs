@@ -2,6 +2,8 @@
 //! reason words it prints, and the labels an index that is merely out of date
 //! keeps instead.
 
+mod test_process;
+
 #[path = "fact_export_support/mod.rs"]
 mod support;
 
@@ -56,10 +58,10 @@ fn fact_export_ac_6_an_unmapped_repository_refuses_with_no_index() {
 
 #[test]
 fn fact_export_ac_6_a_directory_outside_any_repository_refuses_with_no_index() {
-    let dir =
-        std::env::temp_dir().join(format!("scout-fact-export-outside-{}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create the outside directory");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_devscout"))
+    let dir = support::fresh_dir(
+        std::env::temp_dir().join(format!("scout-fact-export-outside-{}", std::process::id())),
+    );
+    let out = test_process::devscout_command()
         .args(["export"])
         .current_dir(&dir)
         .output()
@@ -197,7 +199,7 @@ fn fact_export_ac_6_another_worktree_s_index_exports_with_its_label_and_keeps_th
         linked.to_str().expect("utf-8 path"),
         "--detach",
     ]);
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_devscout"))
+    let out = test_process::devscout_command()
         .args(["export"])
         .current_dir(&linked)
         .env("HOME", &fixture.home)

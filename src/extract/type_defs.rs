@@ -1,3 +1,4 @@
+use super::private_members::raw_private_member_names;
 use std::collections::HashSet;
 
 use tree_sitter::Node;
@@ -149,6 +150,7 @@ pub(super) fn record_type_def(
         methods: raw_method_names(node, src, kind),
         properties: raw_property_names(node, src),
         fields: raw_field_names(node, src),
+        private_members: raw_private_member_names(node, src, kind),
         method_returns: raw_method_returns(node, src, kind),
         extension_methods: raw_extension_methods(node, src),
         bases: raw_base_names(node, src),
@@ -214,6 +216,7 @@ pub(super) fn record_enum_members(
             methods: Vec::new(),
             properties: Vec::new(),
             fields: Vec::new(),
+            private_members: Vec::new(),
             method_returns: Vec::new(),
             extension_methods: Vec::new(),
             bases: Vec::new(),
@@ -251,8 +254,8 @@ pub(super) fn record_using(
     // Covers `using X.Y;`, `using static X.Y.Z;`, and `using Alias = X.Y.Z;`
     // -- in every case the last named child is the actual imported path.
     // Alias directives are kept distinct from plain/static imports because
-    // resolution short-circuits on them instead of treating the alias name
-    // as an ordinary using.
+    // resolution answers the alias name itself at the alias's own namespace
+    // level instead of treating it as an ordinary using.
     //
     // A comment can stand between any two tokens, so a cleanly parsed
     // directive reads only its non-extra children, and only the alias branch
@@ -272,6 +275,13 @@ pub(super) fn record_using(
     if text_val.is_empty() {
         return;
     }
+    // A `global using` joins the compilation unit's level wherever it is
+    // written.
+    let namespace = if is_global {
+        String::new()
+    } else {
+        ns.to_string()
+    };
     let alias_node = if clean {
         node.child_by_field_name("name")
             .filter(|name| name.kind() == "identifier")
@@ -285,19 +295,14 @@ pub(super) fn record_using(
                 alias: alias_name,
                 target: text_val.clone(),
                 global: is_global,
+                namespace,
             });
         }
     } else {
-        // A `global using` joins the compilation unit's level wherever it is
-        // written.
         usings.push(UsingRecord::Plain {
             text: text_val.clone(),
             global: is_global,
-            namespace: if is_global {
-                String::new()
-            } else {
-                ns.to_string()
-            },
+            namespace,
         });
     }
     push_ref(

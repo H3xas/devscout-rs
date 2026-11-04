@@ -247,18 +247,21 @@ fn member_scope_ac_2_a_declaration_with_no_placeable_construct_is_unknown_everyw
 }
 
 #[test]
-fn member_scope_ac_2_a_generic_foreach_variable_the_grammar_misreads_is_taken_but_unknown() {
+fn a_misread_generic_loop_is_typed_from_its_written_header() {
     let source = runner(
         "Widget v;",
         "",
         "foreach (Box<Gadget> v in boxes) { s.Use(v); v.Touch(); }",
     );
-    assert_eq!(use_args(&source), vec![None]);
-    assert_eq!(touch_receivers(&source), vec![(None, true)]);
+    assert_eq!(use_args(&source), vec![Some("Box<Gadget>".to_string())]);
+    assert_eq!(
+        touch_receivers(&source),
+        vec![(Some("Box".to_string()), true)]
+    );
 }
 
 #[test]
-fn member_scope_ac_3_a_misread_generic_loop_keeps_the_fact_another_declaration_supplies() {
+fn a_misread_generic_loop_conflicts_with_a_differently_typed_declaration() {
     let source = runner(
         "Widget v;",
         "",
@@ -266,13 +269,9 @@ fn member_scope_ac_3_a_misread_generic_loop_keeps_the_fact_another_declaration_s
          foreach (Box<Gadget> v in boxes) { s.Use(v); v.Touch(); } \
          s.Use(v); v.Touch();",
     );
-    let gadget = Some("Gadget".to_string());
-    assert_eq!(
-        use_args(&source),
-        vec![gadget.clone(), gadget.clone(), None]
-    );
+    assert_eq!(use_args(&source), vec![None, None, None]);
     assert_eq!(
         touch_receivers(&source),
-        vec![(gadget.clone(), true), (gadget, true), (None, true)]
+        vec![(None, true), (None, true), (None, true)]
     );
 }

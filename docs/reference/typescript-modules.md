@@ -12,7 +12,27 @@ resolution. A scope with no declared mode also keeps the previous resolution.
 | `node` / `node10` | Extensionless and directory index imports are allowed; emitted `.js` names can reach `.ts` or `.tsx` source. | Reads `main`, then a directory index. Ignores `exports` and `imports`. |
 | `node16` | The importing file's CommonJS or ESM format matters. ESM requires an explicit extension and forbids directory imports; `.js`, `.mjs` and `.cjs` names can reach their TypeScript source extensions. | Reads `exports` and `#` `imports` under the selected `import` or `require`, `node`, `default` and custom conditions. |
 | `nodenext` | Applies the same format-sensitive extension and directory rules as node16. | Reads conditional `exports` and `imports` for the usage mode. |
-| `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. |
+| `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. A map target never gains an invented extension. |
+
+A relative, alias or package-entry name can end in `.ts`, `.tsx`, `.mts` or `.cts`. Such a name
+tries these candidates on its stem, in this order. The written extension comes first, so an exact
+file still wins.
+
+| Written name | Candidates |
+| --- | --- |
+| `.ts` | `.ts`, `.tsx`, `.js`, `.jsx` |
+| `.tsx` | `.tsx`, `.ts`, `.jsx`, `.js` |
+| `.mts` | `.mts`, `.mjs` |
+| `.cts` | `.cts`, `.cjs` |
+
+The first indexed candidate wins. These rows hold in bundler, node10, node16 and nodenext, with
+CommonJS and ESM usage. A candidate never crosses from the `.mts` and `.cts` family to the `.ts`
+and `.tsx` family, or back. A declaration name is not a candidate, and a specifier that names a
+declaration file reaches no file.
+
+These lookups take the rows: a relative specifier, a `paths` target, a `baseUrl` target, and a
+workspace member's subpath or `main`. A directory `main` takes them too. A package-map target
+keeps the name that its manifest writes.
 
 Format comes from `.mts`/`.mjs` (ESM), `.cts`/`.cjs` (CommonJS), or the nearest accepted
 `package.json` `type` for `.ts`, `.tsx`, `.js` and `.jsx`. A package's `exports` map can be a root
@@ -29,6 +49,25 @@ target that names no indexed file let the walk go on. A declaration file that th
 stops the walk with `declaration-only-target`. An `imports` target that names a workspace member
 also stops the walk, with `target-not-indexed`. When no target resolves, the reason is the one of
 the last `./` target that the walk tried.
+
+A map target is the exact file name that the manifest writes. The resolver appends no extension to
+it, in every declared mode. A target that ends in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
+`.mjs` or `.cjs` keeps the resolution above. An explicit TypeScript extension resolves the written
+path. An explicit JavaScript extension can reach its TypeScript source or a declared `outDir`
+mapping. A target with no extension, or with another final suffix, cannot use an appended
+extension, a directory index or an `outDir` mapping. It matches only an index entry with the exact
+name. Such a target gives no implementation edge and lets the walk continue to the next target.
+
+If a path segment after the leading `.` of a `./` target is `..`, `.` or `node_modules`, the
+resolver refuses that target. The resolver checks the target as the manifest writes it, before it
+puts in the text that a `*` key captured. It checks that captured text on its own against the same
+three names, also for a target without `*`. The resolver reads that captured text as TypeScript
+reads a path, so a root at its start is not checked. One root form is `//` and the text through
+the next `/`, for example `//../` in `//../x`. A drive such as `c:/` and a URL such as `xy://../`
+are roots too. Both `/` and `\` separate segments, and a name matches only exactly and with its
+case. So `x.y.ts`, `..x.ts`, an empty segment and a percent-encoded form are not refused. A
+refused target lets the walk go on, as a target that does not start with `./` does. It does not set
+the reason, so a map whose only targets are refused reports `target-not-indexed`.
 
 A workspace member that an import names by package name gets two passes. The first pass accepts
 only a TypeScript-family file, named or reached by extension substitution: `.ts`, `.tsx`, `.mts`

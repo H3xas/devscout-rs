@@ -234,14 +234,47 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v44 moves how a default export binds: a cached v43 fragment of a file whose
 // `export { X as default }` clause names a local declaration carries no
 // `default` name, so a map reusing it would keep the importer unbound.
-// v45 skips comments when a C# using directive picks its target and alias. A
-// cached v44 fragment of an unchanged file with `using W = /*c*/ T;` records a
-// plain using of `T` in place of the alias `W`, so a map reusing it would leave
-// every type named `W` unbound.
+// v45 records the declaring namespace of each `using` alias: a cached v44
+// fragment carries none, so it reads every alias at compilation-unit level,
+// and an alias declared in an outer namespace block would lose to a plain
+// using of that block in a map that reused it.
+// v46 records the receiver name of a transport site whose receiver the walked
+// file does not bind, and binds the names C# binds without a readable type
+// (pattern, `out`, `catch`, query and deconstruction names) as untyped. A
+// cached v45 fragment of an unchanged file carries neither, so it still
+// records no site for a receiver declared in another part or in a class base,
+// and still types a use from a same-named field the language never binds
+// there. A fresh extraction of the same bytes disagrees on both, which is why
+// the pair has to move: the recorded sites of an unchanged file change.
+// v47 separates a concrete IIFE declaration from a same-name literal
+// `require` binding. A cached v46 fragment of an unchanged file records no
+// definition for the shadowed declaration and no reference to it, so a map
+// reusing it would keep that declaration and its calls missing.
+// v48 recovers the declared type of a `foreach` loop variable the grammar
+// reads as a comparison (`foreach (Box<Item> x in xs)`). A cached v47
+// fragment of an unchanged file records no type for that variable, so a map
+// reusing it would keep it taken-but-unknown and leave every overload choice
+// that depends on it fail-open.
+// v49 decodes HTML character references in an Angular template expression. A
+// cached v48 fragment of an unchanged template records an entity-caused
+// `unparsed-expression` gap where a fresh scan records the member reads, so a
+// map reusing it would keep those reads and their edges missing.
+// v50 reads a raw `&&` as one operator when its second ampersand begins no
+// complete reference. A cached v49 fragment of an unchanged template records a
+// gap and no reads for a conjunction written without a following space, where
+// a fresh scan records both operands, so a map reusing it would keep those
+// reads and their edges missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
 // superseded generation (see `remove_superseded_caches`).
+// v51 adds privateMembers: an unchanged file cached without these names
+// still permits precise reads from outside the declaring type. A fresh
+// extraction skips those inaccessible declarations and continues into bases.
+// v52 skips comments when a C# using directive picks its target and alias. A
+// cached v51 fragment of an unchanged file with `using W = /*c*/ T;` records a
+// plain using of `T` in place of the alias `W`, so a map reusing it would leave
+// every type named `W` unbound.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -355,6 +388,20 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v43.json",
     "fragments-v44.json",
     "fragments-index-v44.json",
+    "fragments-v45.json",
+    "fragments-index-v45.json",
+    "fragments-v46.json",
+    "fragments-index-v46.json",
+    "fragments-v47.json",
+    "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

@@ -14,6 +14,7 @@
 | `devscout init [scope ...]` | Register the repo, create the artifact directory, install the agent hooks, run a first map |
 | `devscout map [scope ...]` | Build or refresh the index; incremental — unchanged files are reused. `--no-semantic` skips an admitted compiler-facts artifact even when one is present (see [Compiler facts](../guides/compiler-facts.md)) |
 | `devscout find <query>` | Search the manifest by symbol name or by file purpose |
+| `devscout at <file>:<line>` | Experimental: the declarations whose span holds one line, innermost first. It answers only when `SCOUT_EXPERIMENTAL` names `at` |
 | `devscout refs <symbol>` | Inbound references to a symbol, grouped by edge kind (`inherits`, `uses-type`, `uses-member`, `implements`, `overrides`), plus `bus-hop` rows for a handler or for a type whose file publishes a message: possible routes from a recognized publish or dispatch call to a matching handler, runtime routing unverified |
 | `devscout read <symbol>` | The symbol's declaration span and verbatim source plus the same inbound answer as `refs` |
 | `devscout impact <file\|symbol>` | Blast radius: the files reachable from a seed within N hops |
@@ -27,7 +28,7 @@
 An unrecognized command prints this line and exits 1:
 
 ```text
-usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|import-edges|compiler-facts|export|map|stats|clear|init> [args]
+usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|at|import-edges|compiler-facts|export|map|stats|clear|init> [args]
 ```
 
 ## Plumbing verbs
@@ -72,6 +73,7 @@ index
 
 query
   find <query> [--resources] search the manifest by name or purpose
+  at <file>:<line>           enclosing declarations [--json] (Experimental)
   refs <symbol>              references to a symbol   [--out --all --no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   read <symbol>              decl span + inbound refs [--no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   impact <file|symbol>       blast radius             [--hops N --no-guess --no-dispatch --no-bus --no-imports --pick N|all --json|--compact]
@@ -158,6 +160,14 @@ usage: devscout find <query> [--resources]
 | Flag | Effect |
 | --- | --- |
 | `--resources` | Include resource keys in the match list; by default they are reduced to a one-line trailer |
+
+### at
+
+```text
+usage: devscout at <file>:<line> [--json]
+```
+
+`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. It prints one row per declaration that holds the line, as `<file>:<startLine>-<endLine> <kind> <name>`, innermost first, and it exits 3 when no declaration holds the line. `--json` gives the same answer as one object; see [JSON output](json-output.md#at).
 
 ### refs, read, impact and tests
 
@@ -249,7 +259,7 @@ Any other argument — a positional, an unknown flag, `--out` with no value or w
 usage: devscout audit --semantic <refs.jsonl> [--units F] [--defs F] [--json] [--assert F] [--fp-sites F]
 ```
 
-See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` argument error exits 1, not 2.
+See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` argument error exits 1, not 2. In text mode its message and usage go to stdout. With `--json` among the arguments, they go to stderr and stdout stays empty.
 
 ### hook
 
@@ -285,9 +295,17 @@ usage: devscout spans <file.cs>
 usage: devscout extract-dump <file.cs>
 ```
 
+### help
+
+```text
+usage: devscout help
+```
+
+`help` declares no flag. It prints the [help text](#help-text) on stdout and exits 0, and `-h` and `--help` give that text in any position. Any other flag-shaped argument is refused with exit 2 on stdout, and the refusal prints this usage line.
+
 ## Help and unknown flags
 
-Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it reads any other argument, the repository or stdin. A usage request changes no state. When a verb prints several usage lines, `--help` prints all of them, one per line.
+Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it reads any other argument, the repository or stdin. A usage request changes no state. When a verb prints several usage lines, `--help` prints all of them, one per line. `help` answers `-h` and `--help` with the top-level help text, not with its usage.
 
 ```text
 $ devscout clear --help
@@ -296,7 +314,7 @@ usage: devscout clear --older-than <days>
 usage: devscout clear --session <id-or-prefix>
 ```
 
-A flag-shaped argument that a verb does not declare is refused before the verb runs. The refusal names the token and then prints the verb's usage. A plumbing verb, and `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on stderr, and every other verb on stdout.
+A flag-shaped argument that a verb does not declare is refused before the verb runs. The refusal names the token and then prints the verb's usage. `noop`, `parse`, `spans`, `extract-dump` and `hook` refuse with exit 1 on stderr. `refs`, `read`, `impact`, `tests`, `find`, `at`, `import-edges`, `compiler-facts`, `map`, `stats`, `clear`, `init` and `help` refuse with exit 2 on stdout. `export` refuses with exit 2 on stderr. `audit` exits 1 on an argument error. In text mode its message and usage go to stdout. With `--json` among the arguments, they go to stderr and stdout stays empty.
 
 ```text
 $ devscout find Record --json

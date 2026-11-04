@@ -6,19 +6,23 @@
 //! rewrite the generated page. A failure in the first three never reaches a
 //! `BLESS=1` write.
 
+mod test_process;
+
 #[path = "support_matrix/evidence.rs"]
 mod evidence;
 #[path = "support_matrix/levels.rs"]
 mod levels;
 #[path = "support_matrix/render.rs"]
 mod render;
+#[path = "support_matrix/supporting_inputs.rs"]
+mod supporting_inputs;
 #[path = "docs_sync/sync.rs"]
 mod sync;
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use devscout_rs::support_matrix::{self, Cell, Language, SupportMatrix};
@@ -518,7 +522,7 @@ fn support_matrix_ac_5_init_prints_levels() {
     fs::write(dir.join("e.rs"), "fn e() {}").unwrap();
     fs::write(dir.join("f.md"), "# doc").unwrap();
     let env = fresh_env("init");
-    let output = Command::new(env!("CARGO_BIN_EXE_devscout"))
+    let output = test_process::devscout_command()
         .args(["init", "--no-hooks", "--no-map"])
         .current_dir(&dir)
         .env("HOME", &env.home)
@@ -693,7 +697,7 @@ fn fresh_env(prefix: &str) -> Env {
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())

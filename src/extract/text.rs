@@ -187,6 +187,21 @@ fn collapse_whitespace(s: &str) -> String {
     out
 }
 
+pub(super) fn is_private(node: Node, src: &[u8], kind: &str) -> bool {
+    let modifiers: Vec<String> = named_children(node)
+        .into_iter()
+        .filter(|c| c.kind() == "modifier")
+        .map(|c| text(c, src))
+        .collect();
+    if modifiers.iter().any(|m| m == "protected") {
+        return false;
+    }
+    if modifiers.iter().any(|m| m == "private") {
+        return true;
+    }
+    kind != "interface" && !modifiers.iter().any(|m| m == "public" || m == "internal")
+}
+
 pub(super) fn is_public(node: Node, src: &[u8]) -> bool {
     named_children(node)
         .into_iter()

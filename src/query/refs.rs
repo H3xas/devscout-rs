@@ -86,13 +86,20 @@ pub(super) fn trim_source(text: &str) -> &str {
 /// Per-file cache of source lines, so a widely used type does not re-read one
 /// consumer file once per hit. The value is `None` for a file that could not
 /// be read.
+///
+/// A file that reads but does not decode as UTF-8 keeps its lines: one bad
+/// byte must not hide every row that file holds, and the bad bytes show as
+/// U+FFFD in the snippet instead.
 pub type LineCache = HashMap<String, Option<Vec<String>>>;
 
 fn cached_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
     let lines = cache.entry(file.to_string()).or_insert_with(|| {
-        std::fs::read_to_string(root.join(file))
-            .ok()
-            .map(|body| body.split('\n').map(str::to_string).collect())
+        std::fs::read(root.join(file)).ok().map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .split('\n')
+                .map(str::to_string)
+                .collect()
+        })
     });
     let Some(lines) = lines else {
         return String::new();
@@ -101,7 +108,7 @@ fn cached_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> S
         return String::new();
     }
     let mut raw = lines[line - 1].as_str();
-    // A UTF-8 BOM survives `read_to_string` and is not in the trim set, so line
+    // A UTF-8 BOM survives the decode and is not in the trim set, so line
     // 1 of a BOM'd file would otherwise print it.
     if line == 1 {
         raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);

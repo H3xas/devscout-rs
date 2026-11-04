@@ -162,8 +162,9 @@ guide](../guides/compiler-facts.md#consuming-an-admitted-artifact).
 ## TypeScript imports
 
 TypeScript and JavaScript file-scope declarations, including declarations in a top-level IIFE body,
-become definitions even when they are not exported. Calls, JSX tags and dispatch references to
-those definitions resolve within the same file only, except for one binding. A default import
+become definitions even when they are not exported. Calls, JSX tags and dispatch references to a
+definition that its file does not export resolve within the same file only, except for one binding.
+A definition that `export { <name> as default }` names counts as exported there. A default import
 binds a definition that its file names in `export default <name>` or `export { <name> as default }`,
 including through a default re-export barrel and through `ns.default`. Only the statement form
 `export default <name>` keeps the definition `"local": true`. A named import, a named re-export and
@@ -172,6 +173,15 @@ a namespace member that use its own name bind it no more than before. The clause
 own name binds it as for any exported definition. A bare name shared by an exported definition and
 a file-local definition resolves to the exported one; an exact `<file>#<name>` id can name the
 local definition. Manifest purposes still describe exports only.
+
+One narrow exception applies to a literal `require` binding declared directly in a top-level IIFE
+body. The binding is not a definition, and it never takes the name slot of a concrete declaration
+in a sibling of that wrapper. The concrete declaration keeps its own kind and span and stays
+`"local": true`. Inside its own wrapper, and in the wrappers nested in it, the binding also hides
+that name from references. Calls, constructors, dispatch arguments and JSX tags are all covered. A
+wrapper outside the binding keeps its own references, and so does a different name in the binding's
+wrapper. A nearer declaration or parameter that shadows the binding gets no special handling, and
+no general lexical resolution is attempted.
 
 Import specifiers use the owning `tsconfig.json` chain's `paths`, `baseUrl` and declared
 `moduleResolution`, then the package and workspace rules that mode selects. A nested config that
@@ -214,6 +224,25 @@ The scanner reads `*ngIf`, `*ngFor` and other structural directives, `[x]`, `[at
 root identifier of each expression is the read: `user.profile.name` reads `user`, `this.x` reads
 `x`, and a pipe name is not a read. A read of a member is a precise `uses-member` edge from the
 template line to the component class.
+
+A binding expression decodes HTML character references before it is tokenized, so
+`firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
+their case unchanged: `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. A numeric reference is
+decimal (`&#38;`) or hexadecimal (`&#x26;` or `&#X26;`). Every reference ends with a semicolon and
+names a nonzero Unicode scalar value.
+
+Decoding runs once, over the original expression text. `&amp;lt;` therefore becomes the text
+`&lt;` and not `<`. A reference that decodes to a newline is content, so the read keeps the line
+of the reference itself. A declaration the scanner cannot read refuses the whole expression. The
+expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
+literal stays outside the grammar, and a literal `&&` is still the operator.
+
+A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
+`a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
+ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
+whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
+reads.
 
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.
