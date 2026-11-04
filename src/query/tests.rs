@@ -88,9 +88,8 @@ fn dummy_stats() -> graph::Stats {
     }
 }
 
-// Runs the containment pass, as `map` does before it writes a graph: these
-// hand-built edges carry no parser points, so the pass marks them by the line
-// rule and `read` answers as it did before the marker existed.
+// Runs the containment pass as `map` does: these hand-built edges carry no
+// parser points, so the line rule marks them and `read` answers as before.
 fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
     let mut g = graph::Graph {
         schema_version: graph::GRAPH_SCHEMA_VERSION,
