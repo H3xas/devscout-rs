@@ -1,6 +1,7 @@
+use crate::extract::Extent;
 use crate::graph::{
-    AlsoIn, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef, Fragment,
-    OrderedMap,
+    AlsoIn, BuildOnly, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef,
+    Fragment, OrderedMap,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -342,6 +343,7 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         also_in: Vec::new(),
                         end_line: d.end_line,
                         local: false,
+                        extent: BuildOnly(Extent::from_points(d.start_at, d.end_at)),
                     });
                     member_lists.push(MemberLists {
                         properties: d.properties.clone(),
@@ -634,5 +636,6 @@ pub(super) fn name_probe(name: String, namespace: &str, outer_types: Vec<String>
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }

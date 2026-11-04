@@ -271,8 +271,11 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v51 adds privateMembers: an unchanged file cached without these names
 // still permits precise reads from outside the declaring type. A fresh
 // extraction skips those inaccessible declarations and continues into bases.
-// v52 skips comments when a C# using directive picks its target and alias. A
-// cached v51 fragment of an unchanged file with `using W = /*c*/ T;` records a
+// v52 appends the parser points of each reference and definition record. A
+// cached v51 fragment carries none, so a map reusing it would mark a reference
+// on a definition's own line by its line alone.
+// v53 skips comments when a C# using directive picks its target and alias. A
+// cached v52 fragment of an unchanged file with `using W = /*c*/ T;` records a
 // plain using of `T` in place of the alias `W`, so a map reusing it would leave
 // every type named `W` unbound.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
@@ -402,6 +405,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v50.json",
     "fragments-v51.json",
     "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

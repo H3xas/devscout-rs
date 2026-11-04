@@ -173,6 +173,7 @@ fn fact_export_ac_3_the_evidence_mapping_states_the_tier_a_guess_came_from() {
             to: "T".to_string(),
             to_file: "b.cs".to_string(),
             heuristic: true,
+            inside: Default::default(),
         }),
         "heuristic"
     );
@@ -206,6 +207,7 @@ fn fact_export_ac_3_every_edge_kind_and_resolution_word_maps_onto_one_evidence_c
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     };
     assert_eq!(evidence::edge_evidence(&inherited), "exact");
     assert_eq!(
@@ -312,6 +314,7 @@ fn inherited() -> Edge {
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 

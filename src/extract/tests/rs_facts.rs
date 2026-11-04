@@ -122,7 +122,7 @@ fn a_file_with_no_facts_serializes_as_items_only() {
     let json = serde_json::to_string(&fragment("fn a() { let x = 1; }\n")).unwrap();
     assert_eq!(
         json,
-        r#"{"rs":1,"items":[{"name":"a","kind":"fn","path":"a","line":1,"nameLine":1,"endLine":1}]}"#
+        r#"{"rs":1,"items":[{"name":"a","kind":"fn","path":"a","line":1,"nameLine":1,"endLine":1,"startAt":[0,0],"endAt":[0,42]}]}"#
     );
 }
 

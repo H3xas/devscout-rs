@@ -9,6 +9,7 @@ use super::members::{
     raw_method_returns, raw_non_public_method_names, raw_override_method_names, raw_property_names,
     raw_property_types, raw_test_methods,
 };
+use super::point::{Extent, Point};
 use super::refs::{push_ref, type_parameter_names_ordered};
 use super::text::{declared_name, named_children, path_text, text};
 use super::type_arity_facts::raw_method_type_arities;
@@ -177,6 +178,10 @@ pub(super) fn record_type_def(
         array_message_bases: Vec::new(),
         delegate_signature: delegate_signature(node, src),
         end_line: node.end_position().row + 1,
+        extent: Extent {
+            start: Point::start_of(node),
+            end: Point::end_of(node),
+        },
     });
 }
 
@@ -237,6 +242,10 @@ pub(super) fn record_enum_members(
             array_message_bases: Vec::new(),
             delegate_signature: None,
             end_line: member.end_position().row + 1,
+            extent: Extent {
+                start: Point::start_of(member),
+                end: Point::end_of(member),
+            },
         });
     }
 }
@@ -309,7 +318,7 @@ pub(super) fn record_using(
         refs,
         "imports",
         text_val,
-        node.start_position().row + 1,
+        Point::start_of(node),
         None,
         None,
         &[],
