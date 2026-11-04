@@ -8,6 +8,9 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -130,7 +133,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -175,7 +178,7 @@ impl Fixture {
             shim_dir.display(),
             env::var("PATH").unwrap_or_default()
         );
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -187,7 +190,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.repo)
             .output()

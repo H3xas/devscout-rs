@@ -255,10 +255,22 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // fragment of an unchanged file records no type for that variable, so a map
 // reusing it would keep it taken-but-unknown and leave every overload choice
 // that depends on it fail-open.
+// v49 decodes HTML character references in an Angular template expression. A
+// cached v48 fragment of an unchanged template records an entity-caused
+// `unparsed-expression` gap where a fresh scan records the member reads, so a
+// map reusing it would keep those reads and their edges missing.
+// v50 reads a raw `&&` as one operator when its second ampersand begins no
+// complete reference. A cached v49 fragment of an unchanged template records a
+// gap and no reads for a conjunction written without a following space, where
+// a fresh scan records both operands, so a map reusing it would keep those
+// reads and their edges missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
 // superseded generation (see `remove_superseded_caches`).
+// v51 adds privateMembers: an unchanged file cached without these names
+// still permits precise reads from outside the declaring type. A fresh
+// extraction skips those inaccessible declarations and continues into bases.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -378,6 +390,12 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v46.json",
     "fragments-v47.json",
     "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

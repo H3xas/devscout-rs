@@ -2,13 +2,14 @@
 //! `fixtures/transport-masstransit` repository. Each test reads the facts
 //! `graph.json` records, or the `transport-address` lines the export writes.
 
+mod test_process;
+
 #[path = "fact_export_support/mod.rs"]
 mod support;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
@@ -232,7 +233,7 @@ fn tracked_sources(root: &Path) -> Result<Vec<String>, String> {
 }
 
 fn tracked_sources_with(root: &Path, program: &Path) -> Result<Vec<String>, String> {
-    let output = Command::new(program)
+    let output = test_process::clean_command(program)
         .arg("-C")
         .arg(root)
         .args(["ls-files", "--cached", "-z", "--", "."])
@@ -316,7 +317,7 @@ fn write_file(root: &Path, relative: &str, text: &str) {
 }
 
 fn git_run(root: &Path, args: &[&str]) {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .arg("-C")
         .arg(root)
         .args(args)

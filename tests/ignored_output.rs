@@ -5,6 +5,8 @@
 //! Every test drives the compiled binary in a throwaway repository, because
 //! which files land in the index is a property of one invocation.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -94,16 +96,22 @@ fn artifacts_under(fx: &Fixture, paths: &[&str]) -> Vec<(String, Option<Vec<u8>>
 }
 
 fn run_with_path(fx: &Fixture, args: &[&str], path: &str) -> Output {
-    Command::new(fixture::rust_bin())
+    let mut command = test_process::devscout_command();
+    command
         .args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
         .env("XDG_CONFIG_HOME", &fx.home)
         .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
         .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
-        .env("PATH", path)
-        .output()
-        .expect("devscout must run")
+        .env("PATH", path);
+    // The sandbox carries its own global configuration, so the run reads that
+    // one instead of the operator's, which the helper turns off.
+    let global = fx.home.join(".gitconfig");
+    if global.is_file() {
+        command.env("GIT_CONFIG_GLOBAL", global);
+    }
+    command.output().expect("devscout must run")
 }
 
 fn real_git() -> String {

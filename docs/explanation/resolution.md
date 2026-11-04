@@ -225,6 +225,25 @@ root identifier of each expression is the read: `user.profile.name` reads `user`
 `x`, and a pipe name is not a read. A read of a member is a precise `uses-member` edge from the
 template line to the component class.
 
+A binding expression decodes HTML character references before it is tokenized, so
+`firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
+their case unchanged: `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. A numeric reference is
+decimal (`&#38;`) or hexadecimal (`&#x26;` or `&#X26;`). Every reference ends with a semicolon and
+names a nonzero Unicode scalar value.
+
+Decoding runs once, over the original expression text. `&amp;lt;` therefore becomes the text
+`&lt;` and not `<`. A reference that decodes to a newline is content, so the read keeps the line
+of the reference itself. A declaration the scanner cannot read refuses the whole expression. The
+expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
+literal stays outside the grammar, and a literal `&&` is still the operator.
+
+A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
+`a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
+ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
+whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
+reads.
+
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.
 `$event` covers its own event binding.

@@ -11,10 +11,12 @@
 //! pointed at a fresh temp dir, so the operator's real settings and registry
 //! are never read and never written.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -69,7 +71,7 @@ fn temp_dir(prefix: &str) -> PathBuf {
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -81,7 +83,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -128,14 +130,22 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let mut command = test_process::devscout_command();
+        command
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", self.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
-            .output()
-            .expect("devscout must run")
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        // The one Experimental verb on the page answers only while the switch
+        // names it, so its own run sets the switch and every other run leaves
+        // it unset.
+        if args.first() == Some(&"at") {
+            command.env("SCOUT_EXPERIMENTAL", "at");
+        } else {
+            command.env_remove("SCOUT_EXPERIMENTAL");
+        }
+        command.output().expect("devscout must run")
     }
 }
 
@@ -160,6 +170,10 @@ const EXAMPLES: &[(&str, FixtureKind)] = &[
     ),
     (
         "devscout tests InMemoryCatalogStore --json",
+        FixtureKind::Conformance,
+    ),
+    (
+        "devscout at InMemoryCatalogStore.cs:11 --json",
         FixtureKind::Conformance,
     ),
 ];
@@ -553,6 +567,28 @@ fn json_output_examples_ac_3_the_worked_examples_are_pinned() {
         ends_its_object(&read.json, "\"occurrenceIndex\": 1", 1),
         "occurrenceIndex 1 must be the last key of its row"
     );
+}
+
+#[test]
+fn enclosing_declaration_ac_6_the_page_example_is_a_fixture_run() {
+    let page = page_text();
+    let examples = check_page(&page).expect("the page holds its examples");
+    let command = "devscout at InMemoryCatalogStore.cs:11 --json";
+    let example = example(&examples, command);
+    let fx = Fixture::build(FixtureKind::Conformance);
+
+    let (output, real) = answer_of(&fx, command);
+    assert_eq!(output.status.code(), Some(0), "{command}: {output:?}");
+    compare(example, &page_value(example), &real).unwrap();
+
+    let block = page_value(example);
+    assert_eq!(block["outcome"], "hit");
+    assert_eq!(block["parseErrors"], false);
+    assert_eq!(
+        block["chain"][0]["name"],
+        "Widgetworks.Catalog.InMemoryCatalogStore.CountItems"
+    );
+    assert_eq!(block["chain"][1]["depth"], 0);
 }
 
 #[test]

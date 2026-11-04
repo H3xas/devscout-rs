@@ -55,6 +55,7 @@ mod lambda_shape;
 mod lambdas;
 mod member_scope;
 mod members;
+mod private_members;
 mod qualifiers;
 mod receivers;
 mod refs;

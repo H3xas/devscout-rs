@@ -154,7 +154,7 @@ fn angular_templates_ac_7_a_control_flow_line_is_a_gap_and_its_markup_is_scanned
 
 #[test]
 fn angular_templates_ac_7_an_unparsable_expression_is_one_gap() {
-    let t = "<a [x]=\"a &amp;&amp; b\"></a>\n{{ `tpl` }}\n<a (click)=\"f(\"></a>\n{{ ok }}";
+    let t = "<a [x]=\"a & b\"></a>\n{{ `tpl` }}\n<a (click)=\"f(\"></a>\n{{ ok }}";
     assert_eq!(
         gaps(t),
         [
