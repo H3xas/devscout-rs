@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
@@ -34,7 +33,7 @@ fn scratch(label: &str) -> PathBuf {
 }
 
 fn git(root: &std::path::Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = crate::test_process::git_command()
         .args(args)
         .current_dir(root)
         .output()

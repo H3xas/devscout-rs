@@ -1,6 +1,8 @@
 //! Index freshness, end to end: an index is `fresh` only when the worktree
 //! asking published it and the bytes it indexed still match the working tree.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -275,7 +277,7 @@ fn run_with_status_answer(fx: &Fixture, answer: &[u8], args: &[&str]) -> std::pr
         shim_dir.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    std::process::Command::new(fixture::rust_bin())
+    test_process::devscout_command()
         .args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -287,11 +289,10 @@ fn run_with_status_answer(fx: &Fixture, answer: &[u8], args: &[&str]) -> std::pr
         .expect("devscout must run")
 }
 
-/// The answer the real Git gives for the whole tree, without its last two
-/// bytes: the NUL and the final letter of the last path.
+/// The answer the real Git gives for the whole tree.
 #[cfg(unix)]
-fn cut_status_answer(fx: &Fixture) -> Vec<u8> {
-    let out = std::process::Command::new("git")
+fn status_answer(fx: &Fixture) -> Vec<u8> {
+    let out = test_process::git_command()
         .args([
             "status",
             "--porcelain=v1",
@@ -307,7 +308,22 @@ fn cut_status_answer(fx: &Fixture) -> Vec<u8> {
         .output()
         .expect("git status");
     assert!(out.status.success(), "{out:?}");
-    let mut answer = out.stdout;
+    out.stdout
+}
+
+/// The real answer with one more record appended.
+#[cfg(unix)]
+fn status_answer_with(fx: &Fixture, record: &[u8]) -> Vec<u8> {
+    let mut answer = status_answer(fx);
+    answer.extend_from_slice(record);
+    answer
+}
+
+/// The answer the real Git gives for the whole tree, without its last two
+/// bytes: the NUL and the final letter of the last path.
+#[cfg(unix)]
+fn cut_status_answer(fx: &Fixture) -> Vec<u8> {
+    let mut answer = status_answer(fx);
     assert!(
         answer.ends_with(b"src/WidgetImpl.cs\0"),
         "the edit is the last record: {:?}",
@@ -367,6 +383,97 @@ fn status_framing_ac_5_a_map_on_a_cut_status_answer_publishes_no_dirty_set() {
     let cut = cut_status_answer(&fx);
 
     let map = run_with_status_answer(&fx, &cut, &["map", "."]);
+    assert!(map.status.success(), "{map:?}");
+    fx.write("src/WidgetImpl.cs", &committed);
+
+    let out = fx.run(&["refs", "IWidget", "--json"]);
+    assert_eq!(state_of(&out), "unknown", "{out:?}");
+    assert_eq!(
+        fixture::freshness_of(&out)["reason"].as_str().unwrap(),
+        "no-index-state"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_status_ac_3_a_query_ignores_an_irrelevant_non_utf8_record() {
+    let (fx, _sha) = Fixture::mapped("non-utf8-query", BASELINE);
+
+    let answer = status_answer_with(&fx, b"?? docs/caf\xe9.txt\0");
+    let out = run_with_status_answer(&fx, &answer, &["refs", "IWidget", "--json"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(state_of(&out), "fresh", "{out:?}");
+    assert_eq!(stderr_of(&out), "", "an ignored record stays silent");
+
+    let committed = fx.read("src/WidgetImpl.cs");
+    fx.write(
+        "src/WidgetImpl.cs",
+        &committed.replace("{ }", "{ int x = 1; }"),
+    );
+    let answer = status_answer_with(&fx, b"?? docs/caf\xe9.txt\0");
+    let out = run_with_status_answer(&fx, &answer, &["refs", "IWidget", "--json"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(state_of(&out), "stale", "{out:?}");
+    assert_eq!(
+        fixture::freshness_of(&out)["changedFiles"].as_u64(),
+        Some(1),
+        "{out:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_status_ac_4_a_query_keeps_unknown_for_a_relevant_non_utf8_record() {
+    let (fx, _sha) = Fixture::mapped("non-utf8-relevant", BASELINE);
+    for record in [&b"?? src/caf\xe9.cs\0"[..], b" D src/caf\xe9.cs\0"] {
+        let answer = status_answer_with(&fx, record);
+        let out = run_with_status_answer(&fx, &answer, &["refs", "IWidget", "--json"]);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(state_of(&out), "unknown", "{record:?}: {out:?}");
+        assert_eq!(
+            fixture::freshness_of(&out)["reason"].as_str().unwrap(),
+            "git-unavailable"
+        );
+        assert_eq!(stderr_of(&out), "", "an unavailable read stays silent");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_status_ac_5_map_keeps_its_dirty_set_past_an_irrelevant_non_utf8_record() {
+    let (fx, _sha) = Fixture::mapped("non-utf8-map", BASELINE);
+    let committed = fx.read("src/WidgetImpl.cs");
+    fx.write(
+        "src/WidgetImpl.cs",
+        &committed.replace("{ }", "{ int x = 1; }"),
+    );
+    let answer = status_answer_with(&fx, b"?? docs/caf\xe9.txt\0");
+
+    let map = run_with_status_answer(&fx, &answer, &["map", "."]);
+    assert!(map.status.success(), "{map:?}");
+    fx.write("src/WidgetImpl.cs", &committed);
+
+    let out = fx.run(&["refs", "IWidget", "--json"]);
+    assert_eq!(state_of(&out), "stale", "{out:?}");
+    assert_eq!(
+        fixture::freshness_of(&out)["changedFiles"].as_u64(),
+        Some(1),
+        "{out:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_status_ac_6_map_publishes_no_dirty_set_past_a_relevant_non_utf8_record() {
+    let (fx, _sha) = Fixture::mapped("non-utf8-map-relevant", BASELINE);
+    let committed = fx.read("src/WidgetImpl.cs");
+    fx.write(
+        "src/WidgetImpl.cs",
+        &committed.replace("{ }", "{ int x = 1; }"),
+    );
+    let answer = status_answer_with(&fx, b"?? src/caf\xe9.cs\0");
+
+    let map = run_with_status_answer(&fx, &answer, &["map", "."]);
     assert!(map.status.success(), "{map:?}");
     fx.write("src/WidgetImpl.cs", &committed);
 
@@ -482,7 +589,7 @@ fn index_freshness_ac_5_reuse_is_keyed_on_the_bytes_indexed() {
     restore_mtime(&path, when);
 
     for mtime_reuse in [None, Some("1")] {
-        let mut cmd = std::process::Command::new(fixture::rust_bin());
+        let mut cmd = test_process::devscout_command();
         cmd.args(["map", "."])
             .current_dir(&fx.root)
             .env("HOME", &fx.home)

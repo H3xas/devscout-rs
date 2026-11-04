@@ -95,11 +95,10 @@ pub(super) fn resolve_ctor_param(
     usings: &FileUsings,
     ns: &str,
     index: &DefIndex,
-    aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
     implementors_by_base_name: &HashMap<String, Vec<usize>>,
 ) -> CtorDiResolution {
-    match resolve_ref(ref_, usings, ns, index, aliases, file_contexts) {
+    match resolve_ref(ref_, usings, ns, index, file_contexts) {
         Resolution::Ambiguous(candidate_indices, _) => {
             CtorDiResolution::Ambiguous(candidate_indices)
         }
@@ -135,7 +134,6 @@ pub(super) fn resolve_ctor_param(
                     &cand_ctx.usings,
                     &cand_def.namespace,
                     index,
-                    &cand_ctx.aliases,
                     file_contexts,
                 );
                 let Resolution::Resolved(resolved_iface, _) = base_res else {

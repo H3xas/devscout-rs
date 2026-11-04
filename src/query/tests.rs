@@ -28,6 +28,7 @@ mod pick;
 mod read;
 mod refs_bare_member;
 mod refs_enum;
+mod refs_lossy;
 mod refs_tables;
 mod symbol;
 mod test_path;

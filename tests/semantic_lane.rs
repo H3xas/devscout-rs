@@ -114,6 +114,24 @@ fn an_untracked_file_is_reported_as_a_stale_artifact_on_a_dirty_tree() {
     assert_eq!(fx.audit_lane(), "syntax");
 }
 
+#[cfg(unix)]
+#[test]
+fn non_utf8_status_ac_7_the_compiler_fact_check_counts_a_non_utf8_record_as_dirty() {
+    let fx = Fixture::build("non-utf8-dirty-tree");
+    admit_fresh(&fx, vec![]);
+    let out = fx.run_with_status_answer(b"?? notes-\xe9.txt\0", &["map", "src"]);
+    assert!(out.status.success(), "map failed: {out:?}");
+    let stdout = String::from_utf8(out.stdout).expect("stdout is utf-8");
+
+    let g = fx.graph();
+    assert_not_applied(
+        &stdout,
+        &g,
+        "lane: syntax (enriched lane not applied: stale-artifact: working-tree-dirty)",
+        json!({"state": "not-applied", "reason": "stale-artifact", "detail": "working-tree-dirty"}),
+    );
+}
+
 #[test]
 fn a_second_map_from_the_same_stale_artifact_writes_identical_bytes() {
     let fx = Fixture::build("stale-twice");

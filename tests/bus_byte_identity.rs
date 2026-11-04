@@ -14,9 +14,11 @@
 //! tree instead, the same way `tests/semantic_audit.rs` and
 //! `tests/semantic_audit_direction.rs` already stage these exact fixtures.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
@@ -58,9 +60,11 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
+            .env("HOME", &self.root)
             .env("SCOUT_REGISTRY", &self.registry)
+            .env("SCOUT_CONTENT_DB", self.root.join("content.db"))
             .args(args)
             .output()
             .unwrap()
@@ -125,9 +129,12 @@ const SEMANTIC_SHA256: &str = "740b8f6abb2863bd4d5a9c6876b8cbf4b609d102c4aa9e03c
 // Re-derived when `overload.Same(1)` selected OverloadBase.Same(int) instead
 // of OverloadDerived.Same(string). The 107-edge count and every other graph
 // field stayed identical to the previous fixture graph.
+// Re-derived when a private field stopped hiding an accessible base member:
+// `shadow.InheritedProp` selects Root instead of ShadowField. Every other
+// graph byte stays unchanged.
 // Re-derived for schema 4 by the same rule: four edges gained the key.
-const DIRECTION_LEN: usize = 29931;
-const DIRECTION_SHA256: &str = "4d9d41acbd91de809cec3c68fbe04f08841b0bc944aa57ab88d7067a1609bd70";
+const DIRECTION_LEN: usize = 29917;
+const DIRECTION_SHA256: &str = "6e349c988f02847dc2e0444abc3209e370bdc7cc3480931b9accf7ce31fde023";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {

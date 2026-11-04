@@ -9,13 +9,20 @@
 //! the fixture, with `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB` pointed at a
 //! fresh temp dir, the same isolation rule the other `cli_*` tests follow.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
+
+#[path = "cli_angular_templates/entity_cache.rs"]
+mod entity_cache;
+#[path = "cli_angular_templates/entity_decoding.rs"]
+mod entity_decoding;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -31,6 +38,7 @@ const SEARCH_HTML: &str = "src/app/search-list.component.html";
 const ALPHA_HTML: &str = "src/app/panels/alpha-panel.component.html";
 const BETA_HTML: &str = "src/app/panels/beta-panel.component.html";
 const GAP_HTML: &str = "src/app/gap-showcase.component.html";
+const GAP_TS: &str = "src/app/gap-showcase.component.ts";
 const KINDS_TS: &str = "src/app/member-kinds.component.ts";
 const SOURCES_TS: &str = "src/app/template-sources.component.ts";
 const ORPHAN_HTML: &str = "src/app/orphan-view.html";
@@ -95,7 +103,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -487,7 +495,6 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
         .collect();
     let expected = [
         (GAP_HTML, 1, "control-flow-block"),
-        (GAP_HTML, 4, "unparsed-expression"),
         (GAP_HTML, 5, "unknown-member"),
         (KINDS_TS, 11, "unknown-member"),
         (SOURCES_TS, 8, "template-url-unresolved"),
@@ -496,7 +503,17 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
     ]
     .map(|(f, l, r)| (f.to_string(), l, r.to_string()));
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 7);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 6);
+    let gap_showcase = owner(GAP_TS, "GapShowcase");
+    assert_eq!(
+        edges_of(&graph, &gap_showcase, "firstTerm"),
+        [site(GAP_HTML, 4)],
+        "the encoded conjunction no longer costs the reads on that line"
+    );
+    assert_eq!(
+        edges_of(&graph, &gap_showcase, "ready"),
+        [site(GAP_HTML, 4)]
+    );
     let keys: Vec<&String> = graph.as_object().unwrap().keys().collect();
     assert_eq!(keys.last().unwrap().as_str(), "template_unsupported");
     assert_eq!(
@@ -544,17 +561,17 @@ fn angular_templates_ac_8_a_template_edit_is_seen_by_the_next_map() {
 fn angular_templates_ac_8_an_earlier_cache_generation_is_not_read() {
     let fx = Fixture::build("ac8-generation");
     let graph_dir = fx.repo.join(".scout/graph");
-    let current = graph_dir.join("fragments-v45.json");
+    let current = graph_dir.join("fragments-v52.json");
     let cached = fs::read_to_string(&current).expect("current cache");
     assert!(
         cached.contains("\"html\":1"),
         "templates are cached as their own shape"
     );
-    let index = fs::read_to_string(graph_dir.join("fragments-index-v45.json")).unwrap();
+    let index = fs::read_to_string(graph_dir.join("fragments-index-v52.json")).unwrap();
     fs::write(graph_dir.join("fragments-v41.json"), &cached).unwrap();
     fs::write(graph_dir.join("fragments-index-v41.json"), &index).unwrap();
     fs::remove_file(&current).unwrap();
-    fs::remove_file(graph_dir.join("fragments-index-v45.json")).unwrap();
+    fs::remove_file(graph_dir.join("fragments-index-v52.json")).unwrap();
 
     let out = fx.expect_ok(&["map", "."]);
     assert!(out.contains("graph rebuilt"), "{out}");

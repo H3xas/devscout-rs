@@ -600,15 +600,29 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // restored before the run ended is still a file whose bytes this index did
     // not see. Either read failing leaves the union unknown, and the record
     // then publishes without it -- uncertifiable, which is the honest answer.
+    // A relevant-shaped non-UTF-8 path in either read does the same: the index
+    // cannot name it, so it cannot be recorded as dirty, and dropping it would
+    // publish a set that hides an edit.
     let status2 = freshness::status::git_status_paths(root, &pathspecs, None).ok();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
         (Some(t0), Some(t2)) => {
-            let mut union: std::collections::BTreeSet<String> = t0
-                .union(t2)
-                .filter(|p| freshness::relevance::is_relevant(p, &scope))
-                .cloned()
-                .collect();
-            Some(std::mem::take(&mut union).into_iter().collect())
+            let relevant_lossy = [t0, t2].iter().any(|status| {
+                status
+                    .lossy
+                    .iter()
+                    .any(|p| freshness::relevance::is_relevant_non_utf8(p, &scope))
+            });
+            if relevant_lossy {
+                None
+            } else {
+                let mut union: std::collections::BTreeSet<String> = t0
+                    .utf8
+                    .union(&t2.utf8)
+                    .filter(|p| freshness::relevance::is_relevant(p, &scope))
+                    .cloned()
+                    .collect();
+                Some(std::mem::take(&mut union).into_iter().collect())
+            }
         }
         _ => None,
     };

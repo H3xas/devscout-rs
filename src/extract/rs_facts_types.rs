@@ -119,7 +119,7 @@ pub struct RsSite {
     /// Whether the site was found inside a macro invocation's arguments.
     #[serde(default, skip_serializing_if = "is_false")]
     pub mac: bool,
-    /// The parser start point of the last segment, from the v45 cache on.
+    /// The parser start point of the last segment, from the v52 cache on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
     /// One point per segment, written only when the path spans lines.

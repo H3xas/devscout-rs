@@ -2,6 +2,8 @@
 //! when the reading worktree owns the index and the file on disk still hashes
 //! to the bytes that index recorded.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -34,7 +36,7 @@ fn hook_read_with_path(
     payload: &str,
     path_override: Option<String>,
 ) -> String {
-    let mut cmd = Command::new(fixture::rust_bin());
+    let mut cmd = test_process::devscout_command();
     cmd.args(["hook", "read"])
         .current_dir(dir)
         .env("HOME", &fx.home)
@@ -79,7 +81,7 @@ fn index_freshness_ac_9_an_offer_comes_from_the_owning_worktree() {
 fn index_freshness_ac_9_a_sibling_worktree_gets_no_offer() {
     let (fx, _sha) = Fixture::mapped("ac9-sibling", BASELINE);
     let linked = fx.add_worktree("linked");
-    let init = Command::new(fixture::rust_bin())
+    let init = test_process::devscout_command()
         .args(["init", "--no-hooks", "--no-map"])
         .current_dir(&linked)
         .env("HOME", &fx.home)

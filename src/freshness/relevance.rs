@@ -122,6 +122,18 @@ pub fn is_relevant(rel: &str, scope: &[String]) -> bool {
     is_indexed_path(rel, scope) || is_config_input(rel, scope)
 }
 
+/// Whether a `git status` record whose path is not UTF-8 has a relevant shape.
+///
+/// The shape test reads only ASCII parts and the scope prefix, and a
+/// replacement character never equals an ASCII byte, so the lossy text matches
+/// every shape the path's own bytes match. A real name that holds U+FFFD can
+/// only make an irrelevant path read as relevant, which costs an `unknown`
+/// answer, never a wrong `fresh`.
+#[must_use]
+pub fn is_relevant_non_utf8(lossy: &str, scope: &[String]) -> bool {
+    is_relevant(lossy, scope)
+}
+
 /// The pathspecs a `git status` read needs beyond [`super::status::scope_pathspecs`].
 ///
 /// They cover every configuration input the relevance predicate accepts from
@@ -223,6 +235,42 @@ mod tests {
         assert!(is_config_input("Cargo.toml", &s));
         assert!(is_config_input("deep/App.csproj", &s));
         assert!(config_pathspecs(&s).is_empty());
+    }
+
+    #[test]
+    fn non_utf8_status_ac_2_the_shape_is_judged_on_the_lossy_text() {
+        let s = scope(&["src"]);
+        let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+
+        for bytes in [&b"src/caf\xe9.cs"[..], b"src/caf\xe9/A.cs"] {
+            assert!(
+                is_relevant_non_utf8(&lossy(bytes), &s),
+                "an indexed path: {:?}",
+                lossy(bytes)
+            );
+        }
+        for bytes in [
+            &b"src/caf\xe9.csproj"[..],
+            b"src/caf\xe9/Cargo.toml",
+            b"caf\xe9.csproj",
+        ] {
+            assert!(
+                is_relevant_non_utf8(&lossy(bytes), &s),
+                "a configuration input: {:?}",
+                lossy(bytes)
+            );
+        }
+        for bytes in [
+            &b"docs/caf\xe9.cs"[..],
+            b"src/caf\xe9.txt",
+            b"src/obj/caf\xe9.cs",
+        ] {
+            assert!(
+                !is_relevant_non_utf8(&lossy(bytes), &s),
+                "outside the shapes: {:?}",
+                lossy(bytes)
+            );
+        }
     }
 
     #[test]

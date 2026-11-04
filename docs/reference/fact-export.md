@@ -248,6 +248,11 @@ receiver is one of these:
 - a lambda parameter that a catalogue signature types, through nested lambdas
 - a field, property, parameter or explicitly typed local whose written type
   qualifies to a catalogue type
+- a field or property that a C# fragment records with a type, declared in
+  another part of the same partial type, in a repository class on the
+  class-base chain of the enclosing type, or in those places for an enclosing
+  type. The type qualifies in the context of its own declaring file, so the
+  walked file need not import the catalogue namespace
 - a static catalogue type, or the return value of another catalogue call
 - for a chain start (`AddMassTransit`, `AddMassTransitTestHarness`,
   `AddOptions<T>`, `Configure<T>`), any receiver, also a dotted or untyped one
@@ -390,3 +395,10 @@ recomputes the payload digest and compares it with the trailer, and refuses a
 `\r`, a missing final newline, a missing trailer and a mismatched digest. It has
 no dependencies and holds one line at a time, so a consumer can lift it as a
 starting point.
+
+The checker decodes the stream as strict UTF-8. It refuses a byte sequence that
+UTF-8 cannot represent with `the stream is not valid UTF-8`. This rule covers a
+sequence that the stream ends in the middle of. A literal `U+FFFD` in the text
+stays valid, because the bytes decide and not the decoded characters. A leading
+byte order mark is not stripped, so it keeps its existing refusal as a line that
+is not JSON.

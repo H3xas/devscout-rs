@@ -78,6 +78,24 @@ pub fn utf16_index(byte: usize) -> usize {
 }
 
 // ---------------------------------------------------------------------------
+// C# grammar seam. `new_parser` above already builds the C# parser; this pair
+// only names that grammar the way `parse_ts_js` and `parse_rust` name theirs,
+// so a caller choosing a grammar by extension reads one uniform set of seams.
+// ---------------------------------------------------------------------------
+
+/// Whether `rel` is a C# file, by its last `.` extension like `ts_grammar_for`.
+pub fn is_csharp(rel: &str) -> bool {
+    rel.rfind('.').is_some_and(|dot| &rel[dot..] == ".cs")
+}
+
+/// One parse of C# source given as UTF-16 units. `None` only on the same
+/// cancellation edge cases as `parse_ts_js`; a syntax error is an ERROR node
+/// inside a still-present tree.
+pub fn parse_csharp(units: &[u16]) -> Option<tree_sitter::Tree> {
+    new_parser().parse_utf16_le(units, None)
+}
+
+// ---------------------------------------------------------------------------
 // `parse` subcommand -- seed text dump.
 // ---------------------------------------------------------------------------
 
@@ -378,6 +396,34 @@ fn new_rust_parser() -> Parser {
 /// inside a still-present tree.
 pub fn parse_rust(units: &[u16]) -> Option<tree_sitter::Tree> {
     new_rust_parser().parse_utf16_le(units, None)
+}
+
+#[cfg(test)]
+mod csharp_grammar_tests {
+    use super::*;
+
+    #[test]
+    fn is_csharp_is_true_only_for_the_cs_extension() {
+        assert!(is_csharp("a/b.cs"));
+        assert!(is_csharp("Program.cs"));
+        assert!(!is_csharp("a/b.csx"));
+        assert!(!is_csharp("a/b.CS"));
+        assert!(!is_csharp("a/b.ts"));
+        assert!(!is_csharp("cs"));
+    }
+
+    #[test]
+    fn the_csharp_seam_parses_a_namespace_and_reports_no_error() {
+        let tree = parse_csharp(&utf16_units("namespace N;\nclass C { }\n"))
+            .expect("the C# grammar returns a tree");
+        let root = tree.root_node();
+        assert_eq!(root.kind(), "compilation_unit");
+        assert!(!root.has_error());
+        assert_eq!(
+            root.named_child(1).map(|n| n.kind()),
+            Some("class_declaration")
+        );
+    }
 }
 
 #[cfg(test)]

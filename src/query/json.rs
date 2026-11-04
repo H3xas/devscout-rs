@@ -26,8 +26,8 @@ pub(crate) enum J {
     Str(String),
     UInt(u64),
     RawNum(String),
-    // Only ever built as `true`: `heuristic: true` is written and the key is
-    // omitted entirely otherwise, so a `false` never reaches this encoder.
+    // Written both ways: `heuristic` is omitted rather than written as
+    // `false`, and `at` reports `parseErrors` false as a key of its own.
     Bool(bool),
     Arr(Vec<J>),
     Obj(Vec<(&'static str, J)>),

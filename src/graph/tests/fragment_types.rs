@@ -45,6 +45,7 @@ fn frag_def_with_bases(
         methods: methods.iter().map(|s| s.to_string()).collect(),
         properties: properties.iter().map(|s| s.to_string()).collect(),
         fields: fields.iter().map(|s| s.to_string()).collect(),
+        private_members: Vec::new(),
         method_returns: mr,
         extension_methods: extension_methods
             .iter()

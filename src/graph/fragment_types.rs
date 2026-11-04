@@ -41,6 +41,13 @@ pub struct FragDef {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     /// The fields value.
     pub fields: Vec<String>,
+    /// Private property and field names; absent in fragments from an older generation.
+    #[serde(
+        default,
+        rename = "privateMembers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub private_members: Vec<String>,
     /// Member name -> declared return type NAME, in FIRST-DECLARATION SOURCE
     /// ORDER -- deliberately `OrderedMap`, never a `BTreeMap`: this is an
     /// ordered pair list, and sorting the keys here would break the
@@ -275,7 +282,7 @@ pub struct FragDef {
     #[serde(default, rename = "endLine", skip_serializing_if = "is_zero")]
     /// The end line value.
     pub end_line: usize,
-    /// The parser points that bound the declaration, from the v45 cache on.
+    /// The parser points that bound the declaration, from the v52 cache on.
     #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
     pub start_at: Option<Point>,
     /// See `start_at`.
@@ -379,6 +386,9 @@ pub enum FragUsing {
         target: String,
         /// Whether the directive is global.
         global: bool,
+        /// The namespace the directive is declared in, read as `Plain`'s.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        namespace: String,
     },
     /// The value value.
     Plain {
@@ -606,7 +616,7 @@ pub struct FragRef {
     /// Per written value argument. Null slots are deliberately unknown.
     #[serde(default, rename = "argTypes", skip_serializing_if = "Option::is_none")]
     pub arg_types: Option<Vec<Option<FragArgType>>>,
-    /// The parser start point of the reference, from the v45 cache on.
+    /// The parser start point of the reference, from the v52 cache on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
 }

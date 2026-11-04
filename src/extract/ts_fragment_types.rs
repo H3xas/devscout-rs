@@ -36,7 +36,7 @@ pub struct TsFragmentDef {
     #[serde(default, skip_serializing_if = "is_false")]
     /// Whether this declaration is private to its file.
     pub local: bool,
-    /// The parser points that bound the declaration, from the v45 cache on.
+    /// The parser points that bound the declaration, from the v52 cache on.
     #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
     pub start_at: Option<Point>,
     /// See `start_at`.
@@ -120,7 +120,7 @@ pub struct TsRef {
     pub member: Option<String>,
     /// The line value.
     pub line: usize,
-    /// The parser start point of the node that gives `line`, from the v45
+    /// The parser start point of the node that gives `line`, from the v52
     /// cache on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,

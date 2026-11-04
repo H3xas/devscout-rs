@@ -32,6 +32,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 methods: d.methods.clone(),
                 properties: d.properties.clone(),
                 fields: d.fields.clone(),
+                private_members: d.private_members.clone(),
                 method_returns: {
                     let mut m = OrderedMap::new();
                     for (name, returns) in &d.method_returns {
@@ -155,10 +156,12 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                     alias,
                     target,
                     global,
+                    namespace,
                 } => FragUsing::Alias {
                     alias: alias.clone(),
                     target: target.clone(),
                     global: *global,
+                    namespace: namespace.clone(),
                 },
                 extract::UsingRecord::Plain {
                     text,
@@ -327,6 +330,7 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 methods: Vec::new(),
                 properties: Vec::new(),
                 fields: Vec::new(),
+                private_members: Vec::new(),
                 method_returns: OrderedMap::new(),
                 extension_methods: Vec::new(),
                 bases: Vec::new(),

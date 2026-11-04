@@ -63,6 +63,7 @@ fn rebuild_graph_reuses_a_cached_fragment_at_matching_mtime() {
             methods: vec![],
             properties: vec![],
             fields: vec![],
+            private_members: Vec::new(),
             method_returns: OrderedMap::new(),
             extension_methods: vec![],
             bases: vec![],

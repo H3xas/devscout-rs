@@ -11,6 +11,7 @@ fn using_alias_directive_captures_alias_and_target() {
             alias,
             target,
             global,
+            namespace: _,
         } => {
             assert_eq!(alias, "Widgets");
             assert_eq!(target, "Fixtures.Widgets.Catalog");

@@ -36,7 +36,7 @@ pub struct RsItem {
     /// The item's last line.
     #[serde(rename = "endLine")]
     pub end_line: usize,
-    /// The parser points that bound the span, from the v45 cache on.
+    /// The parser points that bound the span, from the v52 cache on.
     #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
     pub start_at: Option<Point>,
     /// See `start_at`.

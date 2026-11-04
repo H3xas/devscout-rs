@@ -1,9 +1,10 @@
 //! End-to-end module resolution cases scored against TypeScript targets.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -55,7 +56,7 @@ impl Case {
     }
 
     fn run(&self, args: &[&str]) {
-        let output = Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let output = test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)

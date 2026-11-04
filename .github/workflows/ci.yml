@@ -99,8 +99,16 @@ jobs:
       # The export contract's second reader: a dependency-free Node check
       # streams each pinned export, validates every line against the committed
       # schema and recomputes the trailer's payload digest, then refuses each
-      # negative fixture for its own named reason. It runs on the runner's own
-      # node rather than through a pinned `actions/setup-node`.
+      # negative fixture for its own named reason. The runtime is pinned to one
+      # patch because the runner image's own node decides what this check
+      # tests, so an image update could change the checker's runtime without a
+      # repository change. Setup failure stops the job: there is no
+      # ambient-node fallback.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+
       - name: Fact export round trip (node)
         run: |
           node --version

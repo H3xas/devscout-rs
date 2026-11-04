@@ -14,6 +14,8 @@ use super::members::{
     inherited_member_declared, member_shape, member_vouched, typed_receiver_base_member,
     typed_receiver_precise_target,
 };
+use super::overload_abstention::abstains;
+use super::private_members::private_member_in_closure;
 use super::property_hop::property_hop_target;
 use super::provenance::{self, Step};
 use super::reach::attach_reach;
@@ -187,7 +189,7 @@ pub fn resolve_graph_with_model(
                     res: result,
                     narrowed_away: result_narrowed_away,
                 } = narrow_tracked(
-                    resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                    resolve_ref(r, usings, ns, &index, &file_contexts),
                     site_unit,
                     &admission,
                 );
@@ -221,16 +223,18 @@ pub fn resolve_graph_with_model(
                         if let Some(target) =
                             base_member_for_ref(&index, &file_contexts, *start, r, file)
                         {
-                            edges.push(Edge::uses_member(
-                                file.clone(),
-                                r.line,
-                                index.defs[target].id.clone(),
-                                index.defs[target].file.clone(),
-                                r.member.clone(),
-                                None,
-                            ));
-                            provenance::note(&edges, Step::BaseMember);
-                            edges_by_kind.uses_member += 1;
+                            if !abstains(&index, &file_contexts, target, r, file) {
+                                edges.push(Edge::uses_member(
+                                    file.clone(),
+                                    r.line,
+                                    index.defs[target].id.clone(),
+                                    index.defs[target].file.clone(),
+                                    r.member.clone(),
+                                    None,
+                                ));
+                                provenance::note(&edges, Step::BaseMember);
+                                edges_by_kind.uses_member += 1;
+                            }
                         }
                     }
                     emitted = true;
@@ -247,7 +251,6 @@ pub fn resolve_graph_with_model(
                             ns,
                             r,
                             usings,
-                            aliases,
                             &file_contexts,
                             BareMemberLookup::TypePriority,
                         );
@@ -355,25 +358,30 @@ pub fn resolve_graph_with_model(
                                 file,
                             ) {
                                 Some(target)
-                            } else if (r.generic && r.qualified.is_none())
-                                || (r.qualified.is_some() && via == Via::Qualified)
+                            } else if ((r.generic && r.qualified.is_none())
+                                || (r.qualified.is_some() && via == Via::Qualified))
+                                && !private_member_in_closure(&index, &file_contexts, idx, r)
                             {
                                 Some(idx)
                             } else {
                                 None
                             };
                             if let Some(target) = target {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::QualifierType);
-                                edges_by_kind.uses_member += 1;
-                                emitted = true;
+                                if abstains(&index, &file_contexts, target, r, file) {
+                                    emitted = true;
+                                } else {
+                                    edges.push(Edge::uses_member(
+                                        file.clone(),
+                                        r.line,
+                                        index.defs[target].id.clone(),
+                                        index.defs[target].file.clone(),
+                                        r.member.clone(),
+                                        None,
+                                    ));
+                                    provenance::note(&edges, Step::QualifierType);
+                                    edges_by_kind.uses_member += 1;
+                                    emitted = true;
+                                }
                             }
                         }
                     }
@@ -434,7 +442,7 @@ pub fn resolve_graph_with_model(
                     {
                         let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
                         if let Resolution::Resolved(oidx, _) =
-                            resolve_ref(&probe, usings, ns, &index, aliases, &file_contexts)
+                            resolve_ref(&probe, usings, ns, &index, &file_contexts)
                         {
                             // `base.Make().Validate()`: the owner the
                             // extractor could name is the ENCLOSING type
@@ -512,15 +520,8 @@ pub fn resolve_graph_with_model(
                         // tier below -- precision, admission, narrowing --
                         // treats the site exactly like any other typed
                         // receiver.
-                        receiver_field = lambda_slot_receiver_type(
-                            &index,
-                            &file_contexts,
-                            ns,
-                            usings,
-                            aliases,
-                            r,
-                            slot,
-                        );
+                        receiver_field =
+                            lambda_slot_receiver_type(&index, &file_contexts, ns, usings, r, slot);
                         receiver_type_name = receiver_field.as_ref().map(|f| f.type_name.clone());
                     } else if r.qualified.is_none() && !r.generic && !r.receiver_local {
                         // `receiver_type` AND `receiver_call_owner` are both
@@ -552,7 +553,6 @@ pub fn resolve_graph_with_model(
                             ns,
                             r,
                             usings,
-                            aliases,
                             &file_contexts,
                             BareMemberLookup::ReceiverFallback,
                         );
@@ -649,21 +649,25 @@ pub fn resolve_graph_with_model(
                                 file,
                             );
                             if let Some(target) = target {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::TypedReceiver);
-                                edges_by_kind.uses_member += 1;
-                                // Tier (e) RECORDS its claim: the extension
-                                // tier below reads `emitted`, and that is
-                                // exactly what implements C#'s shadowing
-                                // rule (see that tier's note).
-                                emitted = true;
+                                if abstains(&index, &file_contexts, target, r, file) {
+                                    emitted = true;
+                                } else {
+                                    edges.push(Edge::uses_member(
+                                        file.clone(),
+                                        r.line,
+                                        index.defs[target].id.clone(),
+                                        index.defs[target].file.clone(),
+                                        r.member.clone(),
+                                        None,
+                                    ));
+                                    provenance::note(&edges, Step::TypedReceiver);
+                                    edges_by_kind.uses_member += 1;
+                                    // Tier (e) RECORDS its claim: the extension
+                                    // tier below reads `emitted`, and that is
+                                    // exactly what implements C#'s shadowing
+                                    // rule (see that tier's note).
+                                    emitted = true;
+                                }
                             } else if nullable_veto {
                                 emitted = true;
                             }
@@ -1168,7 +1172,6 @@ pub fn resolve_graph_with_model(
                     usings,
                     ns,
                     &index,
-                    aliases,
                     &file_contexts,
                     &implementors_by_base_name,
                 );
@@ -1187,7 +1190,7 @@ pub fn resolve_graph_with_model(
             }
 
             match narrow_by_reachability(
-                resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                resolve_ref(r, usings, ns, &index, &file_contexts),
                 site_unit,
                 &admission,
             ) {

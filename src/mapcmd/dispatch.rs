@@ -289,6 +289,47 @@ mod tests {
     }
 
     #[test]
+    fn supporting_inputs_ac_5_declared_suffixes_and_the_walk_agree_with_the_dispatch() {
+        let matrix = crate::support_matrix::embedded().expect("the committed data file parses");
+        for suffix in crate::walk::SOURCE_EXT {
+            let rel = format!("a{suffix}");
+            let declared = matrix.language_for_suffix(suffix).is_some()
+                || matrix.supporting_input_for_suffix(suffix).is_some();
+            assert_eq!(declared, is_graph_source(&rel), "{rel}");
+        }
+        // Every declared suffix is walked, so a declaration cannot name a
+        // format the walker never emits and escape the comparison above.
+        for language in matrix.languages() {
+            for suffix in &language.suffixes {
+                assert!(
+                    crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                    "{suffix}"
+                );
+            }
+        }
+        for input in matrix.supporting_inputs() {
+            for suffix in &input.suffixes {
+                assert!(
+                    crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                    "{suffix}"
+                );
+                assert!(is_graph_source(&format!("a{suffix}")), "{suffix}");
+            }
+        }
+        // Walked and never a graph source: the two formats the matrix names as
+        // neither a language nor a supporting input.
+        for suffix in [".md", ".json"] {
+            assert!(crate::walk::SOURCE_EXT.contains(&suffix), "{suffix}");
+            assert!(!is_graph_source(&format!("a{suffix}")), "{suffix}");
+            assert!(matrix.language_for_suffix(suffix).is_none(), "{suffix}");
+            assert!(
+                matrix.supporting_input_for_suffix(suffix).is_none(),
+                "{suffix}"
+            );
+        }
+    }
+
+    #[test]
     fn a_rust_file_is_a_graph_source() {
         assert!(is_graph_source("src/lib.rs"));
         assert!(!is_graph_source("src/lib.rs.bak"));
