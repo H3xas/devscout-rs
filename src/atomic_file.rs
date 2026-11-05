@@ -92,23 +92,6 @@ fn replace_via(
     Ok(())
 }
 
-/// Publishes the file at `created` under `target` only when no entry holds
-/// `target`, and removes `created` in every case.
-///
-/// The hard link never replaces or follows an entry at `target`, so of several
-/// writers racing for one name exactly one publishes. `Ok(false)` means an
-/// entry was already there; the caller decides whether it may use it.
-#[cfg_attr(not(unix), allow(dead_code))]
-pub(crate) fn publish_if_absent(created: &Path, target: &Path) -> io::Result<bool> {
-    let linked = fs::hard_link(created, target);
-    let _ = fs::remove_file(created);
-    match linked {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
 /// The candidate temporary names for `target`: `.{name}.tmp.{pid}.{counter}`,
 /// in the target's own directory so the final rename stays same-filesystem.
 pub(crate) fn tmp_names(target: &Path) -> impl Iterator<Item = PathBuf> {

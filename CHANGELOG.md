@@ -62,8 +62,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   written extension is tried first, then the JavaScript twin's candidates
   ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
-  index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
-  ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
+  index copy that keeps only stat data and the fsmonitor, untracked-cache and end-of-entries
+  extensions. The real index stays untouched ([Storage](docs/reference/storage.md)).
 - **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
   letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
   no longer panics the resolver, so `map` writes its graph.
