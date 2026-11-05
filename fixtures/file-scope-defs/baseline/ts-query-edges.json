@@ -728,6 +728,7 @@
     {
       "from_file": "src/tree/walk.ts",
       "from_line": 2,
+      "inside": "target",
       "kind": "call",
       "to": "src/tree/walk.ts#walkTree",
       "to_file": "src/tree/walk.ts"

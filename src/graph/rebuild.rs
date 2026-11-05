@@ -216,6 +216,7 @@ pub fn rebuild_graph_with_crates(
     crate::semantic::record_lane(lane, &mut graph.stats);
     crate::rsgraph::append_rust(&mut graph, &merged_rs);
     crate::rsgraph::append_rust_edges(&mut graph, &merged_rs, crates);
+    super::mark_inside(&mut graph);
     let no_inputs = crate::transport::TransportInputs::default();
     graph.transport = crate::transport::assemble(
         root,

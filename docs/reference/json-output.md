@@ -377,6 +377,20 @@ side-effect or `export *` statement binds no name and yields no `import` row; it
 calls still answer as `call` rows. A `graph.json` written before the field existed loads and
 answers with no `import` table until the next `map` rewrites it.
 
+**`inside`.** In `graph.json` schema 4, an edge of the nine inbound kinds (`inherits`,
+`uses-type`, `uses-member`, `import`, `call`, `jsx-use`, `dispatch`, `implements` and `overrides`)
+carries `inside` as its last key when its reference lies inside the declaration of its target in
+the same file. The value `"target"` marks a reference inside the target's own declaration. The
+value `"enum"` marks a reference to an enum member that lies inside the declaration of its enum
+but outside the member. `map` decides from the parser points it records in the fragment cache. So
+a reference from a sibling declaration or from top-level code on the first or last line of the
+declaration gets no key. An edge without a recorded point, which is a compiler-discovered
+`uses-member` edge or an inline Angular template edge, gets the key when its line is inside the
+line span of the target. `read` hides each row whose edge has the key: `"target"` always, and
+`"enum"` only when `read` names the enum itself. `refs` and the other verbs do not read the key,
+and no query answer shows it. On a schema-3 `graph.json`, `read` hides a row when its line is
+inside the line span of the declaration, until the next `map` rebuilds the graph.
+
 **Unresolved TypeScript imports.** `graph.json` schema 3 appends `unresolved_imports` only when a
 declared-mode scope has imports without an indexed implementation target. A row has `from_file`,
 `from_line`, `target` (the source specifier) and one closed `reason`; see the

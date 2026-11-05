@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::fragment_types::{is_false, is_zero};
+use super::inside::BuildOnly;
+use crate::extract::Extent;
 
 // ---------------------------------------------------------------------------
 // graph.json schema.
@@ -49,4 +51,8 @@ pub struct Def {
     #[serde(default, skip_serializing_if = "is_false")]
     /// Whether this definition is private to its file.
     pub local: bool,
+    /// The parser extent of the primary declaration, which the containment
+    /// pass reads and clears before the graph is written.
+    #[serde(skip)]
+    pub extent: BuildOnly<Option<Extent>>,
 }

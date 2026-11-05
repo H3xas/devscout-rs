@@ -129,6 +129,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
   both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **`read` lists a reference on the first or last line of its declaration when it is outside it.**
+  `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
+  `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
 
 ### Upgrade
 
@@ -152,6 +155,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular binding gains the reads of its character
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 53. The next
+  `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
+  line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
 ## [0.10.0] - 2026-10-19
 
