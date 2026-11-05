@@ -202,8 +202,9 @@ call is not. A type annotation, an `extends`/`implements` clause, a value passed
 a member reached through a chain or a local (`store.total()`) still records no reference edge.
 A named re-export of a name its target module only re-exports again binds no definition. Packages
 outside the repository's workspace and aliases remain external. JavaScript query answers are read
-but have not had a separate query-level parity measurement. Editing configuration alone does not
-re-resolve the existing graph; run `map` again.
+but have not had a separate query-level parity measurement. A query does not re-resolve the graph
+after a configuration edit. It reads `stale` until the next `map` resolves the graph again:
+[TypeScript modules](../reference/typescript-modules.md).
 
 ## Angular templates
 

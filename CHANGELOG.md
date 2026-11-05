@@ -150,6 +150,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`read` lists a reference on the first or last line of its declaration when it is outside it.**
   `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
   `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
+- **A TypeScript configuration edit re-resolves at the next `map`.** A changed `tsconfig.json`,
+  `extends` target, `package.json` or `pnpm-workspace.yaml` that resolution reads makes a query
+  read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 
 ### Upgrade
 

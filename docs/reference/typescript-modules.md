@@ -117,8 +117,23 @@ no package facts; a refused module setting declares no mode for that config chai
 does not parse contributes no option and is reported as refused. The fallback never probes a target
 that contradicts a declared mode.
 
-`map` must run again after changing `tsconfig.json`, `package.json` or `pnpm-workspace.yaml` alone;
-a configuration edit does not re-resolve the existing graph during a query. Type-level resolution,
-declaration files, JSON modules, project references, `rootDirs`, `moduleSuffixes`, `jsconfig.json`,
-Yarn Plug'n'Play and `node_modules` internals are outside this resolver. See
-[How names resolve](../explanation/resolution.md#typescript-imports) for the graph/query boundary.
+The next `map` resolves the graph again after you edit, add or remove one of these configuration
+inputs. A query before that `map` reads `stale` and counts the file in `changedFiles`.
+
+- A `tsconfig.json` in the directory of an indexed file or in one of its parent directories.
+- The `tsconfig.json` and the `tsconfig.base.json` at the repository root.
+- A file that a relative `extends` names, in a chain of at most four files. This includes a file
+  that did not exist at the last `map`.
+- Each `package.json` and `pnpm-workspace.yaml` that the package walk reads. The walk runs only
+  when a declared module mode needs package facts.
+
+The resolver follows only an `extends` that is a relative string, such as
+`"extends": "./tsconfig.base.json"`. It reads no package `extends`, such as
+`@tsconfig/node18/tsconfig.json`, no array `extends` and no file under `node_modules`. These files
+are not inputs, so a change to them is not seen. A configuration file that Git ignores, or that is a
+symbolic link, is also not watched.
+
+Type-level resolution, declaration files, JSON modules, project references, `rootDirs`,
+`moduleSuffixes`, `jsconfig.json`, Yarn Plug'n'Play and `node_modules` internals are outside this
+resolver. See [How names resolve](../explanation/resolution.md#typescript-imports) for the
+graph/query boundary.

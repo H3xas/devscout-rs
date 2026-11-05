@@ -21,6 +21,7 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/graph/project-units.json        csproj staleness sidecar (present only with a project model)
 <git-common-dir>/scout/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
 <git-common-dir>/scout/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
+<git-common-dir>/scout/graph/ts-inputs.json            TypeScript configuration-input staleness sidecar (present only when TypeScript resolution read a configuration file)
 <git-common-dir>/scout/graph/imported-edges.json       the imported cross-repo edge set `import-edges` writes
 <git-common-dir>/scout/graph/compiler-facts-v1.json    optional versioned compiler-fact artifact; absent unless `compiler-facts run|import` has admitted one
 <git-common-dir>/scout/log/queries.jsonl               query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)

@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -48,7 +49,10 @@ fn module_resolution_ac_1_modes_follow_nearest_declaring_chain() {
         "apps/b/tsconfig.json",
         r#"{"compilerOptions":{"module":"preserve"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/src/x.ts", "apps/b/x.ts", "apps/c/x.ts"]);
+    let scopes = read_modes(
+        &InputReader::new(&temp.0),
+        ["apps/a/src/x.ts", "apps/b/x.ts", "apps/c/x.ts"],
+    );
     assert_eq!(scopes.get("apps/a/src/x.ts").unwrap().mode, Mode::Node16);
     assert_eq!(scopes.get("apps/b/x.ts").unwrap().mode, Mode::Bundler);
     assert_eq!(scopes.get("apps/c/x.ts").unwrap().mode, Mode::Node10);
@@ -65,7 +69,7 @@ fn module_resolution_ac_1_classic_and_unrecognised_module_do_not_infer_a_mode() 
         "apps/a/tsconfig.json",
         r#"{"compilerOptions":{"moduleResolution":"CLASSIC"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/x.ts", "apps/b/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["apps/a/x.ts", "apps/b/x.ts"]);
     assert_eq!(scopes.get("apps/a/x.ts").unwrap().mode, Mode::Classic);
     assert!(scopes.get("apps/b/x.ts").is_none());
 }
@@ -81,7 +85,7 @@ fn module_resolution_ac_6_refused_option_leaves_chain_without_a_mode() {
         "apps/a/tsconfig.json",
         r#"{"compilerOptions":{"moduleResolution":"nodee"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["apps/a/x.ts"]);
     assert_eq!(scopes.get("apps/a/x.ts").unwrap().mode, Mode::Node16);
     assert_eq!(
         scopes.refused,

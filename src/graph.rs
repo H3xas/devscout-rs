@@ -147,7 +147,9 @@ pub use ordered::{OrderedMap, Percent1};
 pub(crate) use paths::atomic_write_json;
 pub use paths::fragment_generation;
 pub(crate) use paths::fragments_cache_path;
-pub use paths::{graph_json_path, project_units_path, rust_crates_path, transport_inputs_path};
+pub use paths::{
+    graph_json_path, project_units_path, rust_crates_path, transport_inputs_path, ts_inputs_path,
+};
 pub use rebuild::{rebuild_graph, rebuild_graph_with_crates, GraphFile, RebuildOutcome};
 
 #[cfg(test)]

@@ -74,23 +74,43 @@ pub fn resolve_graph_with_ts(
 /// The same resolve again, now with the repo's `.csproj` project model
 /// alongside.
 ///
-/// This is `devscout map`'s entry point, and the only one that can produce a
-/// graph carrying `units`. The other two wrap this one with `None`.
+/// This and `devscout map`'s own entry point are the only ones that can produce
+/// a graph carrying `units`. The other two wrap this one with `None`.
 ///
 /// `model` is `None` for a repo that declares no `.csproj`, and a `None`
 /// model must leave the resolve BYTE-IDENTICAL to what it was: `units` is
 /// omitted when empty, so the whole artifact is unchanged for such a tree.
-#[allow(
-    clippy::too_many_lines,
-    clippy::cognitive_complexity,
-    reason = "one ordered resolve pipeline whose stages share the same def index and file contexts; the None-model byte-identical guarantee only holds if every stage stays in this one place"
-)]
 pub fn resolve_graph_with_model(
     root: &Path,
     fragments_by_file: &[(String, Fragment)],
     ts_fragments_by_file: &[(String, crate::extract::TsFragment)],
     model: Option<&crate::project::ProjectModel>,
     semantic_layer: Option<&crate::semantic::SemanticLayer>,
+) -> Graph {
+    resolve_graph_with_read(
+        root,
+        fragments_by_file,
+        ts_fragments_by_file,
+        model,
+        semantic_layer,
+        None,
+    )
+}
+
+/// `devscout map`'s entry point: [`resolve_graph_with_model`] with the
+/// TypeScript resolution that `map` read before its rebuild decision.
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    reason = "one ordered resolve pipeline whose stages share the same def index and file contexts; the None-model byte-identical guarantee only holds if every stage stays in this one place"
+)]
+pub(crate) fn resolve_graph_with_read(
+    root: &Path,
+    fragments_by_file: &[(String, Fragment)],
+    ts_fragments_by_file: &[(String, crate::extract::TsFragment)],
+    model: Option<&crate::project::ProjectModel>,
+    semantic_layer: Option<&crate::semantic::SemanticLayer>,
+    ts_read: Option<&crate::tsgraph::TsResolution>,
 ) -> Graph {
     let index = build_def_index(fragments_by_file);
     // Ownership, resolved once for every fragment file and then once for every
@@ -1303,6 +1323,6 @@ pub fn resolve_graph_with_model(
         transport: Vec::new(),
         template_unsupported: Vec::new(),
     };
-    crate::tsgraph::extend_graph(root, ts_fragments_by_file, &mut graph);
+    crate::tsgraph::extend_graph(root, ts_fragments_by_file, ts_read, &mut graph);
     graph
 }

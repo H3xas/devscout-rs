@@ -451,9 +451,12 @@ query.
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
 
-`changedFiles` counts files by their bytes, never by size or modification time, and includes
+`changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or
-`Cargo.toml`, and a new file the walk would index.
+`Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
+resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
+`package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
+missing at map time counts when it appears.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr

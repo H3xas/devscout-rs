@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::Path;
 
 use serde_json::Value;
 
 use super::modes::RefusedConfig;
 use super::packages::Packages;
-use super::{dir_of, join_rel, strip_jsonc, TSCONFIG_CHAIN_LIMIT};
+use super::{dir_of, join_rel, strip_jsonc, InputReader, TSCONFIG_CHAIN_LIMIT};
 
 pub(super) struct BuildOutputs {
     mappings: HashMap<String, Mapping>,
@@ -51,15 +49,15 @@ impl BuildOutputs {
     }
 }
 
-pub(super) fn read_build_outputs(root: &Path, packages: &Packages) -> BuildOutputs {
+pub(super) fn read_build_outputs(reader: &InputReader, packages: &Packages) -> BuildOutputs {
     let mut mappings = HashMap::new();
     let mut refused = Vec::new();
     for package in packages.by_dir.values() {
         let mut dir = package.dir.as_str();
         loop {
             let config = join_rel(dir, "tsconfig.json").unwrap_or_default();
-            if root.join(&config).is_file() {
-                if let Some(mapping) = read_mapping(root, &config, &mut refused) {
+            if reader.is_file(&config) {
+                if let Some(mapping) = read_mapping(reader, &config, &mut refused) {
                     mappings.insert(package.dir.clone(), mapping);
                 }
                 break;
@@ -75,7 +73,11 @@ pub(super) fn read_build_outputs(root: &Path, packages: &Packages) -> BuildOutpu
     BuildOutputs { mappings, refused }
 }
 
-fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> Option<Mapping> {
+fn read_mapping(
+    reader: &InputReader,
+    start: &str,
+    refused: &mut Vec<RefusedConfig>,
+) -> Option<Mapping> {
     let mut rel = start.to_string();
     let mut seen = HashSet::new();
     let mut out_dir = None;
@@ -85,7 +87,10 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
         if !seen.insert(rel.clone()) {
             break;
         }
-        let Ok(text) = fs::read_to_string(root.join(&rel)) else {
+        if !reader.link_found(&rel, start) {
+            break;
+        }
+        let Some(text) = reader.read_text(&rel) else {
             break;
         };
         let Ok(value) = serde_json::from_str::<Value>(&strip_jsonc(&text)) else {

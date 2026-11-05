@@ -134,7 +134,9 @@ pub struct Record {
     /// run could not establish them, which makes the record uncertifiable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirty_at_map: Option<Vec<String>>,
-    /// Each configuration input's recorded content digest.
+    /// Each configuration input's recorded content digest, or
+    /// [`MISSING_INPUT`] or [`UNREADABLE_INPUT`] for a file the run named and
+    /// could not read.
     pub config_inputs: BTreeMap<String, String>,
     /// The identities of the artifacts this record certifies.
     pub artifacts: Artifacts,
@@ -423,6 +425,18 @@ pub fn new_generation(owner: &str) -> String {
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+/// The `config_inputs` value of a file the run looked for and did not find.
+pub const MISSING_INPUT: &str = "missing";
+
+/// The `config_inputs` value of a file the run found and could not read.
+pub const UNREADABLE_INPUT: &str = "unreadable";
+
+/// Whether a recorded value is a content digest rather than a marker.
+#[must_use]
+pub fn is_content_digest(value: &str) -> bool {
+    value != MISSING_INPUT && value != UNREADABLE_INPUT
 }
 
 /// The lowercase-hex SHA-256 of `bytes`.

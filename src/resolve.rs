@@ -74,6 +74,7 @@ mod provenance;
 mod reach;
 mod receiver;
 mod scope;
+pub(crate) use assembly::resolve_graph_with_read;
 pub use assembly::{resolve_graph, resolve_graph_with_model, resolve_graph_with_ts};
 pub use index::{DefIndex, ExtCandidate, MemberLists, MethodOverloadParams};
 pub(crate) use ladder::AMBIGUOUS_CAP;

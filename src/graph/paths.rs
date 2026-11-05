@@ -62,6 +62,15 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
 }
 
+/// Path to the TypeScript resolution-input sidecar for `root`.
+///
+/// Holds the inputs the last rebuild's TypeScript resolution read. `map`
+/// compares it with a fresh read to notice a configuration edit, which moves
+/// no graph source.
+pub fn ts_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TS_INPUTS_FILE)
+}
+
 // The version in both cache filenames is the fragment SCHEMA version, bumped
 // whenever the extractor starts recording something old cached fragments
 // lack -- v10 added def `type_params`/`base_generic_args` and the new

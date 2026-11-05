@@ -1,10 +1,8 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::Path;
 
 use serde_json::Value;
 
-use super::{dir_of, join_rel, strip_jsonc, TSCONFIG_CHAIN_LIMIT, TSCONFIG_ROOTS};
+use super::{dir_of, join_rel, strip_jsonc, InputReader, TSCONFIG_CHAIN_LIMIT, TSCONFIG_ROOTS};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
@@ -44,7 +42,10 @@ impl ModeScopes {
     }
 }
 
-pub(super) fn read_modes<'a>(root: &Path, files: impl IntoIterator<Item = &'a str>) -> ModeScopes {
+pub(super) fn read_modes<'a>(
+    reader: &InputReader,
+    files: impl IntoIterator<Item = &'a str>,
+) -> ModeScopes {
     let mut refused = Vec::new();
     let mut cache: HashMap<String, Option<ModeScope>> = HashMap::new();
     let mut by_file = HashMap::new();
@@ -55,7 +56,7 @@ pub(super) fn read_modes<'a>(root: &Path, files: impl IntoIterator<Item = &'a st
             let candidate = format!("{dir}/tsconfig.json");
             let scope = cache
                 .entry(candidate.clone())
-                .or_insert_with(|| read_mode_chain(root, &candidate, &mut refused));
+                .or_insert_with(|| read_mode_chain(reader, &candidate, &mut refused));
             if scope.is_some() {
                 owner = scope.clone();
                 break;
@@ -66,7 +67,7 @@ pub(super) fn read_modes<'a>(root: &Path, files: impl IntoIterator<Item = &'a st
             for &candidate in TSCONFIG_ROOTS {
                 let scope = cache
                     .entry(candidate.to_string())
-                    .or_insert_with(|| read_mode_chain(root, candidate, &mut refused));
+                    .or_insert_with(|| read_mode_chain(reader, candidate, &mut refused));
                 if scope.is_some() {
                     owner = scope.clone();
                     break;
@@ -83,7 +84,7 @@ pub(super) fn read_modes<'a>(root: &Path, files: impl IntoIterator<Item = &'a st
 }
 
 fn read_mode_chain(
-    root: &Path,
+    reader: &InputReader,
     start: &str,
     refused: &mut Vec<RefusedConfig>,
 ) -> Option<ModeScope> {
@@ -96,11 +97,10 @@ fn read_mode_chain(
         if !seen.insert(rel.clone()) {
             break;
         }
-        let path = root.join(&rel);
-        if !path.is_file() {
+        if !reader.link_found(&rel, start) {
             break;
         }
-        let Ok(text) = fs::read_to_string(&path) else {
+        let Some(text) = reader.read_text(&rel) else {
             refuse(refused, &rel, "document");
             return None;
         };
