@@ -406,7 +406,7 @@ and neither the attribute nor the project vouch reaches it. Such a row
 writes `via: "path"` where a project-vouched row writes `via: "project"`, and the default
 renderer marks it ` (test path)`. `impact`'s `testsAffected` reads the same definition.
 
-None of these additions changes `schema_version`; it stays `1`.
+None of these additions changes the query-answer `schema_version`, which stays `1`.
 
 `why` is derived entirely from what the graph already persists on the edge that produced the row:
 its kind, and, for a `uses-member` edge, its `tier` (`ext`, `guess`, or absent, meaning precise).
@@ -511,8 +511,8 @@ the line are absent from every other answer, C# member answers included.
 
 `stats.ts.template_unsupported_count` is the row count, also omitted when zero. A repository
 without a component class has neither key. Template edges count in
-`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version,
-and `schema_version` stays `1`.
+`stats.edges_by_kind.uses-member`. These graph additions keep `graph.json` at schema version 3,
+and the query-answer `schema_version` stays `1`.
 
 ## `bus-hop`
 
