@@ -68,9 +68,14 @@
     },
     {
       "category": "receiver-overload",
-      "edges": [],
+      "edges": [
+        {
+          "target": "NegativeBinding.Overload.Buffer",
+          "tier": "precise"
+        }
+      ],
       "id": "receiver-narrowed-by-as-cast",
-      "outcome": "absent"
+      "outcome": "precise-correct"
     },
     {
       "category": "receiver-overload",
@@ -107,9 +112,14 @@
     },
     {
       "category": "extension-instance",
-      "edges": [],
+      "edges": [
+        {
+          "target": "NegativeBinding.Ext.LocalHooks",
+          "tier": "ext"
+        }
+      ],
       "id": "extension-closer-namespace-wins",
-      "outcome": "absent"
+      "outcome": "tiered"
     },
     {
       "category": "extension-instance",
@@ -186,40 +196,35 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Locker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-inaccessible-private-field",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     }
   ],
   "contract": "csharp-negative-binding-observed-v1",
   "totals": {
     "byOutcome": [
       {
-        "count": 12,
+        "count": 13,
         "outcome": "precise-correct"
       },
       {
-        "count": 1,
+        "count": 0,
         "outcome": "precise-wrong"
       },
       {
-        "count": 2,
+        "count": 3,
         "outcome": "tiered"
       },
       {
-        "count": 5,
+        "count": 4,
         "outcome": "absent"
       }
     ],
     "cases": 20,
     "negative": 4,
-    "preciseOnly": 12,
-    "recovered": 14,
+    "preciseOnly": 13,
+    "recovered": 16,
     "resolvable": 16
   }
 }

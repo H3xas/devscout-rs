@@ -45,6 +45,15 @@ enum Pass {
     Javascript,
 }
 
+/// A package-map target keeps the exact name the manifest writes, because
+/// TypeScript never puts a sibling in its place. Every other lookup takes the
+/// replacement row of the name's JavaScript twin.
+#[derive(Clone, Copy)]
+enum Rows {
+    Stem,
+    Written,
+}
+
 enum Walk {
     Resolved(String),
     Stopped(Reason),
@@ -124,14 +133,14 @@ impl Resolver<'_> {
         let strict =
             matches!(scope.mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import);
         for candidate in targets.into_iter().flatten() {
-            if let Some(target) = self.probe(&candidate, !strict, strict) {
+            if let Some(target) = self.probe(&candidate, !strict, strict, Rows::Stem) {
                 return Resolution::Resolved(target);
             }
         }
         if !matched {
             if let Some(base) = &aliases.base_url_dir {
                 if let Some(path) = join_rel(base, spec) {
-                    if let Some(target) = self.probe(&path, !strict, strict) {
+                    if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
                         return Resolution::Resolved(target);
                     }
                 }
@@ -212,13 +221,13 @@ impl Resolver<'_> {
             };
         }
         if !strict {
-            return self.probe(&path, true, false).map_or(
+            return self.probe(&path, true, false, Rows::Stem).map_or(
                 Resolution::Unresolved(Reason::TargetNotIndexed),
                 Resolution::Resolved,
             );
         }
         if !extension_of(&path).is_empty() {
-            return self.probe(&path, false, true).map_or(
+            return self.probe(&path, false, true, Rows::Stem).map_or(
                 Resolution::Unresolved(Reason::TargetNotIndexed),
                 Resolution::Resolved,
             );
@@ -229,7 +238,7 @@ impl Resolver<'_> {
     // The reason an ESM lookup refuses a target that the CommonJS lookup
     // would reach as a file or as a directory.
     fn esm_refusal(&self, path: &str) -> Reason {
-        if self.probe_file(path, false).is_some() {
+        if self.probe_file(path, false, Rows::Stem).is_some() {
             Reason::EsmExtensionRequired
         } else if self.probe_directory(path).is_some() {
             Reason::DirectoryImportNotAllowed
@@ -299,7 +308,7 @@ impl Resolver<'_> {
         let Some(target) = join_rel(&package.dir, path) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
-        self.package_file(package, &target, true, false)
+        self.package_file(package, &target, true, false, Rows::Stem)
     }
 
     // A `type: module` package reads its `main` by ESM rules and any other
@@ -314,7 +323,7 @@ impl Resolver<'_> {
             let answer = if is_module(package) {
                 self.written_entry(package, &target)
             } else {
-                self.package_file(package, &target, true, false)
+                self.package_file(package, &target, true, false, Rows::Stem)
             };
             match answer {
                 Resolution::Resolved(hit) => return Resolution::Resolved(hit),
@@ -360,7 +369,7 @@ impl Resolver<'_> {
                 _ => None,
             }
         } else {
-            self.probe_file(&target, false)
+            self.probe_file(&target, false, Rows::Stem)
         }
     }
 
@@ -368,7 +377,7 @@ impl Resolver<'_> {
     // supported extension it gains none, and no `outDir` mapping supplies one.
     fn written_entry(&self, package: &Package, target: &str) -> Resolution {
         if supported_target_extension(target) {
-            self.package_file(package, target, false, true)
+            self.package_file(package, target, false, true, Rows::Stem)
         } else {
             Resolution::Unresolved(self.esm_refusal(target))
         }
@@ -446,7 +455,7 @@ impl Resolver<'_> {
                 }
                 Pass::Typescript => last = Reason::TargetNotIndexed,
                 Pass::Javascript if supported_target_extension(&path) => {
-                    match self.package_file(package, &path, false, strict) {
+                    match self.package_file(package, &path, false, strict, Rows::Written) {
                         Resolution::Resolved(hit) => return Walk::Resolved(hit),
                         Resolution::Unresolved(reason) => last = reason,
                         Resolution::LegacyExternal => {}
@@ -472,7 +481,7 @@ impl Resolver<'_> {
 
     fn probe_typescript(&self, path: &str) -> Option<String> {
         let extension = extension_of(path);
-        if matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts") {
+        if is_typescript_extension(extension) {
             return self.files.contains(path).then(|| path.to_string());
         }
         let stem = match extension {
@@ -500,6 +509,7 @@ impl Resolver<'_> {
         target: &str,
         directory: bool,
         strict: bool,
+        rows: Rows,
     ) -> Resolution {
         if let Some(hit) = self
             .config
@@ -509,7 +519,7 @@ impl Resolver<'_> {
         {
             return Resolution::Resolved(hit);
         }
-        if let Some(hit) = self.probe(target, directory, strict) {
+        if let Some(hit) = self.probe(target, directory, strict, rows) {
             return Resolution::Resolved(hit);
         }
         if is_declaration(target) {
@@ -526,17 +536,26 @@ impl Resolver<'_> {
         Resolution::Unresolved(Reason::TargetNotIndexed)
     }
 
-    fn probe(&self, path: &str, directory: bool, strict: bool) -> Option<String> {
-        self.probe_file(path, strict)
+    fn probe(&self, path: &str, directory: bool, strict: bool, rows: Rows) -> Option<String> {
+        self.probe_file(path, strict, rows)
             .or_else(|| directory.then(|| self.probe_directory(path)).flatten())
     }
 
-    fn probe_file(&self, path: &str, strict: bool) -> Option<String> {
+    // A declaration name is not a candidate, so it answers no file before any
+    // row runs.
+    fn probe_file(&self, path: &str, strict: bool, rows: Rows) -> Option<String> {
+        if is_declaration(path) {
+            return None;
+        }
         let extension = extension_of(path);
-        if (strict || matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts"))
-            && !matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
-        {
-            return (!is_declaration(path) && self.files.contains(path)).then(|| path.to_string());
+        if is_typescript_extension(extension) {
+            if matches!(rows, Rows::Written) {
+                return self.files.contains(path).then(|| path.to_string());
+            }
+            return self.probe_stem(path, extension);
+        }
+        if strict && !is_javascript_extension(extension) {
+            return self.files.contains(path).then(|| path.to_string());
         }
         let candidates: &[&str] = match extension {
             ".js" => &[".ts", ".tsx", ".js", ".jsx"],
@@ -546,8 +565,7 @@ impl Resolver<'_> {
             "" => &[".ts", ".tsx", ".js", ".jsx"],
             _ => &[".ts", ".tsx", ".js", ".jsx", extension],
         };
-        let stem = if extension.is_empty() || !matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
-        {
+        let stem = if extension.is_empty() || !is_javascript_extension(extension) {
             path
         } else {
             &path[..path.len() - extension.len()]
@@ -565,6 +583,22 @@ impl Resolver<'_> {
         None
     }
 
+    /// The replacement row TypeScript 5.9.3 applies to a TypeScript-extension
+    /// name: the name's own extension, then the JavaScript twin's row.
+    fn probe_stem(&self, path: &str, extension: &str) -> Option<String> {
+        let stem = &path[..path.len() - extension.len()];
+        let candidates: &[&str] = match extension {
+            ".ts" => &[".ts", ".tsx", ".js", ".jsx"],
+            ".tsx" => &[".tsx", ".ts", ".jsx", ".js"],
+            ".mts" => &[".mts", ".mjs"],
+            _ => &[".cts", ".cjs"],
+        };
+        candidates.iter().find_map(|suffix| {
+            let candidate = format!("{stem}{suffix}");
+            self.files.contains(candidate.as_str()).then_some(candidate)
+        })
+    }
+
     fn probe_directory(&self, path: &str) -> Option<String> {
         if let Some(package) = self
             .config
@@ -574,14 +608,22 @@ impl Resolver<'_> {
         {
             if let Some(main) = entry_main(package) {
                 if let Some(candidate) = join_rel(path, main) {
-                    if let Some(hit) = self.probe_file(&candidate, false) {
+                    if let Some(hit) = self.probe_file(&candidate, false, Rows::Stem) {
                         return Some(hit);
                     }
                 }
             }
         }
-        join_rel(path, "index").and_then(|index| self.probe_file(&index, false))
+        join_rel(path, "index").and_then(|index| self.probe_file(&index, false, Rows::Stem))
     }
+}
+
+fn is_typescript_extension(extension: &str) -> bool {
+    matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts")
+}
+
+fn is_javascript_extension(extension: &str) -> bool {
+    matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
 }
 
 // TypeScript reads a relative name whose last segment is `.` or `..` as a
@@ -607,10 +649,8 @@ fn is_module(package: &Package) -> bool {
 // A target with no suffix, or with one it does not recognize, can only match
 // that indexed entry; it never gains a source or output extension.
 fn supported_target_extension(path: &str) -> bool {
-    matches!(
-        extension_of(path),
-        ".ts" | ".tsx" | ".mts" | ".cts" | ".js" | ".jsx" | ".mjs" | ".cjs"
-    )
+    let extension = extension_of(path);
+    is_typescript_extension(extension) || is_javascript_extension(extension)
 }
 
 fn is_declaration(path: &str) -> bool {

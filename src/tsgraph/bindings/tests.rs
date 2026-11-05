@@ -17,6 +17,8 @@ fn file(defs: &[&str], imports: Vec<TsImport>, reexports: Vec<TsReexport>) -> Ts
                 line: i + 1,
                 end_line: i + 1,
                 local: false,
+                start_at: None,
+                end_at: None,
             })
             .collect(),
         imports,
@@ -135,6 +137,7 @@ fn module_resolution_ac_5_export_equals_binds_import_equals_and_default() {
         name: "local".into(),
         member: None,
         line: 3,
+        at: None,
     });
     let fragments = vec![("lib/a.ts".into(), source), ("app/use.ts".into(), consumer)];
     assert_eq!(
@@ -165,6 +168,7 @@ fn module_resolution_ac_5_namespace_reexport_reaches_member() {
         name: "ns".into(),
         member: Some("alpha".into()),
         line: 2,
+        at: None,
     });
     let fragments = vec![
         ("lib/a.ts".into(), file(&["alpha"], vec![], vec![])),

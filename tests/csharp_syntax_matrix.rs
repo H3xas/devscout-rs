@@ -14,10 +14,12 @@
 //!    are deliberately not asserted here in either direction; the catalogue's follow-up
 //!    column is their only record.
 
+mod test_process;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tree_sitter::{Node, Parser};
@@ -180,7 +182,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .env("HOME", &self.root)
@@ -503,6 +505,8 @@ const EDGES: &[Edge] = &[
     Edge("TypeOperators.cs", 21, "uses-type", "Syntax.TypeOps.TypeOpGeneric", "", Tier::Precise),
     // R39: Cast typing a local `var x = (T)o`
     Edge("TypeOperators.cs", 52, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
+    // R40: `as` typing a local `var x = o as T`
+    Edge("TypeOperators.cs", 54, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Name", Tier::Precise),
     // R41: Declaration pattern `x is T t` typing `t`
     Edge("TypeOperators.cs", 38, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
     // R47: Switch expression arms (incl. `when`, `_`) walked

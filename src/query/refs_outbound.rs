@@ -2,7 +2,6 @@
 // ranked and capped together. Split out of `refs.rs` to keep that file under
 // this crate's per-file line budget.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use crate::graph;
@@ -12,10 +11,11 @@ use super::dispatch::{
     K_OVERRIDES, K_TS_CALL, K_TS_DISPATCH, K_TS_IMPORT, K_TS_JSX_USE, K_USES_MEMBER, K_USES_TYPE,
 };
 use super::occurrence::tag_outbound_rows;
-use super::refs::{hit_source, LineCache};
+use super::refs::hit_source;
 use super::refs_tables::{
     cap_rows, edge_loc, loc_cmp, row_tier, ImportRow, OutboundRow, OutboundTables, Table, TsTables,
 };
+use super::source::LineCache;
 use super::symbol_refs::SymbolRefs;
 
 // The outbound kinds share ONE cap and ONE ranking under `--out`, mirroring
@@ -35,6 +35,7 @@ pub(super) fn build_outbound_tables(
     edges: &[graph::Edge],
     root: &Path,
     outbound_cap: usize,
+    cache: &mut LineCache,
 ) -> OutboundTables {
     const EMPTY: &[usize] = &[];
     let mut ranked: Vec<RankedOutbound> = Vec::new();
@@ -87,12 +88,11 @@ pub(super) fn build_outbound_tables(
     });
     let (shown, _) = cap_rows(ranked, outbound_cap);
 
-    let mut source_cache: LineCache = HashMap::new();
     let mut rows: [Vec<OutboundRow>; 10] = Default::default();
     let mut imports = Vec::new();
     for r in shown {
         let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(root, file, line, &mut source_cache);
+        let source = hit_source(root, file, line, cache);
         if r.kind == K_IMPORTS {
             let graph::Edge::Imports { target, .. } = &edges[r.edge] else {
                 unreachable!("outbound kind K_IMPORTS only ever holds imports edge indices");

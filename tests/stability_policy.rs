@@ -53,7 +53,7 @@ const NEW_PAGES: [&str; 4] = [
     "reference/dotnet-targets.md",
     "reference/call-site-evidence.md",
 ];
-const DECIDED_TIERS: [(&str, &str, &str); 32] = [
+const DECIDED_TIERS: [(&str, &str, &str); 34] = [
     ("verb", "init", "Stable"),
     ("verb", "map", "Stable"),
     ("verb", "find", "Stable"),
@@ -77,7 +77,9 @@ const DECIDED_TIERS: [(&str, &str, &str); 32] = [
     ("verb", "export", "Preview"),
     ("verb", "stats", "Preview"),
     ("variable", "SCOUT_COMPILER_ENGINE", "Preview"),
+    ("variable", "SCOUT_EXPERIMENTAL", "Preview"),
     ("flag", "--compact", "Preview"),
+    ("verb", "at", "Experimental"),
     ("verb", "parse", "Internal"),
     ("verb", "spans", "Internal"),
     ("verb", "extract-dump", "Internal"),
@@ -1532,6 +1534,33 @@ fn stability_policy_ac_3_the_ledger_rows_parse_and_keep_their_windows() {
         failures.join("\n  ")
     );
     assert!(!rows.is_empty(), "the ledger holds no rows");
+}
+
+#[test]
+fn enclosing_declaration_ac_12_the_experimental_section_names_its_only_surface() {
+    let stability = read_file("docs/reference/stability.md");
+    let experimental = section(&stability, "## Experimental").expect("the Experimental section");
+    assert!(
+        folded(experimental).contains("`at` is the only Experimental surface in 0.11.0."),
+        "the Experimental section does not name `at` as its only surface in 0.11.0"
+    );
+    assert!(
+        !stability.contains("No surface is Experimental in 0.11.0."),
+        "the page still says that no surface is Experimental in 0.11.0"
+    );
+    let (tiers, failures) = tier_rows(&stability);
+    assert!(failures.is_empty(), "the tier tables could not be read");
+    let matching: Vec<&TierRow> = tiers
+        .iter()
+        .filter(|row| row.kind == "variable" && strip_code(&row.surface) == "SCOUT_EXPERIMENTAL")
+        .collect();
+    assert_eq!(
+        matching.len(),
+        1,
+        "the variable is named by {} tier rows",
+        matching.len()
+    );
+    assert_eq!(matching[0].tier, "Preview");
 }
 
 #[test]

@@ -5,9 +5,11 @@
 //! published documentation, so the check resolves every inbound link against
 //! the headings the generated page actually carries.
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The GitHub-style slug of a heading: lowercase, spaces to hyphens, everything
 /// that is neither alphanumeric nor a hyphen or underscore dropped.
@@ -37,7 +39,7 @@ pub struct InboundLink {
 /// name. `git ls-files` supplies the set, so a file the repository does not
 /// track cannot make the check pass or fail.
 pub fn inbound_links(root: &Path, pages: &[&str]) -> Result<Vec<InboundLink>, String> {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--", "*.md"])

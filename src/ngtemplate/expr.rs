@@ -5,13 +5,16 @@
 // An expression outside the subset is refused whole, so the caller records one
 // gap instead of a partial read set.
 
+use super::entities;
+
 /// One root identifier an expression reads, with the 1-based line it sits on.
 pub(super) type Read = (String, usize);
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Tok {
     Ident(String),
-    Literal,
+    Number,
+    Str,
     Punct(&'static str),
 }
 
@@ -51,15 +54,15 @@ fn is_ident_part(c: u8) -> bool {
     is_ident_start(c) || c.is_ascii_digit()
 }
 
-// The index of the byte after the closing quote, counting the newlines the
-// string spans, or `None` when the string never closes.
-fn skip_string(bytes: &[u8], open: usize, line: &mut usize) -> Option<usize> {
+// The index of the byte after the closing quote, or `None` when the string
+// never closes. A newline inside the string moves no line: the source map
+// already answered the line of every token.
+fn skip_string(bytes: &[u8], open: usize) -> Option<usize> {
     let quote = bytes[open];
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
             b'\\' => i += 1,
-            b'\n' => *line += 1,
             c if c == quote => return Some(i + 1),
             _ => {}
         }
@@ -68,21 +71,55 @@ fn skip_string(bytes: &[u8], open: usize, line: &mut usize) -> Option<usize> {
     None
 }
 
-/// Splits `text` into tokens. A character outside the subset (a backtick, an
-/// entity's `&`, a non-ASCII identifier) or an unterminated string refuses the
-/// whole text.
+// The index of the byte after the number that starts at `start`, or an error
+// where Angular's own number scan reports one: a `_` with no digit on each
+// side, or an exponent with no digit. The start is a digit, or a `.` that a
+// digit follows. Every other byte ends the token, so a letter after a number
+// starts a separate identifier and the parser decides whether the pair is
+// accepted. A repeated `.` or exponent stays inside the one token, as Angular
+// reads it.
+fn scan_number(bytes: &[u8], start: usize) -> Result<usize, ()> {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'_' => {
+                let after_digit = bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit());
+                if !after_digit || !bytes[i - 1].is_ascii_digit() {
+                    return Err(());
+                }
+            }
+            b'e' | b'E' => {
+                i += 1;
+                if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+                    i += 1;
+                }
+                if !bytes.get(i).is_some_and(|b| b.is_ascii_digit()) {
+                    return Err(());
+                }
+            }
+            c if c.is_ascii_digit() || c == b'.' => {}
+            _ => break,
+        }
+        i += 1;
+    }
+    Ok(i)
+}
+
+/// Splits `text` into tokens, decoding its HTML character references first so
+/// an encoded operator or literal delimiter reads as the character it names. A
+/// character outside the subset (a backtick, a bare `&`, a non-ASCII
+/// identifier), a reference the decoder refuses, or an unterminated string
+/// refuses the whole text.
 pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
+    let decoded = entities::decode(text, first_line)?;
+    let text = decoded.text.as_str();
     let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut line = first_line;
     let mut i = 0;
     while i < bytes.len() {
         let c = bytes[i];
-        let at = line;
-        if c == b'\n' {
-            line += 1;
-            i += 1;
-        } else if c.is_ascii_whitespace() {
+        let at = decoded.lines[i];
+        if c.is_ascii_whitespace() {
             i += 1;
         } else if is_ident_start(c) {
             let start = i;
@@ -93,18 +130,18 @@ pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
                 tok: Tok::Ident(text[start..i].to_string()),
                 line: at,
             });
-        } else if c.is_ascii_digit() {
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'.') {
-                i += 1;
-            }
+        } else if c.is_ascii_digit()
+            || (c == b'.' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_digit()))
+        {
+            i = scan_number(bytes, i)?;
             out.push(Token {
-                tok: Tok::Literal,
+                tok: Tok::Number,
                 line: at,
             });
         } else if c == b'\'' || c == b'"' {
-            i = skip_string(bytes, i, &mut line).ok_or(())?;
+            i = skip_string(bytes, i).ok_or(())?;
             out.push(Token {
-                tok: Tok::Literal,
+                tok: Tok::Str,
                 line: at,
             });
         } else {
@@ -293,7 +330,9 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // Comma-separated expressions up to `close`, which is consumed.
+    // Comma-separated call arguments up to `close`, which is consumed. A call
+    // argument list takes no trailing comma, so an expression after every
+    // comma is required.
     fn list(&mut self, close: &str) -> Step {
         if self.eat_punct(close) {
             return Ok(());
@@ -319,7 +358,7 @@ impl<'t> Parser<'t> {
                 }
                 Ok(())
             }
-            Some(Tok::Literal) => {
+            Some(Tok::Number | Tok::Str) => {
                 self.pos += 1;
                 Ok(())
             }
@@ -330,7 +369,7 @@ impl<'t> Parser<'t> {
             }
             Some(Tok::Punct("[")) => {
                 self.pos += 1;
-                self.list("]")
+                self.array()
             }
             Some(Tok::Punct("{")) => {
                 self.pos += 1;
@@ -350,7 +389,28 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // `{key: value, shorthand}`: a key is not a read, a shorthand key is.
+    // `[a, b,]`: an array literal accepts one comma directly before `]`. A
+    // comma directly after `[` or after another comma still fails, so an
+    // empty slot refuses the whole expression.
+    fn array(&mut self) -> Step {
+        if self.eat_punct("]") {
+            return Ok(());
+        }
+        loop {
+            self.pipe()?;
+            if self.eat_punct(",") {
+                if self.eat_punct("]") {
+                    return Ok(());
+                }
+                continue;
+            }
+            return self.expect_punct("]");
+        }
+    }
+
+    // `{key: value, shorthand}`: a key is not a read, a shorthand key is. A
+    // string key needs a colon, as in the Angular grammar; a number is never a
+    // key, so an object written with one refuses the whole expression.
     fn object(&mut self) -> Step {
         if self.eat_punct("}") {
             return Ok(());
@@ -366,11 +426,12 @@ impl<'t> Parser<'t> {
                         self.read(key, line);
                     }
                 }
-                Some(Tok::Literal) => {
+                Some(Tok::Str) => {
                     self.pos += 1;
                     self.expect_punct(":")?;
                     self.pipe()?;
                 }
+                Some(Tok::Number) => return Err(()),
                 _ => return Err(()),
             }
             if self.eat_punct(",") {

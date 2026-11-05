@@ -174,7 +174,6 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -187,7 +186,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let run = |args: &[&str]| {
-            let status = Command::new("git")
+            let status = crate::test_process::git_command()
                 .args(args)
                 .current_dir(&dir)
                 .status()
@@ -205,6 +204,48 @@ mod tests {
 
     fn head_of(dir: &Path) -> String {
         manifest::git_head(dir).expect("head available")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn attribute_inputs_ac_3_compiler_fact_freshness_agrees() {
+        use std::fs;
+        use std::time::{Duration, SystemTime};
+        let root = scratch_repo("attribute-freshness");
+        fs::write(root.join("a.txt"), b"a\r\nb\r\n").unwrap();
+        let run = |args: &[&str]| {
+            let output = crate::test_process::git_command()
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        };
+        run(&["config", "core.autocrlf", "false"]);
+        run(&["add", "a.txt"]);
+        run(&["commit", "-q", "-m", "line endings"]);
+        for path in ["a.txt", ".git/config"] {
+            fs::File::options()
+                .write(true)
+                .open(root.join(path))
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(30))
+                .unwrap();
+        }
+        fs::create_dir(root.join(".git/scout")).unwrap();
+        let head = head_of(&root);
+        assert_eq!(evaluate(&root, Some(&head), false, &[]), Freshness::Fresh);
+        fs::write(root.join(".git/info/attributes"), b"* text\n").unwrap();
+        let private = evaluate(&root, Some(&head), false, &[]);
+        fs::rename(root.join(".git/scout"), root.join(".git/scout-held")).unwrap();
+        let shared = evaluate(&root, Some(&head), false, &[]);
+        assert_eq!(private, shared);
+        assert_eq!(
+            private,
+            Freshness::Stale {
+                reason: "working-tree-dirty".into()
+            }
+        );
     }
 
     #[test]
@@ -242,12 +283,12 @@ mod tests {
         let dir = scratch_repo("moved-head");
         let admitted_head = head_of(&dir);
         std::fs::write(dir.join("b.txt"), "b").unwrap();
-        Command::new("git")
+        crate::test_process::git_command()
             .args(["add", "."])
             .current_dir(&dir)
             .status()
             .unwrap();
-        Command::new("git")
+        crate::test_process::git_command()
             .args(["commit", "-q", "-m", "second"])
             .current_dir(&dir)
             .status()
@@ -417,7 +458,7 @@ mod tests {
 
         std::fs::write(dir.join("tracked.props"), b"new").unwrap();
         let run = |args: &[&str]| {
-            let status = Command::new("git")
+            let status = crate::test_process::git_command()
                 .args(args)
                 .current_dir(&dir)
                 .status()

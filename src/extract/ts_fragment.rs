@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::point::Point;
 use super::text::{named_children, text, truncate};
 use super::ts_file_scope::{
     file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
@@ -398,6 +399,7 @@ fn ts_record_ref(
                                 name,
                                 member: None,
                                 line: ts_line(arg),
+                                at: Some(Point::start_of(arg)),
                             });
                         }
                         consumed.insert(arg.id());
@@ -411,6 +413,7 @@ fn ts_record_ref(
                                         name,
                                         member: None,
                                         line: ts_line(inner),
+                                        at: Some(Point::start_of(inner)),
                                     });
                                 }
                                 consumed.insert(arg.id());
@@ -428,6 +431,7 @@ fn ts_record_ref(
                                 name,
                                 member: None,
                                 line: ts_line(f),
+                                at: Some(Point::start_of(f)),
                             });
                         }
                     }
@@ -446,6 +450,7 @@ fn ts_record_ref(
                                     name,
                                     member: Some(text(prop, src)),
                                     line: ts_line(obj),
+                                    at: Some(Point::start_of(obj)),
                                 });
                             }
                         }
@@ -463,6 +468,7 @@ fn ts_record_ref(
                         name,
                         member: None,
                         line: ts_line(ctor),
+                        at: Some(Point::start_of(ctor)),
                     });
                 }
             }
@@ -478,6 +484,7 @@ fn ts_record_ref(
                             name,
                             member: None,
                             line: ts_line(n),
+                            at: Some(Point::start_of(n)),
                         });
                     }
                 }
@@ -495,6 +502,7 @@ fn ts_record_ref(
                                 name,
                                 member: Some(text(prop, src)),
                                 line: ts_line(obj),
+                                at: Some(Point::start_of(obj)),
                             });
                         }
                     }
@@ -603,6 +611,8 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
                 line: d.line,
                 end_line: d.end_line,
                 local: false,
+                start_at: Some(d.extent.start),
+                end_at: Some(d.extent.end),
             }
         })
         .collect();

@@ -14,6 +14,26 @@ resolution. A scope with no declared mode also keeps the previous resolution.
 | `nodenext` | Applies the same format-sensitive extension and directory rules as node16. | Reads conditional `exports` and `imports` for the usage mode. |
 | `bundler` | Extensionless relative imports and directory indexes are allowed. | Reads conditional `exports` and `imports` without node16's ESM extension requirement. A map target never gains an invented extension. |
 
+A relative, alias or package-entry name can end in `.ts`, `.tsx`, `.mts` or `.cts`. Such a name
+tries these candidates on its stem, in this order. The written extension comes first, so an exact
+file still wins.
+
+| Written name | Candidates |
+| --- | --- |
+| `.ts` | `.ts`, `.tsx`, `.js`, `.jsx` |
+| `.tsx` | `.tsx`, `.ts`, `.jsx`, `.js` |
+| `.mts` | `.mts`, `.mjs` |
+| `.cts` | `.cts`, `.cjs` |
+
+The first indexed candidate wins. These rows hold in bundler, node10, node16 and nodenext, with
+CommonJS and ESM usage. A candidate never crosses from the `.mts` and `.cts` family to the `.ts`
+and `.tsx` family, or back. A declaration name is not a candidate, and a specifier that names a
+declaration file reaches no file.
+
+These lookups take the rows: a relative specifier, a `paths` target, a `baseUrl` target, and a
+workspace member's subpath or `main`. A directory `main` takes them too. A package-map target
+keeps the name that its manifest writes.
+
 Format comes from `.mts`/`.mjs` (ESM), `.cts`/`.cjs` (CommonJS), or the nearest accepted
 `package.json` `type` for `.ts`, `.tsx`, `.js` and `.jsx`. A static import and an export-from
 take the format of the importing file. A `require()` is a CommonJS import, and a literal dynamic

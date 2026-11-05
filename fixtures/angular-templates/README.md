@@ -18,6 +18,13 @@ are invented. Nothing here is meant to build.
 | `src/app/gap-showcase.component.ts` | `GapShowcase` | `./gap-showcase.component.html` |
 | `src/app/template-sources.component.ts` | `MissingTemplate`, `ComputedTemplate`, `SubstitutedTemplate` | a missing file, a constant, a substitution |
 | `src/app/member-kinds.component.ts` | `MemberKinds` | inline |
+| `src/app/entity-forms.component.ts` | `EntityForms` | `./entity-forms.component.html` |
+| `src/app/entity-forms.component.ts` | `EntitySingle`, `EntityDouble`, `EntityBacktick` | inline, one for each quote form |
+| `src/app/entity-forms.component.ts` | `EntityConjunction` | inline, conjunctions with no space after the operator |
+| `src/app/trailing-list.component.ts` | `TrailingList` | `./trailing-list.component.html` |
+| `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
+| `src/app/numeric-forms.component.ts` | `NumericForms` | `./numeric-forms.component.html` |
+| `src/app/numeric-forms.component.ts` | `NumericInline` | inline, the same number forms |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -42,11 +49,32 @@ outside the local's scope.
 The three panels declare a field with the same name. The first two templates
 read it, and the third template reads another field.
 
+`entity-forms.component.html` writes its bindings with HTML character
+references: named references, decimal numerics, a reference inside a quoted
+literal, and an encoded newline. Its lines 8 and 9 split one binding across a
+literal newline, and its line 5 declares a structural local with a member's
+name. Lines 10 to 13 hold conjunctions. One writes a raw `&&` with no space.
+One encodes the second ampersand. One puts a space before the operator. The
+last is a raw pair that matches the encoded pair on line 1. The inline
+components hold the same forms in a single-, double- and backtick-quoted
+template. One more holds conjunctions written without a space.
+
+`trailing-list.component.html` holds one array literal with a trailing comma
+before `]`, and its inline companion holds the same element.
+
+`numeric-forms.component.html` writes one number form on each line. It holds the
+forms Angular reads (`1.2.3`, `1e5e3`, `5.`, `.5`, `1_000`, `1e-3`, `1E+3`). It
+also holds the forms Angular refuses (`1__0`, `1_`, `1_.5`, `1._5`, `1e`, `1e+`,
+`1ex`). One line has a number before an identifier in a binding, and one has it
+in an action. One line has a microsyntax key after a number. Four lines hold
+object keys. Its inline companion holds the same lines.
+
 ## Sites without an edge
 
 `gap-showcase.component.html` opens a control flow block. The markup inside the
-block still gives an edge. The template also holds an expression with an HTML
-entity that the scanner cannot parse, and it reads a member of the base class.
+block still gives an edge. The template also holds a binding whose encoded
+conjunction now decodes, and it reads a member of the base class, which gives an
+`unknown-member` row.
 `template-sources.component.ts` names a template that does not exist, takes its
 `templateUrl` from a constant, and builds its `template` with a substitution.
 `member-kinds.component.ts` reads a static member.

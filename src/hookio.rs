@@ -1,5 +1,6 @@
 // `devscout hook read` and `devscout hook bash`: stdin JSON -> decision -> stdout,
-// fail-open; a first read is about 20 ms p95 on macOS arm64, mostly one git rev-parse spawn.
+// fail-open; a first read is about 26.5 ms p95 on macOS arm64, mostly one git rev-parse spawn.
+// Published figures: docs/benchmarks/results/2026-10-14-hook-latency.md
 //
 // Components:
 //   - the read hook -- `handle_read` below
@@ -15,8 +16,7 @@
 // and would silently re-sort keys, changing the output bytes. So this module
 // parses and re-serializes through `crate::manifest::Value` instead -- a public,
 // order-preserving JSON tree with a correct-escaping Serialize impl (it delegates
-// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead
-// of a map).
+// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead of a map).
 //
 // sha256: the `sha2` crate. The unit tests keep the standard NIST vectors as a
 // regression guard on the wrapper.

@@ -10,6 +10,8 @@
 //! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
 //! removed, so a run reads and writes nothing outside its own sandbox.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -73,19 +75,14 @@ fn read_page(path: &str) -> String {
         .unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
 }
 
-/// Runs `git` with every inherited `GIT_` variable removed, so a hook that set
-/// `GIT_DIR` cannot point this process at another repository.
+/// Runs `git` through the shared helper, so every inherited `GIT_` name is
+/// already gone and a hook that set `GIT_DIR` cannot point this process at
+/// another repository.
 fn git_output(dir: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new("git");
-    command.args(args).current_dir(dir).stdin(Stdio::null());
-    for (name, _) in env::vars_os() {
-        if let Some(name) = name.to_str() {
-            if name.starts_with("GIT_") {
-                command.env_remove(name);
-            }
-        }
-    }
-    command
+    test_process::git_command()
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
         .output()
         .unwrap_or_else(|error| panic!("cannot run git {:?}: {error}", args))
 }
@@ -233,6 +230,11 @@ fn parse_page(page: &str, text: &str) -> Result<Vec<Block>, Refusal> {
 fn parse_block(page: &str, fence_line: usize, body: &[&str]) -> Result<Block, Refusal> {
     let mut steps = Vec::new();
     let mut index = 0;
+    // A blank layout line before the first command is not content, so the prefix
+    // is consumed once here rather than filtered out of the whole body.
+    while index < body.len() && body[index].trim().is_empty() {
+        index += 1;
+    }
     while index < body.len() {
         let text = body[index];
         let line = fence_line + 1 + index;
@@ -406,24 +408,12 @@ impl Sandbox {
             self.repo.display()
         );
         let tree = git_lines(&self.repo, &["write-tree"]).remove(0);
-        let mut commit = Command::new("git");
-        commit
+        let output = test_process::git_command()
             .args(["commit-tree", &tree, "-m", "init"])
             .current_dir(&self.repo)
-            .stdin(Stdio::null());
-        for (name, _) in env::vars_os() {
-            if let Some(name) = name.to_str() {
-                if name.starts_with("GIT_") {
-                    commit.env_remove(name);
-                }
-            }
-        }
-        commit
-            .env("GIT_AUTHOR_NAME", "devscout-test")
-            .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
-            .env("GIT_COMMITTER_NAME", "devscout-test")
-            .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com");
-        let output = commit.output().expect("git commit-tree must run");
+            .stdin(Stdio::null())
+            .output()
+            .expect("git commit-tree must run");
         assert!(
             output.status.success(),
             "git commit-tree failed: {output:?}"
@@ -448,14 +438,14 @@ impl Sandbox {
     }
 
     fn command(&self, argv: &[String]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_devscout"));
+        let mut command = test_process::devscout_command();
         command
             .args(argv)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
         for (name, _) in env::vars_os() {
             if let Some(name) = name.to_str() {
-                if name.starts_with("SCOUT_") || name.starts_with("GIT_") {
+                if name.starts_with("SCOUT_") {
                     command.env_remove(name);
                 }
             }
@@ -1000,4 +990,181 @@ fn documented_commands_ac_8_the_quickstart_runs_on_the_sample() {
         ],
         "the README quickstart runs other commands than the three it documents"
     );
+}
+
+/// Text before the fence catches assertions that count lines from the block
+/// instead of from the page.
+fn prefix_page(newline: &str, lines: &[&str]) -> String {
+    let mut text =
+        format!("# Prefix page{newline}{newline}Intro text.{newline}{newline}```console{newline}");
+    for line in lines {
+        text.push_str(line);
+        text.push_str(newline);
+    }
+    text.push_str(&format!("```{newline}"));
+    text
+}
+
+#[test]
+fn console_prefix_ac_1_leading_blanks_preserve_command() {
+    let page = "prefix.md";
+    let body = [
+        "$ devscout refs 'src/lib.rs#carts::Cart'",
+        "? 2",
+        "src/lib.rs#carts::Cart  (struct)  2 inbound (showing 2)",
+    ];
+    let prefixes: Vec<Vec<&str>> = vec![vec![], vec![""], vec!["", "   ", "\t", "\u{2003}"]];
+    for newline in ["\n", "\r\n"] {
+        for prefix in &prefixes {
+            let mut lines = prefix.clone();
+            lines.extend(&body);
+            let text = prefix_page(newline, &lines);
+            let blocks = parse_page(page, &text)
+                .unwrap_or_else(|refusal| panic!("{newline:?} {prefix:?}: {}", refusal.message()));
+            assert_eq!(blocks.len(), 1, "{newline:?} {prefix:?}");
+            assert_eq!(blocks[0].fence_line, 5, "{newline:?} {prefix:?}");
+            let steps = &blocks[0].steps;
+            assert_eq!(steps.len(), 1, "{newline:?} {prefix:?}");
+            assert_eq!(steps[0].line, 6 + prefix.len(), "{newline:?} {prefix:?}");
+            assert_eq!(
+                steps[0].argv,
+                ["devscout", "refs", "src/lib.rs#carts::Cart"]
+                    .map(str::to_string)
+                    .to_vec()
+            );
+            assert_eq!(steps[0].status, 2);
+            assert_eq!(
+                steps[0].expected,
+                ["src/lib.rs#carts::Cart  (struct)  2 inbound (showing 2)"]
+            );
+        }
+    }
+}
+
+#[test]
+fn console_prefix_ac_2_leading_content_keeps_exact_refusal() {
+    let page = "prefix.md";
+    let offending = [
+        "prose first",
+        "$devscout find Order",
+        " $ devscout find Order",
+        "? 1",
+        " \t x",
+    ];
+    let prefixes: Vec<Vec<&str>> = vec![vec![], vec!["", "   ", "\u{2003}"]];
+    for prefix in &prefixes {
+        for text in offending {
+            let mut lines = prefix.clone();
+            lines.push(text);
+            lines.push("$ devscout find Order");
+            let failure = parse_page(page, &prefix_page("\n", &lines))
+                .expect_err("leading content must stay refused")
+                .message();
+            assert!(
+                failure.contains(&format!("{page}:{}:", 6 + prefix.len())),
+                "{text:?} {prefix:?}: {failure}"
+            );
+            assert!(
+                failure.contains("a non-blank line before the first `$ ` line of the block"),
+                "{text:?} {prefix:?}: {failure}"
+            );
+        }
+    }
+}
+
+#[test]
+fn console_prefix_ac_3_multiple_commands_keep_output_and_locations() {
+    let page = "prefix.md";
+    let lines = [
+        "",
+        "$ devscout init --no-hooks",
+        "indexed 3 files",
+        "",
+        "   ",
+        "done",
+        "",
+        "  ",
+        "$ devscout refs Cart",
+        "? 1",
+        "one",
+        "",
+        "two",
+        "",
+        "",
+    ];
+    let blocks = parse_page(page, &prefix_page("\n", &lines)).expect("a blank prefix parses");
+    assert_eq!(blocks.len(), 1);
+    let steps = &blocks[0].steps;
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].line, 7);
+    assert_eq!(
+        steps[0].argv,
+        ["devscout", "init", "--no-hooks"]
+            .map(str::to_string)
+            .to_vec()
+    );
+    assert_eq!(steps[0].status, 0);
+    assert_eq!(steps[0].expected, ["indexed 3 files", "", "   ", "done"]);
+    assert_eq!(steps[1].line, 14);
+    assert_eq!(
+        steps[1].argv,
+        ["devscout", "refs", "Cart"].map(str::to_string).to_vec()
+    );
+    assert_eq!(steps[1].status, 1);
+    assert_eq!(steps[1].expected, ["one", "", "two"]);
+}
+
+#[test]
+fn console_prefix_ac_3_later_errors_keep_physical_lines() {
+    let page = "later.md";
+    let cases: Vec<(&[&str], usize, &str)> = vec![
+        (
+            &[
+                "",
+                "$ devscout init --no-hooks",
+                "ok",
+                "$ devscout find \"Order",
+            ],
+            9,
+            "a command with an unclosed quote",
+        ),
+        (
+            &["", "  ", "$ devscout init --no-hooks", "ok", "$ echo hello"],
+            10,
+            "a command whose first word is not `devscout`",
+        ),
+        (
+            &[
+                "",
+                "$ devscout init --no-hooks",
+                "ok",
+                "$ devscout refs Cart",
+                "? many",
+            ],
+            10,
+            "a status line whose value is not one integer",
+        ),
+    ];
+    for (lines, line, reason) in cases {
+        let failure = parse_page(page, &prefix_page("\n", lines))
+            .expect_err("a malformed later line must stay refused")
+            .message();
+        assert!(failure.contains(&format!("{page}:{line}:")), "{failure}");
+        assert!(failure.contains(reason), "{failure}");
+        assert!(
+            !failure.contains("a non-blank line before the first `$ ` line of the block"),
+            "{failure}"
+        );
+    }
+
+    let opener = [
+        "",
+        "$ devscout init --no-hooks",
+        "ok",
+        "$devscout find Order",
+    ];
+    let blocks = parse_page(page, &prefix_page("\n", &opener))
+        .expect("an opener without the space stays output");
+    assert_eq!(blocks[0].steps.len(), 1);
+    assert_eq!(blocks[0].steps[0].expected, ["ok", "$devscout find Order"]);
 }

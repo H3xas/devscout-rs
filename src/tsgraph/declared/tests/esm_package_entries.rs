@@ -169,6 +169,51 @@ fn esm_package_entries_ac_3_written_main_extensions_keep_their_source() {
     }
 }
 
+// A written TypeScript extension that misses still takes the replacement row
+// of its JavaScript twin, as TypeScript does for every entry outside a map.
+#[test]
+fn esm_package_entries_ac_3_written_typescript_main_takes_its_replacement_row() {
+    for manifest in [
+        r#"{"name":"pkg","type":"module","main":"./src/entry.ts"}"#,
+        r#"{"name":"pkg","main":"./src/entry.ts"}"#,
+    ] {
+        assert_esm_target(
+            manifest,
+            &["src/use.ts", "packages/pkg/src/entry.tsx"],
+            "pkg",
+            Some("packages/pkg/src/entry.tsx"),
+        );
+    }
+    assert_esm_target(
+        r#"{"name":"pkg","type":"module","main":"./src/entry.mts"}"#,
+        &["src/use.ts", "packages/pkg/src/entry.mjs"],
+        "pkg",
+        Some("packages/pkg/src/entry.mjs"),
+    );
+    for mode in ESM_MODES {
+        let root = member(mode, r#"{"name":"pkg","type":"module"}"#);
+        root.write(
+            "packages/pkg/nest/package.json",
+            r#"{"type":"module","main":"./impl.ts"}"#,
+        );
+        let files = [
+            "src/use.ts",
+            "packages/pkg/src/helper.tsx",
+            "packages/pkg/nest/impl.tsx",
+        ];
+        for (spec, expected) in [
+            ("pkg/src/helper.ts", "packages/pkg/src/helper.tsx"),
+            ("pkg/nest", "packages/pkg/nest/impl.tsx"),
+        ] {
+            assert_eq!(
+                target(resolve(&root, &files, spec, Usage::Import)).as_deref(),
+                Some(expected),
+                "{mode} {spec}"
+            );
+        }
+    }
+}
+
 #[test]
 fn esm_package_entries_ac_3_commonjs_package_main_keeps_its_lookup() {
     assert_esm_target(

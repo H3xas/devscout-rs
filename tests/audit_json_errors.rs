@@ -6,17 +6,19 @@
 //!
 //! See `fixtures/csharp-enrichment/README.md` for the mapped tree.
 
+mod test_process;
+
 mod support;
 
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use devscout_rs::graph;
 use support::Fixture;
 
 fn run_in(fx: &Fixture, dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_devscout"))
+    test_process::devscout_command()
         .args(args)
         .current_dir(dir)
         .env("HOME", &fx.home)

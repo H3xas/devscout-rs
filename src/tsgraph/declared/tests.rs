@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod dot_directories;
 mod esm_package_entries;
+mod extension_replacement;
 mod package_map_targets;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);

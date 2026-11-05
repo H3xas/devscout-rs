@@ -14,7 +14,7 @@
 use super::bind::{Binder, From, Step};
 use super::scope::{Ns, Target};
 use crate::extract::{RsFragment, RsRole, RsSite};
-use crate::graph::{Candidate, Edge, EdgesByKind};
+use crate::graph::{Candidate, Edge, EdgesByKind, Inside};
 
 /// What one bound segment gives.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +84,7 @@ fn site_edges(
     };
     let segs: Vec<&str> = site.path.split("::").collect();
     let lines = site.segment_lines();
+    let points = site.segment_points();
     let steps = binder.walk(&from, &segs, last_ns(site.role), &mut Vec::new());
     for (i, step) in steps.iter().enumerate() {
         let last = i + 1 == segs.len();
@@ -91,7 +92,8 @@ fn site_edges(
         match step {
             Step::Bound(Target::Def(d)) if segs[i] != "Self" => {
                 if let Some(kind) = kind_of(binder, *d, site.role, last) {
-                    out.push(edge(binder, kind, rel, line, *d));
+                    let at = points.get(i).copied().flatten();
+                    out.push(edge(binder, kind, rel, line, *d).at(at));
                     count(counts, kind);
                 }
             }
@@ -139,6 +141,7 @@ fn edge(binder: &Binder, kind: Kind, rel: &str, line: usize, def: usize) -> Edge
             to: d.id.clone(),
             to_file,
             heuristic: false,
+            inside: Inside::default(),
         },
         Kind::Implements => Edge::Implements {
             from_file: rel.to_string(),
@@ -146,6 +149,7 @@ fn edge(binder: &Binder, kind: Kind, rel: &str, line: usize, def: usize) -> Edge
             to: d.id.clone(),
             to_file,
             member: None,
+            inside: Inside::default(),
         },
     }
 }

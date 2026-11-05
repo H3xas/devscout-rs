@@ -629,3 +629,162 @@ fn qualified_alias_target_ac_3_spacing_inside_a_written_target_admits_the_same_t
     ];
     assert_eq!(targets(&files), vec!["App.Svc"]);
 }
+
+// --- a CLR primitive name inside a longer non-ASCII name -------------------
+
+#[test]
+fn non_ascii_primitive_name_ac_1_an_alias_of_a_non_ascii_primitive_named_type_admits() {
+    let files = [
+        ("Domain/Types.cs", "using A = App.ÄString; namespace App { public class ÄString {} public class Envelope<T> {} public class Svc { public void Save(Envelope<A> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<ÄString> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_1_an_alias_name_holding_a_primitive_name_admits() {
+    let files = [
+        ("Domain/Types.cs", "using ÄString = App.Order; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<ÄString> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Order> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_1_a_non_ascii_primitive_struct_admits() {
+    let files = [
+        ("Domain/Types.cs", "using N = App.ÄInt32; namespace App { public struct ÄInt32 {} public class Envelope<T> {} public class Svc { public void Save(Envelope<N> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<ÄInt32> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_1_nested_type_arguments_admit() {
+    let files = [
+        ("Domain/Types.cs", "using A = App.ÄString; namespace App { public class ÄString {} public class Bag<T> {} public class Pair<TFirst, TSecond> {} public class Svc { public void Save(Pair<int, Bag<A>> p) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Pair<int, Bag<ÄString>> p) { s.Save(p); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_1_a_primitive_name_suffix_admits() {
+    let files = [
+        ("Domain/Types.cs", "using S = App.StringÄ; namespace App { public class StringÄ {} public class Envelope<T> {} public class Svc { public void Save(Envelope<S> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<StringÄ> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_1_an_in_graph_string_beside_the_non_ascii_name_admits() {
+    let files = [
+        ("Domain/Types.cs", "using A = App.ÄString; namespace App { public class String {} public class ÄString {} public class Envelope<T> {} public class Svc { public void Save(Envelope<A> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<ÄString> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_2_in_graph_names_that_differ_in_primitive_case_decline() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class ÄString {} public class Ästring {} public class Envelope<T> {} public class Svc { public void Save(Envelope<ÄString> e) {} } }"),
+        ("Use/Run.cs", "using A = App.Ästring; namespace App { public class Runner { public void Run(Svc s, Envelope<A> e) { s.Save(e); } } }"),
+    ];
+    assert!(!targets(&files).iter().any(|target| target == "App.Svc"));
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_2_a_bare_argument_name_that_differs_declines() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class ÄString {} public class Ästring {} public class Envelope<T> {} public class Svc { public void Save(Envelope<ÄString> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Ästring> e) { s.Save(e); } } }"),
+    ];
+    assert!(!targets(&files).iter().any(|target| target == "App.Svc"));
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_2_the_instance_declines_and_the_extension_binds() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class ÄString {} public class Ästring {} public class Envelope<T> {} public class Svc { public void Save(Envelope<ÄString> e) {} } }"),
+        ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this Svc s, Envelope<Ästring> e) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Ästring> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_2_external_names_that_differ_in_primitive_case_decline() {
+    let files = [
+        ("Domain/Types.cs", "using P = Vendor.ÄString; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using X = Vendor.Ästring; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+    assert!(!targets(&files).iter().any(|target| target == "App.Svc"));
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_2_an_external_name_on_both_sides_admits() {
+    let files = [
+        ("Domain/Types.cs", "using P = Vendor.ÄString; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using P = Vendor.ÄString; namespace App { public class Runner { public void Run(Svc s, Envelope<P> e) { s.Save(e); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_top_level_names_that_are_not_the_parameter_decline() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Order {} public class ÄString {} public class StringÄ {} public class Svc { public void Save(Order o) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, ÄString first, StringÄ second) { s.Save(first); s.Save(second); } } }"),
+    ];
+    assert!(!targets(&files).iter().any(|target| target == "App.Svc"));
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_the_string_argument_binds_the_extension() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class ÄString {} public class Svc { public void Save(ÄString value) {} } }"),
+        ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this Svc s, string value) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, string value) { s.Save(value); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_a_non_ascii_struct_argument_binds_the_extension() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public struct ÄInt32 {} public class Svc { public void Save(long value) {} } }"),
+        ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this Svc s, ÄInt32 value) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, ÄInt32 value) { s.Save(value); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_an_in_graph_string_parameter_keeps_the_extension() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class String {} public class ÄString {} public class Svc { public void Save(String value) {} } }"),
+        ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this Svc s, ÄString value) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, ÄString value) { s.Save(value); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_an_incompatible_group_declines() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class ÄString {} public class Sender { public void Deliver(string body) {} public void Deliver(bool flag) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Sender sender, ÄString value) { sender.Deliver(value); } } }"),
+    ];
+    assert!(targets(&files).is_empty());
+}
+
+#[test]
+fn non_ascii_primitive_name_ac_3_the_matching_calls_keep_the_instance_edge() {
+    let files = [
+        ("Domain/Types.cs", "namespace App { public class Base {} public class ÄString : Base { public static implicit operator string(ÄString value) => \"\"; } public class Svc { public void Save(ÄString value) {} public void SaveBase(Base value) {} public void SaveText(string value) {} } }"),
+        ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, ÄString value) { s.Save(value); s.SaveBase(value); s.SaveText(value); } } }"),
+    ];
+    assert_eq!(targets(&files), vec!["App.Svc"; 3]);
+}

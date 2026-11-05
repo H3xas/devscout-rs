@@ -1,5 +1,6 @@
 use tree_sitter::Node;
 
+use super::point::Point;
 use super::rs_facts_types::{RsRole, RsSite};
 use super::rs_macro_bind::angle_closes;
 use super::rs_paths::Segment;
@@ -110,6 +111,7 @@ fn read_path(level: &Tokens, start: usize, src: &[u8]) -> (Vec<Segment>, usize) 
         segments.push(Segment {
             text: String::new(),
             line: tokens[i].start_position().row + 1,
+            at: Point::start_of(tokens[i]),
         });
         i += 1;
     }
@@ -118,6 +120,7 @@ fn read_path(level: &Tokens, start: usize, src: &[u8]) -> (Vec<Segment>, usize) 
         segments.push(Segment {
             text: text.strip_prefix("r#").unwrap_or(&text).to_string(),
             line: tokens[i].start_position().row + 1,
+            at: Point::start_of(tokens[i]),
         });
         i += 1;
         let after = skip_turbofish(level, i);

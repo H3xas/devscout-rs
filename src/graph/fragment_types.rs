@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-use crate::extract;
+use crate::extract::{self, Point};
 
 pub use super::argument_types::FragArgType;
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape, FragOverloadSites};
+use super::explicit_overloads::ExplicitMark;
 pub use super::messaging_types::{
     FragEnclosingCall, FragHandlerRegistration, FragPublish, FragRegistration,
 };
@@ -41,6 +42,13 @@ pub struct FragDef {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     /// The fields value.
     pub fields: Vec<String>,
+    /// Private property and field names; absent in fragments from an older generation.
+    #[serde(
+        default,
+        rename = "privateMembers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub private_members: Vec<String>,
     /// Member name -> declared return type NAME, in FIRST-DECLARATION SOURCE
     /// ORDER -- deliberately `OrderedMap`, never a `BTreeMap`: this is an
     /// ordered pair list, and sorting the keys here would break the
@@ -275,6 +283,25 @@ pub struct FragDef {
     #[serde(default, rename = "endLine", skip_serializing_if = "is_zero")]
     /// The end line value.
     pub end_line: usize,
+    /// The parser points that bound the declaration, from the v52 cache on.
+    #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<Point>,
+    /// See `start_at`.
+    #[serde(default, rename = "endAt", skip_serializing_if = "Option::is_none")]
+    pub end_at: Option<Point>,
+    /// Method name -> the ascending `methodParams` positions that are explicit
+    /// interface implementations -- see `extract::DefRecord::explicit_overloads`.
+    /// Appended LAST, after `endAt`, and omitted when empty, so a def that
+    /// declares no explicit implementation keeps its exact bytes. Joined the
+    /// schema with the v57 cache bump: a cached v55 fragment read back carries
+    /// none, so a class receiver would keep counting an explicit
+    /// implementation as a reachable overload.
+    #[serde(
+        default,
+        rename = "explicitOverloads",
+        skip_serializing_if = "OrderedMap::is_empty"
+    )]
+    pub explicit_overloads: OrderedMap<ExplicitMark>,
 }
 
 /// One declared type fact: the type NAME, plus its top-level
@@ -603,6 +630,9 @@ pub struct FragRef {
     /// Per written value argument. Null slots are deliberately unknown.
     #[serde(default, rename = "argTypes", skip_serializing_if = "Option::is_none")]
     pub arg_types: Option<Vec<Option<FragArgType>>>,
+    /// The parser start point of the reference, from the v52 cache on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
 }
 
 pub(crate) fn is_false(b: &bool) -> bool {

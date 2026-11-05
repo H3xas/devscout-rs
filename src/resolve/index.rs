@@ -1,8 +1,11 @@
+use crate::extract::Extent;
 use crate::graph::{
-    AlsoIn, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef, Fragment,
-    OrderedMap,
+    AlsoIn, BuildOnly, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef,
+    Fragment, OrderedMap,
 };
 use std::collections::{HashMap, HashSet};
+
+use super::explicit_overloads::{readable_marks, ReadableMarks};
 
 // ---------------------------------------------------------------------------
 // Def index.
@@ -78,6 +81,8 @@ pub struct MemberLists {
     pub properties: Vec<String>,
     /// The fields value.
     pub fields: Vec<String>,
+    /// Private property and field names, unioned across partial declarations.
+    pub private_members: Vec<String>,
     /// Kept here for the same reason as `properties`/`fields`: a resolution
     /// input, never a serialized def field. Holds the (name, this_type,
     /// arity_min, arity_max) QUADRUPLES this def has already contributed, so a
@@ -168,6 +173,12 @@ pub struct MemberLists {
     /// exists for that name skipped (first file wins for duplicates). In
     /// memory only; nothing here is serialized.
     pub method_params: HashMap<String, Vec<MethodOverloadParams>>,
+    /// Names whose explicit-overload mark the catch-all rule refused. Every
+    /// overload of such a name is unmarked, so each reader keeps the base
+    /// behavior, and the overload abstention answers `false` rather than
+    /// ranking a set it cannot trust. Merged across a partial class as a
+    /// union, first-insertion order.
+    pub unknown_explicit_names: Vec<String>,
     /// Declared method names carrying the literal `override` modifier -- see
     /// `FragDef.override_methods`. Merged across a partial class exactly like
     /// `non_public_methods`: union, first-insertion order. Read ONLY by the
@@ -194,6 +205,10 @@ pub struct MethodOverloadParams {
     pub type_params: Option<OwnTypeParams>,
     /// The range from the same declaration and position as `params`.
     pub arity: Option<(usize, i64)>,
+    /// Whether this overload is an explicit interface implementation. Member
+    /// lookup on the declaring type never finds one, so the readers that rank
+    /// or count overloads leave it out of the view they read.
+    pub explicit: bool,
 }
 
 /// One overload's own type parameters: its count from
@@ -211,7 +226,11 @@ pub struct OwnTypeParams {
 // own type-parameter facts at the same position. A name whose counts or sites
 // are missing, or of another length than its descriptors, pairs nothing, so a
 // fact the extractor did not record never narrows a binding.
-fn overloads_of(d: &FragDef, file: &str) -> Vec<(String, Vec<MethodOverloadParams>)> {
+fn overloads_of(
+    d: &FragDef,
+    file: &str,
+    marks: &ReadableMarks,
+) -> Vec<(String, Vec<MethodOverloadParams>)> {
     d.method_params
         .iter()
         .map(|(name, overloads)| {
@@ -227,6 +246,7 @@ fn overloads_of(d: &FragDef, file: &str) -> Vec<(String, Vec<MethodOverloadParam
                 .method_arities
                 .get(name)
                 .filter(|r| r.len() == overloads.len());
+            let explicit = marks.positions.get(name);
             let entries = overloads
                 .iter()
                 .enumerate()
@@ -234,6 +254,7 @@ fn overloads_of(d: &FragDef, file: &str) -> Vec<(String, Vec<MethodOverloadParam
                     params: params.clone(),
                     file: file.to_string(),
                     arity: ranges.map(|r| r[k]),
+                    explicit: explicit.is_some_and(|at| at.contains(&k)),
                     type_params: counts.zip(sites).and_then(|(counts, sites)| {
                         let (count, sites) = (counts[k], &sites[k]);
                         (sites.len() == params.len()
@@ -324,6 +345,7 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
 
     for (file, frag) in fragments_by_file {
         for d in &frag.defs {
+            let marks = readable_marks(d);
             let def_key = (d.id.clone(), d.type_params.len());
             match qualified_name_and_arity_to_def.get(&def_key) {
                 None => {
@@ -340,10 +362,12 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         also_in: Vec::new(),
                         end_line: d.end_line,
                         local: false,
+                        extent: BuildOnly(Extent::from_points(d.start_at, d.end_at)),
                     });
                     member_lists.push(MemberLists {
                         properties: d.properties.clone(),
                         fields: d.fields.clone(),
+                        private_members: d.private_members.clone(),
                         extension_methods: Vec::new(),
                         bases: d.bases.clone(),
                         type_params: d.type_params.clone(),
@@ -362,7 +386,8 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         method_arities: d.method_arities.clone(),
                         overload_counts: OrderedMap::new(),
                         unpaired_overload_names: Vec::new(),
-                        method_params: overloads_of(d, file).into_iter().collect(),
+                        method_params: overloads_of(d, file, &marks).into_iter().collect(),
+                        unknown_explicit_names: marks.unknown.clone(),
                         override_methods: d.override_methods.clone(),
                         delegate_signature: d.delegate_signature.clone(),
                     });
@@ -406,6 +431,11 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                     for p in &d.properties {
                         if !member_lists[idx].properties.contains(p) {
                             member_lists[idx].properties.push(p.clone());
+                        }
+                    }
+                    for name in &d.private_members {
+                        if !member_lists[idx].private_members.contains(name) {
+                            member_lists[idx].private_members.push(name.clone());
                         }
                     }
                     for f in &d.fields {
@@ -501,18 +531,32 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                             .insert(name.clone(), merged);
                     }
                     pair_overload_counts(&mut member_lists[idx], d);
+                    for name in &marks.unknown {
+                        if !member_lists[idx].unknown_explicit_names.contains(name) {
+                            member_lists[idx].unknown_explicit_names.push(name.clone());
+                        }
+                    }
                     // A UNION per NAME, same as `method_arities` just above:
-                    // every declaring part's overloads are admitted, an
-                    // overload whose `params` list and own type-parameter
-                    // facts a merged entry already holds skipped -- first
-                    // file wins for that duplicate.
-                    for (name, overloads) in overloads_of(d, file) {
+                    // every declaring part's overloads are admitted. The one
+                    // duplicate rule that looks at the mark is the partial
+                    // shape C# itself merges: the parts declare one name with
+                    // one lookup overload and one explicit implementation
+                    // whose parameter list matches, and lookup keeps the
+                    // lookup overload in either file order. So an incoming
+                    // unmarked duplicate replaces a marked one whole, while
+                    // two unmarked duplicates keep the first file and two
+                    // marked duplicates keep one marked entry.
+                    for (name, overloads) in overloads_of(d, file, &marks) {
                         let merged = member_lists[idx].method_params.entry(name).or_default();
                         for overload in overloads {
-                            if !merged.iter().any(|o| {
+                            match merged.iter_mut().find(|o| {
                                 o.params == overload.params && o.type_params == overload.type_params
                             }) {
-                                merged.push(overload);
+                                Some(existing) if existing.explicit && !overload.explicit => {
+                                    *existing = overload;
+                                }
+                                Some(_) => {}
+                                None => merged.push(overload),
                             }
                         }
                     }
@@ -626,5 +670,6 @@ pub(super) fn name_probe(name: String, namespace: &str, outer_types: Vec<String>
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }

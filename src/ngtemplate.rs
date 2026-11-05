@@ -11,10 +11,17 @@
 
 use serde::{Deserialize, Serialize};
 
+mod entities;
 mod expr;
 mod markup;
 mod micro;
 mod scope;
+
+#[cfg(test)]
+mod entity_tests;
+
+#[cfg(test)]
+mod number_tests;
 
 #[cfg(test)]
 mod tests;
