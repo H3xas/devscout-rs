@@ -154,19 +154,19 @@ fn pinned_export_matches_the_committed_snapshot_or_is_regenerated_with_bless() {
 }
 
 #[test]
-fn find_has_no_invocation_evidence_surface_for_a_bare_member_name() {
+fn find_refuses_a_json_flag_for_a_bare_member_name() {
     let fx = Fixture::new();
-    // `find` takes no `--json` flag at all -- confirmed by its own usage
-    // text carrying none, unlike refs/read/impact/tests.
-    let help = fx.run(&["find", "Record", "--json"]);
-    let stdout = String::from_utf8(help.stdout).unwrap();
-    // `--json` is swallowed as part of the query text on this verb (it has
-    // no flag parser for it), so it answers a literal miss -- proving `find`
-    // carries no call-site evidence for this seed either way.
-    assert!(
-        stdout.trim().is_empty() || !stdout.trim_start().starts_with('{'),
-        "find never answers a JSON object: {stdout}"
+    // `find` declares only `--resources`, so `--json` is refused before the
+    // query runs. The verb carries no JSON surface for this seed either way.
+    let out = fx.run(&["find", "Record", "--json"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        stdout.lines().next(),
+        Some("error: unrecognized argument '--json'"),
+        "{stdout}"
     );
+    assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
 }
 
 #[test]
@@ -414,22 +414,17 @@ fn build_matrix_doc(fx: &Fixture) -> String {
     assert_eq!(impact_ledger["outcome"], "zero-hit", "{impact_ledger}");
     assert_eq!(impact_ledger["rows"].as_array().map(Vec::len), Some(0));
 
-    // `find` space-joins every token after the verb into one query string
-    // (no `--json` flag parser), so what it resolves to depends on the
-    // fixture's own auto-generated manifest purposes -- captured live rather
-    // than assumed to be any one shape.
-    assert!(
-        find_stdout.trim().is_empty() || !find_stdout.trim_start().starts_with('{'),
-        "find never answers a JSON object: {find_stdout}"
+    // `find` declares only `--resources`, so it refuses `--json` before the
+    // query runs: no JSON object, and no call-site answer either way.
+    assert_eq!(
+        find_stdout.lines().next(),
+        Some("error: unrecognized argument '--json'"),
+        "{find_stdout}"
     );
-    let find_witness = if find_stdout.trim().is_empty() {
-        "prints nothing to stdout".to_string()
-    } else {
-        format!(
-            "prints non-JSON text to stdout (`{}`)",
-            find_stdout.trim().replace('\n', " / ")
-        )
-    };
+    assert!(
+        find_stdout.contains(devscout_rs::usage::FIND_USAGE),
+        "{find_stdout}"
+    );
 
     let edges = graph["edges"].as_array().expect("edges array");
     let edges_at_40: Vec<&serde_json::Value> = edges
@@ -531,9 +526,9 @@ fn build_matrix_doc(fx: &Fixture) -> String {
          are cited from its source rather than re-run here; both say so\nwhere they appear.\n\n",
     );
     doc.push_str(
-        "Audited native surfaces: the `--json` answers of `refs`, `read`, `impact`, `tests` and \
-         `find`, and\nthe persisted graph's own `edges` array (`.scout/graph/graph.json`). \
-         Audited optional surface:\nthe `flowtrace-facts` sidecar \
+        "Audited native surfaces: the `--json` answers of `refs`, `read`, `impact` and `tests` \
+         (and `find`'s refusal of `--json`), and\nthe persisted graph's own `edges` array \
+         (`.scout/graph/graph.json`). Audited optional surface:\nthe `flowtrace-facts` sidecar \
          (`fixtures/csharp-flowtrace/facts.json`), produced by\n`tools/scout-semantic` and \
          consumed by flowtrace-cli.\n\n",
     );
@@ -565,13 +560,12 @@ fn build_matrix_doc(fx: &Fixture) -> String {
          {} rows -- `Witness.cs` declares no test attribute, a true negative, not a gap). |\n",
         tests_ledger["rows"].as_array().map_or(0, Vec::len)
     ));
-    doc.push_str(&format!(
-        "| `find --json` | Gap, structural: `find` has no `--json` flag parser, so `--json` \
-         joins the query text as a literal token (`src/cli/dispatch.rs`); it answers no \
-         structured, machine-readable invocation evidence either way. `find Record --json` on \
-         this fixture {find_witness} -- a fuzzy name/purpose match, never a JSON object, so it \
-         carries no call-site evidence in the vocabulary this matrix audits. |\n"
-    ));
+    doc.push_str(
+        "| `find --json` | Gap, structural: `find` declares only `--resources`, so it refuses \
+         `--json` with `error: unrecognized argument '--json'` and its usage line, exit 2. The \
+         refusal answers no structured, machine-readable invocation evidence, and `find Record \
+         --json` on this fixture is refused before the query runs. |\n",
+    );
     doc.push_str(
         "| persisted graph edges | Witness: every edge object's `from_file`/`from_line` name \
          the calling site. `.scout/graph/graph.json`'s `edges[*]` for this fixture. Same \

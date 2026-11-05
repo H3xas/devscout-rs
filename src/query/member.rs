@@ -41,9 +41,9 @@ fn owner_matches_qualifier(owner_id: &str, qualifier: &str) -> bool {
 ///
 /// The same shape `refs.rs`'s own `member_owners` used to build by hand, now
 /// shared so `impact`/`tests` can resolve a member seed too. `qualifier`,
-/// when present, narrows the result to owners [`owner_matches_qualifier`]
+/// when present, narrows the result to owners `owner_matches_qualifier`
 /// admits; `None` (a bare seed) admits every owner, unchanged from the
-/// bare-member behavior this replaces. Restricted to [`MEMBER_KINDS`] and an
+/// bare-member behavior this replaces. Restricted to `MEMBER_KINDS` and an
 /// owner already in the index -- a markup or resource name carries no owner
 /// and never reaches here.
 pub fn qualified_member_owners(

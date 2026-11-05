@@ -17,6 +17,7 @@ use super::find::cmd_find;
 
 mod admin;
 mod answer;
+mod arg_scan;
 mod args;
 mod coverage;
 mod find;

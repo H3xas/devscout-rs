@@ -22,7 +22,7 @@
 | `devscout export` | Write the current repository's whole fact set as one versioned NDJSON stream — the contract downstream tools read instead of querying symbol by symbol. See [Fact export](fact-export.md) |
 | `devscout tests <symbol>` | The test files that reach a symbol |
 | `devscout stats` | Index and cache summary for the current repo |
-| `devscout clear` | Drop freshness rows by age or by session |
+| `devscout clear` | Drop freshness rows by age or by session, or the whole cache store with `--all` |
 
 An unrecognized command prints this line and exits 1:
 
@@ -66,6 +66,7 @@ index
   init [scope ...]           register this repo, install hooks, first map
                              [--label L] [--no-hooks] [--no-map]
   map [scope ...] [--refresh] [--no-semantic]  build the index for the given scopes
+  clear --all                drop the whole freshness cache
   clear --older-than <days>  drop freshness rows older than N days
   clear --session <id>       drop one session's freshness rows
 
@@ -99,7 +100,9 @@ docs: https://github.com/H3xas/devscout-rs/tree/v0.10.0/docs
 
 ### init
 
-`init` has no usage line of its own; [Help text](#help-text) carries its spelling.
+```text
+usage: devscout init [scope ...] [--label L] [--no-hooks] [--no-map]
+```
 
 | Flag | Effect |
 | --- | --- |
@@ -110,7 +113,9 @@ docs: https://github.com/H3xas/devscout-rs/tree/v0.10.0/docs
 
 ### map
 
-`map` has no usage line of its own either; its spelling is in [Help text](#help-text).
+```text
+usage: devscout map [scope ...] [--refresh] [--no-semantic]
+```
 
 | Flag | Effect |
 | --- | --- |
@@ -123,6 +128,10 @@ In a Git root, `map` also skips the untracked files and directories Git reports 
 ### clear
 
 ```text
+usage: devscout clear --all
+```
+
+```text
 usage: devscout clear --older-than <days>
 ```
 
@@ -130,7 +139,15 @@ usage: devscout clear --older-than <days>
 usage: devscout clear --session <id-or-prefix>
 ```
 
-`--older-than <days>` drops freshness rows older than N days; `--session <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage error.
+`clear` takes exactly one form. `--all` removes the whole `cache.db` file and prints `cache cleared`. `--older-than <days>` drops freshness rows older than N days. `--session <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage error. Bare `clear`, a positional argument and two forms are usage errors (exit 2), and no file is touched.
+
+### stats
+
+```text
+usage: devscout stats
+```
+
+`stats` prints the index and cache summary for the current repo. It takes no argument.
 
 ### find
 
@@ -240,7 +257,15 @@ See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` a
 usage: devscout hook <read|bash>
 ```
 
-`hook` always exits 0: the filters answer on stdout and a refusal is a filter result, not a failed run. See [Agent hooks](../guides/agent-hooks.md).
+`hook` always exits 0 when it runs a filter: the filters answer on stdout and a refusal is a filter result, not a failed run. A usage error and an unknown-flag refusal exit 1 with the usage line on stderr. See [Agent hooks](../guides/agent-hooks.md).
+
+### noop
+
+```text
+usage: devscout noop
+```
+
+`noop` exits 0 and does nothing. It is the harness probe.
 
 ### parse
 
@@ -258,6 +283,25 @@ usage: devscout spans <file.cs>
 
 ```text
 usage: devscout extract-dump <file.cs>
+```
+
+## Help and unknown flags
+
+Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it reads any other argument, the repository or stdin. A usage request changes no state. When a verb prints several usage lines, `--help` prints all of them, one per line.
+
+```text
+$ devscout clear --help
+usage: devscout clear --all
+usage: devscout clear --older-than <days>
+usage: devscout clear --session <id-or-prefix>
+```
+
+A flag-shaped argument that a verb does not declare is refused before the verb runs. The refusal names the token and then prints the verb's usage. A plumbing verb, and `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on stderr, and every other verb on stdout.
+
+```text
+$ devscout find Record --json
+error: unrecognized argument '--json'
+usage: devscout find <query> [--resources]
 ```
 
 ## Output formats

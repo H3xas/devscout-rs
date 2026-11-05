@@ -11,6 +11,8 @@
 
 mod admin;
 mod answer;
+/// The shared argument scan every verb runs before its own parser.
+pub mod arg_scan;
 mod args;
 mod compiler_facts;
 mod coverage;

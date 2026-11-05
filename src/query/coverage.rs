@@ -54,7 +54,7 @@ pub struct TestRow {
     pub heuristic: bool,
     /// Which heuristic tier stands behind this FILE's references. A row folds
     /// every reference the file makes, so one extension edge among them names
-    /// the whole row -- same rule as [`InboundRow::tier`], applied to a set.
+    /// the whole row -- same rule as [`crate::query::InboundRow::tier`], applied to a set.
     pub tier: Option<graph::HeuristicTier>,
     /// Which vouch (attribute or project) put this file in the model.
     pub via: TestVia,

@@ -14,6 +14,50 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for Visual Studio C++ workload and rustup first, then runs `cargo install`. The install guide
   now names the Windows build prerequisites.
 
+### Changed
+
+- **Breaking: bare `clear` no longer removes the whole freshness cache.** `clear` takes exactly
+  one form. Use `clear --all` to remove the whole cache store. Bare `clear`, `clear` with a
+  positional argument, and `clear` with two forms exit 2 with the `clear` usage and leave the
+  store in place.
+
+- **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and prints
+  `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files stay, as before.
+
+### Fixed
+
+- **The `sections` example on the JSON output reference matches the renderer.** Each section
+  answer now keeps the typed query and lists its one member, as a real run on
+  `fixtures/candidate-sections/` prints it. The `ambiguous` examples and the four worked examples
+  on the same page are real fixture runs too. A new integration test pins all seven against the
+  binary.
+
+- **Every verb answers `--help` and `-h` instead of running with it.** `init --help` no longer
+  registers a scope directory, `map --help` no longer maps, and `clear --help` no longer removes
+  the whole cache store. Each verb prints its own usage on stdout, exit 0, and changes no state.
+
+- **A verb refuses a flag it does not declare.** The refusal is `error: unrecognized argument
+  '<token>'` and the verb's usage. The token never becomes a scope directory, a query word or a
+  file argument. A plumbing verb exits 1 on stderr, and the other verbs exit 2. A `next:` hint
+  never suggests a flag-shaped seed, so each suggested command still runs.
+
+- **A conditional `exports` or `imports` map now falls through to the next matching condition when
+  an earlier target does not resolve.** The resolver tries each condition that matches the usage,
+  in manifest order. Nested objects and arrays are walked depth first. The first target that
+  resolves wins. A `null` value, a target outside `./` and a target that names no indexed file let
+  the walk go on. A declaration file the index holds stops the walk with
+  `declaration-only-target`. A workspace member that an import names by package name gets the
+  TypeScript-family pass first. An existing index takes the change at its next `map` that rebuilds
+  the graph.
+
+- The index, registry and settings writes create their temporary and backup files exclusively,
+  and skip a name that is already taken. A planted entry at such a name is no longer followed or
+  truncated.
+
+- The library API docs build again on docs.rs, and CI now builds them with
+  rustdoc warnings denied.
+>>>>>>> main
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned

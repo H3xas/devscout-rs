@@ -1,7 +1,7 @@
 //! The machine-readable capability matrix: one state per (profile, axis)
 //! pair, across five capability axes tracked independently.
 //!
-//! `Passing` is constructible only from an [`ExecutedObligation`] witness
+//! `Passing` is constructible only from an [`crate::truth::capability::ExecutedObligation`] witness
 //! -- and that witness is constructible only when at least one obligation
 //! actually ran -- so a profile with an unexecuted obligation cannot hold
 //! `Passing` by construction, not merely by convention.
@@ -151,7 +151,7 @@ fn axis_ceiling(ceiling: CapabilityState, axis: CapabilityAxis) -> CapabilitySta
 
 /// Builds the registry-only matrix: every registered profile, every axis,
 /// each capped at that profile's registered ceiling AND that axis's own
-/// narrower cap (see [`axis_ceiling`]).
+/// narrower cap (see `axis_ceiling`).
 ///
 /// No obligation is executed by this function -- it reads static registry
 /// data only -- so no entry it produces ever holds `Passing`.

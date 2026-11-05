@@ -28,6 +28,7 @@ const NOTICE: &str =
 /// One `usage: devscout …` constant, by the name `cli.md` renders it under.
 pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
     ("AUDIT_USAGE", usage::AUDIT_USAGE),
+    ("CLEAR_ALL_USAGE", usage::CLEAR_ALL_USAGE),
     ("CLEAR_OLDER_THAN_USAGE", usage::CLEAR_OLDER_THAN_USAGE),
     ("CLEAR_SESSION_USAGE", usage::CLEAR_SESSION_USAGE),
     ("COMMANDS_USAGE", usage::COMMANDS_USAGE),
@@ -47,10 +48,14 @@ pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
     ("HOOK_USAGE", usage::HOOK_USAGE),
     ("IMPACT_USAGE", usage::IMPACT_USAGE),
     ("IMPORT_EDGES_USAGE", usage::IMPORT_EDGES_USAGE),
+    ("INIT_USAGE", usage::INIT_USAGE),
+    ("MAP_USAGE", usage::MAP_USAGE),
+    ("NOOP_USAGE", usage::NOOP_USAGE),
     ("PARSE_USAGE", usage::PARSE_USAGE),
     ("READ_USAGE", usage::READ_USAGE),
     ("REFS_USAGE", usage::REFS_USAGE),
     ("SPANS_USAGE", usage::SPANS_USAGE),
+    ("STATS_USAGE", usage::STATS_USAGE),
     ("TESTS_USAGE", usage::TESTS_USAGE),
 ];
 
@@ -151,9 +156,9 @@ pub const EXIT_CODES: &[ExitRow] = &[
         constant: "EXIT_OK",
         value: devscout_rs::exit::EXIT_OK as i64,
         meaning: "The command completed and answered.",
-        produced_by: "`help`, `--help` and `-h`; `noop`; `hook <read|bash>`; and any `init`, \
-                      `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or `export` run \
-                      that finished its work.",
+        produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
+                      `noop`; `hook <read|bash>`; and any `init`, `map`, `stats`, `clear`, \
+                      `import-edges`, `compiler-facts` or `export` run that finished its work.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
@@ -163,9 +168,10 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; and the usage paths of the plumbing verbs — \
+                      `map` before it writes; the usage paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
-                      `audit` argument error, and the unknown-command line.",
+                      `audit` argument error, and the unknown-command line; and an unknown-flag \
+                      refusal on a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_USAGE",
@@ -175,8 +181,10 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "a query verb's missing argument or unknown flag; an out-of-range \
                       `--pick N`, or a `--pick` value that is neither a positive integer nor \
                       `all`; `init` refusing a directory that itself contains git \
-                      repositories; an ambiguous `clear --session` prefix; a malformed `export` \
-                      invocation.",
+                      repositories; a malformed `clear` form -- bare `clear`, a positional \
+                      argument, two forms or an unknown flag; an ambiguous `clear --session` \
+                      prefix; a malformed `export` invocation; and an unknown-flag refusal on \
+                      any verb other than a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_NO_RESULT",
@@ -243,7 +251,10 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("| `devscout tests <symbol>` | The test files that reach a symbol |\n");
     page.push_str("| `devscout stats` | Index and cache summary for the current repo |\n");
-    page.push_str("| `devscout clear` | Drop freshness rows by age or by session |\n\n");
+    page.push_str(
+        "| `devscout clear` | Drop freshness rows by age or by session, or the whole cache store \
+         with `--all` |\n\n",
+    );
     page.push_str("An unrecognized command prints this line and exits 1:\n\n");
     page.push_str(&usage_block("COMMANDS_USAGE"));
 
@@ -285,10 +296,8 @@ pub fn cli_page(help: &str) -> String {
     page.push_str("```\n\n");
 
     page.push_str("## Flags by verb\n\n");
-    page.push_str(
-        "### init\n\n`init` has no usage line of its own; [Help text](#help-text) carries its \
-         spelling.\n\n",
-    );
+    page.push_str("### init\n\n");
+    page.push_str(&usage_block("INIT_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");
     page.push_str(
         "| `scope ...` | Directories to index, relative to the repository root; none means the \
@@ -300,10 +309,8 @@ pub fn cli_page(help: &str) -> String {
          [Agent hooks](../guides/agent-hooks.md) |\n",
     );
     page.push_str("| `--no-map` | Register the root without running the first map |\n\n");
-    page.push_str(
-        "### map\n\n`map` has no usage line of its own either; its spelling is in \
-         [Help text](#help-text).\n\n",
-    );
+    page.push_str("### map\n\n");
+    page.push_str(&usage_block("MAP_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");
     page.push_str("| `scope ...` | Directories to index |\n");
     page.push_str("| `--refresh` | Accepted and ignored; every `map` is incremental |\n");
@@ -322,11 +329,21 @@ pub fn cli_page(help: &str) -> String {
          query failed (…)` and leaves the previous index in place.\n\n",
     );
     page.push_str("### clear\n\n");
+    page.push_str(&usage_block("CLEAR_ALL_USAGE"));
     page.push_str(&usage_block("CLEAR_OLDER_THAN_USAGE"));
     page.push_str(&usage_block("CLEAR_SESSION_USAGE"));
     page.push_str(
-        "`--older-than <days>` drops freshness rows older than N days; `--session \
-         <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage error.\n\n",
+        "`clear` takes exactly one form. `--all` removes the whole `cache.db` file and prints \
+         `cache cleared`. `--older-than <days>` drops freshness rows older than N days. \
+         `--session <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage \
+         error. Bare `clear`, a positional argument and two forms are usage errors (exit 2), and \
+         no file is touched.\n\n",
+    );
+    page.push_str("### stats\n\n");
+    page.push_str(&usage_block("STATS_USAGE"));
+    page.push_str(
+        "`stats` prints the index and cache summary for the current repo. It takes no \
+         argument.\n\n",
     );
     page.push_str("### find\n\n");
     page.push_str(&usage_block("FIND_USAGE"));
@@ -436,9 +453,13 @@ pub fn cli_page(help: &str) -> String {
     page.push_str("### hook\n\n");
     page.push_str(&usage_block("HOOK_USAGE"));
     page.push_str(
-        "`hook` always exits 0: the filters answer on stdout and a refusal is a filter result, \
-         not a failed run. See [Agent hooks](../guides/agent-hooks.md).\n\n",
+        "`hook` always exits 0 when it runs a filter: the filters answer on stdout and a refusal \
+         is a filter result, not a failed run. A usage error and an unknown-flag refusal exit 1 \
+         with the usage line on stderr. See [Agent hooks](../guides/agent-hooks.md).\n\n",
     );
+    page.push_str("### noop\n\n");
+    page.push_str(&usage_block("NOOP_USAGE"));
+    page.push_str("`noop` exits 0 and does nothing. It is the harness probe.\n\n");
     for constant in ["PARSE_USAGE", "SPANS_USAGE", "EXTRACT_DUMP_USAGE"] {
         let name = constant
             .trim_end_matches("_USAGE")
@@ -447,6 +468,35 @@ pub fn cli_page(help: &str) -> String {
         page.push_str(&format!("### {name}\n\n"));
         page.push_str(&usage_block(constant));
     }
+
+    page.push_str("## Help and unknown flags\n\n");
+    page.push_str(
+        "Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it \
+         reads any other argument, the repository or stdin. A usage request changes no state. \
+         When a verb prints several usage lines, `--help` prints all of them, one per line.\n\n",
+    );
+    page.push_str("```text\n");
+    page.push_str("$ devscout clear --help\n");
+    page.push_str(&format!(
+        "{}\n{}\n{}\n",
+        usage::CLEAR_ALL_USAGE,
+        usage::CLEAR_OLDER_THAN_USAGE,
+        usage::CLEAR_SESSION_USAGE
+    ));
+    page.push_str("```\n\n");
+    page.push_str(
+        "A flag-shaped argument that a verb does not declare is refused before the verb runs. \
+         The refusal names the token and then prints the verb's usage. A plumbing verb, and \
+         `noop`, refuses with exit 1 on stderr. The other verbs refuse with exit 2: `export` on \
+         stderr, and every other verb on stdout.\n\n",
+    );
+    page.push_str("```text\n");
+    page.push_str("$ devscout find Record --json\n");
+    page.push_str(&format!(
+        "error: unrecognized argument '--json'\n{}\n",
+        usage::FIND_USAGE
+    ));
+    page.push_str("```\n\n");
 
     page.push_str("## Output formats\n\n");
     page.push_str(
@@ -589,8 +639,9 @@ pub fn exit_codes_page() -> String {
         ));
     }
     page.push_str(
-        "\n`hook` is the one verb that always exits 0, and the plumbing verbs' usage paths exit 1 \
-         where a query verb's would exit 2.\n\n",
+        "\n`hook` exits 0 when it runs a filter, and exits 1 on a usage error or an unknown-flag \
+         refusal. The plumbing verbs' usage paths and refusals exit 1 where a query verb's would \
+         exit 2.\n\n",
     );
     page.push_str(
         "A status devscout does not choose — a panic, a signal, a failure before `main` — is \
@@ -860,8 +911,12 @@ pub fn listed_artifact_names() -> Vec<String> {
 /// reads back out of the page.
 pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("Commands", "COMMANDS_USAGE"),
+    ("init", "INIT_USAGE"),
+    ("map", "MAP_USAGE"),
+    ("clear", "CLEAR_ALL_USAGE"),
     ("clear", "CLEAR_OLDER_THAN_USAGE"),
     ("clear", "CLEAR_SESSION_USAGE"),
+    ("stats", "STATS_USAGE"),
     ("find", "FIND_USAGE"),
     ("refs, read, impact and tests", "REFS_USAGE"),
     ("refs, read, impact and tests", "READ_USAGE"),
@@ -875,6 +930,7 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("export", "EXPORT_USAGE"),
     ("audit", "AUDIT_USAGE"),
     ("hook", "HOOK_USAGE"),
+    ("noop", "NOOP_USAGE"),
     ("parse", "PARSE_USAGE"),
     ("spans", "SPANS_USAGE"),
     ("extract-dump", "EXTRACT_DUMP_USAGE"),

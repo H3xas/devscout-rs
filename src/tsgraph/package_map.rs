@@ -106,6 +106,7 @@ fn target(
             }
         }
         OrderedValue::Object(object) => {
+            let mut targets = Vec::new();
             for (condition, value) in object.iter() {
                 let matches = condition != "types"
                     && (condition == "default"
@@ -113,10 +114,16 @@ fn target(
                         || condition == "node" && mode != Mode::Bundler
                         || custom.iter().any(|extra| extra == condition));
                 if matches {
-                    return target(value, capture, usage, mode, custom);
+                    if let MapMatch::Targets(more) = target(value, capture, usage, mode, custom) {
+                        targets.extend(more);
+                    }
                 }
             }
-            MapMatch::NoCondition
+            if targets.is_empty() {
+                MapMatch::NoCondition
+            } else {
+                MapMatch::Targets(targets)
+            }
         }
         OrderedValue::Bool(_) | OrderedValue::Number(_) => MapMatch::NoCondition,
     }
