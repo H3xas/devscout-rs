@@ -1,3 +1,4 @@
+use super::member::reads;
 use super::*;
 
 use crate::query::impact::impact_model_for_seed;
@@ -73,12 +74,18 @@ fn suffix_pair_fixture() -> (graph::Graph, PathBuf) {
             ),
         ],
         vec![
-            uses_member("Crew/Cook.cs", 7, "Nautical.Crew.Galley", "Crew/Galley.cs"),
-            uses_member(
-                "Crew/Cook.cs",
-                8,
-                "Fleet.Nautical.Crew.Galley",
-                "Crew/FleetGalley.cs",
+            reads(
+                uses_member("Crew/Cook.cs", 7, "Nautical.Crew.Galley", "Crew/Galley.cs"),
+                "Simmer",
+            ),
+            reads(
+                uses_member(
+                    "Crew/Cook.cs",
+                    8,
+                    "Fleet.Nautical.Crew.Galley",
+                    "Crew/FleetGalley.cs",
+                ),
+                "Simmer",
             ),
             uses_type("Crew/Cook.cs", 5, "Nautical.Crew.Solo", "Crew/Solo.cs"),
         ],

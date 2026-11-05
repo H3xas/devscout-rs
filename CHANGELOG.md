@@ -66,6 +66,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An extension method call binds the class of the nearest namespace level.** The lookup reads
   the site's namespace outward, innermost first, as C# does. A `using` in a block that does not
   enclose the call no longer admits a class ([resolution](docs/explanation/resolution.md)).
+- **A C# member answer gives one row per member read.** A line that reads two
+  members of one type gave each member both rows. Now each member gets one row,
+  and a local spelled like the member adds no row of another member's edge.
 - **A CLR primitive name inside a longer non-ASCII name no longer reads as its keyword.** The
   rewriter reads such a name as one name at the top level, in type arguments and in alias
   targets. A call then gets the edge that C# binds.
