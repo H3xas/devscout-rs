@@ -14,7 +14,7 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/index-state.json                the freshness record: owner, generation, indexed HEAD, content digests, and the identities of the two artifacts
 <git-common-dir>/scout/index-digests.json              per-file content digest for every indexed file, for this generation
 <git-common-dir>/scout/map.lock                        the lock a `map` holds while it publishes
-<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, and `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index (devscout recreates them, so you can delete them)
+<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a read of that worktree holds. A read also removes the files of a worktree that is gone. devscout remakes them, so you can delete them, but only while no devscout process runs
 <git-common-dir>/scout/graph/graph.json                definitions, edges, and project units
 <git-common-dir>/scout/graph/fragments-v57.json        per-file extraction cache (incremental map), stamped with its owning worktree
 <git-common-dir>/scout/graph/fragments-index-v57.json  the fragment cache's own index of what it holds
