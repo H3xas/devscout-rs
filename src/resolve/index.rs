@@ -1,6 +1,7 @@
+use crate::extract::Extent;
 use crate::graph::{
-    AlsoIn, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef, Fragment,
-    OrderedMap,
+    AlsoIn, BuildOnly, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef,
+    Fragment, OrderedMap,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -78,6 +79,8 @@ pub struct MemberLists {
     pub properties: Vec<String>,
     /// The fields value.
     pub fields: Vec<String>,
+    /// Private property and field names, unioned across partial declarations.
+    pub private_members: Vec<String>,
     /// Kept here for the same reason as `properties`/`fields`: a resolution
     /// input, never a serialized def field. Holds the (name, this_type,
     /// arity_min, arity_max) QUADRUPLES this def has already contributed, so a
@@ -340,10 +343,12 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         also_in: Vec::new(),
                         end_line: d.end_line,
                         local: false,
+                        extent: BuildOnly(Extent::from_points(d.start_at, d.end_at)),
                     });
                     member_lists.push(MemberLists {
                         properties: d.properties.clone(),
                         fields: d.fields.clone(),
+                        private_members: d.private_members.clone(),
                         extension_methods: Vec::new(),
                         bases: d.bases.clone(),
                         type_params: d.type_params.clone(),
@@ -406,6 +411,11 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                     for p in &d.properties {
                         if !member_lists[idx].properties.contains(p) {
                             member_lists[idx].properties.push(p.clone());
+                        }
+                    }
+                    for name in &d.private_members {
+                        if !member_lists[idx].private_members.contains(name) {
+                            member_lists[idx].private_members.push(name.clone());
                         }
                     }
                     for f in &d.fields {
@@ -626,5 +636,6 @@ pub(super) fn name_probe(name: String, namespace: &str, outer_types: Vec<String>
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }

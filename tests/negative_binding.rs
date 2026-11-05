@@ -12,9 +12,11 @@
 //! --nocapture` shows it on a passing one, and a failure repeats it in the
 //! message.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
@@ -312,7 +314,7 @@ impl Workspace {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .env("SCOUT_CONTENT_DB", self.root.join("content.db"))
@@ -1248,4 +1250,17 @@ fn negative_binding_ac_7_malformed_input_fails_closed() {
     // the sealed one or the run stops.
     assert!(parse_labels(r#"{"cases":[{"id":"x"}]}"#).is_err());
     assert_eq!(cases.len(), 20);
+}
+
+#[test]
+fn private_member_access_ac_1_no_precise_edge_at_the_private_field() {
+    let cases = labels();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "negative-inaccessible-private-field")
+        .unwrap();
+    let workspace = Workspace::new();
+    let graph = workspace.graph().unwrap();
+    let edges = site_edges(&graph, case).unwrap();
+    assert!(edges.iter().all(|e| e.tier != Tier::Precise), "{edges:?}");
 }

@@ -16,11 +16,12 @@
 // `initcmd::cmd_init_full` is never called in-process here on purpose,
 // precisely because it is the one entry point that touches
 // `$HOME/.claude/settings.json`.
+mod test_process;
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -41,7 +42,7 @@ fn temp_dir(prefix: &str) -> PathBuf {
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -53,7 +54,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -70,10 +71,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 /// One isolated env triple per test -- registry + content-db + HOME, all
@@ -124,7 +121,7 @@ fn backup_files(env_vars: &Env) -> Vec<PathBuf> {
 }
 
 fn run_init(cwd: &Path, args: &[&str], env_vars: &Env) -> (String, String, i32) {
-    let output = Command::new(rust_bin())
+    let output = test_process::devscout_command()
         .arg("init")
         .args(args)
         .current_dir(cwd)
@@ -141,7 +138,7 @@ fn run_init(cwd: &Path, args: &[&str], env_vars: &Env) -> (String, String, i32) 
 }
 
 fn run_find(cwd: &Path, query: &str, env_vars: &Env) -> (String, i32) {
-    let output = Command::new(rust_bin())
+    let output = test_process::devscout_command()
         .args(["find", query])
         .current_dir(cwd)
         .env("SCOUT_REGISTRY", &env_vars.registry)

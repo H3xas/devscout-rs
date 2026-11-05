@@ -1,3 +1,4 @@
+use super::private_members::raw_private_member_names;
 use std::collections::HashSet;
 
 use tree_sitter::Node;
@@ -8,6 +9,7 @@ use super::members::{
     raw_method_returns, raw_non_public_method_names, raw_override_method_names, raw_property_names,
     raw_property_types, raw_test_methods,
 };
+use super::point::{Extent, Point};
 use super::refs::{push_ref, type_parameter_names_ordered};
 use super::text::{declared_name, named_children, path_text, text};
 use super::type_arity_facts::raw_method_type_arities;
@@ -149,6 +151,7 @@ pub(super) fn record_type_def(
         methods: raw_method_names(node, src, kind),
         properties: raw_property_names(node, src),
         fields: raw_field_names(node, src),
+        private_members: raw_private_member_names(node, src, kind),
         method_returns: raw_method_returns(node, src, kind),
         extension_methods: raw_extension_methods(node, src),
         bases: raw_base_names(node, src),
@@ -175,6 +178,10 @@ pub(super) fn record_type_def(
         array_message_bases: Vec::new(),
         delegate_signature: delegate_signature(node, src),
         end_line: node.end_position().row + 1,
+        extent: Extent {
+            start: Point::start_of(node),
+            end: Point::end_of(node),
+        },
     });
 }
 
@@ -214,6 +221,7 @@ pub(super) fn record_enum_members(
             methods: Vec::new(),
             properties: Vec::new(),
             fields: Vec::new(),
+            private_members: Vec::new(),
             method_returns: Vec::new(),
             extension_methods: Vec::new(),
             bases: Vec::new(),
@@ -234,6 +242,10 @@ pub(super) fn record_enum_members(
             array_message_bases: Vec::new(),
             delegate_signature: None,
             end_line: member.end_position().row + 1,
+            extent: Extent {
+                start: Point::start_of(member),
+                end: Point::end_of(member),
+            },
         });
     }
 }
@@ -290,7 +302,7 @@ pub(super) fn record_using(
         refs,
         "imports",
         text_val,
-        node.start_position().row + 1,
+        Point::start_of(node),
         None,
         None,
         &[],

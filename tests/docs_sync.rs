@@ -19,6 +19,9 @@
 
 // The support modules live beside this file rather than next to it: `tests/docs_sync/` holds no
 // test target of its own, so each one is named explicitly.
+
+mod test_process;
+
 #[path = "docs_sync/anchors.rs"]
 mod anchors;
 #[path = "docs_sync/facts.rs"]
@@ -32,7 +35,6 @@ mod sync;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use devscout_rs::cli::arg_scan::{self, Refusal, VerbScan};
 use devscout_rs::exit;
@@ -67,7 +69,7 @@ fn scan_sources(root: &Path) -> Vec<Scanned> {
 }
 
 fn run_binary(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_devscout"))
+    test_process::devscout_command()
         .args(args)
         .output()
         .expect("the test-built binary runs")
@@ -1328,7 +1330,7 @@ fn tracked_tree(files: &[(&str, &str)]) -> PathBuf {
         std::fs::write(&path, text).expect("a synthetic file is writable");
     }
     for step in [["init", "-q"].as_slice(), ["add", "-A"].as_slice()] {
-        let output = Command::new("git")
+        let output = test_process::git_command()
             .arg("-C")
             .arg(&root)
             .args(step)

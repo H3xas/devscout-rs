@@ -2,9 +2,11 @@
 //! fixture, `impact` in every output form and a fresh `map` both answer
 //! exactly as they did before this feature existed.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -43,7 +45,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -115,7 +117,7 @@ fn impact_and_map_stay_byte_identical_with_no_import_artifact_present() {
 
     let graph_json = fs::read_to_string(fx.root.join(".scout/graph/graph.json")).unwrap();
     assert!(
-        graph_json.starts_with(r#"{"schema_version":3,"#),
-        "GRAPH_SCHEMA_VERSION stays 3: {graph_json}"
+        graph_json.starts_with(r#"{"schema_version":4,"#),
+        "GRAPH_SCHEMA_VERSION stays 4: {graph_json}"
     );
 }

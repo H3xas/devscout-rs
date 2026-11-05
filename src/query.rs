@@ -83,6 +83,7 @@ mod impact_why;
 mod imported;
 mod index;
 mod infra;
+mod inside;
 // `--json` rendering of every query model, moved here from `cli.rs` to keep
 // that file under its size ratchet; `pub(crate)` so `cli.rs` can still call
 // it as `query::json::...`.

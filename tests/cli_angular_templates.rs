@@ -9,10 +9,12 @@
 //! the fixture, with `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB` pointed at a
 //! fresh temp dir, the same isolation rule the other `cli_*` tests follow.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -101,7 +103,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -559,17 +561,17 @@ fn angular_templates_ac_8_a_template_edit_is_seen_by_the_next_map() {
 fn angular_templates_ac_8_an_earlier_cache_generation_is_not_read() {
     let fx = Fixture::build("ac8-generation");
     let graph_dir = fx.repo.join(".scout/graph");
-    let current = graph_dir.join("fragments-v52.json");
+    let current = graph_dir.join("fragments-v53.json");
     let cached = fs::read_to_string(&current).expect("current cache");
     assert!(
         cached.contains("\"html\":1"),
         "templates are cached as their own shape"
     );
-    let index = fs::read_to_string(graph_dir.join("fragments-index-v52.json")).unwrap();
+    let index = fs::read_to_string(graph_dir.join("fragments-index-v53.json")).unwrap();
     fs::write(graph_dir.join("fragments-v41.json"), &cached).unwrap();
     fs::write(graph_dir.join("fragments-index-v41.json"), &index).unwrap();
     fs::remove_file(&current).unwrap();
-    fs::remove_file(graph_dir.join("fragments-index-v52.json")).unwrap();
+    fs::remove_file(graph_dir.join("fragments-index-v53.json")).unwrap();
 
     let out = fx.expect_ok(&["map", "."]);
     assert!(out.contains("graph rebuilt"), "{out}");

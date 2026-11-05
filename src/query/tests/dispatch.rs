@@ -7,6 +7,7 @@ fn implements_edge(from_file: &str, from_line: usize, to: &str, to_file: &str) -
         to: to.into(),
         to_file: to_file.into(),
         member: None,
+        inside: Default::default(),
     }
 }
 
@@ -23,6 +24,7 @@ fn member_implements_edge(
         to: to.into(),
         to_file: to_file.into(),
         member: Some(member.into()),
+        inside: Default::default(),
     }
 }
 

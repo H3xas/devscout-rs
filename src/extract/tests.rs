@@ -30,6 +30,7 @@ mod method_type_arity_facts;
 mod misc_ref_edge_cases;
 mod names_list;
 mod outer_types_stack;
+mod points;
 mod preproc_duplicate_header;
 mod preproc_fluent_chain;
 mod property_types_fact;
@@ -55,3 +56,5 @@ mod ts_ref_fragment;
 mod type_param_site_facts;
 mod using_aliases;
 mod using_namespace_fact;
+
+mod private_member_facts;

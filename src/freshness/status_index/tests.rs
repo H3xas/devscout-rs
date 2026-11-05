@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -51,7 +51,7 @@ fn claim(wanted: PathBuf) -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = crate::test_process::git_command()
         .args(args)
         .current_dir(dir)
         .env("GIT_AUTHOR_NAME", "devscout-test")
@@ -66,7 +66,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 fn git_with_index(dir: &Path, index: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = crate::test_process::git_command()
         .args(args)
         .current_dir(dir)
         .env("GIT_INDEX_FILE", index)
@@ -365,7 +365,7 @@ fn private_status_index_ac_3_an_unmerged_entry_answers_as_the_shared_read() {
     git(&root, &["checkout", "-q", "main"]);
     write(&root, "a.txt", "main\n");
     git(&root, &["commit", "-q", "-am", "main"]);
-    let merge = Command::new("git")
+    let merge = crate::test_process::git_command()
         .args(["merge", "-q", "side"])
         .current_dir(&root)
         .env("GIT_AUTHOR_NAME", "devscout-test")

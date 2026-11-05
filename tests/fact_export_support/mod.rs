@@ -14,12 +14,15 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -117,7 +120,7 @@ impl Fixture {
         fixture.git(&["config", "user.email", "fixture@example.com"]);
         fixture.git(&["config", "user.name", "fixture"]);
         fixture.git(&["add", "."]);
-        let commit = Command::new("git")
+        let commit = test_process::git_command()
             .args(["commit", "-q", "-m", "fixture"])
             .env("GIT_AUTHOR_DATE", AUTHOR_DATE)
             .env("GIT_COMMITTER_DATE", AUTHOR_DATE)
@@ -148,7 +151,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -159,7 +162,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.root)
             .output()

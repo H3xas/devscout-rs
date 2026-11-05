@@ -284,6 +284,7 @@ fn bare_type_edges() -> Vec<Edge> {
             to: String::new(),
             to_file: String::new(),
             heuristic: false,
+            inside: Default::default(),
         },
         Edge::UsesType {
             from_file: String::new(),
@@ -291,6 +292,7 @@ fn bare_type_edges() -> Vec<Edge> {
             to: String::new(),
             to_file: String::new(),
             heuristic: false,
+            inside: Default::default(),
         },
         Edge::UsesMember {
             from_file: String::new(),
@@ -302,6 +304,7 @@ fn bare_type_edges() -> Vec<Edge> {
             member: None,
             source: None,
             overload_signature: None,
+            inside: Default::default(),
         },
         Edge::Imports {
             from_file: String::new(),
@@ -337,24 +340,28 @@ fn bare_flow_edges() -> Vec<Edge> {
             to_file: String::new(),
             via: None,
             bound_defs: Vec::new(),
+            inside: Default::default(),
         },
         Edge::Call {
             from_file: String::new(),
             from_line: 1,
             to: String::new(),
             to_file: String::new(),
+            inside: Default::default(),
         },
         Edge::JsxUse {
             from_file: String::new(),
             from_line: 1,
             to: String::new(),
             to_file: String::new(),
+            inside: Default::default(),
         },
         Edge::Dispatch {
             from_file: String::new(),
             from_line: 1,
             to: String::new(),
             to_file: String::new(),
+            inside: Default::default(),
         },
         Edge::Implements {
             from_file: String::new(),
@@ -362,6 +369,7 @@ fn bare_flow_edges() -> Vec<Edge> {
             to: String::new(),
             to_file: String::new(),
             member: None,
+            inside: Default::default(),
         },
         Edge::Overrides {
             from_file: String::new(),
@@ -369,6 +377,7 @@ fn bare_flow_edges() -> Vec<Edge> {
             to: String::new(),
             to_file: String::new(),
             member: None,
+            inside: Default::default(),
         },
         Edge::BusHop {
             from_file: String::new(),
@@ -388,6 +397,7 @@ fn inherits_sample() -> Edge {
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
         heuristic: true,
+        inside: Default::default(),
     }
 }
 
@@ -398,6 +408,7 @@ fn uses_type_sample() -> Edge {
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
         heuristic: true,
+        inside: Default::default(),
     }
 }
 
@@ -412,6 +423,7 @@ fn uses_member_sample() -> Edge {
         member: Some("run".to_string()),
         source: Some(SemanticProvenance::Semantic),
         overload_signature: Some("()->void".to_string()),
+        inside: Default::default(),
     }
 }
 
@@ -454,6 +466,7 @@ fn import_sample() -> Edge {
         to_file: TARGET_FILE.to_string(),
         via: Some("./index".to_string()),
         bound_defs: vec!["b.B".to_string()],
+        inside: Default::default(),
     }
 }
 
@@ -463,6 +476,7 @@ fn call_sample() -> Edge {
         from_line: 1,
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
+        inside: Default::default(),
     }
 }
 
@@ -472,6 +486,7 @@ fn jsx_use_sample() -> Edge {
         from_line: 1,
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
+        inside: Default::default(),
     }
 }
 
@@ -481,6 +496,7 @@ fn dispatch_sample() -> Edge {
         from_line: 1,
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
+        inside: Default::default(),
     }
 }
 
@@ -491,6 +507,7 @@ fn implements_sample() -> Edge {
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
         member: Some("run".to_string()),
+        inside: Default::default(),
     }
 }
 
@@ -501,6 +518,7 @@ fn overrides_sample() -> Edge {
         to: TARGET.to_string(),
         to_file: TARGET_FILE.to_string(),
         member: Some("run".to_string()),
+        inside: Default::default(),
     }
 }
 

@@ -264,12 +264,17 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // gap and no reads for a conjunction written without a following space, where
 // a fresh scan records both operands, so a map reusing it would keep those
 // reads and their edges missing.
-// v52 records a publish site whose callee is a bare identifier or generic name
+// v51 adds privateMembers: an unchanged file cached without these names
+// still permits precise reads from outside the declaring type. A fresh
+// extraction skips those inaccessible declarations and continues into bases.
+// v52 appends the parser points of each reference and definition record. A
+// cached v51 fragment carries none, so a map reusing it would mark a reference
+// on a definition's own line by its line alone.
+// v53 records a publish site whose callee is a bare identifier or generic name
 // (`M(…)`, `M<T>(…)`), or a conditional member binding (`a?.M(…)`). A cached
-// v50 fragment, or a v51 one that the release target wrote for its own payload,
-// of an unchanged file records no publish record for any of those call shapes,
-// so a map reusing it would keep their hops missing -- and, through the wrapper
-// closure, the verbs those wrappers would promote.
+// v52 fragment of an unchanged file records no publish record for any of those
+// call shapes, so a map reusing it would keep their hops missing -- and,
+// through the wrapper closure, the verbs those wrappers would promote.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -401,6 +406,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v50.json",
     "fragments-v51.json",
     "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

@@ -10,6 +10,8 @@
 //! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
 //! removed, so a run reads and writes nothing outside its own sandbox.
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -73,19 +75,14 @@ fn read_page(path: &str) -> String {
         .unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
 }
 
-/// Runs `git` with every inherited `GIT_` variable removed, so a hook that set
-/// `GIT_DIR` cannot point this process at another repository.
+/// Runs `git` through the shared helper, so every inherited `GIT_` name is
+/// already gone and a hook that set `GIT_DIR` cannot point this process at
+/// another repository.
 fn git_output(dir: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new("git");
-    command.args(args).current_dir(dir).stdin(Stdio::null());
-    for (name, _) in env::vars_os() {
-        if let Some(name) = name.to_str() {
-            if name.starts_with("GIT_") {
-                command.env_remove(name);
-            }
-        }
-    }
-    command
+    test_process::git_command()
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
         .output()
         .unwrap_or_else(|error| panic!("cannot run git {:?}: {error}", args))
 }
@@ -411,24 +408,12 @@ impl Sandbox {
             self.repo.display()
         );
         let tree = git_lines(&self.repo, &["write-tree"]).remove(0);
-        let mut commit = Command::new("git");
-        commit
+        let output = test_process::git_command()
             .args(["commit-tree", &tree, "-m", "init"])
             .current_dir(&self.repo)
-            .stdin(Stdio::null());
-        for (name, _) in env::vars_os() {
-            if let Some(name) = name.to_str() {
-                if name.starts_with("GIT_") {
-                    commit.env_remove(name);
-                }
-            }
-        }
-        commit
-            .env("GIT_AUTHOR_NAME", "devscout-test")
-            .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
-            .env("GIT_COMMITTER_NAME", "devscout-test")
-            .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com");
-        let output = commit.output().expect("git commit-tree must run");
+            .stdin(Stdio::null())
+            .output()
+            .expect("git commit-tree must run");
         assert!(
             output.status.success(),
             "git commit-tree failed: {output:?}"
@@ -453,14 +438,14 @@ impl Sandbox {
     }
 
     fn command(&self, argv: &[String]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_devscout"));
+        let mut command = test_process::devscout_command();
         command
             .args(argv)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
         for (name, _) in env::vars_os() {
             if let Some(name) = name.to_str() {
-                if name.starts_with("SCOUT_") || name.starts_with("GIT_") {
+                if name.starts_with("SCOUT_") {
                     command.env_remove(name);
                 }
             }

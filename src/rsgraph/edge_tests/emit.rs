@@ -117,6 +117,7 @@ fn rust_edges_follow_every_existing_edge_and_no_fragment_changes_nothing() {
         to: "App.B".into(),
         to_file: "src/B.cs".into(),
         heuristic: false,
+        inside: Default::default(),
     });
     let before = serde_json::to_string(&graph).unwrap();
     crate::rsgraph::append_rust_edges(&mut graph, &[], None);

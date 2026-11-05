@@ -199,6 +199,7 @@ fn a_registered_implementation_pairs_its_explicit_method_with_the_service() {
                 to,
                 to_file,
                 member,
+                ..
             } => Some((
                 from_file.as_str(),
                 *from_line,

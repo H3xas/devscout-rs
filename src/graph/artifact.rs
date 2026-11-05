@@ -143,7 +143,13 @@ fn is_not_test(b: &bool) -> bool {
 /// schema-2 graph is READABLE (the two new `edges_by_kind` counters default to
 /// 0 and no edge of either new kind can be present) but it is missing facts
 /// the query layer now reports, so it gets rebuilt rather than trusted.
-pub const GRAPH_SCHEMA_VERSION: u32 = 3;
+/// Bumped to 4 when the inbound edge kinds gained the `inside` marker: a
+/// schema-3 graph carries no marker, so `read` keeps the line rule on it
+/// until the next `map` rebuilds it.
+pub const GRAPH_SCHEMA_VERSION: u32 = 4;
+
+/// The first schema whose inbound edges carry the `inside` marker.
+pub const INSIDE_MARKER_SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Represents `Graph`.

@@ -6,6 +6,7 @@ use super::argument_types::stamp_arg_types;
 use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
 use super::lambda_shape::stamp_lambda_arg_shape;
+use super::point::Point;
 use super::qualifiers::{
     member_name_text, resolve_call_chain_tail, resolve_member_qualifier, Scope, MEMBER_SCOPE_NODES,
 };
@@ -290,11 +291,10 @@ fn walk<'a>(
                         continue;
                     }
                     if let Some(fact) = type_fact(type_node, src, &scope.type_params) {
-                        let line = type_node.map(|t| t.start_position().row + 1).unwrap_or(0);
                         push_ctor_param_ref(
                             &mut out.refs,
                             fact.type_name,
-                            line,
+                            type_node.map(Point::start_of),
                             ns.to_string(),
                             fact.args,
                             type_stack,
@@ -421,7 +421,7 @@ fn walk<'a>(
                         &mut out.refs,
                         &q.text,
                         m.clone(),
-                        node.start_position().row + 1,
+                        Point::start_of(node),
                         ns.to_string(),
                         q.generic,
                         q.receiver.clone(),
@@ -465,7 +465,7 @@ fn walk<'a>(
                             // Q.M()` local already uses.
                             &text(qn, src),
                             m.clone(),
-                            node.start_position().row + 1,
+                            Point::start_of(node),
                             ns.to_string(),
                             false,
                             Some(Fact {
@@ -554,7 +554,7 @@ fn walk<'a>(
                             &mut out.refs,
                             &q.text,
                             m.clone(),
-                            node.start_position().row + 1,
+                            Point::start_of(node),
                             ns.to_string(),
                             q.generic,
                             q.receiver.clone(),

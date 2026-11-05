@@ -60,6 +60,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Reads of private properties and fields from outside their type no longer get a precise edge
+  to that type, and those members no longer hide base members from outside
+  ([resolution](docs/explanation/resolution.md)).
+
+- **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
+  written extension is tried first, then the JavaScript twin's candidates
+  ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
   ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
@@ -122,6 +129,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
   both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **`read` lists a reference on the first or last line of its declaration when it is outside it.**
+  `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
+  `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
 
 ### Upgrade
 
@@ -146,8 +156,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 - Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row.
-  The fragment cache moves to `fragments-v52.json`, so an existing cache re-extracts once
+  The fragment cache moves to `fragments-v53.json`, so an existing cache re-extracts once
   ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 53. The next
+  `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
+  line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
 ## [0.10.0] - 2026-10-19
 
