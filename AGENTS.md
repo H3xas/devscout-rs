@@ -44,6 +44,26 @@ before a pull request.
 Run `sh tools/check-docs-hygiene.sh`. It scans tracked Markdown and `llms.txt` for tracker ids and
 acceptance labels. Public prose carries no private path and no internal record.
 
+## Support matrix dates
+
+Run `sh tools/check-support-matrix-since.sh`. It reads `docs/reference/support-matrix.json` and
+dates each cell from the release that first shipped it.
+
+Each dated cell cites tests as `<path>::<name>`. The check reads the tree of each release tag. A
+cited test is dated by the earliest release whose tree defines `fn <name>` in the cited file. A
+test that is in no release tag but is in the checked tree dates the minor after the latest release
+tag.
+
+The bound of a cell is the later of two releases: the first release that holds each cited test, and
+the `since` of the `find` cell of the same language. A `since` later than its bound is late. When a
+cell is late, the check exits 1 and prints one line for it. When no cell is late, it exits 0.
+
+The check matches a cited test by its file and function name. A renamed test, a test moved to
+another file, or a name used again in the same file can give a false date.
+
+The check needs a full clone that holds the release tags. A shallow clone, a source tarball, or a
+directory outside Git cannot answer, and the check exits 2 with one refusal line.
+
 ## Architecture table
 
 `ARCHITECTURE.md` maps every module under `src/` to its responsibility. When you add, move or
