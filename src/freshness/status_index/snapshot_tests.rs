@@ -10,7 +10,7 @@ use super::fixtures::{
     all, copies, copy_name, diff_files, entries, git, git_dir_listing, leftovers, private,
     real_index_state, scratch, settle, status_dir, the_copy, touch, touch_ago, write,
 };
-use super::unix::test_support::{force, force_verdict, mutate_with, take_record, Step};
+use super::test_support::{force, force_verdict, mutate_with, take_record, Step};
 use super::verdict::Verdict;
 use super::{Cause, Outcome};
 use crate::freshness::status::{shared_status_paths, StatusPaths};

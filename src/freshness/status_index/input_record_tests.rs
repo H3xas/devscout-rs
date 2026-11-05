@@ -2,7 +2,7 @@
 
 use super::attribute_tests::{captured, Tree};
 use super::fixtures::*;
-use super::unix::test_support::Source;
+use super::test_support::Source;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
@@ -192,10 +192,7 @@ fn attribute_inputs_ac_7_bad_shared_index_with_pair() {
             None
         ))
     );
-    assert_eq!(
-        super::unix::test_support::take_source(),
-        Some(Source::Refused)
-    );
+    assert_eq!(super::test_support::take_source(), Some(Source::Refused));
     assert!(copies(&root).is_empty());
 }
 
