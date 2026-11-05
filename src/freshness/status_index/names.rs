@@ -9,14 +9,14 @@ pub(super) fn kept_name(worktree: &str, identity: &str) -> String {
 /// The names a cleanup may remove, for one worktree key.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Entry<'a> {
-    /// `<worktree>.<identity>.kept`
+    /// `<worktree>.<identity>.pair`
     Pair(&'a str),
     /// `<worktree>.snapshot.<pid>.<n>`
     Snapshot,
     Publish,
     /// `<worktree>.snapshot.<pid>.<n>.lock`, Git's lock on a snapshot.
     SnapshotLock,
-    /// `<worktree>.<identity>.index`, the copy name of an earlier build.
+    /// The `.kept` and `.index` copy names of earlier builds.
     EarlierCopy,
     /// `<worktree>.<identity>.index.lock`, an earlier build's Git lock.
     EarlierLock,

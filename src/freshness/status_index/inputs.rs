@@ -195,11 +195,17 @@ fn candidates(
     listing: &[listing::Item],
     env: Env<'_>,
 ) -> Option<BTreeSet<PathBuf>> {
-    let home = env("HOME");
-    let home = home.as_deref();
+    let home = env("HOME").map(|home| {
+        if home.is_empty() {
+            PathBuf::from("/")
+        } else {
+            root.join(home)
+        }
+    });
+    let home = home.as_deref().map(Path::as_os_str);
     let xdg = env("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
+        .map(|xdg| root.join(xdg))
         .or_else(|| home.map(|h| Path::new(h).join(".config")))?;
     let mut attrs = BTreeSet::from([
         PathBuf::from("/etc/gitattributes"),

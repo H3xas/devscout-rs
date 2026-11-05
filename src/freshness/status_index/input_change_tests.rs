@@ -281,3 +281,54 @@ fn attribute_inputs_ac_6_each_environment_change_selects_real_index() {
         tree.agrees(&[(name, value)], Some(Source::Captured));
     }
 }
+
+#[test]
+fn attribute_inputs_ac_6_relative_home_include_appears() {
+    let tree = Tree::new("relative-home");
+    filter(&tree);
+    fs::create_dir_all(tree.root.join(".git/relative-home")).unwrap();
+    let env = [("HOME", OsString::from(".git/relative-home"))];
+    tree.agrees(&env, Some(Source::Captured));
+    tree.agrees(&env, Some(Source::Pair));
+    write(
+        &tree.root,
+        ".git/relative-home/.gitconfig",
+        "[filter \"up\"]\nclean = tr a-z A-Z\n",
+    );
+    let answer = tree.agrees(&env, Some(Source::Captured));
+    assert!(answer.paths.contains("sub/g.txt"));
+}
+
+#[test]
+fn attribute_inputs_ac_6_relative_xdg_attributes_appear() {
+    let tree = Tree::new("relative-xdg");
+    fs::create_dir_all(tree.root.join(".git/relative-xdg/git")).unwrap();
+    let env = [("XDG_CONFIG_HOME", OsString::from(".git/relative-xdg"))];
+    tree.agrees(&env, Some(Source::Captured));
+    tree.agrees(&env, Some(Source::Pair));
+    write(&tree.root, ".git/relative-xdg/git/attributes", "* text\n");
+    let answer = tree.agrees(&env, Some(Source::Captured));
+    assert!(answer.paths.contains("sub/g.txt"));
+}
+
+#[test]
+fn attribute_inputs_ac_6_empty_home_records_root_defaults() {
+    let tree = Tree::new("empty-home");
+    let env = [
+        ("HOME", OsString::new()),
+        ("XDG_CONFIG_HOME", OsString::new()),
+    ];
+    tree.agrees(&env, Some(Source::Captured));
+    let bytes = fs::read(the_copy(&tree.root)).unwrap();
+    let body = std::str::from_utf8(super::pair::decode(&bytes).unwrap().0).unwrap();
+    for path in [
+        "/.gitconfig",
+        "/.config/git/config",
+        "/.config/git/attributes",
+    ] {
+        assert!(
+            body.contains(&format!("file {} ", super::pair::hex(path.as_bytes()))),
+            "{path}"
+        );
+    }
+}
