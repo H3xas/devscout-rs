@@ -1,0 +1,133 @@
+use std::path::{Path, PathBuf};
+
+use crate::cli::batch;
+use crate::cli::call::query_call;
+use crate::cli::session;
+
+const WIDGET_CS: &str =
+    "namespace Gadgets;\n\npublic class Widget\n{\n\tpublic int Run() { return 0; }\n}\n";
+const CALLER_CS: &str = "namespace Gadgets;\n\npublic class Caller\n{\n\tprivate readonly Widget _widget = new Widget();\n\n\tpublic int Go() { return _widget.Run(); }\n}\n";
+
+// A mapped root with no Git repository: the graph and the manifest a `map`
+// would write for two files, built through the real resolver.
+fn mapped_root(prefix: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src").join("Widget.cs"), WIDGET_CS).unwrap();
+    std::fs::write(root.join("src").join("Caller.cs"), CALLER_CS).unwrap();
+    std::fs::create_dir_all(root.join(".scout").join("graph")).unwrap();
+    std::fs::write(
+        root.join(".scout").join("manifest.json"),
+        r#"{ "entries": {} }"#,
+    )
+    .unwrap();
+    let fragments = [("src/Widget.cs", WIDGET_CS), ("src/Caller.cs", CALLER_CS)]
+        .iter()
+        .map(|(path, source)| {
+            (
+                (*path).to_string(),
+                crate::graph::fragment_from_extraction(&crate::extract::extract(source)),
+            )
+        })
+        .collect::<Vec<_>>();
+    let g = crate::resolve::resolve_graph(&root, &fragments);
+    std::fs::write(
+        root.join(".scout").join("graph").join("graph.json"),
+        serde_json::to_string(&g).unwrap(),
+    )
+    .unwrap();
+    root
+}
+
+fn line(args: &[&str]) -> String {
+    format!(
+        "{}\n",
+        serde_json::to_string(&args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>()).unwrap()
+    )
+}
+
+fn run_batch(start: &Path, input: &str) -> Vec<serde_json::Value> {
+    let mut output = Vec::new();
+    batch::run(start, &mut input.as_bytes(), &mut output).expect("the batch reads every line");
+    String::from_utf8_lossy(&output)
+        .lines()
+        .map(|record| serde_json::from_str(record).unwrap())
+        .collect()
+}
+
+#[test]
+fn batch_verb_ac_5_each_root_reads_its_graph_once_and_builds_each_option_set_once() {
+    let first = mapped_root("batch-loads-first");
+    let second = mapped_root("batch-loads-second");
+    let second_dir = second.to_str().unwrap();
+    let mut input = String::new();
+    for args in [
+        &["refs", "Widget"][..],
+        &["refs", "Widget", "--no-guess"],
+        &["read", "Widget"],
+        &["impact", "Widget"],
+        &["tests", "Widget"],
+        &["find", "Widget"],
+        &["refs", "Widgte"],
+        &["find", "Zzqx"],
+        &["-C", second_dir, "refs", "Widget"],
+        &["-C", second_dir, "refs", "Widget", "--no-guess"],
+        &["-C", second_dir, "refs", "Widgte"],
+    ] {
+        input.push_str(&line(args));
+    }
+
+    session::reset_loads();
+    let records = run_batch(&first, &input);
+    let loads = session::loads();
+
+    let exits: Vec<i64> = records
+        .iter()
+        .map(|r| r["exit"].as_i64().unwrap())
+        .collect();
+    assert_eq!(exits, [0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 3]);
+    assert!(records[6]["stderr"]
+        .as_str()
+        .unwrap()
+        .contains("did you mean:"));
+    assert_eq!(
+        loads,
+        session::Loads {
+            graph_reads: 2,
+            index_builds: 4,
+            validations: 2,
+        }
+    );
+}
+
+#[test]
+fn batch_verb_ac_5_a_single_call_keeps_its_own_reads() {
+    let root = mapped_root("batch-loads-single");
+    session::reset_loads();
+    let call = query_call(&root, &["refs".to_string(), "Widgte".to_string()]);
+    assert_eq!(call.code, crate::exit::EXIT_NO_RESULT);
+    // The zero-hit names read the graph a second time, as a single call
+    // always did.
+    assert_eq!(session::loads().graph_reads, 2);
+    assert_eq!(session::loads().validations, 1);
+
+    // The batch caches leave nothing behind for the next single call.
+    run_batch(&root, &line(&["refs", "Widget"]));
+    session::reset_loads();
+    let call = query_call(&root, &["refs".to_string(), "Widget".to_string()]);
+    assert_eq!(call.code, crate::exit::EXIT_OK);
+    assert_eq!(session::loads().graph_reads, 1);
+    assert_eq!(session::loads().index_builds, 1);
+}
+
+#[test]
+fn batch_verb_ac_3_a_batch_record_holds_the_single_call_capture() {
+    let root = mapped_root("batch-capture");
+    let args = ["refs", "Widget", "--json"];
+    let records = run_batch(&root, &line(&args));
+    let single = query_call(&root, &args.map(str::to_string));
+    assert_eq!(records[0]["exit"], single.code);
+    assert_eq!(records[0]["stdout"], single.stdout);
+    assert_eq!(records[0]["stderr"], single.stderr);
+}

@@ -27,6 +27,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
   first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
   `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
+- **`devscout batch` answers stdin lines of `find`, `refs`, `read`, `impact` and `tests` calls**,
+  one JSON record each, with one index load per root. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=batch` to use it ([CLI reference](docs/reference/cli.md#batch)).
 
 ### Changed
 

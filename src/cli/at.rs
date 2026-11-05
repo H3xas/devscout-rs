@@ -15,10 +15,6 @@ use crate::usage::AT_USAGE;
 
 use super::root::require_repo;
 
-// The one refusal a malformed switch value gets. It never repeats the value,
-// so a control character inside it cannot reach the output.
-const MALFORMED: &str = "error: SCOUT_EXPERIMENTAL must be a comma-separated list of lowercase names, for example SCOUT_EXPERIMENTAL=at";
-
 const OFF: &str = "error: `at` is Experimental; set SCOUT_EXPERIMENTAL=at to turn it on";
 
 /// One `<file>:<line>` position, split at the last colon so a Windows drive
@@ -32,7 +28,7 @@ struct Position {
 pub(crate) fn cmd_at(cwd: &Path, args: &[String]) -> (i32, String, Option<String>) {
     let switch = Switch::parse(std::env::var_os(experimental::VARIABLE).as_deref());
     if switch == Switch::Malformed {
-        return (EXIT_FAILURE, MALFORMED.to_string(), None);
+        return (EXIT_FAILURE, experimental::MALFORMED.to_string(), None);
     }
     if !switch.allows("at") {
         return (EXIT_FAILURE, OFF.to_string(), None);
