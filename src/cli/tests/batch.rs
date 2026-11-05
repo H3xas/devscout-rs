@@ -121,6 +121,64 @@ fn batch_verb_ac_5_a_single_call_keeps_its_own_reads() {
     assert_eq!(session::loads().index_builds, 1);
 }
 
+struct FailingRead;
+
+impl std::io::Read for FailingRead {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("stdin went away"))
+    }
+}
+
+struct ClosedWrite;
+
+impl std::io::Write for ClosedWrite {
+    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+// A read error ends the batch as a failure, and the records already written
+// stay written, so the caller keeps every answer it got.
+#[test]
+fn batch_verb_ac_1_a_stdin_read_error_stops_after_the_records_written() {
+    use std::io::Read;
+
+    let root = mapped_root("batch-read-error");
+    let first = line(&["refs", "Widget"]);
+    let mut input = std::io::BufReader::new(first.as_bytes().chain(FailingRead));
+    let mut output = Vec::new();
+
+    let stopped = batch::run(&root, &mut input, &mut output);
+
+    assert!(matches!(stopped, Err(batch::Stop::Read(_))), "{stopped:?}");
+    let records: Vec<serde_json::Value> = String::from_utf8_lossy(&output)
+        .lines()
+        .map(|record| serde_json::from_str(record).unwrap())
+        .collect();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["line"], 1);
+    assert_eq!(records[0]["exit"], 0);
+}
+
+// A closed stdout stops the batch before it reads another line: no later line
+// runs for a caller that can no longer see its answer.
+#[test]
+fn batch_verb_ac_3_a_closed_stdout_stops_before_the_next_line() {
+    let root = mapped_root("batch-closed-stdout");
+    let second = line(&["refs", "Widget", "--json"]);
+    let both = format!("{}{second}", line(&["refs", "Widget"]));
+    let mut input = both.as_bytes();
+
+    let stopped = batch::run(&root, &mut input, &mut ClosedWrite);
+
+    assert!(matches!(stopped, Err(batch::Stop::Write)), "{stopped:?}");
+    assert_eq!(input, second.as_bytes());
+}
+
 #[test]
 fn batch_verb_ac_3_a_batch_record_holds_the_single_call_capture() {
     let root = mapped_root("batch-capture");
