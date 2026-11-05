@@ -31,7 +31,9 @@ pub(super) fn materialize(
     let probe = type_probe(owner, ns, &r.outer_types);
     let idx = match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
         Resolution::Resolved(idx, _) => idx,
-        Resolution::External => return bcl_member_type(owner, member, *call).map(str::to_string),
+        Resolution::External | Resolution::SettledExternal => {
+            return bcl_member_type(owner, member, *call).map(str::to_string)
+        }
         Resolution::Ambiguous(_, _) => return None,
     };
     let lists = &index.member_lists[idx];

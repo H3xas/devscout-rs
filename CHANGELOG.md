@@ -60,6 +60,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
+  target names nothing in the repository, the scored tier draws an empty pool. `using S =
+  Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
 - **A `var` local with an `as` initializer gets the type of the `as` operand.** A member read on
   it now binds precisely, and a `!` suffix on a receiver keeps the member read
   ([resolution](docs/explanation/resolution.md)).
