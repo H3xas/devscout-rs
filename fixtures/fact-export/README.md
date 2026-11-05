@@ -49,6 +49,9 @@ the digest of the digest table. `fact_export.rs` asserts the real values against
 the crate's own constants beside the pin, so the placeholder never becomes the
 only evidence a version moved.
 
+A new or renamed pin needs its fact count in `PIN_COUNTS` in
+`tools/fact-export/check.mjs`, or the selftest refuses it.
+
 Regenerate after a change that legitimately moves the recorded facts:
 
 ```console
