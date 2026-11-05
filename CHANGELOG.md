@@ -56,7 +56,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The library API docs build again on docs.rs, and CI now builds them with
   rustdoc warnings denied.
->>>>>>> main
 
 ## [0.10.0] - 2026-10-19
 
