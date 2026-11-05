@@ -45,6 +45,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
   `supporting_inputs` collection, and the reader refuses schema version 1
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
+- **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
+  yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
+  ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- **`Handle` and `Bind` are guard words.** A publish-method name whose first word is `Handle`
+  or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
+  helper emit no `bus-hop`.
 
 ### Removed
 
@@ -57,6 +63,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A C# member answer gives one row per member read.** A line that reads two
   members of one type gave each member both rows. Now each member gets one row,
   and a local spelled like the member adds no row of another member's edge.
+- **A CLR primitive name inside a longer non-ASCII name no longer reads as its keyword.** The
+  rewriter reads such a name as one name at the top level, in type arguments and in alias
+  targets. A call then gets the edge that C# binds.
 - Reads of private properties and fields from outside their type no longer get a precise edge
   to that type, and those members no longer hide base members from outside
   ([resolution](docs/explanation/resolution.md)).
@@ -152,7 +161,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular binding gains the reads of its character
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 52. The next
+- Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row.
+  The fragment cache moves to `fragments-v53.json`, so an existing cache re-extracts once
+  ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 53. The next
   `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
   line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
