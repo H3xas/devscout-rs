@@ -55,7 +55,7 @@ fn entries(root: &Path) -> BTreeSet<String> {
 fn copies(root: &Path) -> Vec<PathBuf> {
     entries(root)
         .into_iter()
-        .filter(|name| name.ends_with(".kept"))
+        .filter(|name| name.ends_with(".pair"))
         .map(|name| status_dir(root).join(name))
         .collect()
 }
@@ -65,15 +65,25 @@ fn copies(root: &Path) -> Vec<PathBuf> {
 fn leftovers(root: &Path) -> Vec<String> {
     entries(root)
         .into_iter()
-        .filter(|name| !name.ends_with(".kept") && !name.ends_with(".readers"))
+        .filter(|name| !name.ends_with(".pair") && !name.ends_with(".readers"))
         .collect()
 }
 
 fn diff_files(root: &Path, index: &Path) -> String {
+    let extracted = if index.extension().is_some_and(|e| e == "pair") {
+        let bytes = fs::read(index).unwrap();
+        let at = bytes.windows(7).rposition(|w| w == b"\nindex ").unwrap();
+        let start = at + 1 + bytes[at + 1..].iter().position(|b| *b == b'\n').unwrap() + 1;
+        let path = root.join(".git/scout/extracted-index");
+        fs::write(&path, &bytes[start..]).unwrap();
+        Some(path)
+    } else {
+        None
+    };
     let out = test_process::git_command()
         .args(["diff-files", "--name-only"])
         .current_dir(root)
-        .env("GIT_INDEX_FILE", index)
+        .env("GIT_INDEX_FILE", extracted.as_deref().unwrap_or(index))
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");

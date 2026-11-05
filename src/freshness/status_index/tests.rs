@@ -541,7 +541,9 @@ fn private_status_index_names_only_its_own_six_forms() {
     let w = "00112233445566ff";
     let i = "0123456789abcdef";
     let named = [
-        (format!("{w}.{i}.kept"), Some(Entry::Kept(i))),
+        (format!("{w}.{i}.pair"), Some(Entry::Pair(i))),
+        (format!("{w}.{i}.kept"), Some(Entry::EarlierCopy)),
+        (format!("{w}.publish.12.3"), Some(Entry::Publish)),
         (format!("{w}.snapshot.12.3"), Some(Entry::Snapshot)),
         (format!("{w}.snapshot.12.3.lock"), Some(Entry::SnapshotLock)),
         (format!("{w}.{i}.index"), Some(Entry::EarlierCopy)),

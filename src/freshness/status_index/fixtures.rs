@@ -122,8 +122,8 @@ pub(super) fn all() -> Vec<String> {
     vec![".".to_string()]
 }
 
-pub(super) fn no_env(_: &str) -> Option<OsString> {
-    None
+pub(super) fn no_env(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
 }
 
 pub(super) fn private(root: &Path, cap: Option<usize>) -> Outcome {
@@ -148,7 +148,7 @@ pub(super) fn entries(dir: &Path) -> BTreeSet<String> {
 pub(super) fn copies(root: &Path) -> Vec<PathBuf> {
     entries(&status_dir(root))
         .into_iter()
-        .filter(|name| name.ends_with(".kept"))
+        .filter(|name| name.ends_with(".pair"))
         .map(|name| status_dir(root).join(name))
         .collect()
 }
@@ -163,7 +163,7 @@ pub(super) fn the_copy(root: &Path) -> PathBuf {
 pub(super) fn leftovers(root: &Path) -> Vec<String> {
     entries(&status_dir(root))
         .into_iter()
-        .filter(|name| !name.ends_with(".kept") && !name.ends_with(".readers"))
+        .filter(|name| !name.ends_with(".pair") && !name.ends_with(".readers"))
         .collect()
 }
 
@@ -192,7 +192,15 @@ pub(super) fn split_repo(label: &str) -> PathBuf {
 }
 
 pub(super) fn diff_files(root: &Path, index: &Path) -> String {
-    git_with_index(root, index, &["diff-files", "--name-only"])
+    if index.extension().is_some_and(|e| e == "pair") {
+        let bytes = fs::read(index).unwrap();
+        let (_, index) = super::pair::decode(&bytes).unwrap();
+        let snapshot = scratch("pair-diff").join("index");
+        fs::write(&snapshot, index).unwrap();
+        git_with_index(root, &snapshot, &["diff-files", "--name-only"])
+    } else {
+        git_with_index(root, index, &["diff-files", "--name-only"])
+    }
 }
 
 pub(super) fn utf8(paths: &[&str]) -> StatusPaths {

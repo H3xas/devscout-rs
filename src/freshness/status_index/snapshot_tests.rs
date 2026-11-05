@@ -301,7 +301,12 @@ fn kept_holds_snapshot(root: &Path, label: &str) {
         record.verdict
     );
     let copy = the_copy(root);
-    assert_eq!(fs::read(&copy).unwrap(), record.snapshot, "{label}");
+    let bytes = fs::read(&copy).unwrap();
+    assert_eq!(
+        super::pair::decode(&bytes).unwrap().1,
+        record.snapshot,
+        "{label}"
+    );
     assert_eq!(diff_files(root, &copy), "", "{label}");
 }
 
