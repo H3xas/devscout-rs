@@ -4,6 +4,7 @@ use std::path::Path;
 use crate::extract;
 
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape};
+use super::explicit_overloads::ExplicitMark;
 use super::fragment_types::{
     FragArgType, FragDef, FragEnclosingCall, FragExtensionMethod, FragFact,
     FragHandlerRegistration, FragLambdaSlot, FragName, FragPublish, FragRef, FragRegistration,
@@ -146,6 +147,13 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 end_line: d.end_line,
                 start_at: Some(d.extent.start),
                 end_at: Some(d.extent.end),
+                explicit_overloads: {
+                    let mut m = OrderedMap::new();
+                    for (name, positions) in &d.explicit_overloads {
+                        m.insert(name.clone(), ExplicitMark::Positions(positions.clone()));
+                    }
+                    m
+                },
             })
             .collect(),
         usings: e
@@ -353,6 +361,7 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 end_line: d.line,
                 start_at: None,
                 end_at: None,
+                explicit_overloads: OrderedMap::new(),
             })
             .collect(),
         usings: Vec::new(),

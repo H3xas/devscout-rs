@@ -307,7 +307,10 @@ pub(super) fn lambda_slot_receiver_type(
         };
         if let Some(didx) = declaring {
             if let Some(overloads) = index.member_lists[didx].method_params.get(&slot.member) {
-                for overload in overloads {
+                // An explicit interface implementation is not a candidate for
+                // a call on the declaring type, so it cannot disagree with the
+                // overloads that are.
+                for overload in super::explicit_overloads::lookup(overloads) {
                     candidates.push((overload, didx, slot.arg_index));
                 }
             }

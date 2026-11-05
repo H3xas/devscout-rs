@@ -8,6 +8,7 @@ use crate::graph::{
 use crate::manifest;
 
 mod alias_levels;
+mod alias_settles;
 mod argument_binding;
 mod argument_compatibility;
 mod as_cast_receiver;
@@ -20,6 +21,8 @@ mod ctor_di;
 mod dispatch;
 mod dotted_suffix;
 mod explicit_implementations;
+mod explicit_overload_readers;
+mod explicit_overloads;
 mod extension_generics;
 mod extension_layer;
 mod extension_tier;
@@ -88,6 +91,7 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         end_line: 0,
         start_at: None,
         end_at: None,
+        explicit_overloads: OrderedMap::new(),
     }
 }
 
