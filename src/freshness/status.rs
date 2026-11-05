@@ -72,12 +72,13 @@
 //!   are removed only under the exclusive lock, which a read only tries for, so
 //!   no read waits and no copy is removed under a running read. The cleanup
 //!   makes the same check after its own lock.
-//! - A worktree is live while its Git administrative folder stands, while that
-//!   folder holds a `locked` file, or while its `gitdir` names an existing path.
-//!   A read also removes the files of every dead worktree, under that key's
-//!   exclusive lock and after a second check of its liveness, and it removes
-//!   that key's reader lock last. A live set that cannot be read in full
-//!   removes nothing.
+//! - A worktree key is live while it is the common Git folder, while its
+//!   `worktrees/` entry holds a `locked` file, or while that entry's `gitdir`
+//!   names an existing path. An entry with neither is dead, even while its
+//!   folder stands. A read also removes the files of every dead worktree,
+//!   under that key's exclusive lock and after a second check of its liveness,
+//!   and it removes that key's reader lock last. A live set that cannot be read
+//!   in full removes nothing.
 //! - A failed snapshot or status step, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
 //!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
 //!   index: today's read, with `--no-optional-locks` so it never takes
