@@ -296,6 +296,14 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
+// v58 records no transport fact for a receiver typed across a type whose
+// partial parts name two different class bases, where the lookup used to count
+// declaring bases and keep the fact of
+// the one that declared. The fragments themselves are unchanged: the refusal
+// is part of the assembly stage. But with an older cache pair, `map` would
+// skip the rebuild of an unchanged repository and keep a `graph.json` that
+// holds such a fact, so the pair moves with it and every file extracts once
+// more.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -437,6 +445,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v55.json",
     "fragments-v56.json",
     "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
