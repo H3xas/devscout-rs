@@ -82,19 +82,12 @@ pub fn resolve_graph_with_ts(
 /// omitted when empty, so the whole artifact is unchanged for such a tree.
 pub fn resolve_graph_with_model(
     root: &Path,
-    fragments_by_file: &[(String, Fragment)],
-    ts_fragments_by_file: &[(String, crate::extract::TsFragment)],
+    fragments: &[(String, Fragment)],
+    ts_fragments: &[(String, crate::extract::TsFragment)],
     model: Option<&crate::project::ProjectModel>,
     semantic_layer: Option<&crate::semantic::SemanticLayer>,
 ) -> Graph {
-    resolve_graph_with_read(
-        root,
-        fragments_by_file,
-        ts_fragments_by_file,
-        model,
-        semantic_layer,
-        None,
-    )
+    resolve_graph_with_read(root, fragments, ts_fragments, model, semantic_layer, None)
 }
 
 /// `devscout map`'s entry point: [`resolve_graph_with_model`] with the
