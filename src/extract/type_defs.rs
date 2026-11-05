@@ -1,3 +1,4 @@
+use super::explicit_overloads::raw_explicit_overloads;
 use super::private_members::raw_private_member_names;
 use std::collections::HashSet;
 
@@ -166,6 +167,7 @@ pub(super) fn record_type_def(
         method_type_arities: raw_method_type_arities(node, src),
         method_type_param_sites: raw_method_type_param_sites(node, src),
         method_params: raw_method_params(node, src, type_params),
+        explicit_overloads: raw_explicit_overloads(node, src),
         override_methods: raw_override_method_names(node, src),
         // Set by the walk's own class/interface/struct/record arm right
         // after this def is pushed (see walk.rs) -- the nested base
@@ -236,6 +238,7 @@ pub(super) fn record_enum_members(
             method_type_arities: Vec::new(),
             method_type_param_sites: Vec::new(),
             method_params: Vec::new(),
+            explicit_overloads: Vec::new(),
             override_methods: Vec::new(),
             base_type_args: Vec::new(),
             property_message_args: Vec::new(),

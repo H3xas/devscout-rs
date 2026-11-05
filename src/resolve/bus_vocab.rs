@@ -390,7 +390,7 @@ fn descriptor_type_texts(descriptor: &str) -> Vec<String> {
 // in this resolver is read against the file that actually wrote it. A
 // reserved entry is a result, property or field type or a type mark, never
 // a declared parameter, so it cannot show that the type receives anything.
-fn def_receives_message(
+pub(super) fn def_receives_message(
     def_idx: usize,
     message: MessageIdentity,
     index: &DefIndex,

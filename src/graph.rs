@@ -3,7 +3,7 @@
 // a mismatch makes reuse break silently.
 //
 // This module owns every serde struct for graph.json + the fragments-cache
-// pair (fragments-v56.json, fragments-index-v56.json), plus their path resolution,
+// pair (fragments-v57.json, fragments-index-v57.json), plus their path resolution,
 // atomic I/O, and the cache-then-resolve-then-write orchestration
 // (`rebuild_graph`). The pure resolution ladder that
 // turns fragments into `defs`/`edges` lives in `resolve.rs` and returns the
@@ -91,6 +91,7 @@ mod compiler_facts;
 mod containment;
 mod def;
 mod edge;
+mod explicit_overloads;
 mod fragment;
 mod fragment_types;
 mod imports;
@@ -130,6 +131,7 @@ pub use def::{AlsoIn, Def};
 pub use edge::{
     Candidate, Edge, EdgesByKind, HeuristicByTier, HeuristicTier, SemanticProvenance, SemanticStats,
 };
+pub use explicit_overloads::ExplicitMark;
 pub use fragment::{fragment_from_extraction, markup_fragment, markup_fragment_text};
 pub use fragment_types::{
     AnyFragment, FragArgType, FragDef, FragEnclosingCall, FragExtensionMethod, FragFact,
