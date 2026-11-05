@@ -262,6 +262,40 @@ fn ts_config_inputs_ac_4_a_package_read_records_the_root_manifest_even_when_miss
     );
 }
 
+#[test]
+fn ts_config_inputs_ac_3_package_and_array_extends_are_not_inputs() {
+    let temp = Temp::new();
+    temp.write(
+        "tsconfig.json",
+        "{\"extends\":\"@tsconfig/node18/tsconfig.json\",\
+         \"compilerOptions\":{\"module\":\"esnext\",\"moduleResolution\":\"bundler\"}}",
+    );
+    temp.write(
+        "package.json",
+        "{\"name\":\"root\",\"workspaces\":[\"packages/*\"]}",
+    );
+    temp.write("packages/lib/package.json", "{\"name\":\"@acme/lib\"}");
+    temp.write(
+        "packages/lib/tsconfig.json",
+        "{\"extends\":[\"./a.json\",\"./b.json\"],\"compilerOptions\":{\"outDir\":\"dist\"}}",
+    );
+    temp.write("src/main.ts", "export const a = 1;\n");
+    temp.write("packages/lib/src/index.ts", "export const b = 1;\n");
+    let read =
+        crate::tsgraph::TsResolution::read(&temp.0, ["src/main.ts", "packages/lib/src/index.ts"]);
+    let names: Vec<&str> = read.inputs.iter().map(|(rel, _)| rel.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "package.json",
+            "packages/lib/package.json",
+            "packages/lib/tsconfig.json",
+            "tsconfig.json",
+        ],
+        "the alias, mode and build-output chains stop at a package or array extends"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn ts_config_inputs_ac_5_a_linked_tsconfig_above_the_scope_is_not_recorded() {
