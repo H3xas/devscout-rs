@@ -13,6 +13,7 @@ pub(super) fn widget_def() -> graph::Def {
         also_in: vec![],
         end_line: 0,
         local: false,
+        extent: Default::default(),
     }
 }
 

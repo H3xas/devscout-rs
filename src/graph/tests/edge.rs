@@ -24,6 +24,7 @@ fn uses_type_edge_shape() {
         to: "Ns.T".into(),
         to_file: "Ns/T.cs".into(),
         heuristic: false,
+        inside: Default::default(),
     };
     let json = serde_json::to_string(&e).unwrap();
     assert_eq!(
@@ -47,6 +48,7 @@ fn heuristic_flag_is_appended_last_and_omitted_when_false() {
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     };
     assert_eq!(
         serde_json::to_string(&precise).unwrap(),
@@ -62,6 +64,7 @@ fn heuristic_flag_is_appended_last_and_omitted_when_false() {
         member: Some("M".into()),
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     };
     assert_eq!(
         serde_json::to_string(&guess).unwrap(),
@@ -77,6 +80,7 @@ fn heuristic_flag_is_appended_last_and_omitted_when_false() {
         member: Some("M".into()),
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     };
     assert_eq!(
         serde_json::to_string(&ext).unwrap(),
@@ -153,6 +157,7 @@ fn uses_member_edge_appends_tier_then_member_after_heuristic_and_omits_both_when
             to: "Ns.T".into(),
             to_file: "Ns/T.cs".into(),
             heuristic: true,
+            inside: Default::default(),
         }
         .tier(),
         None
@@ -335,6 +340,7 @@ fn ts_import(via: Option<&str>, bound_defs: &[&str]) -> Edge {
         to_file: "lib/a.ts".into(),
         via: via.map(Into::into),
         bound_defs: bound_defs.iter().map(|d| (*d).to_string()).collect(),
+        inside: Default::default(),
     }
 }
 

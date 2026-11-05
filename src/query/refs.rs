@@ -6,6 +6,7 @@ use crate::graph;
 use super::bus::{self, BusHopRow};
 use super::dispatch;
 use super::index::{def_sites, DefSite, GraphIndex};
+use super::inside::inside_declaration;
 use super::member::{self, MemberCandidate};
 use super::occurrence::tag_inbound_rows;
 use super::refs_member::{enum_member_refs, MemberRefs};
@@ -496,13 +497,9 @@ pub(super) fn build_refs_model_inner(
     let def_project = project_of(&def.file);
     let mut ranked: Vec<RankedInbound> = Vec::new();
     let mut totals = [0usize; 9];
-    let is_self_inbound = |edge: usize| {
-        let (file, line) = edge_loc(&edges[edge]);
-        exclude_self_inbound
-            && def.end_line >= def.line
-            && file == def.file
-            && (def.line..=def.end_line).contains(&line)
-    };
+    let marked = index.graph.schema_version >= graph::INSIDE_MARKER_SCHEMA_VERSION;
+    let is_self_inbound =
+        |edge: usize| exclude_self_inbound && inside_declaration(def, &edges[edge], marked);
     const EMPTY: &[usize] = &[];
     for (kind, (precise, heuristic)) in [
         (
