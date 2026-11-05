@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 const ENTITY_TS: &str = "src/app/entity-forms.component.ts";
 const ENTITY_HTML: &str = "src/app/entity-forms.component.html";
 const PREDECESSOR: &str = "v49";
-const CURRENT: &str = "v55";
+const CURRENT: &str = "v57";
 
 fn read_json(path: &Path) -> Value {
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));

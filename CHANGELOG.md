@@ -96,7 +96,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v55.json`, so the first `map` extracts each file again once.
+  cache moves from v44 to `fragments-v57.json`, so the first `map` extracts each file again once.
 - **The `sections` example on the JSON output page matches the renderer.** Each
   section answer keeps the typed query and lists its one member, as a real run prints
   it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
@@ -175,7 +175,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
 - Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row
   ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 55. The next
+- `graph.json` moves to schema 4 and the fragment cache to generation 57. The next
   `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
   line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 

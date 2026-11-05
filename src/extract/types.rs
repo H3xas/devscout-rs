@@ -184,6 +184,13 @@ pub struct DefRecord {
     /// reason `method_returns` is one: the serialized key order is
     /// significant. Appended LAST of all, after `method_arities`.
     pub method_params: Vec<(String, Vec<Vec<String>>)>,
+    /// Per method name, the ascending positions of that name's explicit
+    /// interface implementations in its `methodParams` overload list -- see
+    /// `explicit_overloads::raw_explicit_overloads`. A name with no explicit
+    /// implementation keeps no entry, so a def that declares none keeps its
+    /// exact fragment bytes. Appended LAST of all at serialization, after
+    /// `privateMembers`, and omitted when empty.
+    pub explicit_overloads: Vec<(String, Vec<usize>)>,
     /// Declared method names carrying the literal `override` modifier,
     /// source order, deduped. Appended LAST of all, after `method_params`.
     /// Consulted only by the resolver's member-level `overrides` pass,

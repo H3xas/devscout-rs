@@ -86,6 +86,7 @@ fn rebuild_graph_reuses_a_cached_fragment_at_matching_mtime() {
             end_line: 1,
             start_at: None,
             end_at: None,
+            explicit_overloads: crate::graph::OrderedMap::new(),
         }],
         usings: vec![],
         refs: vec![],

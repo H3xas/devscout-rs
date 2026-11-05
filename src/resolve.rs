@@ -62,6 +62,7 @@ mod bus_vocab;
 mod delegate_shape;
 mod dispatch;
 mod edges;
+mod explicit_overloads;
 mod index;
 mod ladder;
 mod lambda_arity;
