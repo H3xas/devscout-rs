@@ -285,6 +285,11 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // cached v54 fragment of an unchanged file with `using W = /*c*/ T;` records a
 // plain using of `T` in place of the alias `W`, so a map reusing it would leave
 // every type named `W` unbound.
+// v56 accepts one trailing comma directly before `]` in an Angular array
+// literal. A cached v55 fragment of an unchanged template records a gap and no
+// reads for an array written with that comma, where a fresh scan records the
+// element reads, so a map reusing it would keep those reads and their edges
+// missing.
 // v57 (v56 is taken by another change) records the explicit interface
 // implementations of each method name in a def's `methodParams` overload list.
 // A cached fragment of an unchanged file carries no such mark, so the overload

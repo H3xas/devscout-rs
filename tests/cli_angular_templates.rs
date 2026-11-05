@@ -23,6 +23,8 @@ use serde_json::Value;
 mod entity_cache;
 #[path = "cli_angular_templates/entity_decoding.rs"]
 mod entity_decoding;
+#[path = "cli_angular_templates/trailing_separator.rs"]
+mod trailing_separator;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -190,6 +192,43 @@ fn rows(answer: &Value) -> Vec<(String, u64)> {
 
 fn site(file: &str, line: u64) -> (String, u64) {
     (file.to_string(), line)
+}
+
+fn read_json(path: &Path) -> Value {
+    let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {path:?}: {e}"))
+}
+
+fn write_json(path: &Path, value: &Value) {
+    let text = serde_json::to_vec(value).expect("serialize");
+    fs::write(path, text).unwrap_or_else(|e| panic!("write {path:?}: {e}"));
+}
+
+/// Replaces the current-generation pair with a valid predecessor pair holding
+/// the edited payload, so the next ordinary `map` meets a real upgrade state
+/// rather than an empty index.
+fn plant_predecessor_cache(fx: &Fixture, predecessor: u32, edit: impl Fn(&mut Value)) {
+    let graph_dir = fx.repo.join(".scout/graph");
+    let current = devscout_rs::graph::fragment_generation();
+    let mut payload = read_json(&graph_dir.join(format!("fragments-v{current}.json")));
+    let before = serde_json::to_vec(&payload).expect("serialize");
+    edit(&mut payload);
+    let after = serde_json::to_vec(&payload).expect("serialize");
+    assert_ne!(
+        before, after,
+        "the planted edit must change the predecessor payload"
+    );
+    let index = read_json(&graph_dir.join(format!("fragments-index-v{current}.json")));
+    write_json(
+        &graph_dir.join(format!("fragments-v{predecessor}.json")),
+        &payload,
+    );
+    write_json(
+        &graph_dir.join(format!("fragments-index-v{predecessor}.json")),
+        &index,
+    );
+    fs::remove_file(graph_dir.join(format!("fragments-v{current}.json"))).unwrap();
+    fs::remove_file(graph_dir.join(format!("fragments-index-v{current}.json"))).unwrap();
 }
 
 #[test]
@@ -561,17 +600,19 @@ fn angular_templates_ac_8_a_template_edit_is_seen_by_the_next_map() {
 fn angular_templates_ac_8_an_earlier_cache_generation_is_not_read() {
     let fx = Fixture::build("ac8-generation");
     let graph_dir = fx.repo.join(".scout/graph");
-    let current = graph_dir.join("fragments-v57.json");
+    let generation = devscout_rs::graph::fragment_generation();
+    let current = graph_dir.join(format!("fragments-v{generation}.json"));
     let cached = fs::read_to_string(&current).expect("current cache");
     assert!(
         cached.contains("\"html\":1"),
         "templates are cached as their own shape"
     );
-    let index = fs::read_to_string(graph_dir.join("fragments-index-v57.json")).unwrap();
+    let index =
+        fs::read_to_string(graph_dir.join(format!("fragments-index-v{generation}.json"))).unwrap();
     fs::write(graph_dir.join("fragments-v41.json"), &cached).unwrap();
     fs::write(graph_dir.join("fragments-index-v41.json"), &index).unwrap();
     fs::remove_file(&current).unwrap();
-    fs::remove_file(graph_dir.join("fragments-index-v57.json")).unwrap();
+    fs::remove_file(graph_dir.join(format!("fragments-index-v{generation}.json"))).unwrap();
 
     let out = fx.expect_ok(&["map", "."]);
     assert!(out.contains("graph rebuilt"), "{out}");

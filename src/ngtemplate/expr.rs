@@ -295,7 +295,9 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // Comma-separated expressions up to `close`, which is consumed.
+    // Comma-separated call arguments up to `close`, which is consumed. A call
+    // argument list takes no trailing comma, so an expression after every
+    // comma is required.
     fn list(&mut self, close: &str) -> Step {
         if self.eat_punct(close) {
             return Ok(());
@@ -332,7 +334,7 @@ impl<'t> Parser<'t> {
             }
             Some(Tok::Punct("[")) => {
                 self.pos += 1;
-                self.list("]")
+                self.array()
             }
             Some(Tok::Punct("{")) => {
                 self.pos += 1;
@@ -349,6 +351,25 @@ impl<'t> Parser<'t> {
             let line = self.toks[self.pos + 1].line;
             self.pos += 2;
             self.read(name, line);
+        }
+    }
+
+    // `[a, b,]`: an array literal accepts one comma directly before `]`. A
+    // comma directly after `[` or after another comma still fails, so an
+    // empty slot refuses the whole expression.
+    fn array(&mut self) -> Step {
+        if self.eat_punct("]") {
+            return Ok(());
+        }
+        loop {
+            self.pipe()?;
+            if self.eat_punct(",") {
+                if self.eat_punct("]") {
+                    return Ok(());
+                }
+                continue;
+            }
+            return self.expect_punct("]");
         }
     }
 
