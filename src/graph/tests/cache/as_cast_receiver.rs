@@ -55,13 +55,13 @@ fn as_cast_receiver_ac_6_a_prior_generation_fragment_is_swept_and_matches_cold()
 
     let warm = temp_dir("as-cast-old-cache");
     fs::create_dir_all(graph_dir(&warm)).unwrap();
-    plant_cache_pair(&warm, &stale, r#"{"Cast.cs":11}"#, "-v52");
+    plant_cache_pair(&warm, &stale, r#"{"Cast.cs":11}"#, "-v53");
     assert_eq!(precise_to_buffer(&rebuild(&warm)), 1);
     assert!(
-        !graph_dir(&warm).join("fragments-v52.json").exists(),
+        !graph_dir(&warm).join("fragments-v53.json").exists(),
         "the superseded pair is swept, so the file is extracted again"
     );
-    assert!(!graph_dir(&warm).join("fragments-index-v52.json").exists());
+    assert!(!graph_dir(&warm).join("fragments-index-v53.json").exists());
 
     let cold = temp_dir("as-cast-cold-cache");
     assert_eq!(
@@ -72,7 +72,7 @@ fn as_cast_receiver_ac_6_a_prior_generation_fragment_is_swept_and_matches_cold()
 
     let reused = temp_dir("as-cast-current-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, r#"{"Cast.cs":11}"#, "-v53");
+    plant_cache_pair(&reused, &stale, r#"{"Cast.cs":11}"#, "-v54");
     assert_eq!(
         precise_to_buffer(&rebuild(&reused)),
         0,

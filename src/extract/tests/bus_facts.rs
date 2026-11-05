@@ -20,7 +20,6 @@ fn by_verb<'a>(e: &'a Extraction, verb: &str) -> &'a PublishRecord {
 }
 
 // --- publish-site facts: message resolution per call shape -----------------
-
 #[test]
 fn publish_call_records_the_message_type_it_names() {
     let e = extract_src(
@@ -134,6 +133,145 @@ fn unrelated_method_named_publish_with_no_invocation_records_nothing() {
     assert!(
         e.publishes.is_empty(),
         "a method merely named Publish, never itself invoked on anything, is not a call site"
+    );
+}
+
+// --- bare and conditional callees ------------------------------------------
+
+fn verb_and_message(e: &Extraction) -> Vec<(String, String)> {
+    let mut records: Vec<(String, String)> = e
+        .publishes
+        .iter()
+        .map(|p| (p.verb.clone(), p.message.clone()))
+        .collect();
+    records.sort();
+    records
+}
+
+#[test]
+fn bare_callee_publish_facts() {
+    let e = extract_src(
+        r#"
+namespace App.Bus;
+
+class SenderBase
+{
+  protected void Publish<T>(T message) { }
+  protected void Emit<T>(T message) { }
+}
+
+class Sender : SenderBase
+{
+  void Generic()
+  {
+    Publish<LoanRequested>(default);
+    Emit<MembershipLapsedMessage>(default);
+  }
+
+  void Constructed()
+  {
+    Publish(new VolumeShelvedMessage());
+    Emit(new MembershipLapsedMessage());
+  }
+
+  void Identifier()
+  {
+    LoanRequested queued = new LoanRequested();
+    Publish(queued);
+    MembershipLapsedMessage lapsed = new MembershipLapsedMessage();
+    Emit(lapsed);
+  }
+
+  void MemberAccess()
+  {
+    this.Publish(new VolumeShelvedMessage());
+  }
+
+  void Relay<T>(T message)
+  {
+    Publish(message);
+  }
+
+  void Rootless(LoanRequested queued)
+  {
+    CatalogueLookup(queued);
+  }
+
+  void CatalogueLookup(LoanRequested message) { }
+}
+"#,
+    );
+    let mut expected = vec![
+        ("Emit".to_string(), "MembershipLapsedMessage".to_string()),
+        ("Emit".to_string(), "MembershipLapsedMessage".to_string()),
+        ("Emit".to_string(), "MembershipLapsedMessage".to_string()),
+        ("Publish".to_string(), "*".to_string()),
+        ("Publish".to_string(), "LoanRequested".to_string()),
+        ("Publish".to_string(), "LoanRequested".to_string()),
+        ("Publish".to_string(), "VolumeShelvedMessage".to_string()),
+        ("Publish".to_string(), "VolumeShelvedMessage".to_string()),
+    ];
+    expected.sort();
+    assert_eq!(
+        verb_and_message(&e),
+        expected,
+        "a bare callee names its message in all three shapes, for a seed verb and a rooted non-seed verb, while a rootless identifier call and a member-access control keep their own behaviour"
+    );
+    let pass_through = e
+        .publishes
+        .iter()
+        .find(|p| p.message == "*")
+        .expect("a seed-verb call handing its own type parameter on is a wrapper record");
+    assert_eq!(pass_through.verb, "Publish");
+    assert_eq!(pass_through.enclosing_method.as_deref(), Some("Relay"));
+}
+
+#[test]
+fn conditional_access_publish_facts() {
+    let e = extract_src(
+        r#"
+namespace App.Bus;
+
+interface IDeskBus
+{
+  void Publish<T>(T message);
+  void Emit<T>(T message);
+}
+
+class Desk
+{
+  private readonly IDeskBus? _bus;
+
+  void Generic() => _bus?.Publish<LoanRequested>(default);
+
+  void Constructed() => _bus?.Emit(new VolumeShelvedMessage());
+
+  void Identifier()
+  {
+    LoanRequested queued = new LoanRequested();
+    _bus?.Publish(queued);
+    VolumeShelvedMessage shelved = new VolumeShelvedMessage();
+    _bus?.Emit(shelved);
+  }
+
+  void MemberAccess() => _bus.Publish(new VolumeShelvedMessage());
+
+  void Rootless(CatalogueLookupRequest request) => _bus?.Lookup(request);
+}
+"#,
+    );
+    let mut expected = vec![
+        ("Emit".to_string(), "VolumeShelvedMessage".to_string()),
+        ("Emit".to_string(), "VolumeShelvedMessage".to_string()),
+        ("Publish".to_string(), "LoanRequested".to_string()),
+        ("Publish".to_string(), "LoanRequested".to_string()),
+        ("Publish".to_string(), "VolumeShelvedMessage".to_string()),
+    ];
+    expected.sort();
+    assert_eq!(
+        verb_and_message(&e),
+        expected,
+        "a conditional member binding reads the same name node a member access supplies, in all three message shapes and for both verb kinds, while an element binding and a rootless identifier call record nothing"
     );
 }
 
