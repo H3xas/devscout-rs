@@ -98,6 +98,65 @@ pub(super) fn write(root: &Path, rel: &str, body: &str) {
     fs::write(path, body).unwrap();
 }
 
+/// A detached linked worktree of `root`, at a path beside it.
+pub(super) fn linked(root: &Path, label: &str) -> PathBuf {
+    let path = root.with_file_name(format!(
+        "{}-{label}",
+        root.file_name().unwrap().to_string_lossy()
+    ));
+    git(
+        root,
+        &["worktree", "add", "-q", "--detach", path.to_str().unwrap()],
+    );
+    path
+}
+
+/// The shared Git directory of `root`.
+pub(super) fn common(root: &Path) -> PathBuf {
+    crate::repo::git_common_dir(root).unwrap()
+}
+
+/// The key the status directory names one worktree's files by.
+pub(super) fn worktree_key(root: &Path) -> String {
+    key(owner_of(root).unwrap().as_bytes())
+}
+
+/// Every worktree key the names of `dir` carry.
+pub(super) fn keys_in(dir: &Path) -> BTreeSet<String> {
+    entries(dir)
+        .iter()
+        .filter_map(|name| super::names::key_of(name).map(str::to_owned))
+        .collect()
+}
+
+/// The names of `dir` that belong to one worktree key.
+pub(super) fn names_of(dir: &Path, worktree: &str) -> Vec<String> {
+    entries(dir)
+        .into_iter()
+        .filter(|name| super::names::key_of(name) == Some(worktree))
+        .collect()
+}
+
+/// Writes one name of each form the cleanup removes for `worktree`.
+pub(super) fn plant(dir: &Path, worktree: &str) -> Vec<String> {
+    let identity = "0123456789abcdef";
+    let names = vec![
+        format!("{worktree}.{identity}.pair"),
+        format!("{worktree}.publish.7.0"),
+        format!("{worktree}.snapshot.7.0"),
+        format!("{worktree}.snapshot.7.0.lock"),
+        format!("{worktree}.{identity}.index"),
+        format!("{worktree}.{identity}.index.lock"),
+        format!(".{worktree}.{identity}.index.tmp.7.0"),
+        format!("{worktree}.readers"),
+    ];
+    fs::create_dir_all(dir).unwrap();
+    for name in &names {
+        fs::write(dir.join(name), b"planted").unwrap();
+    }
+    names
+}
+
 /// Gives every file in `names` a new modification time and the same bytes.
 ///
 /// The time lies seconds in the past, so a copy Git writes now is newer than
