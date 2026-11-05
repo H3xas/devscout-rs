@@ -26,6 +26,7 @@ mod name_hint;
 mod next;
 mod pick;
 mod read;
+mod read_find_lossy;
 mod refs_bare_member;
 mod refs_enum;
 mod refs_lossy;
@@ -544,8 +545,7 @@ fn ctor_di_to(
 /// entry point, whatever its in-degree), `Core/Shared.cs` only by
 /// IN-DEGREE. `Core/Plain.cs` is neither and must keep expanding.
 /// `Core/S5.cs`'s edge into `Core/Shared.cs` is a heuristic guess, so the
-/// in-degree it contributes is the proof that the index spans both edge
-/// kinds.
+/// in-degree it contributes is the proof that the index spans both edge kinds.
 fn hub_fixture_graph() -> graph::Graph {
     let mut defs = vec![
         def(
