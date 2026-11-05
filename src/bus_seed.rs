@@ -37,8 +37,11 @@ pub const DISPATCH_ROOTS: &[&str] = &[
     "Publish", "Send", "Submit", "Reply", "Dispatch", "Enqueue", "Emit", "Post", "Raise", "Notify",
 ];
 
-/// First words that describe inspection or lifecycle work rather than dispatch.
-pub const DISPATCH_GUARDS: &[&str] = &["Get", "Cancel", "Connect", "Can", "Is", "Has"];
+/// First words that name inspection, lifecycle or topology work rather than
+/// dispatch.
+pub const DISPATCH_GUARDS: &[&str] = &[
+    "Get", "Cancel", "Connect", "Can", "Is", "Has", "Handle", "Bind",
+];
 
 fn word_ends_here(suffix: &str) -> bool {
     suffix.is_empty()
@@ -149,8 +152,17 @@ mod tests {
             "IsAny",
             "",
             "TryGetPublishedMessages",
+            "HandlePublish",
+            "TryHandlePublish",
+            "BindSend",
+            "TryBindSend",
+            "HandlerPublish",
+            "BindingSend",
         ] {
-            let expected = matches!(name, "IssuePublish" | "HashPublish" | "TryPublish");
+            let expected = matches!(
+                name,
+                "IssuePublish" | "HashPublish" | "TryPublish" | "HandlerPublish" | "BindingSend"
+            );
             assert_eq!(has_dispatch_root(name), expected, "{name}");
         }
     }

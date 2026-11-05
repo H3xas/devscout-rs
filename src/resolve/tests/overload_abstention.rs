@@ -311,3 +311,18 @@ fn overload_abstention_ac_4_identical_parameter_descriptors_do_not_establish_the
     ];
     assert_eq!(precise_targets(&files, "Set"), vec!["App.Receiver"]);
 }
+
+#[test]
+fn non_ascii_primitive_name_ac_4_a_string_argument_keeps_the_precise_edge() {
+    let files = [
+        (
+            "Domain/Types.cs",
+            "namespace App { public class ÄString {} public class Sender { public void Deliver(string body) {} public void Deliver(ÄString body) {} } }",
+        ),
+        (
+            "Use/Run.cs",
+            "namespace App { public class Runner { public void Run(Sender sender, string body) { sender.Deliver(body); } } }",
+        ),
+    ];
+    assert_eq!(precise_targets(&files, "Deliver"), vec!["App.Sender"]);
+}
