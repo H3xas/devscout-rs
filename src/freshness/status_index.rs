@@ -1,9 +1,10 @@
 //! The private index copy behind [`crate::freshness::status::git_status_paths`].
 //!
 //! [`crate::freshness::status`] states the rule; this module holds its steps.
-//! Every step that cannot complete answers [`Outcome::Fallback`], and the
-//! caller then runs the shared read on the real index, so a failure here costs
-//! time and never changes an answer.
+//! Snapshot failures answer [`Outcome::Fallback`], and the caller runs the
+//! shared read. An input record that cannot be captured or decoded instead
+//! prevents caching while a snapshot of the real index still answers. Each
+//! kept pair binds that record to its index bytes in one atomic publication.
 //!
 //! The order is what keeps a copy from vanishing under a reader. Git reads a
 //! missing `GIT_INDEX_FILE` as an empty index and exits 0, which would report
@@ -86,7 +87,7 @@ pub(super) fn read(
     }
     #[cfg(unix)]
     {
-        unix::read(root, pathspecs, entry_cap)
+        unix::read(root, pathspecs, entry_cap, env)
     }
     #[cfg(not(unix))]
     {
@@ -97,6 +98,14 @@ pub(super) fn read(
 
 #[cfg(unix)]
 mod frame;
+#[cfg(unix)]
+mod inputs;
+#[cfg(unix)]
+mod listing;
+#[cfg(unix)]
+mod names;
+#[cfg(unix)]
+mod pair;
 #[cfg(unix)]
 mod split;
 #[cfg(unix)]
@@ -114,13 +123,15 @@ mod unix {
 
     use sha2::{Digest, Sha256};
 
+    pub(super) use super::names::{classify, kept_name, Entry};
     use super::verdict::{self, Verdict};
-    use super::{Cause, Outcome};
+    use super::{inputs, pair, Cause, Outcome};
     use crate::atomic_file;
     use crate::freshness::record::owner_of;
     use crate::freshness::status::{parse_status, StatusError, StatusPaths, STATUS_ARGS};
     use crate::layout;
     use crate::repo::{git_common_dir, git_dir_for};
+    use std::ffi::OsString;
 
     /// The hex digits of a worktree key and of an identity key.
     const KEY_LEN: usize = 16;
@@ -128,7 +139,12 @@ mod unix {
     /// How many snapshot names one read tries before it gives up.
     const SNAPSHOT_ATTEMPTS: u32 = 64;
 
-    pub(super) fn read(root: &Path, pathspecs: &[String], entry_cap: Option<usize>) -> Outcome {
+    pub(super) fn read(
+        root: &Path,
+        pathspecs: &[String],
+        entry_cap: Option<usize>,
+        env: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Outcome {
         let (Some(git_dir), Some(common), Some(owner)) =
             (git_dir_for(root), git_common_dir(root), owner_of(root))
         else {
@@ -145,17 +161,23 @@ mod unix {
         if readers.try_lock_shared().is_err() {
             return Outcome::Fallback(Cause::ReaderLock);
         }
-        let run = private_run(
-            root, pathspecs, entry_cap, &dir, &worktree, &git_dir, &common,
-        );
+        let context = Context {
+            root,
+            dir: &dir,
+            worktree: &worktree,
+            git_dir: &git_dir,
+            common: &common,
+            env,
+        };
+        let run = private_run(&context, pathspecs, entry_cap);
         let _ = readers.unlock();
-        let unusable = run
-            .as_ref()
-            .err()
-            .and_then(|failure| failure.copy.as_deref());
+        let unusable = match &run {
+            Ok((_, drop)) => drop.as_ref(),
+            Err(failure) => failure.copy.as_ref(),
+        };
         cleanup(&readers, &dir, &worktree, &git_dir, unusable);
         match run {
-            Ok(answer) => Outcome::Private(answer),
+            Ok((answer, _)) => Outcome::Private(answer),
             Err(failure) => Outcome::Fallback(failure.cause),
         }
     }
@@ -164,7 +186,7 @@ mod unix {
     /// the copy itself is suspect.
     struct Failure {
         cause: Cause,
-        copy: Option<String>,
+        copy: Option<Unusable>,
     }
 
     impl From<Cause> for Failure {
@@ -284,63 +306,170 @@ mod unix {
         Some(key(&input))
     }
 
-    /// The kept copy's name for one worktree key and identity key.
-    pub(super) fn kept_name(worktree: &str, identity: &str) -> String {
-        format!("{worktree}.{identity}.kept")
+    struct Context<'a> {
+        root: &'a Path,
+        dir: &'a Path,
+        worktree: &'a str,
+        git_dir: &'a Path,
+        common: &'a Path,
+        env: &'a dyn Fn(&str) -> Option<OsString>,
+    }
+
+    struct Unusable {
+        name: String,
+        dev: u64,
+        ino: u64,
+    }
+
+    struct Source {
+        bytes: Vec<u8>,
+        modified: SystemTime,
+        record: Option<Vec<u8>>,
+        capture: bool,
+        drop: Option<Unusable>,
+    }
+
+    fn source(context: &Context<'_>, mut real: File, name: &str) -> Result<Source, Failure> {
+        let path = context.dir.join(name);
+        let mut unusable = None;
+        let mut capture = true;
+        match fs::symlink_metadata(&path) {
+            Ok(found) if found.file_type().is_file() => {
+                let drop = Unusable {
+                    name: name.to_owned(),
+                    dev: found.dev(),
+                    ino: found.ino(),
+                };
+                let loaded = (|| {
+                    let mut file = open_kept(&path)?;
+                    let meta = file.metadata().ok()?;
+                    let mut bytes = Vec::new();
+                    file.read_to_end(&mut bytes).ok()?;
+                    let (body, index) = pair::decode(&bytes)?;
+                    let record = inputs::Record::decode(body)?;
+                    Some((record, body.to_vec(), index.to_vec(), meta.modified().ok()?))
+                })();
+                if let Some((record, body, index, modified)) = loaded {
+                    if record.matches(context.root, context.env) {
+                        return Ok(Source {
+                            bytes: index,
+                            modified,
+                            record: Some(body),
+                            capture: false,
+                            drop: None,
+                        });
+                    }
+                } else {
+                    capture = false;
+                }
+                unusable = Some(drop);
+            }
+            Ok(_) => return Err(Cause::NotRegular.into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(Cause::Copy.into()),
+        }
+        let modified = real
+            .metadata()
+            .and_then(|m| m.modified())
+            .map_err(|_| Cause::Copy)?;
+        let mut bytes = Vec::new();
+        real.read_to_end(&mut bytes).map_err(|_| Cause::Copy)?;
+        Ok(Source {
+            bytes,
+            modified,
+            record: None,
+            capture,
+            drop: unusable,
+        })
     }
 
     fn private_run(
-        root: &Path,
+        context: &Context<'_>,
         pathspecs: &[String],
         entry_cap: Option<usize>,
-        dir: &Path,
-        worktree: &str,
-        git_dir: &Path,
-        common: &Path,
-    ) -> Result<Result<StatusPaths, StatusError>, Failure> {
-        let real = File::open(git_dir.join("index")).map_err(|_| Cause::RealIndex)?;
+    ) -> Result<(Result<StatusPaths, StatusError>, Option<Unusable>), Failure> {
+        let real = File::open(context.git_dir.join("index")).map_err(|_| Cause::RealIndex)?;
         let meta = real.metadata().map_err(|_| Cause::RealIndex)?;
-        let identity = identity_key(&meta, git_dir).ok_or(Cause::RealIndex)?;
-        let name = kept_name(worktree, &identity);
-        let kept = dir.join(&name);
-        let (mut source, from_copy) = match fs::symlink_metadata(&kept) {
-            Ok(found) if found.file_type().is_file() => (
-                open_kept(&kept).ok_or(Failure {
-                    cause: Cause::Copy,
-                    copy: Some(name.clone()),
-                })?,
-                true,
-            ),
-            Ok(_) => return Err(Cause::NotRegular.into()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (real, false),
-            Err(_) => return Err(Cause::Copy.into()),
+        let identity = identity_key(&meta, context.git_dir).ok_or(Cause::RealIndex)?;
+        let name = kept_name(context.worktree, &identity);
+        let source = source(context, real, &name)?;
+        let from_pair = source.record.is_some();
+        let snapshot = write_snapshot(
+            context.dir,
+            context.worktree,
+            &source.bytes,
+            source.modified,
+        )?;
+        let body = match source.record {
+            Some(body) => Some(body),
+            None if source.capture => fs::metadata(&snapshot).ok().and_then(|meta| {
+                if test_support::forced(test_support::Step::Record) {
+                    return None;
+                }
+                inputs::capture(
+                    context.root,
+                    context.git_dir,
+                    context.common,
+                    &source.bytes,
+                    &meta,
+                    context.env,
+                )
+                .map(|record| record.encode())
+            }),
+            None => None,
         };
-        let modified = source
-            .metadata()
-            .and_then(|file| file.modified())
-            .map_err(|_| Cause::Copy)?;
-        let mut bytes = Vec::new();
-        source.read_to_end(&mut bytes).map_err(|_| Cause::Copy)?;
-        let snapshot = write_snapshot(dir, worktree, &bytes, modified).map_err(Failure::from)?;
-        let answer = match run_git(root, pathspecs, entry_cap, &snapshot) {
+        test_support::source(if from_pair {
+            test_support::Source::Pair
+        } else if body.is_some() {
+            test_support::Source::Captured
+        } else {
+            test_support::Source::Refused
+        });
+        let answer = match run_git(context.root, pathspecs, entry_cap, &snapshot) {
             Ok(answer) => answer,
             Err(cause) => {
                 drop_snapshot(&snapshot);
-                return Err(Failure {
-                    cause,
-                    copy: from_copy.then(|| name.clone()),
-                });
+                let copy = fs::symlink_metadata(context.dir.join(&name))
+                    .ok()
+                    .map(|m| Unusable {
+                        name: name.clone(),
+                        dev: m.dev(),
+                        ino: m.ino(),
+                    });
+                return Err(Failure { cause, copy });
             }
         };
-        let decided = decide(&snapshot, &bytes, common);
-        if decided.keeps() && !test_support::forced(test_support::Step::Publish) {
-            if fs::rename(&snapshot, &kept).is_err() {
-                let _ = fs::remove_file(&snapshot);
+        let decided = decide(&snapshot, &source.bytes, context.common);
+        if let Some(body) = body {
+            if decided.keeps() && !test_support::forced(test_support::Step::Publish) {
+                publish(context, &name, &snapshot, &body);
             }
-        } else {
-            drop_snapshot(&snapshot);
         }
-        Ok(answer)
+        drop_snapshot(&snapshot);
+        Ok((answer, source.drop))
+    }
+
+    fn publish(context: &Context<'_>, name: &str, snapshot: &Path, body: &[u8]) {
+        let prepared = (|| {
+            let bytes = fs::read(snapshot).ok()?;
+            let modified = fs::metadata(snapshot).ok()?.modified().ok()?;
+            let bytes = pair::encode(body, &bytes);
+            let pid = std::process::id();
+            let names = (0..SNAPSHOT_ATTEMPTS).map(|n| {
+                context
+                    .dir
+                    .join(format!("{}.publish.{pid}.{n}", context.worktree))
+            });
+            atomic_file::create_exclusive_with(names, |file| {
+                file.write_all(&bytes)?;
+                file.set_modified(modified)
+            })
+            .ok()
+        })();
+        if let Some(path) = prepared {
+            let _ = fs::rename(&path, context.dir.join(name));
+            let _ = fs::remove_file(path);
+        }
     }
 
     /// Writes `bytes` under a free snapshot name, with `modified` for its
@@ -385,6 +514,12 @@ mod unix {
         verdict
     }
 
+    pub(super) fn git_command(root: &Path) -> Command {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(root);
+        command
+    }
+
     /// The status read with Git pointed at `snapshot`. A lock Git takes is the
     /// snapshot's own, and the split-index setting keeps Git from writing a
     /// shared index file into the Git directory.
@@ -395,9 +530,7 @@ mod unix {
         snapshot: &Path,
     ) -> Result<Result<StatusPaths, StatusError>, Cause> {
         let snapshot = std::path::absolute(snapshot).map_err(|_| Cause::GitRun)?;
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(root)
+        let output = git_command(root)
             .args(["-c", "core.splitIndex=false", "status"])
             .args(STATUS_ARGS)
             .args(pathspecs)
@@ -414,79 +547,6 @@ mod unix {
         }
     }
 
-    /// The names a cleanup may remove, for one worktree key.
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum Entry<'a> {
-        /// `<worktree>.<identity>.kept`
-        Kept(&'a str),
-        /// `<worktree>.snapshot.<pid>.<n>`
-        Snapshot,
-        /// `<worktree>.snapshot.<pid>.<n>.lock`, Git's lock on a snapshot.
-        SnapshotLock,
-        /// `<worktree>.<identity>.index`, the copy name of an earlier build.
-        EarlierCopy,
-        /// `<worktree>.<identity>.index.lock`, an earlier build's Git lock.
-        EarlierLock,
-        /// `.<worktree>.<identity>.index.tmp.<pid>.<n>`, an earlier build's
-        /// temporary file.
-        EarlierTemp,
-    }
-
-    pub(super) fn classify<'a>(name: &'a str, worktree: &str) -> Option<Entry<'a>> {
-        if let Some(rest) = name.strip_prefix('.') {
-            return earlier_temp(rest, worktree);
-        }
-        let rest = name.strip_prefix(worktree)?.strip_prefix('.')?;
-        if let Some(entry) = snapshot(rest) {
-            return entry.into();
-        }
-        let (identity, tail) = rest.split_at_checked(KEY_LEN)?;
-        if !is_key(identity) {
-            return None;
-        }
-        match tail {
-            ".kept" => Some(Entry::Kept(identity)),
-            ".index" => Some(Entry::EarlierCopy),
-            ".index.lock" => Some(Entry::EarlierLock),
-            _ => None,
-        }
-    }
-
-    /// A snapshot name, or its Git lock, from the part after `<worktree>.`.
-    fn snapshot(rest: &str) -> Option<Entry<'_>> {
-        let tail = rest.strip_prefix("snapshot.")?;
-        let (body, locked) = match tail.strip_suffix(".lock") {
-            Some(body) => (body, true),
-            None => (tail, false),
-        };
-        let (pid, counter) = body.split_once('.')?;
-        if !digits(pid) || !digits(counter) {
-            return None;
-        }
-        Some(if locked {
-            Entry::SnapshotLock
-        } else {
-            Entry::Snapshot
-        })
-    }
-
-    /// An earlier build's temporary file, from the part after the leading dot.
-    fn earlier_temp<'a>(rest: &'a str, worktree: &str) -> Option<Entry<'a>> {
-        let rest = rest.strip_prefix(worktree)?.strip_prefix('.')?;
-        let (identity, tail) = rest.split_at_checked(KEY_LEN)?;
-        let numbers = tail.strip_prefix(".index.tmp.")?;
-        let (pid, counter) = numbers.split_once('.')?;
-        (is_key(identity) && digits(pid) && digits(counter)).then_some(Entry::EarlierTemp)
-    }
-
-    fn digits(text: &str) -> bool {
-        !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
-    }
-
-    fn is_key(text: &str) -> bool {
-        text.len() == KEY_LEN && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    }
-
     /// Removes this worktree's kept copies of other identities, a copy this
     /// read found unusable, every snapshot and its lock, and every earlier
     /// form, under the exclusive lock only.
@@ -494,7 +554,13 @@ mod unix {
     /// While that lock is held no private run and no snapshot step of this
     /// worktree is active, so each snapshot and lock found is dead. Errors are
     /// ignored: a cleanup never changes an answer.
-    fn cleanup(readers: &File, dir: &Path, worktree: &str, git_dir: &Path, unusable: Option<&str>) {
+    fn cleanup(
+        readers: &File,
+        dir: &Path,
+        worktree: &str,
+        git_dir: &Path,
+        unusable: Option<&Unusable>,
+    ) {
         if readers.try_lock().is_err() {
             return;
         }
@@ -511,14 +577,20 @@ mod unix {
                     None => false,
                     Some(
                         Entry::Snapshot
+                        | Entry::Publish
                         | Entry::SnapshotLock
                         | Entry::EarlierCopy
                         | Entry::EarlierLock
                         | Entry::EarlierTemp,
                     ) => true,
-                    Some(Entry::Kept(identity)) => {
+                    Some(Entry::Pair(identity)) => {
                         current.as_deref() != Some(identity)
-                            || unusable == Some(name)
+                            || unusable.is_some_and(|drop| {
+                                drop.name == name
+                                    && entry
+                                        .metadata()
+                                        .is_ok_and(|m| m.dev() == drop.dev && m.ino() == drop.ino)
+                            })
                             || !entry.file_type().is_ok_and(|kind| kind.is_file())
                     }
                 };
@@ -542,6 +614,15 @@ mod unix {
             StatusDir,
             Copy,
             Publish,
+            Record,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[cfg_attr(test, derive(serde::Serialize, serde::Deserialize))]
+        pub(in crate::freshness) enum Source {
+            Pair,
+            Captured,
+            Refused,
         }
 
         /// What one read decided, with the bytes it compared.
@@ -559,11 +640,24 @@ mod unix {
 
         #[cfg(test)]
         thread_local! {
+            static SOURCE: std::cell::Cell<Option<Source>> = const { std::cell::Cell::new(None) };
             static FORCED: std::cell::Cell<Option<Step>> = const { std::cell::Cell::new(None) };
             static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
             static MUTATE: std::cell::RefCell<Option<SnapshotChange>> =
                 const { std::cell::RefCell::new(None) };
             static RECORD: std::cell::RefCell<Option<Record>> = const { std::cell::RefCell::new(None) };
+        }
+
+        pub(super) fn source(source: Source) {
+            #[cfg(test)]
+            SOURCE.with(|slot| slot.set(Some(source)));
+            #[cfg(not(test))]
+            let _ = source;
+        }
+
+        #[cfg(test)]
+        pub(in crate::freshness) fn take_source() -> Option<Source> {
+            SOURCE.with(|slot| slot.take())
         }
 
         #[cfg(test)]
@@ -641,3 +735,11 @@ mod snapshot_tests;
 mod tests;
 #[cfg(all(test, unix))]
 mod verdict_tests;
+
+#[cfg(all(test, unix))]
+mod attribute_tests;
+
+#[cfg(all(test, unix))]
+mod input_change_tests;
+#[cfg(all(test, unix))]
+mod input_record_tests;
