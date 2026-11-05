@@ -123,15 +123,24 @@ inputs. A query before that `map` reads `stale` and counts the file in `changedF
 - A `tsconfig.json` in the directory of an indexed file or in one of its parent directories.
 - The `tsconfig.json` and the `tsconfig.base.json` at the repository root.
 - A file that a relative `extends` names, in a chain of at most four files. This includes a file
-  that did not exist at the last `map`.
+  that did not exist at the last `map`, and a file under `node_modules`.
 - Each `package.json` and `pnpm-workspace.yaml` that the package walk reads. The walk runs only
   when a declared module mode needs package facts.
 
 The resolver follows only an `extends` that is a relative string, such as
-`"extends": "./tsconfig.base.json"`. It reads no package `extends`, such as
-`@tsconfig/node18/tsconfig.json`, no array `extends` and no file under `node_modules`. These files
-are not inputs, so a change to them is not seen. A configuration file that Git ignores, or that is a
-symbolic link, is also not watched.
+`"extends": "./tsconfig.base.json"`. It follows that path wherever it points, and a path into
+`node_modules`, such as `"extends": "./node_modules/base/tsconfig.json"`, is included. The file
+that the path names is an input. The resolver reads no package `extends`, such as
+`@tsconfig/node18/tsconfig.json`, and no array `extends`. These are not inputs, so a change to the
+files that they name is not seen. The package walk reads no `package.json` and no
+`pnpm-workspace.yaml` under `node_modules`.
+
+A query finds changed inputs through `git status`, and `git status` does not report a file that Git
+ignores. So after an edit of an input that Git ignores, a query before the next `map` can read
+`fresh`. An example is an `extends` target under `node_modules`, with a `node_modules/` line in
+`.gitignore`. After such an edit, run `map` again. The `map` reads the file again and
+resolves the graph from its new contents. A configuration file that is a symbolic link is also not
+watched.
 
 Type-level resolution, declaration files, JSON modules, project references, `rootDirs`,
 `moduleSuffixes`, `jsconfig.json`, Yarn Plug'n'Play and `node_modules` internals are outside this

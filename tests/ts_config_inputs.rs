@@ -412,6 +412,98 @@ fn ts_config_inputs_ac_4_an_unread_tsconfig_above_the_scope_reads_fresh_after_a_
     );
 }
 
+// A relative `extends` is followed wherever it points, an installed package's
+// directory included. Its target's `baseUrl` is relative to that directory.
+const PACKAGE_BASE_A: &str =
+    r#"{"compilerOptions":{"baseUrl":"../..","paths":{"@lib/*":["src/a/*"]}}}"#;
+const PACKAGE_BASE_B: &str =
+    r#"{"compilerOptions":{"baseUrl":"../..","paths":{"@lib/*":["src/b/*"]}}}"#;
+
+fn node_modules_tree(ignored: bool) -> Vec<(&'static str, &'static str)> {
+    let mut tree = vec![
+        (
+            "tsconfig.json",
+            r#"{"extends":"./node_modules/base/tsconfig.json"}"#,
+        ),
+        ("node_modules/base/tsconfig.json", PACKAGE_BASE_A),
+    ];
+    if ignored {
+        tree.push((".gitignore", "node_modules/\n"));
+    }
+    tree.extend_from_slice(&ALIAS_TREE[1..]);
+    tree
+}
+
+#[test]
+fn ts_config_inputs_ac_3_an_extends_target_under_node_modules_re_resolves() {
+    let (fx, _) = Fixture::mapped("ac3-node-modules", &node_modules_tree(false));
+    assert_eq!(
+        import_targets(&ts_view(&fx), "src/main.ts"),
+        ["src/a/thing.ts"]
+    );
+    let view = change_step(&fx, ".", "extends target under node_modules edited", |fx| {
+        fx.write("node_modules/base/tsconfig.json", PACKAGE_BASE_B);
+    });
+    assert_eq!(import_targets(&view, "src/main.ts"), ["src/b/thing.ts"]);
+
+    // A query cannot see an edit that Git ignores, but the next map reads it.
+    let (fx, _) = Fixture::mapped("ac3-node-modules-ignored", &node_modules_tree(true));
+    assert_eq!(
+        fixture::git(&fx.root, &["ls-files", "node_modules"]).trim(),
+        "",
+        "Git ignores the target"
+    );
+    assert_eq!(
+        import_targets(&ts_view(&fx), "src/main.ts"),
+        ["src/a/thing.ts"]
+    );
+    let before = ts_view(&fx);
+    fx.write("node_modules/base/tsconfig.json", PACKAGE_BASE_B);
+    let report = map(&fx, ".");
+    assert!(report.contains("graph rebuilt"), "{report}");
+    let warm = ts_view(&fx);
+    assert_ne!(warm, before);
+    assert_eq!(import_targets(&warm, "src/main.ts"), ["src/b/thing.ts"]);
+    assert_eq!(cold_view(&fx, "."), warm, "a cold map agrees");
+    let report = map(&fx, ".");
+    assert!(report.contains("graph unchanged"), "{report}");
+}
+
+#[test]
+fn ts_config_inputs_ac_4_an_extends_target_under_an_unignored_node_modules_reads_stale() {
+    // The target lies outside the scope of the map.
+    let fx = mapped_at("ac4-node-modules", &node_modules_tree(false), "src");
+    assert_eq!(
+        import_targets(&ts_view(&fx), "src/main.ts"),
+        ["src/a/thing.ts"]
+    );
+    change_step(
+        &fx,
+        "src",
+        "extends target under node_modules edited",
+        |fx| {
+            fx.write("node_modules/base/tsconfig.json", PACKAGE_BASE_B);
+        },
+    );
+    let view = change_step(
+        &fx,
+        "src",
+        "extends target under node_modules removed",
+        |fx| {
+            fx.remove("node_modules/base/tsconfig.json");
+        },
+    );
+    assert!(import_targets(&view, "src/main.ts").is_empty(), "{view}");
+    settle(&fx, "src", "no installed base");
+    let view = change_step(
+        &fx,
+        "src",
+        "missing extends target under node_modules created",
+        |fx| fx.write("node_modules/base/tsconfig.json", PACKAGE_BASE_A),
+    );
+    assert_eq!(import_targets(&view, "src/main.ts"), ["src/a/thing.ts"]);
+}
+
 const WORKSPACE_TREE: &[(&str, &str)] = &[
     (
         "tsconfig.json",

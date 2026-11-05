@@ -456,7 +456,7 @@ configuration inputs that model discovery reads: an edited `.csproj`, `Directory
 `Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
 resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
 `package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
-missing at map time counts when it appears.
+missing at map time counts when it appears. A file that Git ignores is not counted.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr
