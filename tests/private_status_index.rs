@@ -378,7 +378,7 @@ fn attribute_inputs_ac_10_parallel_reads_keep_one_pair() {
         printed_paths(&child.wait_with_output().unwrap());
     }
     let last = printed_paths(&spawn_child(&fx.root, &fx.home).wait_with_output().unwrap());
-    let shared = Command::new(std::env::current_exe().unwrap())
+    let shared = test_process::clean_command(std::env::current_exe().unwrap())
         .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())

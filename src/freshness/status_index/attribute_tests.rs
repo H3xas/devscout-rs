@@ -43,7 +43,7 @@ impl Tree {
     }
 
     pub(super) fn command(&self, shared: bool, env: &[(&str, OsString)]) -> Command {
-        let mut command = Command::new(std::env::current_exe().unwrap());
+        let mut command = crate::test_process::clean_command(std::env::current_exe().unwrap());
         command
             .args([CHILD, "--exact", "--nocapture", "--test-threads=1"])
             .env_clear()

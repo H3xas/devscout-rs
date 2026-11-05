@@ -5,7 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use sha2::{Digest, Sha256};
 
@@ -92,9 +92,7 @@ impl Record {
 }
 
 fn run(root: &Path, args: &[&str], remove: &str) -> Option<Output> {
-    Command::new("git")
-        .arg("-C")
-        .arg(root)
+    super::unix::git_command(root)
         .args(args)
         .env_remove(remove)
         .stdin(Stdio::null())

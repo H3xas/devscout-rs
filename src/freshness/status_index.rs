@@ -514,6 +514,12 @@ mod unix {
         verdict
     }
 
+    pub(super) fn git_command(root: &Path) -> Command {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(root);
+        command
+    }
+
     /// The status read with Git pointed at `snapshot`. A lock Git takes is the
     /// snapshot's own, and the split-index setting keeps Git from writing a
     /// shared index file into the Git directory.
@@ -524,9 +530,7 @@ mod unix {
         snapshot: &Path,
     ) -> Result<Result<StatusPaths, StatusError>, Cause> {
         let snapshot = std::path::absolute(snapshot).map_err(|_| Cause::GitRun)?;
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(root)
+        let output = git_command(root)
             .args(["-c", "core.splitIndex=false", "status"])
             .args(STATUS_ARGS)
             .args(pathspecs)
