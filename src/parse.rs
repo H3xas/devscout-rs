@@ -308,15 +308,16 @@ fn json_string(s: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// TS/JS grammar seam. Second grammar set alongside C#, PURPOSES ONLY. No graph
-// fragment ever comes out of this seam; see extract.rs's `extract_ts_purpose`
-// and mapcmd.rs's per-file dispatch for where that boundary is enforced. The
-// per-extension grammar pin is deliberate: `.ts` gets the dedicated typescript
-// grammar (the tsx grammar misparses a legal `.ts` cast-syntax expression),
-// `.tsx` gets the dedicated tsx grammar (plain typescript can't parse real
-// JSX), `.js`/`.jsx` both get the dedicated javascript grammar (kept off
-// tsx-as-superset so TS-only syntax landing in a `.js` file still surfaces as
-// an ERROR node).
+// TS/JS grammar seam. Second grammar set alongside C#. `ts_grammar_for` is
+// the one owner of the TS/JS suffix set and of the grammar for each suffix.
+// One parse under that grammar gives a file both its purpose and its
+// reference fragment; see `extract::extract_ts_file`. The per-language
+// grammar pin is deliberate: TypeScript gets the dedicated typescript grammar
+// (the tsx grammar misparses a legal TypeScript cast-syntax expression), TSX
+// gets the dedicated tsx grammar (plain typescript can't parse real JSX), and
+// JavaScript, JSX included, gets the dedicated javascript grammar (kept off
+// tsx-as-superset so TS-only syntax landing in a JavaScript file still
+// surfaces as an ERROR node).
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
