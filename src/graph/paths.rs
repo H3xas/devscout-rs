@@ -264,16 +264,27 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // gap and no reads for a conjunction written without a following space, where
 // a fresh scan records both operands, so a map reusing it would keep those
 // reads and their edges missing.
-// The rename IS the invalidation mechanism:
-// pre-bump caches stop being found, every file reparses
-// once, no reader carries version-compat logic. Writers delete every
-// superseded generation (see `remove_superseded_caches`).
 // v51 adds privateMembers: an unchanged file cached without these names
 // still permits precise reads from outside the declaring type. A fresh
 // extraction skips those inaccessible declarations and continues into bases.
 // v52 appends the parser points of each reference and definition record. A
 // cached v51 fragment carries none, so a map reusing it would mark a reference
 // on a definition's own line by its line alone.
+// v53 records a publish site whose callee is a bare identifier or generic name
+// (`M(…)`, `M<T>(…)`), or a conditional member binding (`a?.M(…)`). A cached
+// v52 fragment of an unchanged file records no publish record for any of those
+// call shapes, so a map reusing it would keep their hops missing -- and,
+// through the wrapper closure, the verbs those wrappers would promote.
+// v54 types a `var` local from its `as` initializer and reads the member
+// access through a `!` receiver. An unchanged file cached without either fact
+// disagrees with a fresh one: its `var x = e as T` local carries no receiver
+// type, so `x.M()` stays untyped and earns guesses or nothing, and its `R!.M`
+// site recorded no reference at all. A map reusing that fragment would keep
+// both edges missing.
+// The rename IS the invalidation mechanism:
+// pre-bump caches stop being found, every file reparses
+// once, no reader carries version-compat logic. Writers delete every
+// superseded generation (see `remove_superseded_caches`).
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -401,6 +412,10 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v50.json",
     "fragments-v51.json",
     "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
+    "fragments-v53.json",
+    "fragments-index-v53.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

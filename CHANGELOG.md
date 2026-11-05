@@ -45,6 +45,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
   `supporting_inputs` collection, and the reader refuses schema version 1
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
+- **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
+  yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
+  ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- **`Handle` and `Bind` are guard words.** A publish-method name whose first word is `Handle`
+  or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
+  helper emit no `bus-hop`.
 
 ### Removed
 
@@ -54,6 +60,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A `var` local with an `as` initializer gets the type of the `as` operand.** A member read on
+  it now binds precisely, and a `!` suffix on a receiver keeps the member read
+  ([resolution](docs/explanation/resolution.md)).
+- **An extension method call binds the class of the nearest namespace level.** The lookup reads
+  the site's namespace outward, innermost first, as C# does. A `using` in a block that does not
+  enclose the call no longer admits a class ([resolution](docs/explanation/resolution.md)).
+- **A C# member answer gives one row per member read.** A line that reads two
+  members of one type gave each member both rows. Now each member gets one row,
+  and a local spelled like the member adds no row of another member's edge.
+- **A CLR primitive name inside a longer non-ASCII name no longer reads as its keyword.** The
+  rewriter reads such a name as one name at the top level, in type arguments and in alias
+  targets. A call then gets the edge that C# binds.
 - Reads of private properties and fields from outside their type no longer get a precise edge
   to that type, and those members no longer hide base members from outside
   ([resolution](docs/explanation/resolution.md)).
@@ -62,8 +80,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   written extension is tried first, then the JavaScript twin's candidates
   ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
-  index copy that keeps what Git refreshes. The real index and its `index.lock` stay untouched
-  ([Storage](docs/reference/storage.md), [Limitations](docs/limitations.md)).
+  index copy that keeps only stat data and the fsmonitor, untracked-cache and end-of-entries
+  extensions. The real index stays untouched ([Storage](docs/reference/storage.md)).
 - **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
   letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
   no longer panics the resolver, so `map` writes its graph.
@@ -152,7 +170,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular binding gains the reads of its character
   references. Until that map runs, the cached scan keeps its missing reads and its
   `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 52. The next
+- Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row
+  ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 54. The next
   `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
   line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 

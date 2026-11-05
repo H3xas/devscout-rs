@@ -871,8 +871,10 @@ pub fn storage_page() -> String {
         ),
         (
             format!("{common}{}/", layout::STATUS_INDEX_DIR),
-            "one private Git index copy for each worktree, which `git status` refreshes in place \
-             of the real index (devscout recreates it, so you can delete it)",
+            "the private Git index copies: `<worktree>.<identity>.kept` is the copy a worktree \
+             keeps and `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
+             `git status` refreshes in place of the real index (devscout recreates them, so you \
+             can delete them)",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),

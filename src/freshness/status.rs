@@ -23,28 +23,38 @@
 //! Git refreshes is kept and the next read does not hash the same files again.
 //! The rule:
 //!
-//! - Each worktree has at most one copy, in `<git-common-dir>/scout/status-index/`.
+//! - Each worktree has at most one kept copy, `<worktree>.<identity>.kept`, in
+//!   `<git-common-dir>/scout/status-index/`.
 //!   Its name joins a key of the worktree's Git directory and a key of the real
 //!   index's file identity (device, inode, size, modification and change
 //!   time) and of the Git directory's `sharedindex.*` files (name, inode, size
 //!   and mode). Git rewrites the index by a rename, so each rewrite names a new
-//!   copy, and a Git write into a copy never lands under another index's name.
+//!   copy, and a kept copy never receives bytes written for another index.
 //!   A copy Git has written no longer reads a shared index, so a removed or
 //!   replaced shared file must name a new copy, which then fails as the shared
 //!   read does.
-//! - A new copy holds the real index's bytes and modification time, so Git's
-//!   racy-timestamp rule reads it as it reads the real index. It is written
-//!   under a temporary name and published by a hard link only where no entry
-//!   is; a read that loses that race uses the published copy.
-//! - Git runs with `GIT_INDEX_FILE` set to the copy and with split index off,
-//!   so the only lock it takes is the copy's own and it creates no file in the
-//!   Git directory. Like the shared read, a read of a split index renews the
-//!   modification time of its shared file. The real index and its
+//! - Git never runs on the kept copy. Each read writes a snapshot of its source,
+//!   `<worktree>.snapshot.<pid>.<n>`, and gives it the source's modification
+//!   time, so Git's racy-timestamp rule reads it as it reads the source. The
+//!   source is the kept copy, or the real index when no copy is kept.
+//! - Git runs with `GIT_INDEX_FILE` set to the snapshot and with split index
+//!   off, so the only lock it takes is the snapshot's own and it creates no
+//!   file in the Git directory. Like the shared read, a read of a split index
+//!   renews the modification time of its shared file. The real index and its
 //!   `index.lock` are never written, locked or removed.
+//! - The read compares the snapshot with its source and gives one of four
+//!   verdicts. `stat-only` means that only the seven stat fields differ, and
+//!   `permitted-extension` means that only the fsmonitor (`FSMN`), the
+//!   untracked-cache (`UNTR`) or the end-of-entries (`EOIE`) extension differs.
+//!   Both verdicts keep the snapshot: it is renamed into place as the new
+//!   kept copy in one step. `different` and `stop` drop the snapshot and leave
+//!   the previous copy, so a status-affecting flag Git cleared, such as the
+//!   skip-worktree bit of a vivified sparse-checkout file, never reaches a
+//!   copy. `stop` covers an input the reader cannot frame.
 //! - A read holds a shared lock on the worktree's reader lock until its Git run
-//!   exits. Old copies, dead Git locks and temporary files are removed only
-//!   under the exclusive lock, which a read only tries for, so no read waits
-//!   and no copy is removed under a running read.
+//!   exits. Old copies, snapshots, dead Git locks and temporary files are
+//!   removed only under the exclusive lock, which a read only tries for, so no
+//!   read waits and no copy is removed under a running read.
 //! - Any step that fails, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
 //!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
 //!   index: today's read, with `--no-optional-locks` so it never takes
