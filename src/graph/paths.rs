@@ -296,6 +296,9 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
+// v58 admits the short and namespace-qualified attribute forms in the transport
+// prefilter. A cached fragment of an unchanged file with only either form lacks
+// its entity-name site, so reusing it would keep the fact missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -437,6 +440,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v55.json",
     "fragments-v56.json",
     "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
