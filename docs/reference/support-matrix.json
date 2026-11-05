@@ -508,7 +508,7 @@
             "typescript": { "status": "n/a" },
             "javascript": {
               "status": "partial",
-              "since": "0.10",
+              "since": "0.9",
               "note": "Relative imports resolve through every module suffix, and declared modes resolve workspace packages.",
               "evidence": [{ "test": "tests/cli_module_extensions.rs::module_extensions_ac_2_resolves_relative_imports_to_the_new_suffixes" }]
             },
@@ -536,7 +536,7 @@
           "cells": {
             "csharp": {
               "status": "partial",
-              "since": "0.11",
+              "since": "0.2",
               "note": "`x:Class`, every `x:Name` and a prefixed element's type reference; `x:Bind` names a member of the markup file's own class, and a runtime binding names no member.",
               "evidence": [
                 { "test": "src/markup.rs::xaml_records_class_and_every_element_name_in_source_order" },
@@ -556,7 +556,7 @@
           "cells": {
             "csharp": {
               "status": "partial",
-              "since": "0.11",
+              "since": "0.2",
               "note": "The `name` attribute of each `data` element only; no value, comment or file reference is read.",
               "evidence": [
                 { "test": "src/markup.rs::resw_keys_come_from_data_elements_only" },
@@ -581,7 +581,7 @@
             "csharp": {
               "status": "supported",
               "modifiers": ["opt-in"],
-              "since": "0.8",
+              "since": "0.7",
               "evidence": [{ "test": "tests/compiler_facts_cli.rs::run_and_import_reach_the_same_outcome_for_the_same_candidate_bytes" }]
             },
             "typescript": { "status": "n/a" },
@@ -674,19 +674,19 @@
             "csharp": {
               "status": "supported",
               "modifiers": ["opt-in"],
-              "since": "0.7",
+              "since": "0.5",
               "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
             },
             "typescript": {
               "status": "supported",
               "modifiers": ["opt-in"],
-              "since": "0.7",
+              "since": "0.5",
               "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
             },
             "javascript": {
               "status": "supported",
               "modifiers": ["opt-in"],
-              "since": "0.7",
+              "since": "0.5",
               "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
             },
             "rust": {
@@ -704,7 +704,7 @@
             "csharp": {
               "status": "supported",
               "modifiers": ["opt-in"],
-              "since": "0.5",
+              "since": "0.4",
               "evidence": [{ "test": "tests/semantic_audit.rs::audit_scores_the_fixture_against_the_committed_oracle_snapshot" }]
             },
             "typescript": { "status": "n/a" },
