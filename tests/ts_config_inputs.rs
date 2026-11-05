@@ -186,6 +186,25 @@ fn ts_config_inputs_ac_2_an_uncommitted_tsconfig_edit_reads_stale_then_re_resolv
 }
 
 #[test]
+fn ts_config_inputs_ac_2_an_edit_that_keeps_size_and_mtime_reads_stale_then_re_resolves() {
+    let (fx, _) = Fixture::mapped("ac2-same-stat", ALIAS_TREE);
+    assert_eq!(ALIAS_A.len(), ALIAS_B.len());
+    let path = fx.root.join("tsconfig.json");
+    let when = fs::metadata(&path).unwrap().modified().unwrap();
+    let warm = change_step(&fx, ".", "same size and mtime", |fx| {
+        fx.write("tsconfig.json", ALIAS_B);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), when);
+    });
+    assert_eq!(import_targets(&warm, "src/main.ts"), ["src/b/thing.ts"]);
+}
+
+#[test]
 fn ts_config_inputs_ac_3_tsconfig_files_and_extends_targets_re_resolve() {
     let (fx, _) = Fixture::mapped("ac3-tsconfig", ALIAS_TREE);
     let nested = r#"{"compilerOptions":{"paths":{"@lib/*":["./b/*"]}}}"#;
