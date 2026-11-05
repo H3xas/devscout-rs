@@ -296,6 +296,12 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
+// v58 reads an Angular expression's number exactly where Angular's number scan
+// ends and keeps numbers and strings as separate tokens. A cached fragment of
+// an unchanged template records no `unparsed-expression` gap for a number that
+// an identifier follows, and records a gap with no reads for `.5`, `1_000` and
+// every other number form Angular accepts, so a map reusing it would keep that
+// missing row and those missing reads.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -437,6 +443,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v55.json",
     "fragments-v56.json",
     "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
