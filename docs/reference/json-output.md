@@ -511,7 +511,7 @@ the line are absent from every other answer, C# member answers included.
 
 `stats.ts.template_unsupported_count` is the row count, also omitted when zero. A repository
 without a component class has neither key. Template edges count in
-`stats.edges_by_kind.uses-member`. These graph additions keep `graph.json` at schema version 3,
+`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version,
 and the query-answer `schema_version` stays `1`.
 
 ## `bus-hop`
