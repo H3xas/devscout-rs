@@ -21,6 +21,8 @@ are invented. Nothing here is meant to build.
 | `src/app/entity-forms.component.ts` | `EntityForms` | `./entity-forms.component.html` |
 | `src/app/entity-forms.component.ts` | `EntitySingle`, `EntityDouble`, `EntityBacktick` | inline, one for each quote form |
 | `src/app/entity-forms.component.ts` | `EntityConjunction` | inline, conjunctions with no space after the operator |
+| `src/app/trailing-list.component.ts` | `TrailingList` | `./trailing-list.component.html` |
+| `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -54,6 +56,9 @@ One encodes the second ampersand. One puts a space before the operator. The
 last is a raw pair that matches the encoded pair on line 1. The inline
 components hold the same forms in a single-, double- and backtick-quoted
 template. One more holds conjunctions written without a space.
+
+`trailing-list.component.html` holds one array literal with a trailing comma
+before `]`, and its inline companion holds the same element.
 
 ## Sites without an edge
 
