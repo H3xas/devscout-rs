@@ -23,6 +23,8 @@ use serde_json::Value;
 mod entity_cache;
 #[path = "cli_angular_templates/entity_decoding.rs"]
 mod entity_decoding;
+#[path = "cli_angular_templates/numeric_tokens.rs"]
+mod numeric_tokens;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
 
@@ -532,17 +534,41 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             )
         })
         .collect();
-    let expected = [
-        (GAP_HTML, 1, "control-flow-block"),
-        (GAP_HTML, 5, "unknown-member"),
-        (KINDS_TS, 11, "unknown-member"),
-        (SOURCES_TS, 8, "template-url-unresolved"),
-        (SOURCES_TS, 16, "template-url-non-literal"),
-        (SOURCES_TS, 24, "inline-template-substitution"),
-    ]
-    .map(|(f, l, r)| (f.to_string(), l, r.to_string()));
+    let expected = {
+        let numeric_html = "src/app/numeric-forms.component.html";
+        let numeric_ts = "src/app/numeric-forms.component.ts";
+        let refused_lines = (10u64..=25).chain([27]);
+        let mut rows: Vec<(String, u64, String)> = vec![
+            (GAP_HTML.to_string(), 1, "control-flow-block".to_string()),
+            (GAP_HTML.to_string(), 5, "unknown-member".to_string()),
+            (KINDS_TS.to_string(), 11, "unknown-member".to_string()),
+        ];
+        for line in refused_lines.clone() {
+            rows.push((
+                numeric_html.to_string(),
+                line,
+                "unparsed-expression".to_string(),
+            ));
+        }
+        for line in refused_lines.map(|line| line + 18) {
+            rows.push((
+                numeric_ts.to_string(),
+                line,
+                "unparsed-expression".to_string(),
+            ));
+        }
+        rows.extend(
+            [
+                (SOURCES_TS, 8, "template-url-unresolved"),
+                (SOURCES_TS, 16, "template-url-non-literal"),
+                (SOURCES_TS, 24, "inline-template-substitution"),
+            ]
+            .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
+        );
+        rows
+    };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 6);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 40);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),
