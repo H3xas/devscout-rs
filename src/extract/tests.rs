@@ -11,6 +11,7 @@ fn find_def<'a>(e: &'a Extraction, id: &str) -> Option<&'a DefRecord> {
 mod alias_namespace_fact;
 mod arg_count_fact;
 mod argument_types_fact;
+mod as_cast_receiver;
 mod bus_facts;
 mod chain_tail_and_lambda_element;
 mod def_member_facts;

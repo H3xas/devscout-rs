@@ -9,6 +9,7 @@ use super::ladder::{
     capped_candidates, narrow_by_reachability, narrow_tracked, resolve_ref, type_candidate,
     type_qualifier_arm_admits, Admission, Narrowed, Resolution, Via,
 };
+use super::levels::{extension_level_winner, namespace_prefixes};
 use super::members::{
     base_member_declared, base_member_for_ref, declares_here_for_ref, extension_closure_key,
     inherited_member_declared, member_shape, member_vouched, typed_receiver_base_member,
@@ -25,8 +26,7 @@ use super::receiver::{
     receiver_type_and_nullable, AssignabilityCache, BareMemberLookup, ReceiverFieldType,
 };
 use super::scope::{
-    build_file_contexts, collect_global_usings_by_unit, namespace_encloses, score_candidate,
-    FileContext,
+    build_file_contexts, collect_global_usings_by_unit, score_candidate, FileContext,
 };
 use crate::graph::{
     Edge, EdgesByKind, Fragment, Graph, HeuristicByTier, HeuristicTier, Percent1, Stats,
@@ -787,16 +787,23 @@ pub fn resolve_graph_with_model(
                 // this tier, and such a ref carries no receiver fact, so the
                 // lookup key cannot even be formed.
                 //
-                // Admission is the LANGUAGE's rule, not a proximity heuristic: a
-                // candidate counts only when its declaring static class's
-                // namespace is imported by this file (local or global using),
-                // IS this file's namespace, or encloses it -- and, when a
-                // project model exists, only when that class's project is one
-                // this site could reference. Exactly one admitted candidate
-                // emits. Zero or two-or-more emit nothing and are NOT counted as
-                // ambiguous -- the same silence every other uses-member miss
-                // keeps, since counting them would swamp the type-ref-quality
-                // stats (the scored tier may tag them instead).
+                // Admission is the LANGUAGE's rule, not a proximity heuristic: the
+                // candidates are read one namespace level at a time, innermost
+                // first (the site's namespace, each enclosing namespace, then
+                // the global namespace), and each level offers the classes its
+                // own namespace declares before the classes a plain using
+                // directive declared at exactly that level names. The first
+                // non-empty set decides. One class emits; two or more, no edge,
+                // and no farther set is read. Zero everywhere emits nothing and
+                // is NOT counted as ambiguous -- the same silence every other
+                // uses-member miss keeps, since counting them would swamp the
+                // type-ref-quality stats (the scored tier may tag them
+                // instead). The argument guard is the one exception: a call
+                // that passes a value argument and sees a candidate in a later
+                // set gives no edge either, because the closer class can be
+                // inapplicable for that argument where the farther one is not.
+                // When the tier gives no edge the site goes on to the scored
+                // tier as it always has.
                 //
                 // The ref must also carry an `argCount`, which is both an arity
                 // test and a SHAPE test. A property read (`t.P`) records no
@@ -806,9 +813,9 @@ pub fn resolve_graph_with_model(
                 // to fall inside the candidate's declared [arityMin, arityMax]
                 // range.
                 //
-                // Five filters, in this order. Every one of them can only ever
+                // Four filters, in this order. Every one of them can only ever
                 // REMOVE a candidate, and the tier emits only on exactly one
-                // survivor:
+                // survivor of the level walk:
                 //   1. the bucket -- exact (member name, thisType) pair;
                 //   2. arity range -- arityMin <= argCount <= arityMax, where
                 //      an arityMax of -1 (a trailing `params` array) is
@@ -817,10 +824,7 @@ pub fn resolve_graph_with_model(
                 //      type arguments against the receiver's, with "*" (either
                 //      side's own type parameters) matching anything, and a
                 //      generic-vs-non-generic pairing never matching at all;
-                //   4. visibility -- the declaring static class's namespace is
-                //      imported by this file (local or global using), IS this
-                //      file's namespace, or ENCLOSES it;
-                //   5. project admission -- when a project model exists, the
+                //   4. project admission -- when a project model exists, the
                 //      declaring static class's project is one the ref site's
                 //      project can reference (see `Admission`).
                 // Candidates are counted as DISTINCT DECLARING CLASSES, not as
@@ -844,12 +848,15 @@ pub fn resolve_graph_with_model(
                 //     interface widening on the POSITIVE side: `this
                 //     IEnumerable<T>` does not claim a receiver typed List,
                 //     `this BaseWidget` does not claim one typed Widget.
-                //   - the namespace test admits an ENCLOSING namespace of the
-                //     ref site as well as an imported one (App.Ext is visible
-                //     from App.Ext.Deep with no using at all, which is the
-                //     language's own rule -- see `namespace_encloses`), but
-                //     nothing wider: a SIBLING namespace still needs the
-                //     import, and the global namespace does not enclose.
+                //   - the level walk admits an ENCLOSING namespace of the ref
+                //     site as well as one a using directive declared at the
+                //     site's own level names (App.Ext is visible from
+                //     App.Ext.Deep with no using at all, which is the
+                //     language's own rule), but nothing wider: a SIBLING
+                //     namespace still needs the import, a directive declared
+                //     in a namespace block that does not enclose the site is
+                //     never read for it, and a static class of the global
+                //     namespace admits nothing at a site in a named one.
                 //   - the veto can only see IN-GRAPH types. An external
                 //     receiver, or an external base of an in-graph receiver,
                 //     hides whatever members it declares, so no veto is
@@ -895,7 +902,7 @@ pub fn resolve_graph_with_model(
                             .get(&key)
                             .map(Vec::as_slice)
                             .unwrap_or(&[]);
-                        let mut distinct: Vec<usize> = Vec::new();
+                        let mut distinct: Vec<(usize, &str)> = Vec::new();
                         for c in candidates {
                             if !arity_accepts(&c.entry, arg_count) {
                                 continue;
@@ -904,25 +911,18 @@ pub fn resolve_graph_with_model(
                             {
                                 continue;
                             }
-                            let def_ns = &index.defs[c.def_idx].namespace;
-                            if !usings.contains(def_ns)
-                                && def_ns != ns
-                                && !namespace_encloses(def_ns, ns)
-                            {
-                                continue;
-                            }
                             // Filter 5, the project model's: a static class in
                             // an assembly this one cannot reference is not a
-                            // candidate at all. It runs BEFORE the distinct
-                            // count on purpose -- an unreachable duplicate that
-                            // merely counted would silence the tier on a
-                            // candidate that is otherwise the single right
-                            // answer.
+                            // candidate at all. It runs BEFORE the level walk
+                            // on purpose -- an unreachable duplicate that merely
+                            // counted would silence the tier on a candidate that
+                            // is otherwise the single right answer.
                             if !admission.admits(site_unit, c.def_idx) {
                                 continue;
                             }
-                            if !distinct.contains(&c.def_idx) {
-                                distinct.push(c.def_idx);
+                            if !distinct.iter().any(|(idx, _)| *idx == c.def_idx) {
+                                distinct
+                                    .push((c.def_idx, index.defs[c.def_idx].namespace.as_str()));
                             }
                         }
                         // Arity-gated exactly like the precise tier's own
@@ -937,8 +937,14 @@ pub fn resolve_graph_with_model(
                             }
                             None => false,
                         };
-                        if distinct.len() == 1 && !vetoed {
-                            let didx = distinct[0];
+                        let winner = extension_level_winner(
+                            &namespace_prefixes(ns),
+                            ns,
+                            usings,
+                            &distinct,
+                            arg_count.values > 0,
+                        );
+                        if let (Some(didx), false) = (winner, vetoed) {
                             edges.push(Edge::uses_member(
                                 file.clone(),
                                 r.line,

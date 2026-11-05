@@ -505,6 +505,8 @@ const EDGES: &[Edge] = &[
     Edge("TypeOperators.cs", 21, "uses-type", "Syntax.TypeOps.TypeOpGeneric", "", Tier::Precise),
     // R39: Cast typing a local `var x = (T)o`
     Edge("TypeOperators.cs", 52, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
+    // R40: `as` typing a local `var x = o as T`
+    Edge("TypeOperators.cs", 54, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Name", Tier::Precise),
     // R41: Declaration pattern `x is T t` typing `t`
     Edge("TypeOperators.cs", 38, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
     // R47: Switch expression arms (incl. `when`, `_`) walked
