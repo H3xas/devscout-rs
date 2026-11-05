@@ -6,12 +6,14 @@ use tree_sitter::Node;
 use super::text::{named_children, text, truncate};
 
 // ---------------------------------------------------------------------------
-// TS/JS purpose extraction. PURPOSES ONLY:
-// this section never builds a def/ref/usings candidate, and nothing here is
-// reachable from `extract()`/`walk()` above (the C# graph-fragment walk).
-// Entry point is `extract_ts_purpose`, called from mapcmd.rs's per-file
-// dispatch for any `.ts`/`.tsx`/`.js`/`.jsx` path (parse.rs's `ts_grammar_for`
-// gate) and from `run_extract_dump` above for the extract-dump harness.
+// TS/JS purpose extraction. PURPOSES ONLY: this module never builds a
+// def/ref/usings candidate, and the C# graph-fragment walk never reaches it.
+// The production entry is `extract_ts_file` in `ts_fragment`. Off one parse,
+// it builds the purpose with `ts_purpose_segments` and
+// `compose_hybrid_ts_purpose`, and the reference fragment with the name
+// readers of this module. `extract_ts_purpose` is the pure entry, with no
+// heuristic and no disk access. `parse::ts_grammar_for` is the one owner of
+// the TS/JS suffix set and of the grammar for each suffix.
 // ---------------------------------------------------------------------------
 
 // One exported top-level declaration's contribution to the purpose line, as
@@ -30,8 +32,8 @@ struct TsEntry {
 
 // A method/property `name` field is absent (or a `computed_property_name`,
 // e.g. `[Symbol.iterator]() {}`) exactly when there is nothing to report --
-// no semantic resolution of computed names, same zero-guessing stance as
-// `outer_type_name` above.
+// no semantic resolution of computed names, same zero-guessing stance as the
+// C# `outer_type_name`.
 pub(super) fn ts_declared_name(node: Node, src: &[u8]) -> String {
     match node.child_by_field_name("name") {
         Some(n) if n.kind() != "computed_property_name" => text(n, src),
@@ -647,26 +649,29 @@ pub fn compose_hybrid_ts_purpose(comment_text: &str, raw_segments: &str) -> Stri
     truncate(&format!("{comment_text} — {raw_segments}"))
 }
 
-/// Extract a one-line purpose signature from TS/JS source, or `None` when the
-/// file exports nothing or fails to parse (in which case the caller falls back
-/// to the heuristic purpose). `grammar` comes from `parse::ts_grammar_for`.
-/// PURE -- no heuristic or disk access; see `extract_ts_purpose_with_heuristic`
-/// below for the hybrid-aware entry point that `mapcmd.rs` and
-/// `run_extract_dump` actually use.
+/// Extract a one-line purpose signature from TS/JS source.
+///
+/// Returns `None` when the file exports nothing or fails to parse (in which
+/// case the caller falls back to the heuristic purpose). `grammar` comes from
+/// `parse::ts_grammar_for`. PURE -- no heuristic or disk access.
+/// `extract_ts_file` composes the hybrid purpose (`compose_hybrid_ts_purpose`)
+/// and the reference fragment off one parse.
 pub fn extract_ts_purpose(source: &str, grammar: crate::parse::TsGrammar) -> Option<String> {
     let units = crate::parse::utf16_units(source);
     let tree = crate::parse::parse_ts_js(&units, grammar)?;
     compose_ts_purpose(tree.root_node(), &crate::parse::utf16_bytes(&units))
 }
 
-/// Hybrid-aware entry point used by `mapcmd.rs`'s per-file dispatch. Returns
-/// `None` exactly when `extract_ts_purpose` would (zero-export or parse
+/// Hybrid-aware purpose for a file on disk.
+///
+/// Returns `None` exactly when `extract_ts_purpose` would (zero-export or parse
 /// failure) -- a zero-export file has no purpose to prefix. When there IS a
 /// purpose, `root`/`rel` are used ONLY to ask `walk::default_purpose_detailed`
 /// whether the heuristic's match for this file came from the comment-marker
 /// branch; if so, the comment text is prefixed via `compose_hybrid_ts_purpose`
 /// before the final truncate, else the plain (unprefixed) purpose is returned
-/// exactly as `extract_ts_purpose` would produce it.
+/// exactly as `extract_ts_purpose` would produce it. For the same file text,
+/// `extract_ts_file` composes the same purpose with no disk read.
 pub fn extract_ts_purpose_with_heuristic(
     root: &Path,
     rel: &str,

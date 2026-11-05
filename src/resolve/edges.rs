@@ -102,7 +102,7 @@ pub(super) fn resolve_ctor_param(
         Resolution::Ambiguous(candidate_indices, _) => {
             CtorDiResolution::Ambiguous(candidate_indices)
         }
-        Resolution::External => {
+        Resolution::External | Resolution::SettledExternal => {
             if usings.iter().any(|u| is_infra_namespace(u)) {
                 CtorDiResolution::Infra
             } else {

@@ -18,6 +18,13 @@ Neither tier's edges become the premise of a further `impact` hop; `--no-guess` 
 tier from `refs`/`read`/`impact`/`tests` while keeping `ext`; compact output marks the two `x`/`h`.
 Precise edges carry neither `heuristic` nor `tier`.
 
+**A name an alias answers is settled, not unanswered.** A `using` alias names a namespace or a
+type. When its target names nothing the graph holds, the name is something outside the graph. The
+`guess` tier draws an empty pool for that name, as it does for a narrowed-away qualifier. So no
+edge goes to a same-named member. The rule covers a bare name and a dotted name whose head the
+alias rewrote. It covers both consumers: a type qualifier and a recorded receiver type. It applies
+at every alias level, including a compilation unit and a `global using`.
+
 ### Receiver typing
 
 Receiver typing covers `this.` and `base.` qualifiers, `?.` bindings, a local's `await`ed
@@ -78,7 +85,11 @@ not bind an in-tree `ExchangeType`, `System.Text.Json.JsonSerializer.Serialize(x
 in-tree `JsonSerializer`, and `expr.Member.Name` does not bind a nested type named `Member`.
 `Outer.Inner` still reaches `Outer+Inner`, `Box<string>.Slot` and `global::App.Widget` are read as
 the def paths they spell, `Derived.Item` reaches an `Item` declared inside a base of `Derived`, and
-a `using` alias at the head of a dotted name is rewritten to its target and looked up exactly. A
+a `using` alias at the head of a dotted name is rewritten to its target and looked up exactly. An
+alias target, or an alias head's expanded text, that misses by exact id gets one more reading as a
+nested type path: the shortest dot-joined head that is a def id, then one `{id}+{segment}` lookup
+per remaining segment, so `using S = Lib.Outer.Seal;` binds `Lib.Outer+Seal` and
+`using Kit = Lib.Outer;` binds `Kit.Seal` to it alone. A
 receiver declared with a qualified generic type (`Widgets.Box<int> b`) takes that same
 exact-qualified step with its final segment's type-argument list removed, held to the argument
 count the declaration recorded or, with none recorded, to the count the written list carries, so
@@ -86,7 +97,9 @@ it binds what the non-generic twin `Widgets.Gadget g` binds. Only the final segm
 off, because a nested type's id joins its container with `+` and a dot-joined candidate can never
 name one: a list on an earlier segment, an alias-qualified path, an unbalanced or empty list keeps
 the lookup verbatim. A text that several def paths end with stays ambiguous. The scored `guess`
-tier is unchanged, so a foreign dotted qualifier can still carry a tagged heuristic edge.
+tier is unchanged for a foreign dotted qualifier written in full, so `Vendor.Pkg.Seal.Make()` can
+still carry a tagged heuristic edge. The alias exception is the settled name above: an alias head
+that finds no def ends the lookup in the scored tier, and no edge goes to a same-named member.
 
 ## Nested-type qualifiers
 

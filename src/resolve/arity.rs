@@ -41,7 +41,7 @@ pub(super) fn resolve_ref_by_arity(
         if shared {
             probe.type_arg_count = Some(n);
             let exact = resolve_ref(&probe, usings, ns, index, file_contexts);
-            if !matches!(exact, Resolution::External) {
+            if !matches!(exact, Resolution::External | Resolution::SettledExternal) {
                 return exact;
             }
             probe.type_arg_count = None;

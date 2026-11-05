@@ -330,8 +330,8 @@ fn an_unchanged_map_reuses_everything() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v55.json",
-        "graph/fragments-index-v55.json",
+        "graph/fragments-v56.json",
+        "graph/fragments-index-v56.json",
         "graph/rust-crates.json",
     ];
     let before: Vec<Vec<u8>> = artifacts
