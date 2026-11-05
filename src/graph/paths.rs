@@ -294,6 +294,11 @@ pub fn ts_inputs_path(root: &Path) -> PathBuf {
 // cached v54 fragment of an unchanged file with `using W = /*c*/ T;` records a
 // plain using of `T` in place of the alias `W`, so a map reusing it would leave
 // every type named `W` unbound.
+// v56 accepts one trailing comma directly before `]` in an Angular array
+// literal. A cached v55 fragment of an unchanged template records a gap and no
+// reads for an array written with that comma, where a fresh scan records the
+// element reads, so a map reusing it would keep those reads and their edges
+// missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -431,6 +436,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v53.json",
     "fragments-v54.json",
     "fragments-index-v54.json",
+    "fragments-v55.json",
+    "fragments-index-v55.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
