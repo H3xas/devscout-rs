@@ -28,11 +28,15 @@ pub(super) fn call_admits(
         return method_call_admits(index, idx, member, call)
             && lambda_arity_admits(index, contexts, idx, Some(member), r);
     };
-    overloads.iter().any(|overload| {
-        overload_count_admits(overload, call.values, call.type_args)
-            && lambda_overload_admits(index, contexts, idx, overload, r)
-            && argument_positions_admit(index, contexts, idx, overload, r, source_file)
-    })
+    // An explicit interface implementation is not a candidate for a call on
+    // the declaring type, so it cannot admit one.
+    super::explicit_overloads::lookup(overloads)
+        .into_iter()
+        .any(|overload| {
+            overload_count_admits(overload, call.values, call.type_args)
+                && lambda_overload_admits(index, contexts, idx, overload, r)
+                && argument_positions_admit(index, contexts, idx, overload, r, source_file)
+        })
 }
 
 fn overload_count_admits(

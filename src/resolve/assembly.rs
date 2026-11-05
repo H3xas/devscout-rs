@@ -1040,8 +1040,15 @@ pub fn resolve_graph_with_model(
                                 .filter(|&d| member_vouched(&index, d, r.member.as_deref(), shape))
                                 .collect(),
                         ),
-                        // Narrowed to nothing: answered, not unanswered.
-                        Resolution::External if source_narrowed_away => Some(Vec::new()),
+                        // Narrowed to nothing, or answered by an alias whose
+                        // target the graph cannot place: answered, not
+                        // unanswered.
+                        Resolution::External | Resolution::SettledExternal
+                            if source_narrowed_away =>
+                        {
+                            Some(Vec::new())
+                        }
+                        Resolution::SettledExternal => Some(Vec::new()),
                         Resolution::External => {
                             let named: Vec<usize> = match r
                                 .member
@@ -1220,7 +1227,7 @@ pub fn resolve_graph_with_model(
                     });
                     ambiguous_count += 1;
                 }
-                Resolution::External => {
+                Resolution::External | Resolution::SettledExternal => {
                     unresolved_external += 1;
                 }
             }

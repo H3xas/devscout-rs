@@ -4,6 +4,7 @@ use crate::extract::{self, Point};
 
 pub use super::argument_types::FragArgType;
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape, FragOverloadSites};
+use super::explicit_overloads::ExplicitMark;
 pub use super::messaging_types::{
     FragEnclosingCall, FragHandlerRegistration, FragPublish, FragRegistration,
 };
@@ -288,6 +289,19 @@ pub struct FragDef {
     /// See `start_at`.
     #[serde(default, rename = "endAt", skip_serializing_if = "Option::is_none")]
     pub end_at: Option<Point>,
+    /// Method name -> the ascending `methodParams` positions that are explicit
+    /// interface implementations -- see `extract::DefRecord::explicit_overloads`.
+    /// Appended LAST, after `endAt`, and omitted when empty, so a def that
+    /// declares no explicit implementation keeps its exact bytes. Joined the
+    /// schema with the v57 cache bump: a cached v55 fragment read back carries
+    /// none, so a class receiver would keep counting an explicit
+    /// implementation as a reachable overload.
+    #[serde(
+        default,
+        rename = "explicitOverloads",
+        skip_serializing_if = "OrderedMap::is_empty"
+    )]
+    pub explicit_overloads: OrderedMap<ExplicitMark>,
 }
 
 /// One declared type fact: the type NAME, plus its top-level

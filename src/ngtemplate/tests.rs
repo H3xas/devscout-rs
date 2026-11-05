@@ -223,3 +223,102 @@ fn angular_templates_ac_7_non_ascii_text_and_names_never_split_a_character() {
     assert_eq!(names(t), ["caption", "greeting"]);
     assert_eq!(gaps(t), [(2, GapReason::UnparsedExpression)]);
 }
+
+fn reads_from(text: &str, first_line: usize) -> Vec<(String, usize)> {
+    scan_template(text, first_line)
+        .reads
+        .into_iter()
+        .map(|r| (r.name, r.line))
+        .collect()
+}
+
+#[test]
+fn angular_trailing_separator_ac_1_each_binding_form_reads_every_element() {
+    let t = "<div [title]=\"[title, suffix,]\"></div>\n\
+             <p>{{ [title,] }}</p>\n\
+             <p>{{ [title, suffix,] }}</p>\n\
+             <button (click)=\"pick([title, suffix,])\"></button>\n\
+             <li *ngFor=\"let x of [title, suffix,]\"></li>";
+    assert_eq!(
+        reads(t),
+        [
+            ("title", 1),
+            ("suffix", 1),
+            ("title", 2),
+            ("title", 3),
+            ("suffix", 3),
+            ("pick", 4),
+            ("title", 4),
+            ("suffix", 4),
+            ("title", 5),
+            ("suffix", 5),
+        ]
+        .map(|(n, l)| (n.to_string(), l))
+    );
+    assert!(gaps(t).is_empty());
+}
+
+#[test]
+fn angular_trailing_separator_ac_1_a_nested_array_reads_both() {
+    let t = "{{ [[title,], suffix,] }}";
+    assert_eq!(
+        reads(t),
+        [("title", 1), ("suffix", 1)].map(|(n, l)| (n.to_string(), l))
+    );
+    assert!(gaps(t).is_empty());
+}
+
+#[test]
+fn angular_trailing_separator_ac_1_multi_line_reads_keep_their_lines() {
+    let t = "<div [title]=\"[\n  title,\n  suffix,\n]\"></div>";
+    assert_eq!(
+        reads(t),
+        [("title", 2), ("suffix", 3)].map(|(n, l)| (n.to_string(), l))
+    );
+    assert!(gaps(t).is_empty());
+    assert_eq!(
+        reads_from(t, 10),
+        [("title", 11), ("suffix", 12)].map(|(n, l)| (n.to_string(), l))
+    );
+}
+
+#[test]
+fn angular_trailing_separator_ac_1_a_deep_array_is_a_gap_not_a_crash() {
+    let deep = format!("{{{{ {}x{} }}}}", "[".repeat(5000), "]".repeat(5000));
+    assert_eq!(gaps(&deep), [(1, GapReason::UnparsedExpression)]);
+    let trailing = format!("{{{{ {}x,{} }}}}", "[".repeat(5000), "]".repeat(5000));
+    assert_eq!(gaps(&trailing), [(1, GapReason::UnparsedExpression)]);
+}
+
+#[test]
+fn angular_trailing_separator_ac_2_call_and_slot_forms_keep_the_refusal() {
+    for form in [
+        "{{ f(a,) }}",
+        "{{ f(a, b,) }}",
+        "{{ x?.(a,) }}",
+        "{{ f(,) }}",
+        "{{ [,] }}",
+        "{{ [a,,b] }}",
+        "{{ [a,,] }}",
+    ] {
+        assert_eq!(gaps(form), [(1, GapReason::UnparsedExpression)], "{form}");
+        assert_eq!(names(form), Vec::<String>::new(), "{form}");
+    }
+}
+
+#[test]
+fn angular_trailing_separator_ac_2_base_forms_keep_their_result() {
+    assert_eq!(names("{{ [] }}"), Vec::<String>::new());
+    assert_eq!(names("{{ f() }}"), ["f"]);
+    assert_eq!(names("{{ {a: b,} }}"), ["b"]);
+    for form in ["{{ [] }}", "{{ f() }}", "{{ {a: b,} }}"] {
+        assert!(gaps(form).is_empty(), "{form}");
+    }
+}
+
+#[test]
+fn angular_trailing_separator_ac_2_a_later_expression_still_reads() {
+    let t = "<a (click)=\"f(a,)\"></a>\n{{ [title,] }}";
+    assert_eq!(gaps(t), [(1, GapReason::UnparsedExpression)]);
+    assert_eq!(reads(t), [("title".to_string(), 2)]);
+}

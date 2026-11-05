@@ -285,6 +285,17 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // cached v54 fragment of an unchanged file with `using W = /*c*/ T;` records a
 // plain using of `T` in place of the alias `W`, so a map reusing it would leave
 // every type named `W` unbound.
+// v56 accepts one trailing comma directly before `]` in an Angular array
+// literal. A cached v55 fragment of an unchanged template records a gap and no
+// reads for an array written with that comma, where a fresh scan records the
+// element reads, so a map reusing it would keep those reads and their edges
+// missing.
+// v57 (v56 is taken by another change) records the explicit interface
+// implementations of each method name in a def's `methodParams` overload list.
+// A cached fragment of an unchanged file carries no such mark, so the overload
+// abstention and every reader of the per-overload tables would keep counting an
+// explicit implementation as a reachable overload and refuse or mis-bind a call
+// C# resolves.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -422,6 +433,10 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v53.json",
     "fragments-v54.json",
     "fragments-index-v54.json",
+    "fragments-v55.json",
+    "fragments-index-v55.json",
+    "fragments-v56.json",
+    "fragments-index-v56.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

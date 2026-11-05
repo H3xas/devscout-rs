@@ -13,7 +13,7 @@
 // than its longest line.
 
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TextDecoder } from "node:util";
@@ -347,11 +347,35 @@ const PIN_COUNTS = {
   "typescript.ndjson": 18,
 };
 
+// A fixture directory and its table must name the same files: a file with no
+// entry is never read, and an entry with no file is a pin that left without
+// the reader seeing it.
+function tableMismatches(names, table, label) {
+  const files = new Set(names);
+  const entries = new Set(Object.keys(table));
+  const mismatches = [];
+  for (const name of files) {
+    if (!entries.has(name)) mismatches.push([name, `${name} has no entry in ${label}`]);
+  }
+  for (const name of entries) {
+    if (!files.has(name)) mismatches.push([name, `${name} is in ${label} and is not on disk`]);
+  }
+  return mismatches
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([, message]) => message);
+}
+
+function assertTable(names, table, label) {
+  const mismatches = tableMismatches(names, table, label);
+  if (mismatches.length) fail(mismatches.join("\n"));
+}
+
 async function selftest(schema) {
+  tableSelftest();
   const pins = readdirSync(PIN_DIR)
     .filter((name) => name.endsWith(".ndjson"))
     .sort();
-  if (!pins.length) fail("no pinned export to check");
+  assertTable(pins, PIN_COUNTS, "PIN_COUNTS");
   for (const name of pins) {
     const summary = await checkFile(join(PIN_DIR, name), schema);
     const expected = PIN_COUNTS[name];
@@ -361,9 +385,12 @@ async function selftest(schema) {
     process.stdout.write(`${name}: ok (${summary.facts} facts)\n`);
   }
   let refused = 0;
+  const negatives = readdirSync(NEGATIVE_DIR)
+    .filter((name) => name.endsWith(".ndjson"))
+    .sort();
+  assertTable(negatives, NEGATIVES, "NEGATIVES");
   for (const [name, reason] of Object.entries(NEGATIVES)) {
     const path = join(NEGATIVE_DIR, name);
-    if (!existsSync(path)) fail(`${name} is named as a negative fixture and is not on disk`);
     try {
       await checkFile(path, schema);
     } catch (error) {
@@ -403,6 +430,55 @@ function expectRefusal(check, expected, label) {
     return;
   }
   fail(`${label}: was accepted and must be refused`);
+}
+
+// Each half of the comparison is proved by a name only it can refuse, and a
+// prototype name proves the table is read by its own keys.
+function tableSelftest() {
+  for (const label of ["PIN_COUNTS", "NEGATIVES"]) {
+    const table = { "alpha.ndjson": 1, "beta.ndjson": 2, "gamma.ndjson": 3 };
+    const cases = [
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "gamma.ndjson", "extra.ndjson"],
+        expected: [`extra.ndjson has no entry in ${label}`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson"],
+        expected: [`gamma.ndjson is in ${label} and is not on disk`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "delta.ndjson"],
+        expected: [
+          `delta.ndjson has no entry in ${label}`,
+          `gamma.ndjson is in ${label} and is not on disk`,
+        ],
+      },
+      {
+        names: ["zulu.ndjson", "alpha.ndjson", "yankee.ndjson", "beta.ndjson"],
+        expected: [
+          `gamma.ndjson is in ${label} and is not on disk`,
+          `yankee.ndjson has no entry in ${label}`,
+          `zulu.ndjson has no entry in ${label}`,
+        ],
+      },
+      {
+        names: ["constructor", "alpha.ndjson", "beta.ndjson", "gamma.ndjson"],
+        expected: [`constructor has no entry in ${label}`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "gamma.ndjson"],
+        expected: [],
+      },
+    ];
+    for (const { names, expected } of cases) {
+      const actual = tableMismatches(names, table, label);
+      const same = actual.length === expected.length
+        && actual.every((message, index) => message === expected[index]);
+      if (!same) {
+        fail(`table comparison ${label}: expected ${JSON.stringify(expected)} and got ${JSON.stringify(actual)}`);
+      }
+    }
+  }
 }
 
 // A plain assignment of `__proto__` sets the prototype instead of adding a

@@ -23,7 +23,7 @@
 //! Git refreshes is kept and the next read does not hash the same files again.
 //! The rule:
 //!
-//! - Each worktree has at most one kept copy, `<worktree>.<identity>.kept`, in
+//! - Each worktree has at most one kept copy, `<worktree>.<identity>.pair`, in
 //!   `<git-common-dir>/scout/status-index/`.
 //!   Its name joins a key of the worktree's Git directory and a key of the real
 //!   index's file identity (device, inode, size, modification and change
@@ -33,6 +33,20 @@
 //!   A copy Git has written no longer reads a shared index, so a removed or
 //!   replaced shared file must name a new copy, which then fails as the shared
 //!   read does.
+//! - A pair binds its index bytes to a record of conversion inputs. The record
+//!   holds environment digests, the Git executable and stat data for config
+//!   origins, fixed scope paths, include targets, branch HEAD when needed,
+//!   info/global/system attributes and `.gitattributes` at the root and each
+//!   ancestor directory of a tracked entry. Missing candidates are recorded too.
+//!   Links include their target's stat data. System candidates include
+//!   `/etc/gitattributes`, the executable prefix's `etc/gitattributes` and
+//!   `share/git-core/gitattributes`, plus `git var GIT_ATTR_SYSTEM` when known.
+//! - A later read checks only recorded stats and environment. A change or an
+//!   input modification time in the record's second or later uses the real
+//!   index again. A pair-source read carries its original record unchanged.
+//!   Capture consults Git's origin listing rather than parsing configuration.
+//!   A failed capture, tree-sourced attributes or an unreadable pair prevents
+//!   keeping a pair; the private snapshot still answers from the real index.
 //! - Git never runs on the kept copy. Each read writes a snapshot of its source,
 //!   `<worktree>.snapshot.<pid>.<n>`, and gives it the source's modification
 //!   time, so Git's racy-timestamp rule reads it as it reads the source. The
@@ -46,8 +60,8 @@
 //!   verdicts. `stat-only` means that only the seven stat fields differ, and
 //!   `permitted-extension` means that only the fsmonitor (`FSMN`), the
 //!   untracked-cache (`UNTR`) or the end-of-entries (`EOIE`) extension differs.
-//!   Both verdicts keep the snapshot: it is renamed into place as the new
-//!   kept copy in one step. `different` and `stop` drop the snapshot and leave
+//!   Both verdicts keep the snapshot: an input record and the index bytes are
+//!   published as one pair by a single rename. `different` and `stop` drop the snapshot and leave
 //!   the previous copy, so a status-affecting flag Git cleared, such as the
 //!   skip-worktree bit of a vivified sparse-checkout file, never reaches a
 //!   copy. `stop` covers an input the reader cannot frame.
@@ -55,7 +69,7 @@
 //!   exits. Old copies, snapshots, dead Git locks and temporary files are
 //!   removed only under the exclusive lock, which a read only tries for, so no
 //!   read waits and no copy is removed under a running read.
-//! - Any step that fails, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
+//! - A failed snapshot or status step, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
 //!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
 //!   index: today's read, with `--no-optional-locks` so it never takes
 //!   `index.lock` out from under a user running Git in the same tree. That read

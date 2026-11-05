@@ -50,6 +50,7 @@ mod bus;
 mod bus_vocab;
 mod delegate_args;
 mod dump;
+mod explicit_overloads;
 mod json;
 mod lambda_shape;
 mod lambdas;
