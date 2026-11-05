@@ -504,6 +504,70 @@ fn ts_config_inputs_ac_4_an_extends_target_under_an_unignored_node_modules_reads
     assert_eq!(import_targets(&view, "src/main.ts"), ["src/a/thing.ts"]);
 }
 
+// The public page bounds "wherever it points" by the repository root, so the
+// file a climbing `extends` names must stay unread by every map.
+#[test]
+fn ts_config_inputs_ac_3_an_extends_target_above_the_repository_root_is_not_an_input() {
+    let outside = |fx: &Fixture, alias_dir: &str| {
+        let dir = fx.base.join("outside");
+        fs::create_dir_all(&dir).expect("create the directory above the root");
+        let body = format!(
+            r#"{{"compilerOptions":{{"baseUrl":"../repo","paths":{{"@lib/*":["{alias_dir}/*"]}}}}}}"#
+        );
+        fs::write(dir.join("tsconfig.json"), body).expect("write the config above the root");
+    };
+    let fx = Fixture::empty("ac3-above-root");
+    outside(&fx, "src/a");
+    fx.write("tsconfig.json", r#"{"extends":"../outside/tsconfig.json"}"#);
+    for (rel, body) in &ALIAS_TREE[1..] {
+        fx.write(rel, body);
+    }
+    fx.commit_all("init");
+    let init = fx.run(&["init", "--no-hooks", "--no-map"]);
+    assert!(init.status.success(), "init failed: {init:?}");
+    map(&fx, ".");
+    let before = ts_view(&fx);
+    assert!(
+        import_targets(&before, "src/main.ts").is_empty(),
+        "{before}"
+    );
+
+    outside(&fx, "src/b");
+    assert_eq!(state_of(&query(&fx)), "fresh");
+    let report = map(&fx, ".");
+    assert!(report.contains("graph unchanged"), "{report}");
+    assert_eq!(ts_view(&fx), before);
+    assert_eq!(cold_view(&fx, "."), before, "a cold map agrees");
+}
+
+// A query reads a symbolic link as no file, so a recorded link would read as
+// changed after every map. The public page states the cost: the next map keeps
+// the old resolution after an edit behind the link.
+#[cfg(unix)]
+#[test]
+fn ts_config_inputs_ac_3_an_edit_behind_a_symlinked_tsconfig_is_not_seen() {
+    let fx = Fixture::empty("ac3-symlink");
+    fx.write("configs/real.json", ALIAS_A);
+    std::os::unix::fs::symlink("configs/real.json", fx.root.join("tsconfig.json"))
+        .expect("link the root tsconfig.json");
+    for (rel, body) in &ALIAS_TREE[1..] {
+        fx.write(rel, body);
+    }
+    fx.commit_all("init");
+    let init = fx.run(&["init", "--no-hooks", "--no-map"]);
+    assert!(init.status.success(), "init failed: {init:?}");
+    map(&fx, ".");
+    let before = ts_view(&fx);
+    assert_eq!(import_targets(&before, "src/main.ts"), ["src/a/thing.ts"]);
+
+    fx.write("configs/real.json", ALIAS_B);
+    let report = map(&fx, ".");
+    assert!(report.contains("graph unchanged"), "{report}");
+    assert_eq!(ts_view(&fx), before);
+    let out = query(&fx);
+    assert_eq!(state_of(&out), "fresh", "{}", freshness_of(&out));
+}
+
 const WORKSPACE_TREE: &[(&str, &str)] = &[
     (
         "tsconfig.json",
