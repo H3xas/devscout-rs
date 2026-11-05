@@ -13,7 +13,10 @@ missing, then builds devscout with cargo:
      workload (link.exe, cl.exe and the Windows SDK). This step asks for
      administrator rights.
   2. rustup with the stable MSVC toolchain.
-  3. cargo install devscout-rs --locked.
+  3. cargo +stable-msvc install devscout-rs --locked.
+
+The build names the toolchain on the cargo command line, so a default
+toolchain set earlier stays as it was.
 
 .PARAMETER FromSource
 Build from crates.io instead of downloading the release binary.
@@ -169,38 +172,37 @@ function Install-Rust {
         $env:Path = "$cargoBin;$env:Path"
     }
 
-    if (Get-Command rustup -ErrorAction SilentlyContinue) {
-        Write-Step 'rustup found. Making sure the stable MSVC toolchain is the default.'
-        & rustup toolchain install stable-msvc --profile minimal
-        if ($LASTEXITCODE -ne 0) { throw 'rustup could not install the stable MSVC toolchain.' }
-        & rustup default stable-msvc
-        if ($LASTEXITCODE -ne 0) { throw 'rustup could not set the stable MSVC toolchain as the default.' }
-        return
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        $hostTriple = 'x86_64-pc-windows-msvc'
+        if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $hostTriple = 'aarch64-pc-windows-msvc' }
+
+        $temp = New-TempDirectory
+        try {
+            $rustupInit = Join-Path $temp 'rustup-init.exe'
+            Write-Step 'Downloading rustup'
+            Get-Download "https://static.rust-lang.org/rustup/dist/$hostTriple/rustup-init.exe" $rustupInit
+            Write-Step 'Installing rustup without a default toolchain'
+            & $rustupInit -y --default-host $hostTriple --default-toolchain none --profile minimal
+            if ($LASTEXITCODE -ne 0) { throw "rustup-init failed with exit code $LASTEXITCODE." }
+        } finally {
+            Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        # rustup-init writes the user PATH, but this session still has the old one.
+        $env:Path = "$cargoBin;$env:Path"
     }
 
-    $hostTriple = 'x86_64-pc-windows-msvc'
-    if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $hostTriple = 'aarch64-pc-windows-msvc' }
-
-    $temp = New-TempDirectory
-    try {
-        $rustupInit = Join-Path $temp 'rustup-init.exe'
-        Write-Step 'Downloading rustup'
-        Get-Download "https://static.rust-lang.org/rustup/dist/$hostTriple/rustup-init.exe" $rustupInit
-        Write-Step 'Installing the stable Rust toolchain'
-        & $rustupInit -y --default-host $hostTriple --default-toolchain stable --profile minimal
-        if ($LASTEXITCODE -ne 0) { throw "rustup-init failed with exit code $LASTEXITCODE." }
-    } finally {
-        Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    # rustup-init writes the user PATH, but this session still has the old one.
-    $env:Path = "$cargoBin;$env:Path"
+    # The toolchain is named on the cargo command line, so the default
+    # toolchain of a user who already has one stays as it was.
+    Write-Step 'Making sure the stable MSVC toolchain is installed'
+    & rustup toolchain install stable-msvc --profile minimal
+    if ($LASTEXITCODE -ne 0) { throw 'rustup could not install the stable MSVC toolchain.' }
 }
 
 function Install-FromSource {
     Install-BuildTools
     Install-Rust
 
-    $arguments = @('install', 'devscout-rs', '--locked')
+    $arguments = @('+stable-msvc', 'install', 'devscout-rs', '--locked')
     $tag = Get-VersionTag
     if ($tag) { $arguments += @('--version', $tag.TrimStart('v')) }
     Write-Step "cargo $($arguments -join ' ')"

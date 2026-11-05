@@ -51,9 +51,11 @@ To install the workload, rustup and devscout in one step, run the same script wi
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -FromSource
 ```
 
-The script skips each part that is already installed. Add `-Version 0.10.0` to install a
-specific release. The GNU toolchain (`x86_64-pc-windows-gnu`) is not an alternative without
-more work, because it also needs a full MinGW-w64 install for the C code.
+The script skips each part that is already installed. It builds with the stable MSVC toolchain
+named on the command line, so it keeps an existing rustup default toolchain. Add
+`-Version 0.10.0` to install a specific release. The GNU toolchain (`x86_64-pc-windows-gnu`) is
+not an alternative without more work, because it also needs a full MinGW-w64 install for the C
+code.
 
 ## From source
 
