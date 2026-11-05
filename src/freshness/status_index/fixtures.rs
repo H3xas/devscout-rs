@@ -88,6 +88,7 @@ pub(super) fn repo(label: &str) -> PathBuf {
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-q", "-m", "init"]);
     fs::create_dir(dir.join(".git").join(layout::SCOUT_DIR)).unwrap();
+    settle(&dir);
     dir
 }
 
@@ -122,12 +123,23 @@ pub(super) fn all() -> Vec<String> {
     vec![".".to_string()]
 }
 
-pub(super) fn no_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
+pub(super) fn process_env_without_index_overrides(name: &str) -> Option<OsString> {
+    if super::OVERRIDES.contains(&name) {
+        None
+    } else {
+        std::env::var_os(name)
+    }
+}
+
+pub(super) fn settle(root: &Path) {
+    touch(root, &[".git/config"]);
+    if root.join(".git/config.worktree").exists() {
+        touch(root, &[".git/config.worktree"]);
+    }
 }
 
 pub(super) fn private(root: &Path, cap: Option<usize>) -> Outcome {
-    read(root, &all(), cap, &no_env)
+    read(root, &all(), cap, &process_env_without_index_overrides)
 }
 
 pub(super) fn status_dir(root: &Path) -> PathBuf {
@@ -188,6 +200,7 @@ pub(super) fn split_repo(label: &str) -> PathBuf {
     let root = repo(label);
     git(&root, &["update-index", "--split-index"]);
     touch(&root, &FILES);
+    settle(&root);
     root
 }
 

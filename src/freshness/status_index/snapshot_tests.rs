@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::fixtures::{
     all, copies, copy_name, diff_files, entries, git, git_dir_listing, leftovers, private,
-    real_index_state, scratch, status_dir, the_copy, touch, touch_ago, write,
+    real_index_state, scratch, settle, status_dir, the_copy, touch, touch_ago, write,
 };
 use super::unix::test_support::{force, force_verdict, mutate_with, take_record, Step};
 use super::verdict::Verdict;
@@ -46,6 +46,7 @@ fn repo_with(label: &str, files: &[(&str, &str)]) -> PathBuf {
     git(&root, &["add", "-A"]);
     git(&root, &["commit", "-q", "-m", "init"]);
     fs::create_dir(root.join(".git").join(layout::SCOUT_DIR)).unwrap();
+    settle(&root);
     root
 }
 
@@ -53,6 +54,7 @@ fn repo_with(label: &str, files: &[(&str, &str)]) -> PathBuf {
 fn sparse_committed(label: &str) -> PathBuf {
     let root = repo_with(label, &[("keep/a.ts", "a\n"), ("outside/b.ts", "b v1\n")]);
     git(&root, &["sparse-checkout", "set", "keep"]);
+    settle(&root);
     root
 }
 
@@ -62,6 +64,7 @@ fn sparse_staged(label: &str) -> PathBuf {
     write(&root, "outside/b.ts", "b v1\n");
     git(&root, &["add", "outside/b.ts"]);
     git(&root, &["sparse-checkout", "set", "keep"]);
+    settle(&root);
     root
 }
 
@@ -69,6 +72,7 @@ fn sparse_staged(label: &str) -> PathBuf {
 fn sparse_index(label: &str) -> PathBuf {
     let root = repo_with(label, &[("keep/a.ts", "a\n"), ("outside/b.ts", "b v1\n")]);
     git(&root, &["sparse-checkout", "set", "--sparse-index", "keep"]);
+    settle(&root);
     root
 }
 
@@ -316,6 +320,7 @@ fn fresh_untracked_cache(label: &str) -> PathBuf {
     git(&root, &["config", "core.untrackedCache", "true"]);
     write(&root, "untracked.txt", "u\n");
     touch(&root, &["a.txt"]);
+    settle(&root);
     root
 }
 
@@ -333,6 +338,7 @@ fn fsmonitor_repo(label: &str, token: &str, counting: bool) -> PathBuf {
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     git(&root, &["config", "core.fsmonitor", hook.to_str().unwrap()]);
     touch(&root, &["a.txt"]);
+    settle(&root);
     root
 }
 
@@ -411,8 +417,14 @@ fn worktree_key(root: &Path) -> String {
 #[test]
 fn stat_only_refresh_ac_5_a_corrupt_copy_is_dropped_after_its_git_run_fails() {
     let root = repo_with("snap-ac5-corrupt", &[("a.txt", "a\n")]);
-    fs::create_dir_all(status_dir(&root)).unwrap();
-    fs::write(copy_name(&root), b"not an index").unwrap();
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let bytes = fs::read(copy_name(&root)).unwrap();
+    let (record, _) = super::pair::decode(&bytes).unwrap();
+    fs::write(
+        copy_name(&root),
+        super::pair::encode(record, b"not an index"),
+    )
+    .unwrap();
 
     let outcome = private(&root, None);
 

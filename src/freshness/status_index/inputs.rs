@@ -61,7 +61,7 @@ fn environment(env: Env<'_>) -> Option<Vec<(String, String)>> {
     )
 }
 
-fn executable(env: Env<'_>) -> Option<PathBuf> {
+pub(super) fn executable(env: Env<'_>) -> Option<PathBuf> {
     for dir in std::env::split_paths(&env("PATH")?) {
         let path = std::path::absolute(dir.join("git")).ok()?;
         if std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0) {
@@ -113,7 +113,10 @@ pub(super) fn system_path(output: &Output) -> Option<Option<PathBuf>> {
     }
     (output.status.code() == Some(129)
         && output.stdout.is_empty()
-        && output.stderr.starts_with(b"usage: git var"))
+        && output
+            .stderr
+            .split(|b| *b == b'\n')
+            .any(|line| line.starts_with(b"usage: git var ")))
     .then_some(None)
 }
 

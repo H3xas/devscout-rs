@@ -1,9 +1,10 @@
 //! The private index copy behind [`crate::freshness::status::git_status_paths`].
 //!
 //! [`crate::freshness::status`] states the rule; this module holds its steps.
-//! Every step that cannot complete answers [`Outcome::Fallback`], and the
-//! caller then runs the shared read on the real index, so a failure here costs
-//! time and never changes an answer.
+//! Snapshot failures answer [`Outcome::Fallback`], and the caller runs the
+//! shared read. An input record that cannot be captured or decoded instead
+//! prevents caching while a snapshot of the real index still answers. Each
+//! kept pair binds that record to its index bytes in one atomic publication.
 //!
 //! The order is what keeps a copy from vanishing under a reader. Git reads a
 //! missing `GIT_INDEX_FILE` as an empty index and exits 0, which would report
@@ -60,8 +61,6 @@ pub(super) enum Cause {
     /// The private Git run failed to spawn, exited non-zero, or gave an answer
     /// that does not parse.
     GitRun,
-    /// Conversion inputs could not be captured or decoded.
-    Inputs,
 }
 
 /// The Git variables under which the real index is not `index` in the
@@ -326,12 +325,14 @@ mod unix {
         bytes: Vec<u8>,
         modified: SystemTime,
         record: Option<Vec<u8>>,
+        capture: bool,
         drop: Option<Unusable>,
     }
 
     fn source(context: &Context<'_>, mut real: File, name: &str) -> Result<Source, Failure> {
         let path = context.dir.join(name);
         let mut unusable = None;
+        let mut capture = true;
         match fs::symlink_metadata(&path) {
             Ok(found) if found.file_type().is_file() => {
                 let drop = Unusable {
@@ -348,19 +349,18 @@ mod unix {
                     let record = inputs::Record::decode(body)?;
                     Some((record, body.to_vec(), index.to_vec(), meta.modified().ok()?))
                 })();
-                let Some((record, body, index, modified)) = loaded else {
-                    return Err(Failure {
-                        cause: Cause::Inputs,
-                        copy: Some(drop),
-                    });
-                };
-                if record.matches(context.root, context.env) {
-                    return Ok(Source {
-                        bytes: index,
-                        modified,
-                        record: Some(body),
-                        drop: None,
-                    });
+                if let Some((record, body, index, modified)) = loaded {
+                    if record.matches(context.root, context.env) {
+                        return Ok(Source {
+                            bytes: index,
+                            modified,
+                            record: Some(body),
+                            capture: false,
+                            drop: None,
+                        });
+                    }
+                } else {
+                    capture = false;
                 }
                 unusable = Some(drop);
             }
@@ -378,6 +378,7 @@ mod unix {
             bytes,
             modified,
             record: None,
+            capture,
             drop: unusable,
         })
     }
@@ -392,7 +393,7 @@ mod unix {
         let identity = identity_key(&meta, context.git_dir).ok_or(Cause::RealIndex)?;
         let name = kept_name(context.worktree, &identity);
         let source = source(context, real, &name)?;
-        test_support::source(source.record.is_some());
+        let from_pair = source.record.is_some();
         let snapshot = write_snapshot(
             context.dir,
             context.worktree,
@@ -401,7 +402,7 @@ mod unix {
         )?;
         let body = match source.record {
             Some(body) => Some(body),
-            None => fs::metadata(&snapshot).ok().and_then(|meta| {
+            None if source.capture => fs::metadata(&snapshot).ok().and_then(|meta| {
                 if test_support::forced(test_support::Step::Record) {
                     return None;
                 }
@@ -415,14 +416,15 @@ mod unix {
                 )
                 .map(|record| record.encode())
             }),
+            None => None,
         };
-        let Some(body) = body else {
-            drop_snapshot(&snapshot);
-            return Err(Failure {
-                cause: Cause::Inputs,
-                copy: source.drop,
-            });
-        };
+        test_support::source(if from_pair {
+            test_support::Source::Pair
+        } else if body.is_some() {
+            test_support::Source::Captured
+        } else {
+            test_support::Source::Refused
+        });
         let answer = match run_git(context.root, pathspecs, entry_cap, &snapshot) {
             Ok(answer) => answer,
             Err(cause) => {
@@ -438,8 +440,10 @@ mod unix {
             }
         };
         let decided = decide(&snapshot, &source.bytes, context.common);
-        if decided.keeps() && !test_support::forced(test_support::Step::Publish) {
-            publish(context, &name, &snapshot, &body);
+        if let Some(body) = body {
+            if decided.keeps() && !test_support::forced(test_support::Step::Publish) {
+                publish(context, &name, &snapshot, &body);
+            }
         }
         drop_snapshot(&snapshot);
         Ok((answer, source.drop))
@@ -609,6 +613,14 @@ mod unix {
             Record,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[cfg_attr(test, derive(serde::Serialize, serde::Deserialize))]
+        pub(in crate::freshness) enum Source {
+            Pair,
+            Captured,
+            Refused,
+        }
+
         /// What one read decided, with the bytes it compared.
         #[cfg(test)]
         #[derive(Debug, Clone, PartialEq, Eq)]
@@ -624,7 +636,7 @@ mod unix {
 
         #[cfg(test)]
         thread_local! {
-            static SOURCE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+            static SOURCE: std::cell::Cell<Option<Source>> = const { std::cell::Cell::new(None) };
             static FORCED: std::cell::Cell<Option<Step>> = const { std::cell::Cell::new(None) };
             static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
             static MUTATE: std::cell::RefCell<Option<SnapshotChange>> =
@@ -632,15 +644,15 @@ mod unix {
             static RECORD: std::cell::RefCell<Option<Record>> = const { std::cell::RefCell::new(None) };
         }
 
-        pub(super) fn source(pair: bool) {
+        pub(super) fn source(source: Source) {
             #[cfg(test)]
-            SOURCE.with(|slot| slot.set(Some(pair)));
+            SOURCE.with(|slot| slot.set(Some(source)));
             #[cfg(not(test))]
-            let _ = pair;
+            let _ = source;
         }
 
         #[cfg(test)]
-        pub(in crate::freshness) fn take_source() -> Option<bool> {
+        pub(in crate::freshness) fn take_source() -> Option<Source> {
             SOURCE.with(|slot| slot.take())
         }
 
@@ -722,3 +734,8 @@ mod verdict_tests;
 
 #[cfg(all(test, unix))]
 mod attribute_tests;
+
+#[cfg(all(test, unix))]
+mod input_change_tests;
+#[cfg(all(test, unix))]
+mod input_record_tests;

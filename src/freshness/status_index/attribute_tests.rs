@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::fixtures::*;
-use super::unix::test_support::{force, take_source, Step};
+use super::unix::test_support::{force, take_source, Source, Step};
 use super::{read, Outcome};
-use crate::freshness::status::{shared_status_paths, StatusPaths};
+use crate::freshness::status::shared_status_paths;
 
 const CHILD: &str = "freshness::status_index::attribute_tests::attribute_inputs_child_read";
 const MARK: &str = "ATTRIBUTE_RESULT:";
@@ -49,6 +49,7 @@ impl Tree {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", &self.home)
+            .env("TMPDIR", &self.home)
             .env("XDG_CONFIG_HOME", &self.xdg)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("SCOUT_REGISTRY", self.home.join("registry.json"))
@@ -58,7 +59,10 @@ impl Tree {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         if shared {
-            command.env("GIT_INDEX_FILE", self.root.join(".git/index"));
+            command.env(
+                "GIT_INDEX_FILE",
+                crate::repo::git_dir_for(&self.root).unwrap().join("index"),
+            );
         }
         for (key, value) in env {
             command.env(key, value);
@@ -77,7 +81,7 @@ impl Tree {
         serde_json::from_str(line).unwrap()
     }
 
-    pub(super) fn agrees(&self, env: &[(&str, OsString)], source: Option<bool>) -> Answer {
+    pub(super) fn agrees(&self, env: &[(&str, OsString)], source: Option<Source>) -> Answer {
         let real = real_index_state(&self.root);
         let listing = git_dir_listing(&self.root);
         let config = fs::read(self.root.join(".git/config")).unwrap();
@@ -93,7 +97,7 @@ impl Tree {
     }
 
     pub(super) fn warm(&self) {
-        self.agrees(&[], Some(false));
+        self.agrees(&[], Some(Source::Captured));
         assert_eq!(copies(&self.root).len(), 1);
     }
 }
@@ -101,7 +105,7 @@ impl Tree {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Answer {
     pub(super) private: bool,
-    pub(super) source: Option<bool>,
+    pub(super) source: Option<Source>,
     pub(super) cause: String,
     pub(super) paths: BTreeSet<String>,
 }
@@ -155,9 +159,10 @@ fn matrix(case: &str, control: bool) {
         git(&tree.root, &["config", "filter.up.clean", "cat"]);
         git(&tree.root, &["add", ".gitattributes"]);
         git(&tree.root, &["commit", "-q", "-m", "filter"]);
-        touch(
+        touch_ago(
             &tree.root,
             &["f.txt", "sub/g.txt", ".gitattributes", ".git/config"],
+            40,
         );
     }
     tree.warm();
@@ -177,7 +182,7 @@ fn matrix(case: &str, control: bool) {
         _ => fs::write(&path, b"* text\n").unwrap(),
     }
     let before = fs::read(&path).unwrap();
-    let answer = tree.agrees(&[], Some(false));
+    let answer = tree.agrees(&[], Some(Source::Captured));
     assert_eq!(fs::read(&path).unwrap(), before);
     if !control {
         assert!(answer.paths.contains("sub/g.txt"));
@@ -187,14 +192,14 @@ fn matrix(case: &str, control: bool) {
             &tree.root,
             &[path.strip_prefix(&tree.root).unwrap().to_str().unwrap()],
         );
-        tree.agrees(&[], Some(false));
-        tree.agrees(&[], Some(true));
+        tree.agrees(&[], Some(Source::Captured));
+        tree.agrees(&[], Some(Source::Pair));
     }
     match original {
         Some(bytes) => fs::write(&path, bytes).unwrap(),
         None => fs::remove_file(&path).unwrap(),
     }
-    tree.agrees(&[], Some(false));
+    tree.agrees(&[], Some(Source::Captured));
 }
 
 #[test]
@@ -258,11 +263,4 @@ pub(super) fn captured(tree: &Tree) -> super::inputs::Record {
         },
     )
     .unwrap()
-}
-
-pub(super) fn paths_to_status(paths: BTreeSet<String>) -> StatusPaths {
-    StatusPaths {
-        utf8: paths,
-        lossy: BTreeSet::new(),
-    }
 }
