@@ -147,6 +147,11 @@ fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
 }
 
 #[test]
+fn written_path_separators_ac_8_fixture_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution-separators");
+}
+
+#[test]
 fn package_map_walk_ac_1_fixture_targets_and_reasons_match_truth() {
     assert_fixture_matches_truth("module-resolution-walk");
 }

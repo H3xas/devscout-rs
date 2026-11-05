@@ -52,6 +52,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
   helper emit no `bus-hop`.
 
+### Fixed
+
+- **Written `\` in path text from a manifest or a tsconfig reads as `/`.** This covers map
+  targets and their captures, `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir`. An
+  existing index takes the change at its next `map` that rebuilds the graph.
+
 ### Removed
 
 - The moved pages `docs/answer-contract.md`, `docs/csharp-coverage.md`,

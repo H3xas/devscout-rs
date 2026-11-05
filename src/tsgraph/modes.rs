@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{dir_of, join_rel, strip_jsonc, TSCONFIG_CHAIN_LIMIT, TSCONFIG_ROOTS};
+use super::{dir_of, join_written, strip_jsonc, TSCONFIG_CHAIN_LIMIT, TSCONFIG_ROOTS};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
@@ -147,7 +147,7 @@ fn read_mode_chain(
         } else {
             format!("{next}.json")
         };
-        let Some(joined) = join_rel(dir_of(&rel), &spelled) else {
+        let Some(joined) = join_written(dir_of(&rel), &spelled) else {
             break;
         };
         rel = joined;

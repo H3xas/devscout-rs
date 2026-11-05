@@ -30,6 +30,18 @@ impl Drop for Temp {
 }
 
 #[test]
+fn written_path_separators_ac_6_extends_mode_chain_reads_backslash_as_slash() {
+    let temp = Temp::new();
+    temp.write("tsconfig.json", r#"{"extends":".\\cfg\\base.json"}"#);
+    temp.write(
+        "cfg/base.json",
+        r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
+    );
+    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    assert_eq!(scopes.get("src/x.ts").unwrap().mode, Mode::Node16);
+}
+
+#[test]
 fn module_resolution_ac_1_modes_follow_nearest_declaring_chain() {
     let temp = Temp::new();
     temp.write(

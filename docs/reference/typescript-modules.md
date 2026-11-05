@@ -58,6 +58,25 @@ mapping. A target with no extension, or with another final suffix, cannot use an
 extension, a directory index or an `outDir` mapping. It matches only an index entry with the exact
 name. Such a target gives no implementation edge and lets the walk continue to the next target.
 
+## Written path separators
+
+A package manifest or a tsconfig file can write `\` as a path separator. The resolver changes each
+`\` to `/` before it joins that text, as TypeScript does. This rule covers a `./` target of an
+`exports` or `imports` map and the text that a `*` capture puts into it. It also covers `main`,
+the `paths` targets and `baseUrl` of a tsconfig, each `extends` value, `outDir` and `rootDir`.
+
+A map target takes the `./` test as the manifest writes it. So `.\src\x.ts` is not a `./` target
+and gives no edge. A `paths` target changes after its `*` capture goes in. So a target
+`packages\x\*` with a capture `y` reads as `packages/x/y`.
+
+An `imports` target that starts with `.\` or `..\` gets the relative lookup of the importing file
+from the package directory. A target that is exactly `.` or `..` gets the same lookup. The four
+forms are `.`, `..`, `.\` and `..\`. The lookup follows the rules of a relative import. An ESM
+import in node16 or nodenext needs the file name with its extension and gets no directory index.
+Other imports probe extensions and directory indexes. The lookup does no segment check, so the
+edge can leave the package. A path that climbs above the repository root gives no edge. An
+`imports` target that starts with `../`, `/`, `\` or a drive root gives no edge.
+
 If a path segment after the leading `.` of a `./` target is `..`, `.` or `node_modules`, the
 resolver refuses that target. The resolver checks the target as the manifest writes it, before it
 puts in the text that a `*` key captured. It checks that captured text on its own against the same

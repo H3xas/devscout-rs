@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod extension_replacement;
 mod package_map_targets;
+mod written_path_separators;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
