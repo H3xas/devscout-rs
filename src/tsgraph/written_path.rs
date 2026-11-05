@@ -97,6 +97,20 @@ mod tests {
     }
 
     #[test]
+    fn written_path_separators_ac_9_paths_target_without_a_star_keeps_the_capture_join() {
+        let temp = Temp::new();
+        temp.write(
+            "tsconfig.json",
+            r#"{"compilerOptions":{"baseUrl":".","paths":{"@wild/*":["packages/lib/src"]}}}"#,
+        );
+        let aliases = read_ts_path_aliases(&temp.0);
+        assert_eq!(
+            alias_targets("@wild/x", &aliases.aliases),
+            vec![Some("packages/lib/src/x".to_string())]
+        );
+    }
+
+    #[test]
     fn written_path_separators_ac_5_base_url_changes_before_the_join() {
         let temp = Temp::new();
         temp.write(

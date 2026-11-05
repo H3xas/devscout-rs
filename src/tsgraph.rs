@@ -608,19 +608,24 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
         let Some(mid) = rest.strip_suffix(a.suffix.as_str()) else {
             continue;
         };
-        // The capture goes into the first `*` only. TypeScript replaces that
-        // star and changes `\` after the substitution.
+        // The capture goes into the first `*` only, and `\` changes after the
+        // substitution. A target without a `*` keeps the capture join it has
+        // without the written-path rule.
         return a
             .targets
             .iter()
             .map(|t| {
-                let substituted = match t.written.find('*') {
+                let base = t.base.as_deref().unwrap_or("");
+                match t.written.find('*') {
                     Some(star) => {
-                        format!("{}{}{}", &t.written[..star], mid, &t.written[star + 1..])
+                        let substituted =
+                            format!("{}{}{}", &t.written[..star], mid, &t.written[star + 1..]);
+                        join_written(base, &substituted)
                     }
-                    None => format!("{}{}", t.written, mid),
-                };
-                join_written(t.base.as_deref().unwrap_or(""), &substituted)
+                    None => {
+                        join_written(base, &t.written).and_then(|joined| join_rel(&joined, mid))
+                    }
+                }
             })
             .collect();
     }
