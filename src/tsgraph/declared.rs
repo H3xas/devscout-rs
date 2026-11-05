@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::config::ModuleConfig;
 use super::disclosure::Reason;
-use super::modes::Mode;
+use super::modes::{Mode, ModuleKind};
 use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
@@ -83,9 +83,56 @@ impl Resolver<'_> {
         };
         match scope.mode {
             Mode::Node16 | Mode::NodeNext => self.file_format(file),
-            Mode::Bundler if file.ends_with(".cts") || file.ends_with(".cjs") => Usage::Require,
+            Mode::Bundler => {
+                if self.bundler_common_js(scope.module_kind, file) {
+                    Usage::Require
+                } else {
+                    Usage::Import
+                }
+            }
             _ => Usage::Import,
         }
+    }
+
+    /// The condition an `import()` takes. A bundler scope keeps `import` for
+    /// the node and preserve module kinds; otherwise the emit format of the
+    /// file decides, and a `CommonJS` format takes `require`.
+    pub fn dynamic_usage(&self, file: &str) -> Usage {
+        let Some(scope) = self.config.mode(file) else {
+            return Usage::Import;
+        };
+        if scope.mode != Mode::Bundler {
+            return Usage::Import;
+        }
+        if matches!(scope.module_kind, ModuleKind::Node | ModuleKind::Preserve) {
+            return Usage::Import;
+        }
+        // Every module kind that is neither an ES one nor a node or preserve
+        // one emits below ES2015, so its `import()` becomes `require`.
+        let common_js = if file.ends_with(".mts") || file.ends_with(".mjs") {
+            false
+        } else if file.ends_with(".cts") || file.ends_with(".cjs") {
+            true
+        } else {
+            matches!(scope.module_kind, ModuleKind::CommonJs | ModuleKind::Other)
+        };
+        if common_js {
+            Usage::Require
+        } else {
+            Usage::Import
+        }
+    }
+
+    // A file is CommonJS when its extension says so, or when the module kind
+    // of the scope gives that format to every other file.
+    fn bundler_common_js(&self, kind: ModuleKind, file: &str) -> bool {
+        if file.ends_with(".mts") || file.ends_with(".mjs") {
+            return false;
+        }
+        if file.ends_with(".cts") || file.ends_with(".cjs") {
+            return true;
+        }
+        kind == ModuleKind::CommonJs
     }
 
     fn file_format(&self, file: &str) -> Usage {

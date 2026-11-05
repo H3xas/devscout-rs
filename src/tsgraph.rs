@@ -39,7 +39,7 @@ mod templates;
 mod workspaces;
 mod written_path;
 
-use written_path::join_written;
+use written_path::{join_written, substitute_capture};
 
 use bindings::{file_imports, resolve_reexports, Exports};
 pub use config::{read_ts_resolution, ModuleConfig};
@@ -608,24 +608,15 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
         let Some(mid) = rest.strip_suffix(a.suffix.as_str()) else {
             continue;
         };
-        // The capture goes into the first `*` only, and `\` changes after the
-        // substitution. A target without a `*` keeps the capture join it has
-        // without the written-path rule.
+        // A capture goes into the first `*` only; an empty capture, and a
+        // target without a `*`, leave the target as written. `\` changes after
+        // the substitution.
         return a
             .targets
             .iter()
             .map(|t| {
                 let base = t.base.as_deref().unwrap_or("");
-                match t.written.find('*') {
-                    Some(star) => {
-                        let substituted =
-                            format!("{}{}{}", &t.written[..star], mid, &t.written[star + 1..]);
-                        join_written(base, &substituted)
-                    }
-                    None => {
-                        join_written(base, &t.written).and_then(|joined| join_rel(&joined, mid))
-                    }
-                }
+                join_written(base, &substitute_capture(&t.written, mid))
             })
             .collect();
     }

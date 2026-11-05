@@ -270,3 +270,116 @@ fn written_path_separators_ac_3_forward_and_rooted_targets_leave_no_edge() {
         ));
     }
 }
+
+fn asked(
+    root: &Temp,
+    files: &[&str],
+    spec: &str,
+    usage: fn(&Resolver, &str) -> Usage,
+) -> Option<String> {
+    let (alias, config) = read_ts_resolution(&root.0, files.iter().copied());
+    let file_set: HashSet<&str> = files.iter().copied().collect();
+    let resolver = Resolver {
+        files: &file_set,
+        alias: &alias,
+        config: &config,
+    };
+    target(resolver.resolve(files[0], spec, usage(&resolver, files[0])))
+}
+
+fn conditions_root(extra: &str) -> Temp {
+    let root = Temp::new();
+    let options = if extra.is_empty() {
+        r#""moduleResolution":"bundler""#.to_string()
+    } else {
+        format!(r#"{extra},"moduleResolution":"bundler""#)
+    };
+    root.write(
+        "tsconfig.json",
+        &format!(r#"{{"compilerOptions":{{{options}}}}}"#),
+    );
+    root.write(
+        "package.json",
+        r##"{"name":"probe","imports":{"#x":{"import":"./src/esm.ts","require":"./src/cjs.ts"}}}"##,
+    );
+    root.write("src/esm.ts", "export const value = 1;\n");
+    root.write("src/cjs.ts", "export const value = 1;\n");
+    root
+}
+
+#[test]
+fn written_path_separators_ac_16_static_sites_follow_the_bundler_module_kind() {
+    let cases = [
+        ("", "src/cjs.ts"),
+        (r#""target":"es5""#, "src/cjs.ts"),
+        (r#""target":"es2015""#, "src/esm.ts"),
+        (r#""target":"ES2020""#, "src/esm.ts"),
+        (r#""target":"es2030""#, "src/cjs.ts"),
+        (r#""target":5"#, "src/cjs.ts"),
+        (r#""module":"commonjs","target":"esnext""#, "src/cjs.ts"),
+        (r#""module":"esnext""#, "src/esm.ts"),
+        (r#""module":"amd""#, "src/esm.ts"),
+        (r#""module":"node16""#, "src/esm.ts"),
+        (r#""module":"preserve""#, "src/esm.ts"),
+    ];
+    for (extra, expected) in cases {
+        let root = conditions_root(extra);
+        let files = ["app/use.ts", "src/esm.ts", "src/cjs.ts"];
+        assert_eq!(
+            asked(&root, &files, "#x", |r, f| r.static_usage(f)).as_deref(),
+            Some(expected),
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn written_path_separators_ac_16_a_file_format_overrides_the_module_kind() {
+    let root = conditions_root(r#""module":"esnext""#);
+    let cts = ["app/use.cts", "src/esm.ts", "src/cjs.ts"];
+    assert_eq!(
+        asked(&root, &cts, "#x", |r, f| r.static_usage(f)).as_deref(),
+        Some("src/cjs.ts")
+    );
+    let mts = ["app/use.mts", "src/esm.ts", "src/cjs.ts"];
+    assert_eq!(
+        asked(&root, &mts, "#x", |r, f| r.static_usage(f)).as_deref(),
+        Some("src/esm.ts")
+    );
+}
+
+#[test]
+fn written_path_separators_ac_16_an_import_call_reads_the_emit_format() {
+    let cases = [
+        ("", "src/cjs.ts"),
+        (r#""target":"es5""#, "src/cjs.ts"),
+        (r#""target":"esnext""#, "src/esm.ts"),
+        (r#""module":"commonjs""#, "src/cjs.ts"),
+        (r#""module":"esnext""#, "src/esm.ts"),
+        (r#""module":"amd""#, "src/cjs.ts"),
+        (r#""module":"nodenext""#, "src/esm.ts"),
+        (r#""module":"preserve""#, "src/esm.ts"),
+        (r#""module":"node16""#, "src/esm.ts"),
+    ];
+    for (extra, expected) in cases {
+        let root = conditions_root(extra);
+        let files = ["app/use.ts", "src/esm.ts", "src/cjs.ts"];
+        assert_eq!(
+            asked(&root, &files, "#x", |r, f| r.dynamic_usage(f)).as_deref(),
+            Some(expected),
+            "{extra}"
+        );
+    }
+    let root = conditions_root(r#""module":"esnext""#);
+    let cts = ["app/use.cts", "src/esm.ts", "src/cjs.ts"];
+    assert_eq!(
+        asked(&root, &cts, "#x", |r, f| r.dynamic_usage(f)).as_deref(),
+        Some("src/cjs.ts")
+    );
+    let mts = ["app/use.mts", "src/esm.ts", "src/cjs.ts"];
+    let root = conditions_root(r#""module":"amd""#);
+    assert_eq!(
+        asked(&root, &mts, "#x", |r, f| r.dynamic_usage(f)).as_deref(),
+        Some("src/esm.ts")
+    );
+}

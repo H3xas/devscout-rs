@@ -15,11 +15,23 @@ pub(super) enum Mode {
     Classic,
 }
 
+/// The module kind a bundler scope resolves its conditions with. TypeScript
+/// reads `module`, and derives it from `target` when the chain sets none.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ModuleKind {
+    CommonJs,
+    Es,
+    Node,
+    Preserve,
+    Other,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct ModeScope {
     pub config: String,
     pub mode: Mode,
     pub custom_conditions: Vec<String>,
+    pub module_kind: ModuleKind,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -91,6 +103,7 @@ fn read_mode_chain(
     let mut seen = HashSet::new();
     let mut mode = None;
     let mut module = None;
+    let mut target: Option<Option<TargetLevel>> = None;
     let mut custom_conditions = None;
     for _ in 0..TSCONFIG_CHAIN_LIMIT {
         if !seen.insert(rel.clone()) {
@@ -125,6 +138,14 @@ fn read_mode_chain(
                     .and_then(Value::as_str)
                     .map(str::to_ascii_lowercase);
             }
+            // The nearest file that writes `target` decides. A value TypeScript
+            // does not take counts as no target, and the file that wrote it
+            // still hides a lower one, as the TypeScript merge does.
+            if target.is_none() {
+                if let Some(value) = options.get("target") {
+                    target = Some(target_level(value));
+                }
+            }
             if custom_conditions.is_none() {
                 custom_conditions = options
                     .get("customConditions")
@@ -153,10 +174,45 @@ fn read_mode_chain(
         rel = joined;
     }
     let mode = mode.or_else(|| implied_mode(module.as_deref()))?;
+    let module_kind = match module.as_deref().and_then(module_kind) {
+        Some(kind) => kind,
+        None => match target.flatten() {
+            Some(TargetLevel::Es2015) => ModuleKind::Es,
+            _ => ModuleKind::CommonJs,
+        },
+    };
     Some(ModeScope {
         config: start.to_string(),
         mode,
         custom_conditions: custom_conditions.unwrap_or_default(),
+        module_kind,
+    })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TargetLevel {
+    Es2015,
+    BelowEs2015,
+}
+
+fn target_level(value: &Value) -> Option<TargetLevel> {
+    let name = value.as_str()?.to_ascii_lowercase();
+    Some(match name.as_str() {
+        "es3" | "es5" => TargetLevel::BelowEs2015,
+        "es6" | "es2015" | "es2016" | "es2017" | "es2018" | "es2019" | "es2020" | "es2021"
+        | "es2022" | "es2023" | "es2024" | "esnext" => TargetLevel::Es2015,
+        _ => return None,
+    })
+}
+
+fn module_kind(module: &str) -> Option<ModuleKind> {
+    Some(match module {
+        "commonjs" => ModuleKind::CommonJs,
+        "es6" | "es2015" | "es2020" | "es2022" | "esnext" => ModuleKind::Es,
+        "node16" | "node18" | "node20" | "nodenext" => ModuleKind::Node,
+        "preserve" => ModuleKind::Preserve,
+        "none" | "amd" | "system" | "umd" => ModuleKind::Other,
+        _ => return None,
     })
 }
 

@@ -296,6 +296,10 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
+// v58 changes no fragment fact. It moves because a tsconfig `paths` target and
+// a bundler module condition now resolve as TypeScript does, and the fragment
+// generation is the only trigger that rebuilds a graph whose files have not
+// changed. A reused pair would otherwise keep the edges the older reading gave.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -437,6 +441,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v55.json",
     "fragments-v56.json",
     "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

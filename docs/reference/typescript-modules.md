@@ -66,8 +66,26 @@ A package manifest or a tsconfig file can write `\` as a path separator. The res
 the `paths` targets and `baseUrl` of a tsconfig, each `extends` value, `outDir` and `rootDir`.
 
 A map target takes the `./` test as the manifest writes it. So `.\src\x.ts` is not a `./` target
-and gives no edge. A `paths` target changes after its `*` capture goes in. So a target
+and gives no edge.
+
+A `paths` target follows one rule, as TypeScript does. A wildcard key with a capture that is not
+empty puts the capture into the first `*` of the target. A target without `*`, an exact key and an
+empty capture each use the target as written, so a `*` in it stays. So `@x/*` to `src/pre*` gives
+`src/prefoo.ts` for `@x/foo`, `@x/*` to `src/impl` gives the directory `src/impl`, and `@x` to
+`src/*` gives no file. The capture reads the replacement patterns of a JavaScript string replace.
+`$$` gives `$`. `$&` gives `*`. A backtick gives the target text before the first `*`, and a quote
+gives the text after it. Other `$` sequences stay as written. Each target of an array takes the
+shape of its own text. The targets are tried in order, and the first target that gives an indexed
+file wins. `\` becomes `/` after the substitution and before the join. So a target
 `packages\x\*` with a capture `y` reads as `packages/x/y`.
+
+In a bundler scope whose module kind is CommonJS, an import declaration and an `export … from`
+take the `require` condition. The module kind comes from the nearest `module` of the tsconfig
+chain. When the chain sets no `module`, the nearest file that writes `target` decides: `es6`,
+`es2015` or later gives ES2015, and `es3`, `es5`, a value that TypeScript does not take, or no
+`target` gives CommonJS. A file's own extension decides before the module kind: `.mts` and `.mjs`
+are ESM, and `.cts` and `.cjs` are CommonJS. An `import()` takes the `require` condition in the
+same CommonJS cases. In a node16, node18, node20, nodenext or preserve scope it keeps `import`.
 
 An `imports` target that starts with `.\` or `..\` gets the relative lookup of the importing file
 from the package directory. A target that is exactly `.` or `..` gets the same lookup. The four

@@ -233,3 +233,48 @@ fn module_resolution_ac_6_refused_inputs_are_disclosed() {
         );
     }
 }
+
+#[test]
+fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
+    let case = Case::from("module-resolution-separators", "a-mixed-fwd-bundler");
+    let graph_dir = case.repo.join(".scout/graph");
+    let edge_to = |graph: &Value, file: &str| -> Vec<String> {
+        graph["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|edge| edge["kind"] == "import" && edge["from_file"] == "app/main.ts")
+            .map(|edge| edge["to_file"].as_str().unwrap().to_string())
+            .filter(|target| target == file)
+            .collect()
+    };
+    let fresh = case.graph();
+    assert_eq!(edge_to(&fresh, "src/impl/index.ts").len(), 1);
+
+    let mut stale = fresh.clone();
+    for edge in stale["edges"].as_array_mut().unwrap() {
+        if edge["from_file"] == "app/main.ts" && edge["to_file"] == "src/impl/index.ts" {
+            edge["to_file"] = Value::String("src/foo.ts".to_string());
+        }
+    }
+    fs::write(
+        graph_dir.join("graph.json"),
+        serde_json::to_vec(&stale).unwrap(),
+    )
+    .unwrap();
+    for (from, to) in [
+        ("fragments-v58.json", "fragments-v57.json"),
+        ("fragments-index-v58.json", "fragments-index-v57.json"),
+    ] {
+        fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
+    }
+
+    case.run(&["map", "."]);
+
+    let upgraded = case.graph();
+    assert_eq!(edge_to(&upgraded, "src/impl/index.ts").len(), 1);
+    assert!(edge_to(&upgraded, "src/foo.ts").is_empty());
+    assert!(graph_dir.join("fragments-v58.json").exists());
+    assert!(!graph_dir.join("fragments-v57.json").exists());
+    assert!(!graph_dir.join("fragments-index-v57.json").exists());
+}
