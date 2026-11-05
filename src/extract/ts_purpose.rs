@@ -649,20 +649,22 @@ pub fn compose_hybrid_ts_purpose(comment_text: &str, raw_segments: &str) -> Stri
     truncate(&format!("{comment_text} — {raw_segments}"))
 }
 
-/// Extract a one-line purpose signature from TS/JS source, or `None` when the
-/// file exports nothing or fails to parse (in which case the caller falls back
-/// to the heuristic purpose). `grammar` comes from `parse::ts_grammar_for`.
-/// PURE -- no heuristic or disk access. `extract_ts_file` composes the hybrid
-/// purpose (`compose_hybrid_ts_purpose`) and the reference fragment off one
-/// parse.
+/// Extract a one-line purpose signature from TS/JS source.
+///
+/// Returns `None` when the file exports nothing or fails to parse (in which
+/// case the caller falls back to the heuristic purpose). `grammar` comes from
+/// `parse::ts_grammar_for`. PURE -- no heuristic or disk access.
+/// `extract_ts_file` composes the hybrid purpose (`compose_hybrid_ts_purpose`)
+/// and the reference fragment off one parse.
 pub fn extract_ts_purpose(source: &str, grammar: crate::parse::TsGrammar) -> Option<String> {
     let units = crate::parse::utf16_units(source);
     let tree = crate::parse::parse_ts_js(&units, grammar)?;
     compose_ts_purpose(tree.root_node(), &crate::parse::utf16_bytes(&units))
 }
 
-/// Hybrid-aware purpose for a file on disk. Returns
-/// `None` exactly when `extract_ts_purpose` would (zero-export or parse
+/// Hybrid-aware purpose for a file on disk.
+///
+/// Returns `None` exactly when `extract_ts_purpose` would (zero-export or parse
 /// failure) -- a zero-export file has no purpose to prefix. When there IS a
 /// purpose, `root`/`rel` are used ONLY to ask `walk::default_purpose_detailed`
 /// whether the heuristic's match for this file came from the comment-marker
