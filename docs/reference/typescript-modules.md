@@ -48,9 +48,9 @@ nodenext gets no edge for it. If the directory has a target in the index, the re
 `directory-import-not-allowed`. Otherwise, the reason is `target-not-indexed`.
 
 An ESM import under node16 or nodenext reads a workspace package without `exports` by the ESM
-rules. A `type: module` package reads its `main` as the exact name that the manifest writes. A
-`main` with a supported extension resolves as a map target does, and it can use a declared
-`outDir` mapping. A `main` with no extension, or one that names a directory, gets no extension
+rules. A `type: module` package reads its `main` by the extension that the manifest writes. A
+`main` with a supported extension takes the candidates of the rules above, and it can use a
+declared `outDir` mapping. A `main` with no extension, or one that names a directory, gets no extension
 and no index. Another package reads its `main` by the CommonJS rules. An empty `main` counts as
 absent. A `main` that names a declaration file in the index stops the lookup with
 `declaration-only-target`. When the `main` has no target, the package root falls back to its
