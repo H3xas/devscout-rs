@@ -1,5 +1,5 @@
 use super::index::{name_probe, DefIndex};
-use super::levels::{alias_for_head, enclosing_type, walk_levels, LevelAnswer};
+use super::levels::{alias_for_head, enclosing_type, namespace_prefixes, walk_levels, LevelAnswer};
 use super::members::inheritance_walk_matches;
 use super::receiver::{
     extractor_vouches_instance, is_this_shaped_receiver, nested_candidate_visible_from_site,
@@ -364,15 +364,7 @@ pub(super) fn resolve_ref(
     // Every enclosing-namespace prefix of the reference site, innermost first
     // and ending with the empty prefix (the name as literally written).
     // Shared by steps 1, 2 and 3, all three of which walk it.
-    let segments: Vec<&str> = if ns.is_empty() {
-        Vec::new()
-    } else {
-        ns.split('.').collect()
-    };
-    let prefixes: Vec<String> = (0..=segments.len())
-        .rev()
-        .map(|i| segments[..i].join("."))
-        .collect();
+    let prefixes = namespace_prefixes(ns);
 
     // Step 0b: the enclosing TYPE chain, bare names only. It comes before
     // every alias, because C# searches the enclosing types before any

@@ -271,6 +271,12 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // v51 adds privateMembers: an unchanged file cached without these names
 // still permits precise reads from outside the declaring type. A fresh
 // extraction skips those inaccessible declarations and continues into bases.
+// v52 types a `var` local from its `as` initializer and reads the member
+// access through a `!` receiver. An unchanged file cached without either fact
+// disagrees with a fresh one: its `var x = e as T` local carries no receiver
+// type, so `x.M()` stays untyped and earns guesses or nothing, and its `R!.M`
+// site recorded no reference at all. A map reusing that fragment would keep
+// both edges missing.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
@@ -396,6 +402,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v49.json",
     "fragments-v50.json",
     "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

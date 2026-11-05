@@ -54,6 +54,30 @@ fn walk_list<'a>(
     }
 }
 
+// A member access reads its receiver, never the null-forgiving operator on
+// it: `R!.M()` binds exactly as `R.M()` does, because `!` changes only the
+// nullable state. Only the `!` operator is removed; `R++` and `R--` keep
+// their postfix node, which no receiver arm reads anyway.
+fn strip_null_forgiving(receiver: Node) -> Node {
+    if receiver.kind() != "postfix_unary_expression" {
+        return receiver;
+    }
+    let has_bang = {
+        let mut cursor = receiver.walk();
+        let found = receiver
+            .children(&mut cursor)
+            .any(|c| !c.is_named() && c.kind() == "!");
+        found
+    };
+    if !has_bang {
+        return receiver;
+    }
+    named_children(receiver)
+        .into_iter()
+        .next()
+        .unwrap_or(receiver)
+}
+
 // type_stack (see type_id) also doubles as the "am I inside a type" signal
 // for nothing else -- ref extraction runs at every depth regardless of
 // nesting.
@@ -391,7 +415,9 @@ fn walk<'a>(
                     out.handler_registrations.push(handler);
                 }
             }
-            let expr_field = node.child_by_field_name("expression");
+            let expr_field = node
+                .child_by_field_name("expression")
+                .map(strip_null_forgiving);
             // The member itself can be a generic_name too ("Foo.Bar<T>(...)"):
             // normalize to the bare method name so the resolver's method-list
             // membership check sees the name the def actually recorded.

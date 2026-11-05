@@ -195,6 +195,22 @@ fn cast_expression_fact(
     type_fact(cast.child_by_field_name("type"), src, type_params)
 }
 
+// `var x = e as T` -- the same declarator scan again, for an `as_expression`'s
+// own TYPE operand. C# gives `e as T` the type `T`, so the fact is the one a
+// cast to the same written type gives. The operand can be any expression; only
+// the right-hand type matters here. A parenthesized `as` or one under `!` does
+// not present the `as_expression` as the declarator's direct child, so those
+// shapes keep their answers.
+fn as_expression_fact(declarator: Node, src: &[u8], type_params: &HashSet<String>) -> Option<Fact> {
+    let as_expr = named_children(declarator)
+        .into_iter()
+        .find(|c| c.kind() == "as_expression")?;
+    let type_node = as_expr
+        .child_by_field_name("right")
+        .or_else(|| named_children(as_expr).into_iter().last())?;
+    type_fact(Some(type_node), src, type_params)
+}
+
 fn literal_initializer_fact(declarator: Node, src: &[u8]) -> Option<Fact> {
     let init = named_children(declarator).into_iter().find(|c| {
         matches!(
@@ -536,6 +552,7 @@ fn visit_member_facts(
             let fact = if is_var {
                 new_expression_fact(decl, src, type_params)
                     .or_else(|| cast_expression_fact(decl, src, type_params))
+                    .or_else(|| as_expression_fact(decl, src, type_params))
                     .or_else(|| literal_initializer_fact(decl, src))
             } else {
                 declared.clone()
