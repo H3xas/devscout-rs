@@ -1,3 +1,4 @@
+use super::member::reads;
 use super::*;
 
 // One file's bytes that are not valid UTF-8 must not hide that file's own rows:
