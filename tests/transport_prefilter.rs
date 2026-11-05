@@ -44,10 +44,10 @@ fn transport_prefilter_ac_5_prior_generation_does_not_reuse_a_missing_short_attr
     let fixture = Fixture::build_from(&source(), "transport-prefilter-cold");
     let before = fixture.lines();
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v58.json");
-    let current_index = graph.join("fragments-index-v58.json");
-    let prior = graph.join("fragments-v57.json");
-    let prior_index = graph.join("fragments-index-v57.json");
+    let current = graph.join("fragments-v59.json");
+    let current_index = graph.join("fragments-index-v59.json");
+    let prior = graph.join("fragments-v58.json");
+    let prior_index = graph.join("fragments-index-v58.json");
     let mut cache: Value = serde_json::from_slice(&fs::read(&current).unwrap()).unwrap();
     let entry = &mut cache["entries"]["Short.cs"]["fragment"]["transport"];
     assert!(!entry.as_array().unwrap().is_empty());

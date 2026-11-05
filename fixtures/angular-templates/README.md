@@ -23,6 +23,8 @@ are invented. Nothing here is meant to build.
 | `src/app/entity-forms.component.ts` | `EntityConjunction` | inline, conjunctions with no space after the operator |
 | `src/app/trailing-list.component.ts` | `TrailingList` | `./trailing-list.component.html` |
 | `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
+| `src/app/numeric-forms.component.ts` | `NumericForms` | `./numeric-forms.component.html` |
+| `src/app/numeric-forms.component.ts` | `NumericInline` | inline, the same number forms |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -59,6 +61,13 @@ template. One more holds conjunctions written without a space.
 
 `trailing-list.component.html` holds one array literal with a trailing comma
 before `]`, and its inline companion holds the same element.
+
+`numeric-forms.component.html` writes one number form on each line. It holds the
+forms Angular reads (`1.2.3`, `1e5e3`, `5.`, `.5`, `1_000`, `1e-3`, `1E+3`). It
+also holds the forms Angular refuses (`1__0`, `1_`, `1_.5`, `1._5`, `1e`, `1e+`,
+`1ex`). One line has a number before an identifier in a binding, and one has it
+in an action. One line has a microsyntax key after a number. Four lines hold
+object keys. Its inline companion holds the same lines.
 
 ## Sites without an edge
 

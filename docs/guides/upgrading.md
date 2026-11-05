@@ -15,7 +15,7 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
-The current fragment pair is `fragments-v58.json` and `fragments-index-v58.json`. The first
+The current fragment pair is `fragments-v59.json` and `fragments-index-v59.json`. The first
 `map` after upgrading extracts each file again once, including a message marked only with
 `[EntityName(...)]` or `[MassTransit.EntityName(...)]`, so its entity name is recorded.
 

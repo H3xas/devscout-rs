@@ -21,6 +21,9 @@ mod scope;
 mod entity_tests;
 
 #[cfg(test)]
+mod number_tests;
+
+#[cfg(test)]
 mod tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json
