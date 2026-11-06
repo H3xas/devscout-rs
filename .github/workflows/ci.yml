@@ -49,6 +49,9 @@ jobs:
       - name: DCO sign-off checker self-test
         run: sh tools/check-dco-selftest.sh
 
+      - name: Clippy baseline self-test
+        run: sh tools/check-clippy-baseline-selftest.sh
+
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
         with:
@@ -87,6 +90,11 @@ jobs:
 
       - name: cargo clippy
         run: cargo clippy --lib --bins --locked
+
+      - name: Clippy baseline against the merge base
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: sh tools/check-clippy-baseline.sh "$BASE"
 
       - name: Library docs (rustdoc warnings denied)
         env:
