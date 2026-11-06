@@ -503,9 +503,12 @@ query.
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
 
-`changedFiles` counts files by their bytes, never by size or modification time, and includes
+`changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or
-`Cargo.toml`, and a new file the walk would index.
+`Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
+resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
+`package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
+missing at map time counts when it appears. A file that Git ignores is not counted.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr
@@ -555,7 +558,7 @@ the line are absent from every other answer, C# member answers included.
 | `reason` | The site |
 |---|---|
 | `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
-| `unparsed-expression` | a binding or interpolation expression the scanner cannot parse |
+| `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
 | `unknown-member` | a read that is not a template local, not `true`, `false`, `null`, `undefined`, `this` or `$any`, and not a member of the component class. A member inherited from a base class is one. |

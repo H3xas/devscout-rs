@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -37,7 +38,7 @@ fn written_path_separators_ac_6_extends_mode_chain_reads_backslash_as_slash() {
         "cfg/base.json",
         r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["src/x.ts"]);
     assert_eq!(scopes.get("src/x.ts").unwrap().mode, Mode::Node16);
 }
 
@@ -60,7 +61,10 @@ fn module_resolution_ac_1_modes_follow_nearest_declaring_chain() {
         "apps/b/tsconfig.json",
         r#"{"compilerOptions":{"module":"preserve"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/src/x.ts", "apps/b/x.ts", "apps/c/x.ts"]);
+    let scopes = read_modes(
+        &InputReader::new(&temp.0),
+        ["apps/a/src/x.ts", "apps/b/x.ts", "apps/c/x.ts"],
+    );
     assert_eq!(scopes.get("apps/a/src/x.ts").unwrap().mode, Mode::Node16);
     assert_eq!(scopes.get("apps/b/x.ts").unwrap().mode, Mode::Bundler);
     assert_eq!(scopes.get("apps/c/x.ts").unwrap().mode, Mode::Node10);
@@ -77,7 +81,7 @@ fn module_resolution_ac_1_classic_and_unrecognised_module_do_not_infer_a_mode() 
         "apps/a/tsconfig.json",
         r#"{"compilerOptions":{"moduleResolution":"CLASSIC"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/x.ts", "apps/b/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["apps/a/x.ts", "apps/b/x.ts"]);
     assert_eq!(scopes.get("apps/a/x.ts").unwrap().mode, Mode::Classic);
     assert!(scopes.get("apps/b/x.ts").is_none());
 }
@@ -93,7 +97,7 @@ fn module_resolution_ac_6_refused_option_leaves_chain_without_a_mode() {
         "apps/a/tsconfig.json",
         r#"{"compilerOptions":{"moduleResolution":"nodee"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["apps/a/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["apps/a/x.ts"]);
     assert_eq!(scopes.get("apps/a/x.ts").unwrap().mode, Mode::Node16);
     assert_eq!(
         scopes.refused,
@@ -144,7 +148,7 @@ fn written_path_separators_ac_16_the_module_kind_follows_module_then_target() {
     for (text, expected) in cases {
         let temp = Temp::new();
         temp.write("tsconfig.json", &format!(r#"{{"compilerOptions":{text}}}"#));
-        let scopes = read_modes(&temp.0, ["src/x.ts"]);
+        let scopes = read_modes(&InputReader::new(&temp.0), ["src/x.ts"]);
         assert_eq!(
             scopes.get("src/x.ts").unwrap().module_kind,
             expected,
@@ -164,7 +168,7 @@ fn written_path_separators_ac_16_an_extends_chain_keeps_the_nearest_target() {
         "tsconfig.json",
         r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","target":null}}"#,
     );
-    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["src/x.ts"]);
     assert_eq!(
         scopes.get("src/x.ts").unwrap().module_kind,
         ModuleKind::CommonJs
@@ -179,7 +183,7 @@ fn written_path_separators_ac_16_an_extends_chain_keeps_the_nearest_target() {
         "tsconfig.json",
         r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","target":"esnext"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["src/x.ts"]);
     assert_eq!(
         scopes.get("src/x.ts").unwrap().module_kind,
         ModuleKind::CommonJs
@@ -191,6 +195,6 @@ fn written_path_separators_ac_16_an_extends_chain_keeps_the_nearest_target() {
         "tsconfig.json",
         r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","module":"esnext"}}"#,
     );
-    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    let scopes = read_modes(&InputReader::new(&temp.0), ["src/x.ts"]);
     assert_eq!(scopes.get("src/x.ts").unwrap().module_kind, ModuleKind::Es);
 }

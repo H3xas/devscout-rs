@@ -25,6 +25,8 @@ mod entity_cache;
 mod entity_decoding;
 #[path = "cli_angular_templates/numeric_tokens.rs"]
 mod numeric_tokens;
+#[path = "cli_angular_templates/this_keyed.rs"]
+mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
 
@@ -537,10 +539,18 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
     let expected = {
         let numeric_html = "src/app/numeric-forms.component.html";
         let numeric_ts = "src/app/numeric-forms.component.ts";
+        let keyed_html = "src/app/keyed-panel.component.html";
+        let keyed_ts = "src/app/keyed-panel.component.ts";
         let refused_lines = (10u64..=25).chain([27]);
         let mut rows: Vec<(String, u64, String)> = vec![
             (GAP_HTML.to_string(), 1, "control-flow-block".to_string()),
             (GAP_HTML.to_string(), 5, "unknown-member".to_string()),
+            (keyed_html.to_string(), 3, "unknown-member".to_string()),
+            (keyed_html.to_string(), 4, "unparsed-expression".to_string()),
+            (keyed_html.to_string(), 5, "unparsed-expression".to_string()),
+            (keyed_ts.to_string(), 17, "unknown-member".to_string()),
+            (keyed_ts.to_string(), 18, "unparsed-expression".to_string()),
+            (keyed_ts.to_string(), 19, "unparsed-expression".to_string()),
             (KINDS_TS.to_string(), 11, "unknown-member".to_string()),
         ];
         for line in refused_lines.clone() {
@@ -568,7 +578,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
         rows
     };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 40);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 46);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),

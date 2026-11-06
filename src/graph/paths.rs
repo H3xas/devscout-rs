@@ -62,6 +62,15 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
 }
 
+/// Path to the TypeScript resolution-input sidecar for `root`.
+///
+/// Holds the inputs the last rebuild's TypeScript resolution read. `map`
+/// compares it with a fresh read to notice a configuration edit, which moves
+/// no graph source.
+pub fn ts_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TS_INPUTS_FILE)
+}
+
 // The version in both cache filenames is the fragment SCHEMA version, bumped
 // whenever the extractor starts recording something old cached fragments
 // lack -- v10 added def `type_params`/`base_generic_args` and the new
@@ -312,8 +321,14 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // assembly stage. But with an older cache pair, `map` would skip the rebuild of
 // an unchanged repository and keep a `graph.json` that holds such a fact, so the
 // pair moves with it and every file extracts once more.
+// v61 (v60 is taken by another change) binds an Angular `this['name']` read to
+// the component member and refuses every other use of `this` in an expression.
+// A cached v60 fragment of an unchanged template records no read and no row for
+// a quoted key on `this`, and keeps the old partial reads for `this[key]` and
+// `handle(this)`, so a map reusing it would keep that member's edge missing and
+// the refusal row absent.
 //
-// v61 admits the short and namespace-qualified attribute forms in the transport
+// v62 admits the short and namespace-qualified attribute forms in the transport
 // prefilter. A cached fragment of an unchanged file with only either form lacks
 // its entity-name site, so reusing it would keep the fact missing.
 // The rename IS the invalidation mechanism:
@@ -465,6 +480,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v59.json",
     "fragments-v60.json",
     "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

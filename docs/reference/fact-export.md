@@ -131,7 +131,8 @@ them against different things.
 
 `analysis` — the inputs the analysis depended on: `devscoutVersion`,
 `graphSchemaVersion`, `fragmentGeneration`, `indexStateVersion`, `configInputs`
-(each configuration input's recorded digest), `compilerFacts` (the digest of the
+(each configuration input's recorded digest, or `null` for an input that the map
+looked for and did not find, or found and could not read), `compilerFacts` (the digest of the
 admitted compiler-fact artifact as it was read, or `none`), and `semanticLane`
 (the run's lane state, or `none`).
 

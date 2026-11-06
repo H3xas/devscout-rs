@@ -4,7 +4,7 @@ use super::build_output::{read_build_outputs, BuildOutputs};
 use super::modes::{read_modes, ModeScope, ModeScopes, RefusedConfig};
 use super::packages::{read_packages, Packages};
 use super::workspaces::{read_workspaces, Workspaces};
-use super::{read_ts_alias_scopes, TsAliasScopes};
+use super::{read_ts_alias_scopes, InputReader, TsAliasScopes, TsInputs};
 
 /// Immutable module settings read before TypeScript graph resolution.
 #[derive(Default)]
@@ -32,9 +32,44 @@ pub fn read_ts_resolution<'a>(
     root: &Path,
     files: impl IntoIterator<Item = &'a str>,
 ) -> (TsAliasScopes, ModuleConfig) {
+    let read = TsResolution::read(root, files);
+    (read.alias, read.config)
+}
+
+/// One TypeScript resolution read: the path aliases and module settings, and
+/// the configuration files they came from.
+#[derive(Default)]
+pub struct TsResolution {
+    pub(crate) alias: TsAliasScopes,
+    pub(crate) config: ModuleConfig,
+    pub(crate) inputs: TsInputs,
+}
+
+impl TsResolution {
+    /// Reads the configuration of the indexed files, recording each file read.
+    /// No file reads nothing, because nothing resolves through it.
+    pub(crate) fn read<'a>(root: &Path, files: impl IntoIterator<Item = &'a str>) -> Self {
+        let files: Vec<&str> = files.into_iter().collect();
+        if files.is_empty() {
+            return TsResolution::default();
+        }
+        let reader = InputReader::new(root);
+        let (alias, config) = read_with(&reader, files);
+        TsResolution {
+            alias,
+            config,
+            inputs: reader.finish(),
+        }
+    }
+}
+
+fn read_with<'a>(
+    reader: &InputReader,
+    files: impl IntoIterator<Item = &'a str>,
+) -> (TsAliasScopes, ModuleConfig) {
     let files: Vec<&str> = files.into_iter().collect();
-    let alias = read_ts_alias_scopes(root, files.iter().copied());
-    let modes = read_modes(root, files.iter().copied());
+    let alias = read_ts_alias_scopes(reader, files.iter().copied());
+    let modes = read_modes(reader, files.iter().copied());
     let mut config = ModuleConfig {
         refused: modes.refused.clone(),
         modes,
@@ -44,9 +79,9 @@ pub fn read_ts_resolution<'a>(
         config.refused.retain(|entry| entry.field == "document");
         return (alias, config);
     }
-    let packages = read_packages(root);
-    let workspaces = read_workspaces(root, &packages);
-    let build_outputs = read_build_outputs(root, &packages);
+    let packages = read_packages(reader);
+    let workspaces = read_workspaces(reader, &packages);
+    let build_outputs = read_build_outputs(reader, &packages);
     config.refused.extend(packages.refused.iter().cloned());
     config.refused.extend(workspaces.refused.iter().cloned());
     config.refused.extend(build_outputs.refused.iter().cloned());
