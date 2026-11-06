@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-fn is_inherited_scout_name(name: &OsStr) -> bool {
+pub(crate) fn is_inherited_scout_name(name: &OsStr) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
