@@ -16,8 +16,8 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/map.lock                        the lock a `map` holds while it publishes
 <git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, and `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index (devscout recreates them, so you can delete them)
 <git-common-dir>/scout/graph/graph.json                definitions, edges, and project units
-<git-common-dir>/scout/graph/fragments-v59.json        per-file extraction cache (incremental map), stamped with its owning worktree
-<git-common-dir>/scout/graph/fragments-index-v59.json  the fragment cache's own index of what it holds
+<git-common-dir>/scout/graph/fragments-v60.json        per-file extraction cache (incremental map), stamped with its owning worktree
+<git-common-dir>/scout/graph/fragments-index-v60.json  the fragment cache's own index of what it holds
 <git-common-dir>/scout/graph/project-units.json        csproj staleness sidecar (present only with a project model)
 <git-common-dir>/scout/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
 <git-common-dir>/scout/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
@@ -26,7 +26,7 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/log/queries.jsonl               query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)
 ```
 
-Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v59.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
+Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v60.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
 
 ## Schema versions
 
@@ -37,7 +37,7 @@ Every name above is a literal, and every one of them comes from a named constant
 | `index-digests.json` | 1 |
 | `imported-edges.json` | 1 |
 | `compiler-facts-v1.json` | artifact 2, contract 1 |
-| `fragments-v59.json` | generation 59 in the name |
+| `fragments-v60.json` | generation 60 in the name |
 | `queries.jsonl` | 1 |
 
 The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema.

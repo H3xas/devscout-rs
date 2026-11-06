@@ -77,11 +77,12 @@ entry and no window.
 A new edge kind or capability ships as Experimental first. Surfaces on by
 default in 0.11.0 or earlier keep the tier this page gives them.
 
-`at` is the only Experimental surface in 0.11.0.
+`at` and `batch` are the only Experimental surfaces in 0.11.0.
 
 | Surface | Kind | Note |
 | --- | --- | --- |
 | `at` | verb | Reports the declarations that hold one file line. Switch `SCOUT_EXPERIMENTAL=at`. |
+| `batch` | verb | Answers `find`, `refs`, `read`, `impact` and `tests` lines from stdin with one index load for each root. Switch `SCOUT_EXPERIMENTAL=batch`. |
 
 `SCOUT_EXPERIMENTAL` turns on the Experimental surfaces that its value names.
 The value is a comma-separated list of names, and each name is written
@@ -134,3 +135,4 @@ two.
 | docs/dotnet-target-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [.NET targets](reference/dotnet-targets.md). |
 | docs/call-site-evidence-matrix.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [Call-site evidence](reference/call-site-evidence.md). |
 | at | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=at`. |
+| batch | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=batch`. |

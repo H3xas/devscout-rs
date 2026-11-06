@@ -1,0 +1,1 @@
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "baseUrl": ".", "paths": {"@x/*": ["src\\pre*"]}}}

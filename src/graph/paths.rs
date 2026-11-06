@@ -296,19 +296,22 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
-// v58 reads an Angular expression's number exactly where Angular's number scan
-// ends and keeps numbers and strings as separate tokens. A cached fragment of
-// an unchanged template records no `unparsed-expression` gap for a number that
-// an identifier follows, and records a gap with no reads for `.5`, `1_000` and
-// every other number form Angular accepts, so a map reusing it would keep that
-// missing row and those missing reads.
-// v59 records no transport fact for a receiver typed across a type whose
-// partial parts name two different class bases, where the lookup used to count
-// declaring bases and keep the fact of the one that declared. The fragments
-// themselves are unchanged: the refusal is part of the assembly stage. But with
-// an older cache pair, `map` would skip the rebuild of an unchanged repository
-// and keep a `graph.json` that holds such a fact, so the pair moves with it and
-// every file extracts once more.
+// v59 carries two changes at once. A tsconfig `paths` target and a bundler
+// module condition now resolve as TypeScript does, and the fragment generation
+// is the only trigger that rebuilds a graph whose files have not changed, so a
+// reused pair would keep the edges the older reading gave. A fragment also reads
+// an Angular expression's number exactly where Angular's number scan ends and
+// keeps numbers and strings as separate tokens: a cached fragment of an
+// unchanged template records no `unparsed-expression` gap for a number that an
+// identifier follows, and records a gap with no reads for `.5`, `1_000` and
+// every other number form Angular accepts.
+// v60 (v59 is taken by another change) records no transport fact for a receiver
+// typed across a type whose partial parts name two different class bases, where
+// the lookup used to count declaring bases and keep the fact of the one that
+// declared. The fragments themselves are unchanged: the refusal is part of the
+// assembly stage. But with an older cache pair, `map` would skip the rebuild of
+// an unchanged repository and keep a `graph.json` that holds such a fact, so the
+// pair moves with it and every file extracts once more.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -454,6 +457,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v57.json",
     "fragments-v58.json",
     "fragments-index-v58.json",
+    "fragments-v59.json",
+    "fragments-index-v59.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
