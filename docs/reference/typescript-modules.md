@@ -179,8 +179,37 @@ no package facts; a refused module setting declares no mode for that config chai
 does not parse contributes no option and is reported as refused. The fallback never probes a target
 that contradicts a declared mode.
 
-`map` must run again after changing `tsconfig.json`, `package.json` or `pnpm-workspace.yaml` alone;
-a configuration edit does not re-resolve the existing graph during a query. Type-level resolution,
-declaration files, JSON modules, project references, `rootDirs`, `moduleSuffixes`, `jsconfig.json`,
-Yarn Plug'n'Play and `node_modules` internals are outside this resolver. See
-[How names resolve](../explanation/resolution.md#typescript-imports) for the graph/query boundary.
+The next `map` resolves the graph again after you edit, add or remove one of these configuration
+inputs. A query before that `map` reads `stale` and counts the file in `changedFiles`.
+
+- A `tsconfig.json` in the directory of an indexed file or in one of its parent directories.
+- The `tsconfig.json` and the `tsconfig.base.json` at the repository root.
+- A file that a relative `extends` names, in a chain of at most four files. This includes a file
+  that did not exist at the last `map`, and a file under `node_modules`.
+- Each `package.json` and `pnpm-workspace.yaml` that the package walk reads. The walk runs only
+  when a declared module mode needs package facts.
+
+The resolver follows only an `extends` that is a relative string, such as
+`"extends": "./tsconfig.base.json"`. It follows that path wherever it points in the repository,
+and a path into `node_modules`, such as `"extends": "./node_modules/base/tsconfig.json"`, is
+included. The file that the path names is an input. A path above the repository root ends the
+chain, so the resolver does not read the file that it names, and that file is not an input. The
+resolver reads no package `extends`, such as `@tsconfig/node18/tsconfig.json`, and no array
+`extends`. These are not inputs, so a change to the files that they name is not seen. The package
+walk reads no `package.json` and no `pnpm-workspace.yaml` under `node_modules`.
+
+A query finds changed inputs through `git status`, and `git status` does not report a file that Git
+ignores. So after an edit of an input that Git ignores, a query before the next `map` can read
+`fresh`. An example is an `extends` target under `node_modules`, with a `node_modules/` line in
+`.gitignore`. After such an edit, run `map` again. The `map` reads the file again and
+resolves the graph from its new contents.
+
+The resolver reads a configuration file that is a symbolic link, but it does not record that file
+as an input. After an edit of the file that the link points to, the next `map` does not rebuild the
+graph for that edit. It keeps the old resolution, and a query after it reads `fresh`. Use a regular
+file or a relative `extends` in place of the link.
+
+Type-level resolution, declaration files, JSON modules, project references, `rootDirs`,
+`moduleSuffixes`, `jsconfig.json`, Yarn Plug'n'Play and `node_modules` internals are outside this
+resolver. See [How names resolve](../explanation/resolution.md#typescript-imports) for the
+graph/query boundary.

@@ -215,8 +215,9 @@ call is not. A type annotation, an `extends`/`implements` clause, a value passed
 a member reached through a chain or a local (`store.total()`) still records no reference edge.
 A named re-export of a name its target module only re-exports again binds no definition. Packages
 outside the repository's workspace and aliases remain external. JavaScript query answers are read
-but have not had a separate query-level parity measurement. Editing configuration alone does not
-re-resolve the existing graph; run `map` again.
+but have not had a separate query-level parity measurement. A query does not re-resolve the graph
+after a configuration edit. It reads `stale` until the next `map` resolves the graph again:
+[TypeScript modules](../reference/typescript-modules.md).
 
 ## Angular templates
 
@@ -234,9 +235,24 @@ line where its string starts.
 
 The scanner reads `*ngIf`, `*ngFor` and other structural directives, `[x]`, `[attr.x]`,
 `[class.x]`, `[style.x]`, `(x)`, `[(x)]`, and `{{ }}` in text and in plain attribute values. The
-root identifier of each expression is the read: `user.profile.name` reads `user`, `this.x` reads
-`x`, and a pipe name is not a read. A read of a member is a precise `uses-member` edge from the
-template line to the component class.
+root identifier of each expression is the read: `user.profile.name` reads `user`, and a pipe name
+is not a read. A read of a member is a precise `uses-member` edge from the template line to the
+component class.
+
+A member read through `this` binds when the next step names it. The root is `this` with any `!`
+and any parentheses around it, so `this`, `this!`, `(this)` and `((this!))` all bind. The step is
+`.name`, `?.name`, `[key]` or `?.[key]`. A key binds when it is one string in single or double
+quotes. The string has no backslash, is not empty, does not start with `#`, and is not a reserved
+name. The reserved names are `true`, `false`, `null`, `undefined`, `this`, `$any` and `$event`.
+The read has the line of the name or key token. A key names a member exactly, and a quoted member
+name such as `'my-prop'` counts. A read that names no member gives the `unknown-member` row. Later
+steps keep their rules, so `this['user'].name` reads `user` and `this['save'](item)` reads `save`
+and `item`.
+
+Each other use of `this` in an expression position refuses the whole expression. It gives one
+`unparsed-expression` row and no reads. Examples are `this[key]`, `this()`, `$any(this)['title']`
+and `handle(this)`. A computed key, a key built with `+`, an empty key, a key that starts with `#`
+and a reserved key or step all refuse.
 
 A binding expression decodes HTML character references before it is tokenized, so
 `firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
@@ -264,7 +280,8 @@ reads.
 
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.
-`$event` covers its own event binding.
+`$event` covers its own event binding. A local never hides a keyed read: `this['title']` still
+reads `title` in the scope of `let-title`. A dotted `this.title` keeps the local rule.
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,

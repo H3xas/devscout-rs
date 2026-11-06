@@ -8,7 +8,10 @@
 //!
 //! The lookup is deliberately narrow: the first type that declares the name
 //! answers, a declaration the lookup cannot type answers no fact, and an
-//! ambiguous one -- two parts, two class bases, a cycle -- answers no fact.
+//! ambiguous one -- two parts, a cycle, or parts that name two different
+//! class bases -- answers no fact. A type whose parts name two different class
+//! bases is not valid C#, so the lookup refuses it before it reads what any
+//! part declares.
 
 use std::collections::{HashMap, HashSet};
 
@@ -31,6 +34,11 @@ pub(crate) struct Parts<'a> {
 }
 
 impl<'a> Parts<'a> {
+    /// The parts of the type `id` declares, in fragment order.
+    pub(super) fn of(&self, id: &str) -> Option<&[Part<'a>]> {
+        self.by_id.get(id).map(Vec::as_slice)
+    }
+
     pub(super) fn new(fragments: &'a [(String, Fragment)]) -> Parts<'a> {
         let mut by_id: HashMap<&'a str, Vec<Part<'a>>> = HashMap::new();
         for (file, fragment) in fragments {
@@ -44,6 +52,16 @@ impl<'a> Parts<'a> {
         }
         Parts { by_id }
     }
+}
+
+/// What the parts of one type say about its class bases.
+pub(super) enum ClassBase {
+    /// No part names a repository class base.
+    None,
+    /// Every part that names one names the same repository class base.
+    One(String),
+    /// The parts name two or more different repository class bases.
+    Conflict,
 }
 
 /// What one type on the class-base chain says about the name.
@@ -92,44 +110,21 @@ fn walk(
     if !visited.insert(id.to_string()) {
         return Answer::Declared;
     }
-    let Some(group) = parts.by_id.get(id) else {
+    let Some(group) = parts.of(id) else {
         return Answer::Absent;
+    };
+    let base = match class_base(ctx, group) {
+        ClassBase::Conflict => return Answer::Declared,
+        ClassBase::None => None,
+        ClassBase::One(base) => Some(base),
     };
     let declaring: Vec<&Part<'_>> = group.iter().filter(|p| declares(p.def, name)).collect();
     match declaring.as_slice() {
-        [one] => return classify(ctx, one, name),
-        [] => {}
-        _ => return Answer::Declared,
-    }
-    let bases = class_bases(ctx, group);
-    match bases.as_slice() {
-        [] => Answer::Absent,
-        [one] => walk(ctx, parts, one, name, visited),
-        many => over_bases(ctx, parts, many, name, visited),
-    }
-}
-
-/// The answer for a type whose parts name more than one class base. One
-/// declaring base answers; two are ambiguous, so no fact.
-fn over_bases(
-    ctx: &Ctx<'_>,
-    parts: &Parts<'_>,
-    bases: &[String],
-    name: &str,
-    visited: &HashSet<String>,
-) -> Answer {
-    let mut found: Option<Answer> = None;
-    let mut declaring = 0usize;
-    for base in bases {
-        let answer = walk(ctx, parts, base, name, &mut visited.clone());
-        if !matches!(answer, Answer::Absent) {
-            declaring += 1;
-            found = Some(answer);
-        }
-    }
-    match (declaring, found) {
-        (0, _) => Answer::Absent,
-        (1, Some(answer)) => answer,
+        [one] => classify(ctx, one, name),
+        [] => match base {
+            None => Answer::Absent,
+            Some(base) => walk(ctx, parts, &base, name, visited),
+        },
         _ => Answer::Declared,
     }
 }
@@ -160,10 +155,13 @@ fn classify(ctx: &Ctx<'_>, part: &Part<'_>, name: &str) -> Answer {
     }
 }
 
-/// The distinct class base types the parts of one type name, in part order.
-/// A base outside the repository, or an interface, is skipped.
-fn class_bases(ctx: &Ctx<'_>, group: &[Part<'_>]) -> Vec<String> {
-    let mut bases: Vec<String> = Vec::new();
+/// What the parts of one type say about its class bases. A base name
+/// qualifies in the file, the namespace and the enclosing types of the part
+/// that writes it. A base outside the repository, one that qualifies to more
+/// than one type, and an interface are skipped, and one type counts once
+/// however many parts or spellings name it.
+pub(super) fn class_base(ctx: &Ctx<'_>, group: &[Part<'_>]) -> ClassBase {
+    let mut bases: Vec<&str> = Vec::new();
     for part in group {
         for base in &part.def.bases {
             let Qual::Repo(index) = ctx.qualify(base, part.file, &part.def.namespace, &part.outer)
@@ -171,12 +169,17 @@ fn class_bases(ctx: &Ctx<'_>, group: &[Part<'_>]) -> Vec<String> {
                 continue;
             };
             let def = ctx.def(index);
-            if def.kind != "interface" && !bases.iter().any(|b| b == &def.id) {
-                bases.push(def.id.clone());
+            if def.kind == "interface" || bases.contains(&def.id.as_str()) {
+                continue;
             }
+            bases.push(def.id.as_str());
         }
     }
-    bases
+    match bases.as_slice() {
+        [] => ClassBase::None,
+        [one] => ClassBase::One((*one).to_string()),
+        _ => ClassBase::Conflict,
+    }
 }
 
 /// The type names that enclose a declared type, outermost first.

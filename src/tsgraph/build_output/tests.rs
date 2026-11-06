@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -40,7 +41,12 @@ fn written_path_separators_ac_6_extends_build_output_chain_reads_backslash_as_sl
         "packages/a/cfg/base.json",
         r#"{"compilerOptions":{"rootDir":"src","outDir":"dist"}}"#,
     );
-    let mapping = read_mapping(&temp.0, "packages/a/tsconfig.json", &mut Vec::new()).unwrap();
+    let mapping = read_mapping(
+        &InputReader::new(&temp.0),
+        "packages/a/tsconfig.json",
+        &mut Vec::new(),
+    )
+    .unwrap();
     assert_eq!(mapping.out_dir, "packages/a/cfg/dist");
     assert_eq!(mapping.root_dir.as_deref(), Some("packages/a/cfg/src"));
 }
@@ -52,7 +58,12 @@ fn written_path_separators_ac_7_out_dir_and_root_dir_read_backslash_as_slash() {
         "packages/a/tsconfig.json",
         r#"{"compilerOptions":{"rootDir":".\\src","outDir":".\\dist"}}"#,
     );
-    let mapping = read_mapping(&temp.0, "packages/a/tsconfig.json", &mut Vec::new()).unwrap();
+    let mapping = read_mapping(
+        &InputReader::new(&temp.0),
+        "packages/a/tsconfig.json",
+        &mut Vec::new(),
+    )
+    .unwrap();
     assert_eq!(mapping.out_dir, "packages/a/dist");
     assert_eq!(mapping.root_dir.as_deref(), Some("packages/a/src"));
 }

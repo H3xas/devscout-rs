@@ -162,7 +162,10 @@ fn spelled(digest: String) -> String {
 fn filed(path: &str, digest: Option<&String>) -> FileDigest {
     FileDigest {
         path: path.to_string(),
-        digest: digest.map(|d| spelled(d.clone())),
+        // A marker for a missing or unreadable input names no bytes.
+        digest: digest
+            .filter(|d| crate::freshness::record::is_content_digest(d))
+            .map(|d| spelled(d.clone())),
     }
 }
 

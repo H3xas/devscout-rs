@@ -893,10 +893,11 @@ pub fn storage_page() -> String {
         (
             format!("{common}{}/", layout::STATUS_INDEX_DIR),
             "the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree \
-             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, and \
+             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, \
              `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
-             `git status` refreshes in place of the real index (devscout recreates them, so you \
-             can delete them)",
+             `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a \
+             read of that worktree holds. A read also removes the files of a worktree that is gone. \
+             devscout remakes them, so you can delete them, but only while no devscout process runs",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
@@ -921,6 +922,11 @@ pub fn storage_page() -> String {
         (
             format!("{graph_dir}{}", layout::TRANSPORT_INPUTS_FILE),
             "transport-input staleness sidecar (present only with a transport site)",
+        ),
+        (
+            format!("{graph_dir}{}", layout::TS_INPUTS_FILE),
+            "TypeScript configuration-input staleness sidecar (present only when TypeScript \
+             resolution read a configuration file)",
         ),
         (
             format!("{graph_dir}{}", layout::IMPORTED_EDGES_FILE),
@@ -1108,6 +1114,7 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::PROJECT_UNITS_FILE.to_string(),
         layout::RUST_CRATES_FILE.to_string(),
         layout::TRANSPORT_INPUTS_FILE.to_string(),
+        layout::TS_INPUTS_FILE.to_string(),
         layout::IMPORTED_EDGES_FILE.to_string(),
         layout::QUERIES_LOG_FILE.to_string(),
         layout::DEBUG_LOG_FILE.to_string(),

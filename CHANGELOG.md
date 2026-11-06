@@ -63,9 +63,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An Angular `this['name']` binding reads the component member.** `this['title']` and the
+  other bound forms read the member, and a local never hides the keyed read. Each other use of
+  `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
-  bundler rules. The cache moves to `fragments-v59.json`, so the next `map` rebuilds the graph.
+  bundler rules. The cache moves to `fragments-v61.json`, so the next `map` rebuilds the graph.
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
@@ -90,7 +93,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([Module resolution](docs/reference/typescript-modules.md)).
 - **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
   index copy that keeps only stat data and the fsmonitor, untracked-cache and end-of-entries
-  extensions. The real index stays untouched ([Storage](docs/reference/storage.md)).
+  extensions, and a read clears a removed worktree's files ([Storage](docs/reference/storage.md)).
 - **Attribute and configuration changes invalidate a private status copy.** A stale tracked file
   stays visible after its line-ending or filter rules change
   ([Storage](docs/reference/storage.md)).
@@ -108,7 +111,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v59.json`, so the first `map` extracts each file again once.
+  cache moves from v44 to `fragments-v61.json`, so the first `map` extracts each file again once.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
   gives the reads `title` and `suffix` instead of an `unparsed-expression` row. A call argument
   list keeps its refusal ([Angular templates](docs/explanation/resolution.md#angular-templates)).
@@ -171,6 +174,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`read` lists a reference on the first or last line of its declaration when it is outside it.**
   `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
   `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
+- **A TypeScript configuration edit re-resolves at the next `map`.** A changed resolution input,
+  such as `tsconfig.json`, an `extends` target or `package.json`, that Git does not ignore makes a
+  query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 
 ### Upgrade
 
@@ -202,7 +208,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Run `map` once after upgrading so an Angular expression reads its number forms. Until that map
   runs, the cached scan keeps the missing row of a number before an identifier and the missing
   reads of `count + .5` ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 58. The next
+- Run `map` once after upgrading so an Angular template binds a quoted key on `this`. Until that
+  map runs, the cached scan keeps the missing read of `this['title']` and the absent refusal row
+  ([Upgrading](docs/guides/upgrading.md)).
+- `graph.json` moves to schema 4 and the fragment cache to generation 61. The next
   `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
   line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
