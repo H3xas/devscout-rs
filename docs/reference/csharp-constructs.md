@@ -280,8 +280,9 @@ the missing shape; a `silent` or `leaks` row is not asserted in either direction
   member reference inside a dead body.
 - **Transport shapes with no fact**: receivers typed only by a `var` from a package call, a
   `using` alias, a `using static` import or a framework property chain the catalogue does not
-  list; a receiver declared only in a base type outside the repository, in an interface, or as a
-  type parameter; a member name whose fitting overloads have more than one receiver type; and a
+  list; a receiver declared only in a base type outside the repository, in an interface, as a
+  type parameter, or in a type whose partial parts name two different class bases; a member name
+  whose fitting overloads have more than one receiver type; and a
   file that the prefilter does not admit. The prefilter reads each catalogue type simple name,
   short attribute name (including `EntityName`), bus root member name and address sender member
   name as a whole identifier, admitting uncertain non-ASCII or escaped runs conservatively. Other

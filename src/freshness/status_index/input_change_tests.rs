@@ -2,7 +2,7 @@
 
 use super::attribute_tests::{captured, Tree};
 use super::fixtures::*;
-use super::unix::test_support::Source;
+use super::test_support::Source;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::symlink;

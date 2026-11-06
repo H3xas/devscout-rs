@@ -305,7 +305,15 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // unchanged template records no `unparsed-expression` gap for a number that an
 // identifier follows, and records a gap with no reads for `.5`, `1_000` and
 // every other number form Angular accepts.
-// v60 admits the short and namespace-qualified attribute forms in the transport
+// v60 (v59 is taken by another change) records no transport fact for a receiver
+// typed across a type whose partial parts name two different class bases, where
+// the lookup used to count declaring bases and keep the fact of the one that
+// declared. The fragments themselves are unchanged: the refusal is part of the
+// assembly stage. But with an older cache pair, `map` would skip the rebuild of
+// an unchanged repository and keep a `graph.json` that holds such a fact, so the
+// pair moves with it and every file extracts once more.
+//
+// v61 admits the short and namespace-qualified attribute forms in the transport
 // prefilter. A cached fragment of an unchanged file with only either form lacks
 // its entity-name site, so reusing it would keep the fact missing.
 // The rename IS the invalidation mechanism:
@@ -455,6 +463,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v58.json",
     "fragments-v59.json",
     "fragments-index-v59.json",
+    "fragments-v60.json",
+    "fragments-index-v60.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
