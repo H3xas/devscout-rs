@@ -255,6 +255,31 @@ fn ts_config_inputs_ac_3_tsconfig_files_and_extends_targets_re_resolve() {
     assert_eq!(import_targets(&view, "src/main.ts"), ["src/b/thing.ts"]);
 }
 
+// The chain readers read each `\` in an `extends` value as `/`, so the
+// recorded input and the path `git status` reports must be the same file.
+#[test]
+fn ts_config_inputs_ac_3_an_extends_written_with_backslashes_re_resolves() {
+    let mut tree = ALIAS_TREE.to_vec();
+    tree[0] = ("tsconfig.json", r#"{"extends":".\\config\\base.json"}"#);
+    tree.push(("config/base.json", BASE_A));
+    let (fx, _) = Fixture::mapped("ac3-backslash", &tree);
+    assert_eq!(
+        import_targets(&ts_view(&fx), "src/main.ts"),
+        ["src/a/thing.ts"]
+    );
+    let view = change_step(&fx, ".", "backslash extends target edited", |fx| {
+        fx.write("config/base.json", BASE_B);
+    });
+    assert_eq!(import_targets(&view, "src/main.ts"), ["src/b/thing.ts"]);
+    change_step(&fx, ".", "backslash extends target removed", |fx| {
+        fx.remove("config/base.json");
+    });
+    let view = change_step(&fx, ".", "missing backslash extends target created", |fx| {
+        fx.write("config/base.json", BASE_A);
+    });
+    assert_eq!(import_targets(&view, "src/main.ts"), ["src/a/thing.ts"]);
+}
+
 const SCOPED_TREE: &[(&str, &str)] = &[
     ("apps/tsconfig.json", r#"{"extends":"../config/base.json"}"#),
     ("config/base.json", SCOPED_A),
