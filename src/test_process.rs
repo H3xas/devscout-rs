@@ -1,4 +1,5 @@
-//! The one start a test uses for a Git process or the devscout binary.
+//! The one start a test uses for a Git process or the devscout binary, and
+//! the one rule that claims a fresh test directory.
 //!
 //! A Git hook exports names such as `GIT_DIR` and `GIT_INDEX_FILE`. A test
 //! that inherits them can read or write another repository, so every test

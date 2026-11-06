@@ -86,9 +86,11 @@ pub mod support_matrix;
 /// Query-verb telemetry: one JSON line per invocation under `SCOUT_TELEMETRY=1`.
 pub mod telemetry;
 /// The one environment-clean start a test uses for a Git process or the
-/// devscout binary. Test builds only, because no shipped path starts either.
+/// devscout binary, and the one rule that claims a fresh test directory.
+/// Test builds only, because no shipped path starts either.
 #[cfg(test)]
 mod test_process;
+/// Unit cases of the shared directory claim rule.
 #[cfg(test)]
 mod test_process_tests;
 /// MassTransit transport configuration facts, recognized through a closed
