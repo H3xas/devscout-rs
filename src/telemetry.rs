@@ -103,22 +103,14 @@ fn json_str(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
 
     // `SCOUT_TELEMETRY` is process-wide state; every test that sets it holds
     // this mutex so parallel test threads never see each other's value.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-telemetry-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-telemetry-rs-{prefix}"))
     }
 
     fn sample_event(seed: &str) -> QueryEvent<'_> {

@@ -19,11 +19,8 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -32,23 +29,17 @@ struct Fixture {
 
 impl Fixture {
     fn new(fixture_name: &str, trees: &[&str]) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-byte-identity-{fixture_name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir(&format!("devscout-bus-byte-identity-{fixture_name}"));
         let base = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("fixtures")
             .join(fixture_name);
         for tree in trees {
             copy_tree_skip_build_output(&base.join(tree), &root.join(tree));
         }
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-bus-byte-identity-registry-{fixture_name}-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let registry = test_process::fresh_dir(&format!(
+            "devscout-bus-byte-identity-registry-{fixture_name}.json"
+        ))
+        .join("registry.json");
         let fixture = Self { root, registry };
         let init = fixture.run(&["init", "--no-hooks"]);
         assert!(init.status.success(), "init failed: {init:?}");

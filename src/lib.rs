@@ -89,6 +89,8 @@ pub mod telemetry;
 /// devscout binary. Test builds only, because no shipped path starts either.
 #[cfg(test)]
 mod test_process;
+#[cfg(test)]
+mod test_process_tests;
 /// MassTransit transport configuration facts, recognized through a closed
 /// catalogue of package types.
 pub mod transport;

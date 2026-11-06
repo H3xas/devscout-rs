@@ -11,11 +11,9 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
@@ -27,8 +25,6 @@ mod entity_decoding;
 mod numeric_tokens;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const CARD_TS: &str = "src/app/profile-card.component.ts";
 const CARD_HTML: &str = "src/app/profile-card.component.html";
@@ -48,14 +44,10 @@ const SOURCES_TS: &str = "src/app/template-sources.component.ts";
 const ORPHAN_HTML: &str = "src/app/orphan-view.html";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-angular-templates-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-angular-templates-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn copy_tree(src: &Path, dst: &Path) {

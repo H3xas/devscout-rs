@@ -4,7 +4,6 @@
 //! place that still refuses it -- the `at` verb, by name -- is the only entry
 //! the closed list carries.
 
-use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;

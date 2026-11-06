@@ -681,18 +681,9 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
 mod tests {
     use super::*;
     use crate::freshness::relevance::is_within_scope;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-mapcmd-test-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-mapcmd-test-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {

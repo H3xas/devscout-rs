@@ -2,14 +2,10 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -36,11 +32,7 @@ impl Case {
     }
 
     fn from(fixture_root: &str, name: &str) -> Self {
-        let root = env::temp_dir().join(format!(
-            "devscout-module-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-module-resolution");
         let repo = root.join("repo");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();

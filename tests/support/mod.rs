@@ -27,10 +27,8 @@ pub const CALLER_FILE: &str = "src/Caller.cs";
 pub const COMPILATION_FINGERPRINT: &str = "1111111111111111111111111111111111111111";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("scout-lane-{prefix}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-lane-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {

@@ -77,20 +77,12 @@ mod tests {
     use crate::tsgraph::{alias_targets, read_ts_path_aliases, read_tsconfig_chain, InputReader};
     use std::fs;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static NEXT: AtomicU64 = AtomicU64::new(0);
 
     struct Temp(PathBuf);
 
     impl Temp {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!(
-                "devscout-written-path-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir_all(&path).unwrap();
+            let path = crate::test_process::fresh_dir("devscout-written-path");
             Self(path)
         }
 

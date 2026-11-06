@@ -3,11 +3,11 @@
 //! hand, so a store path that holds a space must still arrive whole, and the
 //! page itself is the source of truth these checks read.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const PAGE: &str = "docs/benchmarks/methodology.md";
 const SECTION: &str = "## TypeScript reference parity";
@@ -316,16 +316,11 @@ fn has_unquoted_expansion(line: &str) -> bool {
     false
 }
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_dir(prefix: &str) -> PathBuf {
-    let count = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-ts-parity-{prefix}-{}-{count}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create a temporary directory");
-    fs::canonicalize(&dir).expect("canonicalize a temporary directory")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-ts-parity-{prefix}"
+    )))
+    .expect("canonicalize a temporary directory")
 }
 
 fn hostile_path(root: &Path, stem: &str) -> String {

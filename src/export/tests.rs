@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
 use crate::atomic_file::test_support::plant_symlink;
@@ -23,13 +22,11 @@ use super::stream;
 
 mod key_order;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-export-{label}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+    fs::canonicalize(crate::test_process::fresh_dir(&format!(
+        "scout-export-{label}"
+    )))
+    .expect("canonicalize scratch dir")
 }
 
 fn git(root: &std::path::Path, args: &[&str]) {

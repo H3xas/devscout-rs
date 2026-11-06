@@ -16,7 +16,6 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 fn is_inherited_scout_name(name: &OsStr) -> bool {
     #[cfg(unix)]
@@ -32,17 +31,10 @@ fn is_inherited_scout_name(name: &OsStr) -> bool {
 
 /// An empty folder for the `HOME` of one start.
 ///
-/// The process id and a counter of this process keep two starts of one run
-/// apart, so no start reads a store that another start wrote.
+/// The shared rule keeps two starts of one run apart, so no start reads a
+/// store that another start wrote.
 fn fresh_home() -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-    let home = env::temp_dir().join(format!(
-        "devscout-test-home-{}-{serial}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&home).expect("a temporary HOME is writable");
-    home
+    shared::fresh_dir("devscout-test-home")
 }
 
 /// A devscout start with the inherited environment cleaned.

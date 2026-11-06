@@ -18,7 +18,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const SAMPLE_DIR: &str = "docs/sample";
 const README: &str = "README.md";
@@ -26,8 +25,6 @@ const TUTORIAL: &str = "docs/getting-started.md";
 const GUIDES_DIR: &str = "docs/guides";
 const DOCS_INDEX: &str = "docs/README.md";
 const LLMS_TXT: &str = "llms.txt";
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 struct Refusal {
@@ -367,16 +364,11 @@ struct Sandbox {
 
 impl Sandbox {
     fn new(page: &str) -> Sandbox {
-        let serial = COUNTER.fetch_add(1, Ordering::SeqCst);
         let label: String = page
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
             .collect();
-        let base = env::temp_dir().join(format!(
-            "devscout-documented-commands-{label}-{}-{serial}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
+        let base = test_process::fresh_dir(&format!("devscout-documented-commands-{label}"));
         let repo = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&repo).expect("create sandbox repository");

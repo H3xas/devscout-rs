@@ -3,8 +3,7 @@ use super::*;
 // The expected strings below pin the find output caps; the integration suite
 // also exercises the same caps end to end.
 fn find_cap_root(prefix: &str, entry_count: usize) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     let scout = root.join(".scout");
     std::fs::create_dir_all(&scout).unwrap();
     let entries: Vec<String> = (0..entry_count)
@@ -72,8 +71,7 @@ const STRINGS_RESW: &str =
 // -- built through the real resolver, not hand-authored JSON, so the test
 // cannot drift from the index the map path actually produces.
 fn name_index_root(prefix: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src").join("WidgetLedger.cs"), LEDGER_CS).unwrap();
     std::fs::write(root.join("src").join("Panel.xaml"), PANEL_XAML).unwrap();

@@ -15,9 +15,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // The shared core every case maps: the bus, the registry, the house handler
 // base, the messages, one publisher and one handler.
@@ -30,12 +27,7 @@ struct Fixture {
 
 impl Fixture {
     fn subset(extra: &[&str]) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-registration-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-registration");
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-registration-morphology");
         for name in CORE.iter().copied().chain(extra.iter().copied()) {

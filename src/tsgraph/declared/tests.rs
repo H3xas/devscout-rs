@@ -2,24 +2,16 @@ use super::*;
 use crate::tsgraph::read_ts_resolution;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 mod extension_replacement;
 mod package_map_targets;
 mod written_path_separators;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
 struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "devscout-declared-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
+        let path = crate::test_process::fresh_dir("devscout-declared-resolution");
         Self(path)
     }
     fn write(&self, name: &str, content: &str) {

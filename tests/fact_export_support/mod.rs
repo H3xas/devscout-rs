@@ -18,17 +18,13 @@
 mod test_process;
 
 use std::collections::BTreeMap;
-use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// The pinned identity every fixture commit is made with, so an export's
 /// `indexedHead` differs only by content.
@@ -44,37 +40,10 @@ pub struct Fixture {
 }
 
 fn scratch(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let wanted = env::temp_dir().join(format!(
-        "scout-fact-export-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::canonicalize(fresh_dir(wanted)).expect("canonicalize scratch dir")
-}
-
-/// Claims a new directory at `wanted`, or at the first free `-<n>` variant.
-///
-/// A name is never reopened, because a run whose process id and counter repeat
-/// an earlier run's would otherwise land on that run's committed copy, and the
-/// fixture's own `git commit` would then find nothing to commit.
-pub fn fresh_dir(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
-        }
-    }
-    panic!("no free scratch directory name for {}", wanted.display());
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-fact-export-{prefix}"
+    )))
+    .expect("canonicalize scratch dir")
 }
 
 fn fixture_root(language: &str) -> PathBuf {

@@ -10,9 +10,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // The default-rule files a `#[path]` attribute bypasses: rustc never
 // compiles them.
@@ -31,14 +28,10 @@ const BYPASSED: [&str; 9] = [
 const NESTED: [&str; 3] = ["tests/flight", "examples/glide", "benches/lift"];
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-cli-rust-targets-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-cli-rust-targets-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn copy_tree(from: &Path, to: &Path) {
