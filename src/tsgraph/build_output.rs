@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::modes::RefusedConfig;
 use super::packages::Packages;
-use super::{dir_of, join_rel, strip_jsonc, TSCONFIG_CHAIN_LIMIT};
+use super::{dir_of, join_rel, join_written, strip_jsonc, TSCONFIG_CHAIN_LIMIT};
 
 pub(super) struct BuildOutputs {
     mappings: HashMap<String, Mapping>,
@@ -102,7 +102,7 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
                             });
                             return None;
                         };
-                        *value = join_rel(dir_of(&rel), path);
+                        *value = join_written(dir_of(&rel), path);
                     }
                 }
             }
@@ -122,7 +122,7 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
         } else {
             format!("{next}.json")
         };
-        let Some(joined) = join_rel(dir_of(&rel), &spelled) else {
+        let Some(joined) = join_written(dir_of(&rel), &spelled) else {
             break;
         };
         rel = joined;

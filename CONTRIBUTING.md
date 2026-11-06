@@ -29,7 +29,9 @@ directory's own `README.md`.
 **Documented commands.** `cargo test --test documented_commands` runs every `console` block of
 `README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
 `docs/sample/`. If a command prints other output than its example, the test fails and names the
-page and the line. A change to a documented output updates its example in the same change.
+page, the line, the expected lines and the actual output. When a command exits with another status
+than the page declares, the test also fails. A change to a documented output updates its example
+in the same change.
 
 Before opening a pull request, run:
 

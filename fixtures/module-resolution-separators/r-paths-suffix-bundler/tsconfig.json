@@ -1,0 +1,1 @@
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "baseUrl": ".", "paths": {"@s/*": ["packages/lib/src/*\\index.ts"]}}}

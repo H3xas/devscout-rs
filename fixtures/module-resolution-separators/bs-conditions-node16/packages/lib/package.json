@@ -1,0 +1,1 @@
+{"name": "@probe/lib", "exports": {".": {"import": "./src\\x.ts", "require": "./src\\x.ts", "default": "./src/index.ts"}}}
