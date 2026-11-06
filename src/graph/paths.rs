@@ -296,14 +296,17 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // abstention and every reader of the per-overload tables would keep counting an
 // explicit implementation as a reachable overload and refuse or mis-bind a call
 // C# resolves.
-// v58 reads an Angular expression's number exactly where Angular's number scan
-// ends and keeps numbers and strings as separate tokens. A cached fragment of
-// an unchanged template records no `unparsed-expression` gap for a number that
-// an identifier follows, and records a gap with no reads for `.5`, `1_000` and
-// every other number form Angular accepts, so a map reusing it would keep that
-// missing row and those missing reads.
-// v59 binds an Angular `this['name']` read to the component member and refuses
-// every other use of `this` in an expression. A cached v58 fragment of an
+// v59 carries two changes at once. A tsconfig `paths` target and a bundler
+// module condition now resolve as TypeScript does, and the fragment generation
+// is the only trigger that rebuilds a graph whose files have not changed, so a
+// reused pair would keep the edges the older reading gave. A fragment also reads
+// an Angular expression's number exactly where Angular's number scan ends and
+// keeps numbers and strings as separate tokens: a cached fragment of an
+// unchanged template records no `unparsed-expression` gap for a number that an
+// identifier follows, and records a gap with no reads for `.5`, `1_000` and
+// every other number form Angular accepts.
+// v60 binds an Angular `this['name']` read to the component member and refuses
+// every other use of `this` in an expression. A cached v59 fragment of an
 // unchanged template records no read and no row for a quoted key on `this`,
 // and keeps the old partial reads for `this[key]` and `handle(this)`, so a map
 // reusing it would keep that member's edge missing and the refusal row absent.
@@ -452,6 +455,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v57.json",
     "fragments-v58.json",
     "fragments-index-v58.json",
+    "fragments-v59.json",
+    "fragments-index-v59.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
