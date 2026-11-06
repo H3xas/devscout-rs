@@ -8,6 +8,7 @@ mod dot_directories;
 mod esm_package_entries;
 mod extension_replacement;
 mod package_map_targets;
+mod written_path_separators;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 

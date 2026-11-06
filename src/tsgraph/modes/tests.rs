@@ -30,6 +30,18 @@ impl Drop for Temp {
 }
 
 #[test]
+fn written_path_separators_ac_6_extends_mode_chain_reads_backslash_as_slash() {
+    let temp = Temp::new();
+    temp.write("tsconfig.json", r#"{"extends":".\\cfg\\base.json"}"#);
+    temp.write(
+        "cfg/base.json",
+        r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
+    );
+    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    assert_eq!(scopes.get("src/x.ts").unwrap().mode, Mode::Node16);
+}
+
+#[test]
 fn module_resolution_ac_1_modes_follow_nearest_declaring_chain() {
     let temp = Temp::new();
     temp.write(
@@ -90,4 +102,95 @@ fn module_resolution_ac_6_refused_option_leaves_chain_without_a_mode() {
             field: "compilerOptions.moduleResolution".into()
         }]
     );
+}
+
+#[test]
+fn written_path_separators_ac_16_the_module_kind_follows_module_then_target() {
+    let cases = [
+        (r#"{"moduleResolution":"bundler"}"#, ModuleKind::CommonJs),
+        (
+            r#"{"moduleResolution":"bundler","target":"es5"}"#,
+            ModuleKind::CommonJs,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","target":"ES2015"}"#,
+            ModuleKind::Es,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","target":"es2030"}"#,
+            ModuleKind::CommonJs,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","target":null}"#,
+            ModuleKind::CommonJs,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","module":"commonjs"}"#,
+            ModuleKind::CommonJs,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","module":"node16"}"#,
+            ModuleKind::Node,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","module":"preserve"}"#,
+            ModuleKind::Preserve,
+        ),
+        (
+            r#"{"moduleResolution":"bundler","module":"amd"}"#,
+            ModuleKind::Other,
+        ),
+    ];
+    for (text, expected) in cases {
+        let temp = Temp::new();
+        temp.write("tsconfig.json", &format!(r#"{{"compilerOptions":{text}}}"#));
+        let scopes = read_modes(&temp.0, ["src/x.ts"]);
+        assert_eq!(
+            scopes.get("src/x.ts").unwrap().module_kind,
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn written_path_separators_ac_16_an_extends_chain_keeps_the_nearest_target() {
+    let temp = Temp::new();
+    temp.write(
+        "cfg/base.json",
+        r#"{"compilerOptions":{"target":"es2020"}}"#,
+    );
+    temp.write(
+        "tsconfig.json",
+        r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","target":null}}"#,
+    );
+    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    assert_eq!(
+        scopes.get("src/x.ts").unwrap().module_kind,
+        ModuleKind::CommonJs
+    );
+
+    let temp = Temp::new();
+    temp.write(
+        "cfg/base.json",
+        r#"{"compilerOptions":{"module":"commonjs"}}"#,
+    );
+    temp.write(
+        "tsconfig.json",
+        r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","target":"esnext"}}"#,
+    );
+    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    assert_eq!(
+        scopes.get("src/x.ts").unwrap().module_kind,
+        ModuleKind::CommonJs
+    );
+
+    let temp = Temp::new();
+    temp.write("cfg/base.json", r#"{"compilerOptions":{"target":"es5"}}"#);
+    temp.write(
+        "tsconfig.json",
+        r#"{"extends":"./cfg/base.json","compilerOptions":{"moduleResolution":"bundler","module":"esnext"}}"#,
+    );
+    let scopes = read_modes(&temp.0, ["src/x.ts"]);
+    assert_eq!(scopes.get("src/x.ts").unwrap().module_kind, ModuleKind::Es);
 }

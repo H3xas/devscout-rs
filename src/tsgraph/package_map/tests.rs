@@ -16,6 +16,9 @@ fn path(value: &str) -> OrderedValue {
 fn targets(answer: MapMatch) -> Vec<String> {
     if let MapMatch::Targets(targets) = answer {
         targets
+            .into_iter()
+            .map(|target| target.substituted)
+            .collect()
     } else {
         vec![]
     }

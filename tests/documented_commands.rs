@@ -4,7 +4,9 @@
 //! The pages come from the Git index, the sample comes from the files the index
 //! lists, and each page runs in its own sandbox. A documented line that no
 //! longer matches fails the test and names the page, the command line and both
-//! outputs, so there is no bless mode and no way to turn a check off.
+//! outputs. A command that exits with another status than the page declares also
+//! fails, and its failure shows the expected lines and the actual output, so
+//! there is no bless mode and no way to turn a check off.
 //!
 //! SAFETY: every spawned process gets `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB`
 //! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
@@ -475,12 +477,28 @@ impl Sandbox {
     }
 }
 
+const NO_LINES: &str = "(no lines)";
+
+/// Builds the evidence that both mismatch kinds share, so a reader gets the
+/// same expected and actual text whichever check failed first.
+fn mismatch_body(step: &Step, actual: &str) -> String {
+    let expected = if step.expected.is_empty() {
+        NO_LINES.to_string()
+    } else {
+        step.expected.join("\n")
+    };
+    let actual = if actual.is_empty() { NO_LINES } else { actual };
+    format!("expected:\n{expected}\nactual:\n{actual}")
+}
+
 fn compare(page: &str, step: &Step, actual: &str, status: i32) -> Result<(), String> {
     let command = format!("devscout {}", step.argv[1..].join(" "));
     if status != step.status {
         return Err(format!(
-            "{page}:{}: `{command}` exited with status {status}, but the page declares {}\nactual output:\n{actual}",
-            step.line, step.status
+            "{page}:{}: `{command}` exited with status {status}, but the page declares {}\n{}",
+            step.line,
+            step.status,
+            mismatch_body(step, actual)
         ));
     }
     let trimmed = actual.strip_suffix('\n').unwrap_or(actual);
@@ -489,9 +507,9 @@ fn compare(page: &str, step: &Step, actual: &str, status: i32) -> Result<(), Str
         return Ok(());
     }
     Err(format!(
-        "{page}:{}: `{command}` printed output that does not match its documented example\nexpected:\n{}\nactual:\n{actual}",
+        "{page}:{}: `{command}` printed output that does not match its documented example\n{}",
         step.line,
-        step.expected.join("\n")
+        mismatch_body(step, actual)
     ))
 }
 
@@ -866,6 +884,118 @@ fn documented_commands_ac_6_elision_and_status_lines() {
     let text = "```console\n$ devscout init --no-hooks\n...\n$ devscout refs Cart\n? 2\n...\n```\n";
     let failure = run_page_text(page, text).expect_err("a declared status of 2 must fail");
     assert!(failure.contains("declares 2"), "{failure}");
+}
+
+#[test]
+fn status_diagnostic_ac_1_a_status_mismatch_shows_the_expected_lines_and_the_actual_output() {
+    let page = "status.md";
+    let expected = "EXPECTED_SENTINEL";
+    let text = format!("```console\n$ devscout help\n? 7\n{expected}\n```\n");
+    let failure = run_page_text(page, &text).expect_err("a wrong declared status must fail");
+    let sandbox = Sandbox::new("probe");
+    let (actual, status) = sandbox.run(&step_of(&["help"]));
+    assert_eq!(status, 0, "`devscout help` must succeed in a fresh sandbox");
+    assert!(
+        !actual.is_empty(),
+        "`devscout help` must print its help text"
+    );
+    assert!(
+        failure.contains(&format!("{page}:2: `devscout help`")),
+        "the failure does not name the page and the command line: {failure}"
+    );
+    assert!(
+        failure.contains("exited with status 0"),
+        "the failure does not state the actual status: {failure}"
+    );
+    assert!(
+        failure.contains("declares 7"),
+        "the failure does not state the declared status: {failure}"
+    );
+    assert!(
+        failure.contains(&format!("expected:\n{expected}\n")),
+        "the failure does not show the expected lines: {failure}"
+    );
+    assert!(
+        failure.contains(&format!("actual:\n{actual}")),
+        "the failure does not show the complete actual output: {failure}"
+    );
+}
+
+#[test]
+fn status_diagnostic_ac_2_both_mismatch_kinds_share_one_body() {
+    let page = "status.md";
+    let step = Step {
+        line: 12,
+        argv: vec![
+            "devscout".to_string(),
+            "refs".to_string(),
+            "Cart".to_string(),
+        ],
+        status: 0,
+        expected: vec!["one line".to_string(), "...".to_string()],
+    };
+    let actual = "another line\n";
+    let status_failure = compare(page, &step, actual, 3).expect_err("a wrong status must fail");
+    let output_failure = compare(page, &step, actual, 0).expect_err("a changed output must fail");
+    let status_head = status_failure
+        .split_once('\n')
+        .expect("a status failure has more than one line")
+        .0;
+    let output_head = output_failure
+        .split_once('\n')
+        .expect("an output failure has more than one line")
+        .0;
+    assert!(
+        status_head.contains("exited with status 3") && status_head.contains("declares 0"),
+        "the status failure does not keep its own first line: {status_failure}"
+    );
+    let status_body = status_failure
+        .strip_prefix(status_head)
+        .expect("the first line starts the failure");
+    let output_body = output_failure
+        .strip_prefix(output_head)
+        .expect("the first line starts the failure");
+    assert_eq!(
+        status_body, output_body,
+        "the two mismatch kinds print different bodies"
+    );
+}
+
+#[test]
+fn status_diagnostic_ac_3_an_empty_section_shows_a_marker() {
+    let page = "status.md";
+    let step = Step {
+        line: 4,
+        argv: vec!["devscout".to_string(), "help".to_string()],
+        status: 0,
+        expected: Vec::new(),
+    };
+    let failure =
+        compare(page, &step, "some output\n", 0).expect_err("unexpected output must fail");
+    assert!(
+        failure.contains("expected:\n(no lines)\nactual:\nsome output\n"),
+        "an empty expected section does not show the marker: {failure}"
+    );
+
+    let step = Step {
+        expected: vec!["a line".to_string()],
+        ..step
+    };
+    let failure = compare(page, &step, "", 0).expect_err("missing output must fail");
+    assert!(
+        failure.contains("expected:\na line\nactual:\n(no lines)"),
+        "an empty actual section does not show the marker: {failure}"
+    );
+
+    let failure = compare(page, &step, "\n", 0).expect_err("a missing line must fail");
+    assert!(
+        !failure.contains("(no lines)"),
+        "one blank line is confused with an empty section: {failure}"
+    );
+    assert!(
+        failure.ends_with("actual:\n\n"),
+        "one blank line does not print as a blank line: {failure}"
+    );
 }
 
 #[test]

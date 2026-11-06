@@ -214,6 +214,38 @@ fn esm_package_entries_ac_3_written_typescript_main_takes_its_replacement_row() 
     }
 }
 
+// A `main` is path text, so a written backslash reads as a slash under ESM
+// usage too, at the root and in a nested manifest.
+#[test]
+fn esm_package_entries_ac_3_backslash_main_reads_as_a_slash() {
+    for manifest in [
+        r#"{"name":"pkg","type":"module","main":".\\src\\entry.js"}"#,
+        r#"{"name":"pkg","main":".\\src\\entry.js"}"#,
+    ] {
+        assert_esm_target(
+            manifest,
+            &["src/use.ts", "packages/pkg/src/entry.ts"],
+            "pkg",
+            Some("packages/pkg/src/entry.ts"),
+        );
+    }
+    for nested in [
+        r#"{"type":"module","main":".\\impl.js"}"#,
+        r#"{"main":".\\impl.js"}"#,
+    ] {
+        for mode in ESM_MODES {
+            let root = member(mode, r#"{"name":"pkg","type":"module"}"#);
+            root.write("packages/pkg/nest/package.json", nested);
+            let files = ["src/use.ts", "packages/pkg/nest/impl.ts"];
+            assert_eq!(
+                target(resolve(&root, &files, "pkg/nest", Usage::Import)).as_deref(),
+                Some("packages/pkg/nest/impl.ts"),
+                "{mode} {nested}"
+            );
+        }
+    }
+}
+
 #[test]
 fn esm_package_entries_ac_3_commonjs_package_main_keeps_its_lookup() {
     assert_esm_target(
