@@ -36,6 +36,8 @@ def stream(*messages):
 
 
 class BaselineTests(unittest.TestCase):
+    driver_shell = "sh"
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="clippy-selftest-")
         self.addCleanup(self.temp.cleanup)
@@ -92,7 +94,7 @@ sys.exit(int(os.environ.get("FIXTURE_" + side + "_EXIT", "0")))
                                        cwd=self.repo, env=ENV, stderr=subprocess.PIPE, text=True)
 
     def run_gate(self, expected=0, base=None):
-        result = subprocess.run(["sh", "tools/check-clippy-baseline.sh", base or self.base],
+        result = subprocess.run([self.driver_shell, "tools/check-clippy-baseline.sh", base or self.base],
                                 cwd=self.repo, env=self.env, capture_output=True, text=True,
                                 timeout=15)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
@@ -204,7 +206,7 @@ sys.exit(int(os.environ.get("FIXTURE_" + side + "_EXIT", "0")))
 
     def test_concurrent_checks_keep_their_temporary_folders_separate(self):
         def run():
-            return subprocess.run(["sh", "tools/check-clippy-baseline.sh", self.base],
+            return subprocess.run([self.driver_shell, "tools/check-clippy-baseline.sh", self.base],
                                   cwd=self.repo, env=self.env, capture_output=True, text=True,
                                   timeout=15)
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -218,25 +220,38 @@ sys.exit(int(os.environ.get("FIXTURE_" + side + "_EXIT", "0")))
         driver = self.repo / "tools/check-clippy-baseline.sh"
         driver.write_text(driver.read_text().replace(
             "runner=$!", 'printf "%s" "$!" > "$FIXTURE_RUNNER_PID"; kill -INT $$\nrunner=$!'))
-        stub = self.bin / "python3"
-        stub.write_text("#!/bin/sh\nexec sleep 30\n")
-        stub.chmod(0o755)
         pid_file = self.root / "runner-pid"
+        ready = self.root / "cargo-pid"
         self.env["FIXTURE_RUNNER_PID"] = str(pid_file)
-        result = subprocess.run(["sh", "tools/check-clippy-baseline.sh", self.base],
-                                cwd=self.repo, env=self.env, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=10)
-        self.assertEqual(result.returncode, 130)
-        pid = int(pid_file.read_text())
-        try:
-            with self.assertRaises(ProcessLookupError):
-                os.kill(pid, 0)
-            self.assertEqual(list(self.scratch.iterdir()), [])
-        finally:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+        self.env["FIXTURE_WAIT"] = str(ready)
+        for attempt in range(20):
+            with self.subTest(attempt=attempt):
+                process = subprocess.Popen(
+                    [self.driver_shell, "tools/check-clippy-baseline.sh", self.base],
+                    cwd=self.repo, env=self.env, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, text=True)
+                try:
+                    stdout, stderr = process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 130, stdout + stderr)
+                    self.assertEqual(stderr, "")
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(int(pid_file.read_text()), 0)
+                    if ready.exists():
+                        with self.assertRaises(ProcessLookupError):
+                            os.kill(int(ready.read_text()), 0)
+                    self.assertEqual(list(self.scratch.iterdir()), [])
+                finally:
+                    if process.poll() is None:
+                        for path in (pid_file, ready):
+                            if path.exists():
+                                try:
+                                    os.kill(int(path.read_text()), signal.SIGTERM)
+                                except ProcessLookupError:
+                                    pass
+                        process.kill()
+                        process.communicate(timeout=8)
+                    pid_file.unlink(missing_ok=True)
+                    ready.unlink(missing_ok=True)
 
     def test_signal_during_process_creation_still_reaps_the_child(self):
         pid_file = self.root / "spawned-pid"
@@ -280,7 +295,7 @@ module.Runner().run([sys.executable, "-c", "import time; time.sleep(30)"], "fail
             with self.subTest(signal=sig):
                 ready = self.root / "ready"
                 self.env["FIXTURE_WAIT"] = str(ready)
-                process = subprocess.Popen(["sh", "tools/check-clippy-baseline.sh", self.base],
+                process = subprocess.Popen([self.driver_shell, "tools/check-clippy-baseline.sh", self.base],
                                            cwd=self.repo, env=self.env, stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, text=True)
                 try:
@@ -303,5 +318,13 @@ module.Runner().run([sys.executable, "-c", "import time; time.sleep(30)"], "fail
                     ready.unlink(missing_ok=True)
 
 
-unittest.main(argv=[sys.argv[0]], verbosity=2)
+suite = unittest.TestSuite()
+for shell in ("sh", "dash", "bash"):
+    if shutil.which(shell, path=ENV["PATH"]) is None:
+        print(f"SKIP shell {shell}: unavailable", flush=True)
+        continue
+    shell_tests = type(f"BaselineTests_{shell}", (BaselineTests,), {"driver_shell": shell})
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(shell_tests))
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+sys.exit(not result.wasSuccessful())
 PYTEST

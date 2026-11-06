@@ -16,12 +16,14 @@ class Refusal(Exception):
 
 
 class Runner:
-    def __init__(self):
+    def __init__(self, stop_record=None):
         self.child = None
         self.starting = False
         self.pending_signal = None
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, self.interrupt)
+        if stop_record is not None and stop_record.exists():
+            self.interrupt(signal.SIGTERM, None)
 
     def interrupt(self, sig, _frame):
         if self.starting:
@@ -153,7 +155,7 @@ def compare(base, head, renames):
 
 
 def check(base_ref, work):
-    runner = Runner()
+    runner = Runner(Path(work) / "stop")
     label = display(base_ref)
     base = runner.run(["git", "rev-parse", "--verify", "--end-of-options", base_ref + "^{commit}"],
                       f"base {label} names no commit").decode().strip()

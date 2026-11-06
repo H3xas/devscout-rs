@@ -14,6 +14,8 @@ pending=0
 cleanup() {
   trap '' INT TERM HUP
   if [ -n "$runner" ]; then
+    # The child may not have installed its signal handlers yet.
+    : > "$work/stop"
     kill -TERM "$runner" 2>/dev/null || :
     wait "$runner" 2>/dev/null || :
   fi
