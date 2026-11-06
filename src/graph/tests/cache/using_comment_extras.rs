@@ -104,7 +104,7 @@ fn using_comment_extras_ac_5_a_prior_generation_cache_is_re_extracted() {
     // mtime, so this half fails the moment the generation move is reverted.
     let reused = temp_dir("using-comment-extras-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v57");
+    plant_cache_pair(&reused, &stale, index, "-v59");
     assert!(
         type_targets(&rebuild(&reused)).is_empty(),
         "reusing the lost-alias entry at the current generation leaves `W` unbound"

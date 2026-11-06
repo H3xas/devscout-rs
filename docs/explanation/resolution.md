@@ -251,6 +251,11 @@ of the reference itself. A declaration the scanner cannot read refuses the whole
 expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
 literal stays outside the grammar, and a literal `&&` is still the operator.
 
+The number grammar is Angular's: digits, a `.` fraction (also a leading `.5`), a `_` between two
+digits and an exponent with an optional sign are read, while a bad separator, an exponent with no
+digit, a number that an identifier follows and a number object key give one
+`unparsed-expression` row and no reads.
+
 A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
 `a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
 at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other

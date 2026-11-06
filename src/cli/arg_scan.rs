@@ -252,6 +252,14 @@ pub static VERBS: &[VerbScan] = &[
         help: SCAN_HELP,
     },
     VerbScan {
+        verb: "batch",
+        sub: None,
+        usage: &[usage::BATCH_USAGE],
+        flags: &[],
+        refusal: QUERY,
+        help: SCAN_HELP,
+    },
+    VerbScan {
         verb: "import-edges",
         sub: None,
         usage: &[usage::IMPORT_EDGES_USAGE],

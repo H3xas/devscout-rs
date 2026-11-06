@@ -36,6 +36,9 @@ mod package_map;
 mod packages;
 mod templates;
 mod workspaces;
+mod written_path;
+
+use written_path::{join_written, substitute_capture};
 
 use bindings::{file_imports, resolve_reexports, Exports};
 pub use config::{read_ts_resolution, ModuleConfig, TsResolution};
@@ -353,7 +356,7 @@ fn read_tsconfig_chain(reader: &InputReader, start: &str) -> Vec<ChainLink> {
                 } else {
                     format!("{ext}.json")
                 };
-                join_rel(&dir, &spelled)
+                join_written(&dir, &spelled)
             }
             _ => None,
         };
@@ -364,8 +367,10 @@ fn read_tsconfig_chain(reader: &InputReader, start: &str) -> Vec<ChainLink> {
 
 #[derive(Debug, Clone)]
 struct AliasTarget {
-    prefix: Option<String>,
-    suffix: String,
+    /// The target text the config writes, with its first `*` still in place.
+    written: String,
+    /// The directory that `written` resolves against.
+    base: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -428,11 +433,12 @@ fn read_ts_path_aliases(reader: &InputReader) -> TsPathAliases {
 fn aliases_from_chain(chain: &[ChainLink]) -> TsPathAliases {
     let paths_from = chain.iter().find(|c| c.cfg.paths().is_some());
     let base_url_from = chain.iter().find(|c| c.cfg.base_url().is_some());
-    let base_url_dir = base_url_from.and_then(|c| join_rel(&c.dir, c.cfg.base_url().unwrap_or("")));
+    let base_url_dir =
+        base_url_from.and_then(|c| join_written(&c.dir, c.cfg.base_url().unwrap_or("")));
     let mut aliases: Vec<Alias> = Vec::new();
     if let Some(pf) = paths_from {
         let base: Option<String> = match pf.cfg.base_url() {
-            Some(own) => join_rel(&pf.dir, own),
+            Some(own) => join_written(&pf.dir, own),
             None => base_url_dir.clone().or_else(|| Some(pf.dir.clone())),
         };
         for (pattern, targets) in pf.cfg.paths().expect("paths_from declares paths").iter() {
@@ -442,17 +448,9 @@ fn aliases_from_chain(chain: &[ChainLink]) -> TsPathAliases {
             let resolved: Vec<AliasTarget> = targets
                 .iter()
                 .filter_map(Value::as_str)
-                .map(|t| match t.find('*') {
-                    None => AliasTarget {
-                        prefix: join_rel(base.as_deref().unwrap_or(""), t),
-                        suffix: String::new(),
-                    },
-                    Some(star) => AliasTarget {
-                        prefix: Some(
-                            join_rel(base.as_deref().unwrap_or(""), &t[..star]).unwrap_or_default(),
-                        ),
-                        suffix: t[star + 1..].to_string(),
-                    },
+                .map(|t| AliasTarget {
+                    written: t.to_string(),
+                    base: base.clone(),
                 })
                 .collect();
             aliases.push(match pattern.find('*') {
@@ -592,7 +590,11 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
     for a in aliases {
         if !a.wildcard {
             if a.exact.as_deref() == Some(spec) {
-                return a.targets.iter().map(|t| t.prefix.clone()).collect();
+                return a
+                    .targets
+                    .iter()
+                    .map(|t| join_written(t.base.as_deref().unwrap_or(""), &t.written))
+                    .collect();
             }
             continue;
         }
@@ -607,16 +609,15 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
         let Some(mid) = rest.strip_suffix(a.suffix.as_str()) else {
             continue;
         };
+        // A capture goes into the first `*` only; an empty capture, and a
+        // target without a `*`, leave the target as written. `\` changes after
+        // the substitution.
         return a
             .targets
             .iter()
             .map(|t| {
-                let rest = if t.suffix.is_empty() {
-                    mid.to_string()
-                } else {
-                    format!("{mid}{}", t.suffix)
-                };
-                t.prefix.as_deref().and_then(|p| join_rel(p, &rest))
+                let base = t.base.as_deref().unwrap_or("");
+                join_written(base, &substitute_capture(&t.written, mid))
             })
             .collect();
     }
