@@ -1341,7 +1341,8 @@ fn runner_child_root(label: &str) -> PathBuf {
 /// Starts one child test of this binary again, with the inherited `SCOUT_`
 /// names that the runner must remove.
 fn start_runner_child(test_name: &str, base: &Path) -> Output {
-    let mut command = test_process::clean_command(std::env::current_exe().expect("test executable"));
+    let mut command =
+        test_process::clean_command(std::env::current_exe().expect("test executable"));
     command
         .args([test_name, "--exact", "--nocapture", "--test-threads=1"])
         .env(RUNNER_CHILD_ROOT, base)
