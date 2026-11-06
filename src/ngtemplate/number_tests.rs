@@ -116,5 +116,5 @@ fn angular_numeric_tokens_ac_5_numbers_and_strings_stay_operands() {
     let toks = lex("1 'a'", 1).expect("number and string");
     assert_eq!(toks.len(), 2);
     assert_eq!(toks[0].tok, Tok::Number);
-    assert_eq!(toks[1].tok, Tok::Str);
+    assert_eq!(toks[1].tok, Tok::Str(Some("a".to_string())));
 }

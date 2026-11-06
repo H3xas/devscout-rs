@@ -25,6 +25,7 @@ are invented. Nothing here is meant to build.
 | `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
 | `src/app/numeric-forms.component.ts` | `NumericForms` | `./numeric-forms.component.html` |
 | `src/app/numeric-forms.component.ts` | `NumericInline` | inline, the same number forms |
+| `src/app/keyed-panel.component.ts` | `Panel`, `InlinePanel` | `./keyed-panel.component.html`, and inline for the second |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -68,6 +69,11 @@ also holds the forms Angular refuses (`1__0`, `1_`, `1_.5`, `1._5`, `1e`, `1e+`,
 `1ex`). One line has a number before an identifier in a binding, and one has it
 in an action. One line has a microsyntax key after a number. Four lines hold
 object keys. Its inline companion holds the same lines.
+
+`keyed-panel.component.html` reads a member through `this` with a quoted key on
+each of its first two lines. Its third line names no member, and its last two
+lines use `this` in a form the scanner refuses. Its inline companion holds the
+same five lines.
 
 ## Sites without an edge
 

@@ -302,6 +302,11 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // an identifier follows, and records a gap with no reads for `.5`, `1_000` and
 // every other number form Angular accepts, so a map reusing it would keep that
 // missing row and those missing reads.
+// v59 binds an Angular `this['name']` read to the component member and refuses
+// every other use of `this` in an expression. A cached v58 fragment of an
+// unchanged template records no read and no row for a quoted key on `this`,
+// and keeps the old partial reads for `this[key]` and `handle(this)`, so a map
+// reusing it would keep that member's edge missing and the refusal row absent.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -445,6 +450,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v56.json",
     "fragments-v57.json",
     "fragments-index-v57.json",
+    "fragments-v58.json",
+    "fragments-index-v58.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
