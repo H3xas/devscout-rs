@@ -11,7 +11,7 @@ mod fixture;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use fixture::paused_map::{map_lock_is_held, AfterRelease, PausedMap};
 use fixture::{freshness_of, state_of, stderr_of, stdout_of, Fixture, BASELINE};
@@ -43,13 +43,9 @@ fn read_payload(file_path: &Path, body: &str, session: &str) -> String {
 fn hook_offers(fx: &Fixture, session: &str) -> bool {
     let file = fx.root.join("src/IWidget.cs");
     let payload = read_payload(&file, &fx.read("src/IWidget.cs"), session);
-    let mut child = Command::new(fixture::rust_bin())
+    let mut child = fx
+        .devscout_in(&fx.root)
         .args(["hook", "read"])
-        .current_dir(&fx.root)
-        .env("HOME", &fx.home)
-        .env("XDG_CONFIG_HOME", &fx.home)
-        .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
-        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

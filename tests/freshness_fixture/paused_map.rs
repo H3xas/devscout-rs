@@ -10,10 +10,10 @@
 use std::fs::{self, File};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use super::{rust_bin, Fixture};
+use super::Fixture;
 
 const HELD_WAIT: Duration = Duration::from_secs(60);
 
@@ -43,13 +43,9 @@ impl PausedMap {
             dir.display(),
             std::env::var("PATH").unwrap_or_default()
         );
-        let child = Command::new(rust_bin())
+        let child = fx
+            .devscout_in(&fx.root)
             .args(["map", "."])
-            .current_dir(&fx.root)
-            .env("HOME", &fx.home)
-            .env("XDG_CONFIG_HOME", &fx.home)
-            .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
             .env("PATH", path)
             .stdin(Stdio::null())
             .stdout(File::create(dir.join("map.stdout")).expect("create map stdout"))
@@ -142,13 +138,23 @@ fn signal(path: &Path) {
     let _ = fs::write(path, b"");
 }
 
+/// The first runnable `git` on this process's `PATH`, which the shim runs.
+///
+/// Read from `PATH` here rather than asked of a shell, because a test may
+/// start a process only through the clean start helper.
+fn real_git() -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|candidate| {
+            fs::metadata(candidate)
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+        .expect("git must be on PATH")
+}
+
 fn write_shim(dir: &Path, subcommand: &str, after: AfterRelease) {
-    let real = Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output()
-        .expect("locate git");
-    let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
-    assert!(!real.is_empty(), "git must be on PATH");
+    let real = real_git().display().to_string();
     let after = match after {
         AfterRelease::RunGit => "",
         AfterRelease::Fail => "  exit 1\n",
