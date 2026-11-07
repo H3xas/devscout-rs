@@ -204,20 +204,14 @@ pub fn record_exists(root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     use crate::freshness::record::read_record;
 
     // A root whose `.git` directory gives it an owner, so its session writes a
     // marker rather than clearing the state.
     fn git_root(label: &str) -> PathBuf {
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-freshness-publish-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(dir.join(".git")).unwrap();
+        let dir = crate::test_process::fresh_dir(&format!("scout-freshness-publish-{label}"));
+        fs::create_dir(dir.join(".git")).unwrap();
         dir
     }
 
