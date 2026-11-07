@@ -73,6 +73,12 @@ fn generic_alias_ac_4_top_level_head_keeps_the_invariant_argument_check() {
 }
 
 #[test]
+fn generic_alias_ac_4_non_alias_sibling_lookup_keeps_its_existing_admission() {
+    let types = "namespace Lib { class Box {} class Box<T> {} class Service { public void Save(Box<string> value) {} } }";
+    assert_eq!(targets(types, "using Lib; namespace App { class Host { void Run(Service s, Box<int> value) { s.Save(value); } } }"), vec!["Lib.Service"]);
+}
+
+#[test]
 fn generic_alias_ac_5_non_generic_argument_and_closed_aliases_still_admit() {
     let types = "namespace Lib { class Order {} class Box<T> {} class Envelope<T> {} class Service { public void Save(Envelope<Box<Order>> value) {} } }";
     for descriptor in ["Box<O>", "Closed"] {

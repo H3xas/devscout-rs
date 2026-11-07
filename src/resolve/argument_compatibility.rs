@@ -6,8 +6,9 @@ use super::argument_types::{materialize, substitute_receiver_type};
 use super::arity::{call_arity, method_call_admits};
 use super::edges::type_probe;
 use super::index::{DefIndex, MethodOverloadParams};
-use super::ladder::{resolve_ref, Resolution};
+use super::ladder::{resolve_ref_with_alias_eligibility, Resolution};
 use super::lambda_arity::{lambda_arity_admits, lambda_overload_admits};
+use super::levels::AliasEligibility;
 use super::members::inheritance_walk_find;
 use super::scope::FileContext;
 
@@ -589,9 +590,15 @@ fn resolve_type(
 ) -> Option<usize> {
     let ctx = contexts.get(file)?;
     let (head, arguments, _) = split_descriptor(descriptor)?;
-    let mut probe = type_probe(head, ns, outer);
-    probe.type_arg_count = (!arguments.is_empty()).then_some(arguments.len());
-    match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
+    let probe = type_probe(head, ns, outer);
+    match resolve_ref_with_alias_eligibility(
+        &probe,
+        &ctx.usings,
+        ns,
+        index,
+        contexts,
+        AliasEligibility::from_written_arity(Some(arguments.len())),
+    ) {
         Resolution::Resolved(found, _) => Some(found),
         _ => None,
     }
