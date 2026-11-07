@@ -20,8 +20,16 @@ pub(super) fn reusable(
         return Ok(false);
     }
     Ok(match freshness::record::owner_of(root) {
-        Some(_) => record.is_some_and(|r| {
-            freshness::record::read_digests(root).is_some_and(|d| d.generation == r.generation)
+        Some(owner) => record.is_some_and(|r| {
+            r.owner == owner
+                && r.artifacts.graph
+                    == freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root))
+                && r.artifacts.manifest
+                    == freshness::record::ArtifactIdentity::of(
+                        &freshness::record::state_dir(root).join(crate::layout::MANIFEST_FILE),
+                    )
+                && freshness::record::read_digests(root)
+                    .is_some_and(|d| d.generation == r.generation)
         }),
         None => true,
     })
@@ -37,13 +45,15 @@ pub(super) fn rebuild_scope(
         scope.extend(registered);
     }
     if let Some(value) = prior {
-        let prior_scope = value
-            .get("scoped_dirs")
-            .and_then(|value| match value {
-                Value::Array(items) => Some(items),
-                _ => None,
-            })
-            .ok_or_else(|| io::Error::other("cannot establish previous indexed scopes"))?;
+        let invalid = || io::Error::other("cannot establish previous indexed scopes");
+        let fields = value.as_object().ok_or_else(invalid)?;
+        let scopes: Vec<_> = fields
+            .iter()
+            .filter(|(name, _)| name == "scoped_dirs")
+            .collect();
+        let [(_, Value::Array(prior_scope))] = scopes.as_slice() else {
+            return Err(invalid());
+        };
         for value in prior_scope {
             scope.push(
                 value
@@ -83,14 +93,17 @@ fn registered_scope(root: &Path) -> io::Result<Option<Vec<String>>> {
     for entry in entries {
         let fields = entry.as_object().ok_or_else(invalid)?;
         let roots: Vec<_> = fields.iter().filter(|(name, _)| name == "root").collect();
-        if !roots.iter().any(|(_, value)| {
-            value
-                .as_str()
-                .is_some_and(|path| repo::resolve_path(Path::new(path)) == root)
-        }) {
+        let [(_, value)] = roots.as_slice() else {
+            return Err(invalid());
+        };
+        let path = value.as_str().ok_or_else(invalid)?;
+        if path.contains('\0') || !Path::new(path).is_absolute() {
+            return Err(invalid());
+        }
+        if repo::resolve_path(Path::new(path)) != root {
             continue;
         }
-        if roots.len() != 1 || found.is_some() {
+        if found.is_some() {
             return Err(invalid());
         }
         let scopes: Vec<_> = fields.iter().filter(|(name, _)| name == "scope").collect();

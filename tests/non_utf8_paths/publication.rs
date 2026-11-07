@@ -24,11 +24,21 @@ fn rewrite(fx: &fixture::Fixture, rel: &str, change: impl FnOnce(&mut Value)) {
 fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
     for (rel, field, old) in [
         (".git/scout/index-state.json", "version", Value::from(2)),
+        (
+            ".git/scout/index-state.json",
+            "owner",
+            Value::from("another-worktree"),
+        ),
         (".git/scout/index-digests.json", "version", Value::from(1)),
         (
             ".git/scout/graph/graph.json",
             "schema_version",
             Value::from(4),
+        ),
+        (
+            ".git/scout/index-state.json",
+            "artifacts",
+            serde_json::json!({"graph": null, "manifest": null}),
         ),
         (".git/scout/manifest.json", "path_encoding", Value::Null),
         (
@@ -152,6 +162,60 @@ fn non_utf8_paths_ac_5_corrupt_registered_scopes_do_not_broaden_a_rebuild() {
         fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
         before
     );
+}
+
+#[test]
+fn non_utf8_paths_ac_5_malformed_registry_roots_cannot_hide_scopes() {
+    for root in [
+        Value::Null,
+        Value::from(7),
+        Value::from(""),
+        Value::from("relative"),
+    ] {
+        let fx = mapped();
+        rewrite(&fx, ".git/scout/index-state.json", |value| {
+            value["version"] = 2.into();
+        });
+        let registry_path = fx.home.join("repos.json");
+        let mut registry: Value =
+            serde_json::from_slice(&fs::read(&registry_path).unwrap()).unwrap();
+        if root.is_null() {
+            registry["roots"][0].as_object_mut().unwrap().remove("root");
+        } else {
+            registry["roots"][0]["root"] = root;
+        }
+        let registry = serde_json::to_vec(&registry).unwrap();
+        fs::write(&registry_path, &registry).unwrap();
+        let manifest = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+        let record = fs::read(fx.record_path()).unwrap();
+        let out = fx.run(&["map", "a"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(fixture::stdout_of(&out).contains("cannot establish registered scopes"));
+        assert_eq!(
+            fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+            manifest
+        );
+        assert_eq!(fs::read(fx.record_path()).unwrap(), record);
+        assert_eq!(fs::read(registry_path).unwrap(), registry);
+    }
+}
+
+#[test]
+fn non_utf8_paths_ac_5_conflicting_prior_scopes_refuse_before_writes() {
+    let fx = mapped();
+    rewrite(&fx, ".git/scout/index-state.json", |value| {
+        value["version"] = 2.into();
+    });
+    let manifest_path = fx.root.join(".git/scout/manifest.json");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    let manifest = manifest.replacen('{', "{\"scoped_dirs\":[\"outside\"],", 1);
+    fs::write(&manifest_path, &manifest).unwrap();
+    let record = fs::read(fx.record_path()).unwrap();
+    let out = fx.run(&["map", "a"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(fixture::stdout_of(&out).contains("cannot establish previous indexed scopes"));
+    assert_eq!(fs::read_to_string(manifest_path).unwrap(), manifest);
+    assert_eq!(fs::read(fx.record_path()).unwrap(), record);
 }
 
 #[test]
