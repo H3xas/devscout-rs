@@ -6,19 +6,12 @@ mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 struct Tree(PathBuf);
 
 impl Tree {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "fragment-build-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let path = test_process::fresh_dir("fragment-build");
         fs::create_dir_all(path.join("src/nested")).unwrap();
         fs::write(path.join("src/nested/input.bin"), [0, 255, 1]).unwrap();
         fs::write(path.join("Cargo.lock"), "lock bytes\n").unwrap();

@@ -2,17 +2,11 @@ use super::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "release-fragment-map-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = crate::test_process::fresh_dir("release-fragment-map");
         fs::create_dir_all(root.join("src")).unwrap();
         for (name, text) in [
             ("A.cs", "namespace Orchard { public class Apple {} }"),
