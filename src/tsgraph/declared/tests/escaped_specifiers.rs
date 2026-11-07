@@ -81,6 +81,25 @@ fn escaped_string_values_ac_5_a_no_exports_subpath_reads_a_backslash_as_slash() 
 }
 
 #[test]
+fn escaped_string_values_ac_5_the_esm_subpath_join_reads_a_backslash_as_slash() {
+    for mode in ["node16", "nodenext"] {
+        let root = workspace(mode);
+        root.write(
+            "packages/nox/package.json",
+            r#"{"name":"@probe/nox","type":"module"}"#,
+        );
+        let files = ["app/use.ts", "packages/nox/src/x.ts"];
+        for spec in ["@probe/nox/src\\x.ts", "@probe/nox/src/x.ts"] {
+            assert_eq!(
+                target(resolve(&root, &files, spec, Usage::Import)).as_deref(),
+                Some("packages/nox/src/x.ts"),
+                "{mode} {spec}"
+            );
+        }
+    }
+}
+
+#[test]
 fn escaped_string_values_ac_5_the_legacy_relative_join_reads_a_backslash_as_slash() {
     let root = workspace("node10");
     for spec in ["./k\\l", ".\\k\\l"] {

@@ -405,7 +405,7 @@ impl Resolver<'_> {
     }
 
     fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
-        let Some(target) = join_rel(&package.dir, subpath) else {
+        let Some(target) = join_written(&package.dir, subpath) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         // A subpath that ends in `/` writes no extension, so only a nested
