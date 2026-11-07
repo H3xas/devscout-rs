@@ -22,22 +22,13 @@
 // never read and never written.
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-no-guess-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-no-guess-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {

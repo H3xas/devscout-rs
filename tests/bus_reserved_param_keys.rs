@@ -11,9 +11,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -22,13 +19,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-reserved-param-keys-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-reserved-param-keys");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-reserved-param-keys");
         for entry in fs::read_dir(&source).unwrap() {
             let entry = entry.unwrap();

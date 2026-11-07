@@ -35,8 +35,7 @@ fn js_math_round_matches_node_math_round_on_checked_values() {
 // subprocess byte-parity gate in the integration suite.
 
 fn clear_root(prefix: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     std::fs::create_dir_all(root.join(".scout")).unwrap();
     root
 }

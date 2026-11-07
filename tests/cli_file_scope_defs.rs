@@ -2,15 +2,11 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     base: PathBuf,
@@ -41,8 +37,7 @@ fn copy_tree(source: &Path, target: &Path) {
 
 impl Fixture {
     fn build(source: &str) -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let base = env::temp_dir().join(format!("scout-file-scope-{}-{n}", std::process::id()));
+        let base = test_process::fresh_dir("scout-file-scope");
         let repo = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -544,21 +539,21 @@ fn default_import_local_ac_6_unchanged_index_gains_the_binding_on_its_next_map()
     let fixture = fresh("default-imports");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v65.json"),
+        dir.join("fragments-v64.json"),
         dir.join("fragments-v43.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v65.json"),
+        dir.join("fragments-index-v64.json"),
         dir.join("fragments-index-v43.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v65.json").exists());
-    assert!(dir.join("fragments-index-v65.json").exists());
+    assert!(dir.join("fragments-v64.json").exists());
+    assert!(dir.join("fragments-index-v64.json").exists());
     assert!(!dir.join("fragments-v43.json").exists());
     assert!(!dir.join("fragments-index-v43.json").exists());
-    let cache = fs::read_to_string(dir.join("fragments-v65.json")).unwrap();
+    let cache = fs::read_to_string(dir.join("fragments-v64.json")).unwrap();
     assert!(cache.contains("\"default\":\"dialReading\""), "{cache}");
     let graph = fixture.graph();
     assert_eq!(
@@ -654,18 +649,18 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
     let fixture = fresh("mixed");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v65.json"),
+        dir.join("fragments-v64.json"),
         dir.join("fragments-v33.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v65.json"),
+        dir.join("fragments-index-v64.json"),
         dir.join("fragments-index-v33.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v65.json").exists());
-    assert!(dir.join("fragments-index-v65.json").exists());
+    assert!(dir.join("fragments-v64.json").exists());
+    assert!(dir.join("fragments-index-v64.json").exists());
     assert!(!dir.join("fragments-v33.json").exists());
     assert!(!dir.join("fragments-index-v33.json").exists());
     assert_eq!(def(&fixture.graph(), "main.js#localFn")["local"], true);
@@ -674,7 +669,7 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
 #[test]
 fn file_scope_defs_ac_8_invalid_local_cache_value_reextracts() {
     let fixture = fresh("mixed");
-    let cache = fixture.repo.join(".scout/graph/fragments-v65.json");
+    let cache = fixture.repo.join(".scout/graph/fragments-v64.json");
     let text = fs::read_to_string(&cache).unwrap();
     assert!(text.contains("\"local\":true"));
     fs::write(
@@ -980,8 +975,8 @@ fn iife_require_shadow_ac_4_queries_expose_the_recovered_local() {
 fn iife_require_shadow_ac_5_pre_fix_cache_of_unchanged_source_is_not_reused() {
     let fixture = fresh("iife-require-shadow");
     let dir = fixture.repo.join(".scout/graph");
-    let payload_path = dir.join("fragments-v65.json");
-    let index_path = dir.join("fragments-index-v65.json");
+    let payload_path = dir.join("fragments-v64.json");
+    let index_path = dir.join("fragments-index-v64.json");
     let cold = fresh("iife-require-shadow");
 
     let pre_fix: Value = serde_json::from_str(include_str!(

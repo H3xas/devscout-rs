@@ -2,14 +2,10 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -36,11 +32,7 @@ impl Case {
     }
 
     fn from(fixture_root: &str, name: &str) -> Self {
-        let root = env::temp_dir().join(format!(
-            "devscout-module-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-module-resolution");
         let repo = root.join("repo");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -263,8 +255,8 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
     )
     .unwrap();
     for (from, to) in [
-        ("fragments-v65.json", "fragments-v64.json"),
-        ("fragments-index-v65.json", "fragments-index-v64.json"),
+        ("fragments-v64.json", "fragments-v60.json"),
+        ("fragments-index-v64.json", "fragments-index-v60.json"),
     ] {
         fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
     }
@@ -274,9 +266,9 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
     let upgraded = case.graph();
     assert_eq!(edge_to(&upgraded, "src/impl/index.ts").len(), 1);
     assert!(edge_to(&upgraded, "src/foo.ts").is_empty());
-    assert!(graph_dir.join("fragments-v65.json").exists());
-    assert!(!graph_dir.join("fragments-v64.json").exists());
-    assert!(!graph_dir.join("fragments-index-v64.json").exists());
+    assert!(graph_dir.join("fragments-v64.json").exists());
+    assert!(!graph_dir.join("fragments-v60.json").exists());
+    assert!(!graph_dir.join("fragments-index-v60.json").exists());
 }
 
 fn import_targets(graph: &Value, file: &str, line: u64) -> Vec<String> {
@@ -346,11 +338,10 @@ fn escaped_string_values_ac_7_backslash_climb_matches_slash_climb() {
 }
 
 #[test]
-fn escaped_string_values_ac_9_a_previous_generation_pair_is_not_read() {
+fn escaped_string_values_ac_9_a_foreign_build_identity_pair_is_not_read() {
     let case = Case::from("module-resolution-escapes", "probe-bundler");
     let graph_dir = case.repo.join(".scout/graph");
     let current = devscout_rs::graph::fragment_generation();
-    let previous = current - 1;
     let fresh = case.graph();
     assert_eq!(
         import_targets(&fresh, "app/probe.ts", 6),
@@ -368,30 +359,30 @@ fn escaped_string_values_ac_9_a_previous_generation_pair_is_not_read() {
         serde_json::to_vec(&stale).unwrap(),
     )
     .unwrap();
-    for (from, to) in [
-        (
-            format!("fragments-v{current}.json"),
-            format!("fragments-v{previous}.json"),
-        ),
-        (
-            format!("fragments-index-v{current}.json"),
-            format!("fragments-index-v{previous}.json"),
-        ),
+    let foreign = "0".repeat(64);
+    for name in [
+        format!("fragments-v{current}.json"),
+        format!("fragments-index-v{current}.json"),
     ] {
-        fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
+        let path = graph_dir.join(name);
+        let mut stamped: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        stamped["build_identity"] = Value::String(foreign.clone());
+        fs::write(&path, serde_json::to_vec(&stamped).unwrap()).unwrap();
     }
 
     case.run(&["map", "."]);
 
-    let upgraded = case.graph();
+    let rebuilt = case.graph();
     assert_eq!(
-        import_targets(&upgraded, "app/probe.ts", 6),
+        import_targets(&rebuilt, "app/probe.ts", 6),
         ["app/g/h.ts".to_string()]
     );
-    assert!(graph_dir
-        .join(format!("fragments-v{current}.json"))
-        .exists());
-    assert!(!graph_dir
-        .join(format!("fragments-v{previous}.json"))
-        .exists());
+    for name in [
+        format!("fragments-v{current}.json"),
+        format!("fragments-index-v{current}.json"),
+    ] {
+        let stamped: Value =
+            serde_json::from_str(&fs::read_to_string(graph_dir.join(name)).unwrap()).unwrap();
+        assert_eq!(stamped["build_identity"], env!("FRAGMENT_BUILD_IDENTITY"));
+    }
 }

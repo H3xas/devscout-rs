@@ -39,6 +39,7 @@ Before opening a pull request, run:
 cargo fmt --all -- --check
 cargo clippy --lib --bins
 cargo clippy --all-targets
+sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
 sh tools/check-size-and-complexity.sh
 ```
@@ -60,7 +61,9 @@ of those attributes the tree may hold. That same ratchet caps every file under `
 800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption.
+check rejects an oversized file and an extra exemption. CI also runs
+`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
+all targets, including tests, while allowing the existing baseline.
 
 `cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
 `too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing
@@ -79,6 +82,19 @@ cargo deny check
 ```
 
 Its policy lives in `deny.toml` at the repo root.
+
+## Fragment cache policy
+
+Release preparation changes the numeric fragment cache/index generation once when opening or
+preparing a release and records one cache-rebuild Upgrade bullet. Feature changes take no number:
+the build hashes the complete `src/` tree and `Cargo.lock`, including source-package builds without
+Git. Both persisted headers must match that build identity, payload form and owner before reuse.
+
+An in-flight branch merging the release target keeps its established generation. Drop the branch's
+local numeric bump, new version-history comment and duplicate upgrade notice; retain the feature
+change, adapt its tests and regenerate storage documentation if needed. A moved target alone does
+not call for another number. Within a release, a changed build replaces the same cache/index paths
+on the next `map`; the identical build stays warm on unchanged input.
 
 ## Developer Certificate of Origin
 

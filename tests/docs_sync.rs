@@ -1306,14 +1306,7 @@ fn docs_sync_refusal_streams_ac_4_the_audit_streams_match_the_binary() {
 /// A temporary directory no other check shares: the process id and a counter
 /// of this process's own, so two checks running at once cannot collide.
 fn temp_dir(purpose: &str) -> PathBuf {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let base = std::env::temp_dir().join(format!(
-        "devscout-docs-sync-{purpose}-{}-{serial}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&base).expect("a temporary directory is writable");
-    base
+    test_process::fresh_dir(&format!("devscout-docs-sync-{purpose}"))
 }
 
 /// A source tree holding exactly the files given, for a case that has to fail.

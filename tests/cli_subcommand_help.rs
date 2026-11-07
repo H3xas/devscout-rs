@@ -12,26 +12,19 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use devscout_rs::cli::arg_scan::{row_for, VERBS};
 use devscout_rs::store;
 use devscout_rs::usage;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 const HELP_LIMIT: Duration = Duration::from_secs(20);
 
 fn temp_base(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-subcommand-help-{label}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp base");
-    fs::canonicalize(&dir).expect("canonicalize temp base")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-subcommand-help-{label}"
+    )))
+    .expect("canonicalize temp base")
 }
 
 fn write_source(root: &Path) {

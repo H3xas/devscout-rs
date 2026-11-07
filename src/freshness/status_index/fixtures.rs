@@ -7,7 +7,6 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::unix::{identity_key, kept_name, key};
@@ -16,37 +15,11 @@ use crate::freshness::record::owner_of;
 use crate::freshness::status::{git_status_paths, shared_status_paths, StatusPaths};
 use crate::layout;
 
-pub(super) static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 pub(super) fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let wanted = std::env::temp_dir().join(format!(
-        "scout-status-copy-{label}-{}-{n}",
-        std::process::id()
-    ));
-    fs::canonicalize(claim(wanted)).unwrap()
-}
-
-// A repeated process id and counter must not reopen an earlier run's
-// directory, whose copies and locks the test would then count as its own.
-pub(super) fn claim(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
-        }
-    }
-    panic!("no free scratch directory name for {}", wanted.display());
+    fs::canonicalize(crate::test_process::fresh_dir(&format!(
+        "scout-status-copy-{label}"
+    )))
+    .unwrap()
 }
 
 pub(super) fn git(dir: &Path, args: &[&str]) -> String {
