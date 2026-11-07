@@ -83,7 +83,7 @@ fn index_freshness_ac_6_two_maps_started_together_leave_one_valid_generation() {
 }
 
 #[test]
-fn index_freshness_ac_6_a_query_racing_a_locked_map_reports_index_changed() {
+fn index_freshness_ac_6_a_map_waits_for_a_held_lock_then_completes() {
     let (fx, _sha) = Fixture::mapped("ac6-lock", BASELINE);
 
     let held = fs::OpenOptions::new()
