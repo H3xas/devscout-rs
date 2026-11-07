@@ -61,10 +61,8 @@ pub const GRAPH_FILE: &str = "graph.json";
 
 /// The current generation's fragment cache.
 ///
-/// The generation in the name is the fragment schema version, bumped whenever
-/// the extractor starts recording something cached fragments lack; the rename
-/// IS the invalidation mechanism, so the number a reader reports can only be
-/// the one this name carries.
+/// Release preparation advances this number once. Within a release, the required
+/// source-content identity in both headers invalidates incompatible fragments.
 pub const FRAGMENT_CACHE_FILE: &str = "fragments-v65.json";
 
 /// The fragment cache's own index of what it holds, at the same generation.

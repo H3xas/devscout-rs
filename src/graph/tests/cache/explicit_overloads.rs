@@ -54,8 +54,10 @@ fn payload_without_the_mark() -> String {
                 .remove("explicitOverloads");
         }
     }
+    let runner = fresh().remove(SITE).unwrap();
     serde_json::to_string(&serde_json::json!({
         DOMAIN: {"mtime": 7, "fragment": value},
+        SITE: {"mtime": 7, "fragment": runner},
     }))
     .unwrap()
 }

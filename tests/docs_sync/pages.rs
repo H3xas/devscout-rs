@@ -1010,6 +1010,23 @@ pub fn storage_page() -> String {
     ));
 
     page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
+    page.push_str("## Fragment release generation and build identity\n\n");
+    page.push_str(
+        "After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. \
+         Feature changes take no new number. A build embeds a SHA256 identity over the complete \
+         `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, \
+         independent of Git, timestamps or checkout location. Source packages build without Git. \
+         Missing or unreadable required inputs fail the build.\n\n\
+         Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), \
+         the current `payload` form and the owning worktree. Reuse admits the entire pair and its \
+         matching entry keys before extraction planning. Missing, malformed, incompatible or \
+         disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
+         The next `map` extracts again and atomically replaces the same release-named files, \
+         including recovery from an interruption between their writes. No digest-named files \
+         accumulate. An identical build with unchanged input and configuration stays warm without \
+         extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.\n\n",
+    );
+
     page.push_str("## One owner per index\n\n");
     page.push_str(
         "The paths above are shared by every linked worktree of a repository, but the index is \

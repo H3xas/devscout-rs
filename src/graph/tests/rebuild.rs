@@ -9,6 +9,8 @@ fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
     let dir = temp_dir("rebuild-unchanged");
     fs::create_dir_all(graph_dir(&dir)).unwrap();
     fs::write(graph_json_path(&dir), b"{\"schema_version\":5,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
+    super::super::cache::write_fragments_cache(&dir, &OrderedMap::new()).unwrap();
+    super::super::cache::write_fragments_index(&dir, &OrderedMap::new()).unwrap();
     let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
     assert!(matches!(outcome, RebuildOutcome::NotRebuilt));
 }

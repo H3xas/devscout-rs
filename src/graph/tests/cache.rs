@@ -94,7 +94,7 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
 
     assert!(
         graph_dir(&dir).join("fragments-v65.json").exists(),
-        "the v62 payload cache is what gets written"
+        "the current payload cache is what gets written"
     );
     assert!(
         graph_dir(&dir).join("fragments-index-v65.json").exists(),
@@ -108,11 +108,9 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
     }
 }
 
-// --- The v62 cache generation --------------------------
-
 #[test]
-fn fragments_cache_v62_supersedes_earlier_generations() {
-    let dir = temp_dir("fragments-cache-v65-paths");
+fn fragments_cache_v65_supersedes_earlier_generations() {
+    let dir = temp_dir("fragments-cache-release-paths");
     assert_eq!(
         fragments_cache_path(&dir),
         graph_dir(&dir).join("fragments-v65.json")
@@ -132,7 +130,7 @@ fn fragments_cache_v62_supersedes_earlier_generations() {
     for generation in [
         "v27", "v28", "v29", "v30", "v31", "v32", "v33", "v34", "v35", "v36", "v37", "v38", "v39",
         "v40", "v41", "v42", "v43", "v44", "v45", "v46", "v47", "v48", "v49", "v50", "v51", "v52",
-        "v53", "v54", "v55", "v56", "v57", "v58", "v59", "v60", "v61",
+        "v53", "v54", "v55", "v56", "v57", "v58", "v59", "v60", "v61", "v62", "v63",
     ] {
         assert!(SUPERSEDED_CACHE_FILES.contains(&format!("fragments-{generation}.json").as_str()));
         assert!(
@@ -140,7 +138,7 @@ fn fragments_cache_v62_supersedes_earlier_generations() {
         );
     }
 
-    let dir = temp_dir("rebuild-v65");
+    let dir = temp_dir("rebuild-release");
     fs::create_dir_all(graph_dir(&dir)).unwrap();
     for earlier in ["v40", "v41"] {
         fs::write(
@@ -333,7 +331,7 @@ fn a_planted_v38_or_v39_pair_is_never_read_and_is_removed() {
 
     // The same entry at the current generation is reused on its matching
     // key, so the rename, not the payload, is what keeps it out.
-    let (_, control) = rebuilt_over_a_planted_pair("planted-v65-pair", "-v65");
+    let (_, control) = rebuilt_over_a_planted_pair("planted-current-pair", "-v65");
     assert!(control.defs.iter().any(|d| d.id == "App.Planted"));
 }
 
@@ -419,7 +417,12 @@ fn cs_fragment(value: serde_json::Value) -> AnyFragment {
 // to reuse.
 fn plant_cache_pair(dir: &std::path::Path, payload: &str, index: &str, generation: &str) {
     let form = crate::graph::cache::PAYLOAD_FORM;
-    let stamp = |entries: &str| format!(r#"{{"payload":{form},"owner":null,"entries":{entries}}}"#);
+    let identity = env!("FRAGMENT_BUILD_IDENTITY");
+    let stamp = |entries: &str| {
+        format!(
+            r#"{{"payload":{form},"build_identity":"{identity}","owner":null,"entries":{entries}}}"#
+        )
+    };
     fs::write(
         graph_dir(dir).join(format!("fragments{generation}.json")),
         stamp(payload),

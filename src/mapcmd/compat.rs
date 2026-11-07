@@ -8,6 +8,7 @@ pub(super) fn reusable(
     root: &Path,
     prior: Option<&Value>,
     record: Option<&freshness::record::Record>,
+    fragments_usable: bool,
 ) -> io::Result<bool> {
     freshness::record::validate_path_encodings(root)?;
     if !prior.is_some_and(manifest::has_current_paths)
@@ -15,7 +16,7 @@ pub(super) fn reusable(
     {
         return Ok(false);
     }
-    if !graph::fragments_reusable(root)? {
+    if !fragments_usable {
         return Ok(false);
     }
     Ok(match freshness::record::owner_of(root) {

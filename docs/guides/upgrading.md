@@ -16,9 +16,18 @@ an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
 The current fragment pair is `fragments-v65.json` and `fragments-index-v65.json`. The first
-`map` after upgrading extracts each file again once. A written transport type name then reads
-in the scope of its declaring type. It also reads in the nested types of the repository class
-bases of that type.
+`map` after upgrading extracts each file again once. Both headers require the current build's
+source-content identity, payload form and owner. A different build within the same release also
+re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.
+Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
+fact export refuses an unusable pair until `map` replaces it.
+
+A written transport type name reads in the scope of its declaring type. It also reads in the
+nested types of the repository class bases of that type.
+
+The native source-path storage transition establishes generation 65. Subsequent source changes
+within this release use the automatic build identity. Release preparation advances the numeric
+generation when opening or preparing a new release; feature work keeps that established number.
 
 ## Native source names
 
@@ -75,7 +84,7 @@ Two consequences follow for an upgrade, and one for a downgrade:
   v2 graph.json is rebuilt the same way a v1 one is.
 - **Schema 4 adds the optional `inside` edge key.** It marks an inbound edge whose reference lies
   inside the declaration of its target ([JSON output](../reference/json-output.md)). The next
-  `map` rebuilds a schema-3 graph.json and extracts each file again at fragment generation 55,
+  `map` rebuilds a schema-3 graph.json and extracts each file again at the release fragment generation,
   also when no source file changed. Current binaries require a rebuild of older graph schemas
   before queries can read them.
 

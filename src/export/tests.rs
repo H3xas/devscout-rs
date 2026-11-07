@@ -88,6 +88,8 @@ pub(super) fn indexed_root(label: &str) -> PathBuf {
     crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())
         .expect("write fragments");
+    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default())
+        .expect("write fragment index");
 
     let generation = record::new_generation("test");
     record::write_digests(&root, &generation, &BTreeMap::new()).expect("write digests");
@@ -429,6 +431,18 @@ fn fact_export_ac_4_the_payload_digest_covers_the_fact_lines_alone() {
         format!("sha256:{}", record::sha256_hex(body.as_bytes()))
     );
     assert_eq!(trailer["counts"]["definition"], 0);
+}
+
+#[test]
+fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
+    let root = indexed_root("release-generation");
+    let loaded = snapshot::load(&root, &root).unwrap();
+    let bytes = stream::render(&loaded).bytes();
+    let header: serde_json::Value =
+        serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 64);
+    assert!(header.get("build_identity").is_none());
+    assert!(header.get("buildIdentity").is_none());
 }
 
 // The temporary name beside `--out` is predictable -- a pid and a counter, the

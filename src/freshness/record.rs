@@ -265,48 +265,8 @@ pub(crate) enum DigestReadError {
     Changed,
 }
 
-pub(crate) fn validate_path_encodings(root: &Path) -> io::Result<()> {
-    for (path, version, fields) in [
-        (digest_path(root), DIGESTS_VERSION, &["files"][..]),
-        (
-            record_path(root),
-            RECORD_VERSION,
-            &["dirty_at_map", "config_inputs"][..],
-        ),
-    ] {
-        let Ok(bytes) = fs::read(path) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-            continue;
-        };
-        if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(version)) {
-            continue;
-        }
-        for field in fields {
-            match value.get(*field) {
-                Some(serde_json::Value::Object(entries)) => {
-                    for key in entries.keys() {
-                        crate::repo_path::RepoPath::from_key(key)?;
-                        if *field == "config_inputs" && key.contains('\0') {
-                            return Err(io::Error::other(crate::repo_path::INVALID_ENCODING));
-                        }
-                    }
-                }
-                Some(serde_json::Value::Array(entries)) => {
-                    for entry in entries {
-                        let key = entry
-                            .as_str()
-                            .ok_or_else(|| io::Error::other(crate::repo_path::INVALID_ENCODING))?;
-                        crate::repo_path::RepoPath::from_key(key)?;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(())
-}
+mod paths;
+pub(crate) use paths::{validate_path_encodings, validate_record_paths};
 
 /// Reads and validates the digest table, naming what stopped it.
 pub(crate) fn read_digests_strict(root: &Path) -> Result<DigestTable, DigestReadError> {
@@ -368,13 +328,17 @@ struct RawRecord {
     started_at: Option<String>,
 }
 
+mod snapshot;
+pub(crate) use snapshot::{read_record_file, restore_record, RecordFile};
+
 /// Reads what the record file at `root` currently holds.
 #[must_use]
 pub fn read_record(root: &Path) -> RecordState {
-    let Ok(text) = fs::read_to_string(record_path(root)) else {
-        return RecordState::Missing;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+    read_record_file(root).state()
+}
+
+fn parse_record(text: &str) -> RecordState {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return RecordState::Uncertifiable;
     };
     // `indexed_head` is legitimately null in a repository with no commit, so
@@ -661,6 +625,60 @@ mod tests {
         remove_state(&dir).unwrap();
         assert_eq!(read_record(&dir), RecordState::Missing);
         assert!(read_digests(&dir).is_none());
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_a_restore_puts_the_bytes_back() {
+        let dir = scratch("restore-bytes");
+        let record = sample();
+        write_record(&dir, &record).unwrap();
+        let prior = read_record_file(&dir);
+        let RecordFile::Bytes(bytes) = &prior else {
+            panic!("expected the record's bytes, got {prior:?}");
+        };
+        write_marker(&dir, "/tmp/repo/.git").unwrap();
+
+        restore_record(&dir, &prior).unwrap();
+
+        assert_eq!(&fs::read(record_path(&dir)).unwrap(), bytes);
+        assert_eq!(read_record(&dir), RecordState::Published(Box::new(record)));
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_a_restore_of_no_record_removes_the_marker_only() {
+        let dir = scratch("restore-absent");
+        write_digests(&dir, "gen", &BTreeMap::new()).unwrap();
+        let prior = read_record_file(&dir);
+        assert_eq!(prior, RecordFile::Absent);
+        write_marker(&dir, "/tmp/repo/.git").unwrap();
+
+        restore_record(&dir, &prior).unwrap();
+        restore_record(&dir, &prior).unwrap();
+
+        assert!(!record_path(&dir).exists());
+        assert_eq!(read_digests(&dir).unwrap().generation, "gen");
+    }
+
+    #[test]
+    fn map_in_progress_ac_3_an_unreadable_record_is_not_restored() {
+        let dir = scratch("restore-unreadable");
+        fs::create_dir_all(record_path(&dir)).unwrap();
+        let prior = read_record_file(&dir);
+        assert_eq!(prior, RecordFile::Unreadable);
+        assert_eq!(prior.state(), RecordState::Missing);
+        assert_eq!(read_record(&dir), RecordState::Missing);
+
+        restore_record(&dir, &prior).expect_err("unknown bytes cannot be restored");
+        assert!(record_path(&dir).is_dir());
+    }
+
+    #[test]
+    fn a_record_that_is_not_utf8_reads_as_missing() {
+        let dir = scratch("not-utf8");
+        fs::create_dir_all(state_dir(&dir)).unwrap();
+        fs::write(record_path(&dir), [0xff, 0xfe, b'{']).unwrap();
+        assert_eq!(read_record(&dir), RecordState::Missing);
+        assert_eq!(read_record_file(&dir).state(), RecordState::Missing);
     }
 
     #[test]
