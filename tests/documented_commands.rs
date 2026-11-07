@@ -1321,12 +1321,7 @@ fn non_utf8_scout_name() -> OsString {
 
 /// A fresh folder the parent gives the child test, with no earlier run in it.
 fn runner_child_root(label: &str) -> PathBuf {
-    let base = env::temp_dir().join(format!(
-        "devscout-runner-env-{label}-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).expect("create the child root");
+    let base = test_process::fresh_dir(&format!("devscout-runner-env-{label}"));
     fs::canonicalize(&base).expect("canonicalize the child root")
 }
 
