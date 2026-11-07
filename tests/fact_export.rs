@@ -873,11 +873,7 @@ fn fact_export_pin_coverage_ac_4_the_evidence_word_follows_the_recorded_fields()
 
 #[test]
 fn escaped_string_values_ac_8_unresolved_facts_carry_the_decoded_target() {
-    let source = std::env::temp_dir().join(format!(
-        "scout-escaped-string-export-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&source);
+    let source = test_process::fresh_dir("scout-escaped-string-export");
     fs::create_dir_all(source.join("src")).expect("create the scratch repository");
     fs::write(
         source.join("tsconfig.json"),
