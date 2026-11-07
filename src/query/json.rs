@@ -106,7 +106,7 @@ fn push_occurrence(fields: &mut Vec<(&'static str, J)>, occurrence_index: Option
 }
 fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
@@ -124,10 +124,10 @@ fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
 }
 fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("toFile", path_json(&r.to_file.clone())),
-        ("to", identifier_json(&r.to.clone())),
+        ("toFile", path_json(&r.to_file)),
+        ("to", identifier_json(&r.to)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
     // `source` is appended after `heuristic`, the same append-last/omit-when-empty
@@ -144,9 +144,9 @@ fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
 }
 fn j_import_row(r: &query::ImportRow) -> J {
     let mut fields = vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("target", path_json(&r.target)),
+        ("target", J::Str(r.target.clone())),
     ];
     if !r.source.is_empty() {
         fields.push(("source", J::Str(r.source.clone())));
@@ -191,8 +191,8 @@ fn j_possible_route(
                     site_identifier_json(publisher_file, &publisher_line.to_string()),
                 ),
                 ("message", identifier_json(message)),
-                ("handler", identifier_json(&handler.to_string())),
-                ("handlerFile", path_json(&handler_file.to_string())),
+                ("handler", identifier_json(handler)),
+                ("handlerFile", path_json(handler_file)),
             ]),
         ),
         (
@@ -209,11 +209,11 @@ fn j_possible_route(
 
 pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
     J::Obj(vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
         ("message", identifier_json(&r.message)),
-        ("to", identifier_json(&r.to.clone())),
-        ("toFile", path_json(&r.to_file.clone())),
+        ("to", identifier_json(&r.to)),
+        ("toFile", path_json(&r.to_file)),
         ("evidence", J::Str(r.evidence.clone())),
         ("direction", J::Str(r.direction.as_str().to_string())),
         ("why", J::Str(Why::BusHop.as_str().to_string())),
@@ -227,9 +227,9 @@ pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
 
 fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
     J::Obj(vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("origin", identifier_json(&r.origin.clone())),
+        ("origin", identifier_json(&r.origin)),
         ("raw", J::Str(r.raw.clone())),
         ("candidateCount", J::UInt(r.candidate_count as u64)),
     ])
@@ -272,7 +272,7 @@ pub(super) fn read_model_fields(model: &query::ReadModel) -> Vec<(&'static str, 
         fields.push((
             "span",
             J::Obj(vec![
-                ("file", path_json(&sp.file.clone())),
+                ("file", path_json(&sp.file)),
                 ("startLine", J::UInt(sp.start_line as u64)),
                 ("endLine", J::UInt(sp.end_line as u64)),
                 ("source", J::Str(sp.source.clone())),
@@ -423,7 +423,7 @@ pub(super) fn refs_model_fields(
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("resolved".to_string())),
         ("query", identifier_json(&model.query)),
-        ("id", identifier_json(&model.id.clone())),
+        ("id", identifier_json(&model.id)),
         ("kind", J::Str(model.kind.clone())),
         (
             "sites",
@@ -433,7 +433,7 @@ pub(super) fn refs_model_fields(
                     .iter()
                     .map(|s| {
                         J::Obj(vec![
-                            ("file", path_json(&s.file.clone())),
+                            ("file", path_json(&s.file)),
                             ("line", J::UInt(s.line as u64)),
                         ])
                     })
@@ -501,7 +501,7 @@ pub(super) fn refs_model_fields(
 
 fn j_impact_row(r: &query::ImpactRow) -> J {
     let mut fields = vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("viaCount", J::UInt(r.via_count as u64)),
         ("ambiguousCount", J::UInt(r.ambiguous_count as u64)),
@@ -637,7 +637,7 @@ pub(super) fn impact_model_fields(
                         })
                         .chain(model.braked_files.iter().map(|b| {
                             J::Obj(vec![
-                                ("file", path_json(&b.file.clone())),
+                                ("file", path_json(&b.file)),
                                 ("indegree", J::UInt(b.indegree as u64)),
                             ])
                         }))
@@ -675,7 +675,7 @@ pub(crate) fn impact_model_to_json(query_str: &str, model: &query::ImpactModel) 
 // last like every other hit row this module builds.
 pub(super) fn j_imported_row(r: &query::ImportedRow) -> J {
     J::Obj(vec![
-        ("file", path_json(&r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("repo", J::Str(r.repo.clone())),
         ("importedKind", J::Str(r.imported_kind.clone())),
@@ -700,7 +700,7 @@ pub(super) fn imported_section_fields(
         (
             "provenance",
             J::Obj(vec![
-                ("id", identifier_json(&provenance.id.clone())),
+                ("id", J::Str(provenance.id.clone())),
                 ("producer", J::Str(provenance.producer.clone())),
                 ("formatVersion", J::UInt(provenance.format_version)),
             ]),

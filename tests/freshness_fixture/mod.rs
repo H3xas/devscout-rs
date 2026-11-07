@@ -13,7 +13,7 @@
 #![allow(dead_code)]
 
 #[path = "../test_process/mod.rs"]
-mod test_process;
+pub(crate) mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};

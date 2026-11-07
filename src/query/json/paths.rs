@@ -32,3 +32,23 @@ pub(super) fn site_identifier_json(file: &str, suffix: &str) -> J {
         J::Str(format!("{file}:{suffix}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn non_utf8_paths_ac_8_import_text_is_not_a_source_identity() {
+        let key = crate::repo_path::RepoPath::from_bytes(b"src/\xff.ts")
+            .unwrap()
+            .key();
+        let row = crate::query::ImportRow {
+            file: key.clone(),
+            line: 1,
+            target: key.clone(),
+            source: String::new(),
+        };
+        let value: serde_json::Value =
+            serde_json::from_str(&super::super::j_import_row(&row).to_json_string()).unwrap();
+        assert_eq!(value["file"]["encoding"], "unix-bytes");
+        assert_eq!(value["target"], key);
+    }
+}

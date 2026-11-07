@@ -440,7 +440,7 @@ fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
     let bytes = stream::render(&loaded).bytes();
     let header: serde_json::Value =
         serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
-    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 64);
+    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 65);
     assert!(header.get("build_identity").is_none());
     assert!(header.get("buildIdentity").is_none());
 }

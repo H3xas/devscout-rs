@@ -33,10 +33,7 @@ pub(super) fn tests_model_fields(model: &query::TestsModel) -> Vec<(&'static str
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("resolved".to_string())),
         ("query", crate::query::json::identifier_json(&model.query)),
-        (
-            "symbol",
-            crate::query::json::identifier_json(&model.symbol.clone()),
-        ),
+        ("symbol", crate::query::json::identifier_json(&model.symbol)),
         (
             "defFiles",
             J::Arr(
@@ -55,7 +52,7 @@ pub(super) fn tests_model_fields(model: &query::TestsModel) -> Vec<(&'static str
                     .iter()
                     .map(|r| {
                         let mut fields = vec![
-                            ("file", crate::query::json::path_json(&r.file.clone())),
+                            ("file", crate::query::json::path_json(&r.file)),
                             (
                                 "testDefs",
                                 J::Arr(
@@ -135,7 +132,7 @@ fn name_hint_json(hint: &[query::NameHintRow]) -> J {
         hint.iter()
             .map(|row| {
                 J::Obj(vec![
-                    ("file", crate::query::json::path_json(&row.file.clone())),
+                    ("file", crate::query::json::path_json(&row.file)),
                     (
                         "references",
                         J::Arr(

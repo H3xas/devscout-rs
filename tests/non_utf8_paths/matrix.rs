@@ -275,6 +275,21 @@ fn non_utf8_paths_ac_4_native_changes_use_exact_baselines() {
         fixture::state_of(&fx.run(&["read", "Shape0", "--json"])),
         "stale"
     );
+    let manifest = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+    let record = fs::read(fx.record_path()).unwrap();
+    write_native(&fx, b"src/project-\xff.csproj", "<Project />\n");
+    let out = fx.run(&["map", "."]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(fixture::stdout_of(&out).contains("configuration paths must be valid UTF-8"));
+    assert_eq!(fs::read(fx.record_path()).unwrap(), record);
+    assert_eq!(
+        fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+        manifest
+    );
+    assert_eq!(
+        fixture::state_of(&fx.run(&["read", "Shape0", "--json"])),
+        "unknown"
+    );
 }
 
 #[test]

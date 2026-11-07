@@ -4,7 +4,7 @@
 
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
-mod test_process;
+use fixture::test_process;
 
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
