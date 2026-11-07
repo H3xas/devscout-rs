@@ -1,0 +1,9 @@
+{{later}}
+@let later = source;
+@if (ready; as user) {
+  @for (item of items; track item; let i = $index) {
+    <div>{{item.name}} {{i}} {{user}} {{later}} {{caption}}</div>
+  } @empty { {{item}} }
+} @else { {{user}} }
+<ng-template #ref>{{child}}<span #child></span></ng-template>
+{{ref}} {{child}} {{missing}}

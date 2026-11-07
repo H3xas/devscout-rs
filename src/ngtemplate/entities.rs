@@ -23,6 +23,8 @@
 pub(super) struct Decoded {
     pub(super) text: String,
     pub(super) lines: Vec<usize>,
+    pub(super) origins: Vec<usize>,
+    pub(super) ends: Vec<usize>,
 }
 
 // Case-sensitive, and only these five: the full HTML vocabulary is out of
@@ -41,6 +43,8 @@ const NAMED: &[(&str, char)] = &[
 pub(super) fn decode(source: &str, first_line: usize) -> Result<Decoded, ()> {
     let mut text = String::with_capacity(source.len());
     let mut lines = Vec::with_capacity(source.len());
+    let mut origins = Vec::with_capacity(source.len());
+    let mut ends = Vec::with_capacity(source.len());
     let mut line = first_line;
     let mut i = 0;
     while i < source.len() {
@@ -48,7 +52,15 @@ pub(super) fn decode(source: &str, first_line: usize) -> Result<Decoded, ()> {
         let c = rest.chars().next().expect("the remainder is not empty");
         if c == '&' {
             if let Some((decoded, consumed)) = reference(rest) {
-                push(&mut text, &mut lines, decoded, line);
+                push(
+                    &mut text,
+                    &mut lines,
+                    &mut origins,
+                    &mut ends,
+                    decoded,
+                    line,
+                    (i, i + consumed),
+                );
                 i += consumed;
                 continue;
             }
@@ -56,13 +68,37 @@ pub(super) fn decode(source: &str, first_line: usize) -> Result<Decoded, ()> {
                 if reference(&rest[1..]).is_some() {
                     // The second ampersand begins a complete reference, which
                     // the ordinary pass decodes; only this one stays raw.
-                    push(&mut text, &mut lines, '&', line);
+                    push(
+                        &mut text,
+                        &mut lines,
+                        &mut origins,
+                        &mut ends,
+                        '&',
+                        line,
+                        (i, i + 1),
+                    );
                     i += 1;
                 } else {
                     // A raw `&&` is one operator, so its second ampersand
                     // cannot begin a declaration.
-                    push(&mut text, &mut lines, '&', line);
-                    push(&mut text, &mut lines, '&', line);
+                    push(
+                        &mut text,
+                        &mut lines,
+                        &mut origins,
+                        &mut ends,
+                        '&',
+                        line,
+                        (i, i + 1),
+                    );
+                    push(
+                        &mut text,
+                        &mut lines,
+                        &mut origins,
+                        &mut ends,
+                        '&',
+                        line,
+                        (i, i + 1),
+                    );
                     i += 2;
                 }
                 continue;
@@ -71,21 +107,44 @@ pub(super) fn decode(source: &str, first_line: usize) -> Result<Decoded, ()> {
                 return Err(());
             }
         }
-        push(&mut text, &mut lines, c, line);
+        push(
+            &mut text,
+            &mut lines,
+            &mut origins,
+            &mut ends,
+            c,
+            line,
+            (i, i + c.len_utf8()),
+        );
         if c == '\n' {
             line += 1;
         }
         i += c.len_utf8();
     }
-    Ok(Decoded { text, lines })
+    Ok(Decoded {
+        text,
+        lines,
+        origins,
+        ends,
+    })
 }
 
 // Appends one scalar and the physical line of every byte it emits, so the
 // lexer's byte offsets stay aligned with the source map.
-fn push(text: &mut String, lines: &mut Vec<usize>, c: char, line: usize) {
+fn push(
+    text: &mut String,
+    lines: &mut Vec<usize>,
+    origins: &mut Vec<usize>,
+    ends: &mut Vec<usize>,
+    c: char,
+    line: usize,
+    span: (usize, usize),
+) {
     let mut buf = [0u8; 4];
     let width = c.encode_utf8(&mut buf).len();
     lines.resize(lines.len() + width, line);
+    origins.resize(origins.len() + width, span.0);
+    ends.resize(ends.len() + width, span.1);
     text.push(c);
 }
 

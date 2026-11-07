@@ -221,6 +221,10 @@ after a configuration edit. It reads `stale` until the next `map` resolves the g
 
 ## Angular templates
 
+For devscout 0.11.0, Angular 18.2.x, pinned to 18.2.10, is the single template baseline.
+Binding follows the compiler binder's lexical declaration identities, rather than runtime
+evaluation order or TypeScript type checking.
+
 A component is a class in a `.ts` file with a `@Component({...})` decorator. The decorator is
 matched on the identifier `Component`, and its argument must be an object literal. Each field, get
 or set accessor, method and constructor parameter property of an exported component class is a
@@ -231,7 +235,10 @@ The template is the `templateUrl` file or the inline `template` string. A `templ
 relative to the component file's directory, with or without `./`, and `../` is allowed. Both
 values must be one plain string literal. An external template is its own graph source, so an edit
 to only the `.html` file is seen by the next `map`. An inline template counts its lines from the
-line where its string starts.
+line where its string starts. Unmodeled JavaScript escapes, including Unicode/hex escapes
+and line continuations, refuse the complete inline literal with `unparsed-expression`; their raw
+spelling cannot safely stand in for declarations or delimiters. Exact cooking/source-span
+conformance is outside this scope baseline.
 
 The scanner reads `*ngIf`, `*ngFor` and other structural directives, `[x]`, `[attr.x]`,
 `[class.x]`, `[style.x]`, `(x)`, `[(x)]`, and `{{ }}` in text and in plain attribute values. The
@@ -278,17 +285,46 @@ ampersand before a letter or `#` starts a declaration, and an unreadable declara
 whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
 reads.
 
-Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
-of a structural directive and `let-x` on `ng-template` cover the host element and its children.
-`$event` covers its own event binding. A local never hides a keyed read: `this['title']` still
-reads `title` in the scope of `let-title`. A dotted `this.title` keeps the local rule.
+Declarations belong to views. Ordinary HTML elements share their containing view; loop,
+conditional branch, empty, switch-case, defer main/placeholder/loading/error, plain `ng-template`
+and `ng-content` fallback bodies have child views. The first declaration of a name in a view
+wins, and lookup uses the nearest view before its parents. Closing an HTML element cannot end a
+block view.
+
+`@for` declares its item, `$index`, `$first`, `$last`, `$even`, `$odd`, `$count` and comma-separated
+`let` aliases. Its iterable uses the containing view; tracking and body expressions use the loop
+view. A `track` expression is required. `@empty` is a sibling view, so it sees outer declarations
+but none of that loop's declarations. A primary `@if` alias belongs only to its branch and its
+descendants. The condition, sibling `@else if`/`@else` and following text do not acquire it.
+Angular 18.2.10 rejects an alias on `@else if`.
+
+`@let` and references (`#ref` or `ref-`) are collected before expressions are resolved. Reads
+before a declaration, and a let's own initializer, therefore bind to that declaration. This does
+not certify runtime use-before-initialization. References on a plain `ng-template` belong to the
+containing view; references inside its body belong to its child view. Neither kind of declaration
+leaks to sibling views. A dotted `this.name` bypasses a let declaration but retains the pinned
+binder behavior for references and older variable kinds. A keyed `this['name']` is always a
+component read. `$event` is local only to its event binding.
+
+The existing structural-directive adapter supplies embedded views to the same resolver. Its
+initializer expressions use the containing view, while its host and children use its embedded
+view. A plain template's host bindings use the containing view and its `let-` variables belong to
+the child view. Completing the structural grammar and general lexical/span conformance remains
+outside the built-in block scope contract; unmodeled inputs remain explicit refusals in the
+[oracle corpus](../../bench/angular-scope/README.md).
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,
 `template-url-non-literal`, `unknown-member` and `inline-template-substitution`
-([JSON output](../reference/json-output.md#angular-template-reads)). A built-in control flow block
-gives a row on the line that opens it, and its body is still scanned without the block's locals.
-A member inherited from a base class is an `unknown-member` row, because the base is not followed.
+([JSON output](../reference/json-output.md#angular-template-reads)). Supported block headers and
+bodies bind normally. Malformed or unmodeled declarations and uncertain scope boundaries give
+`unparsed-expression` and discard reads from the uncertain region; if its boundary cannot be
+proven, the whole template is refused. Missing tracking, invalid aliases, crossed HTML/block
+boundaries, ICU text and unmodeled defer triggers are examples. The comparison retains each
+refusal's input, region, concrete reason and production diagnostic. Syntax from newer Angular
+versions, including exponentiation and template literals, is not accepted as 18.2.10 syntax.
+A local produces neither a member edge nor an `unknown-member` row. An actual missing or inherited
+component member keeps `unknown-member`, because base members are not followed.
 
 TypeScript member reads are not indexed. A `refs` member answer whose owner is a TypeScript class
 prints a note that its rows are Angular template reads only, and `--json` carries

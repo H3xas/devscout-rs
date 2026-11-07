@@ -1,0 +1,3809 @@
+[
+  {
+    "id": "upstream-145",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "abc"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-166",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "abc"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-188",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "abc"
+        },
+        {
+          "line": 2,
+          "name": "abc"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-211",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "name"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        },
+        {
+          "line": 4,
+          "name": "abc"
+        },
+        {
+          "line": 5,
+          "name": "name"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-242",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "items"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-260",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "items"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-271",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "upstream-298",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "items"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-314",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-330",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 9,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-360",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 3,
+          "name": "value"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-378",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 3,
+          "name": "value"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-395",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-419",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "myValue"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-429",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "upstream-440",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "upstream-454",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "upstream-467",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "upstream-480",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "myHandler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-493",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "myHandler"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-506",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-521",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 13,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 17,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 18,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 3,
+          "name": "name"
+        },
+        {
+          "line": 5,
+          "name": "name"
+        },
+        {
+          "line": 9,
+          "name": "name"
+        },
+        {
+          "line": 11,
+          "name": "name"
+        },
+        {
+          "line": 14,
+          "name": "name"
+        },
+        {
+          "line": 16,
+          "name": "name"
+        },
+        {
+          "line": 19,
+          "name": "name"
+        },
+        {
+          "line": 21,
+          "name": "name"
+        },
+        {
+          "line": 23,
+          "name": "name"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-573",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 3,
+          "name": "name"
+        },
+        {
+          "line": 5,
+          "name": "name"
+        },
+        {
+          "line": 7,
+          "name": "name"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-593",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 13,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 17,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 18,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-654",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-674",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-690",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-712",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "items"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-734",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-752",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-766",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-782",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-798",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-814",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-834",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-850",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-867",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-883",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "cond"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-901",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 5,
+          "name": "cond"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-919",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-939",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-956",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "value"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-963",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "age"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-970",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "obs"
+        }
+      ]
+    }
+  },
+  {
+    "id": "upstream-978",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 2,
+          "name": "value"
+        }
+      ]
+    }
+  },
+  {
+    "id": "zorro-103",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 25,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 37,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 44,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 5,
+          "name": "nzId"
+        },
+        {
+          "line": 6,
+          "name": "nzOpen"
+        },
+        {
+          "line": 7,
+          "name": "nzDisabled"
+        },
+        {
+          "line": 8,
+          "name": "nzMode"
+        },
+        {
+          "line": 9,
+          "name": "noAnimation"
+        },
+        {
+          "line": 10,
+          "name": "noAnimation"
+        },
+        {
+          "line": 11,
+          "name": "nzMaxTagPlaceholder"
+        },
+        {
+          "line": 12,
+          "name": "nzRemoveIcon"
+        },
+        {
+          "line": 13,
+          "name": "nzPlaceHolder"
+        },
+        {
+          "line": 14,
+          "name": "nzMaxTagCount"
+        },
+        {
+          "line": 15,
+          "name": "nzCustomTemplate"
+        },
+        {
+          "line": 16,
+          "name": "nzTokenSeparators"
+        },
+        {
+          "line": 17,
+          "name": "nzShowSearch"
+        },
+        {
+          "line": 18,
+          "name": "nzAutoFocus"
+        },
+        {
+          "line": 19,
+          "name": "listOfTopItem"
+        },
+        {
+          "line": 20,
+          "name": "onInputValueChange"
+        },
+        {
+          "line": 21,
+          "name": "onTokenSeparate"
+        },
+        {
+          "line": 22,
+          "name": "onItemDelete"
+        },
+        {
+          "line": 23,
+          "name": "onKeyDown"
+        },
+        {
+          "line": 27,
+          "name": "nzShowArrow"
+        },
+        {
+          "line": 28,
+          "name": "nzLoading"
+        },
+        {
+          "line": 29,
+          "name": "nzOpen"
+        },
+        {
+          "line": 29,
+          "name": "nzShowSearch"
+        },
+        {
+          "line": 30,
+          "name": "nzSuffixIcon"
+        },
+        {
+          "line": 32,
+          "name": "nzMaxMultipleCount"
+        },
+        {
+          "line": 33,
+          "name": "listOfValue"
+        },
+        {
+          "line": 34,
+          "name": "isMaxTagCountSet"
+        },
+        {
+          "line": 38,
+          "name": "status"
+        },
+        {
+          "line": 45,
+          "name": "nzClearIcon"
+        },
+        {
+          "line": 45,
+          "name": "onClearSelection"
+        },
+        {
+          "line": 50,
+          "name": "nzBackdrop"
+        },
+        {
+          "line": 51,
+          "name": "nzDropdownMatchSelectWidth"
+        },
+        {
+          "line": 51,
+          "name": "triggerWidth"
+        },
+        {
+          "line": 52,
+          "name": "nzDropdownMatchSelectWidth"
+        },
+        {
+          "line": 52,
+          "name": "triggerWidth"
+        },
+        {
+          "line": 55,
+          "name": "nzDropdownClassName"
+        },
+        {
+          "line": 56,
+          "name": "nzOpen"
+        },
+        {
+          "line": 57,
+          "name": "positions"
+        },
+        {
+          "line": 58,
+          "name": "onClickOutside"
+        },
+        {
+          "line": 59,
+          "name": "setOpenState"
+        },
+        {
+          "line": 60,
+          "name": "onPositionChange"
+        },
+        {
+          "line": 63,
+          "name": "nzDropdownStyle"
+        },
+        {
+          "line": 64,
+          "name": "nzOptionHeightPx"
+        },
+        {
+          "line": 65,
+          "name": "nzOptionOverflowSize"
+        },
+        {
+          "line": 66,
+          "name": "nzDropdownMatchSelectWidth"
+        },
+        {
+          "line": 67,
+          "name": "dropDownPosition"
+        },
+        {
+          "line": 68,
+          "name": "dropDownPosition"
+        },
+        {
+          "line": 69,
+          "name": "dropDownPosition"
+        },
+        {
+          "line": 70,
+          "name": "dropDownPosition"
+        },
+        {
+          "line": 72,
+          "name": "noAnimation"
+        },
+        {
+          "line": 73,
+          "name": "noAnimation"
+        },
+        {
+          "line": 74,
+          "name": "listOfContainerItem"
+        },
+        {
+          "line": 75,
+          "name": "nzMenuItemSelectedIcon"
+        },
+        {
+          "line": 76,
+          "name": "nzNotFoundContent"
+        },
+        {
+          "line": 77,
+          "name": "activatedValue"
+        },
+        {
+          "line": 78,
+          "name": "listOfValue"
+        },
+        {
+          "line": 79,
+          "name": "nzDropdownRender"
+        },
+        {
+          "line": 80,
+          "name": "compareWith"
+        },
+        {
+          "line": 81,
+          "name": "nzMode"
+        },
+        {
+          "line": 82,
+          "name": "isMaxLimitReached"
+        },
+        {
+          "line": 83,
+          "name": "onKeyDown"
+        },
+        {
+          "line": 84,
+          "name": "onItemClick"
+        },
+        {
+          "line": 85,
+          "name": "nzScrollToBottom"
+        }
+      ]
+    }
+  },
+  {
+    "id": "material-select",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 10,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 14,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 3,
+          "name": "open"
+        },
+        {
+          "line": 7,
+          "name": "_valueId"
+        },
+        {
+          "line": 9,
+          "name": "placeholder"
+        },
+        {
+          "line": 15,
+          "name": "triggerValue"
+        },
+        {
+          "line": 36,
+          "name": "_overlayPanelClass"
+        },
+        {
+          "line": 37,
+          "name": "_scrollStrategy"
+        },
+        {
+          "line": 38,
+          "name": "_preferredOverlayOrigin"
+        },
+        {
+          "line": 39,
+          "name": "panelOpen"
+        },
+        {
+          "line": 40,
+          "name": "_positions"
+        },
+        {
+          "line": 41,
+          "name": "_overlayWidth"
+        },
+        {
+          "line": 42,
+          "name": "close"
+        },
+        {
+          "line": 43,
+          "name": "_onAttached"
+        },
+        {
+          "line": 44,
+          "name": "close"
+        },
+        {
+          "line": 49,
+          "name": "_getPanelTheme"
+        },
+        {
+          "line": 50,
+          "name": "id"
+        },
+        {
+          "line": 51,
+          "name": "multiple"
+        },
+        {
+          "line": 52,
+          "name": "ariaLabel"
+        },
+        {
+          "line": 53,
+          "name": "_getPanelAriaLabelledby"
+        },
+        {
+          "line": 54,
+          "name": "panelClass"
+        },
+        {
+          "line": 56,
+          "name": "_panelDoneAnimatingStream"
+        },
+        {
+          "line": 57,
+          "name": "_handleKeydown"
+        }
+      ]
+    }
+  },
+  {
+    "id": "loop-context",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "item"
+        },
+        {
+          "line": 1,
+          "name": "i"
+        },
+        {
+          "line": 1,
+          "name": "n"
+        },
+        {
+          "line": 1,
+          "name": "$first"
+        },
+        {
+          "line": 1,
+          "name": "$last"
+        },
+        {
+          "line": 1,
+          "name": "$even"
+        },
+        {
+          "line": 1,
+          "name": "$odd"
+        },
+        {
+          "line": 1,
+          "name": "item"
+        },
+        {
+          "line": 1,
+          "name": "i"
+        }
+      ]
+    }
+  },
+  {
+    "id": "conditional-siblings",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "user"
+        },
+        {
+          "line": 1,
+          "name": "user"
+        },
+        {
+          "line": 1,
+          "name": "user"
+        },
+        {
+          "line": 1,
+          "name": "user"
+        }
+      ]
+    }
+  },
+  {
+    "id": "let-forward-self",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "value"
+        },
+        {
+          "line": 1,
+          "name": "value"
+        },
+        {
+          "line": 1,
+          "name": "value"
+        },
+        {
+          "line": 1,
+          "name": "value"
+        }
+      ]
+    }
+  },
+  {
+    "id": "reference-forward",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "reference-template",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "first-declaration",
+    "identity": "unrepresented",
+    "scan": {}
+  },
+  {
+    "id": "nearest-later",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "switch-siblings",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "defer-siblings",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "content-fallback",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "ordinary-elements",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "event-local",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "save"
+        },
+        {
+          "line": 1,
+          "name": "$event"
+        }
+      ]
+    }
+  },
+  {
+    "id": "no-track",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "crossing",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    }
+  },
+  {
+    "id": "else-alias",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "alias"
+        }
+      ]
+    }
+  },
+  {
+    "id": "bad-alias",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "i"
+        }
+      ]
+    }
+  },
+  {
+    "id": "duplicate-alias",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "i"
+        }
+      ]
+    }
+  },
+  {
+    "id": "structural-host",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "user"
+        },
+        {
+          "line": 1,
+          "name": "local"
+        }
+      ]
+    }
+  },
+  {
+    "id": "structural-for",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "items"
+        },
+        {
+          "line": 1,
+          "name": "track"
+        }
+      ]
+    }
+  },
+  {
+    "id": "template-host",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "save"
+        }
+      ]
+    }
+  },
+  {
+    "id": "encoded-delimiters",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "literal-delimiters",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unclosed-let",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unclosed-block",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-0",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-1",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-2",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-3",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-4",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-5",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-6",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-7",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-8",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-9",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-10",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-11",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-12",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-13",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-14",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-15",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-16",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-17",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-18",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-19",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-20",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-21",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-22",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "nested-23",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 1,
+          "name": "ix"
+        },
+        {
+          "line": 1,
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-compare-tight",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-compare-tight",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-compare-spaced",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-compare-spaced",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-compare-multiline",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-compare-multiline",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 2,
+          "name": "b"
+        },
+        {
+          "line": 3,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-compare-lte",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-compare-lte",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-object-tight",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-object-tight",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-object-spaced",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-object-spaced",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-object-nested",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-object-nested",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-object-array",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 1,
+          "name": "suffix"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-object-array",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 1,
+          "name": "suffix"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-close-single",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-close-single",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-close-double",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-close-double",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-close-escaped",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-close-escaped",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-block-single",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-block-single",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-block-double",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-block-double",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-markup-single",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-markup-single",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-markup-close",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-markup-close",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-markup-comment",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-markup-comment",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-markup-double",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-markup-double",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "x"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-nested-call",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-nested-call",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-string-opener",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-string-opener",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-text-unicode-prefix",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-attr-unicode-prefix",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-block-literal-then-real",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "title"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-unterminated-quote",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-unterminated-quote-newline",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-unterminated-interpolation",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-bad-expression-then-valid",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-mismatched-nesting",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ],
+      "reads": [
+        {
+          "line": 2,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-stray-close",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-ordinary-markup",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        },
+        {
+          "line": 1,
+          "name": "later"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-comments",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-raw-text",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-if",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "title"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-for",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-let",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ],
+      "reads": [
+        {
+          "line": 1,
+          "name": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-template-literal",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-power",
+    "identity": "unrepresented",
+    "scan": {
+      "reads": [
+        {
+          "line": 1,
+          "name": "a"
+        },
+        {
+          "line": 1,
+          "name": "b"
+        }
+      ]
+    }
+  },
+  {
+    "id": "boundary-feature-in",
+    "identity": "unrepresented",
+    "scan": {
+      "gaps": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  }
+]

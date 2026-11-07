@@ -17,6 +17,8 @@ use std::process::Output;
 
 use serde_json::Value;
 
+#[path = "cli_angular_templates/control_flow_scope.rs"]
+mod control_flow_scope;
 #[path = "cli_angular_templates/entity_cache.rs"]
 mod entity_cache;
 #[path = "cli_angular_templates/entity_decoding.rs"]
@@ -535,7 +537,6 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
         let keyed_ts = "src/app/keyed-panel.component.ts";
         let refused_lines = (10u64..=25).chain([27]);
         let mut rows: Vec<(String, u64, String)> = vec![
-            (GAP_HTML.to_string(), 1, "control-flow-block".to_string()),
             (GAP_HTML.to_string(), 5, "unknown-member".to_string()),
             (keyed_html.to_string(), 3, "unknown-member".to_string()),
             (keyed_html.to_string(), 4, "unparsed-expression".to_string()),
@@ -570,7 +571,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
         rows
     };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 46);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 45);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),
@@ -579,7 +580,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
     );
     assert_eq!(
         edges_of(&graph, &gap_showcase, "ready"),
-        [site(GAP_HTML, 4)]
+        [site(GAP_HTML, 1), site(GAP_HTML, 4)]
     );
     let keys: Vec<&String> = graph.as_object().unwrap().keys().collect();
     assert_eq!(keys.last().unwrap().as_str(), "template_unsupported");

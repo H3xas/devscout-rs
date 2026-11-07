@@ -170,9 +170,10 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
                 });
             }
             ("templateUrl", None) => component.gaps.push(gap(GapReason::TemplateUrlNonLiteral)),
-            ("template", Some((raw, line))) => {
+            ("template", Some((raw, line))) if supported_inline(&raw) => {
                 component.inline = Some(scan_template(&cook(&raw), line));
             }
+            ("template", Some(_)) => component.gaps.push(gap(GapReason::UnparsedExpression)),
             ("template", None) => component
                 .gaps
                 .push(gap(GapReason::InlineTemplateSubstitution)),
@@ -219,6 +220,23 @@ fn cook(raw: &str) -> String {
         }
     }
     out
+}
+
+// An unmodeled JavaScript escape can manufacture a declaration or delimiter;
+// scanning its raw spelling would invent component reads.
+fn supported_inline(raw: &str) -> bool {
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\'
+            && !matches!(
+                chars.next(),
+                Some('n' | 'r' | 't' | '\\' | '\'' | '"' | '`' | '$' | '/')
+            )
+        {
+            return false;
+        }
+    }
+    true
 }
 
 // The instance members of a class body, one row per name at its first

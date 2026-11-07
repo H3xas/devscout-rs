@@ -44,7 +44,8 @@ argument. The class also declares
 
 `search-list.component.html` declares a `#ref`, a `let-x` on `ng-template`, an
 `*ngFor` item with `index as`, an `*ngIf` with `as`, and `$event`. Each local has
-the name of a field of the class. Only the last line reads the field `item`
+the name of a field of the class. References are scoped to their containing view;
+a plain template creates a child view for its body. Only the last line reads the field `item`
 outside the local's scope.
 
 The three panels declare a field with the same name. The first two templates
@@ -77,8 +78,8 @@ same five lines.
 
 ## Sites without an edge
 
-`gap-showcase.component.html` opens a control flow block. The markup inside the
-block still gives an edge. The template also holds a binding whose encoded
+`gap-showcase.component.html` opens a conditional block. Its condition and body
+both bind normally under the Angular 18.2.10 baseline. The template also holds a binding whose encoded
 conjunction now decodes, and it reads a member of the base class, which gives an
 `unknown-member` row.
 `template-sources.component.ts` names a template that does not exist, takes its
