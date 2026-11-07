@@ -21,6 +21,7 @@ use super::refusal::ExportRefusal;
 use super::snapshot;
 use super::stream;
 
+mod causes;
 mod key_order;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);

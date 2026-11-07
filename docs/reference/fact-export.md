@@ -187,12 +187,13 @@ lines themselves rather than over a table of them.
 The header's `freshness` is the query vocabulary observed at export time:
 `fresh`, `stale` (with `indexedHead`, `currentHead` and `changedFiles`), or
 `unknown` with a reason (`no-index-state`, `git-unavailable`, `other-worktree`,
-`validation-budget`, `index-changed`). A stale index, or one published by another
-worktree, still exports and is labelled — the consumer decides what to do with
+`validation-budget`, `digest-table-unavailable`, `index-changed`). A stale index, or one
+published by another worktree, still exports and is labelled — the consumer decides what to do with
 it.
 
 An export refuses when it cannot state what it read, or when the index moves
-under it. One stderr line, exit status 1, no stream on stdout, no `--out` file:
+under it. One stderr line, exit status 1, no stream on stdout, and no creation or
+replacement of the requested `--out` file:
 
 ```text
 devscout export: refused (<reason>): <detail>; run `devscout map`, then export again
@@ -202,14 +203,18 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | --- | --- |
 | `no-index` | No repository, or a repository with neither a record nor a graph |
 | `no-index-state` | A graph with no published record: an index from before provenance was recorded, or a tree outside Git |
-| `legacy-index` | A record or digest table this build cannot certify |
+| `legacy-index` | An uncertifiable record, a missing digest table, or a pre-existing graph/manifest certification mismatch |
 | `artifact-missing` | A private artifact the export reads is absent |
-| `artifact-unreadable` | A private artifact is present but does not parse |
-| `unknown-generation` | A private artifact is of a generation this build does not know |
-| `index-changed` | A `map` is running, a `map` ran while the export read, or an artifact is not the one the record certifies |
+| `artifact-unreadable` | A private artifact, including the digest table, is present but cannot be read or parsed |
+| `unknown-generation` | An unsupported artifact format/version, or a readable digest table already belonging to another publication generation |
+| `index-changed` | A running/interrupted `map`, or a record/generation or artifact transition observed during export (including a digest table changing during its strict read) |
 
 The export reads one published generation or refuses: it brackets its reads with
-the artifact identities the record certifies and compares them again at the end.
+start and end observations, separately checking the publication certificates. A usable matching
+digest table is required even for a clean tree. Static missing, unreadable, unsupported or
+foreign-generation tables retain the refusal causes above; copied graph/manifest identities
+remain uncertifiable even when their bytes match. These failures do not imply that the index
+moved during export. An observed closing transition takes precedence over a static refusal.
 `legacy-index`, `no-index` and `no-index-state` are the compatibility story for
 older indexes — the recovery is always one `devscout map`.
 

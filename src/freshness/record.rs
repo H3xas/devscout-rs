@@ -266,20 +266,38 @@ pub(crate) enum DigestReadError {
 
 /// Reads and validates the digest table, naming what stopped it.
 pub(crate) fn read_digests_strict(root: &Path) -> Result<DigestTable, DigestReadError> {
+    read_digests_bracketed(root, &mut |_| {})
+}
+
+fn read_digests_bracketed(
+    root: &Path,
+    between: &mut dyn FnMut(&Path),
+) -> Result<DigestTable, DigestReadError> {
     let path = digest_path(root);
     let before = ArtifactIdentity::of(&path);
-    let text = fs::read_to_string(&path).map_err(|_| DigestReadError::Missing)?;
-    let raw: RawDigests = serde_json::from_str(&text).map_err(|_| DigestReadError::Unreadable)?;
-    if raw.format != DIGESTS_FORMAT || raw.version != DIGESTS_VERSION {
-        return Err(DigestReadError::UnknownFormat);
-    }
-    if before.is_none() || before != ArtifactIdentity::of(&path) {
+    let result = (|| {
+        let text = fs::read_to_string(&path).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                DigestReadError::Missing
+            } else {
+                DigestReadError::Unreadable
+            }
+        })?;
+        let raw: RawDigests =
+            serde_json::from_str(&text).map_err(|_| DigestReadError::Unreadable)?;
+        if raw.format != DIGESTS_FORMAT || raw.version != DIGESTS_VERSION {
+            return Err(DigestReadError::UnknownFormat);
+        }
+        Ok(DigestTable {
+            generation: raw.generation,
+            files: raw.files,
+        })
+    })();
+    between(&path);
+    if before != ArtifactIdentity::of(&path) {
         return Err(DigestReadError::Changed);
     }
-    Ok(DigestTable {
-        generation: raw.generation,
-        files: raw.files,
-    })
+    result
 }
 
 /// Writes the digest table, by atomic rename like every other artifact.
@@ -479,7 +497,7 @@ mod tests {
     use crate::atomic_file::test_support::{plant_file, tries, with_candidates};
     use std::collections::BTreeMap;
 
-    fn scratch(label: &str) -> PathBuf {
+    pub(super) fn scratch(label: &str) -> PathBuf {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
@@ -678,3 +696,6 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"[\n  1,\n  2,\n  3\n]\n");
     }
 }
+
+#[cfg(test)]
+mod cause_tests;

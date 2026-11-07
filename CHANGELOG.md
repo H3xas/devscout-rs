@@ -63,6 +63,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Queries distinguish unusable freshness metadata from an observed index change, including on
+  clean trees. Export preserves the same distinction in its
+  [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
+
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
   entity name, which 0.10.0 missed
   ([Transport facts](docs/reference/fact-export.md#transport-address)).

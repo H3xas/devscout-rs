@@ -69,6 +69,8 @@ pub enum UnknownReason {
     /// -- an index built before this record existed, a 0.9.0 one, or a corrupt
     /// one.
     NoIndexState,
+    /// The digest table is unavailable or cannot certify this published generation.
+    DigestTableUnavailable,
     /// Git could not answer: `rev-parse HEAD` did not resolve, or the status
     /// read failed. Also this root not being a git repository at all.
     GitUnavailable,
@@ -88,6 +90,7 @@ impl UnknownReason {
     pub fn as_str(self) -> &'static str {
         match self {
             UnknownReason::NoIndexState => "no-index-state",
+            UnknownReason::DigestTableUnavailable => "digest-table-unavailable",
             UnknownReason::GitUnavailable => "git-unavailable",
             UnknownReason::OtherWorktree => "other-worktree",
             UnknownReason::ValidationBudget => "validation-budget",
@@ -197,6 +200,10 @@ mod tests {
             "validation-budget"
         );
         assert_eq!(UnknownReason::IndexChanged.as_str(), "index-changed");
+        assert_eq!(
+            UnknownReason::DigestTableUnavailable.as_str(),
+            "digest-table-unavailable"
+        );
     }
 
     #[test]
