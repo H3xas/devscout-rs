@@ -2,10 +2,10 @@
 
 #[path = "../src/build_identity.rs"]
 mod build_identity;
+mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -122,7 +122,7 @@ fn release_fragment_cache_ac_5_unsafe_names_links_and_unreadable_inputs_fail() {
 }
 
 fn cargo(root: &Path, args: &[&str]) {
-    let out = Command::new(env!("CARGO"))
+    let out = test_process::clean_command(env!("CARGO"))
         .args(args)
         .current_dir(root)
         .env("RUSTC_WRAPPER", "")
@@ -141,7 +141,7 @@ fn compiled_identity(root: &Path) -> String {
     let executable = root
         .join("target/debug/identity-fixture")
         .with_extension(std::env::consts::EXE_EXTENSION);
-    let out = Command::new(executable).output().unwrap();
+    let out = test_process::clean_command(executable).output().unwrap();
     assert!(out.status.success());
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
@@ -201,7 +201,7 @@ fn release_fragment_cache_ac_1_cargo_reruns_in_a_gitless_source_tree() {
     fs::create_dir(tree.0.join("Cargo.lock.invalid")).unwrap();
     fs::rename(tree.0.join("src/nested"), tree.0.join("src/moved")).unwrap();
     fs::write(tree.0.join("src/unsafe\nname"), []).unwrap();
-    let out = Command::new(env!("CARGO"))
+    let out = test_process::clean_command(env!("CARGO"))
         .args(["build", "--offline", "--locked"])
         .env("RUSTC_WRAPPER", "")
         .env("CARGO_TARGET_DIR", tree.0.join("target"))
