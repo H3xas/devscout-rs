@@ -5,6 +5,11 @@ receiver that the walked file does not declare. The declaration is in another
 part of the same partial type, in a repository base class, or in those places
 for an enclosing type. Nothing here is built, and no package is referenced.
 
+Some rows below instead pin controls, where the call's own file also declares
+its class base. Those rows compare conflicting or equivalent base spellings
+inside one file. They do not prove a cross-file receiver. The cross-file rows
+name the declaring file and the walked file apart.
+
 `tests/transport_inherited_receivers.rs` maps a copy and compares each case
 with a twin call whose receiver its own file declares. The twin is the same
 call with the same value, so the two facts must agree on every key but `file`
@@ -20,8 +25,9 @@ and `line`.
 | partial, lambda argument | `src/Alpha/Relay.Part.cs`, `src/Alpha/Relay.Lambda.cs`, `src/Twins/RelayTwins.cs` | A call on an inherited configurator types its lambda argument, and the nested call records its fact. |
 | base class, bare and `base.` | `src/Beta/VesselBase.cs`, `src/Beta/Vessel.cs`, `src/Beta/VesselTwins.cs` | A field of a direct base class types both a bare name and `base.name`. |
 | base of a base | `src/Beta/VesselBase.cs`, `src/Beta/Vessel.cs`, `src/Beta/VesselTwins.cs` | A property declared two classes up types a bare name. |
-| generic base | `src/Beta/Carrier.cs`, `src/Beta/VesselTwins.cs` | A field of `Carrier<TMessage>` whose own type is not a type parameter types a bare name. |
-| declaring file imports the package | `src/Beta/Docked.cs`, `src/Beta/VesselTwins.cs` | The declaring file imports the catalogue namespace while the walked file does not. |
+| generic base | `src/Beta/CarrierBase.cs`, `src/Beta/Carrier.cs`, `src/Beta/VesselTwins.cs` | A field of `Carrier<TMessage>` whose own type is not a type parameter types a bare name. The base file imports the package and the walked file does not. |
+| declaring file imports the package | `src/Beta/DockedBase.cs`, `src/Beta/Docked.cs`, `src/Beta/VesselTwins.cs` | The base's file imports the catalogue namespace and spells the member type by its simple name, while the walked file holds no catalogue text. |
+| fully qualified member type, no import | `src/Beta/QualifiedDockedBase.cs`, `src/Beta/QualifiedDocked.cs`, `src/Beta/VesselTwins.cs` | The base spells `MassTransit.ISendEndpointProvider` with no namespace import, and the walked file holds no catalogue text. |
 | refusal: base outside the repository | `src/Refusals/Outside.cs` | The base type is not in the repository, so the name is never typed. |
 | refusal: repository lookalike | `src/Refusals/Fakes.cs`, `src/Refusals/LookalikeBase.cs`, `src/Refusals/Lookalike.cs` | The member type qualifies to a repository type with a catalogue type's simple name, also though the walked file imports the catalogue namespace. |
 | refusal: type parameter | `src/Refusals/DepotCarrier.cs`, `src/Refusals/Lockers.cs` | The member type is a type parameter of the declaring type. |

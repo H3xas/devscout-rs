@@ -17,9 +17,9 @@ every handler base as local stand-ins, so no package reference is needed.
 
 | File | What it covers |
 | --- | --- |
-| `Framework.cs` | The local stand-ins: `IPilotBus`, `IPilotRegistry` and six handler bases, each shaped to isolate one admission clause. |
-| `Messages.cs` | The messages the cases below connect through, including `PilotRequest` (equatable to itself) and `SelfCarriedNotice` (itself registered as a handler). |
-| `RegisteredCarriers.cs` | Every registered carrier: two positive (`PilotOfficer`, `BerthGuard`), the bulk sweep that registers `PilotRequest` itself, and four whose registration fails admission for a different stated reason each (`TerminalWatcher`, `SilentWatcher`, `EchoWatcher`, `SelfCarriedNotice`), plus the wrapped-parameter positive (`BerthBatchHandler`). |
+| `Framework.cs` | The local stand-ins: `IPilotBus`, `IPilotRegistry` and seven handler bases, each shaped to isolate one admission clause. |
+| `Messages.cs` | The messages the cases below connect through, including `PilotRequest` (equatable to itself) and the declaration of `SelfCarriedNotice`, which `RegisteredCarriers.cs` then registers as a carrier. |
+| `RegisteredCarriers.cs` | Every registered carrier. Two positives (`PilotOfficer`, `BerthGuard`) and the bulk sweep that registers `PilotRequest`. Three registrations fail admission (`TerminalWatcher`, `SilentWatcher`, `SelfCarriedNotice`). One positive binds through a property only (`EchoWatcher`). One takes a wrapped parameter (`BerthBatchHandler`). |
 | `UnregisteredCarriers.cs` | Three classes named in no registration call, each carrying a base whose only registered carrier failed for a different reason, each otherwise a perfect candidate against `BerthNotice` (sent, properly received everywhere else). A spurious hop on any of these means the base wrongly entered the vocabulary through its failed registration. |
 | `Publishers.cs` | One publisher per sent message. `TerminalNotice` is the one message this fixture never sends. |
 
