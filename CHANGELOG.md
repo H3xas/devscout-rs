@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
+  a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
+  `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its

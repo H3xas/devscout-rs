@@ -47,6 +47,14 @@ directory, such as `utils.ts` beside `utils/`, does not answer it. An ESM import
 nodenext gets no edge for it. If the directory has a target in the index, the reason is
 `directory-import-not-allowed`. Otherwise, the reason is `target-not-indexed`.
 
+A node16 or nodenext ESM import that reaches no target takes the reason of the ESM refusal rule.
+The rule probes the joined name as a CommonJS lookup does. A name that reaches an indexed file
+gives `esm-extension-required`. A name that reaches an indexed directory gives
+`directory-import-not-allowed`. Otherwise the reason is `target-not-indexed`. A dotted last
+segment counts as an extension, so `./user.service` beside `user.service.ts` needs its extension.
+A name with a module extension follows the same rule, so `./lib.js` beside a `lib.js` directory
+gives `directory-import-not-allowed`.
+
 An ESM import under node16 or nodenext reads a workspace package without `exports` by the ESM
 rules. A `type: module` package reads its `main` by the extension that the manifest writes. A
 `main` with a supported extension takes the candidates of the rules above, and it can use a
@@ -102,6 +110,12 @@ the text after it. `$1`, `$<n>` and a lone `$` stay as written. Each target of a
 shape of its own text. The targets are tried in order, and the first target that gives an indexed
 file wins. `\` becomes `/` after the substitution and before the join. So a target
 `packages\x\*` with a capture `y` reads as `packages/x/y`.
+
+A `paths` or `baseUrl` target that reaches no file follows the same refusal rule under node16 or
+nodenext ESM usage. The lookup keeps the first target whose CommonJS probe reaches an indexed
+file or directory, in target order. That reason replaces a later `bare-package-outside-workspace`
+answer. A later package step that resolves the specifier, or that gives another reason, keeps its
+answer.
 
 In a bundler scope whose module kind is CommonJS, an import declaration and an `export … from`
 take the `require` condition. The module kind comes from the nearest `module` of the tsconfig
@@ -162,7 +176,7 @@ are omitted when empty.
 | Reason | Meaning |
 | --- | --- |
 | `bare-package-outside-workspace` | No workspace member or local alias names the package. |
-| `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a package `main` or a package subpath. |
+| `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a `paths` or `baseUrl` target, a package `main` or a package subpath. |
 | `directory-import-not-allowed` | A node16/nodenext ESM import names a directory. |
 | `exports-subpath-not-matched` | A present `exports` map has no matching subpath. |
 | `imports-specifier-not-matched` | The package's `imports` map has no matching `#` name. |

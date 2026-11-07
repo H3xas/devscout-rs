@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 mod dot_directories;
 mod esm_package_entries;
+mod esm_refusal_reasons;
 mod extension_replacement;
 mod package_map_targets;
 mod written_path_separators;
