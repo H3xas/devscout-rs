@@ -10,6 +10,7 @@ mod test_process;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
@@ -19,6 +20,14 @@ use devscout_rs::store;
 use devscout_rs::usage;
 
 const HELP_LIMIT: Duration = Duration::from_secs(20);
+
+fn drain_output(mut stream: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).expect("read child output");
+        bytes
+    })
+}
 
 fn temp_base(label: &str) -> PathBuf {
     fs::canonicalize(test_process::fresh_dir(&format!(
@@ -157,18 +166,28 @@ impl World {
             .stderr(Stdio::piped())
             .spawn()
             .expect("devscout must run");
+        let stdout = drain_output(child.stdout.take().expect("capture stdout"));
+        let stderr = drain_output(child.stderr.take().expect("capture stderr"));
         let deadline = Instant::now() + HELP_LIMIT;
+        let mut timed_out = false;
         loop {
             match child.try_wait().expect("wait for devscout") {
                 Some(_) => break,
                 None if Instant::now() > deadline => {
+                    timed_out = true;
                     let _ = child.kill();
-                    panic!("{args:?} did not exit: it read stdin");
+                    break;
                 }
                 None => std::thread::sleep(Duration::from_millis(20)),
             }
         }
-        child.wait_with_output().expect("collect devscout output")
+        let output = Output {
+            status: child.wait().expect("reap devscout"),
+            stdout: stdout.join().expect("collect stdout"),
+            stderr: stderr.join().expect("collect stderr"),
+        };
+        assert!(!timed_out, "{args:?} did not exit with stdin left open");
+        output
     }
 }
 
