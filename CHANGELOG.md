@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of contributor rules for coding agents.
 - **A transport fact reads a receiver declared in another file.** Another part of the same partial
   type, or a repository class on the class-base chain of the enclosing type, types the receiver.
-  See [Fact export](docs/reference/fact-export.md#transport-address).
+  The type qualifies in its declaring type's scope ([Fact export](docs/reference/fact-export.md)).
 - **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
   first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
   `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A written transport type name reads its declaring type and class-base nested types.** A nested
+  type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
   entity name, which 0.10.0 missed
   ([Transport facts](docs/reference/fact-export.md#transport-address)).
@@ -142,6 +144,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
   not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
   targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **An import of `.` or `..` names the directory, not a same-named file.** A node16 or nodenext
+  ESM import of a package without `exports` reads its `main` and subpaths by the ESM rules
+  ([TypeScript modules](docs/reference/typescript-modules.md)).
 - The index, registry and settings writes create their temporary and backup files
   exclusively, and skip a name that is already taken. A planted entry at such a
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).

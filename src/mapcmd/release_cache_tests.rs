@@ -87,7 +87,7 @@ fn edit(path: &Path, change: impl FnOnce(&mut serde_json::Value)) {
 
 #[test]
 fn release_fragment_cache_ac_2_previous_pairs_are_cold() {
-    for generation in [44, 62] {
+    for generation in [44, 62, 63] {
         let f = Fixture::new();
         f.map();
         for (path, prefix) in f.paths().into_iter().zip(["fragments", "fragments-index"]) {
@@ -103,6 +103,9 @@ fn release_fragment_cache_ac_2_previous_pairs_are_cold() {
             .unwrap();
         }
         f.cold_then_warm();
+        if generation == graph::fragment_generation() {
+            continue;
+        }
         for prefix in ["fragments", "fragments-index"] {
             assert!(!f.paths()[0]
                 .parent()

@@ -22,6 +22,9 @@ re-extracts and replaces this pair at the same paths; an identical build reuses 
 Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
 fact export refuses an unusable pair until `map` replaces it.
 
+A written transport type name reads in the scope of its declaring type. It also reads in the
+nested types of the repository class bases of that type.
+
 Release preparation advances the numeric generation once, when opening or preparing a new release;
 feature work relies on the automatic identity. An in-flight branch merging that release target
 keeps its established generation, removes its local bump, history comment and duplicate upgrade
