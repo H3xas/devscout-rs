@@ -81,6 +81,16 @@ struct World {
     outside: PathBuf,
 }
 
+fn collect_output(
+    mut stream: impl std::io::Read + Send + 'static,
+) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).expect("read child output");
+        bytes
+    })
+}
+
 impl World {
     // A Git root and a plain `.scout` root, both initialized and mapped and
     // both holding a real cache store, plus a directory outside any root.
@@ -157,18 +167,28 @@ impl World {
             .stderr(Stdio::piped())
             .spawn()
             .expect("devscout must run");
+        // Waiting before draining can fill a small pipe while stdin remains open.
+        let stdout = collect_output(child.stdout.take().expect("child stdout"));
+        let stderr = collect_output(child.stderr.take().expect("child stderr"));
         let deadline = Instant::now() + HELP_LIMIT;
-        loop {
+        let status = loop {
             match child.try_wait().expect("wait for devscout") {
-                Some(_) => break,
+                Some(status) => break status,
                 None if Instant::now() > deadline => {
                     let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout.join();
+                    let _ = stderr.join();
                     panic!("{args:?} did not exit: it read stdin");
                 }
                 None => std::thread::sleep(Duration::from_millis(20)),
             }
+        };
+        Output {
+            status,
+            stdout: stdout.join().expect("collect child stdout"),
+            stderr: stderr.join().expect("collect child stderr"),
         }
-        child.wait_with_output().expect("collect devscout output")
     }
 }
 
