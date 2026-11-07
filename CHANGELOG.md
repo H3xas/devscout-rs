@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
