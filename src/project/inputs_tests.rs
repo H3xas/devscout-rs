@@ -42,3 +42,21 @@ fn transport_usings_ac_4_symlinks_and_escaping_paths_are_excluded() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn transport_usings_ac_5_readers_must_agree_even_when_the_file_is_restored() {
+    let root = root();
+    let path = root.join("Shared.props");
+    fs::write(&path, b"first").unwrap();
+    let mut inputs = ProjectInputSnapshot::new(&root).unwrap();
+    inputs.read("Shared.props");
+    fs::write(&path, b"later").unwrap();
+    let mut other_inputs =
+        BTreeMap::from([("Shared.props".into(), sha256_hex(&fs::read(&path).unwrap()))]);
+    fs::write(&path, b"first").unwrap();
+    assert!(inputs.certify().is_ok());
+    let before = other_inputs.clone();
+    assert!(inputs.record_for_map(&mut other_inputs).is_err());
+    assert_eq!(other_inputs, before);
+    fs::remove_dir_all(root).unwrap();
+}

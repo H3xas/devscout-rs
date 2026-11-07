@@ -679,6 +679,45 @@
         "MSB4090"
       ],
       "error": true
+    },
+    {
+      "name": "item-metadata",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Plain"
+      ],
+      "namespaces": [
+        "Fixture.Plain"
+      ]
+    },
+    {
+      "name": "unicode-ordinal",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Case4"
+      ],
+      "namespaces": [
+        "Fixture.Case4"
+      ]
+    },
+    {
+      "name": "literal-sigils",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Literal"
+      ],
+      "namespaces": [
+        "Fixture.Literal"
+      ]
     }
   ]
 }

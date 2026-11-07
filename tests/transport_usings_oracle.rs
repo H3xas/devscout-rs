@@ -155,3 +155,30 @@ fn transport_usings_ac_6_live_pinned_oracle() {
     }
     fs::remove_dir_all(scratch).unwrap();
 }
+
+#[test]
+fn transport_usings_ac_6_a_missing_pinned_sdk_refuses_the_live_check() {
+    let scratch = test_process::fresh_dir("transport-oracle-missing-sdk");
+    let home = scratch.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let output = test_process::clean_command(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "transport_usings_ac_6_live_pinned_oracle",
+        ])
+        .env(
+            "TRANSPORT_ORACLE_DOTNET",
+            scratch.join("unavailable/dotnet"),
+        )
+        .env("HOME", &home)
+        .env("SCOUT_REGISTRY", home.join("registry.json"))
+        .env("SCOUT_CONTENT_DB", home.join("content.db"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout).to_string()
+        + &String::from_utf8_lossy(&output.stderr);
+    assert!(text.contains("pinned SDK is required"), "{text}");
+    std::fs::remove_dir_all(scratch).unwrap();
+}

@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 impl<I: Inputs> Evaluator<'_, I> {
     pub(super) fn path(&self, base: &str, text: &str) -> Result<String> {
-        if text.is_empty() || text.contains(['*', '?', ';', '%', '$', '@', '\0']) {
+        if text.is_empty() || text.contains(['*', '?', ';', '%', '\0']) {
             return Err(());
         }
         let text = text.replace('\\', "/");

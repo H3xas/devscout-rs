@@ -154,5 +154,17 @@
   {
     "name": "malformed-quote",
     "refused": true
+  },
+  {
+    "name": "item-metadata",
+    "refused": false
+  },
+  {
+    "name": "unicode-ordinal",
+    "refused": false
+  },
+  {
+    "name": "literal-sigils",
+    "refused": false
   }
 ]

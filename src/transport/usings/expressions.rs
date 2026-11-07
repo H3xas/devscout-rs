@@ -4,7 +4,7 @@ use super::{parent, Evaluator, Inputs, Result};
 
 impl<I: Inputs> Evaluator<'_, I> {
     pub(super) fn expand(&mut self, text: &str, file: &str, depth: usize) -> Result<String> {
-        if depth > 64 || text.len() > 65536 || text.contains(['@', '%']) {
+        if depth > 64 || text.len() > 65536 || text.contains("@(") || text.contains('%') {
             return Err(());
         }
         let mut out = String::new();
@@ -39,7 +39,7 @@ impl<I: Inputs> Evaluator<'_, I> {
             rest = &rest[end + 1..];
         }
         out.push_str(rest);
-        if out.len() > 65536 || out.contains('$') {
+        if out.len() > 65536 || out.contains("$(") || out.contains("@(") {
             return Err(());
         }
         Ok(out)
@@ -250,6 +250,9 @@ pub(super) fn equal(left: &str, right: &str) -> bool {
             (None, None) => return true,
             (Some(a), Some(b)) if a == b => {}
             (Some(a), Some(b)) => {
+                if a.is_ascii() != b.is_ascii() {
+                    return false;
+                }
                 let mut a = a.to_uppercase();
                 let mut b = b.to_uppercase();
                 if a.next() != b.next() || a.next().is_some() || b.next().is_some() {

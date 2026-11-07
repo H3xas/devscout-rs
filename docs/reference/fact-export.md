@@ -274,7 +274,7 @@ a nested props file masks an outer one unless it imports it.
 The supported import paths are repository-contained literal paths (including backslashes),
 `$(MSBuildThisFileDirectory)`, `GetPathOfFileAbove` and `GetDirectoryNameOfFileAbove`.
 Literal properties and references to known properties control conditions: booleans,
-case-insensitive string equality/inequality, `!`, `And`, `Or`, parentheses and file `Exists`.
+ordinal case-insensitive string equality/inequality, `!`, `And`, `Or`, parentheses and file `Exists`.
 Import/property conditions use their evaluation position; item conditions use final properties.
 Relative imports start beside the importing file; relative `Exists` paths start beside the project.
 

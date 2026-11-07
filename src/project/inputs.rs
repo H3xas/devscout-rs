@@ -120,6 +120,20 @@ impl<'a> ProjectInputSnapshot<'a> {
         }
     }
 
+    pub(crate) fn record_for_map(&self, digests: &mut BTreeMap<String, String>) -> io::Result<()> {
+        let mut observed = BTreeMap::new();
+        self.record(&mut observed);
+        for (path, digest) in &observed {
+            if digests.get(path).is_some_and(|other| other != digest) {
+                return Err(io::Error::other(format!(
+                    "configuration readers disagree about project input: {path}"
+                )));
+            }
+        }
+        digests.extend(observed);
+        Ok(())
+    }
+
     pub(crate) fn certify(&self) -> io::Result<()> {
         #[cfg(test)]
         run_before_certify(self.root);

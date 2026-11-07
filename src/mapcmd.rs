@@ -581,7 +581,7 @@ fn map_with_extractor(
     // graph source either; their sidecar is what notices an edit to one.
     let transport_inputs =
         crate::transport::discover(root, project_model.as_ref(), &files, &mut project_inputs);
-    project_inputs.record(&mut config_digests);
+    project_inputs.record_for_map(&mut config_digests)?;
     let changed = !fragment_pair.usable
         || !graph_trusted
         || graph::index_is_stale(graph_index, &graph_files)

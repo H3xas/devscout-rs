@@ -291,3 +291,29 @@ fn transport_usings_ac_2_comment_contents_are_not_xml_declarations() {
     let app = project("<!-- <!DOCTYPE Project> <ImplicitUsings>enable</ImplicitUsings> --><ItemGroup><Using Include=\"Fixture.Plain\"/></ItemGroup>");
     assert_eq!(known(&[("App.csproj", &app)]).1, vec!["Fixture.Plain"]);
 }
+
+#[test]
+fn transport_usings_ac_4_unrelated_item_metadata_is_not_a_using_declaration() {
+    let app = project("<ItemGroup><PackageReference Include=\"Fixture.Package\"><Using Condition=\"'$(Ambient)' == 'yes'\">unsupported</Using></PackageReference><Using Include=\"Fixture.Plain\"/></ItemGroup>");
+    assert_eq!(known(&[("App.csproj", &app)]).1, vec!["Fixture.Plain"]);
+}
+
+#[test]
+fn transport_usings_ac_2_ordinal_comparison_does_not_fold_across_ascii_boundary() {
+    let app = project("<ItemGroup><Using Include=\"Fixture.Wrong\" Condition=\"'I' == 'ı' Or 'S' == 'ſ'\"/></ItemGroup>");
+    assert!(known(&[("App.csproj", &app)]).1.is_empty());
+}
+
+#[test]
+fn transport_usings_ac_1_literal_path_sigils_are_not_item_or_property_expressions() {
+    let app = project("<Import Project=\"shared@inputs/Extra$.props\"/>");
+    let imported = "<Project><ItemGroup><Using Include=\"Fixture.Literal\"/></ItemGroup></Project>";
+    assert_eq!(
+        known(&[
+            ("App.csproj", &app),
+            ("shared@inputs/Extra$.props", imported)
+        ])
+        .1,
+        vec!["Fixture.Literal"]
+    );
+}

@@ -168,7 +168,7 @@ fn walk(
                         .attributes()
                         .all(|a| matches!(a.name(), "Condition" | "Label")),
             }),
-            "Target" => {}
+            _ if node.tag_name().name() == "ItemGroup" || child.tag_name().name() == "Target" => {}
             _ => unknown(child, out),
         }
     }

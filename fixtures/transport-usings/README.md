@@ -21,8 +21,9 @@ TRANSPORT_ORACLE_DOTNET can name the dotnet executable in a dedicated pinned ins
 The live test fails when that SDK is missing or output differs.
 
 The matrix covers the core, Web and Worker SDKs; absent, empty and disabled properties;
-props-only enable, project override, comments and XML entities; late item properties and
-group-entry guards; props/project/targets item order, duplicate Include and case-insensitive
+props-only enable, project override, comments, XML entities and ordinal Unicode comparisons; late item properties and
+group-entry guards and unrelated item metadata; props/project/targets item order, duplicate
+Include and case-insensitive
 Remove; nearest-file masking, literal/backslash and current-file imports; both upward-search
 functions and the default start; nested props importing root props; repeated imports; project
 versus importing-file Exists context; false optional imports; alias/static exclusion; unknown
