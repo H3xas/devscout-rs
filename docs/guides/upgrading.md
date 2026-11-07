@@ -15,7 +15,7 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
-The current fragment pair is `fragments-v63.json` and `fragments-index-v63.json`. The first
+The current fragment pair is `fragments-v64.json` and `fragments-index-v64.json`. The first
 `map` after upgrading extracts each file again once. Both headers require the current build's
 source-content identity, payload form and owner. A different build within the same release also
 re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.

@@ -197,7 +197,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading: fragment generation 63 rebuilds the cache and schema-4 graph.
+- Run `map` once after upgrading: fragment generation 64 rebuilds the cache and schema-4 graph.
   This applies all extraction fixes above; until then, `read` keeps its prior line rule
   ([Upgrading](docs/guides/upgrading.md)).
 

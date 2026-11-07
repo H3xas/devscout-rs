@@ -63,10 +63,10 @@ pub const GRAPH_FILE: &str = "graph.json";
 ///
 /// Release preparation advances this number once. Within a release, the required
 /// source-content identity in both headers invalidates incompatible fragments.
-pub const FRAGMENT_CACHE_FILE: &str = "fragments-v63.json";
+pub const FRAGMENT_CACHE_FILE: &str = "fragments-v64.json";
 
 /// The fragment cache's own index of what it holds, at the same generation.
-pub const FRAGMENT_INDEX_FILE: &str = "fragments-index-v63.json";
+pub const FRAGMENT_INDEX_FILE: &str = "fragments-index-v64.json";
 
 /// csproj staleness sidecar, written only with a project model.
 pub const PROJECT_UNITS_FILE: &str = "project-units.json";

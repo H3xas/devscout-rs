@@ -173,8 +173,8 @@ fn type_scope_ac_5_fact_types_and_constant_owners_read_the_inherited_nested_type
 fn type_scope_ac_9_a_prior_generation_does_not_keep_a_stale_fact() {
     let fixture = Fixture::build_from(&source(), "transport-type-scope-cold");
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v63.json");
-    let current_index = graph.join("fragments-index-v63.json");
+    let current = graph.join("fragments-v64.json");
+    let current_index = graph.join("fragments-index-v64.json");
     let prior = graph.join("fragments-v62.json");
     let prior_index = graph.join("fragments-index-v62.json");
 

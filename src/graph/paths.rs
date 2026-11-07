@@ -221,6 +221,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v61.json",
     "fragments-v62.json",
     "fragments-index-v62.json",
+    "fragments-v63.json",
+    "fragments-index-v63.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
