@@ -76,6 +76,10 @@ workspace-bundler	packages/app/src/use.ts	33	@probe/lib/../../plain/	packages/pl
 workspace-bundler	packages/app/src/use.ts	34	@probe/lib/../q/deep	packages/q/deep/entry/index.ts
 workspace-bundler	packages/app/src/use.ts	35	@probe/lib/../q/decl	unresolved:declaration-only-target
 workspace-bundler	packages/app/src/use.ts	36	@probe/lib/../../plain	packages/plain/index.ts
+workspace-bundler	packages/app/src/use.ts	37	@probe/lib/../q/declmissing/	packages/q/declmissing/index.ts
+workspace-bundler	packages/app/src/use.ts	38	@probe/lib/../q/declmissing	packages/q/declmissing/index.ts
+workspace-bundler	packages/app/src/use.ts	39	@probe/lib/../../rootmissing	packages/rootmissing/index.ts
+workspace-bundler	packages/app/src/use.ts	40	@probe/lib/../../rootmissing/	packages/rootmissing/index.ts
 workspace-node10	packages/app/src/backslash.ts	1	@probe/lib/..\q\secret	packages/q/secret.ts
 workspace-node10	packages/app/src/backslash.ts	2	@probe/lib/..\..\q\secret	unresolved:bare-package-outside-workspace
 workspace-node10	packages/app/src/backslash.ts	3	@probe/lib/..\..\secret	unresolved:bare-package-outside-workspace
@@ -113,6 +117,10 @@ workspace-node10	packages/app/src/use.ts	33	@probe/lib/../../plain/	packages/pla
 workspace-node10	packages/app/src/use.ts	34	@probe/lib/../q/deep	packages/q/deep/entry/index.ts
 workspace-node10	packages/app/src/use.ts	35	@probe/lib/../q/decl	unresolved:declaration-only-target
 workspace-node10	packages/app/src/use.ts	36	@probe/lib/../../plain	packages/plain/index.ts
+workspace-node10	packages/app/src/use.ts	37	@probe/lib/../q/declmissing/	packages/q/declmissing/index.ts
+workspace-node10	packages/app/src/use.ts	38	@probe/lib/../q/declmissing	packages/q/declmissing/index.ts
+workspace-node10	packages/app/src/use.ts	39	@probe/lib/../../rootmissing	packages/rootmissing/index.ts
+workspace-node10	packages/app/src/use.ts	40	@probe/lib/../../rootmissing/	packages/rootmissing/index.ts
 workspace-node16	packages/app/src/backslash.cts	1	@probe/lib/..\q\secret	packages/q/secret.ts
 workspace-node16	packages/app/src/backslash.cts	2	@probe/lib/..\..\q\secret	unresolved:bare-package-outside-workspace
 workspace-node16	packages/app/src/backslash.cts	3	@probe/lib/..\..\secret	unresolved:bare-package-outside-workspace
@@ -158,6 +166,10 @@ workspace-node16	packages/app/src/use.cts	33	@probe/lib/../../plain/	packages/pl
 workspace-node16	packages/app/src/use.cts	34	@probe/lib/../q/deep	packages/q/deep/entry/index.ts
 workspace-node16	packages/app/src/use.cts	35	@probe/lib/../q/decl	unresolved:declaration-only-target
 workspace-node16	packages/app/src/use.cts	36	@probe/lib/../../plain	packages/plain/index.ts
+workspace-node16	packages/app/src/use.cts	37	@probe/lib/../q/declmissing/	packages/q/declmissing/index.ts
+workspace-node16	packages/app/src/use.cts	38	@probe/lib/../q/declmissing	packages/q/declmissing/index.ts
+workspace-node16	packages/app/src/use.cts	39	@probe/lib/../../rootmissing	packages/rootmissing/index.ts
+workspace-node16	packages/app/src/use.cts	40	@probe/lib/../../rootmissing/	packages/rootmissing/index.ts
 workspace-node16	packages/app/src/use.mts	1	@probe/lib/x.js	packages/lib/x.ts
 workspace-node16	packages/app/src/use.mts	2	@probe/lib/x	unresolved:esm-extension-required
 workspace-node16	packages/app/src/use.mts	3	@probe/lib/../lib/x.js	packages/lib/x.ts
@@ -183,6 +195,10 @@ workspace-node16	packages/app/src/use.mts	26	@probe/lib/../../plain/	unresolved:
 workspace-node16	packages/app/src/use.mts	27	@probe/lib/../q/deep	packages/q/deep/entry/index.ts
 workspace-node16	packages/app/src/use.mts	28	@probe/lib/../q/decl	unresolved:directory-import-not-allowed
 workspace-node16	packages/app/src/use.mts	29	@probe/lib/../../plain	unresolved:target-not-indexed
+workspace-node16	packages/app/src/use.mts	30	@probe/lib/../q/declmissing/	unresolved:directory-import-not-allowed
+workspace-node16	packages/app/src/use.mts	31	@probe/lib/../q/declmissing	unresolved:directory-import-not-allowed
+workspace-node16	packages/app/src/use.mts	32	@probe/lib/../../rootmissing	unresolved:target-not-indexed
+workspace-node16	packages/app/src/use.mts	33	@probe/lib/../../rootmissing/	unresolved:target-not-indexed
 workspace-nodenext	packages/app/src/backslash.mts	1	@probe/lib/..\q\secret.js	packages/q/secret.ts
 workspace-nodenext	packages/app/src/backslash.mts	2	@probe/lib/..\..\q\secret.js	unresolved:bare-package-outside-workspace
 workspace-nodenext	packages/app/src/backslash.mts	3	@probe/lib/..\..\secret.js	unresolved:bare-package-outside-workspace
@@ -216,3 +232,7 @@ workspace-nodenext	packages/app/src/use.mts	26	@probe/lib/../../plain/	unresolve
 workspace-nodenext	packages/app/src/use.mts	27	@probe/lib/../q/deep	packages/q/deep/entry/index.ts
 workspace-nodenext	packages/app/src/use.mts	28	@probe/lib/../q/decl	unresolved:directory-import-not-allowed
 workspace-nodenext	packages/app/src/use.mts	29	@probe/lib/../../plain	unresolved:target-not-indexed
+workspace-nodenext	packages/app/src/use.mts	30	@probe/lib/../q/declmissing/	unresolved:directory-import-not-allowed
+workspace-nodenext	packages/app/src/use.mts	31	@probe/lib/../q/declmissing	unresolved:directory-import-not-allowed
+workspace-nodenext	packages/app/src/use.mts	32	@probe/lib/../../rootmissing	unresolved:target-not-indexed
+workspace-nodenext	packages/app/src/use.mts	33	@probe/lib/../../rootmissing/	unresolved:target-not-indexed

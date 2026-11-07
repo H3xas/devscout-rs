@@ -27,3 +27,7 @@ import { plain } from "@probe/lib/../../plain/";
 import { deepFile } from "@probe/lib/../q/deep";
 import { declFile } from "@probe/lib/../q/decl";
 import { plainDir } from "@probe/lib/../../plain";
+import { declMissing } from "@probe/lib/../q/declmissing/";
+import { declMissingFile } from "@probe/lib/../q/declmissing";
+import { rootMissing } from "@probe/lib/../../rootmissing";
+import { rootMissingDir } from "@probe/lib/../../rootmissing/";

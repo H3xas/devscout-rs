@@ -20,6 +20,10 @@ const FILES: &[&str] = &[
     "packages/q/decl/package.json",
     "packages/q/decl/only.d.ts",
     "packages/q/decl/index.ts",
+    "packages/q/declmissing/package.json",
+    "packages/q/declmissing/index.ts",
+    "packages/rootmissing/package.json",
+    "packages/rootmissing/index.ts",
     "packages/qx/package.json",
     "packages/qx/hidden.ts",
     "packages/odd-dir/package.json",
@@ -52,6 +56,16 @@ fn workspace(mode: &str) -> Temp {
     root.write("packages/q/decl/package.json", r#"{"main":"./only.d.ts"}"#);
     root.write("packages/q/decl/only.d.ts", "");
     root.write("packages/q/decl/index.ts", "");
+    root.write(
+        "packages/q/declmissing/package.json",
+        r#"{"main":"./absent.d.ts"}"#,
+    );
+    root.write("packages/q/declmissing/index.ts", "");
+    root.write(
+        "packages/rootmissing/package.json",
+        r#"{"name":"rootmissing","main":"./absent"}"#,
+    );
+    root.write("packages/rootmissing/index.ts", "");
     root.write(
         "packages/qx/package.json",
         r#"{"name":"@probe/qx","exports":{".":"./hidden.ts"}}"#,
@@ -263,6 +277,78 @@ fn no_exports_subpaths_ac_1_landed_declaration_main_gives_no_edge() {
             ),
             "{mode} {reason:?}"
         );
+    }
+}
+
+#[test]
+fn no_exports_subpaths_ac_1_landed_missing_declaration_main_reads_the_index() {
+    for (mode, usage) in [
+        ("bundler", Usage::Import),
+        ("node10", Usage::Import),
+        ("node16", Usage::Require),
+    ] {
+        let root = workspace(mode);
+        for spec in [
+            "@probe/lib/../q/declmissing/",
+            "@probe/lib/../q/declmissing",
+        ] {
+            assert_eq!(
+                resolved(&root, spec, usage).as_deref(),
+                Some("packages/q/declmissing/index.ts"),
+                "{mode} {spec}"
+            );
+        }
+    }
+    for mode in ["node16", "nodenext"] {
+        let root = workspace(mode);
+        for spec in [
+            "@probe/lib/../q/declmissing/",
+            "@probe/lib/../q/declmissing",
+        ] {
+            assert!(
+                matches!(
+                    resolve(&root, FILES, spec, Usage::Import),
+                    Resolution::Unresolved(Reason::DirectoryImportNotAllowed)
+                ),
+                "{mode} {spec}"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_exports_subpaths_ac_1_landed_missing_main_reads_the_member_index() {
+    for (mode, usage) in [
+        ("bundler", Usage::Import),
+        ("node10", Usage::Import),
+        ("node16", Usage::Require),
+    ] {
+        let root = workspace(mode);
+        for spec in [
+            "@probe/lib/../../rootmissing",
+            "@probe/lib/../../rootmissing/",
+        ] {
+            assert_eq!(
+                resolved(&root, spec, usage).as_deref(),
+                Some("packages/rootmissing/index.ts"),
+                "{mode} {spec}"
+            );
+        }
+    }
+    for mode in ["node16", "nodenext"] {
+        let root = workspace(mode);
+        for spec in [
+            "@probe/lib/../../rootmissing",
+            "@probe/lib/../../rootmissing/",
+        ] {
+            assert!(
+                matches!(
+                    resolve(&root, FILES, spec, Usage::Import),
+                    Resolution::Unresolved(Reason::TargetNotIndexed)
+                ),
+                "{mode} {spec}"
+            );
+        }
     }
 }
 
