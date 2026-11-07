@@ -13,13 +13,13 @@
 //! path that remains. A subpath with no `..` segment and no backslash keeps
 //! the written lookup unchanged.
 
-use super::declared::{package_name, Passes, Resolution, Resolver, Rows, Usage};
+use super::declared::{package_name, Origin, Passes, Resolution, Resolver, Rows, Usage};
 use super::disclosure::Reason;
 use super::modes::Mode;
 use super::packages::Package;
 use super::workspaces::Workspace;
 use super::{join_rel, join_written};
-use crate::tsgraph::declared::entry_main;
+use crate::tsgraph::declared::{entry_main, is_declaration, is_module};
 
 /// Where a package subpath lands after its text is read as a path under
 /// `node_modules`.
@@ -142,39 +142,74 @@ impl Resolver<'_> {
             return Resolution::Unresolved(Reason::ConfigurationRefused);
         };
         if rest.is_empty() {
-            return self.no_map_target(package, ".", mode, usage);
+            return self.no_map_target(package, ".", mode, usage, Origin::Landed);
         }
         if !dir_mark {
-            return self.no_map_target(package, &format!("./{rest}"), mode, usage);
+            return self.no_map_target(package, &format!("./{rest}"), mode, usage, Origin::Landed);
         }
         if matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import) {
-            return self.esm_subpath(package, &format!("./{rest}/"));
+            return self.esm_subpath(package, &format!("./{rest}/"), Origin::Landed);
         }
         self.directory_target(package, rest)
     }
 
+    // A landed package root reads the `main` of that member only. Unlike a
+    // written root, an ESM import has no `index` fallback, so a member without
+    // a `main` gives no target.
+    pub(super) fn esm_landed_root(&self, package: &Package) -> Resolution {
+        let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
+        else {
+            return Resolution::Unresolved(Reason::TargetNotIndexed);
+        };
+        if is_declaration(&target) && self.files.contains(target.as_str()) {
+            return Resolution::Unresolved(Reason::DeclarationOnlyTarget);
+        }
+        if is_module(package) {
+            self.written_entry(package, &target)
+        } else {
+            self.package_file(package, &target, true, false, Rows::Stem)
+        }
+    }
+
+    // A landed path is read as a file, then as a directory. A directory
+    // answers through the `main` of its own manifest, read as an entry, then
+    // its `index`.
+    pub(super) fn landed_file_target(&self, package: &Package, target: &str) -> Resolution {
+        match self.package_file(package, target, false, false, Rows::Stem) {
+            Resolution::Unresolved(Reason::TargetNotIndexed) => {
+                self.directory_entry(package, target)
+            }
+            answer => answer,
+        }
+    }
+
     // A landed path that ends in a separator names a directory, so a
-    // same-named sibling file never answers it. The directory answers through
-    // the `main` of its own manifest, then its `index`.
+    // same-named sibling file never answers it.
     fn directory_target(&self, package: &Package, rest: &str) -> Resolution {
         let Some(dir) = join_rel(&package.dir, rest) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
+        self.directory_entry(package, &dir)
+    }
+
+    fn directory_entry(&self, package: &Package, dir: &str) -> Resolution {
         let main = self
             .config
             .packages
             .as_ref()
-            .and_then(|packages| packages.by_dir.get(&dir))
+            .and_then(|packages| packages.by_dir.get(dir))
             .and_then(entry_main)
-            .and_then(|main| join_written(&dir, main));
+            .and_then(|main| join_written(dir, main));
         if let Some(target) = main {
-            if let Resolution::Resolved(hit) =
-                self.package_file(package, &target, false, false, Rows::Stem)
-            {
-                return Resolution::Resolved(hit);
+            match self.package_file(package, &target, true, false, Rows::Stem) {
+                Resolution::Resolved(hit) => return Resolution::Resolved(hit),
+                Resolution::Unresolved(Reason::DeclarationOnlyTarget) => {
+                    return Resolution::Unresolved(Reason::DeclarationOnlyTarget)
+                }
+                _ => {}
             }
         }
-        join_rel(&dir, "index").map_or(Resolution::Unresolved(Reason::TargetNotIndexed), |index| {
+        join_rel(dir, "index").map_or(Resolution::Unresolved(Reason::TargetNotIndexed), |index| {
             self.package_file(package, &index, false, false, Rows::Stem)
         })
     }

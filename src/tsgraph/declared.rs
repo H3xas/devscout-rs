@@ -55,6 +55,16 @@ pub(super) enum Rows {
     Written,
 }
 
+/// Whether a subpath is read as its source writes it, or after the
+/// `node_modules` join rewrote it. A landed path reads a directory by
+/// TypeScript's directory-entry rules, not by the file-first row of a written
+/// subpath.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Origin {
+    Written,
+    Landed,
+}
+
 enum Walk {
     Resolved(String),
     Stopped(Reason),
@@ -355,7 +365,7 @@ impl Resolver<'_> {
                 );
             }
         }
-        self.no_map_target(package, subpath, mode, usage)
+        self.no_map_target(package, subpath, mode, usage, Origin::Written)
     }
 
     // A member without an `exports` map, in every mode, and any member in
@@ -366,12 +376,16 @@ impl Resolver<'_> {
         subpath: &str,
         mode: Mode,
         usage: Usage,
+        origin: Origin,
     ) -> Resolution {
         if matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import) {
             return if subpath == "." {
-                self.esm_root(package)
+                match origin {
+                    Origin::Written => self.esm_root(package),
+                    Origin::Landed => self.esm_landed_root(package),
+                }
             } else {
-                self.esm_subpath(package, subpath)
+                self.esm_subpath(package, subpath, origin)
             };
         }
         let path = if subpath == "." {
@@ -387,7 +401,10 @@ impl Resolver<'_> {
         let Some(target) = joined else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
-        self.package_file(package, &target, true, false, Rows::Stem)
+        match origin {
+            Origin::Written => self.package_file(package, &target, true, false, Rows::Stem),
+            Origin::Landed => self.landed_file_target(package, &target),
+        }
     }
 
     // A `type: module` package reads its `main` by ESM rules and any other
@@ -420,7 +437,12 @@ impl Resolver<'_> {
         }
     }
 
-    pub(super) fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
+    pub(super) fn esm_subpath(
+        &self,
+        package: &Package,
+        subpath: &str,
+        origin: Origin,
+    ) -> Resolution {
         let Some(target) = join_rel(&package.dir, subpath) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
@@ -434,13 +456,15 @@ impl Resolver<'_> {
                 refused => refused,
             }
         };
-        self.nested_main(&target)
+        self.nested_main(&target, origin)
             .map_or(refused, Resolution::Resolved)
     }
 
     // A directory under an ESM subpath answers only through the `main` of its
-    // own manifest, read by that manifest's `type`; it has no index.
-    fn nested_main(&self, dir: &str) -> Option<String> {
+    // own manifest, read by that manifest's `type`; it has no index. A landed
+    // path reads that `main` by directory rules, so a `main` that names a
+    // directory still answers with its own index.
+    fn nested_main(&self, dir: &str, origin: Origin) -> Option<String> {
         let nested = self.config.packages.as_ref()?.by_dir.get(dir)?;
         let target = join_written(dir, entry_main(nested)?)?;
         if is_module(nested) {
@@ -448,6 +472,8 @@ impl Resolver<'_> {
                 Resolution::Resolved(hit) => Some(hit),
                 _ => None,
             }
+        } else if origin == Origin::Landed {
+            self.probe(&target, true, false, Rows::Stem)
         } else {
             self.probe_file(&target, false, Rows::Stem)
         }
@@ -455,7 +481,7 @@ impl Resolver<'_> {
 
     // An ESM entry is the name its manifest or specifier writes. Without a
     // supported extension it gains none, and no `outDir` mapping supplies one.
-    fn written_entry(&self, package: &Package, target: &str) -> Resolution {
+    pub(super) fn written_entry(&self, package: &Package, target: &str) -> Resolution {
         if supported_target_extension(target) {
             self.package_file(package, target, false, true, Rows::Stem)
         } else {
@@ -737,7 +763,7 @@ pub(super) fn entry_main(package: &Package) -> Option<&str> {
     package.main.as_deref().filter(|main| !main.is_empty())
 }
 
-fn is_module(package: &Package) -> bool {
+pub(super) fn is_module(package: &Package) -> bool {
     package.module_type.as_deref() == Some("module")
 }
 
@@ -749,7 +775,7 @@ fn supported_target_extension(path: &str) -> bool {
     is_typescript_extension(extension) || is_javascript_extension(extension)
 }
 
-fn is_declaration(path: &str) -> bool {
+pub(super) fn is_declaration(path: &str) -> bool {
     [".d.ts", ".d.mts", ".d.cts"]
         .iter()
         .any(|suffix| path.ends_with(suffix))
