@@ -161,9 +161,17 @@ directory mark. This join gives one of five answers:
   `subpath-above-node-modules`.
 
 The lookup uses the nearest workspace of the importing file, so a `..` never reaches a member of
-another workspace. A subpath with no `..` segment and no `\` keeps the written lookup. A landed
-path that ends in a separator reads a directory through its own manifest `main`, then through its
-`index`.
+another workspace. A subpath with no `..` segment and no `\` keeps the written lookup.
+
+A landed path that ends in a separator is a directory lookup. Outside ESM usage it reads the
+directory's manifest `main`, then its `index`. An ESM import reads that `main` by ESM rules, with
+no index. A `main` is read as an entry: its file first, then a directory of that name with its own
+`main` or `index`. A `main` that names only a declaration gives no edge, with
+`declaration-only-target`.
+
+A landed path with an empty remainder is the member root. Outside ESM usage it reads the member's
+`main`, then its `index`. An ESM import reads the `main` only, so a member with no `main` gives no
+edge, with `target-not-indexed`.
 
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
