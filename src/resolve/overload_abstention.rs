@@ -69,15 +69,33 @@ pub(super) fn abstains(
         arguments.push(descriptor);
     }
     let lists = &index.member_lists[owner];
+    if lists
+        .unknown_explicit_names
+        .iter()
+        .any(|name| name == member)
+    {
+        return false;
+    }
     if lists.non_public_methods.iter().any(|name| name == member) {
         return false;
     }
     let Some(overloads) = lists.method_params.get(member) else {
         return false;
     };
+    // Member lookup on the receiver's type never finds an explicit interface
+    // implementation, so it leaves the set this classifier ranks. A name with
+    // no lookup overload left answers `false`: the existing lookup lists keep
+    // deciding what a call to it names.
+    let ranked: Vec<&MethodOverloadParams> = overloads
+        .iter()
+        .filter(|overload| !overload.explicit)
+        .collect();
+    if ranked.is_empty() {
+        return false;
+    }
     let mut applicable: Vec<Vec<u8>> = Vec::new();
     let mut declared: Vec<&[String]> = Vec::new();
-    for overload in overloads {
+    for overload in ranked {
         if declared.iter().any(|params| *params == overload.params) {
             return false;
         }

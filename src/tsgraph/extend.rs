@@ -3,14 +3,28 @@ use std::path::Path;
 use crate::extract::TsFragment;
 use crate::graph::Graph;
 
-use super::{read_ts_resolution, resolve_ts_graph_in};
+use super::{resolve_ts_graph_in, TsResolution};
 
-pub(crate) fn extend_graph(root: &Path, fragments: &[(String, TsFragment)], graph: &mut Graph) {
+/// `read` is the resolution `map` read before its rebuild decision, so the
+/// recorded inputs are of the bytes this resolution parses. `None` reads here.
+pub(crate) fn extend_graph(
+    root: &Path,
+    fragments: &[(String, TsFragment)],
+    read: Option<&TsResolution>,
+    graph: &mut Graph,
+) {
     if fragments.is_empty() {
         return;
     }
-    let (alias, config) = read_ts_resolution(root, fragments.iter().map(|(file, _)| file.as_str()));
-    let ts = resolve_ts_graph_in(fragments, &alias, &config);
+    let own;
+    let read = match read {
+        Some(read) => read,
+        None => {
+            own = TsResolution::read(root, fragments.iter().map(|(file, _)| file.as_str()));
+            &own
+        }
+    };
+    let ts = resolve_ts_graph_in(fragments, &read.alias, &read.config);
     graph.defs.extend(ts.defs);
     graph.names.extend(ts.names);
     graph.edges.extend(ts.edges);

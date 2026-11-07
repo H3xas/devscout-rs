@@ -290,6 +290,7 @@ namespace App.Host
     ]);
     assert!(targets(&g, "App/Clerk.cs", "Press").is_empty());
     assert!(type_edge_targets_from(&g, "App/Clerk.cs").is_empty());
+    assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
 }
 
 #[test]

@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
 
 use serde::Deserialize;
 
 use crate::graph::OrderedMap;
 
 use super::modes::RefusedConfig;
-use super::{dir_of, join_rel};
+use super::{dir_of, join_rel, InputReader, PACKAGE_WALK_SKIP};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(untagged)]
@@ -84,11 +83,11 @@ impl Packages {
     }
 }
 
-pub(super) fn read_packages(root: &Path) -> Packages {
+pub(super) fn read_packages(reader: &InputReader) -> Packages {
     let mut packages = Packages::default();
     let mut dirs = vec![String::new()];
     while let Some(dir) = dirs.pop() {
-        let full = root.join(&dir);
+        let full = reader.root().join(&dir);
         let Ok(entries) = fs::read_dir(&full) else {
             continue;
         };
@@ -101,15 +100,16 @@ pub(super) fn read_packages(root: &Path) -> Packages {
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             if kind.is_dir() {
-                if !matches!(name.as_str(), ".git" | "node_modules" | "target") {
+                if !PACKAGE_WALK_SKIP.contains(&name.as_str()) {
                     if let Some(child) = join_rel(&dir, &name) {
                         dirs.push(child)
                     }
                 }
             } else if kind.is_file() && name == "package.json" {
                 let rel = join_rel(&dir, &name).unwrap_or(name);
-                let parsed = fs::read_to_string(entry.path())
-                    .map_err(|_| "document")
+                let parsed = reader
+                    .read_at(&rel, &entry.path())
+                    .ok_or("document")
                     .and_then(|text| parse_package(&dir, &text));
                 match parsed {
                     Ok(package) => {
@@ -126,6 +126,9 @@ pub(super) fn read_packages(root: &Path) -> Packages {
             }
         }
     }
+    // The root manifest is always an input of a read that reads packages, so
+    // its record tells a query that this read watched every manifest.
+    reader.missing("package.json");
     packages.refused.sort_by(|a, b| a.file.cmp(&b.file));
     packages
 }

@@ -11,6 +11,11 @@ added to these answers over time (`schema_version` and `why` are themselves two 
 an existing key is never renamed, removed, or given a different meaning without `schema_version`
 changing.
 
+The `at` answer has its own shape, described under [`at`](#at): it shares the `schema_version`
+and `outcome` keys, and it carries no `next`, `why` or `freshness` key.
+
+A `batch` record has its own shape too, described under [`batch`](#batch).
+
 ## `schema_version`
 
 `schema_version` is the version of the answer *shape* -- not of the graph (`graph.json` carries
@@ -81,6 +86,109 @@ has neither. A resolved answer that reached nothing still opens with `0 inbound 
 Nothing in the JSON changed to make that possible -- the totals were always here, and the text
 output now states them rather than leaving a capped table looking complete. The
 [CLI reference](cli.md#output-formats) describes the line and the `next:` trailer under it.
+
+## `at`
+
+`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names `at`; see the
+[stability page](stability.md#experimental). It parses the current bytes of the file at query
+time and reads no index, so its answer carries no `next`, no `why` and no `freshness` key.
+
+The answer is one object, with its keys in this order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | Always `1`. |
+| `file` | The repository-relative file, with `/` separators. |
+| `line` | The line asked for. |
+| `chain` | The declarations that hold the line, innermost first. Empty when none does. |
+| `parseErrors` | `true` when the parse tree holds an error or missing node, so the spans come from the recovered tree. |
+| `outcome` | `hit` with exit code 0 on a non-empty chain, `zero-hit` with exit code 3 on an empty one. |
+
+Each `chain` row has its keys in this order: `kind`, `name`, `startLine`, `endLine` and `depth`.
+`depth` counts the rows that hold the row, so the outermost row is `0`.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository. Line 11 of that fixture is inside `CountItems`.
+
+```
+devscout at InMemoryCatalogStore.cs:11 --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "file": "InMemoryCatalogStore.cs",
+  "line": 11,
+  "chain": [
+    {
+      "kind": "method",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore.CountItems",
+      "startLine": 9,
+      "endLine": 12,
+      "depth": 1
+    },
+    {
+      "kind": "class",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore",
+      "startLine": 5,
+      "endLine": 18,
+      "depth": 0
+    }
+  ],
+  "parseErrors": false,
+  "outcome": "hit"
+}
+```
+
+## `batch`
+
+`batch` is Experimental. If `SCOUT_EXPERIMENTAL` does not name `batch`, the verb refuses. The
+[stability page](stability.md#experimental) gives the tier rules. It reads lines from stdin. Each line is one JSON
+array of strings: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, without
+the program name. `-C <dir>` pairs can come before the verb, and they start from the directory
+that the batch started in.
+
+Each line gets one record on stdout: one JSON object on one line. The records come in input order,
+and each record is written before the batch reads the next line. A record has its keys in this
+order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | The version of the record shape, separate from the `schema_version` of a query answer. Always `1`. |
+| `line` | The one-based number of the input line. |
+| `argv` | The array that the line holds. For a line that holds no array of strings, `null`. |
+| `exit` | The exit status of the single call with the same arguments. |
+| `stdout` | The stdout text of that single call. |
+| `stderr` | The stderr text of that single call, the freshness warning and the zero-hit note included. |
+
+The record carries no `outcome` key. The `stdout` of a `--json` line holds the answer with its own
+`outcome`.
+
+A line that is not one JSON array of one or more strings gets a usage record: `exit` is `2`,
+`stdout` is the `batch` usage with a newline, and `stderr` is empty. A line whose verb is not one
+of the five gets the same usage record, with the array in `argv`. A usage record runs nothing.
+JSON white space can come before and after the array, and a last line without a newline counts.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository, with these three input lines:
+
+```
+SCOUT_EXPERIMENTAL=batch devscout batch < lines.jsonl
+```
+
+```jsonl
+["refs","ICatalogStore","--compact"]
+["find","NoSuchName"]
+["map"]
+```
+
+The batch writes these three records:
+
+```jsonl
+{"schema_version":1,"line":1,"argv":["refs","ICatalogStore","--compact"],"exit":0,"stdout":"Widgetworks.Catalog.ICatalogStore  (interface)  1 inbound (showing 1)\ndef: ICatalogStore.cs:3\nin:inherits (1):\n  InMemoryCatalogStore.cs:5\nsummary: edges=1 shown=1 dropped=0 ambiguous=0\nnext: devscout tests Widgetworks.Catalog.ICatalogStore | devscout impact ICatalogStore.cs\n","stderr":""}
+{"schema_version":1,"line":2,"argv":["find","NoSuchName"],"exit":3,"stdout":"no matches for \"NoSuchName\" (run 'devscout map' if manifest is missing)\n","stderr":"devscout find: zero hits — the manifest was searched and nothing matched. Not an error; fall back to text search (rg/grep) rather than rephrasing.\n"}
+{"schema_version":1,"line":3,"argv":["map"],"exit":2,"stdout":"usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests\n","stderr":""}
+```
 
 ## The `ambiguous` envelope
 
@@ -321,6 +429,20 @@ side-effect or `export *` statement binds no name and yields no `import` row; it
 calls still answer as `call` rows. A `graph.json` written before the field existed loads and
 answers with no `import` table until the next `map` rewrites it.
 
+**`inside`.** In `graph.json` schema 4, an edge of the nine inbound kinds (`inherits`,
+`uses-type`, `uses-member`, `import`, `call`, `jsx-use`, `dispatch`, `implements` and `overrides`)
+carries `inside` as its last key when its reference lies inside the declaration of its target in
+the same file. The value `"target"` marks a reference inside the target's own declaration. The
+value `"enum"` marks a reference to an enum member that lies inside the declaration of its enum
+but outside the member. `map` decides from the parser points it records in the fragment cache. So
+a reference from a sibling declaration or from top-level code on the first or last line of the
+declaration gets no key. An edge without a recorded point, which is a compiler-discovered
+`uses-member` edge or an inline Angular template edge, gets the key when its line is inside the
+line span of the target. `read` hides each row whose edge has the key: `"target"` always, and
+`"enum"` only when `read` names the enum itself. `refs` and the other verbs do not read the key,
+and no query answer shows it. On a schema-3 `graph.json`, `read` hides a row when its line is
+inside the line span of the declaration, until the next `map` rebuilds the graph.
+
 **Unresolved TypeScript imports.** `graph.json` schema 3 appends `unresolved_imports` only when a
 declared-mode scope has imports without an indexed implementation target. A row has `from_file`,
 `from_line`, `target` (the source specifier) and one closed `reason`; see the
@@ -381,9 +503,12 @@ query.
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
 
-`changedFiles` counts files by their bytes, never by size or modification time, and includes
+`changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or
-`Cargo.toml`, and a new file the walk would index.
+`Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
+resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
+`package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
+missing at map time counts when it appears. A file that Git ignores is not counted.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr
@@ -433,7 +558,7 @@ the line are absent from every other answer, C# member answers included.
 | `reason` | The site |
 |---|---|
 | `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
-| `unparsed-expression` | a binding or interpolation expression the scanner cannot parse |
+| `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
 | `unknown-member` | a read that is not a template local, not `true`, `false`, `null`, `undefined`, `this` or `$any`, and not a member of the component class. A member inherited from a base class is one. |
@@ -445,6 +570,10 @@ without a component class has neither key. Template edges count in
 and `schema_version` stays `1`.
 
 ## `bus-hop`
+
+A publish site is a call whose callee is a member access (`a.M(…)`, `this.M(…)`, `base.M(…)`), a
+bare identifier or generic name (`M(…)`, `M<T>(…)`), or a conditional member binding
+(`a?.M(…)`). All three callee kinds follow the same verb and message rules.
 
 `refs`/`read`'s `bus` table is a separate, always-built table (`RefsModel.bus`, after `memberRefs`
 and before `outcome` on the top-level JSON object) combining every inbound (this symbol is the

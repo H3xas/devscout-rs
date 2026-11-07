@@ -134,7 +134,9 @@ pub struct Record {
     /// run could not establish them, which makes the record uncertifiable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirty_at_map: Option<Vec<String>>,
-    /// Each configuration input's recorded content digest.
+    /// Each configuration input's recorded content digest, or
+    /// [`MISSING_INPUT`] or [`UNREADABLE_INPUT`] for a file the run named and
+    /// could not read.
     pub config_inputs: BTreeMap<String, String>,
     /// The identities of the artifacts this record certifies.
     pub artifacts: Artifacts,
@@ -206,9 +208,18 @@ pub fn lock_path(root: &Path) -> PathBuf {
 /// cannot split one worktree's identity in two. No Git process is spawned.
 #[must_use]
 pub fn owner_of(root: &Path) -> Option<String> {
-    let dir = git_dir_for(root)?;
-    let canonical = fs::canonicalize(&dir).unwrap_or(dir);
-    Some(canonical.to_string_lossy().into_owned())
+    git_dir_for(root).map(|dir| owner_of_git_dir(&dir))
+}
+
+/// The name of one Git administrative directory: its canonical path, else the
+/// path as given.
+///
+/// The reader of a worktree and the live-set scan of the repository both key a
+/// worktree through this one function, so one worktree has one key.
+#[must_use]
+pub fn owner_of_git_dir(dir: &Path) -> String {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    canonical.to_string_lossy().into_owned()
 }
 
 // The digest table's `{format, version, generation, files}` shape. `files`
@@ -483,6 +494,18 @@ pub fn new_generation(owner: &str) -> String {
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+/// The `config_inputs` value of a file the run looked for and did not find.
+pub const MISSING_INPUT: &str = "missing";
+
+/// The `config_inputs` value of a file the run found and could not read.
+pub const UNREADABLE_INPUT: &str = "unreadable";
+
+/// Whether a recorded value is a content digest rather than a marker.
+#[must_use]
+pub fn is_content_digest(value: &str) -> bool {
+    value != MISSING_INPUT && value != UNREADABLE_INPUT
 }
 
 /// The lowercase-hex SHA-256 of `bytes`.

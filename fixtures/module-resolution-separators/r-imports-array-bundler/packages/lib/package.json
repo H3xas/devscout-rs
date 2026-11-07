@@ -1,0 +1,1 @@
+{"name": "@probe/lib", "exports": {".": "./src/index.ts"}, "imports": {"#f": ["..\\q\\nope.ts", "..\\q\\secret.ts"], "#g": [".\\src\\nope.ts", "./src/x.ts"]}}

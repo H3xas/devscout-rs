@@ -4,13 +4,19 @@
 //! The pages come from the Git index, the sample comes from the files the index
 //! lists, and each page runs in its own sandbox. A documented line that no
 //! longer matches fails the test and names the page, the command line and both
-//! outputs, so there is no bless mode and no way to turn a check off.
+//! outputs. A command that exits with another status than the page declares also
+//! fails, and its failure shows the expected lines and the actual output, so
+//! there is no bless mode and no way to turn a check off.
 //!
 //! SAFETY: every spawned process gets `HOME`, `SCOUT_REGISTRY` and `SCOUT_CONTENT_DB`
 //! inside the sandbox, and every inherited `SCOUT_` and `GIT_` variable is
-//! removed, so a run reads and writes nothing outside its own sandbox.
+//! removed from its start, the Git starts included, so a run reads and writes
+//! nothing outside its own sandbox.
+
+mod test_process;
 
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -73,19 +79,29 @@ fn read_page(path: &str) -> String {
         .unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
 }
 
-/// Runs `git` with every inherited `GIT_` variable removed, so a hook that set
-/// `GIT_DIR` cannot point this process at another repository.
-fn git_output(dir: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new("git");
-    command.args(args).current_dir(dir).stdin(Stdio::null());
-    for (name, _) in env::vars_os() {
-        if let Some(name) = name.to_str() {
-            if name.starts_with("GIT_") {
-                command.env_remove(name);
-            }
+/// A Git start built from `vars`: every inherited `GIT_` and `SCOUT_` name is
+/// removed and the fixture Git identity is set.
+///
+/// The runner gives this builder the process environment, so a hook that
+/// exported a `SCOUT_` name cannot reach a Git process the runner starts.
+fn git_command_from(vars: &[(OsString, OsString)]) -> Command {
+    let mut command = test_process::clean_command_from("git", vars);
+    for (name, _) in vars {
+        if test_process::is_inherited_scout_name(name) {
+            command.env_remove(name);
         }
     }
     command
+}
+
+/// Runs `git` through the runner Git builder, so every inherited `GIT_` and
+/// `SCOUT_` name is already gone and a hook that set `GIT_DIR` cannot point
+/// this process at another repository.
+fn git_output(dir: &Path, args: &[&str]) -> Output {
+    git_command_from(&env::vars_os().collect::<Vec<_>>())
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
         .output()
         .unwrap_or_else(|error| panic!("cannot run git {:?}: {error}", args))
 }
@@ -233,6 +249,11 @@ fn parse_page(page: &str, text: &str) -> Result<Vec<Block>, Refusal> {
 fn parse_block(page: &str, fence_line: usize, body: &[&str]) -> Result<Block, Refusal> {
     let mut steps = Vec::new();
     let mut index = 0;
+    // A blank layout line before the first command is not content, so the prefix
+    // is consumed once here rather than filtered out of the whole body.
+    while index < body.len() && body[index].trim().is_empty() {
+        index += 1;
+    }
     while index < body.len() {
         let text = body[index];
         let line = fence_line + 1 + index;
@@ -406,24 +427,7 @@ impl Sandbox {
             self.repo.display()
         );
         let tree = git_lines(&self.repo, &["write-tree"]).remove(0);
-        let mut commit = Command::new("git");
-        commit
-            .args(["commit-tree", &tree, "-m", "init"])
-            .current_dir(&self.repo)
-            .stdin(Stdio::null());
-        for (name, _) in env::vars_os() {
-            if let Some(name) = name.to_str() {
-                if name.starts_with("GIT_") {
-                    commit.env_remove(name);
-                }
-            }
-        }
-        commit
-            .env("GIT_AUTHOR_NAME", "devscout-test")
-            .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
-            .env("GIT_COMMITTER_NAME", "devscout-test")
-            .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com");
-        let output = commit.output().expect("git commit-tree must run");
+        let output = git_output(&self.repo, &["commit-tree", tree.as_str(), "-m", "init"]);
         assert!(
             output.status.success(),
             "git commit-tree failed: {output:?}"
@@ -448,18 +452,11 @@ impl Sandbox {
     }
 
     fn command(&self, argv: &[String]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_devscout"));
+        let mut command = test_process::devscout_command();
         command
             .args(argv)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
-        for (name, _) in env::vars_os() {
-            if let Some(name) = name.to_str() {
-                if name.starts_with("SCOUT_") || name.starts_with("GIT_") {
-                    command.env_remove(name);
-                }
-            }
-        }
         command
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", self.registry())
@@ -485,12 +482,28 @@ impl Sandbox {
     }
 }
 
+const NO_LINES: &str = "(no lines)";
+
+/// Builds the evidence that both mismatch kinds share, so a reader gets the
+/// same expected and actual text whichever check failed first.
+fn mismatch_body(step: &Step, actual: &str) -> String {
+    let expected = if step.expected.is_empty() {
+        NO_LINES.to_string()
+    } else {
+        step.expected.join("\n")
+    };
+    let actual = if actual.is_empty() { NO_LINES } else { actual };
+    format!("expected:\n{expected}\nactual:\n{actual}")
+}
+
 fn compare(page: &str, step: &Step, actual: &str, status: i32) -> Result<(), String> {
     let command = format!("devscout {}", step.argv[1..].join(" "));
     if status != step.status {
         return Err(format!(
-            "{page}:{}: `{command}` exited with status {status}, but the page declares {}\nactual output:\n{actual}",
-            step.line, step.status
+            "{page}:{}: `{command}` exited with status {status}, but the page declares {}\n{}",
+            step.line,
+            step.status,
+            mismatch_body(step, actual)
         ));
     }
     let trimmed = actual.strip_suffix('\n').unwrap_or(actual);
@@ -499,9 +512,9 @@ fn compare(page: &str, step: &Step, actual: &str, status: i32) -> Result<(), Str
         return Ok(());
     }
     Err(format!(
-        "{page}:{}: `{command}` printed output that does not match its documented example\nexpected:\n{}\nactual:\n{actual}",
+        "{page}:{}: `{command}` printed output that does not match its documented example\n{}",
         step.line,
-        step.expected.join("\n")
+        mismatch_body(step, actual)
     ))
 }
 
@@ -879,6 +892,118 @@ fn documented_commands_ac_6_elision_and_status_lines() {
 }
 
 #[test]
+fn status_diagnostic_ac_1_a_status_mismatch_shows_the_expected_lines_and_the_actual_output() {
+    let page = "status.md";
+    let expected = "EXPECTED_SENTINEL";
+    let text = format!("```console\n$ devscout help\n? 7\n{expected}\n```\n");
+    let failure = run_page_text(page, &text).expect_err("a wrong declared status must fail");
+    let sandbox = Sandbox::new("probe");
+    let (actual, status) = sandbox.run(&step_of(&["help"]));
+    assert_eq!(status, 0, "`devscout help` must succeed in a fresh sandbox");
+    assert!(
+        !actual.is_empty(),
+        "`devscout help` must print its help text"
+    );
+    assert!(
+        failure.contains(&format!("{page}:2: `devscout help`")),
+        "the failure does not name the page and the command line: {failure}"
+    );
+    assert!(
+        failure.contains("exited with status 0"),
+        "the failure does not state the actual status: {failure}"
+    );
+    assert!(
+        failure.contains("declares 7"),
+        "the failure does not state the declared status: {failure}"
+    );
+    assert!(
+        failure.contains(&format!("expected:\n{expected}\n")),
+        "the failure does not show the expected lines: {failure}"
+    );
+    assert!(
+        failure.contains(&format!("actual:\n{actual}")),
+        "the failure does not show the complete actual output: {failure}"
+    );
+}
+
+#[test]
+fn status_diagnostic_ac_2_both_mismatch_kinds_share_one_body() {
+    let page = "status.md";
+    let step = Step {
+        line: 12,
+        argv: vec![
+            "devscout".to_string(),
+            "refs".to_string(),
+            "Cart".to_string(),
+        ],
+        status: 0,
+        expected: vec!["one line".to_string(), "...".to_string()],
+    };
+    let actual = "another line\n";
+    let status_failure = compare(page, &step, actual, 3).expect_err("a wrong status must fail");
+    let output_failure = compare(page, &step, actual, 0).expect_err("a changed output must fail");
+    let status_head = status_failure
+        .split_once('\n')
+        .expect("a status failure has more than one line")
+        .0;
+    let output_head = output_failure
+        .split_once('\n')
+        .expect("an output failure has more than one line")
+        .0;
+    assert!(
+        status_head.contains("exited with status 3") && status_head.contains("declares 0"),
+        "the status failure does not keep its own first line: {status_failure}"
+    );
+    let status_body = status_failure
+        .strip_prefix(status_head)
+        .expect("the first line starts the failure");
+    let output_body = output_failure
+        .strip_prefix(output_head)
+        .expect("the first line starts the failure");
+    assert_eq!(
+        status_body, output_body,
+        "the two mismatch kinds print different bodies"
+    );
+}
+
+#[test]
+fn status_diagnostic_ac_3_an_empty_section_shows_a_marker() {
+    let page = "status.md";
+    let step = Step {
+        line: 4,
+        argv: vec!["devscout".to_string(), "help".to_string()],
+        status: 0,
+        expected: Vec::new(),
+    };
+    let failure =
+        compare(page, &step, "some output\n", 0).expect_err("unexpected output must fail");
+    assert!(
+        failure.contains("expected:\n(no lines)\nactual:\nsome output\n"),
+        "an empty expected section does not show the marker: {failure}"
+    );
+
+    let step = Step {
+        expected: vec!["a line".to_string()],
+        ..step
+    };
+    let failure = compare(page, &step, "", 0).expect_err("missing output must fail");
+    assert!(
+        failure.contains("expected:\na line\nactual:\n(no lines)"),
+        "an empty actual section does not show the marker: {failure}"
+    );
+
+    let failure = compare(page, &step, "\n", 0).expect_err("a missing line must fail");
+    assert!(
+        !failure.contains("(no lines)"),
+        "one blank line is confused with an empty section: {failure}"
+    );
+    assert!(
+        failure.ends_with("actual:\n\n"),
+        "one blank line does not print as a blank line: {failure}"
+    );
+}
+
+#[test]
 fn documented_commands_ac_7_one_block_per_unrunnable_form() {
     let page = "forms.md";
     let forms: [(&str, &str); 9] = [
@@ -1000,4 +1125,384 @@ fn documented_commands_ac_8_the_quickstart_runs_on_the_sample() {
         ],
         "the README quickstart runs other commands than the three it documents"
     );
+}
+
+/// Text before the fence catches assertions that count lines from the block
+/// instead of from the page.
+fn prefix_page(newline: &str, lines: &[&str]) -> String {
+    let mut text =
+        format!("# Prefix page{newline}{newline}Intro text.{newline}{newline}```console{newline}");
+    for line in lines {
+        text.push_str(line);
+        text.push_str(newline);
+    }
+    text.push_str(&format!("```{newline}"));
+    text
+}
+
+#[test]
+fn console_prefix_ac_1_leading_blanks_preserve_command() {
+    let page = "prefix.md";
+    let body = [
+        "$ devscout refs 'src/lib.rs#carts::Cart'",
+        "? 2",
+        "src/lib.rs#carts::Cart  (struct)  2 inbound (showing 2)",
+    ];
+    let prefixes: Vec<Vec<&str>> = vec![vec![], vec![""], vec!["", "   ", "\t", "\u{2003}"]];
+    for newline in ["\n", "\r\n"] {
+        for prefix in &prefixes {
+            let mut lines = prefix.clone();
+            lines.extend(&body);
+            let text = prefix_page(newline, &lines);
+            let blocks = parse_page(page, &text)
+                .unwrap_or_else(|refusal| panic!("{newline:?} {prefix:?}: {}", refusal.message()));
+            assert_eq!(blocks.len(), 1, "{newline:?} {prefix:?}");
+            assert_eq!(blocks[0].fence_line, 5, "{newline:?} {prefix:?}");
+            let steps = &blocks[0].steps;
+            assert_eq!(steps.len(), 1, "{newline:?} {prefix:?}");
+            assert_eq!(steps[0].line, 6 + prefix.len(), "{newline:?} {prefix:?}");
+            assert_eq!(
+                steps[0].argv,
+                ["devscout", "refs", "src/lib.rs#carts::Cart"]
+                    .map(str::to_string)
+                    .to_vec()
+            );
+            assert_eq!(steps[0].status, 2);
+            assert_eq!(
+                steps[0].expected,
+                ["src/lib.rs#carts::Cart  (struct)  2 inbound (showing 2)"]
+            );
+        }
+    }
+}
+
+#[test]
+fn console_prefix_ac_2_leading_content_keeps_exact_refusal() {
+    let page = "prefix.md";
+    let offending = [
+        "prose first",
+        "$devscout find Order",
+        " $ devscout find Order",
+        "? 1",
+        " \t x",
+    ];
+    let prefixes: Vec<Vec<&str>> = vec![vec![], vec!["", "   ", "\u{2003}"]];
+    for prefix in &prefixes {
+        for text in offending {
+            let mut lines = prefix.clone();
+            lines.push(text);
+            lines.push("$ devscout find Order");
+            let failure = parse_page(page, &prefix_page("\n", &lines))
+                .expect_err("leading content must stay refused")
+                .message();
+            assert!(
+                failure.contains(&format!("{page}:{}:", 6 + prefix.len())),
+                "{text:?} {prefix:?}: {failure}"
+            );
+            assert!(
+                failure.contains("a non-blank line before the first `$ ` line of the block"),
+                "{text:?} {prefix:?}: {failure}"
+            );
+        }
+    }
+}
+
+#[test]
+fn console_prefix_ac_3_multiple_commands_keep_output_and_locations() {
+    let page = "prefix.md";
+    let lines = [
+        "",
+        "$ devscout init --no-hooks",
+        "indexed 3 files",
+        "",
+        "   ",
+        "done",
+        "",
+        "  ",
+        "$ devscout refs Cart",
+        "? 1",
+        "one",
+        "",
+        "two",
+        "",
+        "",
+    ];
+    let blocks = parse_page(page, &prefix_page("\n", &lines)).expect("a blank prefix parses");
+    assert_eq!(blocks.len(), 1);
+    let steps = &blocks[0].steps;
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].line, 7);
+    assert_eq!(
+        steps[0].argv,
+        ["devscout", "init", "--no-hooks"]
+            .map(str::to_string)
+            .to_vec()
+    );
+    assert_eq!(steps[0].status, 0);
+    assert_eq!(steps[0].expected, ["indexed 3 files", "", "   ", "done"]);
+    assert_eq!(steps[1].line, 14);
+    assert_eq!(
+        steps[1].argv,
+        ["devscout", "refs", "Cart"].map(str::to_string).to_vec()
+    );
+    assert_eq!(steps[1].status, 1);
+    assert_eq!(steps[1].expected, ["one", "", "two"]);
+}
+
+#[test]
+fn console_prefix_ac_3_later_errors_keep_physical_lines() {
+    let page = "later.md";
+    let cases: Vec<(&[&str], usize, &str)> = vec![
+        (
+            &[
+                "",
+                "$ devscout init --no-hooks",
+                "ok",
+                "$ devscout find \"Order",
+            ],
+            9,
+            "a command with an unclosed quote",
+        ),
+        (
+            &["", "  ", "$ devscout init --no-hooks", "ok", "$ echo hello"],
+            10,
+            "a command whose first word is not `devscout`",
+        ),
+        (
+            &[
+                "",
+                "$ devscout init --no-hooks",
+                "ok",
+                "$ devscout refs Cart",
+                "? many",
+            ],
+            10,
+            "a status line whose value is not one integer",
+        ),
+    ];
+    for (lines, line, reason) in cases {
+        let failure = parse_page(page, &prefix_page("\n", lines))
+            .expect_err("a malformed later line must stay refused")
+            .message();
+        assert!(failure.contains(&format!("{page}:{line}:")), "{failure}");
+        assert!(failure.contains(reason), "{failure}");
+        assert!(
+            !failure.contains("a non-blank line before the first `$ ` line of the block"),
+            "{failure}"
+        );
+    }
+
+    let opener = [
+        "",
+        "$ devscout init --no-hooks",
+        "ok",
+        "$devscout find Order",
+    ];
+    let blocks = parse_page(page, &prefix_page("\n", &opener))
+        .expect("an opener without the space stays output");
+    assert_eq!(blocks[0].steps.len(), 1);
+    assert_eq!(blocks[0].steps[0].expected, ["ok", "$devscout find Order"]);
+}
+
+/// The variable a parent run gives its child to name the folder the child
+/// writes into. It starts with `SCOUT_`, so the runner also removes it from
+/// every start and the parent can prove that.
+const RUNNER_CHILD_ROOT: &str = "SCOUT_RUNNER_ENV_ROOT";
+const RUNNER_CHILD_SENTINEL: &str = "SCOUT_REVIEW_SENTINEL";
+
+/// The last value a start carries for `name`: `None` when neither the builder
+/// nor the helper mentions the name, `Some(None)` when the start removes it,
+/// and `Some(Some(value))` when the start sets it.
+fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
+    command
+        .get_envs()
+        .filter(|(key, _)| *key == name)
+        .last()
+        .map(|(_, value)| value)
+}
+
+#[cfg(unix)]
+fn non_utf8_scout_name() -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+    OsString::from_vec(b"SCOUT_\xff".to_vec())
+}
+
+/// A fresh folder the parent gives the child test, with no earlier run in it.
+fn runner_child_root(label: &str) -> PathBuf {
+    let base = env::temp_dir().join(format!(
+        "devscout-runner-env-{label}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).expect("create the child root");
+    fs::canonicalize(&base).expect("canonicalize the child root")
+}
+
+/// Starts one child test of this binary again, with the inherited `SCOUT_`
+/// names that the runner must remove.
+fn start_runner_child(test_name: &str, base: &Path) -> Output {
+    let mut command =
+        test_process::clean_command(std::env::current_exe().expect("test executable"));
+    command
+        .args([test_name, "--exact", "--nocapture", "--test-threads=1"])
+        .env(RUNNER_CHILD_ROOT, base)
+        .env(RUNNER_CHILD_SENTINEL, "1")
+        .stdin(Stdio::null());
+    #[cfg(unix)]
+    command.env(non_utf8_scout_name(), "1");
+    command.output().expect("start the child test")
+}
+
+#[test]
+fn runner_scout_env_ac_1_the_git_builder_removes_each_inherited_scout_name() {
+    let mut vars: Vec<(OsString, OsString)> = vec![
+        ("SCOUT_REVIEW_SENTINEL".into(), "1".into()),
+        ("SCOUT_REGISTRY".into(), "/decoy/repos.json".into()),
+        ("SCOUT_CONTENT_DB".into(), "/decoy/content.db".into()),
+        ("SCOUT_EXPERIMENTAL".into(), "1".into()),
+        ("XSCOUT_A".into(), "1".into()),
+        ("scout_a".into(), "1".into()),
+        ("GIT_DIR".into(), "/decoy/.git".into()),
+    ];
+    #[cfg(unix)]
+    let binary_name = {
+        let name = non_utf8_scout_name();
+        vars.push((name.clone(), "1".into()));
+        name
+    };
+
+    let command = git_command_from(&vars);
+    for name in [
+        "SCOUT_REVIEW_SENTINEL",
+        "SCOUT_REGISTRY",
+        "SCOUT_CONTENT_DB",
+        "SCOUT_EXPERIMENTAL",
+        "GIT_DIR",
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(None),
+            "{name} is not removed"
+        );
+    }
+    #[cfg(unix)]
+    assert_eq!(
+        last_env(&command, &binary_name),
+        Some(None),
+        "a non-utf-8 SCOUT_ name is not removed"
+    );
+    for name in ["XSCOUT_A", "scout_a"] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            None,
+            "{name} reaches the start"
+        );
+    }
+    for (name, value) in [
+        ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
+        ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
+        ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
+        ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(Some(OsStr::new(value))),
+            "{name} carries the wrong value"
+        );
+    }
+}
+
+#[test]
+fn runner_scout_env_ac_3_a_spawned_git_process_holds_no_scout_name() {
+    let base = runner_child_root("git");
+    let output = start_runner_child("runner_scout_env_ac_3_child", &base);
+
+    assert!(
+        output.status.success(),
+        "the child failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let file = base.join("git-env");
+    assert!(file.exists(), "the child wrote no Git environment");
+    let bytes = fs::read(&file).expect("read the Git environment");
+    for line in bytes.split(|byte| *byte == b'\n') {
+        assert!(
+            !line.starts_with(b"SCOUT_"),
+            "the Git process holds an inherited SCOUT_ name: {}",
+            String::from_utf8_lossy(line)
+        );
+    }
+}
+
+#[test]
+fn runner_scout_env_ac_3_child() {
+    let Some(root) = env::var_os(RUNNER_CHILD_ROOT) else {
+        return;
+    };
+    assert!(
+        env::var_os(RUNNER_CHILD_SENTINEL).is_some(),
+        "the child holds no inherited sentinel"
+    );
+    let base = PathBuf::from(root);
+    let output = git_output(&base, &["-c", "alias.dumpenv=!env", "dumpenv"]);
+    assert!(
+        output.status.success(),
+        "git alias failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    fs::write(base.join("git-env"), &output.stdout).expect("write the Git environment");
+}
+
+#[test]
+fn runner_scout_env_ac_4_the_devscout_start_keeps_its_sandbox_values() {
+    let base = runner_child_root("devscout");
+    let output = start_runner_child("runner_scout_env_ac_4_child", &base);
+
+    assert!(
+        output.status.success(),
+        "the child failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        base.join("devscout-env").exists(),
+        "the child wrote no environment marker"
+    );
+}
+
+#[test]
+fn runner_scout_env_ac_4_child() {
+    let Some(root) = env::var_os(RUNNER_CHILD_ROOT) else {
+        return;
+    };
+    assert!(
+        env::var_os(RUNNER_CHILD_SENTINEL).is_some(),
+        "the child holds no inherited sentinel"
+    );
+    let sandbox = Sandbox::new("env-child");
+    let command = sandbox.command(&[]);
+    assert_eq!(
+        last_env(&command, OsStr::new(RUNNER_CHILD_SENTINEL)),
+        Some(None),
+        "the sentinel is not removed"
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        last_env(&command, &non_utf8_scout_name()),
+        Some(None),
+        "a non-utf-8 SCOUT_ name is not removed"
+    );
+    let registry = sandbox.registry();
+    let content_db = sandbox.home.join("content.db");
+    for (name, value) in [
+        ("HOME", sandbox.home.as_os_str()),
+        ("SCOUT_REGISTRY", registry.as_os_str()),
+        ("SCOUT_CONTENT_DB", content_db.as_os_str()),
+    ] {
+        assert_eq!(
+            last_env(&command, OsStr::new(name)),
+            Some(Some(value)),
+            "{name} carries the wrong value"
+        );
+    }
+    fs::write(PathBuf::from(root).join("devscout-env"), "ok").expect("write the marker");
 }

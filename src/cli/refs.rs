@@ -12,12 +12,13 @@ use crate::render;
 use crate::usage::REFS_USAGE;
 
 use super::answer::{
-    ambiguous_candidates_out, begin_validation, fallback_advised_out, finish_query,
-    member_ambiguous_out, with_next_trailer, ZERO_HIT_REFS,
+    ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
+    with_next_trailer, ZERO_HIT_REFS,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::root::{require_graph, require_repo};
 use super::sections::{self, SectionAnswer};
+use super::session::{self, begin_validation};
 
 // The row count `refs`/`read` telemetry reports for a resolved answer: every
 // inbound row plus, under `--out`, every outbound row -- the same rows the
@@ -139,7 +140,7 @@ pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         Ok(g) => g,
         Err((code, out)) => return (code, out, None),
     };
-    let index = query::load_graph_index_with(&g, &root, index_options(args));
+    let index = session::index(&root, &g, index_options(args));
 
     let build = |seed: &str| {
         query::build_refs_model(

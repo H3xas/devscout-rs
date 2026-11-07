@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
@@ -34,7 +33,7 @@ fn scratch(label: &str) -> PathBuf {
 }
 
 fn git(root: &std::path::Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = crate::test_process::git_command()
         .args(args)
         .current_dir(root)
         .output()
@@ -174,6 +173,7 @@ fn fact_export_ac_3_the_evidence_mapping_states_the_tier_a_guess_came_from() {
             to: "T".to_string(),
             to_file: "b.cs".to_string(),
             heuristic: true,
+            inside: Default::default(),
         }),
         "heuristic"
     );
@@ -207,6 +207,7 @@ fn fact_export_ac_3_every_edge_kind_and_resolution_word_maps_onto_one_evidence_c
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     };
     assert_eq!(evidence::edge_evidence(&inherited), "exact");
     assert_eq!(
@@ -313,6 +314,7 @@ fn inherited() -> Edge {
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 

@@ -6,6 +6,7 @@ use super::argument_types::stamp_arg_types;
 use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
 use super::lambda_shape::stamp_lambda_arg_shape;
+use super::point::Point;
 use super::qualifiers::{
     member_name_text, resolve_call_chain_tail, resolve_member_qualifier, Scope, MEMBER_SCOPE_NODES,
 };
@@ -51,6 +52,48 @@ fn walk_list<'a>(
             continue;
         }
         walk(node, &ns, type_stack, src, out, scope);
+    }
+}
+
+// A member access reads its receiver, never the null-forgiving operator on
+// it: `R!.M()` binds exactly as `R.M()` does, because `!` changes only the
+// nullable state. Only the `!` operator is removed; `R++` and `R--` keep
+// their postfix node, which no receiver arm reads anyway.
+fn strip_null_forgiving(receiver: Node) -> Node {
+    if receiver.kind() != "postfix_unary_expression" {
+        return receiver;
+    }
+    let has_bang = {
+        let mut cursor = receiver.walk();
+        let found = receiver
+            .children(&mut cursor)
+            .any(|c| !c.is_named() && c.kind() == "!");
+        found
+    };
+    if !has_bang {
+        return receiver;
+    }
+    named_children(receiver)
+        .into_iter()
+        .next()
+        .unwrap_or(receiver)
+}
+
+// One publish-site check shared by the three callee arms, so the invocation
+// gate and the push live in one place rather than once per callee shape.
+fn record_publish<'a>(
+    function: Node<'a>,
+    ns: &str,
+    type_stack: &[String],
+    src: &[u8],
+    scope: &Scope<'a>,
+    out: &mut Extraction,
+) {
+    if invocation_arg_count(function).is_none() {
+        return;
+    }
+    if let Some(publish) = publish_fact(function, ns, type_stack, src, scope) {
+        out.publishes.push(publish);
     }
 }
 
@@ -272,11 +315,10 @@ fn walk<'a>(
                         continue;
                     }
                     if let Some(fact) = type_fact(type_node, src, &scope.type_params) {
-                        let line = type_node.map(|t| t.start_position().row + 1).unwrap_or(0);
                         push_ctor_param_ref(
                             &mut out.refs,
                             fact.type_name,
-                            line,
+                            type_node.map(Point::start_of),
                             ns.to_string(),
                             fact.args,
                             type_stack,
@@ -391,7 +433,9 @@ fn walk<'a>(
                     out.handler_registrations.push(handler);
                 }
             }
-            let expr_field = node.child_by_field_name("expression");
+            let expr_field = node
+                .child_by_field_name("expression")
+                .map(strip_null_forgiving);
             // The member itself can be a generic_name too ("Foo.Bar<T>(...)"):
             // normalize to the bare method name so the resolver's method-list
             // membership check sees the name the def actually recorded.
@@ -403,7 +447,7 @@ fn walk<'a>(
                         &mut out.refs,
                         &q.text,
                         m.clone(),
-                        node.start_position().row + 1,
+                        Point::start_of(node),
                         ns.to_string(),
                         q.generic,
                         q.receiver.clone(),
@@ -447,7 +491,7 @@ fn walk<'a>(
                             // Q.M()` local already uses.
                             &text(qn, src),
                             m.clone(),
-                            node.start_position().row + 1,
+                            Point::start_of(node),
                             ns.to_string(),
                             false,
                             Some(Fact {
@@ -492,6 +536,22 @@ fn walk<'a>(
                 scope,
             );
         }
+        // A callee written without a receiver: `M(…)` or `M<T>(…)`. It names
+        // its own method, so the publish rule reads the same name node a
+        // member access's `name` field supplies. Only an invocation's own
+        // `function` qualifies, which is what keeps an ordinary identifier
+        // used as a value or a type argument out of this arm's publish path.
+        "identifier" | "generic_name" => {
+            record_publish(node, ns, type_stack, src, scope, out);
+            walk_list(
+                named_children(node),
+                ns.to_string(),
+                type_stack,
+                src,
+                out,
+                scope,
+            );
+        }
         // `a?.B` / `a?.B(...)` -- a conditional-access window emits the
         // SAME uses-member ref an unconditional `a.B` would, through the
         // identical qualifier resolution (`resolve_member_qualifier`); only
@@ -508,6 +568,10 @@ fn walk<'a>(
                 .into_iter()
                 .find(|c| c.kind() == "member_binding_expression");
             if let Some(binding) = binding {
+                // `a?.M(…)` is a publish site on the same terms as `a.M(…)`:
+                // the invoked name is the binding's own `name` field, and an
+                // element binding (`a?[i]`) never reaches this arm.
+                record_publish(node, ns, type_stack, src, scope, out);
                 let member = member_name_text(binding.child_by_field_name("name"), src);
                 let qualifier = resolve_member_qualifier(condition, src, type_stack, scope);
                 if let (Some(q), Some(m)) = (&qualifier, &member) {
@@ -516,7 +580,7 @@ fn walk<'a>(
                             &mut out.refs,
                             &q.text,
                             m.clone(),
-                            node.start_position().row + 1,
+                            Point::start_of(node),
                             ns.to_string(),
                             q.generic,
                             q.receiver.clone(),

@@ -15,6 +15,10 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
+The current fragment pair is `fragments-v62.json` and `fragments-index-v62.json`. The first
+`map` after upgrading extracts each file again once, including a message marked only with
+`[EntityName(...)]` or `[MassTransit.EntityName(...)]`, so its entity name is recorded.
+
 ## Freshness and the index owner
 
 From 0.10.0 an index is certified by one worktree at a time and by the bytes it was built from.
@@ -29,7 +33,7 @@ Two consequences follow for an upgrade, and one for a downgrade:
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
   Leftover files the older build does not know about (`index-digests.json`, `map.lock`,
-  `fragments-v48.json` and its index) cost disk only and can be deleted by hand.
+  `fragments-v<N>.json` and its index) cost disk only and can be deleted by hand.
 
 ## Graph schema history
 
@@ -42,6 +46,11 @@ Two consequences follow for an upgrade, and one for a downgrade:
   the next `map`.
 - **Schema 3 adds the `implements`/`overrides` edge kinds** and their `edges_by_kind` counters; a
   v2 graph.json is rebuilt the same way a v1 one is.
+- **Schema 4 adds the optional `inside` edge key.** It marks an inbound edge whose reference lies
+  inside the declaration of its target ([JSON output](../reference/json-output.md)). The next
+  `map` rebuilds a schema-3 graph.json and extracts each file again at fragment generation 55,
+  also when no source file changed. Until then, `read` keeps the line rule: it hides each row
+  whose line is inside the line span of the declaration it prints.
 
 The `--json` answers carry their own `schema_version`, described in
 [JSON output](../reference/json-output.md#schema_version).

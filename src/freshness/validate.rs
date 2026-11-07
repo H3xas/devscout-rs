@@ -220,7 +220,7 @@ impl Begin {
         if status
             .lossy
             .iter()
-            .any(|p| relevance::is_relevant_non_utf8(p, &published.scope))
+            .any(|p| relevance::is_watched_non_utf8(p, &published.scope, &published.config_inputs))
         {
             return Err(unknown(UnknownReason::GitUnavailable, None));
         }
@@ -228,7 +228,7 @@ impl Begin {
         let mut candidates: BTreeSet<String> = status
             .utf8
             .iter()
-            .filter(|p| relevance::is_relevant(p, &published.scope))
+            .filter(|p| relevance::is_watched(p, &published.scope, &published.config_inputs))
             .cloned()
             .collect();
         candidates.extend(published.dirty_at_map.clone().unwrap_or_default());
@@ -277,18 +277,27 @@ fn changed_candidates(
 
     Ok(reads
         .iter()
-        .filter(|read| {
-            match recorded_digest(published, digests, &read.path) {
-                Some(expected) => match (&read.digest, read.regular) {
-                    (Some(digest), true) => digest != expected,
-                    // Recorded, but no longer a regular file.
-                    _ => true,
-                },
-                // Never recorded: a file that is there now was added.
-                None => read.regular,
-            }
-        })
+        .filter(|read| differs(recorded_digest(published, digests, &read.path), read))
         .count())
+}
+
+// Whether a candidate's bytes now differ from what the record holds for it.
+fn differs(recorded: Option<&String>, read: &CandidateRead) -> bool {
+    match recorded {
+        // Looked for at map time and not there: only a file now is a change.
+        Some(expected) if expected == record::MISSING_INPUT => read.regular,
+        // Not readable at map time: it changed once it reads or is gone.
+        Some(expected) if expected == record::UNREADABLE_INPUT => {
+            read.digest.is_some() || !read.regular
+        }
+        Some(expected) => match (&read.digest, read.regular) {
+            (Some(digest), true) => digest != expected,
+            // Recorded, but no longer a regular file.
+            _ => true,
+        },
+        // Never recorded: a file that is there now was added.
+        None => read.regular,
+    }
 }
 
 fn budget(published: &Record, root: &Path) -> Validation {
@@ -336,21 +345,25 @@ pub fn manifest_artifact_path(root: &Path) -> PathBuf {
 fn status_pathspecs(published: &Record) -> Vec<String> {
     let mut specs = scope_pathspecs(&published.scope);
     specs.extend(relevance::config_pathspecs(&published.scope));
-    for rel in published.config_inputs.keys() {
-        specs.push(format!(":(literal){rel}"));
-    }
+    specs.extend(relevance::input_pathspecs(
+        &published.scope,
+        published.config_inputs.keys(),
+    ));
     specs
 }
 
+// A configuration input's digest is of the bytes its reader parsed, so it wins
+// over the indexed digest of the same file. An input shape the run did not read
+// falls back to the indexed digest, which an in-scope `tsconfig.json` has.
 fn recorded_digest<'a>(
     published: &'a Record,
     digests: Option<&'a DigestTable>,
     rel: &str,
 ) -> Option<&'a String> {
-    if relevance::is_config_input(rel, &published.scope) {
-        return published.config_inputs.get(rel);
-    }
-    digests.and_then(|t| t.files.get(rel))
+    published
+        .config_inputs
+        .get(rel)
+        .or_else(|| digests.and_then(|t| t.files.get(rel)))
 }
 
 struct CandidateRead {
@@ -430,7 +443,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::test_process::git_command()
                 .args(args)
                 .env("GIT_AUTHOR_NAME", "devscout-test")
                 .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -467,6 +480,41 @@ mod tests {
             }
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn read(digest: Option<&str>, regular: bool) -> CandidateRead {
+        CandidateRead {
+            path: "config/base.json".to_string(),
+            digest: digest.map(str::to_string),
+            bytes: None,
+            regular,
+        }
+    }
+
+    #[test]
+    fn ts_config_inputs_ac_4_a_marker_reads_as_changed_only_when_the_file_changes() {
+        let missing = record::MISSING_INPUT.to_string();
+        let unreadable = record::UNREADABLE_INPUT.to_string();
+        let recorded = "ab".to_string();
+        assert!(differs(Some(&missing), &read(Some("cd"), true)), "created");
+        assert!(
+            !differs(Some(&missing), &read(None, false)),
+            "still missing"
+        );
+        assert!(
+            differs(Some(&unreadable), &read(Some("cd"), true)),
+            "readable now"
+        );
+        assert!(differs(Some(&unreadable), &read(None, false)), "gone");
+        assert!(
+            !differs(Some(&unreadable), &read(None, true)),
+            "still unreadable"
+        );
+        assert!(!differs(Some(&recorded), &read(Some("ab"), true)));
+        assert!(differs(Some(&recorded), &read(Some("cd"), true)));
+        assert!(differs(Some(&recorded), &read(None, false)), "removed");
+        assert!(differs(None, &read(Some("cd"), true)), "added");
+        assert!(!differs(None, &read(None, false)));
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! and `map` callers, and parallel processes that read one stale tree while
 //! its real index is rewritten.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -53,28 +55,72 @@ fn entries(root: &Path) -> BTreeSet<String> {
 fn copies(root: &Path) -> Vec<PathBuf> {
     entries(root)
         .into_iter()
-        .filter(|name| name.ends_with(".index"))
+        .filter(|name| name.ends_with(".pair"))
         .map(|name| status_dir(root).join(name))
         .collect()
 }
 
-/// Entries that are neither a copy nor a reader lock: Git locks and
-/// temporary files.
+/// Entries that are neither a kept copy nor a reader lock: snapshots,
+/// snapshot locks and the earlier build's forms.
 fn leftovers(root: &Path) -> Vec<String> {
     entries(root)
         .into_iter()
-        .filter(|name| !name.ends_with(".index") && !name.ends_with(".readers"))
+        .filter(|name| !name.ends_with(".pair") && !name.ends_with(".readers"))
         .collect()
 }
 
 fn diff_files(root: &Path, index: &Path) -> String {
-    let out = Command::new("git")
+    let extracted = if index.extension().is_some_and(|e| e == "pair") {
+        let bytes = fs::read(index).unwrap();
+        let mut remaining = bytes.as_slice();
+        let mut line = || {
+            let end = remaining.iter().position(|b| *b == b'\n').unwrap();
+            let text = std::str::from_utf8(&remaining[..end]).unwrap();
+            remaining = &remaining[end + 1..];
+            text
+        };
+        assert_eq!(line(), "scout-status-pair 1");
+        let header = line();
+        let mut fields = header.split(' ');
+        assert_eq!(fields.next(), Some("record"));
+        let length: usize = fields.next().unwrap().parse().unwrap();
+        assert_eq!(fields.next().unwrap().len(), 64);
+        assert_eq!(fields.next(), None);
+        remaining = &remaining[length..];
+        let end = remaining.iter().position(|b| *b == b'\n').unwrap();
+        let length: usize = std::str::from_utf8(&remaining[..end])
+            .unwrap()
+            .strip_prefix("index ")
+            .unwrap()
+            .parse()
+            .unwrap();
+        remaining = &remaining[end + 1..];
+        assert_eq!(length, remaining.len());
+        let scratch = std::env::temp_dir().join(format!(
+            "scout-pair-diff-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&scratch).unwrap();
+        let path = scratch.join("index");
+        fs::write(&path, remaining).unwrap();
+        Some(path)
+    } else {
+        None
+    };
+    let out = test_process::git_command()
         .args(["diff-files", "--name-only"])
         .current_dir(root)
-        .env("GIT_INDEX_FILE", index)
+        .env("GIT_INDEX_FILE", extracted.as_deref().unwrap_or(index))
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    if let Some(path) = extracted {
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
@@ -112,7 +158,7 @@ fn private_status_index_ac_1_a_map_refreshes_the_copy() {
 }
 
 fn run_with_env(fx: &Fixture, envs: &[(&str, &str)], args: &[&str]) -> Output {
-    let mut cmd = Command::new(fixture::rust_bin());
+    let mut cmd = test_process::devscout_command();
     cmd.args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -216,7 +262,7 @@ fn private_status_index_ac_5_a_query_after_the_shared_index_is_removed_answers_a
 }
 
 const CHILD_ROOT: &str = "SCOUT_PRIVATE_STATUS_INDEX_CHILD_ROOT";
-const CHILD_TEST: &str = "private_status_index_ac_6_child_read";
+const CHILD_TEST: &str = "stat_only_refresh_ac_6_child_read";
 const CHILD_MARK: &str = "status-path=";
 const READERS: usize = 8;
 const FILE_COUNT: usize = 2_000;
@@ -225,7 +271,7 @@ const DIRTY: [&str; 3] = ["many/f0.txt", "many/f999.txt", "many/f1999.txt"];
 /// The child side of the parallel test: one status read, printed. Without
 /// the variable it does nothing, so the ordinary run passes it.
 #[test]
-fn private_status_index_ac_6_child_read() {
+fn stat_only_refresh_ac_6_child_read() {
     let Some(root) = std::env::var_os(CHILD_ROOT) else {
         return;
     };
@@ -243,6 +289,8 @@ fn spawn_child(root: &Path, home: &Path) -> std::process::Child {
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home)
+        .env("SCOUT_REGISTRY", home.join("registry.json"))
+        .env("SCOUT_CONTENT_DB", home.join("content.db"))
         .env(CHILD_ROOT, root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -263,7 +311,7 @@ fn printed_paths(out: &Output) -> BTreeSet<String> {
 }
 
 #[test]
-fn private_status_index_ac_6_parallel_reads_agree_while_the_index_is_rewritten() {
+fn stat_only_refresh_ac_6_parallel_reads_agree_while_the_index_is_rewritten() {
     let fx = Fixture::empty("psi-ac6");
     let names: Vec<String> = (0..FILE_COUNT).map(|i| format!("many/f{i}.txt")).collect();
     for name in &names {
@@ -296,4 +344,53 @@ fn private_status_index_ac_6_parallel_reads_agree_while_the_index_is_rewritten()
         );
         assert_eq!(leftovers(&fx.root), Vec::<String>::new(), "round {round}");
     }
+}
+
+#[test]
+fn attribute_inputs_ac_10_parallel_reads_keep_one_pair() {
+    let fx = Fixture::empty("attribute-parallel");
+    for n in 0..FILE_COUNT {
+        fx.write(&format!("many/f{n}.txt"), "same bytes\r\n");
+    }
+    fx.write(".gitattributes", "# no rule\n");
+    fx.commit_all("initial");
+    fs::create_dir(fx.root.join(".git/scout")).unwrap();
+    let names: Vec<_> = (0..FILE_COUNT).map(|n| format!("many/f{n}.txt")).collect();
+    let refs: Vec<_> = names.iter().map(String::as_str).collect();
+    touch(&fx.root, &refs);
+    touch(&fx.root, &[".git/config", ".gitattributes"]);
+    let first = spawn_child(&fx.root, &fx.home).wait_with_output().unwrap();
+    assert!(printed_paths(&first).is_empty());
+    let mut children = Vec::new();
+    for reader in 0..READERS {
+        children.push(spawn_child(&fx.root, &fx.home));
+        if reader == READERS / 2 {
+            fx.write(".gitattributes", "* text\n");
+            let output = test_process::git_command()
+                .args(["update-index", "-q", "--refresh"])
+                .current_dir(&fx.root)
+                .output()
+                .unwrap();
+            assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
+        }
+    }
+    for child in children {
+        printed_paths(&child.wait_with_output().unwrap());
+    }
+    let last = printed_paths(&spawn_child(&fx.root, &fx.home).wait_with_output().unwrap());
+    let shared = test_process::clean_command(std::env::current_exe().unwrap())
+        .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", &fx.home)
+        .env("XDG_CONFIG_HOME", &fx.home)
+        .env("SCOUT_REGISTRY", fx.home.join("registry.json"))
+        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+        .env(CHILD_ROOT, &fx.root)
+        .env("GIT_INDEX_FILE", fx.root.join(".git/index"))
+        .output()
+        .unwrap();
+    assert_eq!(last, printed_paths(&shared));
+    assert!(copies(&fx.root).len() <= 1);
+    assert!(leftovers(&fx.root).is_empty());
 }

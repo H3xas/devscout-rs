@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::path::Path;
 
 use crate::graph;
@@ -6,6 +5,7 @@ use crate::graph;
 use super::bus::{self, BusHopRow};
 use super::dispatch;
 use super::index::{def_sites, DefSite, GraphIndex};
+use super::inside::inside_declaration;
 use super::member::{self, MemberCandidate};
 use super::occurrence::tag_inbound_rows;
 use super::refs_member::{enum_member_refs, MemberRefs};
@@ -14,6 +14,7 @@ use super::refs_tables::{
     ambiguous_row, build_table, cap_rows, edge_loc, loc_cmp, row_tier, AmbiguousTables, InboundRow,
     InboundTables, OutboundTables, Table, TsTables, SOURCE_MAX,
 };
+use super::source::LineCache;
 use super::symbol::{resolve_local_symbol, resolve_symbol, Resolution};
 use super::symbol_refs::symbol_refs;
 
@@ -83,39 +84,6 @@ pub(super) fn trim_source(text: &str) -> &str {
     text.trim_matches(|c| matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{0b}' | '\u{0c}'))
 }
 
-/// Per-file cache of source lines, so a widely used type does not re-read one
-/// consumer file once per hit. The value is `None` for a file that could not
-/// be read.
-///
-/// A file that reads but does not decode as UTF-8 keeps its lines: one bad
-/// byte must not hide every row that file holds, and the bad bytes show as
-/// U+FFFD in the snippet instead.
-pub type LineCache = HashMap<String, Option<Vec<String>>>;
-
-fn cached_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
-    let lines = cache.entry(file.to_string()).or_insert_with(|| {
-        std::fs::read(root.join(file)).ok().map(|bytes| {
-            String::from_utf8_lossy(&bytes)
-                .split('\n')
-                .map(str::to_string)
-                .collect()
-        })
-    });
-    let Some(lines) = lines else {
-        return String::new();
-    };
-    if line < 1 || line > lines.len() {
-        return String::new();
-    }
-    let mut raw = lines[line - 1].as_str();
-    // A UTF-8 BOM survives the decode and is not in the trim set, so line
-    // 1 of a BOM'd file would otherwise print it.
-    if line == 1 {
-        raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-    }
-    trim_source(raw).to_string()
-}
-
 // Interior tabs collapse to one space each and the result is cut to `SOURCE_MAX`.
 fn clip_source(text: &str) -> String {
     let text = text.replace('\t', " ");
@@ -133,7 +101,7 @@ fn clip_source(text: &str) -> String {
 // The one trimmed, clipped line of source a refs hit sits on, so a caller can
 // judge the hit without opening the file.
 pub(super) fn hit_source(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
-    clip_source(&cached_line(root, file, line, cache))
+    clip_source(trim_source(cache.line(root, file, line)))
 }
 
 // A `uses-member` edge records the member's declaring TYPE, the file and the
@@ -184,21 +152,22 @@ pub(super) enum MemberRefsOutcome {
 // `refs <member seed>` (`Member`, `Type.Member`, `Namespace.Type.Member`): the
 // name index names the declaring type(s) the seed's own qualifier admits
 // (`member::qualified_member_owners`); each candidate type's inbound
-// `uses-member` edges survives only if the line it starts on carries the
-// member as a whole token. A type whose edges all fail verification is
-// dropped only while another type still answers, so a bare name still
-// disambiguates on evidence; when none answers, the declared owners stand and
-// a member nothing references resolves to an empty answer, not to nothing.
+// `uses-member` edges survives only if the edge records that member and the
+// line it starts on carries the member as a whole token. A type whose edges
+// all fail verification is dropped only while another type still answers, so
+// a bare name still disambiguates on evidence; when none answers, the declared
+// owners stand and a member nothing references resolves to an empty answer,
+// not to nothing.
 //
 // More than one declaring type surviving verification answers
 // `Ambiguous(candidates)`, in name-index order, rather than several models --
 // the house rule of never guessing between candidates. Overloads of one name
 // on ONE type are one group (one entry in `owners`, several sites), never an
 // ambiguity.
-// One owner's inbound `uses-member` edges, kept only if the line they start
-// on carries `name` as a whole token, ranked the same way a type's own
-// inbound table is: precise before guessed, the declaring type's own project
-// before every other, then file, then line.
+// One owner's inbound `uses-member` edges, kept only if the edge records
+// `name` and the line it starts on carries `name` as a whole token, ranked the
+// same way a type's own inbound table is: precise before guessed, the
+// declaring type's own project before every other, then file, then line.
 fn verified_member_edges(
     index: &GraphIndex,
     edges: &[graph::Edge],
@@ -219,16 +188,15 @@ fn verified_member_edges(
                 .map(|&e| (e, true)),
         )
         .collect();
-    // A template line can hold a local named like another member of the same
-    // component, so a TypeScript owner's rows also match the member each
-    // template edge names. A C# owner keeps the line check alone.
-    let by_member = crate::parse::ts_grammar_for(&owner_def.file).is_some();
+    // A line can hold a local named like another member of the same owner, so
+    // a row needs the member its own edge recorded as well as the token. The
+    // member test runs first because it reads no file.
     kept.retain(|&(e, _)| {
-        if by_member && edge_member(&edges[e]) != Some(name) {
+        if edge_member(&edges[e]) != Some(name) {
             return false;
         }
         let (file, line) = edge_loc(&edges[e]);
-        line_has_token(&cached_line(&index.root, file, line, cache), name)
+        line_has_token(cache.line(&index.root, file, line), name)
     });
     let foreign = |e: usize| usize::from(project_of(edge_loc(&edges[e]).0) != owner_project);
     kept.sort_by(|a, b| {
@@ -275,7 +243,7 @@ fn member_group_model(
     let mut rows = Vec::new();
     for &(e, heuristic) in &kept[..take] {
         let (file, line) = edge_loc(&edges[e]);
-        let source = clip_source(&cached_line(&index.root, file, line, cache));
+        let source = hit_source(&index.root, file, line, cache);
         rows.push(InboundRow {
             file: file.to_string(),
             line,
@@ -298,7 +266,7 @@ fn member_group_model(
                 line,
                 heuristic: false,
                 tier: None,
-                source: clip_source(&cached_line(&index.root, file, line, cache)),
+                source: hit_source(&index.root, file, line, cache),
                 occurrence_index: None,
             }
         });
@@ -336,10 +304,11 @@ fn build_member_refs_models(
     index: &GraphIndex,
     seed: &str,
     inbound_cap: usize,
+    cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     let (name, qualifier) = member::split_member_seed(seed);
     let owners = member::qualified_member_owners(index, name, qualifier);
-    member_refs_from_owners(index, seed, name, owners, inbound_cap)
+    member_refs_from_owners(index, seed, name, owners, inbound_cap, cache)
 }
 
 // The answer for an ALREADY RESOLVED owner set: `build_member_refs_models`
@@ -354,16 +323,16 @@ pub(super) fn member_refs_from_owners(
     name: &str,
     owners: Vec<(String, Vec<DefSite>)>,
     inbound_cap: usize,
+    cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     if owners.is_empty() {
         return None;
     }
     let edges = &index.graph.edges;
-    let mut cache: LineCache = HashMap::new();
     let mut groups: Vec<(String, Vec<DefSite>, Vec<(usize, bool)>, Vec<usize>)> = owners
         .into_iter()
         .map(|(owner, sites)| {
-            let kept = verified_member_edges(index, edges, &owner, name, &mut cache);
+            let kept = verified_member_edges(index, edges, &owner, name, cache);
             let hits = dispatch::member_dispatch_edges(&symbol_refs(index, &owner), edges, name);
             (owner, sites, kept, hits)
         })
@@ -404,7 +373,7 @@ pub(super) fn member_refs_from_owners(
                 kept,
                 hits,
                 &mut budget,
-                &mut cache,
+                cache,
             )
         })
         .collect();
@@ -440,6 +409,7 @@ pub fn build_refs_model(
         outbound_cap,
         all_out,
         false,
+        &mut LineCache::new(),
     )
 }
 
@@ -457,6 +427,7 @@ pub(super) fn build_refs_model_inner(
     outbound_cap: usize,
     all_out: bool,
     exclude_self_inbound: bool,
+    cache: &mut LineCache,
 ) -> RefsResult {
     let id = match resolve_symbol(index, query) {
         Resolution::Resolved(id) => id,
@@ -466,7 +437,7 @@ pub(super) fn build_refs_model_inner(
         // member still answers as the type. `out` has no member reading (a
         // type's outbound edges are the type's answer, not the member's) and is
         // ignored here.
-        Resolution::NotFound => match build_member_refs_models(index, query, inbound_cap) {
+        Resolution::NotFound => match build_member_refs_models(index, query, inbound_cap, cache) {
             Some(MemberRefsOutcome::Models(models)) => return RefsResult::Members(models),
             Some(MemberRefsOutcome::Ambiguous(candidates)) => {
                 return RefsResult::MemberAmbiguous(candidates)
@@ -496,13 +467,9 @@ pub(super) fn build_refs_model_inner(
     let def_project = project_of(&def.file);
     let mut ranked: Vec<RankedInbound> = Vec::new();
     let mut totals = [0usize; 9];
-    let is_self_inbound = |edge: usize| {
-        let (file, line) = edge_loc(&edges[edge]);
-        exclude_self_inbound
-            && def.end_line >= def.line
-            && file == def.file
-            && (def.line..=def.end_line).contains(&line)
-    };
+    let marked = index.graph.schema_version >= graph::INSIDE_MARKER_SCHEMA_VERSION;
+    let is_self_inbound =
+        |edge: usize| exclude_self_inbound && inside_declaration(def, &edges[edge], marked);
     const EMPTY: &[usize] = &[];
     for (kind, (precise, heuristic)) in [
         (
@@ -562,11 +529,10 @@ pub(super) fn build_refs_model_inner(
     // `--all` on a truncated inbound table is asking for exactly this.
     let (shown_inbound, _) = cap_rows(ranked, if all_out { usize::MAX } else { inbound_cap });
 
-    let mut source_cache: LineCache = HashMap::new();
     let mut rows: [Vec<InboundRow>; 9] = Default::default();
     for r in shown_inbound {
         let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(&index.root, file, line, &mut source_cache);
+        let source = hit_source(&index.root, file, line, cache);
         rows[r.kind].push(InboundRow {
             file: file.to_string(),
             line,
@@ -616,6 +582,7 @@ pub(super) fn build_refs_model_inner(
             edges,
             &index.root,
             if all_out { usize::MAX } else { outbound_cap },
+            cache,
         )
     });
     let ambiguous = AmbiguousTables {

@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use tree_sitter::Node;
 
+use super::point::Point;
 use super::rs_facts_types::{RsRole, RsSite};
 use super::rs_paths::{join, path_segments, Segment};
 use super::rs_scope::{block_items, body_locals, generic_names, macro_items};
@@ -356,6 +357,7 @@ pub(super) fn make_site(
     let lines: Vec<usize> = segments.iter().map(|s| s.line).collect();
     let line = *lines.last()?;
     let spans = lines.iter().any(|l| *l != line);
+    let ats: Vec<Point> = segments.iter().map(|s| s.at).collect();
     Some(RsSite {
         role,
         path: join(segments),
@@ -366,5 +368,7 @@ pub(super) fn make_site(
         self_impl,
         self_trait,
         mac,
+        at: ats.last().copied(),
+        ats: if spans { ats } else { Vec::new() },
     })
 }

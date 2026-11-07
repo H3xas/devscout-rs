@@ -15,6 +15,7 @@ fn refers(file: &str, line: usize, to: &str) -> Edge {
         to: to.to_string(),
         to_file: "Src/Target.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -205,6 +206,7 @@ fn references_rank_by_count_then_id_and_report_the_total_behind_the_cap() {
         to: "Prod.Guessed".to_string(),
         to_file: "Src/Guessed.cs".to_string(),
         heuristic: true,
+        inside: Default::default(),
     });
     defs.push(def(
         "Prod.Guessed",

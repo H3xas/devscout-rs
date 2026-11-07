@@ -6,10 +6,12 @@
 //! keeps an open stdin pipe that the test never writes or closes, so a run
 //! that reads stdin blocks until the test kills it.
 
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -20,10 +22,6 @@ use devscout_rs::usage;
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const HELP_LIMIT: Duration = Duration::from_secs(20);
-
-fn binary() -> &'static str {
-    env!("CARGO_BIN_EXE_devscout")
-}
 
 fn temp_base(label: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -103,7 +101,7 @@ impl World {
         let git_root = base.join("git-root");
         fs::create_dir_all(&git_root).expect("create git root");
         write_source(&git_root);
-        let status = Command::new("git")
+        let status = test_process::git_command()
             .args(["init", "-q", "."])
             .current_dir(&git_root)
             .stdin(Stdio::null())
@@ -141,7 +139,7 @@ impl World {
     }
 
     fn run(&self, dir: &Path, args: &[&str]) -> Output {
-        Command::new(binary())
+        test_process::devscout_command()
             .current_dir(dir)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)
@@ -154,7 +152,7 @@ impl World {
     }
 
     fn run_help(&self, dir: &Path, args: &[&str]) -> Output {
-        let mut child = Command::new(binary())
+        let mut child = test_process::devscout_command()
             .current_dir(dir)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)
@@ -559,7 +557,7 @@ fn subcommand_help_ac_5_declared_flags_keep_their_behavior() {
     let root = world.base.join("declared");
     fs::create_dir_all(&root).expect("create declared root");
     write_source(&root);
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(["init", "-q", "."])
         .current_dir(&root)
         .stdin(Stdio::null())

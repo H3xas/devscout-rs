@@ -78,6 +78,24 @@ pub fn utf16_index(byte: usize) -> usize {
 }
 
 // ---------------------------------------------------------------------------
+// C# grammar seam. `new_parser` above already builds the C# parser; this pair
+// only names that grammar the way `parse_ts_js` and `parse_rust` name theirs,
+// so a caller choosing a grammar by extension reads one uniform set of seams.
+// ---------------------------------------------------------------------------
+
+/// Whether `rel` is a C# file, by its last `.` extension like `ts_grammar_for`.
+pub fn is_csharp(rel: &str) -> bool {
+    rel.rfind('.').is_some_and(|dot| &rel[dot..] == ".cs")
+}
+
+/// One parse of C# source given as UTF-16 units. `None` only on the same
+/// cancellation edge cases as `parse_ts_js`; a syntax error is an ERROR node
+/// inside a still-present tree.
+pub fn parse_csharp(units: &[u16]) -> Option<tree_sitter::Tree> {
+    new_parser().parse_utf16_le(units, None)
+}
+
+// ---------------------------------------------------------------------------
 // `parse` subcommand -- seed text dump.
 // ---------------------------------------------------------------------------
 
@@ -290,15 +308,16 @@ fn json_string(s: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// TS/JS grammar seam. Second grammar set alongside C#, PURPOSES ONLY. No graph
-// fragment ever comes out of this seam; see extract.rs's `extract_ts_purpose`
-// and mapcmd.rs's per-file dispatch for where that boundary is enforced. The
-// per-extension grammar pin is deliberate: `.ts` gets the dedicated typescript
-// grammar (the tsx grammar misparses a legal `.ts` cast-syntax expression),
-// `.tsx` gets the dedicated tsx grammar (plain typescript can't parse real
-// JSX), `.js`/`.jsx` both get the dedicated javascript grammar (kept off
-// tsx-as-superset so TS-only syntax landing in a `.js` file still surfaces as
-// an ERROR node).
+// TS/JS grammar seam. Second grammar set alongside C#. `ts_grammar_for` is
+// the one owner of the TS/JS suffix set and of the grammar for each suffix.
+// One parse under that grammar gives a file both its purpose and its
+// reference fragment; see `extract::extract_ts_file`. The per-language
+// grammar pin is deliberate: TypeScript gets the dedicated typescript grammar
+// (the tsx grammar misparses a legal TypeScript cast-syntax expression), TSX
+// gets the dedicated tsx grammar (plain typescript can't parse real JSX), and
+// JavaScript, JSX included, gets the dedicated javascript grammar (kept off
+// tsx-as-superset so TS-only syntax landing in a JavaScript file still
+// surfaces as an ERROR node).
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -378,6 +397,34 @@ fn new_rust_parser() -> Parser {
 /// inside a still-present tree.
 pub fn parse_rust(units: &[u16]) -> Option<tree_sitter::Tree> {
     new_rust_parser().parse_utf16_le(units, None)
+}
+
+#[cfg(test)]
+mod csharp_grammar_tests {
+    use super::*;
+
+    #[test]
+    fn is_csharp_is_true_only_for_the_cs_extension() {
+        assert!(is_csharp("a/b.cs"));
+        assert!(is_csharp("Program.cs"));
+        assert!(!is_csharp("a/b.csx"));
+        assert!(!is_csharp("a/b.CS"));
+        assert!(!is_csharp("a/b.ts"));
+        assert!(!is_csharp("cs"));
+    }
+
+    #[test]
+    fn the_csharp_seam_parses_a_namespace_and_reports_no_error() {
+        let tree = parse_csharp(&utf16_units("namespace N;\nclass C { }\n"))
+            .expect("the C# grammar returns a tree");
+        let root = tree.root_node();
+        assert_eq!(root.kind(), "compilation_unit");
+        assert!(!root.has_error());
+        assert_eq!(
+            root.named_child(1).map(|n| n.kind()),
+            Some("class_declaration")
+        );
+    }
 }
 
 #[cfg(test)]

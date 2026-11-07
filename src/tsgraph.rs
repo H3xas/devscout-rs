@@ -17,14 +17,12 @@
 // `read_ts_alias_scopes`).
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::extract::TsFragment;
-use crate::graph::{Def, Edge, GraphName, OrderedMap};
+use crate::extract::{Extent, TsFragment};
+use crate::graph::{BuildOnly, Def, Edge, GraphName, OrderedMap};
 
 mod bindings;
 mod build_output;
@@ -32,17 +30,24 @@ mod config;
 mod declared;
 mod disclosure;
 mod extend;
+mod inputs;
 mod modes;
 mod package_map;
 mod packages;
 mod templates;
 mod workspaces;
+mod written_path;
+
+use written_path::{join_written, substitute_capture};
 
 use bindings::{file_imports, resolve_reexports, Exports};
-pub use config::{read_ts_resolution, ModuleConfig};
+pub use config::{read_ts_resolution, ModuleConfig, TsResolution};
 use declared::Resolver;
 pub use disclosure::{RefusedConfigRecord, UnresolvedImport, UnsupportedModeScope};
 pub(crate) use extend::extend_graph;
+use inputs::InputReader;
+pub use inputs::TsInputs;
+pub(crate) use inputs::{record_inputs, sidecar_differs, write_sidecar, PACKAGE_WALK_SKIP};
 pub(crate) use templates::append_templates;
 pub use templates::TemplateUnsupported;
 
@@ -314,7 +319,7 @@ struct ChainLink {
     cfg: TsConfigDoc,
 }
 
-fn read_tsconfig_chain(root: &Path, start: &str) -> Vec<ChainLink> {
+fn read_tsconfig_chain(reader: &InputReader, start: &str) -> Vec<ChainLink> {
     let mut chain: Vec<ChainLink> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut rel: Option<String> = Some(start.to_string());
@@ -323,11 +328,10 @@ fn read_tsconfig_chain(root: &Path, start: &str) -> Vec<ChainLink> {
         if !seen.insert(current.clone()) {
             break;
         }
-        let path = root.join(&current);
-        if !path.exists() {
+        if !reader.link_found(&current, start) {
             break;
         }
-        let Ok(text) = fs::read_to_string(&path) else {
+        let Some(text) = reader.read_text(&current) else {
             break;
         };
         let stripped = strip_jsonc(&text);
@@ -352,7 +356,7 @@ fn read_tsconfig_chain(root: &Path, start: &str) -> Vec<ChainLink> {
                 } else {
                     format!("{ext}.json")
                 };
-                join_rel(&dir, &spelled)
+                join_written(&dir, &spelled)
             }
             _ => None,
         };
@@ -363,8 +367,10 @@ fn read_tsconfig_chain(root: &Path, start: &str) -> Vec<ChainLink> {
 
 #[derive(Debug, Clone)]
 struct AliasTarget {
-    prefix: Option<String>,
-    suffix: String,
+    /// The target text the config writes, with its first `*` still in place.
+    written: String,
+    /// The directory that `written` resolves against.
+    base: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -402,10 +408,10 @@ pub struct TsAliasScopes {
 /// one wins it outright. `paths` entries resolve against that config's own
 /// baseUrl when it has one, else against the directory the config sits in
 /// (TypeScript 4.1's rule).
-pub fn read_ts_path_aliases(root: &Path) -> TsPathAliases {
+fn read_ts_path_aliases(reader: &InputReader) -> TsPathAliases {
     let mut chain: Vec<ChainLink> = Vec::new();
     for start in TSCONFIG_ROOTS {
-        let candidate = read_tsconfig_chain(root, start);
+        let candidate = read_tsconfig_chain(reader, start);
         if candidate.is_empty() {
             continue;
         }
@@ -427,11 +433,12 @@ pub fn read_ts_path_aliases(root: &Path) -> TsPathAliases {
 fn aliases_from_chain(chain: &[ChainLink]) -> TsPathAliases {
     let paths_from = chain.iter().find(|c| c.cfg.paths().is_some());
     let base_url_from = chain.iter().find(|c| c.cfg.base_url().is_some());
-    let base_url_dir = base_url_from.and_then(|c| join_rel(&c.dir, c.cfg.base_url().unwrap_or("")));
+    let base_url_dir =
+        base_url_from.and_then(|c| join_written(&c.dir, c.cfg.base_url().unwrap_or("")));
     let mut aliases: Vec<Alias> = Vec::new();
     if let Some(pf) = paths_from {
         let base: Option<String> = match pf.cfg.base_url() {
-            Some(own) => join_rel(&pf.dir, own),
+            Some(own) => join_written(&pf.dir, own),
             None => base_url_dir.clone().or_else(|| Some(pf.dir.clone())),
         };
         for (pattern, targets) in pf.cfg.paths().expect("paths_from declares paths").iter() {
@@ -441,17 +448,9 @@ fn aliases_from_chain(chain: &[ChainLink]) -> TsPathAliases {
             let resolved: Vec<AliasTarget> = targets
                 .iter()
                 .filter_map(Value::as_str)
-                .map(|t| match t.find('*') {
-                    None => AliasTarget {
-                        prefix: join_rel(base.as_deref().unwrap_or(""), t),
-                        suffix: String::new(),
-                    },
-                    Some(star) => AliasTarget {
-                        prefix: Some(
-                            join_rel(base.as_deref().unwrap_or(""), &t[..star]).unwrap_or_default(),
-                        ),
-                        suffix: t[star + 1..].to_string(),
-                    },
+                .map(|t| AliasTarget {
+                    written: t.to_string(),
+                    base: base.clone(),
                 })
                 .collect();
             aliases.push(match pattern.find('*') {
@@ -497,7 +496,7 @@ fn aliases_from_chain(chain: &[ChainLink]) -> TsPathAliases {
 // aliases) so two files under the same app cost one filesystem check between
 // them rather than one each.
 fn owning_tsconfig_dir(
-    root: &Path,
+    reader: &InputReader,
     dir: &str,
     owner_cache: &mut HashMap<String, Option<String>>,
     alias_cache: &mut HashMap<String, Option<TsPathAliases>>,
@@ -511,11 +510,11 @@ fn owning_tsconfig_dir(
     let own = alias_cache
         .entry(dir.to_string())
         .or_insert_with(|| {
-            let config = root.join(dir).join("tsconfig.json");
-            if !config.is_file() {
+            let config = format!("{dir}/tsconfig.json");
+            if !reader.is_file(&config) {
                 return None;
             }
-            let chain = read_tsconfig_chain(root, &format!("{dir}/tsconfig.json"));
+            let chain = read_tsconfig_chain(reader, &config);
             let aliases = aliases_from_chain(&chain);
             let owns_something = !aliases.aliases.is_empty() || aliases.base_url_dir.is_some();
             owns_something.then_some(aliases)
@@ -524,7 +523,7 @@ fn owning_tsconfig_dir(
     let answer = if own {
         Some(dir.to_string())
     } else {
-        owning_tsconfig_dir(root, dir_of(dir), owner_cache, alias_cache)
+        owning_tsconfig_dir(reader, dir_of(dir), owner_cache, alias_cache)
     };
     owner_cache.insert(dir.to_string(), answer.clone());
     answer
@@ -538,17 +537,17 @@ fn owning_tsconfig_dir(
 /// must not switch the workspace's own aliases off for the files beneath it --
 /// so those files resolve through the next owner above it, and through `root`
 /// when there is none, exactly as if the silent config did not exist.
-pub fn read_ts_alias_scopes<'a>(
-    root: &Path,
+pub(crate) fn read_ts_alias_scopes<'a>(
+    reader: &InputReader,
     files: impl IntoIterator<Item = &'a str>,
 ) -> TsAliasScopes {
-    let root_aliases = read_ts_path_aliases(root);
+    let root_aliases = read_ts_path_aliases(reader);
     let mut owner_cache: HashMap<String, Option<String>> = HashMap::new();
     let mut alias_cache: HashMap<String, Option<TsPathAliases>> = HashMap::new();
     let mut owners: HashSet<String> = HashSet::new();
     for file in files {
         if let Some(owner) =
-            owning_tsconfig_dir(root, dir_of(file), &mut owner_cache, &mut alias_cache)
+            owning_tsconfig_dir(reader, dir_of(file), &mut owner_cache, &mut alias_cache)
         {
             owners.insert(owner);
         }
@@ -591,7 +590,11 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
     for a in aliases {
         if !a.wildcard {
             if a.exact.as_deref() == Some(spec) {
-                return a.targets.iter().map(|t| t.prefix.clone()).collect();
+                return a
+                    .targets
+                    .iter()
+                    .map(|t| join_written(t.base.as_deref().unwrap_or(""), &t.written))
+                    .collect();
             }
             continue;
         }
@@ -606,16 +609,15 @@ fn alias_targets(spec: &str, aliases: &[Alias]) -> Vec<Option<String>> {
         let Some(mid) = rest.strip_suffix(a.suffix.as_str()) else {
             continue;
         };
+        // A capture goes into the first `*` only; an empty capture, and a
+        // target without a `*`, leave the target as written. `\` changes after
+        // the substitution.
         return a
             .targets
             .iter()
             .map(|t| {
-                let rest = if t.suffix.is_empty() {
-                    mid.to_string()
-                } else {
-                    format!("{mid}{}", t.suffix)
-                };
-                t.prefix.as_deref().and_then(|p| join_rel(p, &rest))
+                let base = t.base.as_deref().unwrap_or("");
+                join_written(base, &substitute_capture(&t.written, mid))
             })
             .collect();
     }
@@ -771,6 +773,7 @@ pub fn resolve_ts_graph_in(
                 also_in: Vec::new(),
                 end_line: d.end_line,
                 local: d.local,
+                extent: BuildOnly(Extent::from_points(d.start_at, d.end_at)),
             });
         }
         // `export default Foo` makes the SAME declaration importable under the
@@ -833,40 +836,20 @@ pub fn resolve_ts_graph_in(
             };
             let to = defs[target].id.clone();
             let to_file = defs[target].file.clone();
-            match r.kind.as_str() {
-                "call" => {
-                    edges.push(Edge::Call {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.call += 1;
-                }
-                "jsx-use" => {
-                    edges.push(Edge::JsxUse {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.jsx_use += 1;
-                }
-                "dispatch" => {
-                    edges.push(Edge::Dispatch {
-                        from_file: file.clone(),
-                        from_line: r.line,
-                        to,
-                        to_file,
-                    });
-                    counts.dispatch += 1;
-                }
+            let Some(edge) = Edge::ts_reference(&r.kind, file.clone(), r.line, to, to_file) else {
                 // Unreachable over a fragment this crate produced: the
-                // extractor emits exactly the three ref kinds above. A cached
+                // extractor emits exactly the three ref kinds. A cached
                 // fragment carrying anything else is dropped rather than
                 // guessed at, the same stance every other unknown fact gets.
-                _ => unresolved_refs += 1,
+                unresolved_refs += 1;
+                continue;
+            };
+            match edge {
+                Edge::Call { .. } => counts.call += 1,
+                Edge::JsxUse { .. } => counts.jsx_use += 1,
+                _ => counts.dispatch += 1,
             }
+            edges.push(edge.at(r.at));
         }
     }
 
@@ -934,6 +917,7 @@ pub fn resolve_ts_graph_in(
 mod tests {
     use super::*;
     use crate::extract::{TsBinding, TsFragmentDef, TsImport, TsReexport, TsReexportName, TsRef};
+    use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn frag(
@@ -952,6 +936,8 @@ mod tests {
                     line: l,
                     end_line: l,
                     local: false,
+                    start_at: None,
+                    end_at: None,
                 })
                 .collect(),
             imports,
@@ -983,6 +969,7 @@ mod tests {
             name: name.into(),
             member: None,
             line,
+            at: None,
         }
     }
 
@@ -1060,7 +1047,7 @@ mod tests {
 }"#,
         );
         let files = ["apps/api/src/handler.ts"];
-        let scopes = read_ts_alias_scopes(&tmp.0, files.iter().copied());
+        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
         let file_set: HashSet<&str> = [
             "apps/api/src/handler.ts",
             "packages/core/src/formatLabel.ts",
@@ -1101,7 +1088,7 @@ mod tests {
 }"#,
         );
         let files = ["apps/web/src/pages/Home.tsx", "apps/api/src/handler.ts"];
-        let scopes = read_ts_alias_scopes(&tmp.0, files.iter().copied());
+        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
         let file_set: HashSet<&str> = [
             "apps/web/src/pages/Home.tsx",
             "apps/api/src/handler.ts",
@@ -1166,7 +1153,7 @@ mod tests {
 }"#,
         );
         let files = ["apps/web/src/index.ts", "apps/other/src/index.ts"];
-        let scopes = read_ts_alias_scopes(&tmp.0, files.iter().copied());
+        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
         let file_set: HashSet<&str> = [
             "apps/web/src/index.ts",
             "apps/other/src/index.ts",
@@ -1212,7 +1199,7 @@ mod tests {
 }"#,
         );
         let files = ["apps/web/src/index.ts"];
-        let scopes = read_ts_alias_scopes(&tmp.0, files.iter().copied());
+        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
         let file_set: HashSet<&str> = ["apps/web/src/index.ts", "packages/core/src/formatLabel.ts"]
             .into_iter()
             .collect();
@@ -1258,8 +1245,9 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let alone = read_ts_alias_scopes(&tmp.0, ["apps/web/src/x.ts"]);
-        let with_sibling = read_ts_alias_scopes(&tmp.0, ["apps/web/src/x.ts", "apps/tool/y.ts"]);
+        let reader = InputReader::new(&tmp.0);
+        let alone = read_ts_alias_scopes(&reader, ["apps/web/src/x.ts"]);
+        let with_sibling = read_ts_alias_scopes(&reader, ["apps/web/src/x.ts", "apps/tool/y.ts"]);
         for scopes in [&alone, &with_sibling] {
             assert_eq!(
                 resolve_specifier("apps/web/src/x.ts", "@app/label", &file_set, scopes),
@@ -1291,7 +1279,7 @@ mod tests {
 }"#,
         );
         let files = ["apps/web/other/file.ts", "apps/web/admin/src/page.ts"];
-        let scopes = read_ts_alias_scopes(&tmp.0, files.iter().copied());
+        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
         let file_set: HashSet<&str> = [
             "apps/web/other/file.ts",
             "apps/web/admin/src/page.ts",
@@ -1689,6 +1677,7 @@ mod tests {
                             name: "ns".into(),
                             member: Some("go".into()),
                             line: 3,
+                            at: None,
                         },
                         call_ref("ns", 4),
                     ],

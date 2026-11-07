@@ -10,6 +10,12 @@
 //! existed, which is what a caller's own parser keys off, and the second line
 //! carries the whole explanation rather than crowding the first.
 
+/// `devscout at <file>:<line>`.
+pub const AT_USAGE: &str = "usage: devscout at <file>:<line> [--json]";
+
+/// `devscout batch`, which reads its query lines from stdin.
+pub const BATCH_USAGE: &str = "usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests";
+
 /// `devscout audit`, the semantic-oracle scorer.
 pub const AUDIT_USAGE: &str =
     "usage: devscout audit --semantic <refs.jsonl> [--units F] [--defs F] [--json] [--assert F] [--fp-sites F]";
@@ -54,7 +60,7 @@ pub const EXTRACT_DUMP_USAGE: &str = "usage: devscout extract-dump <file.cs>";
 pub const HOOK_USAGE: &str = "usage: devscout hook <read|bash>";
 
 /// The line an unrecognized sub-command prints, listing every verb.
-pub const COMMANDS_USAGE: &str = "usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|import-edges|compiler-facts|export|map|stats|clear|init> [args]";
+pub const COMMANDS_USAGE: &str = "usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|at|batch|import-edges|compiler-facts|export|map|stats|clear|init> [args]";
 
 /// `devscout export`.
 pub const EXPORT_USAGE: &str = "usage: devscout export [--out FILE]";

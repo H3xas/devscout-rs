@@ -1,6 +1,8 @@
 //! Index freshness, end to end: an index is `fresh` only when the worktree
 //! asking published it and the bytes it indexed still match the working tree.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -275,7 +277,7 @@ fn run_with_status_answer(fx: &Fixture, answer: &[u8], args: &[&str]) -> std::pr
         shim_dir.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    std::process::Command::new(fixture::rust_bin())
+    test_process::devscout_command()
         .args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -290,7 +292,7 @@ fn run_with_status_answer(fx: &Fixture, answer: &[u8], args: &[&str]) -> std::pr
 /// The answer the real Git gives for the whole tree.
 #[cfg(unix)]
 fn status_answer(fx: &Fixture) -> Vec<u8> {
-    let out = std::process::Command::new("git")
+    let out = test_process::git_command()
         .args([
             "status",
             "--porcelain=v1",
@@ -587,7 +589,7 @@ fn index_freshness_ac_5_reuse_is_keyed_on_the_bytes_indexed() {
     restore_mtime(&path, when);
 
     for mtime_reuse in [None, Some("1")] {
-        let mut cmd = std::process::Command::new(fixture::rust_bin());
+        let mut cmd = test_process::devscout_command();
         cmd.args(["map", "."])
             .current_dir(&fx.root)
             .env("HOME", &fx.home)

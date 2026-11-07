@@ -1,10 +1,18 @@
 use super::modes::Mode;
 use super::packages::OrderedValue;
 
+/// One target of a selected map entry. `written` keeps the manifest text so
+/// the walk can read a leading `.` the way TypeScript reads it. `substituted`
+/// has the `*` capture in place.
+pub(super) struct MapTarget {
+    pub written: String,
+    pub substituted: String,
+}
+
 pub(super) enum MapMatch {
     NotMatched,
     NoCondition,
-    Targets(Vec<String>),
+    Targets(Vec<MapTarget>),
 }
 
 pub(super) fn exports(
@@ -93,7 +101,10 @@ fn target(
             } else {
                 path.clone()
             };
-            MapMatch::Targets(vec![substituted])
+            MapMatch::Targets(vec![MapTarget {
+                written: path.clone(),
+                substituted,
+            }])
         }
         OrderedValue::Array(values) => {
             let mut targets = None;

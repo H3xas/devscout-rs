@@ -1,0 +1,1 @@
+{"compilerOptions": {"module": "nodenext", "moduleResolution": "nodenext", "baseUrl": ".", "paths": {"@s/*": ["packages/lib/src/*\\index.ts"]}}}

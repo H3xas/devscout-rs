@@ -29,7 +29,9 @@ const NOTICE: &str =
 
 /// One `usage: devscout …` constant, by the name `cli.md` renders it under.
 pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
+    ("AT_USAGE", usage::AT_USAGE),
     ("AUDIT_USAGE", usage::AUDIT_USAGE),
+    ("BATCH_USAGE", usage::BATCH_USAGE),
     ("CLEAR_ALL_USAGE", usage::CLEAR_ALL_USAGE),
     ("CLEAR_OLDER_THAN_USAGE", usage::CLEAR_OLDER_THAN_USAGE),
     ("CLEAR_SESSION_USAGE", usage::CLEAR_SESSION_USAGE),
@@ -117,6 +119,14 @@ pub const ENVIRONMENT: &[EnvRow] = &[
         default_value: DefaultValue::Text("unset — nothing is written"),
     },
     EnvRow {
+        name: "SCOUT_EXPERIMENTAL",
+        effect: "Turns on the Experimental surfaces that its value names. The value is a \
+                 comma-separated list of lowercase names such as `at`. Any other value is one \
+                 refusal that names the variable, and a name the build does not know is \
+                 ignored. Only an Experimental surface reads it.",
+        default_value: DefaultValue::Text("unset — every Experimental surface is off"),
+    },
+    EnvRow {
         name: "SCOUT_COMPILER_ENGINE",
         effect: "Path to a built compiler-facts engine executable. Read only by \
                  `compiler-facts run`.",
@@ -160,8 +170,9 @@ pub const EXIT_CODES: &[ExitRow] = &[
         value: devscout_rs::exit::EXIT_OK as i64,
         meaning: "The command completed and answered.",
         produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
-                      `noop`; `hook <read|bash>`; and any `init`, `map`, `stats`, `clear`, \
-                      `import-edges`, `compiler-facts` or `export` run that finished its work.",
+                      `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
+                      any `init`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
+                      `export` run that finished its work.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
@@ -171,7 +182,9 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; the usage paths of the plumbing verbs — \
+                      `map` before it writes; an `at` switch refusal or file refusal; a `batch` \
+                      switch refusal, or a `batch` stdin that cannot be read; the usage \
+                      paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
                       `audit` argument error, and the unknown-command line; and an unknown-flag \
                       refusal on a plumbing verb.",
@@ -186,8 +199,8 @@ pub const EXIT_CODES: &[ExitRow] = &[
                       `all`; `init` refusing a directory that itself contains git \
                       repositories; a malformed `clear` form -- bare `clear`, a positional \
                       argument, two forms or an unknown flag; an ambiguous `clear --session` \
-                      prefix; a malformed `export` invocation; and an unknown-flag refusal on \
-                      any verb other than a plumbing verb.",
+                      prefix; a malformed `export` invocation; a `batch` with an argument; and an \
+                      unknown-flag refusal on any verb other than a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_NO_RESULT",
@@ -195,7 +208,7 @@ pub const EXIT_CODES: &[ExitRow] = &[
         meaning: "A query resolved but reached nothing: the index was read and the answer is \
                   empty. Neither success nor failure.",
         produced_by: "`refs`, `read`, `impact` and `tests`, when the graph was searched and no \
-                      row matched.",
+                      row matched; and `at`, when no declaration holds the line.",
     },
 ];
 
@@ -359,6 +372,15 @@ pub fn cli_page(help: &str) -> String {
         "| `devscout find <query>` | Search the manifest by symbol name or by file purpose |\n",
     );
     page.push_str(
+        "| `devscout at <file>:<line>` | Experimental: the declarations whose span holds one \
+         line, innermost first. It answers only when `SCOUT_EXPERIMENTAL` names `at` |\n",
+    );
+    page.push_str(
+        "| `devscout batch < lines.jsonl` | Experimental: answers `find`, `refs`, `read`, \
+         `impact` and `tests` lines from stdin, one JSON record per line. It answers only when \
+         `SCOUT_EXPERIMENTAL` names `batch` |\n",
+    );
+    page.push_str(
         "| `devscout refs <symbol>` | Inbound references to a symbol, grouped by edge kind \
          (`inherits`, `uses-type`, `uses-member`, `implements`, `overrides`), plus `bus-hop` \
          rows for a handler or for a type whose file publishes a message: possible routes from a \
@@ -491,10 +513,39 @@ pub fn cli_page(help: &str) -> String {
         "| `--resources` | Include resource keys in the match list; by default they are reduced \
          to a one-line trailer |\n\n",
     );
+    page.push_str(
+        "A hit whose source file is not valid UTF-8 keeps its row. The row shows the undecodable \
+         byte as U+FFFD.\n\n",
+    );
+    page.push_str("### at\n\n");
+    page.push_str(&usage_block("AT_USAGE"));
+    page.push_str(
+        "`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. It prints \
+         one row per declaration that holds the line, as `<file>:<startLine>-<endLine> <kind> \
+         <name>`, innermost first, and it exits 3 when no declaration holds the line. \
+         `--json` gives the same answer as one object; see [JSON output](json-output.md#at).\n\n",
+    );
+    page.push_str("### batch\n\n");
+    page.push_str(&usage_block("BATCH_USAGE"));
+    page.push_str(
+        "`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each \
+         stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or \
+         `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON \
+         record on stdout, in input order, written before the next line is read. The record \
+         holds the exit status, stdout and stderr of the single call with the same arguments, \
+         from the directory the batch started in. A batch reads the graph of each root once \
+         and builds each index once. A line that is not an array of strings, or that names \
+         another verb, gets a usage record and runs nothing. The batch exits 0 after its last \
+         line; see [JSON output](json-output.md#batch).\n\n",
+    );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
         page.push_str(&usage_block(constant));
     }
+    page.push_str(
+        "A `read` answer keeps its declaration span when the source file is not valid UTF-8, and \
+         an undecodable byte shows as U+FFFD.\n\n",
+    );
     page.push_str("| Flag | Verbs | Effect |\n| --- | --- | --- |\n");
     page.push_str(
         "| `--json` | all four | A versioned, machine-readable answer; see \
@@ -841,8 +892,12 @@ pub fn storage_page() -> String {
         ),
         (
             format!("{common}{}/", layout::STATUS_INDEX_DIR),
-            "one private Git index copy for each worktree, which `git status` refreshes in place \
-             of the real index (devscout recreates it, so you can delete it)",
+            "the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree \
+             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, \
+             `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
+             `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a \
+             read of that worktree holds. A read also removes the files of a worktree that is gone. \
+             devscout remakes them, so you can delete them, but only while no devscout process runs",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
@@ -867,6 +922,11 @@ pub fn storage_page() -> String {
         (
             format!("{graph_dir}{}", layout::TRANSPORT_INPUTS_FILE),
             "transport-input staleness sidecar (present only with a transport site)",
+        ),
+        (
+            format!("{graph_dir}{}", layout::TS_INPUTS_FILE),
+            "TypeScript configuration-input staleness sidecar (present only when TypeScript \
+             resolution read a configuration file)",
         ),
         (
             format!("{graph_dir}{}", layout::IMPORTED_EDGES_FILE),
@@ -1054,6 +1114,7 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::PROJECT_UNITS_FILE.to_string(),
         layout::RUST_CRATES_FILE.to_string(),
         layout::TRANSPORT_INPUTS_FILE.to_string(),
+        layout::TS_INPUTS_FILE.to_string(),
         layout::IMPORTED_EDGES_FILE.to_string(),
         layout::QUERIES_LOG_FILE.to_string(),
         layout::DEBUG_LOG_FILE.to_string(),
@@ -1071,6 +1132,8 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("clear", "CLEAR_SESSION_USAGE"),
     ("stats", "STATS_USAGE"),
     ("find", "FIND_USAGE"),
+    ("at", "AT_USAGE"),
+    ("batch", "BATCH_USAGE"),
     ("refs, read, impact and tests", "REFS_USAGE"),
     ("refs, read, impact and tests", "READ_USAGE"),
     ("refs, read, impact and tests", "IMPACT_USAGE"),

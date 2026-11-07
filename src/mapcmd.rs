@@ -246,15 +246,16 @@ fn with_ensured_source(entry: &Value) -> Value {
 }
 // The pathspecs a `map` reads `git status` over: the scope, and every
 // configuration input the relevance predicate accepts -- the ancestor
-// directories' props and csproj files, plus whatever the previous record
-// certified, so a recorded input outside the scope's own pathspecs still
+// directories' props, csproj and tsconfig files, plus whatever a record
+// certifies, so a recorded input outside the scope's own pathspecs still
 // reports its own edits.
-fn map_pathspecs(scope: &[String], prior_config_inputs: &[String]) -> Vec<String> {
+fn map_pathspecs<'a>(
+    scope: &[String],
+    config_inputs: impl IntoIterator<Item = &'a String>,
+) -> Vec<String> {
     let mut specs = freshness::status::scope_pathspecs(scope);
     specs.extend(freshness::relevance::config_pathspecs(scope));
-    for rel in prior_config_inputs {
-        specs.push(format!(":(literal){rel}"));
-    }
+    specs.extend(freshness::relevance::input_pathspecs(scope, config_inputs));
     specs
 }
 
@@ -576,6 +577,15 @@ fn map_locked(
         &rs_files,
         &mut config_digests,
     )?;
+    // Read before the rebuild decision, because a configuration edit moves no
+    // fragment key; the rebuild resolves from this same read.
+    let ts_files: Vec<&str> = graph_files
+        .iter()
+        .map(|f| f.rel.as_str())
+        .filter(|rel| crate::parse::ts_grammar_for(rel).is_some())
+        .collect();
+    let ts_read = crate::tsgraph::TsResolution::read(root, ts_files);
+    crate::tsgraph::record_inputs(root, &scope, &ts_read.inputs, &mut config_digests);
 
     // Rebuild for a changed source index, a changed project or Cargo model, an
     // owed enriched-lane record, or a graph this run cannot certify as its own:
@@ -594,6 +604,7 @@ fn map_locked(
         || project::sidecar_differs(root, project_model.as_ref())
         || crate::rsgraph::crates::sidecar_differs(root, crates.as_ref())
         || crate::transport::sidecar_differs(root, &transport_inputs)
+        || crate::tsgraph::sidecar_differs(root, &ts_read.inputs)
         || lane.forces_rebuild();
 
     // The first artifact write. From here every write belongs to the new
@@ -614,6 +625,7 @@ fn map_locked(
         Some(&lane),
         crates.as_ref(),
         Some(&transport_inputs),
+        Some(&ts_read),
     )?;
     let graph_seconds = graph_start.elapsed().as_secs_f64();
 
@@ -629,14 +641,15 @@ fn map_locked(
     // A relevant-shaped non-UTF-8 path in either read does the same: the index
     // cannot name it, so it cannot be recorded as dirty, and dropping it would
     // publish a set that hides an edit.
-    let status2 = freshness::status::git_status_paths(root, &pathspecs, None).ok();
+    let pathspecs2 = map_pathspecs(&scope, config_digests.keys());
+    let status2 = freshness::status::git_status_paths(root, &pathspecs2, None).ok();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
         (Some(t0), Some(t2)) => {
             let relevant_lossy = [t0, t2].iter().any(|status| {
                 status
                     .lossy
                     .iter()
-                    .any(|p| freshness::relevance::is_relevant_non_utf8(p, &scope))
+                    .any(|p| freshness::relevance::is_watched_non_utf8(p, &scope, &config_digests))
             });
             if relevant_lossy {
                 None
@@ -644,7 +657,7 @@ fn map_locked(
                 let mut union: std::collections::BTreeSet<String> = t0
                     .utf8
                     .union(&t2.utf8)
-                    .filter(|p| freshness::relevance::is_relevant(p, &scope))
+                    .filter(|p| freshness::relevance::is_watched(p, &scope, &config_digests))
                     .cloned()
                     .collect();
                 Some(std::mem::take(&mut union).into_iter().collect())
@@ -1132,7 +1145,7 @@ mod tests {
     fn invalid_utf8_byte_is_read_lossily_not_dropped() {
         // Regression: a stray CP1252 byte (0x97, em-dash) inside a `//` comment
         // must not cause the whole file to be silently excluded from extraction
-        // (see `read_source_lossy`'s doc comment).
+        // (the same rule as the query side's `query::source::LineCache`).
         let root = temp_dir("lossy-utf8");
         let path = root.join("src/Weird.cs");
         fs::create_dir_all(path.parent().unwrap()).unwrap();

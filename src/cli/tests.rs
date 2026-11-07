@@ -19,6 +19,7 @@ mod admin;
 mod answer;
 mod arg_scan;
 mod args;
+mod batch;
 mod coverage;
 mod find;
 mod impact;

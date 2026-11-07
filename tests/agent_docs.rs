@@ -5,13 +5,14 @@
 //! text as a parameter, so a bad sample can show the message a real page would
 //! produce without a fixture repository.
 
+mod test_process;
+
 #[path = "docs_sync/anchors.rs"]
 #[allow(dead_code)]
 mod anchors;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 const LLMS_TXT: &str = "llms.txt";
 const AGENT_GUIDE: &str = "docs/agent-guide.md";
@@ -23,7 +24,7 @@ const JSON_OUTPUT: &str = "docs/reference/json-output.md";
 
 /// The cache generation names this build writes, from the storage reference at
 /// the implementation base.
-const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v48.json", "fragments-index-v48.json"];
+const CACHE_GENERATION_NAMES: [&str; 2] = ["fragments-v62.json", "fragments-index-v62.json"];
 
 /// The comment rules carried unchanged from `CLAUDE.md`.
 const CARRIED_COMMENT_RULES: &str =
@@ -50,7 +51,7 @@ fn read(relative: &str) -> String {
 }
 
 fn tracked() -> BTreeSet<String> {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .arg("-C")
         .arg(root())
         .args(["ls-files", "-z"])

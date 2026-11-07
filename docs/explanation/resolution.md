@@ -18,6 +18,13 @@ Neither tier's edges become the premise of a further `impact` hop; `--no-guess` 
 tier from `refs`/`read`/`impact`/`tests` while keeping `ext`; compact output marks the two `x`/`h`.
 Precise edges carry neither `heuristic` nor `tier`.
 
+**A name an alias answers is settled, not unanswered.** A `using` alias names a namespace or a
+type. When its target names nothing the graph holds, the name is something outside the graph. The
+`guess` tier draws an empty pool for that name, as it does for a narrowed-away qualifier. So no
+edge goes to a same-named member. The rule covers a bare name and a dotted name whose head the
+alias rewrote. It covers both consumers: a type qualifier and a recorded receiver type. It applies
+at every alias level, including a compilation unit and a `global using`.
+
 ### Receiver typing
 
 Receiver typing covers `this.` and `base.` qualifiers, `?.` bindings, a local's `await`ed
@@ -78,7 +85,11 @@ not bind an in-tree `ExchangeType`, `System.Text.Json.JsonSerializer.Serialize(x
 in-tree `JsonSerializer`, and `expr.Member.Name` does not bind a nested type named `Member`.
 `Outer.Inner` still reaches `Outer+Inner`, `Box<string>.Slot` and `global::App.Widget` are read as
 the def paths they spell, `Derived.Item` reaches an `Item` declared inside a base of `Derived`, and
-a `using` alias at the head of a dotted name is rewritten to its target and looked up exactly. A
+a `using` alias at the head of a dotted name is rewritten to its target and looked up exactly. An
+alias target, or an alias head's expanded text, that misses by exact id gets one more reading as a
+nested type path: the shortest dot-joined head that is a def id, then one `{id}+{segment}` lookup
+per remaining segment, so `using S = Lib.Outer.Seal;` binds `Lib.Outer+Seal` and
+`using Kit = Lib.Outer;` binds `Kit.Seal` to it alone. A
 receiver declared with a qualified generic type (`Widgets.Box<int> b`) takes that same
 exact-qualified step with its final segment's type-argument list removed, held to the argument
 count the declaration recorded or, with none recorded, to the count the written list carries, so
@@ -86,7 +97,9 @@ it binds what the non-generic twin `Widgets.Gadget g` binds. Only the final segm
 off, because a nested type's id joins its container with `+` and a dot-joined candidate can never
 name one: a list on an earlier segment, an alias-qualified path, an unbalanced or empty list keeps
 the lookup verbatim. A text that several def paths end with stays ambiguous. The scored `guess`
-tier is unchanged, so a foreign dotted qualifier can still carry a tagged heuristic edge.
+tier is unchanged for a foreign dotted qualifier written in full, so `Vendor.Pkg.Seal.Make()` can
+still carry a tagged heuristic edge. The alias exception is the settled name above: an alias head
+that finds no def ends the lookup in the scored tier, and no edge goes to a same-named member.
 
 ## Nested-type qualifiers
 
@@ -202,8 +215,9 @@ call is not. A type annotation, an `extends`/`implements` clause, a value passed
 a member reached through a chain or a local (`store.total()`) still records no reference edge.
 A named re-export of a name its target module only re-exports again binds no definition. Packages
 outside the repository's workspace and aliases remain external. JavaScript query answers are read
-but have not had a separate query-level parity measurement. Editing configuration alone does not
-re-resolve the existing graph; run `map` again.
+but have not had a separate query-level parity measurement. A query does not re-resolve the graph
+after a configuration edit. It reads `stale` until the next `map` resolves the graph again:
+[TypeScript modules](../reference/typescript-modules.md).
 
 ## Angular templates
 
@@ -221,13 +235,53 @@ line where its string starts.
 
 The scanner reads `*ngIf`, `*ngFor` and other structural directives, `[x]`, `[attr.x]`,
 `[class.x]`, `[style.x]`, `(x)`, `[(x)]`, and `{{ }}` in text and in plain attribute values. The
-root identifier of each expression is the read: `user.profile.name` reads `user`, `this.x` reads
-`x`, and a pipe name is not a read. A read of a member is a precise `uses-member` edge from the
-template line to the component class.
+root identifier of each expression is the read: `user.profile.name` reads `user`, and a pipe name
+is not a read. A read of a member is a precise `uses-member` edge from the template line to the
+component class.
+
+A member read through `this` binds when the next step names it. The root is `this` with any `!`
+and any parentheses around it, so `this`, `this!`, `(this)` and `((this!))` all bind. The step is
+`.name`, `?.name`, `[key]` or `?.[key]`. A key binds when it is one string in single or double
+quotes. The string has no backslash, is not empty, does not start with `#`, and is not a reserved
+name. The reserved names are `true`, `false`, `null`, `undefined`, `this`, `$any` and `$event`.
+The read has the line of the name or key token. A key names a member exactly, and a quoted member
+name such as `'my-prop'` counts. A read that names no member gives the `unknown-member` row. Later
+steps keep their rules, so `this['user'].name` reads `user` and `this['save'](item)` reads `save`
+and `item`.
+
+Each other use of `this` in an expression position refuses the whole expression. It gives one
+`unparsed-expression` row and no reads. Examples are `this[key]`, `this()`, `$any(this)['title']`
+and `handle(this)`. A computed key, a key built with `+`, an empty key, a key that starts with `#`
+and a reserved key or step all refuse.
+
+A binding expression decodes HTML character references before it is tokenized, so
+`firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
+their case unchanged: `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. A numeric reference is
+decimal (`&#38;`) or hexadecimal (`&#x26;` or `&#X26;`). Every reference ends with a semicolon and
+names a nonzero Unicode scalar value.
+
+Decoding runs once, over the original expression text. `&amp;lt;` therefore becomes the text
+`&lt;` and not `<`. A reference that decodes to a newline is content, so the read keeps the line
+of the reference itself. A declaration the scanner cannot read refuses the whole expression. The
+expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
+literal stays outside the grammar, and a literal `&&` is still the operator.
+
+The number grammar is Angular's: digits, a `.` fraction (also a leading `.5`), a `_` between two
+digits and an exponent with an optional sign are read, while a bad separator, an exponent with no
+digit, a number that an identifier follows and a number object key give one
+`unparsed-expression` row and no reads.
+
+A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
+`a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
+ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
+whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
+reads.
 
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.
-`$event` covers its own event binding.
+`$event` covers its own event binding. A local never hides a keyed read: `this['title']` still
+reads `title` in the scope of `let-title`. A dotted `this.title` keeps the local rule.
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,

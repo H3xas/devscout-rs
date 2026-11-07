@@ -62,6 +62,15 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
 }
 
+/// Path to the TypeScript resolution-input sidecar for `root`.
+///
+/// Holds the inputs the last rebuild's TypeScript resolution read. `map`
+/// compares it with a fresh read to notice a configuration edit, which moves
+/// no graph source.
+pub fn ts_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TS_INPUTS_FILE)
+}
+
 // The version in both cache filenames is the fragment SCHEMA version, bumped
 // whenever the extractor starts recording something old cached fragments
 // lack -- v10 added def `type_params`/`base_generic_args` and the new
@@ -255,6 +264,73 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 // fragment of an unchanged file records no type for that variable, so a map
 // reusing it would keep it taken-but-unknown and leave every overload choice
 // that depends on it fail-open.
+// v49 decodes HTML character references in an Angular template expression. A
+// cached v48 fragment of an unchanged template records an entity-caused
+// `unparsed-expression` gap where a fresh scan records the member reads, so a
+// map reusing it would keep those reads and their edges missing.
+// v50 reads a raw `&&` as one operator when its second ampersand begins no
+// complete reference. A cached v49 fragment of an unchanged template records a
+// gap and no reads for a conjunction written without a following space, where
+// a fresh scan records both operands, so a map reusing it would keep those
+// reads and their edges missing.
+// v51 adds privateMembers: an unchanged file cached without these names
+// still permits precise reads from outside the declaring type. A fresh
+// extraction skips those inaccessible declarations and continues into bases.
+// v52 appends the parser points of each reference and definition record. A
+// cached v51 fragment carries none, so a map reusing it would mark a reference
+// on a definition's own line by its line alone.
+// v53 records a publish site whose callee is a bare identifier or generic name
+// (`M(…)`, `M<T>(…)`), or a conditional member binding (`a?.M(…)`). A cached
+// v52 fragment of an unchanged file records no publish record for any of those
+// call shapes, so a map reusing it would keep their hops missing -- and,
+// through the wrapper closure, the verbs those wrappers would promote.
+// v54 types a `var` local from its `as` initializer and reads the member
+// access through a `!` receiver. An unchanged file cached without either fact
+// disagrees with a fresh one: its `var x = e as T` local carries no receiver
+// type, so `x.M()` stays untyped and earns guesses or nothing, and its `R!.M`
+// site recorded no reference at all. A map reusing that fragment would keep
+// both edges missing.
+// v55 skips comments when a C# using directive picks its target and alias. A
+// cached v54 fragment of an unchanged file with `using W = /*c*/ T;` records a
+// plain using of `T` in place of the alias `W`, so a map reusing it would leave
+// every type named `W` unbound.
+// v56 accepts one trailing comma directly before `]` in an Angular array
+// literal. A cached v55 fragment of an unchanged template records a gap and no
+// reads for an array written with that comma, where a fresh scan records the
+// element reads, so a map reusing it would keep those reads and their edges
+// missing.
+// v57 (v56 is taken by another change) records the explicit interface
+// implementations of each method name in a def's `methodParams` overload list.
+// A cached fragment of an unchanged file carries no such mark, so the overload
+// abstention and every reader of the per-overload tables would keep counting an
+// explicit implementation as a reachable overload and refuse or mis-bind a call
+// C# resolves.
+// v59 carries two changes at once. A tsconfig `paths` target and a bundler
+// module condition now resolve as TypeScript does, and the fragment generation
+// is the only trigger that rebuilds a graph whose files have not changed, so a
+// reused pair would keep the edges the older reading gave. A fragment also reads
+// an Angular expression's number exactly where Angular's number scan ends and
+// keeps numbers and strings as separate tokens: a cached fragment of an
+// unchanged template records no `unparsed-expression` gap for a number that an
+// identifier follows, and records a gap with no reads for `.5`, `1_000` and
+// every other number form Angular accepts.
+// v60 (v59 is taken by another change) records no transport fact for a receiver
+// typed across a type whose partial parts name two different class bases, where
+// the lookup used to count declaring bases and keep the fact of the one that
+// declared. The fragments themselves are unchanged: the refusal is part of the
+// assembly stage. But with an older cache pair, `map` would skip the rebuild of
+// an unchanged repository and keep a `graph.json` that holds such a fact, so the
+// pair moves with it and every file extracts once more.
+// v61 (v60 is taken by another change) binds an Angular `this['name']` read to
+// the component member and refuses every other use of `this` in an expression.
+// A cached v60 fragment of an unchanged template records no read and no row for
+// a quoted key on `this`, and keeps the old partial reads for `this[key]` and
+// `handle(this)`, so a map reusing it would keep that member's edge missing and
+// the refusal row absent.
+//
+// v62 admits the short and namespace-qualified attribute forms in the transport
+// prefilter. A cached fragment of an unchanged file with only either form lacks
+// its entity-name site, so reusing it would keep the fact missing.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -378,6 +454,34 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v46.json",
     "fragments-v47.json",
     "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
+    "fragments-v53.json",
+    "fragments-index-v53.json",
+    "fragments-v54.json",
+    "fragments-index-v54.json",
+    "fragments-v55.json",
+    "fragments-index-v55.json",
+    "fragments-v56.json",
+    "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
+    "fragments-v58.json",
+    "fragments-index-v58.json",
+    "fragments-v59.json",
+    "fragments-index-v59.json",
+    "fragments-v60.json",
+    "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

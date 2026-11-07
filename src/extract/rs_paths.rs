@@ -1,5 +1,6 @@
 use tree_sitter::Node;
 
+use super::point::Point;
 use crate::parse;
 
 // ---------------------------------------------------------------------------
@@ -9,12 +10,13 @@ use crate::parse;
 // segment, which joins back into the leading `::` as written.
 // ---------------------------------------------------------------------------
 
-/// One path segment: its text (without a raw-identifier prefix) and 1-based
-/// line.
+/// One path segment: its text (without a raw-identifier prefix), 1-based
+/// line and parser start point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Segment {
     pub text: String,
     pub line: usize,
+    pub at: Point,
 }
 
 /// The segments of a path node, or `None` for a path no name can reach: a
@@ -41,6 +43,7 @@ pub(super) fn path_segments(node: Node, src: &[u8]) -> Option<Vec<Segment>> {
                         out.push(Segment {
                             text: String::new(),
                             line: name.start_position().row + 1,
+                            at: Point::start_of(name),
                         });
                         break;
                     }
@@ -58,6 +61,7 @@ fn segment(node: Node, src: &[u8]) -> Segment {
     Segment {
         text: text.strip_prefix("r#").unwrap_or(&text).to_string(),
         line: node.start_position().row + 1,
+        at: Point::start_of(node),
     }
 }
 

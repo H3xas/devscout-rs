@@ -20,10 +20,12 @@
 //! compiles as an independent binary, so sharing these small helpers via a
 //! common module would buy little).
 
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -95,7 +97,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -295,7 +297,7 @@ fn a_nullable_value_type_receiver_never_binds_the_underlying_types_own_value_mem
     .expect("copy fixture file");
 
     let run = |args: &[&str]| -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&repo)
             .env("HOME", &home)

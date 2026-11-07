@@ -27,6 +27,79 @@ pub(super) fn enclosing_type(
     })
 }
 
+/// Every enclosing-namespace prefix of a site, innermost first and ending with
+/// the empty prefix (the global namespace). The type ladder and the extension
+/// tier both walk it one level at a time, so both read the same list.
+pub(super) fn namespace_prefixes(ns: &str) -> Vec<String> {
+    let segments: Vec<&str> = if ns.is_empty() {
+        Vec::new()
+    } else {
+        ns.split('.').collect()
+    };
+    (0..=segments.len())
+        .rev()
+        .map(|i| segments[..i].join("."))
+        .collect()
+}
+
+/// Which candidate an extension lookup at one site sees, by C#'s own lookup
+/// rule: the site's namespace first, then each enclosing namespace, innermost
+/// first, and last the global namespace. Each level offers two sets in order --
+/// the candidates its own namespace declares, then the candidates whose
+/// namespace a plain using directive declared at exactly that level names.
+/// Compilation-unit and `global using` directives sit at the global level, and
+/// a directive declared in a namespace block that does not enclose the site is
+/// never consulted for it.
+///
+/// The first non-empty set decides. Two or more distinct classes there give no
+/// edge. One class gives the edge, except that a call which passes a value
+/// argument and finds a candidate in a later set gives no edge: the closer
+/// class can be inapplicable for the argument where the farther one is not.
+/// The global level's own set counts only at a site in the global namespace, so
+/// a static class declared with no namespace admits nothing from a named one.
+pub(super) fn extension_level_winner(
+    prefixes: &[String],
+    site_namespace: &str,
+    usings: &FileUsings,
+    candidates: &[(usize, &str)],
+    passes_value_argument: bool,
+) -> Option<usize> {
+    let mut decided: Option<Vec<usize>> = None;
+    let mut later_candidate = false;
+    for prefix in prefixes {
+        let own: Vec<usize> = candidates
+            .iter()
+            .filter(|(_, def_ns)| {
+                *def_ns == prefix.as_str() && (site_namespace.is_empty() || !prefix.is_empty())
+            })
+            .map(|(idx, _)| *idx)
+            .collect();
+        let imported: Vec<usize> = candidates
+            .iter()
+            .filter(|(_, def_ns)| usings.at_level(prefix).any(|text| text == *def_ns))
+            .map(|(idx, _)| *idx)
+            .collect();
+        for set in [own, imported] {
+            if set.is_empty() {
+                continue;
+            }
+            if decided.is_some() {
+                later_candidate = true;
+                continue;
+            }
+            decided = Some(set);
+        }
+    }
+    let decided = decided?;
+    if decided.len() > 1 {
+        return None;
+    }
+    if passes_value_argument && later_candidate {
+        return None;
+    }
+    decided.first().copied()
+}
+
 /// What the first namespace level with an answer gives for a bare name.
 pub(super) enum LevelAnswer<'u> {
     /// A type of the level, or the types the level's plain usings import.

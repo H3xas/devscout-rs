@@ -2,30 +2,6 @@ use crate::graph::{FragUsing, Fragment};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-// The half of C#'s namespace visibility a `using` directive does NOT account
-// for: a type declared in an ENCLOSING namespace of the reference site is in
-// scope there with no import at all -- `App.Ext.LogExt` is nameable from
-// inside `namespace App.Ext.Deep`, and no file has to say so.
-//
-// Tier (f) needs this because its admission test is the only place in this
-// module that asks "is this def visible here" WITHOUT going through the
-// ladder (which has walked enclosing namespaces since step 3). Until the
-// project model arrived, the repo-wide `global using` pool papered over the
-// gap -- one file anywhere in the repo importing the namespace made it
-// visible everywhere, its own enclosing-namespace children included. Scoping
-// global usings per project removed that accident and left the real rule
-// missing, so here it is, stated.
-//
-// The global namespace is deliberately NOT treated as enclosing: a static
-// class declared with no namespace at all would otherwise become a candidate
-// at every ref site in the repo at once, which is a far wider change than the
-// lexical rule this implements.
-pub(super) fn namespace_encloses(outer: &str, inner: &str) -> bool {
-    inner
-        .strip_prefix(outer)
-        .is_some_and(|rest| rest.starts_with('.'))
-}
-
 // The whole scoring function, deterministic by construction and with no tie
 // left to chance: same namespace as the ref site beats a namespace the file
 // merely imports, which beats anything else. The global namespace is `""` on

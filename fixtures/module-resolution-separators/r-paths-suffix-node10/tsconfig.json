@@ -1,0 +1,1 @@
+{"compilerOptions": {"module": "commonjs", "moduleResolution": "node10", "baseUrl": ".", "paths": {"@s/*": ["packages/lib/src/*\\index.ts"]}}}
