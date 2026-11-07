@@ -2,7 +2,8 @@
 // is collected before any read is judged. A structural directive's locals and
 // an `ng-template`'s `let-x` cover the host element -- every attribute on it,
 // the directive's own value included -- and its children. `$event` covers the
-// one event binding it appears in.
+// one event binding it appears in. A keyed `this['name']` read is never hidden,
+// because a template local binds only a property read of the same name.
 
 use std::collections::HashSet;
 
@@ -64,11 +65,16 @@ impl Walk {
     }
 
     fn keep(&mut self, reads: Vec<Read>, event_local: bool) {
-        for (name, line) in reads {
-            if (event_local && name == "$event") || self.hidden(&name) {
+        for r in reads {
+            // A keyed `this` read is not a name a local can bind: the Angular
+            // binder maps only property reads to a template local.
+            if (event_local && r.name == "$event") || (!r.keyed_this && self.hidden(&r.name)) {
                 continue;
             }
-            self.out.reads.push(TemplateRead { name, line });
+            self.out.reads.push(TemplateRead {
+                name: r.name,
+                line: r.line,
+            });
         }
     }
 

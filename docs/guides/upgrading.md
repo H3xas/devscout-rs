@@ -15,6 +15,10 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
+The current fragment pair is `fragments-v62.json` and `fragments-index-v62.json`. The first
+`map` after upgrading extracts each file again once, including a message marked only with
+`[EntityName(...)]` or `[MassTransit.EntityName(...)]`, so its entity name is recorded.
+
 ## Freshness and the index owner
 
 From 0.10.0 an index is certified by one worktree at a time and by the bytes it was built from.

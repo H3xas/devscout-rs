@@ -72,7 +72,7 @@ fn as_cast_receiver_ac_6_a_prior_generation_fragment_is_swept_and_matches_cold()
 
     let reused = temp_dir("as-cast-current-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, r#"{"Cast.cs":11}"#, "-v60");
+    plant_cache_pair(&reused, &stale, r#"{"Cast.cs":11}"#, "-v62");
     assert_eq!(
         precise_to_buffer(&rebuild(&reused)),
         0,

@@ -8,13 +8,21 @@
 use super::entities;
 
 /// One root identifier an expression reads, with the 1-based line it sits on.
-pub(super) type Read = (String, usize);
+/// `keyed_this` marks a `this['key']` read, which no template local hides.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Read {
+    pub(super) name: String,
+    pub(super) line: usize,
+    pub(super) keyed_this: bool,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Tok {
     Ident(String),
     Number,
-    Str,
+    /// A quoted literal: its own text when it holds no backslash, so the text
+    /// is exactly what a member name is compared with.
+    Str(Option<String>),
     Punct(&'static str),
 }
 
@@ -42,6 +50,13 @@ const ASSIGN_OPS: &[&str] = &[
 // Names that are never a component member, whatever the component declares.
 const NOT_READS: &[&str] = &["true", "false", "null", "undefined", "this", "$any"];
 
+// A bound `this` step names a member only when its text is none of these.
+// `$event` joins `NOT_READS` here because it is the event binding's own local,
+// so `this.$event` and `this['$event']` bind nothing and refuse.
+fn reserved_name(name: &str) -> bool {
+    NOT_READS.contains(&name) || name == "$event"
+}
+
 // Every nesting level passes through `pipe` or `unary`, so this one counter
 // bounds the recursion: a crafted template cannot exhaust the stack.
 const MAX_DEPTH: usize = 64;
@@ -54,16 +69,21 @@ fn is_ident_part(c: u8) -> bool {
     is_ident_start(c) || c.is_ascii_digit()
 }
 
-// The index of the byte after the closing quote, or `None` when the string
-// never closes. A newline inside the string moves no line: the source map
-// already answered the line of every token.
-fn skip_string(bytes: &[u8], open: usize) -> Option<usize> {
+// The index of the byte after the closing quote and whether the literal holds
+// a backslash, or `None` when the string never closes. A newline inside the
+// string moves no line: the source map already answered the line of every
+// token.
+fn skip_string(bytes: &[u8], open: usize) -> Option<(usize, bool)> {
     let quote = bytes[open];
+    let mut escaped = false;
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
-            b'\\' => i += 1,
-            c if c == quote => return Some(i + 1),
+            b'\\' => {
+                escaped = true;
+                i += 1;
+            }
+            c if c == quote => return Some((i + 1, escaped)),
             _ => {}
         }
         i += 1;
@@ -139,9 +159,11 @@ pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
                 line: at,
             });
         } else if c == b'\'' || c == b'"' {
-            i = skip_string(bytes, i).ok_or(())?;
+            let (end, escaped) = skip_string(bytes, i).ok_or(())?;
+            let text = (!escaped).then(|| text[i + 1..end - 1].to_string());
+            i = end;
             out.push(Token {
-                tok: Tok::Str,
+                tok: Tok::Str(text),
                 line: at,
             });
         } else {
@@ -188,10 +210,6 @@ impl<'t> Parser<'t> {
 
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.pos).map(|t| &t.tok)
-    }
-
-    fn peek_at(&self, ahead: usize) -> Option<&Tok> {
-        self.toks.get(self.pos + ahead).map(|t| &t.tok)
     }
 
     fn peek_punct(&self, p: &str) -> bool {
@@ -243,9 +261,13 @@ impl<'t> Parser<'t> {
         }
     }
 
-    fn read(&mut self, name: String, line: usize) {
+    fn read(&mut self, name: String, line: usize, keyed_this: bool) {
         if !NOT_READS.contains(&name.as_str()) {
-            self.reads.push((name, line));
+            self.reads.push(Read {
+                name,
+                line,
+                keyed_this,
+            });
         }
     }
 
@@ -347,18 +369,22 @@ impl<'t> Parser<'t> {
     }
 
     fn primary(&mut self) -> Step {
+        // `this` is the root of one bound step or it refuses the whole
+        // expression. A `(` is only a root when its parentheses wrap `this`.
+        if self.ident_at(self.pos, "this") || self.punct_at(self.pos, "(") {
+            if let Some(end) = self.root_end() {
+                self.pos = end;
+                return self.this_step();
+            }
+        }
         let line = self.line();
         match self.peek().cloned() {
             Some(Tok::Ident(name)) => {
                 self.pos += 1;
-                if name == "this" {
-                    self.this_member();
-                } else {
-                    self.read(name, line);
-                }
+                self.read(name, line, false);
                 Ok(())
             }
-            Some(Tok::Number | Tok::Str) => {
+            Some(Tok::Number | Tok::Str(_)) => {
                 self.pos += 1;
                 Ok(())
             }
@@ -379,14 +405,96 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // `this.x` reads `x`: the member after `this.` is the root of the chain.
-    fn this_member(&mut self) {
-        let dotted = matches!(self.peek(), Some(Tok::Punct("." | "?.")));
-        if let (true, Some(Tok::Ident(name))) = (dotted, self.peek_at(1).cloned()) {
-            let line = self.toks[self.pos + 1].line;
-            self.pos += 2;
-            self.read(name, line);
+    fn tok_at(&self, at: usize) -> Option<&Tok> {
+        self.toks.get(at).map(|t| &t.tok)
+    }
+
+    fn punct_at(&self, at: usize, p: &str) -> bool {
+        matches!(self.tok_at(at), Some(Tok::Punct(q)) if *q == p)
+    }
+
+    fn ident_at(&self, at: usize, word: &str) -> bool {
+        matches!(self.tok_at(at), Some(Tok::Ident(name)) if name == word)
+    }
+
+    fn line_at(&self, at: usize) -> usize {
+        self.toks.get(at).map_or(0, |t| t.line)
+    }
+
+    // The cursor just after a root, or `None` when these tokens are not one. A
+    // root is `this` with any `!` and any parentheses around it, so `this`,
+    // `this!`, `(this)`, `(this)!` and `((this!))` all lead to the same step.
+    // The scan is linear and indexes no recursion, so the depth counter still
+    // bounds the parser.
+    fn root_end(&self) -> Option<usize> {
+        let mut at = self.pos;
+        let mut opens = 0;
+        while self.punct_at(at, "(") {
+            opens += 1;
+            at += 1;
         }
+        if !self.ident_at(at, "this") {
+            return None;
+        }
+        at = self.past_bangs(at + 1);
+        for _ in 0..opens {
+            if !self.punct_at(at, ")") {
+                return None;
+            }
+            at = self.past_bangs(at + 1);
+        }
+        Some(at)
+    }
+
+    fn past_bangs(&self, mut at: usize) -> usize {
+        while self.punct_at(at, "!") {
+            at += 1;
+        }
+        at
+    }
+
+    // The one step that binds `this`: `.name`, `?.name`, `[key]` or `?.[key]`.
+    // A root with no step refuses the whole expression.
+    fn this_step(&mut self) -> Step {
+        if self.eat_punct("?.") {
+            if self.eat_punct("[") {
+                return self.keyed_step();
+            }
+            return self.dotted_step();
+        }
+        if self.eat_punct(".") {
+            return self.dotted_step();
+        }
+        if self.eat_punct("[") {
+            return self.keyed_step();
+        }
+        Err(())
+    }
+
+    fn dotted_step(&mut self) -> Step {
+        let at = self.pos;
+        let name = self.eat_ident().ok_or(())?;
+        if reserved_name(&name) {
+            return Err(());
+        }
+        self.read(name, self.line_at(at), false);
+        Ok(())
+    }
+
+    // One raw string key that names a member exactly. Every other key refuses,
+    // because a computed or escaped key has no text the extractor can compare.
+    fn keyed_step(&mut self) -> Step {
+        let at = self.pos;
+        let Some(Tok::Str(Some(key))) = self.tok_at(at).cloned() else {
+            return Err(());
+        };
+        self.pos += 1;
+        self.expect_punct("]")?;
+        if key.is_empty() || key.starts_with('#') || reserved_name(&key) {
+            return Err(());
+        }
+        self.read(key, self.line_at(at), true);
+        Ok(())
     }
 
     // `[a, b,]`: an array literal accepts one comma directly before `]`. A
@@ -423,10 +531,15 @@ impl<'t> Parser<'t> {
                     if self.eat_punct(":") {
                         self.pipe()?;
                     } else {
-                        self.read(key, line);
+                        // The shorthand `{this}` uses `this` as a value, so it
+                        // takes the same refusal as every other value use.
+                        if key == "this" {
+                            return Err(());
+                        }
+                        self.read(key, line, false);
                     }
                 }
-                Some(Tok::Str) => {
+                Some(Tok::Str(_)) => {
                     self.pos += 1;
                     self.expect_punct(":")?;
                     self.pipe()?;

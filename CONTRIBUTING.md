@@ -39,6 +39,7 @@ Before opening a pull request, run:
 cargo fmt --all -- --check
 cargo clippy --lib --bins
 cargo clippy --all-targets
+sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
 sh tools/check-size-and-complexity.sh
 ```
@@ -60,7 +61,9 @@ of those attributes the tree may hold. That same ratchet caps every file under `
 800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption.
+check rejects an oversized file and an extra exemption. CI also runs
+`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
+all targets, including tests, while allowing the existing baseline.
 
 `cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
 `too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing

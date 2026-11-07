@@ -17,7 +17,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::Command;
 
-fn is_inherited_scout_name(name: &OsStr) -> bool {
+pub(crate) fn is_inherited_scout_name(name: &OsStr) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
