@@ -394,3 +394,103 @@ fn attribute_inputs_ac_10_parallel_reads_keep_one_pair() {
     assert!(copies(&fx.root).len() <= 1);
     assert!(leftovers(&fx.root).is_empty());
 }
+
+fn split_boundary_fixture(count: usize) -> Fixture {
+    let names: Vec<String> = (0..count - BASELINE.len())
+        .map(|i| format!("padding/f{i:03}.txt"))
+        .collect();
+    let mut files = BASELINE.to_vec();
+    files.extend(names.iter().map(|name| (name.as_str(), "padding\n")));
+    let (fx, _) = Fixture::mapped("ewah-boundary", &files);
+    git(&fx.root, &["config", "splitIndex.maxPercentChange", "100"]);
+    git(&fx.root, &["update-index", "--split-index"]);
+    assert_eq!(git(&fx.root, &["ls-files"]).lines().count(), count);
+    let tracked: Vec<&str> = files.iter().map(|file| file.0).collect();
+    touch_ago(&fx.root, &tracked, 60);
+    git(&fx.root, &["update-index", "-q", "--refresh"]);
+    touch(&fx.root, &tracked);
+    touch(&fx.root, &[".git/config"]);
+    fx
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct SplitInputState {
+    index: Vec<u8>,
+    identity: [u64; 7],
+    shared: Vec<(PathBuf, Vec<u8>)>,
+}
+
+fn split_input_state(root: &Path) -> SplitInputState {
+    use std::os::unix::fs::MetadataExt;
+    let index = root.join(".git/index");
+    let meta = fs::metadata(&index).unwrap();
+    let identity = [
+        meta.dev(),
+        meta.ino(),
+        meta.len(),
+        meta.mtime() as u64,
+        meta.mtime_nsec() as u64,
+        meta.ctime() as u64,
+        meta.ctime_nsec() as u64,
+    ];
+    let shared: Vec<_> = fs::read_dir(root.join(".git"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("sharedindex.")
+        })
+        .map(|path| {
+            let bytes = fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect();
+    assert_eq!(shared.len(), 1);
+    SplitInputState {
+        index: fs::read(index).unwrap(),
+        identity,
+        shared,
+    }
+}
+
+#[test]
+fn split_ewah_ac_2_boundary_queries_retain_the_refreshed_pair_on_round_two() {
+    for count in [64, 65] {
+        let fx = split_boundary_fixture(count);
+        let before = split_input_state(&fx.root);
+        assert!(!diff_files(&fx.root, &fx.root.join(".git/index")).is_empty());
+        let mut retained = Vec::new();
+        for round in 1..=2 {
+            let private = fx.run(&["refs", "IWidget", "--json"]);
+            assert!(
+                private.status.success(),
+                "{count} round {round}: {private:?}"
+            );
+            let found = copies(&fx.root);
+            assert_eq!(
+                found.len(),
+                1,
+                "{count} round {round}: refreshed pair must be retained"
+            );
+            if round == 1 {
+                retained = found;
+            } else {
+                assert_eq!(
+                    found, retained,
+                    "{count}: round two must retain the same copy path"
+                );
+            }
+            assert_eq!(diff_files(&fx.root, &retained[0]), "");
+            let index = fx.root.join(".git/index");
+            let shared = run_with_env(
+                &fx,
+                &[("GIT_INDEX_FILE", index.to_str().unwrap())],
+                &["refs", "IWidget", "--json"],
+            );
+            assert_eq!(stdout_of(&private), stdout_of(&shared));
+            assert_eq!(split_input_state(&fx.root), before, "{count} round {round}");
+        }
+    }
+}

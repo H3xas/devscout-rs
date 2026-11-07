@@ -63,6 +63,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Split-index repositories retain refreshed private status copies when Git compresses
+  deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
   entity name, which 0.10.0 missed
   ([Transport facts](docs/reference/fact-export.md#transport-address)).
