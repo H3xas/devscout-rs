@@ -36,6 +36,21 @@ fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
             "path_encoding",
             Value::from("future-version"),
         ),
+        (
+            ".git/scout/graph/fragments-v65.json",
+            "build_identity",
+            Value::from("0".repeat(64)),
+        ),
+        (
+            ".git/scout/graph/fragments-index-v65.json",
+            "payload",
+            Value::from(0),
+        ),
+        (
+            ".git/scout/graph/fragments-v65.json",
+            "owner",
+            Value::from("another-worktree"),
+        ),
     ] {
         let fx = mapped();
         rewrite(&fx, rel, |value| {
@@ -109,15 +124,13 @@ fn non_utf8_paths_ac_5_malformed_current_artifact_paths_refuse_before_writes() {
             fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
             before
         );
-        if artifact != "cache-index" {
-            let export = fx.run(&["export"]);
-            assert_eq!(export.status.code(), Some(1), "{artifact}: {export:?}");
-            assert!(
-                fixture::stderr_of(&export).contains("artifact-unreadable"),
-                "{artifact}: {export:?}"
-            );
-            assert!(export.stdout.is_empty());
-        }
+        let export = fx.run(&["export"]);
+        assert_eq!(export.status.code(), Some(1), "{artifact}: {export:?}");
+        assert!(
+            fixture::stderr_of(&export).contains("artifact-unreadable"),
+            "{artifact}: {export:?}"
+        );
+        assert!(export.stdout.is_empty());
     }
 }
 

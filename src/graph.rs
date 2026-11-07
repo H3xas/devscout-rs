@@ -111,6 +111,8 @@ pub use artifact::{
 // a direct writer.
 #[cfg(test)]
 pub(crate) use artifact::write_graph;
+#[cfg(test)]
+pub(crate) use cache::read_fragment_pair;
 pub(crate) use cache::read_fragment_pair_for_reuse;
 pub use cache::{index_is_stale, read_fragments_index, FragMessaging, FragmentCacheEntry};
 pub(crate) use cache::{read_fragments_messaging, superseded_cache_present, StrictCacheError};
