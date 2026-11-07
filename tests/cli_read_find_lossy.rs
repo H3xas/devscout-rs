@@ -12,15 +12,11 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const LEDGER: &str = "src/Ledger.cs";
 
@@ -29,13 +25,10 @@ const LEDGER_CS: &[u8] = b"namespace App.Books\n{\n    public class Widget\n    
 const LOSSY_SPAN: &str = "    public class W\u{fffd}idget\n    {\n        // n\u{fffd}ote\n        public static void Post(int amount) { }\n    }";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-read-find-lossy-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-read-find-lossy-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {

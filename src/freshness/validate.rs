@@ -421,8 +421,7 @@ mod tests {
 
     #[test]
     fn a_missing_record_opens_and_finishes_silently() {
-        let dir = std::env::temp_dir().join(format!("scout-validate-empty-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-validate-empty");
         let begin = begin(&dir, &dir);
         let validation = begin.finish();
         assert_eq!(
@@ -436,12 +435,7 @@ mod tests {
 
     #[test]
     fn a_map_between_begin_and_finish_reports_index_changed() {
-        let dir = std::env::temp_dir().join(format!(
-            "scout-validate-bracket-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-validate-bracket");
         let git = |args: &[&str]| {
             let out = crate::test_process::git_command()
                 .args(args)
@@ -479,7 +473,6 @@ mod tests {
                 reason: UnknownReason::IndexChanged
             }
         );
-        let _ = fs::remove_dir_all(&dir);
     }
 
     fn read(digest: Option<&str>, regular: bool) -> CandidateRead {

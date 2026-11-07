@@ -10,24 +10,18 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const CHILD_ROOT: &str = "SCOUT_INHERITED_GIT_ENV_ROOT";
 const CHILD_FIRST: &str = "inherited_git_env_ac_3_child";
 const CHILD_MAP: &str = "inherited_git_env_ac_4_child";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-inherited-git-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-inherited-git-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn git(dir: &Path, args: &[&str]) -> Output {
