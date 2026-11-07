@@ -74,6 +74,16 @@ impl RepoPath {
         &self.0
     }
 
+    /// The exact UTF-8 view, when the native path has one.
+    pub(crate) fn utf8(&self) -> Option<&str> {
+        std::str::from_utf8(&self.0).ok()
+    }
+
+    /// The final component's UTF-8 view, independent of its parent directories.
+    pub(crate) fn file_name_utf8(&self) -> Option<&str> {
+        std::str::from_utf8(self.0.rsplit(|byte| *byte == b'/').next()?).ok()
+    }
+
     /// Exact slash-delimited components.
     pub fn components(&self) -> impl Iterator<Item = &[u8]> {
         self.0.split(|b| *b == b'/')

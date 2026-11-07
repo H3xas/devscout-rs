@@ -2,7 +2,7 @@ use super::J;
 
 pub(crate) fn path_json(key: &str) -> J {
     match crate::repo_path::RepoPath::from_key(key) {
-        Ok(path) if std::str::from_utf8(path.bytes()).is_err() => J::Obj(vec![
+        Ok(path) if path.utf8().is_none() => J::Obj(vec![
             ("encoding", J::Str("unix-bytes".to_string())),
             ("hex", J::Str(path.hex())),
         ]),

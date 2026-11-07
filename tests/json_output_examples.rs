@@ -195,6 +195,15 @@ fn is_command_block(body: &[&str]) -> bool {
     body.len() == 1 && body[0].starts_with("devscout ") && body[0].ends_with(" --json")
 }
 
+#[test]
+fn json_output_examples_ac_6_a_standalone_fragment_keeps_the_next_example() {
+    let page = "```json\n{}\n```\n\n```\ndevscout read Thing --json\n```\n\n```json\n{}\n```\n";
+    let examples = parse_page(page).unwrap();
+    assert_eq!(examples.len(), 1);
+    assert_eq!(examples[0].command, "devscout read Thing --json");
+    assert_eq!(examples[0].json, "{}");
+}
+
 /// Collect every fenced block whose only line is a `devscout ... --json`
 /// command, paired with the `json` block that follows it. A `json` block with
 /// no command block before it is a fragment, not an example, and is skipped.
@@ -203,6 +212,14 @@ fn parse_page(page: &str) -> Result<Vec<PageExample>, String> {
     let mut examples = Vec::new();
     let mut i = 0;
     while i < lines.len() {
+        if lines[i].trim().starts_with("```") && lines[i].trim() != "```" {
+            i += 1;
+            while i < lines.len() && lines[i].trim() != "```" {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
         if lines[i].trim() != "```" {
             i += 1;
             continue;

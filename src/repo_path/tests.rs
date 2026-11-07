@@ -52,6 +52,12 @@ fn non_utf8_paths_ac_5_malformed_keys_are_refused() {
 #[test]
 fn non_utf8_paths_ac_2_native_parent_and_join_keep_components() {
     let path = RepoPath::from_bytes(b"src/dir-\xff/entry.ts").unwrap();
+    assert!(path.utf8().is_none());
+    assert_eq!(path.file_name_utf8(), Some("entry.ts"));
+    assert!(RepoPath::from_bytes(b"src/entry-\xff.ts")
+        .unwrap()
+        .file_name_utf8()
+        .is_none());
     let parent = parent_key(&path.key()).unwrap();
     let joined = join_key(&parent, "../dir-\u{fffd}/other.ts").unwrap();
     assert_eq!(

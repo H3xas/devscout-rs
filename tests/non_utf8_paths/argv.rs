@@ -1,6 +1,5 @@
 use super::*;
 use std::os::unix::process::CommandExt;
-use std::process::Command;
 use std::process::Stdio;
 
 #[test]
@@ -34,7 +33,7 @@ fn non_utf8_paths_ac_6_native_arguments_refuse_before_effects() {
 #[test]
 fn non_utf8_paths_ac_6_native_program_name_is_safe() {
     let fx = fixture::Fixture::empty("native-program");
-    let out = Command::new(fixture::rust_bin())
+    let out = test_process::devscout_command()
         .arg0(std::ffi::OsString::from_vec(b"dev-\xff".to_vec()))
         .arg("--version")
         .current_dir(&fx.root)

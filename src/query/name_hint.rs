@@ -58,7 +58,7 @@ fn normalize(s: &str) -> String {
 // match on, so it is never a candidate rather than matching on its own dot.
 fn stem(file: &str) -> Option<String> {
     let path = crate::repo_path::RepoPath::from_key(file).ok()?;
-    let segment = std::str::from_utf8(path.components().last()?).ok()?;
+    let segment = path.file_name_utf8()?;
     let dot = segment.rfind('.')?;
     (dot > 0).then(|| segment[..dot].to_string())
 }
