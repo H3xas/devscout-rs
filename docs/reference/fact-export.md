@@ -265,8 +265,35 @@ only the enclosing types and their inherited nested types. The nested types of
 a base outside the repository stay unknown. A name also qualifies through the
 enclosing namespaces and the file's `using` directives. The project's `global
 using` directives also count. So do the SDK's implicit usings when
-`ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
-items. The name must qualify to exactly one candidate, and that candidate must
+`ImplicitUsings` is `enable` or `true`, and plain `<Using Include>` items,
+with ordered `<Using Remove>` operations. Project namespace evidence is evaluated
+statically from the nearest `Directory.Build.props`, the project and the independently
+nearest `Directory.Build.targets`. Explicit imports stay at their evaluation position;
+a nested props file masks an outer one unless it imports it.
+
+The supported import paths are repository-contained literal paths (including backslashes),
+`$(MSBuildThisFileDirectory)`, `GetPathOfFileAbove` and `GetDirectoryNameOfFileAbove`.
+Literal properties and references to known properties control conditions: booleans,
+case-insensitive string equality/inequality, `!`, `And`, `Or`, parentheses and file `Exists`.
+Import/property conditions use their evaluation position; item conditions use final properties.
+Relative imports start beside the importing file; relative `Exists` paths start beside the project.
+
+The SDK namespace model is pinned to .NET SDK 8.0.121 for `Microsoft.NET.Sdk`,
+`Microsoft.NET.Sdk.Web` and `Microsoft.NET.Sdk.Worker`. Directory props items precede
+SDK items, so a props removal cannot remove a namespace the SDK adds later. Map never runs
+MSBuild or dotnet, reads the installed SDK, or expands ambient environment properties.
+Malformed XML, unknown relevant conditions/properties, unsupported declarations or imports,
+missing/unreadable required inputs, cycles, traversal limits and unsafe paths withhold the
+unit's evaluated namespace evidence. Unrelated settings do not affect it; source-level
+usings remain independent. External repository paths, symlinks, ignored/skipped inputs,
+custom SDKs, arbitrary property functions, transforms, wildcard items/imports, generated
+imports and alias/static namespace evidence are outside this static model. Changed imports,
+search candidates and `Exists` files participate in map/query freshness, including outside
+the indexed source scope. An uncertifiable input aborts map publication and leaves
+freshness unknown until a successful map. The [fixture oracle](../../fixtures/transport-usings/README.md)
+records the pinned evaluation and its explicit live test command.
+
+The name must qualify to exactly one candidate, and that candidate must
 be the catalogue type. A
 repository type in scope with the same name makes the name ambiguous, and the
 call gives no fact. A chain start gives no fact when a repository extension

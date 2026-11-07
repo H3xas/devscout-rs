@@ -540,8 +540,8 @@ fn map_with_extractor(
     // parsed, which are the bytes the record will certify.
     let mut config_digests: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
-    let project_model =
-        project::discover_with_digests(root, &scope, &ignored, &mut config_digests)?;
+    let mut project_inputs = project::inputs::ProjectInputSnapshot::new(root)?;
+    let project_model = project::discover_for_map(root, &scope, &ignored, &mut project_inputs)?;
     // The enriched-lane decision (`semantic::decide_lane`): the layer
     // resolution may use, if any, and the `stats.lane` record this run owes.
     let lane = crate::semantic::decide_lane(root, opts.no_semantic);
@@ -579,7 +579,9 @@ fn map_with_extractor(
             .is_none_or(|r| r.artifacts.graph == graph_on_disk);
     // The settings files and project usings transport facts read are no
     // graph source either; their sidecar is what notices an edit to one.
-    let transport_inputs = crate::transport::discover(root, project_model.as_ref(), &files);
+    let transport_inputs =
+        crate::transport::discover(root, project_model.as_ref(), &files, &mut project_inputs);
+    project_inputs.record(&mut config_digests);
     let changed = !fragment_pair.usable
         || !graph_trusted
         || graph::index_is_stale(graph_index, &graph_files)
@@ -650,6 +652,7 @@ fn map_with_extractor(
 
     // The digest table first, the record last, both by atomic rename: the
     // record is what tells a reader the pair it names is complete.
+    project_inputs.certify()?;
     if session.owner().is_some() {
         session.write_digests(&digests)?;
         session.publish(
@@ -1370,3 +1373,7 @@ mod tests {
 
 #[cfg(test)]
 mod release_cache_tests;
+
+#[cfg(test)]
+#[path = "mapcmd/usings_tests.rs"]
+mod usings_tests;

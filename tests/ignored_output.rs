@@ -485,7 +485,13 @@ fn ignored_output_ac_5_model_discovery_skips_ignored_project_files() {
 
     assert_eq!(
         record_config_inputs(&fx),
-        vec!["src/App.csproj"],
+        vec![
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "src/App.csproj",
+            "src/Directory.Build.props",
+            "src/Directory.Build.targets",
+        ],
         "an ignored project file is neither read nor certified"
     );
     let units: serde_json::Value =
@@ -521,7 +527,15 @@ fn ignored_output_ac_5_ancestor_scan_honours_the_ignore_set() {
 
     assert_eq!(
         record_config_inputs(&fx),
-        vec!["src/app/App.csproj"],
+        vec![
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "src/Directory.Build.props",
+            "src/Directory.Build.targets",
+            "src/app/App.csproj",
+            "src/app/Directory.Build.props",
+            "src/app/Directory.Build.targets",
+        ],
         "the narrow scope's ancestor scan reads no ignored child"
     );
 }
