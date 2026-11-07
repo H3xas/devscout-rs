@@ -166,8 +166,9 @@ another workspace. A subpath with no `..` segment and no `\` keeps the written l
 A landed path that ends in a separator is a directory lookup. Outside ESM usage it reads the
 directory's manifest `main`, then its `index`. An ESM import reads that `main` by ESM rules, with
 no index. A `main` is read as an entry: its file first, then a directory of that name with its own
-`main` or `index`. A `main` that names only a declaration gives no edge, with
-`declaration-only-target`.
+`main` or `index`. A `main` that names a declaration file in the index gives no edge, with
+`declaration-only-target`. When that declaration is absent from the index, the lookup falls
+through to the `index`.
 
 A landed path with an empty remainder is the member root. Outside ESM usage it reads the member's
 `main`, then its `index`. An ESM import reads the `main` only, so a member with no `main` gives no
