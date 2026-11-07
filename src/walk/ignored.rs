@@ -195,10 +195,6 @@ fn unreadable() -> IgnoreQueryError {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn parse(records: &[&str]) -> Result<Ignored, IgnoreQueryError> {
         let mut bytes = Vec::new();
@@ -264,10 +260,7 @@ mod tests {
 
     #[test]
     fn a_root_without_a_git_entry_is_the_empty_set_and_runs_no_git() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir: PathBuf =
-            std::env::temp_dir().join(format!("scout-walk-ignored-{}-{n}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-walk-ignored");
         let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
         assert!(set.is_empty());
         assert!(!set.covers("build/slug.mjs"));
@@ -276,11 +269,7 @@ mod tests {
 
     #[test]
     fn a_nonempty_set_removes_exactly_its_paths_and_keeps_the_walk_order() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let root = std::env::temp_dir().join(format!(
-            "scout-walk-ignored-order-{}-{n}",
-            std::process::id()
-        ));
+        let root = crate::test_process::fresh_dir("scout-walk-ignored-order");
         for (rel, body) in [
             ("src/a.ts", "a"),
             ("src/z.ts", "z"),

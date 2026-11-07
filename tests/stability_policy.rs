@@ -8,7 +8,6 @@
 //! surfaces" and would hide the defect.
 
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::path::PathBuf;
 

@@ -295,20 +295,13 @@ pub(crate) fn js_math_round(x: f64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     // A bare `.scout` marker directory is all `require_repo` needs to resolve a
     // root, and it keeps the run a plain root: a `.git` entry would mean a Git
     // root, where `cmd_map` runs the ignore query against a repository that
     // does not exist here.
     fn fake_repo(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-admin-test-{label}-{}-{n}",
-            std::process::id()
-        ));
+        let dir = crate::test_process::fresh_dir(&format!("scout-admin-test-{label}"));
         std::fs::create_dir_all(dir.join(".scout")).expect("create fake repo root");
         dir
     }

@@ -10,7 +10,6 @@ mod support;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -281,31 +280,9 @@ fn undocumented_sources(root: &Path) -> Result<Vec<String>, String> {
     Ok(missing)
 }
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 /// A new empty directory under the temporary directory, never reopened.
 fn scratch_dir(name: &str) -> PathBuf {
-    let count = SCRATCH.fetch_add(1, Ordering::SeqCst);
-    let base = std::env::temp_dir().join(format!(
-        "scout-transport-readme-{name}-{}-{count}",
-        std::process::id()
-    ));
-    for attempt in 0.. {
-        let candidate = if attempt == 0 {
-            base.clone()
-        } else {
-            base.with_file_name(format!(
-                "{}-{attempt}",
-                base.file_name().expect("a scratch name").to_string_lossy()
-            ))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => panic!("cannot create {}: {error}", candidate.display()),
-        }
-    }
-    unreachable!("the loop returns or panics")
+    test_process::fresh_dir(&format!("scout-transport-readme-{name}"))
 }
 
 fn write_file(root: &Path, relative: &str, text: &str) {

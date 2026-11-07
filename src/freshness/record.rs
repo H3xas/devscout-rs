@@ -480,14 +480,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn scratch(label: &str) -> PathBuf {
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-freshness-record-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
+        crate::test_process::fresh_dir(&format!("scout-freshness-record-{label}"))
     }
 
     fn sample() -> Record {

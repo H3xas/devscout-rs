@@ -14,11 +14,8 @@ mod test_process;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const CARGO_TOML: &str = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 
@@ -29,12 +26,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(prefix: &str, files: &[(&str, &str)]) -> Fixture {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = std::env::temp_dir().join(format!(
-            "scout-cli-read-containment-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
+        let base = test_process::fresh_dir(&format!("scout-cli-read-containment-{prefix}"));
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&root).expect("create root");

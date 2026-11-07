@@ -1,12 +1,61 @@
-//! The one start a test uses for a Git process or the devscout binary.
+//! The one start a test uses for a Git process or the devscout binary, and
+//! the one rule that claims a fresh test directory.
 //!
 //! A Git hook exports names such as `GIT_DIR` and `GIT_INDEX_FILE`. A test
 //! that inherits them can read or write another repository, so every test
 //! start removes those names first and then sets the fixture identity.
 
+use std::collections::HashMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+
+/// A new directory at `wanted`, or at the first free `wanted-<n>` variant.
+///
+/// A path that already exists is skipped and keeps its content, so a run
+/// whose process id and counter repeat an earlier run's never reopens that
+/// run's directory.
+pub fn claim_dir(wanted: PathBuf) -> PathBuf {
+    let name = wanted
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    for attempt in 0..10_000u32 {
+        let candidate = if attempt == 0 {
+            wanted.clone()
+        } else {
+            wanted.with_file_name(format!("{name}-{attempt}"))
+        };
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => return candidate,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => panic!("cannot create {}: {error}", candidate.display()),
+        }
+    }
+    panic!("no free directory name for {}", wanted.display());
+}
+
+/// A new, empty directory under the system temporary folder.
+///
+/// The base name is `<label>-<pid>-<serial>`, where `serial` counts the calls
+/// with that label in this process from 0.
+pub fn fresh_dir(label: &str) -> PathBuf {
+    static SERIALS: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+    let serial = {
+        let mut serials = SERIALS
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .expect("the directory counters are not poisoned");
+        let serial = serials.entry(label.to_string()).or_insert(0);
+        let value = *serial;
+        *serial += 1;
+        value
+    };
+    let wanted = env::temp_dir().join(format!("{label}-{}-{serial}", std::process::id()));
+    claim_dir(wanted)
+}
 
 /// The author and committer name every fixture commit carries.
 pub const FIXTURE_NAME: &str = "devscout-test";

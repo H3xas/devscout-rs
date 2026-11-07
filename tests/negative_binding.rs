@@ -17,7 +17,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
 
@@ -33,8 +32,6 @@ const RESOLVABLE_CATEGORIES: &[&str] = &[
     "extension-instance",
     "generic-binding",
 ];
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -294,12 +291,7 @@ impl Workspace {
     /// A fresh copy of the fixture, so a run never shares state with another
     /// and the committed tree is never written to.
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-negative-binding-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-negative-binding");
         for entry in fs::read_dir(fixture_dir()).unwrap() {
             let path = entry.unwrap().path();
             if path.is_file() {

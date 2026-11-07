@@ -564,10 +564,8 @@ mod atomic_write_tests;
 mod tests {
     use super::*;
     use std::env;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
     // Serializes this module's own SCOUT_REGISTRY-mutating tests against each
     // other (process-global env var, tests run as threads within one binary).
     // repo.rs's own #[cfg(test)] unit tests never touch this var, so no
@@ -576,13 +574,7 @@ mod tests {
     static REGISTRY_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = env::temp_dir().join(format!(
-            "scout-manifest-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-manifest-rs-{prefix}"))
     }
 
     // -- Value ser/de --------------------------------------------------

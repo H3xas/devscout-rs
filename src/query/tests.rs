@@ -1,8 +1,6 @@
 use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::refs_tables::edge_loc;
 use crate::graph;
@@ -35,15 +33,8 @@ mod symbol;
 mod test_path;
 mod ts_edges;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_repo_root(label: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-query-test-{label}-{nanos}-{n}"));
+    let dir = crate::test_process::fresh_dir(&format!("scout-query-test-{label}"));
     fs::create_dir_all(dir.join(".git")).unwrap();
     dir
 }

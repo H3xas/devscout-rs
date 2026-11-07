@@ -23,7 +23,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use devscout_rs::support_matrix::{self, Cell, Language, SupportMatrix};
 
@@ -675,14 +674,10 @@ struct Env {
 }
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = env::temp_dir().join(format!(
-        "devscout-support-matrix-{prefix}-{}-{serial}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("a temporary directory is writable");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "devscout-support-matrix-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fresh_env(prefix: &str) -> Env {
