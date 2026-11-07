@@ -17,7 +17,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
 
@@ -33,8 +32,6 @@ const RESOLVABLE_CATEGORIES: &[&str] = &[
     "extension-instance",
     "generic-binding",
 ];
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -294,12 +291,7 @@ impl Workspace {
     /// A fresh copy of the fixture, so a run never shares state with another
     /// and the committed tree is never written to.
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-negative-binding-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-negative-binding");
         for entry in fs::read_dir(fixture_dir()).unwrap() {
             let path = entry.unwrap().path();
             if path.is_file() {
@@ -1180,6 +1172,46 @@ fn negative_binding_ac_6_deterministic() {
         partition_json(&cases, &first_rows),
         partition_json(&cases, &second_rows),
         "two runs over two fresh copies must agree"
+    );
+}
+
+#[test]
+fn as_cast_receiver_ac_1_the_narrowed_receiver_binds_buffer() {
+    let cases = labels();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "receiver-narrowed-by-as-cast")
+        .expect("the as-cast case is labelled");
+    let workspace = Workspace::new();
+    let graph = workspace.graph().unwrap();
+    let edges = site_edges(&graph, case).unwrap();
+    assert_eq!(
+        edges,
+        vec![Edge {
+            target: "NegativeBinding.Overload.Buffer".to_string(),
+            tier: Tier::Precise,
+        }],
+        "the compiler binds Overload.Buffer through the as-cast and the `!` receiver"
+    );
+}
+
+#[test]
+fn extension_layer_ac_4_the_closer_namespace_binds_local_hooks() {
+    let cases = labels();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "extension-closer-namespace-wins")
+        .expect("the closer-namespace case is labelled");
+    let workspace = Workspace::new();
+    let graph = workspace.graph().unwrap();
+    let edges = site_edges(&graph, case).unwrap();
+    assert_eq!(
+        edges,
+        vec![Edge {
+            target: "NegativeBinding.Ext.LocalHooks".to_string(),
+            tier: Tier::Ext,
+        }],
+        "the site's own namespace decides an extension lookup before a compilation-unit using"
     );
 }
 

@@ -2,14 +2,10 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -36,11 +32,7 @@ impl Case {
     }
 
     fn from(fixture_root: &str, name: &str) -> Self {
-        let root = env::temp_dir().join(format!(
-            "devscout-module-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-module-resolution");
         let repo = root.join("repo");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -147,6 +139,11 @@ fn module_resolution_ac_8_synthetic_targets_and_reasons_match_truth() {
 }
 
 #[test]
+fn written_path_separators_ac_8_fixture_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution-separators");
+}
+
+#[test]
 fn package_map_walk_ac_1_fixture_targets_and_reasons_match_truth() {
     assert_fixture_matches_truth("module-resolution-walk");
 }
@@ -227,4 +224,49 @@ fn module_resolution_ac_6_refused_inputs_are_disclosed() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
+    let case = Case::from("module-resolution-separators", "a-mixed-fwd-bundler");
+    let graph_dir = case.repo.join(".scout/graph");
+    let edge_to = |graph: &Value, file: &str| -> Vec<String> {
+        graph["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|edge| edge["kind"] == "import" && edge["from_file"] == "app/main.ts")
+            .map(|edge| edge["to_file"].as_str().unwrap().to_string())
+            .filter(|target| target == file)
+            .collect()
+    };
+    let fresh = case.graph();
+    assert_eq!(edge_to(&fresh, "src/impl/index.ts").len(), 1);
+
+    let mut stale = fresh.clone();
+    for edge in stale["edges"].as_array_mut().unwrap() {
+        if edge["from_file"] == "app/main.ts" && edge["to_file"] == "src/impl/index.ts" {
+            edge["to_file"] = Value::String("src/foo.ts".to_string());
+        }
+    }
+    fs::write(
+        graph_dir.join("graph.json"),
+        serde_json::to_vec(&stale).unwrap(),
+    )
+    .unwrap();
+    for (from, to) in [
+        ("fragments-v64.json", "fragments-v60.json"),
+        ("fragments-index-v64.json", "fragments-index-v60.json"),
+    ] {
+        fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
+    }
+
+    case.run(&["map", "."]);
+
+    let upgraded = case.graph();
+    assert_eq!(edge_to(&upgraded, "src/impl/index.ts").len(), 1);
+    assert!(edge_to(&upgraded, "src/foo.ts").is_empty());
+    assert!(graph_dir.join("fragments-v64.json").exists());
+    assert!(!graph_dir.join("fragments-v60.json").exists());
+    assert!(!graph_dir.join("fragments-index-v60.json").exists());
 }

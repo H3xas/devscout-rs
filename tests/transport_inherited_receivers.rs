@@ -139,12 +139,123 @@ fn inherited_receivers_ac_4_the_prefilter_admits_a_lone_sender_member() {
 }
 
 #[test]
+fn split_class_bases_ac_1_one_declaring_base_gives_no_fact() {
+    let facts = facts(shared());
+    let found = facts_in(&facts, "src/Refusals/SplitCall.cs");
+    assert!(
+        found.is_empty(),
+        "src/Refusals/SplitCall.cs records {found:#?}"
+    );
+}
+
+#[test]
+fn split_class_bases_ac_2_the_lookup_stops_at_the_type() {
+    let facts = facts(shared());
+    for file in [
+        "src/Refusals/SplitPartCall.cs",
+        "src/Refusals/SplitNested.cs",
+        "src/Refusals/SplitChain.cs",
+    ] {
+        let found = facts_in(&facts, file);
+        assert!(found.is_empty(), "{file} records {found:#?}");
+    }
+}
+
+#[test]
+fn split_class_bases_ac_3_a_base_qualified_by_an_enclosing_type_gives_no_fact() {
+    let facts = facts(shared());
+    let found = facts_in(&facts, "src/Refusals/SplitScope.cs");
+    assert!(
+        found.is_empty(),
+        "src/Refusals/SplitScope.cs records {found:#?}"
+    );
+}
+
+#[test]
+fn split_class_bases_ac_4_one_class_base_keeps_the_twin_fact() {
+    let facts = facts(shared());
+    let twins = "src/Twins/SplitTwins.cs";
+    let cases = [
+        ("src/Beta/SplitSpellings.cs", "send-address", "split-simple"),
+        (
+            "src/Beta/SplitSpellings.cs",
+            "send-address",
+            "split-qualified",
+        ),
+        (
+            "src/Beta/SplitInterface.cs",
+            "send-address",
+            "split-mooring",
+        ),
+    ];
+    for (file, kind, value) in cases {
+        assert_same_as_twin(&facts, (file, kind, value), (twins, kind, value));
+    }
+}
+
+#[test]
+fn split_class_bases_ac_6_a_prior_generation_does_not_keep_a_split_base_fact() {
+    let fixture = Fixture::build_from(&source(), "transport-split-bases-cold");
+    let graph = fixture.state_dir().join("graph");
+    let current = graph.join("fragments-v64.json");
+    let current_index = graph.join("fragments-index-v64.json");
+    let prior = graph.join("fragments-v60.json");
+    let prior_index = graph.join("fragments-index-v60.json");
+
+    let mut planted = fact(
+        &facts(&fixture),
+        "src/Twins/SplitTwins.cs",
+        "send-address",
+        "split-simple",
+    )
+    .clone();
+    planted["file"] = Value::String("src/Refusals/SplitCall.cs".to_string());
+    let graph_path = graph.join("graph.json");
+    let text = fs::read_to_string(&graph_path).expect("read the graph");
+    let mut document: Value = serde_json::from_str(&text).expect("the graph parses");
+    document["transport"]
+        .as_array_mut()
+        .expect("the transport facts")
+        .push(planted);
+    fs::write(
+        &graph_path,
+        serde_json::to_vec(&document).expect("serialize the graph"),
+    )
+    .expect("plant the fact");
+    assert_eq!(
+        facts_in(&facts(&fixture), "src/Refusals/SplitCall.cs").len(),
+        1,
+        "the graph holds the planted fact before the map"
+    );
+
+    fs::copy(&current, &prior).expect("seed the cache");
+    fs::copy(&current_index, &prior_index).expect("seed the index");
+    fs::remove_file(&current).expect("remove the current cache");
+    fs::remove_file(&current_index).expect("remove the current index");
+
+    fixture.map();
+
+    assert!(current.exists(), "the map writes the current generation");
+    assert!(!prior.exists(), "the superseded pair is swept");
+    assert!(
+        !prior_index.exists(),
+        "the superseded index is swept with it"
+    );
+    let mapped = facts(&fixture);
+    let found = facts_in(&mapped, "src/Refusals/SplitCall.cs");
+    assert!(
+        found.is_empty(),
+        "a map over a prior generation does not keep the split-base fact {found:#?}"
+    );
+}
+
+#[test]
 fn inherited_receivers_ac_6_a_prior_generation_fragment_is_not_reused() {
     let fixture = Fixture::build_from(&source(), "transport-inherited-cold");
     let before = facts(&fixture);
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v52.json");
-    let current_index = graph.join("fragments-index-v52.json");
+    let current = graph.join("fragments-v64.json");
+    let current_index = graph.join("fragments-index-v64.json");
     let prior = graph.join("fragments-v46.json");
     let prior_index = graph.join("fragments-index-v46.json");
 

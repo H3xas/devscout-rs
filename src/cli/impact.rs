@@ -13,12 +13,13 @@ use crate::render;
 use crate::usage::IMPACT_USAGE;
 
 use super::answer::{
-    ambiguous_candidates_out, begin_validation, fallback_advised_out, finish_query,
-    member_ambiguous_out, with_next_trailer,
+    ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
+    with_next_trailer,
 };
 use super::args::{index_options, output_flags, parse_int_js, parse_pick, Pick};
 use super::root::{repo_relative_arg, require_graph, require_repo_for_path};
 use super::sections::{self, SectionAnswer};
+use super::session::{self, begin_validation};
 
 /// The output flags the resolved answer reads, gathered so the answer builder
 /// takes one value rather than three positional booleans. `Copy` because the
@@ -153,7 +154,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
         Ok(g) => g,
         Err(e) => return e,
     };
-    let index = query::load_graph_index_with(&g, &root, index_options(args));
+    let index = session::index(&root, &g, index_options(args));
 
     let holds_iface = !args.iter().any(|a| a == "--no-iface");
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer

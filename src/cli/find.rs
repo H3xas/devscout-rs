@@ -10,8 +10,9 @@ use crate::manifest;
 use crate::query;
 use crate::usage::FIND_USAGE;
 
-use super::answer::{begin_validation, finish_query};
+use super::answer::finish_query;
 use super::root::require_repo;
+use super::session::{self, begin_validation};
 
 // Output caps: an uncapped find can dump the whole near-match pool (measured
 // 270-450KB on broad multi-token queries against a 5k-file manifest). The
@@ -55,13 +56,13 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     // `decl_lines`, so it considers tiers 1-2 only: a query that matches nothing
     // but resource keys is a miss for it, correctly, even though `named` itself is
     // non-empty.
-    let graph = graph::read_graph(&root);
+    let graph = session::graph(&root);
     // One graph read per query: the ranking map folds off the SAME read the
     // declaration block uses. No graph file (never mapped) reads as an empty
     // map -- every entry ranks at 0 inbound and the manifest answers in its
     // on-disk order, exactly as it did before this existed.
     let inbound_counts = graph
-        .as_ref()
+        .as_deref()
         .map(query::file_inbound_counts)
         .unwrap_or_default();
     let (decl_lines, resource_count, trailer): (Vec<String>, usize, Option<String>) =
@@ -79,17 +80,11 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
                     }
                 }
                 let pool: Vec<&graph::GraphName> = if resources { named } else { primary };
+                let mut source_cache = query::LineCache::new();
                 let mut out: Vec<String> = pool
                     .iter()
                     .take(FIND_NAMES_CAP)
-                    .map(|n| {
-                        let text = query::source_line(&root, &n.file, n.line);
-                        if text.is_empty() {
-                            format!("{}:{}", n.file, n.line)
-                        } else {
-                            format!("{}:{}  {text}", n.file, n.line)
-                        }
-                    })
+                    .map(|n| query::declaration_row(&root, &n.file, n.line, &mut source_cache))
                     .collect();
                 if pool.len() > FIND_NAMES_CAP {
                     out.push(format!(
@@ -108,7 +103,7 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
                 let trailer = if pool.is_empty() {
                     None
                 } else {
-                    let index = query::load_graph_index(g, &root);
+                    let index = session::index(&root, g, query::IndexOptions::default());
                     printed.find_map(|n| crate::render::next_line(&query::find_next(&index, n)))
                 };
                 (out, resource_count, trailer)
@@ -117,7 +112,7 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     match manifest::find_in_manifest_detailed(&root, query_str, &inbound_counts) {
         Ok(r) => {
             let answer = find_result_out(
-                graph.as_ref(),
+                graph.as_deref(),
                 query_str,
                 resources,
                 resource_count,

@@ -1,3 +1,4 @@
+use super::explicit_overloads::raw_explicit_overloads;
 use super::private_members::raw_private_member_names;
 use std::collections::HashSet;
 
@@ -166,6 +167,7 @@ pub(super) fn record_type_def(
         method_type_arities: raw_method_type_arities(node, src),
         method_type_param_sites: raw_method_type_param_sites(node, src),
         method_params: raw_method_params(node, src, type_params),
+        explicit_overloads: raw_explicit_overloads(node, src),
         override_methods: raw_override_method_names(node, src),
         // Set by the walk's own class/interface/struct/record arm right
         // after this def is pushed (see walk.rs) -- the nested base
@@ -236,6 +238,7 @@ pub(super) fn record_enum_members(
             method_type_arities: Vec::new(),
             method_type_param_sites: Vec::new(),
             method_params: Vec::new(),
+            explicit_overloads: Vec::new(),
             override_methods: Vec::new(),
             base_type_args: Vec::new(),
             property_message_args: Vec::new(),
@@ -262,11 +265,21 @@ pub(super) fn record_using(
     let is_global = node.child(0).map(|n| n.kind()) == Some("global");
     // Covers `using X.Y;`, `using static X.Y.Z;`, and `using Alias = X.Y.Z;`
     // -- in every case the last named child is the actual imported path.
-    // Alias directives (exactly 2 named children: [aliasName, target]) are
-    // kept distinct from plain/static imports because resolution answers the
-    // alias name itself at the alias's own namespace level instead of treating
-    // it as an ordinary using.
-    let kids = named_children(node);
+    // Alias directives are kept distinct from plain/static imports because
+    // resolution answers the alias name itself at the alias's own namespace
+    // level instead of treating it as an ordinary using.
+    //
+    // A comment can stand between any two tokens, so a cleanly parsed
+    // directive reads only its non-extra children, and only the alias branch
+    // of the grammar sets the `name` field. A directive with an ERROR or
+    // MISSING node keeps the reading over every named child, [aliasName,
+    // target] by count: the grammar reports an ERROR node as an extra, and
+    // skipping it would turn `using W = ;` into a plain using `W`.
+    let clean = !node.has_error();
+    let kids: Vec<Node> = named_children(node)
+        .into_iter()
+        .filter(|kid| !clean || !kid.is_extra())
+        .collect();
     let Some(target) = kids.last() else {
         return;
     };
@@ -281,8 +294,14 @@ pub(super) fn record_using(
     } else {
         ns.to_string()
     };
-    if kids.len() == 2 {
-        let alias_name = path_text(kids[0], src).trim().to_string();
+    let alias_node = if clean {
+        node.child_by_field_name("name")
+            .filter(|name| name.kind() == "identifier")
+    } else {
+        (kids.len() == 2).then(|| kids[0])
+    };
+    if let Some(alias_node) = alias_node {
+        let alias_name = path_text(alias_node, src).trim().to_string();
         if !alias_name.is_empty() {
             usings.push(UsingRecord::Alias {
                 alias: alias_name,

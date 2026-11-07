@@ -61,14 +61,12 @@ pub const GRAPH_FILE: &str = "graph.json";
 
 /// The current generation's fragment cache.
 ///
-/// The generation in the name is the fragment schema version, bumped whenever
-/// the extractor starts recording something cached fragments lack; the rename
-/// IS the invalidation mechanism, so the number a reader reports can only be
-/// the one this name carries.
-pub const FRAGMENT_CACHE_FILE: &str = "fragments-v52.json";
+/// Release preparation advances this number once. Within a release, the required
+/// source-content identity in both headers invalidates incompatible fragments.
+pub const FRAGMENT_CACHE_FILE: &str = "fragments-v64.json";
 
 /// The fragment cache's own index of what it holds, at the same generation.
-pub const FRAGMENT_INDEX_FILE: &str = "fragments-index-v52.json";
+pub const FRAGMENT_INDEX_FILE: &str = "fragments-index-v64.json";
 
 /// csproj staleness sidecar, written only with a project model.
 pub const PROJECT_UNITS_FILE: &str = "project-units.json";
@@ -82,6 +80,13 @@ pub const RUST_CRATES_FILE: &str = "rust-crates.json";
 /// It holds the namespaces each project's SDK and `Using` items import, and
 /// the digest of each settings file a transport binding reads.
 pub const TRANSPORT_INPUTS_FILE: &str = "transport-inputs.json";
+
+/// TypeScript resolution-input staleness sidecar, written only when a
+/// resolution read a configuration file.
+///
+/// It holds the digest of each `tsconfig.json`, `extends` target,
+/// `package.json` and `pnpm-workspace.yaml` the last rebuild resolved from.
+pub const TS_INPUTS_FILE: &str = "ts-inputs.json";
 
 /// The imported cross-repo edge set `import-edges` writes.
 pub const IMPORTED_EDGES_FILE: &str = "imported-edges.json";

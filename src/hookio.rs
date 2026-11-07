@@ -1,5 +1,6 @@
 // `devscout hook read` and `devscout hook bash`: stdin JSON -> decision -> stdout,
-// fail-open; a first read is about 20 ms p95 on macOS arm64, mostly one git rev-parse spawn.
+// fail-open; a first read is about 26.5 ms p95 on macOS arm64, mostly one git rev-parse spawn.
+// Published figures: docs/benchmarks/results/2026-10-14-hook-latency.md
 //
 // Components:
 //   - the read hook -- `handle_read` below
@@ -15,8 +16,7 @@
 // and would silently re-sort keys, changing the output bytes. So this module
 // parses and re-serializes through `crate::manifest::Value` instead -- a public,
 // order-preserving JSON tree with a correct-escaping Serialize impl (it delegates
-// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead
-// of a map).
+// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead of a map).
 //
 // sha256: the `sha2` crate. The unit tests keep the standard NIST vectors as a
 // regression guard on the wrapper.
@@ -908,19 +908,9 @@ fn handle_bash(input: &JVal) -> HookResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    // Same convention as store.rs's own test module (unique_temp_dir/repo):
-    // a per-process, monotonically-increasing suffix keeps parallel `cargo
-    // test` threads from colliding on the same directory name.
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        env::temp_dir().join(format!(
-            "scout-hookio-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ))
+        crate::test_process::fresh_dir(&format!("scout-hookio-rs-{prefix}"))
     }
 
     fn bash_repo() -> PathBuf {
@@ -1247,8 +1237,7 @@ mod tests {
     fn run_read_no_scout_root_fails_open_empty_output() {
         // A real file_path/tool_response but no `.scout` anywhere above it
         // (temp dir root) -- must produce empty output, not an error exit.
-        let dir = std::env::temp_dir().join(format!("scout-hookio-noroot-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-hookio-noroot");
         let file = dir.join("a.ts");
         std::fs::write(&file, "hello\n").unwrap();
         let payload = format!(

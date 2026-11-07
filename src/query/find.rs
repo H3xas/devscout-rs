@@ -5,6 +5,7 @@ use crate::graph;
 use crate::suggest::kind_rank;
 
 use super::refs::trim_source;
+use super::source::LineCache;
 
 // ============================================================================
 // The full name index, and the source line a hit points at.
@@ -15,21 +16,19 @@ use super::refs::trim_source;
 /// Returns `""` on an unreadable file or an out-of-range line; the caller then
 /// prints `file:line` with nothing after it rather than a row ending in a
 /// dangling separator.
-pub fn source_line(root: &Path, file: &str, line: usize) -> String {
-    let Ok(body) = std::fs::read_to_string(root.join(file)) else {
-        return String::new();
-    };
-    let lines: Vec<&str> = body.split('\n').collect();
-    if line < 1 || line > lines.len() {
-        return String::new();
+pub fn source_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
+    trim_source(cache.line(root, file, line)).to_string()
+}
+
+/// The row `find` prints for one declaration: `file:line  <text>`, or a bare
+/// `file:line` when the line has no text to show.
+pub fn declaration_row(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
+    let text = source_line(root, file, line, cache);
+    if text.is_empty() {
+        format!("{file}:{line}")
+    } else {
+        format!("{file}:{line}  {text}")
     }
-    let mut raw = lines[line - 1];
-    // A UTF-8 BOM survives the read and is not in the trim set, so line 1 of a
-    // BOM'd file would otherwise print it.
-    if line == 1 {
-        raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-    }
-    trim_source(raw).to_string()
 }
 
 /// Name search: every whitespace-split token of `query` has to appear,

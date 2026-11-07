@@ -3,18 +3,7 @@ use serde_json::{json, Value};
 
 const ENTITY_TS: &str = "src/app/entity-forms.component.ts";
 const ENTITY_HTML: &str = "src/app/entity-forms.component.html";
-const PREDECESSOR: &str = "v49";
-const CURRENT: &str = "v52";
-
-fn read_json(path: &Path) -> Value {
-    let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
-    serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {path:?}: {e}"))
-}
-
-fn write_json(path: &Path, value: &Value) {
-    let text = serde_json::to_vec(value).expect("serialize");
-    fs::write(path, text).unwrap_or_else(|e| panic!("write {path:?}: {e}"));
-}
+const PREDECESSOR: u32 = 49;
 
 // The facts the previous generation recorded for this fixture: the reference
 // forms already decoded, and each conjunction whose second ampersand begins
@@ -56,26 +45,6 @@ fn pre_fix_payload(payload: &mut Value) {
     );
 }
 
-/// Plants a valid predecessor-generation pair holding the pre-fix scan and
-/// removes the current pair, so the next ordinary `map` meets a real upgrade
-/// state rather than an empty index.
-fn plant_predecessor_pair(fx: &Fixture) {
-    let graph_dir = fx.repo.join(".scout/graph");
-    let mut payload = read_json(&graph_dir.join(format!("fragments-{CURRENT}.json")));
-    pre_fix_payload(&mut payload);
-    let index = read_json(&graph_dir.join(format!("fragments-index-{CURRENT}.json")));
-    write_json(
-        &graph_dir.join(format!("fragments-{PREDECESSOR}.json")),
-        &payload,
-    );
-    write_json(
-        &graph_dir.join(format!("fragments-index-{PREDECESSOR}.json")),
-        &index,
-    );
-    fs::remove_file(graph_dir.join(format!("fragments-{CURRENT}.json"))).unwrap();
-    fs::remove_file(graph_dir.join(format!("fragments-index-{CURRENT}.json"))).unwrap();
-}
-
 fn entity_edges(graph: &Value) -> Vec<(String, u64, String, String)> {
     let forms = owner(ENTITY_TS, "EntityForms");
     let inline = [
@@ -93,7 +62,7 @@ fn entity_edges(graph: &Value) -> Vec<(String, u64, String, String)> {
 #[test]
 fn angular_entity_decoding_ac_5_an_unchanged_template_is_rescanned_after_upgrading() {
     let fx = Fixture::build("entity-ac5-refresh");
-    plant_predecessor_pair(&fx);
+    plant_predecessor_cache(&fx, PREDECESSOR, pre_fix_payload);
 
     let rebuilt = fx.expect_ok(&["map", "."]);
     assert!(rebuilt.contains("graph rebuilt"), "{rebuilt}");
@@ -127,15 +96,16 @@ fn angular_entity_decoding_ac_5_an_unchanged_template_is_rescanned_after_upgradi
     );
 
     let graph_dir = fx.repo.join(".scout/graph");
+    let current = devscout_rs::graph::fragment_generation();
     for name in [
-        format!("fragments-{PREDECESSOR}.json"),
-        format!("fragments-index-{PREDECESSOR}.json"),
+        format!("fragments-v{PREDECESSOR}.json"),
+        format!("fragments-index-v{PREDECESSOR}.json"),
     ] {
         assert!(!graph_dir.join(&name).exists(), "{name} is retired");
     }
     for name in [
-        format!("fragments-{CURRENT}.json"),
-        format!("fragments-index-{CURRENT}.json"),
+        format!("fragments-v{current}.json"),
+        format!("fragments-index-v{current}.json"),
     ] {
         assert!(graph_dir.join(&name).exists(), "{name} is written");
     }
@@ -151,7 +121,7 @@ fn angular_entity_decoding_ac_5_an_unchanged_template_is_rescanned_after_upgradi
 #[test]
 fn angular_entity_decoding_ac_5_unspaced_conjunction_cache() {
     let fx = Fixture::build("entity-ac5-conjunction");
-    plant_predecessor_pair(&fx);
+    plant_predecessor_cache(&fx, PREDECESSOR, pre_fix_payload);
 
     let rebuilt = fx.expect_ok(&["map", "."]);
     assert!(rebuilt.contains("graph rebuilt"), "{rebuilt}");

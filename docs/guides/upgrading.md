@@ -15,6 +15,21 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
+The current fragment pair is `fragments-v64.json` and `fragments-index-v64.json`. The first
+`map` after upgrading extracts each file again once. Both headers require the current build's
+source-content identity, payload form and owner. A different build within the same release also
+re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.
+Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
+fact export refuses an unusable pair until `map` replaces it.
+
+A written transport type name reads in the scope of its declaring type. It also reads in the
+nested types of the repository class bases of that type.
+
+Release preparation advances the numeric generation once, when opening or preparing a new release;
+feature work relies on the automatic identity. An in-flight branch merging that release target
+keeps its established generation, removes its local bump, history comment and duplicate upgrade
+notice, retains feature changes, adapts tests and regenerates storage docs where needed.
+
 ## Freshness and the index owner
 
 From 0.10.0 an index is certified by one worktree at a time and by the bytes it was built from.
@@ -29,7 +44,7 @@ Two consequences follow for an upgrade, and one for a downgrade:
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
   Leftover files the older build does not know about (`index-digests.json`, `map.lock`,
-  `fragments-v52.json` and its index) cost disk only and can be deleted by hand.
+  `fragments-v<N>.json` and its index) cost disk only and can be deleted by hand.
 
 ## Graph schema history
 
@@ -44,7 +59,7 @@ Two consequences follow for an upgrade, and one for a downgrade:
   v2 graph.json is rebuilt the same way a v1 one is.
 - **Schema 4 adds the optional `inside` edge key.** It marks an inbound edge whose reference lies
   inside the declaration of its target ([JSON output](../reference/json-output.md)). The next
-  `map` rebuilds a schema-3 graph.json and extracts each file again at fragment generation 52,
+  `map` rebuilds a schema-3 graph.json and extracts each file again at the release fragment generation,
   also when no source file changed. Until then, `read` keeps the line rule: it hides each row
   whose line is inside the line span of the declaration it prints.
 

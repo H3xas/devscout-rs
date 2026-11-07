@@ -620,16 +620,9 @@ fn entry_from_json(value: &json::Value) -> RegistryEntry {
 mod tests {
     use super::*;
     use std::fs as test_fs;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir =
-            env::temp_dir().join(format!("scout-repo-rs-{prefix}-{}-{n}", std::process::id()));
-        test_fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-repo-rs-{prefix}"))
     }
 
     // -- resolve_path / normalize --------------------------------------

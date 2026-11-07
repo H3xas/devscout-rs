@@ -348,21 +348,9 @@ fn truncate(s: &str) -> String {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn scratch_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "scout-walk-test-{}-{}-{}",
-            label,
-            std::process::id(),
-            nanos
-        ));
-        fs::create_dir_all(&dir).expect("create scratch dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-walk-test-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {

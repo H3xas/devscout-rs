@@ -1,8 +1,6 @@
 use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::refs_tables::edge_loc;
 use crate::graph;
@@ -26,6 +24,7 @@ mod name_hint;
 mod next;
 mod pick;
 mod read;
+mod read_find_lossy;
 mod refs_bare_member;
 mod refs_enum;
 mod refs_lossy;
@@ -34,15 +33,8 @@ mod symbol;
 mod test_path;
 mod ts_edges;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_repo_root(label: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-query-test-{label}-{nanos}-{n}"));
+    let dir = crate::test_process::fresh_dir(&format!("scout-query-test-{label}"));
     fs::create_dir_all(dir.join(".git")).unwrap();
     dir
 }
@@ -544,8 +536,7 @@ fn ctor_di_to(
 /// entry point, whatever its in-degree), `Core/Shared.cs` only by
 /// IN-DEGREE. `Core/Plain.cs` is neither and must keep expanding.
 /// `Core/S5.cs`'s edge into `Core/Shared.cs` is a heuristic guess, so the
-/// in-degree it contributes is the proof that the index spans both edge
-/// kinds.
+/// in-degree it contributes is the proof that the index spans both edge kinds.
 fn hub_fixture_graph() -> graph::Graph {
     let mut defs = vec![
         def(

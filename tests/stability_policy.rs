@@ -8,7 +8,6 @@
 //! surfaces" and would hide the defect.
 
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::path::PathBuf;
 
@@ -53,7 +52,7 @@ const NEW_PAGES: [&str; 4] = [
     "reference/dotnet-targets.md",
     "reference/call-site-evidence.md",
 ];
-const DECIDED_TIERS: [(&str, &str, &str); 34] = [
+const DECIDED_TIERS: [(&str, &str, &str); 35] = [
     ("verb", "init", "Stable"),
     ("verb", "map", "Stable"),
     ("verb", "find", "Stable"),
@@ -80,6 +79,7 @@ const DECIDED_TIERS: [(&str, &str, &str); 34] = [
     ("variable", "SCOUT_EXPERIMENTAL", "Preview"),
     ("flag", "--compact", "Preview"),
     ("verb", "at", "Experimental"),
+    ("verb", "batch", "Experimental"),
     ("verb", "parse", "Internal"),
     ("verb", "spans", "Internal"),
     ("verb", "extract-dump", "Internal"),
@@ -1541,8 +1541,9 @@ fn enclosing_declaration_ac_12_the_experimental_section_names_its_only_surface()
     let stability = read_file("docs/reference/stability.md");
     let experimental = section(&stability, "## Experimental").expect("the Experimental section");
     assert!(
-        folded(experimental).contains("`at` is the only Experimental surface in 0.11.0."),
-        "the Experimental section does not name `at` as its only surface in 0.11.0"
+        folded(experimental)
+            .contains("`at` and `batch` are the only Experimental surfaces in 0.11.0."),
+        "the Experimental section does not name `at` and `batch` as its only surfaces in 0.11.0"
     );
     assert!(
         !stability.contains("No surface is Experimental in 0.11.0."),

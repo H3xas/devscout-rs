@@ -24,7 +24,6 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -37,13 +36,10 @@ use sha2::{Digest, Sha256};
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-semantic-enrichment-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-semantic-enrichment-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -98,6 +94,34 @@ impl Fixture {
         fs::create_dir_all(&repo).expect("create repo dir");
         fs::create_dir_all(&home).expect("create home dir");
         copy_tree(&fixture_root().join("src"), &repo.join("src"));
+
+        let fx = Fixture { repo, home };
+        fx.git(&["init", "-q"]);
+        fx.git(&["config", "user.email", "test@example.com"]);
+        fx.git(&["config", "user.name", "test"]);
+        fx.git(&["add", "."]);
+        fx.git(&["commit", "-q", "-m", "fixture commit"]);
+        let init = fx.run(&["init", "--no-hooks", "--no-map"]);
+        assert!(init.status.success(), "init failed: {init:?}");
+        fx
+    }
+
+    /// Builds an isolated repo from source files the caller writes, as a
+    /// REAL git repository (one commit), and runs `devscout init --no-hooks
+    /// --no-map`. For a test whose tree is a purpose-built probe rather than
+    /// the committed enrichment fixture.
+    fn build_files(prefix: &str, files: &[(&str, &str)]) -> Fixture {
+        let base = temp_dir(prefix);
+        let repo = base.join("repo");
+        let home = base.join("home");
+        fs::create_dir_all(&repo).expect("create repo dir");
+        fs::create_dir_all(&home).expect("create home dir");
+        for (rel, src) in files {
+            let path = repo.join(rel);
+            fs::create_dir_all(path.parent().expect("file has a parent"))
+                .expect("create source dir");
+            fs::write(&path, src).expect("write source file");
+        }
 
         let fx = Fixture { repo, home };
         fx.git(&["init", "-q"]);
@@ -1918,5 +1942,244 @@ fn two_confirmed_same_type_overloads_at_a_discovered_site_project_as_distinct_ed
     assert_eq!(
         stats["discovered"], 2,
         "both same-line discovered overloads must be counted, never folded into one: {stats}"
+    );
+}
+
+// The enriched lane at alias-headed names: `src/resolve/ladder.rs` now reads
+// an alias target that misses by exact id as a nested type path, and settles
+// a name an alias answered but the graph cannot place. This probe tree is the
+// Research record's own shape -- an outside alias, an outside alias head, a
+// nested alias and a nested alias head -- with one compiler fact per site.
+
+const ALIAS_CLERK_FILE: &str = "src/App/Clerk.cs";
+
+const ALIAS_LIB: &str = r"
+namespace Lib.Live
+{
+    public class Seal
+    {
+        public void Press() { }
+        public static void Fold() { }
+        public static void Bend() { }
+        public static void Join() { }
+        public static void Spin() { }
+    }
+}
+
+namespace Lib.Old
+{
+    public class Seal
+    {
+        public void Press() { }
+        public static void Fold() { }
+        public static void Bend() { }
+        public static void Join() { }
+        public static void Spin() { }
+    }
+}
+
+namespace Lib
+{
+    public class Outer
+    {
+        public class Seal
+        {
+            public void Press() { }
+            public static void Fold() { }
+            public static void Bend() { }
+            public static void Join() { }
+            public static void Spin() { }
+        }
+    }
+}
+";
+
+const ALIAS_CLERK: &str = r"
+using Lib.Live;
+
+namespace App.Outside
+{
+    using Seal = Vendor.Pkg.Seal;
+
+    public class Outside
+    {
+        public void Work()
+        {
+            var outsideSeal = new Seal();
+            outsideSeal.Press();
+            Seal.Fold();
+        }
+    }
+}
+
+namespace App.DottedHead
+{
+    using Pkg = Vendor.Pkg;
+
+    public class DottedHead
+    {
+        public void Work()
+        {
+            var dottedSeal = new Pkg.Seal();
+            dottedSeal.Press();
+            Pkg.Seal.Bend();
+        }
+    }
+}
+
+namespace App.Nested
+{
+    using Seal = Lib.Outer.Seal;
+
+    public class Nested
+    {
+        public void Work()
+        {
+            var nestedSeal = new Seal();
+            nestedSeal.Press();
+            Seal.Join();
+        }
+    }
+}
+
+namespace App.NestedHead
+{
+    using Kit = Lib.Outer;
+
+    public class NestedHead
+    {
+        public void Work()
+        {
+            Kit.Seal kitSeal = new Kit.Seal();
+            kitSeal.Press();
+            Kit.Seal.Spin();
+        }
+    }
+}
+";
+
+fn alias_clerk_line(needle: &str) -> u64 {
+    ALIAS_CLERK
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(needle))
+        .map(|(i, _)| (i + 1) as u64)
+        .unwrap_or_else(|| panic!("{needle} line present in the probe tree"))
+}
+
+fn alias_site(line: u64, target_type: &str, member: &str, identity: &Value) -> Value {
+    json!({
+        "file": ALIAS_CLERK_FILE,
+        "shape": "call",
+        "span": {
+            "startLine": line, "startChar": 0,
+            "endLine": line, "endChar": 1,
+        },
+        "name": {"line": line, "char": 0},
+        "caller": {
+            "assembly": DEFAULT_TARGET_ASSEMBLY,
+            "type": "App.Outside.Outside",
+            "member": "unspecified",
+            "genericArity": 0,
+            "overloadSignature": DEFAULT_OVERLOAD_SIGNATURE,
+        },
+        "resolution": "confirmed",
+        "candidateReason": "",
+        "target": {
+            "assembly": DEFAULT_TARGET_ASSEMBLY,
+            "type": target_type,
+            "member": member,
+            "genericArity": 0,
+            "overloadSignature": DEFAULT_OVERLOAD_SIGNATURE,
+        },
+        "candidates": [],
+        "compilation": {"identity": identity, "fingerprint": COMPILATION_FINGERPRINT},
+        "documentContentIdentity": "doc-clerk",
+        "targetDocumentContentIdentities": Vec::<Value>::new(),
+    })
+}
+
+#[test]
+fn alias_settles_ac_5_an_admitted_compiler_facts_artifact_agrees_after_the_fix() {
+    let fx = Fixture::build_files(
+        "alias-settles",
+        &[
+            ("src/Lib/Seals.cs", ALIAS_LIB),
+            ("src/App/Clerk.cs", ALIAS_CLERK),
+        ],
+    );
+    fx.map();
+    let head = fx.head();
+    let identity = compilation_identity();
+
+    let outside_press = alias_clerk_line("outsideSeal.Press();");
+    let outside_fold = alias_clerk_line("Seal.Fold();");
+    let dotted_press = alias_clerk_line("dottedSeal.Press();");
+    let dotted_bend = alias_clerk_line("Pkg.Seal.Bend();");
+    let nested_press = alias_clerk_line("nestedSeal.Press();");
+    let nested_join = alias_clerk_line("Seal.Join();");
+    let head_press = alias_clerk_line("kitSeal.Press();");
+    let head_spin = alias_clerk_line("Kit.Seal.Spin();");
+
+    let candidate = build_candidate(
+        &head,
+        false,
+        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+        "complete",
+        &identity,
+        COMPILATION_FINGERPRINT,
+        vec![
+            alias_site(outside_press, "Vendor.Pkg.Seal", "Press", &identity),
+            alias_site(outside_fold, "Vendor.Pkg.Seal", "Fold", &identity),
+            alias_site(dotted_press, "Vendor.Pkg.Seal", "Press", &identity),
+            alias_site(dotted_bend, "Vendor.Pkg.Seal", "Bend", &identity),
+            alias_site(nested_press, "Lib.Outer.Seal", "Press", &identity),
+            alias_site(nested_join, "Lib.Outer.Seal", "Join", &identity),
+            alias_site(head_press, "Lib.Outer.Seal", "Press", &identity),
+            alias_site(head_spin, "Lib.Outer.Seal", "Spin", &identity),
+        ],
+    );
+    let imported = fx.import(&candidate, true);
+    assert!(
+        stdout_of(&imported).contains("coverage: complete"),
+        "{imported:?}"
+    );
+
+    fx.map();
+    let g = fx.graph();
+
+    for (line, member) in [
+        (outside_press, "Press"),
+        (outside_fold, "Fold"),
+        (dotted_press, "Press"),
+        (dotted_bend, "Bend"),
+    ] {
+        let edges = Fixture::member_edges_at(&g, ALIAS_CLERK_FILE, line, member);
+        assert!(
+            edges.is_empty(),
+            "an alias to an outside type must carry no uses-member edge: {edges:?}"
+        );
+    }
+
+    for (line, member) in [
+        (nested_press, "Press"),
+        (nested_join, "Join"),
+        (head_press, "Press"),
+        (head_spin, "Spin"),
+    ] {
+        let edges = Fixture::member_edges_at(&g, ALIAS_CLERK_FILE, line, member);
+        assert_eq!(
+            edges.len(),
+            1,
+            "one compiler-vouched edge per nested site: {edges:?}"
+        );
+        assert_eq!(edges[0]["to"], "Lib.Outer+Seal", "{edges:?}");
+    }
+
+    let stats = &g["stats"]["semantic"];
+    assert_eq!(stats["confirmed"], 4, "{stats}");
+    assert_eq!(
+        stats["disagreements"], 0,
+        "the ladder and the compiler now name the same nested def: {stats}"
     );
 }

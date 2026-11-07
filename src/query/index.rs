@@ -183,7 +183,7 @@ pub(super) fn note_file(
 /// be forgotten by the next consumer of that adjacency, which is the same
 /// reasoning that keeps heuristic edges in their own buckets in the first place
 /// (see [`GraphIndex::heuristic_inbound`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexOptions {
     /// Whether a scored-tier guess joins the heuristic adjacency at all.
     /// `false` (`--no-guess`) admits ONLY [`graph::HeuristicTier::Ext`] edges

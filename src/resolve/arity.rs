@@ -41,7 +41,7 @@ pub(super) fn resolve_ref_by_arity(
         if shared {
             probe.type_arg_count = Some(n);
             let exact = resolve_ref(&probe, usings, ns, index, file_contexts);
-            if !matches!(exact, Resolution::External) {
+            if !matches!(exact, Resolution::External | Resolution::SettledExternal) {
                 return exact;
             }
             probe.type_arg_count = None;
@@ -122,12 +122,50 @@ pub(super) fn method_arity_admits(
     member: &str,
     arg_count: usize,
 ) -> bool {
+    if let Some(admits) = lookup_admits(
+        index,
+        idx,
+        member,
+        CallArity {
+            values: arg_count,
+            type_args: None,
+        },
+    ) {
+        return admits;
+    }
     match index.member_lists[idx].method_arities.get(member) {
         Some(ranges) => ranges
             .iter()
             .any(|&(min, max)| min <= arg_count && (max == -1 || (arg_count as i64) <= max)),
         None => true,
     }
+}
+
+// The lookup view's answer to a call's arity, when the def's marks narrow the
+// overload set -- an explicit interface implementation is not a candidate for
+// a call on the declaring type, so its range cannot admit one. `None` when the
+// view is the whole set, or when a view overload carries no arity or no
+// paired type-parameter count, so the caller keeps the base answer for a fact
+// the extractor did not record.
+fn lookup_admits(index: &DefIndex, idx: usize, member: &str, call: CallArity) -> Option<bool> {
+    let overloads = index.member_lists[idx].method_params.get(member)?;
+    if !super::explicit_overloads::narrows(overloads) {
+        return None;
+    }
+    let mut admits = false;
+    for overload in overloads.iter().filter(|overload| !overload.explicit) {
+        let (min, max) = overload.arity?;
+        if let Some(written) = call.type_args {
+            let own = overload.type_params.as_ref()?;
+            if own.count != written {
+                continue;
+            }
+        }
+        if min <= call.values && (max == -1 || (call.values as i64) <= max) {
+            admits = true;
+        }
+    }
+    Some(admits)
 }
 
 // A call's own shape: its value-argument count and, when the invoked member
@@ -159,6 +197,9 @@ pub(super) fn method_call_admits(
     member: &str,
     call: CallArity,
 ) -> bool {
+    if let Some(admits) = lookup_admits(index, idx, member, call) {
+        return admits;
+    }
     let lists = &index.member_lists[idx];
     if let Some(written) = call.type_args {
         let paired = !lists.unpaired_overload_names.iter().any(|n| n == member);

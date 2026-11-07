@@ -49,6 +49,9 @@ jobs:
       - name: DCO sign-off checker self-test
         run: sh tools/check-dco-selftest.sh
 
+      - name: Clippy baseline self-test
+        run: sh tools/check-clippy-baseline-selftest.sh
+
       - name: Support matrix since dates
         run: sh tools/check-support-matrix-since.sh
 
@@ -93,6 +96,11 @@ jobs:
 
       - name: cargo clippy
         run: cargo clippy --lib --bins --locked
+
+      - name: Clippy baseline against the merge base
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: sh tools/check-clippy-baseline.sh "$BASE"
 
       - name: Library docs (rustdoc warnings denied)
         env:

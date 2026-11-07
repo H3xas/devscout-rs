@@ -3,7 +3,7 @@
 // a mismatch makes reuse break silently.
 //
 // This module owns every serde struct for graph.json + the fragments-cache
-// pair (fragments-v52.json, fragments-index-v52.json), plus their path resolution,
+// pair, plus their release-generation path resolution and build-identity admission,
 // atomic I/O, and the cache-then-resolve-then-write orchestration
 // (`rebuild_graph`). The pure resolution ladder that
 // turns fragments into `defs`/`edges` lives in `resolve.rs` and returns the
@@ -91,6 +91,7 @@ mod compiler_facts;
 mod containment;
 mod def;
 mod edge;
+mod explicit_overloads;
 mod fragment;
 mod fragment_types;
 mod imports;
@@ -109,10 +110,11 @@ pub use artifact::{
 // a direct writer.
 #[cfg(test)]
 pub(crate) use artifact::write_graph;
-#[cfg(test)]
-pub(crate) use cache::write_fragments_cache;
+pub(crate) use cache::read_fragment_pair;
 pub use cache::{index_is_stale, read_fragments_index, FragMessaging, FragmentCacheEntry};
 pub(crate) use cache::{read_fragments_messaging, superseded_cache_present, StrictCacheError};
+#[cfg(test)]
+pub(crate) use cache::{write_fragments_cache, write_fragments_index};
 pub use call_shape_types::{FragDelegateSignature, FragLambdaShape};
 pub use compiler_facts::{
     admit, admit_and_publish, compiler_facts_file_name, compiler_facts_json_path, expectations_for,
@@ -130,6 +132,7 @@ pub use def::{AlsoIn, Def};
 pub use edge::{
     Candidate, Edge, EdgesByKind, HeuristicByTier, HeuristicTier, SemanticProvenance, SemanticStats,
 };
+pub use explicit_overloads::ExplicitMark;
 pub use fragment::{fragment_from_extraction, markup_fragment, markup_fragment_text};
 pub use fragment_types::{
     AnyFragment, FragArgType, FragDef, FragEnclosingCall, FragExtensionMethod, FragFact,
@@ -147,7 +150,12 @@ pub use ordered::{OrderedMap, Percent1};
 pub(crate) use paths::atomic_write_json;
 pub use paths::fragment_generation;
 pub(crate) use paths::fragments_cache_path;
-pub use paths::{graph_json_path, project_units_path, rust_crates_path, transport_inputs_path};
+#[cfg(test)]
+pub(crate) use paths::fragments_index_path;
+pub use paths::{
+    graph_json_path, project_units_path, rust_crates_path, transport_inputs_path, ts_inputs_path,
+};
+pub(crate) use rebuild::rebuild_with_pair;
 pub use rebuild::{rebuild_graph, rebuild_graph_with_crates, GraphFile, RebuildOutcome};
 
 #[cfg(test)]

@@ -8,8 +8,10 @@ use crate::graph::{
 use crate::manifest;
 
 mod alias_levels;
+mod alias_settles;
 mod argument_binding;
 mod argument_compatibility;
+mod as_cast_receiver;
 mod base_members;
 mod base_walk;
 mod bus;
@@ -19,7 +21,10 @@ mod ctor_di;
 mod dispatch;
 mod dotted_suffix;
 mod explicit_implementations;
+mod explicit_overload_readers;
+mod explicit_overloads;
 mod extension_generics;
+mod extension_layer;
 mod extension_tier;
 mod generic_foreach;
 mod generic_receiver_path;
@@ -44,12 +49,13 @@ mod receiver_hops;
 mod receiver_rule;
 mod receiver_tier;
 mod scored_tier;
+mod using_comment_extras;
 mod using_levels;
 
 /// Not a real git repo -- `resolve_graph`'s single I/O call (`git_head`)
 /// fails closed to `None` here, the same as a non-repo shell-out failure.
 fn no_git_root() -> std::path::PathBuf {
-    std::env::temp_dir().join("scout-resolve-test-not-a-repo")
+    crate::test_process::fresh_dir("scout-resolve-test").join("not-a-repo")
 }
 
 fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
@@ -85,6 +91,7 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         end_line: 0,
         start_at: None,
         end_at: None,
+        explicit_overloads: OrderedMap::new(),
     }
 }
 

@@ -21,7 +21,13 @@ mod scope;
 mod entity_tests;
 
 #[cfg(test)]
+mod number_tests;
+
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod this_tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json
 /// sorts rows of one line by.
@@ -30,7 +36,8 @@ mod tests;
 pub enum GapReason {
     /// A line that opens a built-in control flow block (`@if`, `@for`, ...).
     ControlFlowBlock,
-    /// A binding or interpolation expression the scanner cannot parse.
+    /// A binding, event, microsyntax or interpolation expression the scanner
+    /// cannot parse or refuses whole.
     UnparsedExpression,
     /// A literal `templateUrl` that names no file in the indexed root.
     TemplateUrlUnresolved,

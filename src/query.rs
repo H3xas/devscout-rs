@@ -48,7 +48,8 @@
 //   module's.
 //
 // Split by verb, plus the shared substrate the verbs sit on: `seq` (the
-// order-preserving scratch structures), `index` (`GraphIndex` and its
+// order-preserving scratch structures), `source` (the one reader of source
+// lines and its per-answer cache), `index` (`GraphIndex` and its
 // loading, plus `def_files`/`def_sites`), `symbol_refs` (one symbol's
 // immediate inbound/outbound edges), `symbol`
 // (`resolve_symbol`'s ladder), and `rank` (personalized PageRank). The verbs
@@ -101,6 +102,7 @@ mod refs_member;
 mod refs_outbound;
 mod refs_tables;
 mod seq;
+mod source;
 mod symbol;
 mod symbol_refs;
 mod test_path;
@@ -109,7 +111,10 @@ mod why;
 
 pub use bus::{BusDirection, BusHopRow};
 pub use coverage::{build_tests_model, TestRow, TestVia, TestsModel, TestsResult};
-pub use find::{file_inbound_counts, find_names, first_decl_line_by_file, name_tier, source_line};
+pub use find::{
+    declaration_row, file_inbound_counts, find_names, first_decl_line_by_file, name_tier,
+    source_line,
+};
 pub use impact::{
     build_impact_model, impact_walk, BrakedFile, BrakedIface, BusOrigin, ImpactModel, ImpactResult,
     ImpactRow, ImpactWalkResult, KindLines, SeedKind, VisitedEntry, DEFAULT_HOPS,
@@ -135,7 +140,7 @@ pub use pick::{
 };
 pub use rank::{personalized_page_rank, DEFAULT_DAMPING, DEFAULT_ITERATIONS};
 pub use read::{build_read_model, ReadModel, ReadResult, ReadSpan};
-pub use refs::{build_refs_model, LineCache, RefsModel, RefsResult};
+pub use refs::{build_refs_model, RefsModel, RefsResult};
 pub use refs_member::{MemberRefEntry, MemberRefs};
 pub use refs_tables::{
     inbound_reference_counts, AmbiguousRow, AmbiguousTables, ImportRow, InboundRow, InboundTables,
@@ -143,6 +148,7 @@ pub use refs_tables::{
     SOURCE_MAX,
 };
 pub use seq::{SeqMap, SeqSet};
+pub use source::LineCache;
 pub use symbol::{resolve_symbol, Resolution};
 pub use symbol_refs::{symbol_refs, SymbolRefs};
 pub(crate) use test_path::test_via;
