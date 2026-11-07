@@ -55,9 +55,9 @@ impl<'a> ProjectInputSnapshot<'a> {
         self.evaluation_reads.clear();
     }
 
-    pub(crate) fn finish_evaluation(&mut self, known: bool) {
+    pub(crate) fn finish_evaluation(&mut self, _known: bool) {
         for rel in std::mem::take(&mut self.evaluation_reads) {
-            if !known || self.reads.get(&rel) != Some(&Observation::Excluded) {
+            if self.reads.get(&rel) != Some(&Observation::Excluded) {
                 self.required.insert(rel);
             }
         }
@@ -89,9 +89,14 @@ impl<'a> ProjectInputSnapshot<'a> {
             match fs::symlink_metadata(&abs) {
                 Ok(meta) if meta.file_type().is_symlink() => return Observation::Excluded,
                 Ok(_) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return Observation::Missing,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(_) => return Observation::Unreadable,
             }
+        }
+        // Exclusion is policy, so a missing ignored input must refuse just like a present one.
+        match Ignored::path_is_ignored(self.root, rel) {
+            Ok(false) => {}
+            Ok(true) | Err(_) => return Observation::Excluded,
         }
         match fs::metadata(&abs) {
             Ok(meta) if !meta.is_file() => Observation::Excluded,

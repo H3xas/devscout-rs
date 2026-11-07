@@ -33,13 +33,18 @@ fn transport_usings_ac_5_missing_input_appearance_is_not_certifiable() {
 fn transport_usings_ac_4_symlinks_and_escaping_paths_are_excluded() {
     let root = root();
     let mut inputs = ProjectInputSnapshot::new(&root).unwrap();
-    assert_eq!(inputs.read("../outside"), Observation::Excluded);
+    inputs.begin_evaluation();
+    assert_eq!(inputs.read_evaluation("../outside"), Observation::Excluded);
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink("absent", root.join("link")).unwrap();
-        assert_eq!(inputs.read("link"), Observation::Excluded);
-        assert!(inputs.certify().is_err());
+        assert_eq!(inputs.read_evaluation("link"), Observation::Excluded);
     }
+    inputs.finish_evaluation(false);
+    assert!(inputs.certify().is_ok());
+    let mut digests = BTreeMap::new();
+    inputs.record(&mut digests);
+    assert!(digests.is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 

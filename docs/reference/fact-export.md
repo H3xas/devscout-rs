@@ -289,7 +289,10 @@ usings remain independent. External repository paths, symlinks, ignored/skipped 
 custom SDKs, arbitrary property functions, transforms, wildcard items/imports, generated
 imports and alias/static namespace evidence are outside this static model. Changed imports,
 search candidates and `Exists` files participate in map/query freshness, including outside
-the indexed source scope. An uncertifiable input aborts map publication and leaves
+the indexed source scope. An ignored/skipped or symlinked dependency withholds only
+its unit's evaluated namespaces; ignored paths refuse whether present or absent and
+do not become freshness dependencies. Other units and source-level usings remain
+available. A changed or uncertifiable included input aborts map publication and leaves
 freshness unknown until a successful map. The [fixture oracle](../../fixtures/transport-usings/README.md)
 records the pinned evaluation and its explicit live test command.
 

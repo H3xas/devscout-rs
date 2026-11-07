@@ -1,3 +1,4 @@
+mod excluded;
 #[path = "../freshness_fixture/mod.rs"]
 mod fixture;
 use fixture::test_process;
