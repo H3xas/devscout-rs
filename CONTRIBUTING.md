@@ -83,6 +83,19 @@ cargo deny check
 
 Its policy lives in `deny.toml` at the repo root.
 
+## Fragment cache policy
+
+Release preparation changes the numeric fragment cache/index generation once when opening or
+preparing a release and records one cache-rebuild Upgrade bullet. Feature changes take no number:
+the build hashes the complete `src/` tree and `Cargo.lock`, including source-package builds without
+Git. Both persisted headers must match that build identity, payload form and owner before reuse.
+
+An in-flight branch merging the release target keeps its established generation. Drop the branch's
+local numeric bump, new version-history comment and duplicate upgrade notice; retain the feature
+change, adapt its tests and regenerate storage documentation if needed. A moved target alone does
+not call for another number. Within a release, a changed build replaces the same cache/index paths
+on the next `map`; the identical build stays warm on unchanged input.
+
 ## Developer Certificate of Origin
 
 Every commit must carry a sign-off certifying you wrote it or otherwise have the right to
