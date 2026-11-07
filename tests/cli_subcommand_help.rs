@@ -10,6 +10,7 @@ mod test_process;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
@@ -157,18 +158,43 @@ impl World {
             .stderr(Stdio::piped())
             .spawn()
             .expect("devscout must run");
+        // Each pipe is drained while the child runs: a full pipe would stop
+        // the child before it exits, and the wait below would then see a
+        // process that only looks like it read its stdin.
+        let mut stdout_pipe = child.stdout.take().expect("a piped stdout");
+        let mut stderr_pipe = child.stderr.take().expect("a piped stderr");
+        let stdout_reader = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            stdout_pipe
+                .read_to_end(&mut buffer)
+                .expect("read the child stdout");
+            buffer
+        });
+        let stderr_reader = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            stderr_pipe
+                .read_to_end(&mut buffer)
+                .expect("read the child stderr");
+            buffer
+        });
         let deadline = Instant::now() + HELP_LIMIT;
-        loop {
+        let status = loop {
             match child.try_wait().expect("wait for devscout") {
-                Some(_) => break,
+                Some(status) => break status,
                 None if Instant::now() > deadline => {
                     let _ = child.kill();
                     panic!("{args:?} did not exit: it read stdin");
                 }
                 None => std::thread::sleep(Duration::from_millis(20)),
             }
+        };
+        let stdout = stdout_reader.join().expect("join the stdout reader");
+        let stderr = stderr_reader.join().expect("join the stderr reader");
+        Output {
+            status,
+            stdout,
+            stderr,
         }
-        child.wait_with_output().expect("collect devscout output")
     }
 }
 
