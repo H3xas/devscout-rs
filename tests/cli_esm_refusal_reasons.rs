@@ -115,6 +115,38 @@ fn unresolved(graph: &Value, from: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+// A refused tsconfig declares no mode, so the ESM refusal rule cannot pick a
+// reason and the mode-less fallback keeps its edge.
+#[test]
+fn refused_tsconfig_keeps_the_mode_less_fallback() {
+    let graph = Project::new(&[
+        ("tsconfig.json", r#"{"compilerOptions":"#),
+        ("src/use.mts", "import a from \"./user.service\";\n"),
+        ("src/user.service.ts", "export const a = 1;\n"),
+    ])
+    .graph();
+    assert_eq!(
+        import_targets(&graph, "src/use.mts"),
+        ["src/user.service.ts"],
+        "{graph}"
+    );
+    assert!(
+        graph["unresolved_imports"]
+            .as_array()
+            .map(|rows| rows.iter().all(|row| row["from_file"] != "src/use.mts"))
+            .unwrap_or(true),
+        "{graph}"
+    );
+    assert!(
+        graph["stats"]["ts"]["refused_config"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["file"] == "tsconfig.json" && row["field"] == "document"),
+        "{graph}"
+    );
+}
+
 #[test]
 fn esm_refusal_reasons_ac_6_graph_reports_the_reasons() {
     let graph = workspace().graph();
