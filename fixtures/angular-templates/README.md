@@ -25,6 +25,7 @@ are invented. Nothing here is meant to build.
 | `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
 | `src/app/numeric-forms.component.ts` | `NumericForms` | `./numeric-forms.component.html` |
 | `src/app/numeric-forms.component.ts` | `NumericInline` | inline, the same number forms |
+| `src/app/valueless-keys.component.ts` | `ValuelessKeys`, `ValuelessInline` | `./valueless-keys.component.html`, and the same lines inline |
 | `src/app/keyed-panel.component.ts` | `Panel`, `InlinePanel` | `./keyed-panel.component.html`, and inline for the second |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
@@ -87,3 +88,14 @@ conjunction now decodes, and it reads a member of the base class, which gives an
 
 `orphan-view.html` holds reads, an expression that the scanner cannot parse and
 a control flow block, but no component names it, so it gives nothing.
+
+`valueless-keys.component.html` and its inline companion cover structural keys
+without a value at end of input or before `let`/`as`, with and without a colon.
+Lines 1–6 keep valued reads and declare locals; lines 7–10 split a number from
+a valueless key (`123title`, `0xFF`, `10n`, `1.foo`). Lines 11–13 retain a valued
+numeric/key clause, a first expression and a valued input. Line 14 reads the
+same-named members outside the local scopes. Lines 15–20 refuse missing aliases
+or locals, an unfinished value and keys before separators. Lines 21–28 retain
+the property-binding and event-action refusals for the number/key forms.
+The components declare members named after keys, declaration tokens, locals
+and aliases so an unintended read becomes visible as an edge.

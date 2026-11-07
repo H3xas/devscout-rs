@@ -27,6 +27,8 @@ mod numeric_tokens;
 mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
+#[path = "cli_angular_templates/valueless_keys.rs"]
+mod valueless_keys;
 
 const CARD_TS: &str = "src/app/profile-card.component.ts";
 const CARD_HTML: &str = "src/app/profile-card.component.html";
@@ -567,10 +569,22 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             ]
             .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
         );
+        for (file, offset) in [
+            ("src/app/valueless-keys.component.html", 0),
+            ("src/app/valueless-keys.component.ts", 26),
+        ] {
+            rows.extend((15..=28).map(|line| {
+                (
+                    file.to_string(),
+                    line + offset,
+                    "unparsed-expression".to_string(),
+                )
+            }));
+        }
         rows
     };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 46);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 74);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),
