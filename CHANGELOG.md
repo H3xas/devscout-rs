@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment now
+  follows TypeScript, so `@scope/lib/../other/x` reaches `other`. A path above `node_modules` gives
+  `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
