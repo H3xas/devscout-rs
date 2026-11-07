@@ -30,11 +30,11 @@ use crate::repo::{git_common_dir, git_dir_for, scout_dir};
 /// The record's `format` discriminator.
 pub const RECORD_FORMAT: &str = "devscout-index-state";
 /// The record's on-disk version.
-pub const RECORD_VERSION: u32 = 2;
+pub const RECORD_VERSION: u32 = 3;
 /// The digest table's `format` discriminator.
 pub const DIGESTS_FORMAT: &str = "devscout-index-digests";
 /// The digest table's own version, bumped only when its shape changes.
-pub const DIGESTS_VERSION: u32 = 1;
+pub const DIGESTS_VERSION: u32 = 2;
 
 /// The identity of one artifact file, as the filesystem reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +230,7 @@ struct RawDigests {
     format: String,
     version: u32,
     generation: String,
+    #[serde(serialize_with = "crate::repo_path::serialize_source_map")]
     files: BTreeMap<String, String>,
 }
 
@@ -264,6 +265,49 @@ pub(crate) enum DigestReadError {
     Changed,
 }
 
+pub(crate) fn validate_path_encodings(root: &Path) -> io::Result<()> {
+    for (path, version, fields) in [
+        (digest_path(root), DIGESTS_VERSION, &["files"][..]),
+        (
+            record_path(root),
+            RECORD_VERSION,
+            &["dirty_at_map", "config_inputs"][..],
+        ),
+    ] {
+        let Ok(bytes) = fs::read(path) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            continue;
+        };
+        if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(version)) {
+            continue;
+        }
+        for field in fields {
+            match value.get(*field) {
+                Some(serde_json::Value::Object(entries)) => {
+                    for key in entries.keys() {
+                        crate::repo_path::RepoPath::from_key(key)?;
+                        if *field == "config_inputs" && key.contains('\0') {
+                            return Err(io::Error::other(crate::repo_path::INVALID_ENCODING));
+                        }
+                    }
+                }
+                Some(serde_json::Value::Array(entries)) => {
+                    for entry in entries {
+                        let key = entry
+                            .as_str()
+                            .ok_or_else(|| io::Error::other(crate::repo_path::INVALID_ENCODING))?;
+                        crate::repo_path::RepoPath::from_key(key)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Reads and validates the digest table, naming what stopped it.
 pub(crate) fn read_digests_strict(root: &Path) -> Result<DigestTable, DigestReadError> {
     let path = digest_path(root);
@@ -275,6 +319,13 @@ pub(crate) fn read_digests_strict(root: &Path) -> Result<DigestTable, DigestRead
     }
     if before.is_none() || before != ArtifactIdentity::of(&path) {
         return Err(DigestReadError::Changed);
+    }
+    if raw
+        .files
+        .keys()
+        .any(|key| crate::repo_path::RepoPath::from_key(key).is_err())
+    {
+        return Err(DigestReadError::Unreadable);
     }
     Ok(DigestTable {
         generation: raw.generation,
@@ -364,6 +415,15 @@ pub fn read_record(root: &Path) -> RecordState {
             let (Some(config_inputs), Some(artifacts)) = (raw.config_inputs, raw.artifacts) else {
                 return RecordState::Uncertifiable;
             };
+            if dirty_at_map
+                .iter()
+                .any(|key| crate::repo_path::RepoPath::from_key(key).is_err())
+                || config_inputs.keys().any(|key| {
+                    key.contains('\0') || crate::repo_path::RepoPath::from_key(key).is_err()
+                })
+            {
+                return RecordState::Uncertifiable;
+            }
             RecordState::Published(Box::new(Record {
                 format: RECORD_FORMAT.to_string(),
                 version: RECORD_VERSION,

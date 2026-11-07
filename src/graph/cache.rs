@@ -52,7 +52,45 @@ impl<V> OwnerStamped<V> {
 fn parse_stamped<V: serde::de::DeserializeOwned>(text: &str) -> Option<OwnerStamped<V>> {
     serde_json::from_str::<OwnerStamped<V>>(text)
         .ok()
-        .filter(|stamped| stamped.payload == PAYLOAD_FORM)
+        .filter(|stamped| {
+            stamped.payload == PAYLOAD_FORM
+                && stamped
+                    .entries
+                    .iter()
+                    .all(|(key, _)| crate::repo_path::RepoPath::from_key(key).is_ok())
+        })
+}
+
+pub(crate) fn fragments_reusable(root: &Path) -> io::Result<bool> {
+    let paths = [fragments_cache_path(root), fragments_index_path(root)];
+    let mut texts = Vec::new();
+    for path in paths {
+        let Ok(text) = fs::read_to_string(path) else {
+            return Ok(false);
+        };
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(entries) = value.get("entries").and_then(serde_json::Value::as_object) {
+                for key in entries.keys() {
+                    crate::repo_path::RepoPath::from_key(key)?;
+                }
+            }
+        }
+        texts.push(text);
+    }
+    let Some(cache) = parse_stamped::<FragmentCacheEntry>(&texts[0]) else {
+        return Ok(false);
+    };
+    let Some(index) = parse_stamped::<i64>(&texts[1]) else {
+        return Ok(false);
+    };
+    let owner = owning_worktree(root);
+    Ok(cache.owner == owner
+        && index.owner == owner
+        && cache.entries.len() == index.entries.len()
+        && cache
+            .entries
+            .iter()
+            .all(|(key, value)| index.entries.get(key) == Some(&value.mtime)))
 }
 
 fn owning_worktree(root: &Path) -> Option<String> {

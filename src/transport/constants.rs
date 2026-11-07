@@ -265,7 +265,9 @@ impl<'c, 'a> Constants<'c, 'a> {
     }
 
     fn parse(&self, file: &str) -> Option<Source> {
-        let raw = fs::read_to_string(self.ctx.root.join(file)).ok()?;
+        let raw = crate::repo_path::source_path(self.ctx.root, file)
+            .and_then(fs::read_to_string)
+            .ok()?;
         let stripped = crate::preproc::strip_inactive(&raw);
         let units = crate::parse::utf16_units(stripped.as_ref());
         let bytes = crate::parse::utf16_bytes(&units);

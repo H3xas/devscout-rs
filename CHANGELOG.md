@@ -112,9 +112,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`read` and `find` keep the source of a file that is not valid UTF-8.** Before, one malformed
   byte blanked the span or the `find` line. Now they keep their text, and an undecodable byte
   shows as U+FFFD ([CLI reference](docs/reference/cli.md#flags-by-verb)).
-- A `git status` path that is not UTF-8 no longer makes the whole index report `unknown`. The
-  query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
-  configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
+- Unix source filenames keep their exact bytes through indexing, source reads and freshness.
+  Required configuration paths remain UTF-8
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve. The
   cache moves from v44 to `fragments-v62.json`, so the first `map` extracts each file again once.
@@ -185,6 +185,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 
 ### Upgrade
+
+- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 5 use exact native paths.
+  Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage
+  ([Upgrading](docs/guides/upgrading.md#native-source-names)).
 
 - Bare `clear` is now a usage error. Update scripts to `clear --all` for the
   whole-store form, `clear --older-than <days>` or `clear --session <id>`

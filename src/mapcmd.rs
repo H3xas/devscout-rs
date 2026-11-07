@@ -125,6 +125,7 @@ pub use options::MapOptions;
 
 // The per-language reparse dispatch lives in its own sibling file,
 // `mapcmd/dispatch.rs`, for the same ceiling reason.
+mod compat;
 mod dispatch;
 
 /// Counts + timing `devscout map`'s CLI line reports, plus the scoped-merge
@@ -288,7 +289,7 @@ fn plan_entry(
     prior_index: &HashMap<String, Value>,
 ) -> PlanEntry {
     let prior_entry = prior_index.get(rel).cloned();
-    let Ok(bytes) = fs::read(root.join(rel)) else {
+    let Ok(bytes) = crate::repo_path::source_path(root, rel).and_then(fs::read) else {
         return PlanEntry {
             rel: rel.to_string(),
             cache_key: 0,
@@ -338,7 +339,7 @@ fn plan_entry(
     reason = "one ordered pipeline stage by stage (walk, extract, resolve, manifest); the stages share state that would only be split apart by an artificial seam"
 )]
 pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Result<MapReport> {
-    let scope = manifest::scope_for(
+    let mut scope = manifest::scope_for(
         root,
         if scope_dirs.is_empty() {
             None
@@ -347,6 +348,11 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         },
     )
     .map_err(io_err)?;
+
+    scope = scope
+        .iter()
+        .map(|dir| crate::repo_path::normalize_scope(root, dir))
+        .collect::<io::Result<_>>()?;
 
     // The lock and this run's identity, held until the report is returned: two
     // `map` runs over one repository serialize here rather than interleave.
@@ -368,6 +374,21 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         (None, None) => true,
         _ => false,
     };
+    let prior_manifest = manifest::read_manifest(root).map_err(io_err)?;
+    if let Some(manifest) = prior_manifest.as_ref() {
+        if manifest.get("path_encoding").and_then(Value::as_str) == Some(manifest::PATH_ENCODING)
+            && !manifest::has_current_paths(manifest)
+        {
+            return Err(io::Error::other(
+                "invalid repository-relative path encoding",
+            ));
+        }
+    }
+    let compatible = compat::reusable(root, prior_manifest.as_ref(), prior_record.as_ref())?;
+    if !compatible {
+        scope = compat::rebuild_scope(root, scope, prior_manifest.as_ref())?;
+    }
+    let prior_mine = prior_mine && compatible;
     let prior_config_inputs: Vec<String> = prior_record
         .as_ref()
         .filter(|_| prior_mine)
@@ -389,7 +410,6 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // prior entries" (no error either way; `find_in_manifest`'s stricter
     // behavior on a missing `entries` key does NOT apply here -- `map` never
     // errors on this, only `find` does).
-    let prior_manifest = manifest::read_manifest(root).map_err(io_err)?;
     let prior_entries: Vec<(String, Value)> = if prior_mine {
         prior_manifest
             .as_ref()
@@ -405,7 +425,11 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // The reuse index (`graph::read_fragments_index`) -- read once, reused for
     // every file's fragment-freshness check below. Its own owner stamp empties
     // it when another worktree wrote it, so nothing crosses worktrees.
-    let graph_index = graph::read_fragments_index(root);
+    let graph_index = if compatible {
+        graph::read_fragments_index(root)
+    } else {
+        graph::OrderedMap::new()
+    };
 
     // ---- one read per file, in parallel (rayon) -------------------------
     // See the module header's "Parallel extraction determinism" section: the
@@ -417,6 +441,9 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         .map(|rel| plan_entry(root, rel, &graph_index, &prior_index))
         .collect();
 
+    if !compatible && plan.iter().any(|entry| entry.digest.is_none()) {
+        return Err(io::Error::other("source unreadable during index rebuild"));
+    }
     let per_file: Vec<Option<dispatch::ParsedFile>> =
         plan.iter_mut().map(|p| p.parsed.take()).collect();
     let (purposes, fresh_fragments) = dispatch::fold(per_file);
@@ -515,6 +542,7 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
             Value::array(scope.iter().cloned().map(Value::string).collect()),
         ),
         ("entries", Value::Object(entries)),
+        ("path_encoding", Value::string(manifest::PATH_ENCODING)),
     ]);
 
     let graph_files: Vec<GraphFile> = plan
@@ -574,7 +602,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // The settings files and project usings transport facts read are no
     // graph source either; their sidecar is what notices an edit to one.
     let transport_inputs = crate::transport::discover(root, project_model.as_ref(), &files);
-    let changed = !graph_trusted
+    let changed = !compatible
+        || !graph_trusted
         || graph::index_is_stale(&graph_index, &graph_files)
         || project::sidecar_differs(root, project_model.as_ref())
         || crate::rsgraph::crates::sidecar_differs(root, crates.as_ref())
@@ -582,6 +611,15 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         || crate::tsgraph::sidecar_differs(root, &ts_read.inputs)
         || lane.forces_rebuild();
 
+    if config_digests.keys().any(|key| key.contains('\0'))
+        || transport_inputs
+            .units
+            .iter()
+            .flat_map(|unit| &unit.settings)
+            .any(|settings| settings.file.contains('\0'))
+    {
+        return Err(io::Error::other("configuration paths must be valid UTF-8"));
+    }
     // From here every write belongs to the new generation, so the record
     // becomes a marker first: a reader that arrives mid-run -- or after a crash
     // -- sees a run in progress, never a record certifying a half-written pair.
@@ -612,9 +650,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // restored before the run ended is still a file whose bytes this index did
     // not see. Either read failing leaves the union unknown, and the record
     // then publishes without it -- uncertifiable, which is the honest answer.
-    // A relevant-shaped non-UTF-8 path in either read does the same: the index
-    // cannot name it, so it cannot be recorded as dirty, and dropping it would
-    // publish a set that hides an edit.
+    // An unsupported configuration path leaves that union unknown: recording
+    // its display spelling could hide an edit to another native identity.
     let pathspecs2 = map_pathspecs(&scope, config_digests.keys());
     let status2 = freshness::status::git_status_paths(root, &pathspecs2, None).ok();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
@@ -628,13 +665,18 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
             if relevant_lossy {
                 None
             } else {
-                let mut union: std::collections::BTreeSet<String> = t0
+                let union: std::collections::BTreeSet<String> = t0
                     .utf8
                     .union(&t2.utf8)
+                    .chain(t0.native.union(&t2.native))
                     .filter(|p| freshness::relevance::is_watched(p, &scope, &config_digests))
                     .cloned()
                     .collect();
-                Some(std::mem::take(&mut union).into_iter().collect())
+                {
+                    let mut paths: Vec<_> = union.into_iter().collect();
+                    paths.sort_by(|left, right| crate::repo_path::cmp_keys(left, right));
+                    Some(paths)
+                }
             }
         }
         _ => None,
@@ -1306,6 +1348,7 @@ mod tests {
                 ("built_at_head", built_at_head),
                 ("scoped_dirs", scoped_dirs),
                 ("entries", Value::Object(entries)),
+                ("path_encoding", Value::string(manifest::PATH_ENCODING)),
             ]),
         )
         .unwrap();

@@ -1,0 +1,34 @@
+use super::J;
+
+pub(crate) fn path_json(key: &str) -> J {
+    match crate::repo_path::RepoPath::from_key(key) {
+        Ok(path) if std::str::from_utf8(path.bytes()).is_err() => J::Obj(vec![
+            ("encoding", J::Str("unix-bytes".to_string())),
+            ("hex", J::Str(path.hex())),
+        ]),
+        _ => J::Str(key.to_string()),
+    }
+}
+
+pub(crate) fn identifier_json(id: &str) -> J {
+    if id.starts_with("\0unix:") {
+        if let Some((file, symbol)) = id.split_once('#') {
+            return J::Obj(vec![
+                ("file", path_json(file)),
+                ("symbol", J::Str(symbol.to_string())),
+            ]);
+        }
+    }
+    path_json(id)
+}
+
+pub(super) fn site_identifier_json(file: &str, suffix: &str) -> J {
+    if file.starts_with("\0unix:") {
+        J::Obj(vec![
+            ("file", path_json(file)),
+            ("symbol", J::Str(suffix.to_string())),
+        ])
+    } else {
+        J::Str(format!("{file}:{suffix}"))
+    }
+}

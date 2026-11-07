@@ -239,8 +239,8 @@ fn candidate_sections_ac_1_the_default_refusal_is_unchanged_on_every_verb() {
 fn candidate_sections_ac_1_the_refusal_json_lists_the_same_candidates_in_the_same_order() {
     let fx = Fixture::build();
 
-    let member = r#"{"schema_version":1,"outcome":"ambiguous","query":"Stow","candidates":[{"owner":"Nautical.Crew.Hold","name":"Stow","file":"Hold.cs","line":5},{"owner":"Nautical.Crew.IHold","name":"Stow","file":"IHold.cs","line":5}],"freshness":{"state":"fresh"}}"#;
-    let typed = r#"{"schema_version":1,"outcome":"ambiguous","query":"Manifest","candidates":[{"id":"Harbor.Office.Manifest","file":"Office.cs","line":3,"kind":"class"},{"id":"Nautical.Crew.Manifest","file":"Manifest.cs","line":3,"kind":"class"}],"freshness":{"state":"fresh"}}"#;
+    let member = r#"{"schema_version":2,"outcome":"ambiguous","query":"Stow","candidates":[{"owner":"Nautical.Crew.Hold","name":"Stow","file":"Hold.cs","line":5},{"owner":"Nautical.Crew.IHold","name":"Stow","file":"IHold.cs","line":5}],"freshness":{"state":"fresh"}}"#;
+    let typed = r#"{"schema_version":2,"outcome":"ambiguous","query":"Manifest","candidates":[{"id":"Harbor.Office.Manifest","file":"Office.cs","line":3,"kind":"class"},{"id":"Nautical.Crew.Manifest","file":"Manifest.cs","line":3,"kind":"class"}],"freshness":{"state":"fresh"}}"#;
 
     for verb in VERBS {
         let member_out = fx.run(&[verb, MEMBER_SEED, "--json"]);
@@ -398,7 +398,7 @@ fn candidate_sections_ac_3_the_sections_wrapper_carries_one_object_per_candidate
             }
 
             let value: serde_json::Value = serde_json::from_str(raw).expect("sections json");
-            assert_eq!(value["schema_version"], 1, "{verb}");
+            assert_eq!(value["schema_version"], 2, "{verb}");
             assert_eq!(value["status"], "sections", "{verb}");
             assert_eq!(value["query"], seed, "{verb}");
             assert_eq!(value["outcome"], "hit", "{verb}");

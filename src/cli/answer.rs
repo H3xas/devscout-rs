@@ -116,8 +116,8 @@ fn ambiguous_json(q: &str, candidates: Vec<J>) -> String {
 pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
     let d = query::candidate_def(index, id);
     J::Obj(vec![
-        ("id", J::Str(id.to_string())),
-        ("file", J::Str(d.file.clone())),
+        ("id", crate::query::json::identifier_json(id)),
+        ("file", crate::query::json::path_json(&d.file.clone())),
         ("line", J::UInt(d.line as u64)),
         ("kind", J::Str(d.kind.clone())),
     ])
@@ -126,9 +126,12 @@ pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
 // One member candidate as the refusal's own JSON object.
 pub(crate) fn member_candidate_object(c: &query::MemberCandidate) -> J {
     J::Obj(vec![
-        ("owner", J::Str(c.owner.clone())),
+        (
+            "owner",
+            crate::query::json::identifier_json(&c.owner.clone()),
+        ),
         ("name", J::Str(c.name.clone())),
-        ("file", J::Str(c.file.clone())),
+        ("file", crate::query::json::path_json(&c.file.clone())),
         ("line", J::UInt(c.line as u64)),
     ])
 }

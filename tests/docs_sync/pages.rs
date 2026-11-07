@@ -358,6 +358,7 @@ pub fn cli_page(help: &str) -> String {
          repository that contains the current directory, or the one `-C <dir>` names.\n\n",
     );
 
+    page.push_str("User arguments must be valid UTF-8. A native non-UTF-8 user argument exits 2 before dispatch with `devscout: arguments must be valid UTF-8; use symbol queries for non-UTF-8 source paths`. Unix source filenames may use native bytes; select them by UTF-8 symbol queries and candidate picks. Encoded output keys and byte-path objects are not CLI or batch input syntax. Repository roots, configured scopes and required configuration paths remain UTF-8. `find` remains text-only.\n\n");
     page.push_str("## Commands\n\n| Command | What you get |\n| --- | --- |\n");
     page.push_str(
         "| `devscout init [scope ...]` | Register the repo, create the artifact directory, \
@@ -1008,6 +1009,7 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
 
+    page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
     page.push_str("## One owner per index\n\n");
     page.push_str(
         "The paths above are shared by every linked worktree of a repository, but the index is \

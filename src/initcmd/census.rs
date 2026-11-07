@@ -67,10 +67,7 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
 fn count_suffixes(files: &[String]) -> Vec<(String, usize)> {
     let mut counts: Vec<(String, usize)> = Vec::new();
     for f in files {
-        let ext = match f.rfind('.') {
-            Some(i) => f[i..].to_string(),
-            None => String::new(),
-        };
+        let ext = format!(".{}", crate::repo_path::extension(f));
         match counts.iter_mut().find(|(e, _)| *e == ext) {
             Some(entry) => entry.1 += 1,
             None => counts.push((ext, 1)),

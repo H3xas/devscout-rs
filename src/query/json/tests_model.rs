@@ -32,11 +32,20 @@ pub(super) fn tests_model_fields(model: &query::TestsModel) -> Vec<(&'static str
     let mut fields: Vec<(&'static str, J)> = vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("resolved".to_string())),
-        ("query", J::Str(model.query.clone())),
-        ("symbol", J::Str(model.symbol.clone())),
+        ("query", crate::query::json::identifier_json(&model.query)),
+        (
+            "symbol",
+            crate::query::json::identifier_json(&model.symbol.clone()),
+        ),
         (
             "defFiles",
-            J::Arr(model.def_files.iter().map(|f| J::Str(f.clone())).collect()),
+            J::Arr(
+                model
+                    .def_files
+                    .iter()
+                    .map(|f| crate::query::json::path_json(f))
+                    .collect(),
+            ),
         ),
         (
             "rows",
@@ -46,10 +55,15 @@ pub(super) fn tests_model_fields(model: &query::TestsModel) -> Vec<(&'static str
                     .iter()
                     .map(|r| {
                         let mut fields = vec![
-                            ("file", J::Str(r.file.clone())),
+                            ("file", crate::query::json::path_json(&r.file.clone())),
                             (
                                 "testDefs",
-                                J::Arr(r.test_defs.iter().map(|d| J::Str(d.clone())).collect()),
+                                J::Arr(
+                                    r.test_defs
+                                        .iter()
+                                        .map(|d| crate::query::json::identifier_json(d))
+                                        .collect(),
+                                ),
                             ),
                             (
                                 "lines",
@@ -121,10 +135,15 @@ fn name_hint_json(hint: &[query::NameHintRow]) -> J {
         hint.iter()
             .map(|row| {
                 J::Obj(vec![
-                    ("file", J::Str(row.file.clone())),
+                    ("file", crate::query::json::path_json(&row.file.clone())),
                     (
                         "references",
-                        J::Arr(row.references.iter().map(|r| J::Str(r.clone())).collect()),
+                        J::Arr(
+                            row.references
+                                .iter()
+                                .map(|r| crate::query::json::identifier_json(r))
+                                .collect(),
+                        ),
                     ),
                     ("referenceTotal", J::UInt(row.reference_total as u64)),
                 ])

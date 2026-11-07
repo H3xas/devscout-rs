@@ -8,8 +8,10 @@ use crate::extract::Point;
 /// Represents `Candidate`.
 pub struct Candidate {
     /// The id value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
     pub id: String,
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
 }
 
@@ -78,12 +80,15 @@ pub enum Edge {
     /// Represents `Inherits`.
     Inherits {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
@@ -96,12 +101,15 @@ pub enum Edge {
     /// Represents `UsesType`.
     UsesType {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
@@ -114,12 +122,15 @@ pub enum Edge {
     /// Represents `UsesMember`.
     UsesMember {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
@@ -162,6 +173,7 @@ pub enum Edge {
     /// The value value.
     Imports {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
@@ -172,8 +184,10 @@ pub enum Edge {
     /// Represents `Ambiguous`.
     Ambiguous {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         origin: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
@@ -196,6 +210,7 @@ pub enum Edge {
     #[serde(rename = "ctor-di")]
     CtorDi {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
@@ -233,18 +248,21 @@ pub enum Edge {
     #[serde(rename = "import")]
     Import {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
         target: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The value value.
         via: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         /// The definitions this edge's bindings resolve to (see above).
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifiers")]
         bound_defs: Vec<String>,
         #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
         /// Whether the reference lies inside the target's own declaration.
@@ -256,12 +274,15 @@ pub enum Edge {
     /// The value value.
     Call {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
         /// Whether the reference lies inside the target's own declaration.
@@ -272,12 +293,15 @@ pub enum Edge {
     /// The value value.
     JsxUse {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
         /// Whether the reference lies inside the target's own declaration.
@@ -289,12 +313,15 @@ pub enum Edge {
     /// The value value.
     Dispatch {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
         /// Whether the reference lies inside the target's own declaration.
@@ -314,12 +341,15 @@ pub enum Edge {
     #[serde(rename = "implements")]
     Implements {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The interface member this implementation satisfies; absent for
@@ -336,12 +366,15 @@ pub enum Edge {
     #[serde(rename = "overrides")]
     Overrides {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The value value.
@@ -365,14 +398,17 @@ pub enum Edge {
     #[serde(rename = "bus-hop")]
     BusHop {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
         message: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         /// The value value.
         evidence: String,

@@ -206,10 +206,18 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | `artifact-missing` | A private artifact the export reads is absent |
 | `artifact-unreadable` | A private artifact is present but does not parse |
 | `unknown-generation` | A private artifact is of a generation this build does not know |
+| `unsupported-path-encoding` | Indexed source coverage contains a non-UTF-8 native path; choose a UTF-8-only scope or rename the source, then remap |
 | `index-changed` | A `map` is running, a `map` ran while the export read, or an artifact is not the one the record certifies |
 
 The export reads one published generation or refuses: it brackets its reads with
 the artifact identities the record certifies and compares them again at the end.
+A valid non-UTF-8 source identity anywhere in indexed coverage refuses before stdout or an output
+destination is written, including a source indexed only by the manifest and digest table. An
+existing destination is unchanged. An ignored filename that contributes no indexed source does not
+trigger the refusal. Malformed encoded identities report `artifact-unreadable`. The fact-stream
+schema is unchanged and requires UTF-8-only source coverage; repeating `map` alone cannot remove
+this restriction.
+
 `legacy-index`, `no-index` and `no-index-state` are the compatibility story for
 older indexes — the recovery is always one `devscout map`.
 

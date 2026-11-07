@@ -102,10 +102,12 @@ mod ordered;
 mod paths;
 mod rebuild;
 
+pub(crate) use artifact::read_graph_for_reuse;
 pub use artifact::{
     read_graph, Graph, GraphName, GraphUnit, Stats, GRAPH_SCHEMA_VERSION,
     INSIDE_MARKER_SCHEMA_VERSION,
 };
+pub(crate) use cache::fragments_reusable;
 // Test-only: production code writes these artifacts through `map`, never through
 // a direct writer.
 #[cfg(test)]

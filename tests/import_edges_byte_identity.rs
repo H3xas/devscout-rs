@@ -64,7 +64,7 @@ impl Drop for Fixture {
 // produced, pinned in `docs/reference/json-output.md`. No import is ever
 // configured in this test, so these bytes must not move by one byte.
 const EXPECTED_JSON: &str = concat!(
-    r#"{"schema_version":1,"query":"ICatalogStore","status":"resolved","kind":"symbol","#,
+    r#"{"schema_version":2,"query":"ICatalogStore","status":"resolved","kind":"symbol","#,
     r#""seedFiles":["ICatalogStore.cs"],"hops":2,"totalAffected":3,"rows":["#,
     r#"{"file":"InMemoryCatalogStore.cs","hop":1,"viaCount":1,"ambiguousCount":0,"#,
     r#""topSymbols":["ICatalogStore"],"topSymbolsMore":0,"score":0.3195320656137759,"#,
@@ -106,7 +106,7 @@ fn impact_and_map_stay_byte_identical_with_no_import_artifact_present() {
 
     let graph_json = fs::read_to_string(fx.root.join(".scout/graph/graph.json")).unwrap();
     assert!(
-        graph_json.starts_with(r#"{"schema_version":4,"#),
-        "GRAPH_SCHEMA_VERSION stays 4: {graph_json}"
+        graph_json.starts_with(r#"{"schema_version":5,"#),
+        "GRAPH_SCHEMA_VERSION stays 5: {graph_json}"
     );
 }
