@@ -69,6 +69,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Transport namespaces follow supported props, imports, targets and static conditions,
   including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
+- **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
+  extracts.** They report `index-changed` there too. A `map` that fails before its first write
+  leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
