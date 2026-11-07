@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod escaped_specifiers;
 mod extension_replacement;
 mod package_map_targets;
 mod written_path_separators;

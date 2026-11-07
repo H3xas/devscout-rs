@@ -6,8 +6,7 @@ use super::modes::{Mode, ModuleKind};
 use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
-    alias_targets, dir_of, extension_of, join_rel, join_written, resolve_specifier, scope_for,
-    TsAliasScopes,
+    alias_targets, dir_of, extension_of, join_written, resolve_specifier, scope_for, TsAliasScopes,
 };
 
 #[derive(Clone, Copy)]
@@ -187,7 +186,7 @@ impl Resolver<'_> {
         }
         if !matched {
             if let Some(base) = &aliases.base_url_dir {
-                if let Some(path) = join_rel(base, spec) {
+                if let Some(path) = join_written(base, spec) {
                     if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
                         return Resolution::Resolved(target);
                     }
@@ -256,7 +255,7 @@ impl Resolver<'_> {
     }
 
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
-        let Some(path) = join_rel(dir_of(file), spec) else {
+        let Some(path) = join_written(dir_of(file), spec) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         let strict =
@@ -347,11 +346,7 @@ impl Resolver<'_> {
         } else {
             subpath.strip_prefix("./").unwrap_or(subpath)
         };
-        let joined = if subpath == "." {
-            join_written(&package.dir, path)
-        } else {
-            join_rel(&package.dir, path)
-        };
+        let joined = join_written(&package.dir, path);
         let Some(target) = joined else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };

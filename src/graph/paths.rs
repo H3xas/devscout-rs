@@ -327,6 +327,12 @@ pub fn ts_inputs_path(root: &Path) -> PathBuf {
 // a quoted key on `this`, and keeps the old partial reads for `this[key]` and
 // `handle(this)`, so a map reusing it would keep that member's edge missing and
 // the refusal row absent.
+// v65 (v62 to v64 are taken by changes on the integration target) decodes the
+// escapes of every TS/JS string that a reader takes as a specifier, a path or a
+// name, so each value is the one TypeScript gives, and the resolver reads a `\`
+// in a decoded specifier as `/`. A cached v64 fragment of an unchanged file
+// holds the text cut at its first `\`, and a string-form name with its quotes,
+// so a map reusing it would keep those edges missing and their cut specifiers.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -476,6 +482,14 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v59.json",
     "fragments-v60.json",
     "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
+    "fragments-v62.json",
+    "fragments-index-v62.json",
+    "fragments-v63.json",
+    "fragments-index-v63.json",
+    "fragments-v64.json",
+    "fragments-index-v64.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

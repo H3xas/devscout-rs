@@ -128,6 +128,63 @@ import contributes a count but no edge. A bare or nested `require()`, `require.r
 through dynamic import, an ambient module name, and an anonymous default export have no module
 binding here.
 
+## Escaped string specifiers
+
+A TypeScript or JavaScript string literal can hold an escape sequence. The extractor decodes the
+text between the quotes of each string that it reads as a specifier, a path or a name. The value
+is the one that TypeScript 5.9.3 gives.
+
+These escapes decode:
+
+- `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, `\'`, `\"` and `\\`.
+- `\xHH`, with exactly two hexadecimal digits.
+- `\uHHHH`, with exactly four hexadecimal digits.
+- `\u{…}`, for a code point up to U+10FFFF. A surrogate pair written as two `\uHHHH` escapes
+  gives one character.
+- A line continuation. A `\` before LF, CR, CR LF, U+2028 or U+2029 gives nothing.
+- `\0`, which gives U+0000.
+- A legacy octal escape, which gives its code unit. `\101` gives `A`.
+- `\8` and `\9`, which give their digit.
+- Any other character after a `\`, which gives itself. `\q` gives `q`.
+
+In a template literal without `${}`, a raw CR LF or a raw CR becomes LF.
+
+Three escape classes give no value, because TypeScript reports a syntax error for each one:
+
+- A short hex escape such as `\x4`.
+- A code point above U+10FFFF such as `\u{110000}`.
+- A lone surrogate such as `\uD800`.
+
+A string node that the grammar marks with a parse error gives no value too.
+
+A refused value takes the answer that the reader gives today for a value that is not a literal. A
+static import, a re-export, a `require` and an `import x = require` record no entry. An
+`import(…)` counts as a non-literal dynamic import. A refused `templateUrl` records the
+`TemplateUrlNonLiteral` gap. A name reader records no name. An import binding or a re-export name
+with a refused name is left out. Its entry keeps its specifier and its other names. A refused
+namespace name of `export * as "…" from` keeps the entry with no star, no names and no namespace.
+
+These readers take the decoded value:
+
+- `import … from` and `export … from`.
+- `export * as … from`, and each re-export name.
+- `require(…)` and `import x = require(…)`.
+- A literal `import(…)`, and a template `import(…)` without `${}`.
+- A `@Component` key, a component-class member name and a `templateUrl`.
+- A CommonJS export object key.
+- An import binding, and the default export clause.
+
+The resolver reads a `\` in a decoded specifier as `/`, as TypeScript does. The rule holds at five
+joins, in bundler, node10, node16 and nodenext scope:
+
+- The declared relative join, the declared `baseUrl` join, and the declared no-exports subpath
+  join.
+- The relative and `baseUrl` joins of the legacy resolver.
+
+So `require("./g\\h")` records `./g\h` and resolves to `g/h.ts`. A specifier without a `\` gives
+the same path as before. A `paths` match follows the `paths` rule above, and this page adds no
+other `paths` rule.
+
 ## Unresolved imports
 
 For a declared-mode scope, `graph.json` appends `unresolved_imports` when a recorded import cannot
