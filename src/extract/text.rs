@@ -36,6 +36,14 @@ pub(super) fn named_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
     node.named_children(&mut cursor).collect()
 }
 
+pub(super) fn csharp_arguments(argument_list: Node<'_>) -> Vec<Node<'_>> {
+    let mut cursor = argument_list.walk();
+    argument_list
+        .named_children(&mut cursor)
+        .filter(|child| child.kind() == "argument")
+        .collect()
+}
+
 pub(super) fn text(node: Node, src: &[u8]) -> String {
     crate::parse::node_text(node, src)
 }
