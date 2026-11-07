@@ -1,0 +1,14 @@
+<a [href]="'/s?q=' + qTerm + '&page=' + qPage"></a>
+<p [title]="'Tom&Jerry' + qCaption"></p>
+<button (click)="qSave('a&b', qCaption)"></button>
+<div *ngIf="qValue === 'a&b'"></div>
+{{ 'a&b' + qCaption }}
+<p title="{{ '&frac12;' + qCaption }}"></p>
+{{ this['a&b'] }}
+{{ this?.['a&amp;b'] }}
+{{ this['missing&key'] }}
+{{ this[qCaption] }}
+{{ this['a&bsol;b'] }}
+<p [title]="qCaption + '&nosuchentity;'"></p>
+{{ '&nosuchentity;' + qCaption }}
+{{ qAfter }}

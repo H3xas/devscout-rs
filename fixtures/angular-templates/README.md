@@ -87,3 +87,40 @@ conjunction now decodes, and it reads a member of the base class, which gives an
 
 `orphan-view.html` holds reads, an expression that the scanner cannot parse and
 a control flow block, but no component names it, so it gives nothing.
+
+## Quoted entity contexts
+
+Angular 18.2.x is the baseline, with @angular/compiler 18.2.14 as the exact evidence pin.
+`quoted-literals.component.ts` and its external HTML cover the five callers, URL ampersands,
+unknown-name refusal isolation, exact keyed members and single/double/backtick inline templates.
+Attributes decode terminated ASCII-letter names, refuse unknown names, and preserve names with
+no terminator or with digits. Interpolation decodes recognized names including digits and
+preserves unknown replacement spans without retrying nested ampersands. Unterminated `&#38`
+refuses in attributes and stays text in interpolation. Named values can contain multiple scalars.
+
+`quoted-entity-contexts.json` is the reusable, offline corpus, schema version 1:
+
+- `schemaVersion`, `angularVersion`: schema and exact compiler version, never relabelled.
+- `source`: package, published tarball URL, tarball SHA256 and compiler SHA256.
+- `cases`: exactly 40 cells (eight spellings crossed with five contexts), each with a unique,
+  stable public `id` and `context` (property, event, text_interpolation,
+  attribute_interpolation or microsyntax).
+- `input`: exact `literalSource`, `expression`, complete `template` and physical `firstLine`.
+- `angular`: observed `status` (accepted/error), exact `literals` and compiler `errors`.
+  Error text is provenance, not a devscout diagnostic contract.
+- `devscout`: `status` (accepted/refused), ordered `reads` (`name`, `line`), `gaps`
+  (`line`, `reason`) and `literalTokens` (`content`, `line`). A null content is the escaped-key
+  sentinel. Refused cells have no reads/tokens and one unparsed-expression gap.
+
+The fixture retains the published compiler's 34 accepted and six error outcomes. Rust tests
+validate the full Cartesian product, production scanner callers and exact literal token values.
+Run offline with `cargo test angular_literal_entities_ac_`. No Angular install or network is used.
+A later compiler oracle must verify patch-pin agreement or report a mismatch with 18.2.14,
+keeping the original provenance and observations.
+
+The complete named data and MIT notice ship in `src/ngtemplate/entity_names/`. Regenerate using
+`node tools/generate-angular-entity-data.mjs compiler.mjs`, or add `--check` for byte comparison.
+Supply the published 18.2.14 `fesm2022/compiler.mjs` explicitly; the tool verifies its SHA256
+before extraction and never downloads or executes package scripts. Changing the pin requires new
+compiler evidence and an explicit corpus version/provenance decision. The canonical sorted table
+SHA256 is `46e5c519dfb0b7ec46784bcfeb503522a1494cd5b80d40b1f35fb8f8f351d4fe`.
