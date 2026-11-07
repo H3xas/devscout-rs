@@ -1,5 +1,6 @@
 use super::index::DefIndex;
-use super::ladder::{resolve_ref, Resolution};
+use super::ladder::{resolve_ref, resolve_ref_with_alias_eligibility, Resolution};
+use super::levels::AliasEligibility;
 use super::scope::{FileContext, FileUsings};
 use crate::graph::FragRef;
 use std::collections::HashMap;
@@ -19,7 +20,7 @@ use std::collections::HashMap;
 // the declaration's own type reference.
 //
 // The exact pass runs only when at least two defs share the name's simple
-// form (the alias target's, for an aliased name): with one def or none, the
+// form (the alias target's, for an eligible alias): with one def or none, the
 // two ladders provably agree -- a lone def of the right arity is found at the
 // same step by both, and a lone def of another arity leaves the exact pass
 // external at every step, including the global pool it filters by arity --
@@ -34,20 +35,32 @@ pub(super) fn resolve_ref_by_arity(
     aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
 ) -> Resolution {
+    let eligibility = AliasEligibility::from_written_arity(arity.or(probe.type_arg_count));
     if let Some(n) = arity {
-        let full = aliases.get(&probe.name).unwrap_or(&probe.name);
+        let full = if eligibility.allows_alias() {
+            aliases.get(&probe.name).unwrap_or(&probe.name)
+        } else {
+            &probe.name
+        };
         let simple = full.rsplit('.').next().unwrap_or(full);
         let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
         if shared {
             probe.type_arg_count = Some(n);
-            let exact = resolve_ref(&probe, usings, ns, index, file_contexts);
+            let exact = resolve_ref_with_alias_eligibility(
+                &probe,
+                usings,
+                ns,
+                index,
+                file_contexts,
+                eligibility,
+            );
             if !matches!(exact, Resolution::External | Resolution::SettledExternal) {
                 return exact;
             }
             probe.type_arg_count = None;
         }
     }
-    resolve_ref(&probe, usings, ns, index, file_contexts)
+    resolve_ref_with_alias_eligibility(&probe, usings, ns, index, file_contexts, eligibility)
 }
 
 // The receiver-type counterpart of `resolve_ref_by_arity`, for a probe built
@@ -83,7 +96,7 @@ pub(super) fn resolve_receiver_type(
     }
     if let Some(n) = arity {
         if n >= 1 {
-            let full = aliases.get(&probe.name).unwrap_or(&probe.name);
+            let full = &probe.name;
             let simple = full.rsplit('.').next().unwrap_or(full);
             let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
             if shared {

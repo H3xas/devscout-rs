@@ -229,7 +229,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     let arg_head = descriptor_head(arg);
     let param_head = descriptor_head(param);
     if arg_head == param_head {
-        return same_head_admits(cx, arg, param, arg_head);
+        return same_head_admits(cx, arg, param);
     }
     if numeric(arg_head) && numeric(param_head) {
         return true;
@@ -240,7 +240,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
         source_file,
         r.namespace.as_deref().unwrap_or_default(),
         &r.outer_types,
-        arg_head,
+        arg,
     );
     let param_def = resolve_type(
         index,
@@ -248,7 +248,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
         param_file,
         &index.defs[idx].namespace,
         &[],
-        param_head,
+        param,
     );
     if let (Some(a), Some(p)) = (arg_def, param_def) {
         if inheritance_walk_find(index, contexts, a, |candidate| candidate == p).is_some() {
@@ -281,7 +281,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     true
 }
 
-fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str) -> bool {
+fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     if !arg.contains('<') || !param.contains('<') {
         return true;
     }
@@ -296,7 +296,7 @@ fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str)
         cx.source_file,
         cx.reference.namespace.as_deref().unwrap_or_default(),
         &cx.reference.outer_types,
-        head,
+        arg,
     );
     let p = resolve_type(
         cx.index,
@@ -304,7 +304,7 @@ fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str)
         cx.param_file,
         &cx.index.defs[cx.owner_idx].namespace,
         &[],
-        head,
+        param,
     );
     let declines = matches!((a,p), (Some(a),Some(p)) if a == p
         && !cx.index.member_lists[a].type_params.is_empty()
@@ -382,7 +382,7 @@ fn canonical(
         .iter()
         .map(|argument| canonical(cx, argument, file, ns, outer))
         .collect::<Option<Vec<Canon>>>()?;
-    if let Some(idx) = resolve_type(cx.index, cx.contexts, file, ns, outer, head) {
+    if let Some(idx) = resolve_type(cx.index, cx.contexts, file, ns, outer, descriptor) {
         return Some(Canon::Generic(
             format!("@{}", cx.index.defs[idx].id),
             arguments,
@@ -395,6 +395,7 @@ fn canonical(
     if let Some(target) = cx
         .contexts
         .get(file)
+        .filter(|_| arguments.is_empty())
         .and_then(|ctx| ctx.aliases.get(head))
         .cloned()
     {
@@ -571,7 +572,7 @@ fn marked_handler(
     ns: &str,
     param: &str,
 ) -> bool {
-    resolve_type(index, contexts, param_file, ns, &[], descriptor_head(param)).is_some_and(|idx| {
+    resolve_type(index, contexts, param_file, ns, &[], param).is_some_and(|idx| {
         index.member_lists[idx]
             .method_params
             .contains_key(crate::extract::INTERPOLATED_HANDLER_MARK)
@@ -584,10 +585,12 @@ fn resolve_type(
     file: &str,
     ns: &str,
     outer: &[String],
-    name: &str,
+    descriptor: &str,
 ) -> Option<usize> {
     let ctx = contexts.get(file)?;
-    let probe = type_probe(name, ns, outer);
+    let (head, arguments, _) = split_descriptor(descriptor)?;
+    let mut probe = type_probe(head, ns, outer);
+    probe.type_arg_count = (!arguments.is_empty()).then_some(arguments.len());
     match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
         Resolution::Resolved(found, _) => Some(found),
         _ => None,
@@ -746,4 +749,35 @@ fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_alias_ac_4_unparseable_descriptors_make_no_canonical_claim() {
+        let index = super::super::index::build_def_index(&[]);
+        let contexts = HashMap::new();
+        let reference = super::super::index::name_probe("Box".into(), "App", vec![]);
+        let cx = CompareContext {
+            index: &index,
+            contexts: &contexts,
+            source_file: "Site.cs",
+            param_file: "Types.cs",
+            reference: &reference,
+            owner_idx: 0,
+            reading: Reading::Keyword,
+        };
+        for descriptor in [
+            "Box<>",
+            "Box<int",
+            "Box<int,>",
+            "Envelope<Box<>>",
+            "Box<int>tail",
+        ] {
+            assert!(canonical(&cx, descriptor, "Site.cs", "App", &[]).is_none());
+        }
+        assert!(canonical(&cx, "Box<int>[]", "Site.cs", "App", &[]).is_some());
+    }
 }

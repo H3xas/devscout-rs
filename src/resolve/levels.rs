@@ -4,6 +4,26 @@ use super::scope::FileUsings;
 use crate::graph::FragRef;
 use std::collections::HashSet;
 
+#[derive(Clone, Copy)]
+pub(super) enum AliasEligibility {
+    Eligible,
+    Ineligible,
+}
+
+impl AliasEligibility {
+    pub(super) fn from_written_arity(arity: Option<usize>) -> Self {
+        if arity.is_some_and(|n| n > 0) {
+            Self::Ineligible
+        } else {
+            Self::Eligible
+        }
+    }
+
+    pub(super) fn allows_alias(self) -> bool {
+        matches!(self, Self::Eligible)
+    }
+}
+
 // The enclosing TYPE chain of the site, longest prefix first (innermost out).
 // A nested def id is its chain joined with "+" onto the ref's own namespace,
 // so this is one exact id lookup per level and can never produce two
@@ -122,6 +142,7 @@ pub(super) enum LevelAnswer<'u> {
 pub(super) fn walk_levels<'u>(
     name: &str,
     arity: Option<usize>,
+    aliases: AliasEligibility,
     prefixes: &[String],
     usings: &'u FileUsings,
     index: &DefIndex,
@@ -140,7 +161,11 @@ pub(super) fn walk_levels<'u>(
                 Via::Namespace,
             )));
         }
-        if let Some(target) = usings.alias_at(prefix, name) {
+        if let Some(target) = aliases
+            .allows_alias()
+            .then(|| usings.alias_at(prefix, name))
+            .flatten()
+        {
             return Some(LevelAnswer::Alias(target));
         }
         let mut using_matches =
@@ -175,7 +200,14 @@ pub(super) fn alias_for_head<'u>(
     if enclosing_type(head, None, ref_, ns, index).is_some() {
         return None;
     }
-    match walk_levels(head, None, prefixes, usings, index) {
+    match walk_levels(
+        head,
+        None,
+        AliasEligibility::Eligible,
+        prefixes,
+        usings,
+        index,
+    ) {
         Some(LevelAnswer::Alias(target)) => Some(target),
         _ => None,
     }
