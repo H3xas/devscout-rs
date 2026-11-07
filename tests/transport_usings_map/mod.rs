@@ -163,7 +163,7 @@ fn transport_usings_ac_7_mapping_uses_no_build_tool_with_missing_and_sentinel_to
     let tools = fx.base.join("tools");
     fs::create_dir_all(&tools).unwrap();
     // Git remains available because freshness and ignore discovery use it.
-    let git = std::process::Command::new("/usr/bin/which")
+    let git = test_process::clean_command("/usr/bin/which")
         .arg("git")
         .output()
         .unwrap();

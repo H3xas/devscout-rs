@@ -1,5 +1,6 @@
 //! Checked-in evidence keeps the static evaluator independent of installed build tools.
 
+mod test_process;
 mod transport_usings_support;
 
 #[test]
@@ -23,9 +24,8 @@ fn transport_usings_ac_6_replay_pinned_oracle() {
 #[test]
 #[ignore = "requires the pinned .NET SDK"]
 fn transport_usings_ac_6_live_pinned_oracle() {
-    use std::{fs, path::Path, process::Command};
-    let scratch = std::env::temp_dir().join(format!("transport-oracle-{}", std::process::id()));
-    fs::create_dir_all(&scratch).unwrap();
+    use std::{fs, path::Path};
+    let scratch = test_process::fresh_dir("transport-oracle");
     fn copy(source: &Path, target: &Path) {
         fs::create_dir_all(target).unwrap();
         for entry in fs::read_dir(source).unwrap() {
@@ -47,7 +47,7 @@ fn transport_usings_ac_6_live_pinned_oracle() {
     fs::create_dir_all(&home).unwrap();
     let dotnet = std::env::var_os("TRANSPORT_ORACLE_DOTNET").unwrap_or_else(|| "dotnet".into());
     let command = |cwd: &Path| {
-        let mut cmd = Command::new(&dotnet);
+        let mut cmd = test_process::clean_command(&dotnet);
         cmd.current_dir(cwd)
             .env("HOME", &home)
             .env("DOTNET_CLI_HOME", &home)

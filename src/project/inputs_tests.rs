@@ -1,15 +1,6 @@
 use super::*;
-use std::sync::atomic::{AtomicU64, Ordering};
-
 fn root() -> std::path::PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "project-inputs-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&root).unwrap();
-    root
+    crate::test_process::fresh_dir("project-inputs")
 }
 
 #[test]
