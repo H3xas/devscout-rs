@@ -35,7 +35,7 @@ pub(super) enum Resolution {
 /// sources and once for JavaScript output; a self-name or `imports` lookup
 /// keeps the manifest order of its targets.
 #[derive(Clone, Copy)]
-enum Passes {
+pub(super) enum Passes {
     One,
     Two,
 }
@@ -50,7 +50,7 @@ enum Pass {
 /// TypeScript never puts a sibling in its place. Every other lookup takes the
 /// replacement row of the name's JavaScript twin.
 #[derive(Clone, Copy)]
-enum Rows {
+pub(super) enum Rows {
     Stem,
     Written,
 }
@@ -245,13 +245,13 @@ impl Resolver<'_> {
         else {
             return Resolution::Unresolved(Reason::ConfigurationRefused);
         };
-        self.package_target(
+        self.member_target(
+            workspace,
             package,
-            &subpath,
+            spec,
             scope.mode,
             usage,
             &scope.custom_conditions,
-            Passes::Two,
         )
     }
 
@@ -335,7 +335,7 @@ impl Resolver<'_> {
         )
     }
 
-    fn package_target(
+    pub(super) fn package_target(
         &self,
         package: &Package,
         subpath: &str,
@@ -355,6 +355,18 @@ impl Resolver<'_> {
                 );
             }
         }
+        self.no_map_target(package, subpath, mode, usage)
+    }
+
+    // A member without an `exports` map, in every mode, and any member in
+    // node10, joins the subpath to the member directory.
+    pub(super) fn no_map_target(
+        &self,
+        package: &Package,
+        subpath: &str,
+        mode: Mode,
+        usage: Usage,
+    ) -> Resolution {
         if matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import) {
             return if subpath == "." {
                 self.esm_root(package)
@@ -408,7 +420,7 @@ impl Resolver<'_> {
         }
     }
 
-    fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
+    pub(super) fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
         let Some(target) = join_rel(&package.dir, subpath) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
@@ -579,7 +591,7 @@ impl Resolver<'_> {
         })
     }
 
-    fn package_file(
+    pub(super) fn package_file(
         &self,
         package: &Package,
         target: &str,
@@ -721,7 +733,7 @@ fn names_directory(spec: &str) -> bool {
         )
 }
 
-fn entry_main(package: &Package) -> Option<&str> {
+pub(super) fn entry_main(package: &Package) -> Option<&str> {
     package.main.as_deref().filter(|main| !main.is_empty())
 }
 
@@ -743,7 +755,7 @@ fn is_declaration(path: &str) -> bool {
         .any(|suffix| path.ends_with(suffix))
 }
 
-fn package_name(spec: &str) -> (String, String) {
+pub(super) fn package_name(spec: &str) -> (String, String) {
     let count = if spec.starts_with('@') { 2 } else { 1 };
     let mut parts = spec.split('/');
     let name = parts.by_ref().take(count).collect::<Vec<_>>().join("/");

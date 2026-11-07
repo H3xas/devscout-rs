@@ -144,6 +144,27 @@ does not index `node_modules` contents. A package target under its declared `out
 only when its tsconfig also declares `rootDir` or `composite`. The corresponding source wins over
 a built output file. No sibling `src/` path is guessed when that mapping is absent.
 
+A member that has no `exports` map, and any member in node10, reads its subpath as one path under
+`node_modules`. The path starts at the package name and continues with the written subpath. Both
+`/` and `\` separate segments. An empty segment and a `.` segment drop. A `..` segment removes the
+segment before it, so the path can name a different member. A trailing `/` or `\` stays as a
+directory mark. This join gives one of five answers:
+
+- The path stays under the package name. The subpath is looked up in that member's directory.
+- The path names another member. The resolver looks the remaining path up in that member's
+  directory by the rules of a subpath. It does not read that member's `exports` map.
+- The path names no member, or the name is empty. The import gives no edge, with
+  `bare-package-outside-workspace`.
+- Two or more members declare the name. The import gives no edge, with
+  `ambiguous-workspace-name`.
+- The path climbs above `node_modules`. The import gives no edge, with
+  `subpath-above-node-modules`.
+
+The lookup uses the nearest workspace of the importing file, so a `..` never reaches a member of
+another workspace. A subpath with no `..` segment and no `\` keeps the written lookup. A landed
+path that ends in a separator reads a directory through its own manifest `main`, then through its
+`index`.
+
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
 non-exported declaration. It records `export =` and namespace re-exports so their bindings can reach
@@ -161,7 +182,7 @@ are omitted when empty.
 
 | Reason | Meaning |
 | --- | --- |
-| `bare-package-outside-workspace` | No workspace member or local alias names the package. |
+| `bare-package-outside-workspace` | No workspace member or local alias names the package. This includes the name that a normalized subpath gives. |
 | `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a package `main` or a package subpath. |
 | `directory-import-not-allowed` | A node16/nodenext ESM import names a directory. |
 | `exports-subpath-not-matched` | A present `exports` map has no matching subpath. |
@@ -172,6 +193,7 @@ are omitted when empty.
 | `target-not-indexed` | The selected implementation target is absent from the graph's indexed files. |
 | `ambiguous-workspace-name` | More than one selected member declares the same package name. |
 | `configuration-refused` | A configuration input needed for this import is malformed or uses an unsupported shape. |
+| `subpath-above-node-modules` | A package subpath climbs above `node_modules`. Its target depends on the installed `node_modules` layout, which devscout does not read. |
 
 `stats.ts` also appends `unsupported_mode_scopes`, `refused_config` (file and failing field), and
 `non_literal_dynamic_import_count` when present. A refused manifest or workspace file contributes

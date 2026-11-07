@@ -33,6 +33,7 @@ mod extend;
 mod inputs;
 mod modes;
 mod package_map;
+mod package_path;
 mod packages;
 mod templates;
 mod workspaces;
