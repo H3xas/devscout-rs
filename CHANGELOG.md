@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of contributor rules for coding agents.
 - **A transport fact reads a receiver declared in another file.** Another part of the same partial
   type, or a repository class on the class-base chain of the enclosing type, types the receiver.
-  See [Fact export](docs/reference/fact-export.md#transport-address).
+  The type qualifies in its declaring type's scope ([Fact export](docs/reference/fact-export.md)).
 - **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
   first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
   `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
@@ -63,6 +63,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A written transport type name reads its declaring type and class-base nested types.** A nested
+  type with a catalogue type's name no longer gives a false transport fact.
+  The cache moves to `fragments-v63.json`, so the next `map` extracts each file again once.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
   entity name, which 0.10.0 missed
   ([Transport facts](docs/reference/fact-export.md#transport-address)).
@@ -71,7 +74,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
-  bundler rules. The cache moves to `fragments-v62.json`, so the next `map` rebuilds the graph.
+  bundler rules. The cache moves to `fragments-v63.json`, so the next `map` rebuilds the graph.
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).

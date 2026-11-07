@@ -331,6 +331,13 @@ pub fn ts_inputs_path(root: &Path) -> PathBuf {
 // v62 admits the short and namespace-qualified attribute forms in the transport
 // prefilter. A cached fragment of an unchanged file with only either form lacks
 // its entity-name site, so reusing it would keep the fact missing.
+// v63 (v62 is taken by another change) reads a written transport type name in
+// the scope of its declaring type and of the nested types every repository class
+// on its class-base chain declares. The fragments themselves are unchanged: the
+// scope is part of the assembly stage. But with an older cache pair, `map` would
+// skip the rebuild of an unchanged repository and keep a `graph.json` that holds
+// the old transport facts, so the pair moves with it and every file extracts once
+// more.
 // The rename IS the invalidation mechanism:
 // pre-bump caches stop being found, every file reparses
 // once, no reader carries version-compat logic. Writers delete every
@@ -482,6 +489,8 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v60.json",
     "fragments-v61.json",
     "fragments-index-v61.json",
+    "fragments-v62.json",
+    "fragments-index-v62.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

@@ -15,9 +15,10 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
-The current fragment pair is `fragments-v62.json` and `fragments-index-v62.json`. The first
-`map` after upgrading extracts each file again once, including a message marked only with
-`[EntityName(...)]` or `[MassTransit.EntityName(...)]`, so its entity name is recorded.
+The current fragment pair is `fragments-v63.json` and `fragments-index-v63.json`. The first
+`map` after upgrading extracts each file again once. A written transport type name then reads
+in the scope of its declaring type. It also reads in the nested types of the repository class
+bases of that type.
 
 ## Freshness and the index owner
 
