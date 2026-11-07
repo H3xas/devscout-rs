@@ -122,6 +122,13 @@ fn esm_refusal_reasons_ac_1_dotted_relative_names_report_the_refusal_rule() {
         "./lib.js",
         Reason::DirectoryImportNotAllowed,
     );
+    assert_esm_reason(
+        "",
+        &["src/comp.ts/index.ts"],
+        &[],
+        "./comp.ts",
+        Reason::DirectoryImportNotAllowed,
+    );
     assert_esm_reason("", &[], &[], "./user.missing", Reason::TargetNotIndexed);
 }
 
