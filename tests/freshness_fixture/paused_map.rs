@@ -36,7 +36,7 @@ impl PausedMap {
     /// Starts `devscout map .` in the fixture, with its first `subcommand` call
     /// held by the shim.
     pub fn start(fx: &Fixture, subcommand: &str, after: AfterRelease) -> PausedMap {
-        let dir = super::fresh_dir(fx.base.join("paused-map"));
+        let dir = super::test_process::claim_dir(fx.base.join("paused-map"));
         write_shim(&dir, subcommand, after);
         let path = format!(
             "{}:{}",

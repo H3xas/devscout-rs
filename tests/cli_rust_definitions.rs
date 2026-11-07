@@ -11,22 +11,13 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const CENSUS_MIXED: &str =
     "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-cli-rust-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-rust-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_src() -> PathBuf {
@@ -566,8 +557,8 @@ fn unchanged_remap_reuses_everything_and_one_edit_moves_only_its_rows() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v62.json",
-        "graph/fragments-index-v62.json",
+        "graph/fragments-v64.json",
+        "graph/fragments-index-v64.json",
     ];
     let before: Vec<Vec<u8>> = artifacts
         .iter()

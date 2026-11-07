@@ -11,8 +11,7 @@ const CALLER_CS: &str = "namespace Gadgets;\n\npublic class Caller\n{\n\tprivate
 // A mapped root with no Git repository: the graph and the manifest a `map`
 // would write for two files, built through the real resolver.
 fn mapped_root(prefix: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src").join("Widget.cs"), WIDGET_CS).unwrap();
     std::fs::write(root.join("src").join("Caller.cs"), CALLER_CS).unwrap();

@@ -16,14 +16,11 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const BATCH_USAGE: &str = "usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests\n";
 const OFF: &str = "error: `batch` is Experimental; set SCOUT_EXPERIMENTAL=batch to turn it on\n";
@@ -36,11 +33,8 @@ const RECORD_KEYS: [&str; 6] = ["schema_version", "line", "argv", "exit", "stdou
 const WAIT: Duration = Duration::from_secs(180);
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("scout-batch-{prefix}-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-batch-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {

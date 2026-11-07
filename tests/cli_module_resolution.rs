@@ -2,14 +2,10 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -36,11 +32,7 @@ impl Case {
     }
 
     fn from(fixture_root: &str, name: &str) -> Self {
-        let root = env::temp_dir().join(format!(
-            "devscout-module-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-module-resolution");
         let repo = root.join("repo");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -263,8 +255,8 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
     )
     .unwrap();
     for (from, to) in [
-        ("fragments-v62.json", "fragments-v60.json"),
-        ("fragments-index-v62.json", "fragments-index-v60.json"),
+        ("fragments-v64.json", "fragments-v60.json"),
+        ("fragments-index-v64.json", "fragments-index-v60.json"),
     ] {
         fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
     }
@@ -274,7 +266,7 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
     let upgraded = case.graph();
     assert_eq!(edge_to(&upgraded, "src/impl/index.ts").len(), 1);
     assert!(edge_to(&upgraded, "src/foo.ts").is_empty());
-    assert!(graph_dir.join("fragments-v62.json").exists());
+    assert!(graph_dir.join("fragments-v64.json").exists());
     assert!(!graph_dir.join("fragments-v60.json").exists());
     assert!(!graph_dir.join("fragments-index-v60.json").exists());
 }

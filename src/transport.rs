@@ -27,6 +27,7 @@ mod site_types;
 mod sites;
 mod sites_call;
 mod syntax;
+mod type_scope;
 mod values;
 
 pub(crate) use assemble::assemble;

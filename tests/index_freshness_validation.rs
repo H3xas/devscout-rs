@@ -49,7 +49,7 @@ fn a_fixture_directory_left_by_an_earlier_run_is_never_reopened() {
     )
     .unwrap();
 
-    let claimed = fixture::fresh_dir(stale.clone());
+    let claimed = test_process::claim_dir(stale.clone());
 
     assert_ne!(
         claimed, stale,

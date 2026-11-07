@@ -286,6 +286,7 @@ fn plan_entry(
     rel: &str,
     graph_index: &graph::OrderedMap<i64>,
     prior_index: &HashMap<String, Value>,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
 ) -> PlanEntry {
     let prior_entry = prior_index.get(rel).cloned();
     let Ok(bytes) = fs::read(root.join(rel)) else {
@@ -313,11 +314,7 @@ fn plan_entry(
         })
         .unwrap_or(false);
     let heuristic = walk::default_purpose_detailed_in(&text).text;
-    let parsed = if reusable {
-        None
-    } else {
-        dispatch::reparse(rel, &text)
-    };
+    let parsed = if reusable { None } else { reparse(rel, &text) };
     PlanEntry {
         rel: rel.to_string(),
         cache_key,
@@ -334,6 +331,15 @@ fn plan_entry(
 /// positional dir arguments with `--refresh` already stripped (module header) --
 /// an empty slice means "no explicit scope".
 pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Result<MapReport> {
+    map_with_extractor(root, scope_dirs, opts, &dispatch::reparse)
+}
+
+fn map_with_extractor(
+    root: &Path,
+    scope_dirs: &[String],
+    opts: MapOptions,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
+) -> io::Result<MapReport> {
     let scope = manifest::scope_for(
         root,
         if scope_dirs.is_empty() {
@@ -360,7 +366,7 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         _ => None,
     };
 
-    let result = map_locked(root, scope, opts, &mut session, prior_record);
+    let result = map_locked(root, scope, opts, &mut session, prior_record, reparse);
     if result.is_err() {
         // Still under the lock. Before the first artifact write this puts the
         // prior record back; after it, it does nothing and the marker stays. A
@@ -376,7 +382,7 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
 // and only while the graph on disk is still the one `prior_record` certified.
 #[allow(
     clippy::too_many_lines,
-    reason = "one ordered pipeline stage by stage (walk, extract, resolve, manifest); the stages share state that would only be split apart by an artificial seam"
+    reason = "one ordered publication pipeline shares the map session and input snapshots"
 )]
 fn map_locked(
     root: &Path,
@@ -384,6 +390,7 @@ fn map_locked(
     opts: MapOptions,
     session: &mut freshness::publish::MapSession,
     prior_record: Option<freshness::record::Record>,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
 ) -> io::Result<MapReport> {
     // A root with no Git administrative directory keeps its state privately
     // under `<root>/.scout`, where no sibling worktree can reach it, so its
@@ -427,10 +434,10 @@ fn map_locked(
     };
     let prior_index: HashMap<String, Value> = prior_entries.iter().cloned().collect();
 
-    // The reuse index (`graph::read_fragments_index`) -- read once, reused for
-    // every file's fragment-freshness check below. Its own owner stamp empties
-    // it when another worktree wrote it, so nothing crosses worktrees.
-    let graph_index = graph::read_fragments_index(root);
+    // One admitted pair supplies both planning and rebuild, so a valid index
+    // cannot skip extraction for a missing or incompatible cached fragment.
+    let fragment_pair = graph::read_fragment_pair(root);
+    let graph_index = &fragment_pair.index;
 
     // ---- one read per file, in parallel (rayon) -------------------------
     // See the module header's "Parallel extraction determinism" section: the
@@ -439,7 +446,7 @@ fn map_locked(
     // order regardless of which worker finished which file first.
     let mut plan: Vec<PlanEntry> = files
         .par_iter()
-        .map(|rel| plan_entry(root, rel, &graph_index, &prior_index))
+        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, reparse))
         .collect();
 
     let per_file: Vec<Option<dispatch::ParsedFile>> =
@@ -599,8 +606,9 @@ fn map_locked(
     // The settings files and project usings transport facts read are no
     // graph source either; their sidecar is what notices an edit to one.
     let transport_inputs = crate::transport::discover(root, project_model.as_ref(), &files);
-    let changed = !graph_trusted
-        || graph::index_is_stale(&graph_index, &graph_files)
+    let changed = !fragment_pair.usable
+        || !graph_trusted
+        || graph::index_is_stale(graph_index, &graph_files)
         || project::sidecar_differs(root, project_model.as_ref())
         || crate::rsgraph::crates::sidecar_differs(root, crates.as_ref())
         || crate::transport::sidecar_differs(root, &transport_inputs)
@@ -616,7 +624,7 @@ fn map_locked(
     manifest::write_manifest(root, &manifest_value)?;
 
     let graph_start = Instant::now();
-    let outcome = graph::rebuild_graph_with_crates(
+    let outcome = graph::rebuild_with_pair(
         root,
         &graph_files,
         &fresh_fragments,
@@ -626,6 +634,7 @@ fn map_locked(
         crates.as_ref(),
         Some(&transport_inputs),
         Some(&ts_read),
+        fragment_pair,
     )?;
     let graph_seconds = graph_start.elapsed().as_secs_f64();
 
@@ -707,18 +716,9 @@ fn map_locked(
 mod tests {
     use super::*;
     use crate::freshness::relevance::is_within_scope;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-mapcmd-test-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-mapcmd-test-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {
@@ -1394,3 +1394,6 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 }
+
+#[cfg(test)]
+mod release_cache_tests;

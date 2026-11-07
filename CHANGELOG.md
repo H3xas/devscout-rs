@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of contributor rules for coding agents.
 - **A transport fact reads a receiver declared in another file.** Another part of the same partial
   type, or a repository class on the class-base chain of the enclosing type, types the receiver.
-  See [Fact export](docs/reference/fact-export.md#transport-address).
+  The type qualifies in its declaring type's scope ([Fact export](docs/reference/fact-export.md)).
 - **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
   first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
   `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
@@ -32,6 +32,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `SCOUT_EXPERIMENTAL=batch` to use it ([CLI reference](docs/reference/cli.md#batch)).
 
 ### Changed
+
+- Fragment caches use one numeric generation per release and a source-content build identity.
+  A changed build refreshes the same pair; identical builds reuse unchanged inputs
+  ([Storage](docs/reference/storage.md#fragment-release-generation-and-build-identity)).
 
 - **The `init` language census prints the level names from the support matrix.** It prints
   `2 .cs (Stable); 1 .ts (Preview)` instead of `fully supported`, `narrower edge coverage` and
@@ -66,6 +70,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
+- **A written transport type name reads its declaring type and class-base nested types.** A nested
+  type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
   entity name, which 0.10.0 missed
   ([Transport facts](docs/reference/fact-export.md#transport-address)).
@@ -74,7 +80,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
-  bundler rules. The cache moves to `fragments-v62.json`, so the next `map` rebuilds the graph.
+  bundler rules.
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
@@ -116,8 +122,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
   configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
-  between the keywords and the target, or before `;`, and the types the directive names resolve. The
-  cache moves from v44 to `fragments-v62.json`, so the first `map` extracts each file again once.
+  between the keywords and the target, or before `;`, and the types the directive names resolve.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
   gives the reads `title` and `suffix` instead of an `unparsed-expression` row. A call argument
   list keeps its refusal ([Angular templates](docs/explanation/resolution.md#angular-templates)).
@@ -142,6 +147,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
   not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
   targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **An import of `.` or `..` names the directory, not a same-named file.** A node16 or nodenext
+  ESM import of a package without `exports` reads its `main` and subpaths by the ESM rules
+  ([TypeScript modules](docs/reference/typescript-modules.md)).
 - The index, registry and settings writes create their temporary and backup files
   exclusively, and skip a name that is already taken. A planted entry at such a
   name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
@@ -189,34 +197,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A verb now refuses a flag it does not declare. Remove stray flags from scripts.
   The refusal names the token and prints the usage
   ([CLI reference](docs/reference/cli.md)).
-- The first `map` after the upgrade extracts each file again once, so each `using` alias is
-  read at the namespace level that declares it.
-- Run `map` after upgrading for this release too. The fragment cache advances a generation, so an
-  unchanged file is extracted again and its recovered IIFE declaration appears
-  ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so a `foreach` loop variable the parser reads as a comparison
-  gains its written type. Until that map runs, a cached fragment keeps it untyped
-  ([Upgrading](docs/guides/upgrading.md)).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading so an Angular binding gains the reads of its character
-  references. Until that map runs, the cached scan keeps its missing reads and its
-  `unparsed-expression` row ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so a bare or conditional publish call gains its `bus-hop` row
+- Run `map` once after upgrading: fragment generation 64 rebuilds the cache and schema-4 graph.
+  This applies all extraction fixes above; until then, `read` keeps its prior line rule
   ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so an Angular array literal with one trailing comma gains the
-  reads of its elements. Until that map runs, the cached scan keeps its gap and its missing reads
-  ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so an Angular expression reads its number forms. Until that map
-  runs, the cached scan keeps the missing row of a number before an identifier and the missing
-  reads of `count + .5` ([Upgrading](docs/guides/upgrading.md)).
-- Run `map` once after upgrading so an Angular template binds a quoted key on `this`. Until that
-  map runs, the cached scan keeps the missing read of `this['title']` and the absent refusal row
-  ([Upgrading](docs/guides/upgrading.md)).
-- `graph.json` moves to schema 4 and the fragment cache to generation 62. The next
-  `map` rebuilds the graph and extracts each file again. Until then, `read` keeps the
-  line rule ([Upgrading](docs/guides/upgrading.md#graph-schema-history)).
 
 ## [0.10.0] - 2026-10-19
 

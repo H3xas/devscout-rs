@@ -16,27 +16,18 @@
 // and repos.json are never read and never written.
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Spelled out here rather than imported from `src/cli.rs`: an integration
 /// test asserts what a caller actually reads off stderr, so a silent edit to
 /// the wording upstream has to fail here.
 const ZERO_HIT_READ: &str = "devscout read: zero hits — the graph was searched and no symbol matched. Not an error; fall back to text search (rg/grep) rather than rephrasing.";
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-cli-read-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-read-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -322,7 +313,7 @@ fn map_rerun_reuses_fragments_and_a_missing_cache_re_extracts_with_spans() {
     );
 
     let graph_dir = fx.graph_dir();
-    let current_cache = graph_dir.join("fragments-v62.json");
+    let current_cache = graph_dir.join("fragments-v64.json");
     assert!(
         current_cache.exists(),
         "the current cache generation is on disk"
@@ -336,7 +327,7 @@ fn map_rerun_reuses_fragments_and_a_missing_cache_re_extracts_with_spans() {
     // superseded generation.
     fs::write(graph_dir.join("fragments-v16.json"), b"{}").unwrap();
     fs::remove_file(&current_cache).unwrap();
-    fs::remove_file(graph_dir.join("fragments-index-v62.json")).unwrap();
+    fs::remove_file(graph_dir.join("fragments-index-v64.json")).unwrap();
 
     let rebuild = fx.run(&["map", "."]);
     assert!(rebuild.status.success(), "{rebuild:?}");

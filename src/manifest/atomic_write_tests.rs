@@ -5,18 +5,9 @@ use super::*;
 #[cfg(unix)]
 use crate::atomic_file::test_support::plant_symlink;
 use crate::atomic_file::test_support::{plant_file, tries, with_candidates};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-manifest-atomic-{label}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
+    crate::test_process::fresh_dir(&format!("scout-manifest-atomic-{label}"))
 }
 
 fn candidates(root: &Path) -> (PathBuf, PathBuf, PathBuf) {

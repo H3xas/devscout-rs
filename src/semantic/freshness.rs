@@ -174,17 +174,9 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn scratch_repo(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-semantic-freshness-{label}-{}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir(&format!("scout-semantic-freshness-{label}"));
         let run = |args: &[&str]| {
             let status = crate::test_process::git_command()
                 .args(args)

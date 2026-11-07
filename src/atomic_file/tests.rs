@@ -5,7 +5,6 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Barrier};
 
 use super::test_support::{
@@ -15,13 +14,8 @@ use super::test_support::{
 use super::test_support::{plant_socket, plant_symlink};
 use super::{create_exclusive, create_exclusive_with, replace, replace_via};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch(label: &str) -> PathBuf {
-    let n = SCRATCH.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-atomic-{label}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    dir
+    crate::test_process::fresh_dir(&format!("scout-atomic-{label}"))
 }
 
 fn entries(dir: &Path) -> Vec<String> {

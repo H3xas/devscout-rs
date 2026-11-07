@@ -258,14 +258,20 @@ receiver is one of these:
 - for a chain start (`AddMassTransit`, `AddMassTransitTestHarness`,
   `AddOptions<T>`, `Configure<T>`), any receiver, also a dotted or untyped one
 
-A written name qualifies through the enclosing namespaces, the file's `using`
-directives, the project's `global using` directives, the SDK's implicit usings
-when `ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
+A written name qualifies through the type that holds it. It also qualifies
+through the nested types that this type inherits through its repository
+class-base chain. The same applies to each enclosing type. A base list sees
+only the enclosing types and their inherited nested types. The nested types of
+a base outside the repository stay unknown. A name also qualifies through the
+enclosing namespaces and the file's `using` directives. The project's `global
+using` directives also count. So do the SDK's implicit usings when
+`ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
 items. The name must qualify to exactly one candidate, and that candidate must
-be the catalogue type. A repository type in scope with the same name makes the
-name ambiguous, and the call gives no fact. A chain start gives no fact when a
-repository extension method of the same name is in a namespace that the file
-imports, or when its declared receiver is a repository type.
+be the catalogue type. A
+repository type in scope with the same name makes the name ambiguous, and the
+call gives no fact. A chain start gives no fact when a repository extension
+method of the same name is in a namespace that the file imports, or when its
+declared receiver is a repository type.
 
 The keys follow `family` and `evidence` in this order. A kind omits every key it
 does not state.

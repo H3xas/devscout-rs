@@ -1,20 +1,11 @@
 use super::*;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "devscout-ts-inputs-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
+        let path = crate::test_process::fresh_dir("devscout-ts-inputs");
         Self(path)
     }
 
@@ -195,7 +186,6 @@ fn ts_config_inputs_ac_6_a_sidecar_in_another_shape_differs() {
         assert!(sidecar_differs(&temp.0, &read), "{bytes:?}");
     }
     fs::remove_file(&path).unwrap();
-    fs::create_dir_all(&path).unwrap();
     assert!(
         sidecar_differs(&temp.0, &read),
         "a sidecar that cannot be read"

@@ -1,19 +1,11 @@
 use super::*;
 use std::fs;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Temp(std::path::PathBuf);
 
 impl Temp {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "devscout-build-output-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
+        let path = crate::test_process::fresh_dir("devscout-build-output");
         Self(path)
     }
 
