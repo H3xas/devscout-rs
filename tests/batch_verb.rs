@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -201,25 +201,13 @@ fn run_with_input(mut command: Command, input: &[u8]) -> Output {
 // Waits for a child whose stdin stays open: a child that reads its stdin
 // never finishes, and the bound fails the test instead of hanging it.
 fn wait_with_open_stdin(mut command: Command) -> Output {
-    let mut child = command
+    let child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("devscout must start");
-    let stdin = child.stdin.take();
-    let deadline = Instant::now() + WAIT;
-    loop {
-        if child.try_wait().expect("poll child").is_some() {
-            drop(stdin);
-            return child.wait_with_output().expect("collect output");
-        }
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("the batch waited on stdin it must not read");
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
+    test_process::wait_with_output_deadline(child, WAIT)
 }
 
 #[test]
