@@ -18,12 +18,14 @@ Neither tier's edges become the premise of a further `impact` hop; `--no-guess` 
 tier from `refs`/`read`/`impact`/`tests` while keeping `ext`; compact output marks the two `x`/`h`.
 Precise edges carry neither `heuristic` nor `tier`.
 
-**A name an alias answers is settled, not unanswered.** A `using` alias names a namespace or a
+**A name an eligible alias answers is settled, not unanswered.** A `using` alias names a namespace or a
 type. When its target names nothing the graph holds, the name is something outside the graph. The
 `guess` tier draws an empty pool for that name, as it does for a narrowed-away qualifier. So no
 edge goes to a same-named member. The rule covers a bare name and a dotted name whose head the
 alias rewrote. It covers both consumers: a type qualifier and a recorded receiver type. It applies
 at every alias level, including a compilation unit and a `global using`.
+An alias skipped because its name carries type arguments does not settle the name; ordinary
+lookup, including global uniqueness, continues.
 
 ### Receiver typing
 
@@ -75,6 +77,18 @@ resolve elsewhere or turn external instead of binding the wrong count. Two shape
 type arguments: a receiver typed from a `foreach` variable or a lambda parameter, whose element type
 is recorded without its arguments, and the bare `IFoo` of `class X : IFoo, IFoo<int>`, whose base
 list keeps one entry per name and carries the generic one.
+
+**A bare name written with type arguments skips same-named using aliases.** `Box<int>` searches
+ordinary types and imports at each namespace level, passing over aliases named `Box` at the site,
+outer namespaces, compilation unit and global-using level. Receiver and base probes keep this
+distinction even when an internal retry relaxes the type-argument count. Generic heads in argument
+compatibility follow the same rule, including nested descriptors and arrays, in each side's file
+context. A skipped alias leaves the existing ordinary fallback available: a sole eligible global
+type may answer, several remain ambiguous and none leaves the name external.
+
+A name with no written arguments keeps alias eligibility, including internal probes with an
+unknown or zero count and a bare alias of a closed generic type. In `Kit.Box<int>`, the plain
+namespace-alias head `Kit` is still eligible; in `Envelope<Alias>`, the argument `Alias` is too.
 
 ## Qualified names
 

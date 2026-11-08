@@ -13,6 +13,8 @@ public class VesselTwins
 
     protected ISendEndpointProvider hold;
 
+    protected ISendEndpointProvider berth;
+
     public void PostBare()
     {
         dock.GetSendEndpoint(new Uri("queue:vessel-bare"));
@@ -36,5 +38,10 @@ public class VesselTwins
     public void PostDocked()
     {
         hold.GetSendEndpoint(new Uri("queue:vessel-docked"));
+    }
+
+    public void PostQualifiedDocked()
+    {
+        berth.GetSendEndpoint(new Uri("queue:vessel-qualified-docked"));
     }
 }
