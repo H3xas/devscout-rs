@@ -166,15 +166,17 @@ another workspace. A subpath with no `..` segment and no `\` keeps the written l
 A landed path that ends in a separator is a directory lookup. Outside ESM usage it reads the
 directory's manifest `main`, then its `index`. An ESM import reads that `main` by ESM rules, with
 no index. A `main` is read as an entry: its file first, then a directory of that name with its own
-`main` or `index`. A `main` that names a declaration file in the index gives no edge, with
-`declaration-only-target`. When that declaration is absent from the index, the lookup falls
-through to the `index`.
+`main` or `index`. A manifest `main` that ends in a separator names a directory, so only that
+directory's `index` answers it, and a same-named sibling file does not. A `main` that names a
+declaration file in the index gives no edge, with `declaration-only-target`. When that declaration
+is absent from the index, the lookup falls through to the `index`.
 
-A landed path with an empty remainder is the member root. Outside ESM usage it reads the member's
-`main` as a file. If no file answers, it reads the `index` of the directory that `main` names, and a
-manifest inside that directory is not read again. If that index is absent, it reads the member's own
-`index`. An ESM import reads the `main` and that directory `index` only. It has no member `index`
-fallback, so a member with no `main` gives no edge, with `target-not-indexed`.
+A landed path with an empty remainder is the member root. Outside ESM usage it reads the `main` as
+a file, then the `index` of the directory that `main` names. A `main` that ends in a separator
+names a directory, so it reads that directory's `index` and no same-named sibling file answers it.
+A manifest inside that directory is not read again. If that index is absent, it reads the member's
+own `index`. An ESM import reads the `main` and that directory `index` only. It has no member
+`index` fallback, so a member with no `main` gives no edge, with `target-not-indexed`.
 
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
