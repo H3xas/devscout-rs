@@ -157,8 +157,8 @@ impl Resolver<'_> {
     }
 
     // A landed package root reads the `main` of that member only. Unlike a
-    // written root, an ESM import has no `index` fallback, so a member without
-    // a `main` gives no target.
+    // written root, an ESM import has no member `index` fallback, so a `main`
+    // that reaches nothing gives no target.
     pub(super) fn esm_landed_root(&self, package: &Package) -> Resolution {
         let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
         else {
@@ -168,20 +168,20 @@ impl Resolver<'_> {
             return Resolution::Unresolved(Reason::DeclarationOnlyTarget);
         }
         if is_module(package) {
-            self.written_entry(package, &target)
-        } else {
-            self.package_file(package, &target, true, false, Rows::Stem)
+            return self.written_entry(package, &target);
         }
+        self.landed_main(package, &target)
     }
 
-    // A landed package root reads its `main` as a file or a directory. A
-    // `main` that reaches nothing falls back to the member's own `index`, as
-    // TypeScript reads a CommonJS package root. A declaration entry that
-    // exists stays terminal, because no index stands in for it.
+    // A landed package root reads its `main` as a file, then as the `index` of
+    // the directory that `main` names. A `main` that reaches nothing falls back
+    // to the member's own `index`, as TypeScript reads a CommonJS package root.
+    // A declaration entry that exists stays terminal, because no index stands
+    // in for it.
     pub(super) fn landed_root(&self, package: &Package) -> Resolution {
         if let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
         {
-            match self.landed_file_target(package, &target) {
+            match self.landed_main(package, &target) {
                 Resolution::Resolved(hit) => return Resolution::Resolved(hit),
                 Resolution::Unresolved(Reason::DeclarationOnlyTarget)
                     if self.files.contains(target.as_str()) =>
@@ -195,6 +195,23 @@ impl Resolver<'_> {
             .map_or(Resolution::Unresolved(Reason::TargetNotIndexed), |index| {
                 self.package_file(package, &index, false, false, Rows::Stem)
             })
+    }
+
+    // A landed `main` answers as a file, then as the `index` of the directory
+    // it names. TypeScript does not read a manifest inside that directory
+    // again, so a nested `main` never answers the member's own entry.
+    fn landed_main(&self, package: &Package, target: &str) -> Resolution {
+        let answer = self.package_file(package, target, false, false, Rows::Stem);
+        if let Resolution::Resolved(_) = answer {
+            return answer;
+        }
+        let Some(index) = join_rel(target, "index") else {
+            return answer;
+        };
+        match self.package_file(package, &index, false, false, Rows::Stem) {
+            Resolution::Resolved(hit) => Resolution::Resolved(hit),
+            _ => answer,
+        }
     }
 
     // A landed path is read as a file, then as a directory. A directory
