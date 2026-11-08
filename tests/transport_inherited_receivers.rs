@@ -16,6 +16,11 @@ fn source() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/transport-inherited-receivers")
 }
 
+/// One fixture source file, read from the tree the map copies.
+fn fixture_source(relative: &str) -> String {
+    fs::read_to_string(source().join(relative)).expect("read the fixture source")
+}
+
 fn shared() -> &'static Fixture {
     static FIXTURE: OnceLock<Fixture> = OnceLock::new();
     FIXTURE.get_or_init(|| Fixture::build_from(&source(), "transport-inherited"))
@@ -100,6 +105,85 @@ fn inherited_receivers_ac_2_a_repository_base_gives_the_same_fact() {
     for (file, kind, value) in cases {
         assert_same_as_twin(&facts, (file, kind, value), (twins, kind, value));
     }
+}
+
+#[test]
+fn inherited_receiver_fixtures_ac_1_consumer_files_hold_no_catalogue_text() {
+    let carrier = fixture_source("src/Beta/Carrier.cs");
+    let docked = fixture_source("src/Beta/Docked.cs");
+    let carrier_base = fixture_source("src/Beta/CarrierBase.cs");
+    let docked_base = fixture_source("src/Beta/DockedBase.cs");
+    assert!(
+        !carrier.contains("MassTransit"),
+        "the Carrier consumer must not import or name the catalogue namespace"
+    );
+    assert!(
+        !docked.contains("MassTransit"),
+        "the Docked consumer must not import or name the catalogue namespace"
+    );
+    assert!(
+        !carrier.contains("class Carrier<") && !docked.contains("class DockedBase"),
+        "each base declaration must live outside the file the map walks"
+    );
+    assert!(
+        carrier.contains("class ParcelRelay") && carrier.contains("queue:vessel-bay"),
+        "the Carrier consumer keeps its call in the file the map walks"
+    );
+    assert!(
+        docked.contains("class Docked") && docked.contains("queue:vessel-docked"),
+        "the Docked consumer keeps its call in the file the map walks"
+    );
+    assert!(
+        carrier_base.contains("using MassTransit;")
+            && carrier_base.contains("ISendEndpointProvider")
+            && !carrier_base.contains("MassTransit.ISendEndpointProvider")
+            && carrier_base.contains("class Carrier<"),
+        "the generic base declares an unqualified member in its own file"
+    );
+    assert!(
+        docked_base.contains("using MassTransit;")
+            && docked_base.contains("ISendEndpointProvider")
+            && !docked_base.contains("MassTransit.ISendEndpointProvider")
+            && docked_base.contains("class DockedBase"),
+        "the import-context base declares an unqualified member in its own file"
+    );
+}
+
+#[test]
+fn inherited_receiver_fixtures_ac_2_carrier_importing_base_gives_the_same_fact() {
+    let facts = facts(shared());
+    let twins = "src/Beta/VesselTwins.cs";
+    assert_same_as_twin(
+        &facts,
+        ("src/Beta/Carrier.cs", "send-address", "vessel-bay"),
+        (twins, "send-address", "vessel-bay"),
+    );
+}
+
+#[test]
+fn inherited_receiver_fixtures_ac_2_docked_importing_base_gives_the_same_fact() {
+    let facts = facts(shared());
+    let twins = "src/Beta/VesselTwins.cs";
+    assert_same_as_twin(
+        &facts,
+        ("src/Beta/Docked.cs", "send-address", "vessel-docked"),
+        (twins, "send-address", "vessel-docked"),
+    );
+}
+
+#[test]
+fn inherited_receiver_fixtures_ac_3_qualified_base_gives_one_fact_and_its_twin() {
+    let facts = facts(shared());
+    let twins = "src/Beta/VesselTwins.cs";
+    assert_same_as_twin(
+        &facts,
+        (
+            "src/Beta/QualifiedDocked.cs",
+            "send-address",
+            "vessel-qualified-docked",
+        ),
+        (twins, "send-address", "vessel-qualified-docked"),
+    );
 }
 
 #[test]
@@ -197,8 +281,8 @@ fn split_class_bases_ac_4_one_class_base_keeps_the_twin_fact() {
 fn split_class_bases_ac_6_a_prior_generation_does_not_keep_a_split_base_fact() {
     let fixture = Fixture::build_from(&source(), "transport-split-bases-cold");
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v62.json");
-    let current_index = graph.join("fragments-index-v62.json");
+    let current = graph.join("fragments-v64.json");
+    let current_index = graph.join("fragments-index-v64.json");
     let prior = graph.join("fragments-v60.json");
     let prior_index = graph.join("fragments-index-v60.json");
 
@@ -254,8 +338,8 @@ fn inherited_receivers_ac_6_a_prior_generation_fragment_is_not_reused() {
     let fixture = Fixture::build_from(&source(), "transport-inherited-cold");
     let before = facts(&fixture);
     let graph = fixture.state_dir().join("graph");
-    let current = graph.join("fragments-v62.json");
-    let current_index = graph.join("fragments-index-v62.json");
+    let current = graph.join("fragments-v64.json");
+    let current_index = graph.join("fragments-index-v64.json");
     let prior = graph.join("fragments-v46.json");
     let prior_index = graph.join("fragments-index-v46.json");
 

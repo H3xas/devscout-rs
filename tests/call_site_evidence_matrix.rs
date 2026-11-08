@@ -29,9 +29,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -40,12 +37,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-call-site-evidence-matrix-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-call-site-evidence-matrix");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/call-site-evidence");
         fs::copy(source.join("Witness.cs"), root.join("Witness.cs")).unwrap();
         let registry = root.join("registry.json");
@@ -333,7 +325,6 @@ fn assert_never_emitted(fx: &Fixture) {
 // written, so a behavior change that would silently invalidate a claim here
 // panics this generator (and so `cargo test`) instead of quietly producing a
 // document that still asserts it.
-#[allow(clippy::too_many_lines)]
 fn build_matrix_doc(fx: &Fixture) -> String {
     let refs_record = fx.json(&["refs", "Record", "--json"]);
     let refs_record_async = fx.json(&["refs", "RecordAsync", "--json"]);

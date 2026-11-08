@@ -212,11 +212,7 @@ fn supporting_inputs_ac_2_an_unknown_descriptor_field_is_refused() {
 
 #[test]
 fn supporting_inputs_ac_2_a_literal_duplicate_descriptor_key_is_refused() {
-    let text = data_text().replacen(
-        "\"id\": \"xaml-markup\",",
-        "\"id\": \"xaml-markup\", \"id\": \"xaml-markup\",",
-        1,
-    );
+    let text = super::mutations::Defect::DuplicateInputId.apply(&data_text());
     refused(
         support_matrix::parse("support-matrix.json", &text),
         "duplicate key",

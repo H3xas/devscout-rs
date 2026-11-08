@@ -124,7 +124,7 @@ mod tests {
     use crate::extract::RsItem;
 
     fn empty_graph() -> Graph {
-        let root = std::env::temp_dir().join(format!("scout-rsgraph-test-{}", std::process::id()));
+        let root = crate::test_process::fresh_dir("scout-rsgraph-test");
         crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None)
     }
 

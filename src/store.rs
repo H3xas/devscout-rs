@@ -829,20 +829,12 @@ pub fn content_stats_for(conn: &Connection) -> rusqlite::Result<ContentStats> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
     static CONTENT_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = env::temp_dir().join(format!(
-            "scout-store-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-store-rs-{prefix}"))
     }
 
     fn repo() -> PathBuf {

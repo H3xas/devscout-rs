@@ -14,11 +14,8 @@ mod test_process;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const CARGO_TOML: &str = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 
@@ -29,12 +26,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(prefix: &str, files: &[(&str, &str)]) -> Fixture {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = std::env::temp_dir().join(format!(
-            "scout-cli-read-containment-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
+        let base = test_process::fresh_dir(&format!("scout-cli-read-containment-{prefix}"));
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&root).expect("create root");
@@ -390,7 +382,7 @@ fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
 }
 
 fn cache(fx: &Fixture) -> Value {
-    let text = fs::read_to_string(fx.graph_dir().join("fragments-v62.json")).expect("read cache");
+    let text = fs::read_to_string(fx.graph_dir().join("fragments-v64.json")).expect("read cache");
     serde_json::from_str(&text).expect("cache json")
 }
 
@@ -449,19 +441,19 @@ fn read_containment_ac_6_a_previous_generation_gains_the_marker_on_the_next_map(
     let fx = Fixture::new("ac6-prior", &[("src/rec.js", RECURSION_JS)]);
     let dir = fx.graph_dir();
     fs::rename(
-        dir.join("fragments-v62.json"),
+        dir.join("fragments-v64.json"),
         dir.join("fragments-v53.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v62.json"),
+        dir.join("fragments-index-v64.json"),
         dir.join("fragments-index-v53.json"),
     )
     .unwrap();
     write_schema_3(&fx);
     fx.map();
-    assert!(dir.join("fragments-v62.json").exists());
-    assert!(dir.join("fragments-index-v62.json").exists());
+    assert!(dir.join("fragments-v64.json").exists());
+    assert!(dir.join("fragments-index-v64.json").exists());
     assert!(!dir.join("fragments-v53.json").exists());
     assert!(!dir.join("fragments-index-v53.json").exists());
     assert!(fx.graph_text().starts_with(r#"{"schema_version":4,"#));

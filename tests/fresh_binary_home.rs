@@ -9,20 +9,15 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const CHILD_ROOT: &str = "SCOUT_FRESH_BINARY_HOME_ROOT";
 const CHILD_TEST: &str = "fresh_binary_home_ac_3_child";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-fresh-binary-home-{prefix}-{}-{serial}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("a temporary directory is writable");
-    fs::canonicalize(&dir).expect("a temporary directory resolves")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-fresh-binary-home-{prefix}"
+    )))
+    .expect("a temporary directory resolves")
 }
 
 fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
@@ -175,7 +170,11 @@ fn fresh_binary_home_ac_2_each_start_has_its_own_home() {
     let second = env_value(&test_process::devscout_command_from(&vars), "HOME");
     assert_ne!(first, second, "two starts share one HOME");
 
-    let temp = env::temp_dir();
+    let probe = test_process::fresh_dir("scout-fresh-binary-home-probe");
+    let temp = probe
+        .parent()
+        .expect("a claimed directory has a parent")
+        .to_path_buf();
     for home in [&first, &second] {
         let path = Path::new(home);
         assert!(

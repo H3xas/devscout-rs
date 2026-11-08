@@ -10,28 +10,22 @@ mod test_process;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use devscout_rs::cli::arg_scan::{row_for, VERBS};
 use devscout_rs::store;
 use devscout_rs::usage;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 const HELP_LIMIT: Duration = Duration::from_secs(20);
 
 fn temp_base(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-subcommand-help-{label}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp base");
-    fs::canonicalize(&dir).expect("canonicalize temp base")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-subcommand-help-{label}"
+    )))
+    .expect("canonicalize temp base")
 }
 
 fn write_source(root: &Path) {
@@ -164,18 +158,43 @@ impl World {
             .stderr(Stdio::piped())
             .spawn()
             .expect("devscout must run");
+        // Each pipe is drained while the child runs: a full pipe would stop
+        // the child before it exits, and the wait below would then see a
+        // process that only looks like it read its stdin.
+        let mut stdout_pipe = child.stdout.take().expect("a piped stdout");
+        let mut stderr_pipe = child.stderr.take().expect("a piped stderr");
+        let stdout_reader = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            stdout_pipe
+                .read_to_end(&mut buffer)
+                .expect("read the child stdout");
+            buffer
+        });
+        let stderr_reader = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            stderr_pipe
+                .read_to_end(&mut buffer)
+                .expect("read the child stderr");
+            buffer
+        });
         let deadline = Instant::now() + HELP_LIMIT;
-        loop {
+        let status = loop {
             match child.try_wait().expect("wait for devscout") {
-                Some(_) => break,
+                Some(status) => break status,
                 None if Instant::now() > deadline => {
                     let _ = child.kill();
                     panic!("{args:?} did not exit: it read stdin");
                 }
                 None => std::thread::sleep(Duration::from_millis(20)),
             }
+        };
+        let stdout = stdout_reader.join().expect("join the stdout reader");
+        let stderr = stderr_reader.join().expect("join the stderr reader");
+        Output {
+            status,
+            stdout,
+            stderr,
         }
-        child.wait_with_output().expect("collect devscout output")
     }
 }
 

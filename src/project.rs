@@ -676,18 +676,9 @@ fn find_attr(attrs: &str, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn scratch_dir(label: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-project-rs-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create scratch dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-project-rs-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {

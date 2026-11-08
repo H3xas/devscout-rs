@@ -171,23 +171,16 @@ pub fn index_freshness_state(root: &Path) -> FreshnessState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn no_index_state_sidecar_is_unknown_with_that_reason() {
-        let dir = std::env::temp_dir().join(format!(
-            "devscout-freshness-unit-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("devscout-freshness-unit");
         assert_eq!(
             index_freshness_state(&dir),
             FreshnessState::Unknown {
                 reason: UnknownReason::NoIndexState
             }
         );
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

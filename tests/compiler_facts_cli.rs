@@ -22,17 +22,9 @@ struct Fixture {
 
 impl Fixture {
     fn uninitialized() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-compiler-facts-cli-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-compiler-facts-cli-registry-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-compiler-facts-cli");
+        let registry =
+            test_process::fresh_dir("devscout-compiler-facts-cli-registry").join("registry.json");
         Self { root, registry }
     }
 

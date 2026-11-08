@@ -637,7 +637,7 @@ pub fn resolve_specifier(
     alias: &TsAliasScopes,
 ) -> Option<String> {
     if spec.starts_with('.') {
-        return probe_file(join_rel(dir_of(from_file), spec).as_deref(), file_set);
+        return probe_file(join_written(dir_of(from_file), spec).as_deref(), file_set);
     }
     let scope = scope_for(from_file, alias);
     for candidate in alias_targets(spec, &scope.aliases) {
@@ -646,7 +646,7 @@ pub fn resolve_specifier(
         }
     }
     if let Some(base) = &scope.base_url_dir {
-        if let Some(hit) = probe_file(join_rel(base, spec).as_deref(), file_set) {
+        if let Some(hit) = probe_file(join_written(base, spec).as_deref(), file_set) {
             return Some(hit);
         }
     }
@@ -918,7 +918,6 @@ mod tests {
     use super::*;
     use crate::extract::{TsBinding, TsFragmentDef, TsImport, TsReexport, TsReexportName, TsRef};
     use std::fs;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn frag(
         defs: Vec<(&str, &str, usize)>,
@@ -1006,16 +1005,9 @@ mod tests {
     // and removed on drop so a panicking assertion still cleans up.
     struct TmpDir(std::path::PathBuf);
 
-    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
     impl TmpDir {
         fn new(label: &str) -> Self {
-            let n = TMP_COUNTER.fetch_add(1, Ordering::SeqCst);
-            let dir = std::env::temp_dir().join(format!(
-                "scout-tsgraph-test-{label}-{}-{n}",
-                std::process::id()
-            ));
-            fs::create_dir_all(&dir).expect("create temp dir");
+            let dir = crate::test_process::fresh_dir(&format!("scout-tsgraph-test-{label}"));
             TmpDir(dir)
         }
 
