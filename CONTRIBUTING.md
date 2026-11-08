@@ -42,6 +42,7 @@ cargo clippy --all-targets
 sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
 sh tools/check-size-and-complexity.sh
+sh tools/check-support-matrix-since.sh
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
