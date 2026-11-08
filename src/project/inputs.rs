@@ -23,6 +23,8 @@ pub(crate) struct ProjectInputSnapshot<'a> {
     reads: BTreeMap<String, Observation>,
     required: BTreeSet<String>,
     evaluation_reads: BTreeSet<String>,
+    evaluation_policy: BTreeMap<String, bool>,
+    required_policy: BTreeSet<String>,
 }
 
 impl<'a> ProjectInputSnapshot<'a> {
@@ -34,6 +36,8 @@ impl<'a> ProjectInputSnapshot<'a> {
             reads: BTreeMap::new(),
             required: BTreeSet::new(),
             evaluation_reads: BTreeSet::new(),
+            evaluation_policy: BTreeMap::new(),
+            required_policy: BTreeSet::new(),
         })
     }
 
@@ -47,6 +51,13 @@ impl<'a> ProjectInputSnapshot<'a> {
     }
 
     pub(crate) fn read_evaluation(&mut self, rel: &str) -> Observation {
+        // Discovery must still read projects when Git cannot classify an evaluator dependency.
+        let allowed = *self.evaluation_policy.entry(rel.into()).or_insert_with(|| {
+            matches!(Ignored::path_is_ignored(self.root, rel), Ok(false))
+        });
+        if !allowed {
+            return Observation::Excluded;
+        }
         self.evaluation_reads.insert(rel.into());
         self.cached_read(rel)
     }
@@ -58,6 +69,7 @@ impl<'a> ProjectInputSnapshot<'a> {
     pub(crate) fn finish_evaluation(&mut self, _known: bool) {
         for rel in std::mem::take(&mut self.evaluation_reads) {
             if self.reads.get(&rel) != Some(&Observation::Excluded) {
+                self.required_policy.insert(rel.clone());
                 self.required.insert(rel);
             }
         }
@@ -92,11 +104,6 @@ impl<'a> ProjectInputSnapshot<'a> {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(_) => return Observation::Unreadable,
             }
-        }
-        // Exclusion is policy, so a missing ignored input must refuse just like a present one.
-        match Ignored::path_is_ignored(self.root, rel) {
-            Ok(false) => {}
-            Ok(true) | Err(_) => return Observation::Excluded,
         }
         match fs::metadata(&abs) {
             Ok(meta) if !meta.is_file() => Observation::Excluded,
@@ -149,13 +156,17 @@ impl<'a> ProjectInputSnapshot<'a> {
             reads: BTreeMap::new(),
             required: BTreeSet::new(),
             evaluation_reads: BTreeSet::new(),
+            evaluation_policy: BTreeMap::new(),
+            required_policy: BTreeSet::new(),
         };
         for (rel, read) in self
             .reads
             .iter()
             .filter(|(rel, _)| self.required.contains(*rel))
         {
-            if *read == Observation::Excluded || current.observe(rel) != *read {
+            let policy_changed = self.required_policy.contains(rel)
+                && !matches!(Ignored::path_is_ignored(self.root, rel), Ok(false));
+            if policy_changed || *read == Observation::Excluded || current.observe(rel) != *read {
                 return Err(io::Error::other(format!(
                     "project input changed or cannot be certified: {rel}"
                 )));

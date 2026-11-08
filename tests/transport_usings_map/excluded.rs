@@ -149,3 +149,23 @@ fn transport_usings_ac_5_symlink_appearance_invalidates_missing_lookups() {
         assert!(map(&fx, scope).contains("graph unchanged"));
     }
 }
+
+#[test]
+fn transport_usings_ac_7_gitlink_projects_keep_required_reads_and_source_evidence() {
+    let fx = setup("transport-gitlink-project");
+    fixture::git(&fx.root, &["init", "-q", "vendor"]);
+    fx.write("vendor/App.csproj", PROJECT);
+    fx.write("vendor/Anchor.cs", "using MassTransit; namespace Fixture; [EntityName(\"vendor\")] public class VendorAnchor {}");
+    fx.write("vendor/Directory.Build.props", "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><Using Include=\"MassTransit\"/></ItemGroup></Project>");
+    fx.write("vendor/Implicit.cs", "namespace Fixture; [EntityName(\"unproven\")] public class Unproven {}");
+    let head = fixture::git(&fx.root, &["rev-parse", "HEAD"]);
+    fixture::git(&fx.root, &["update-index", "--add", "--cacheinfo", &format!("160000,{},vendor", head.trim())]);
+    map(&fx, ".");
+    let graph: Value = serde_json::from_str(&fx.read_abs(&fx.graph_path())).unwrap();
+    assert!(graph["units"].as_array().unwrap().iter().any(|unit| unit["id"] == "vendor/App.csproj" && unit["test"] == true), "{}", graph["units"]);
+    assert!(facts(&fx).iter().any(|fact| fact["file"] == "vendor/Anchor.cs"));
+    assert!(facts(&fx).iter().any(|fact| fact["file"] == "src/B/Second.cs"));
+    assert!(!facts(&fx).iter().any(|fact| fact["file"] == "vendor/Implicit.cs"));
+    assert_eq!(fx.record()["state"], "published");
+    assert!(map(&fx, ".").contains("graph unchanged"));
+}
