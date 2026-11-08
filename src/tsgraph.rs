@@ -613,7 +613,7 @@ pub fn resolve_specifier(
     alias: &TsAliasScopes,
 ) -> Option<String> {
     if spec.starts_with('.') {
-        return probe_file(join_rel(&dir_of(from_file), spec).as_deref(), file_set);
+        return probe_file(join_written(&dir_of(from_file), spec).as_deref(), file_set);
     }
     let scope = scope_for(from_file, alias);
     for candidate in alias_targets(spec, &scope.aliases) {
@@ -622,7 +622,7 @@ pub fn resolve_specifier(
         }
     }
     if let Some(base) = &scope.base_url_dir {
-        if let Some(hit) = probe_file(join_rel(base, spec).as_deref(), file_set) {
+        if let Some(hit) = probe_file(join_written(base, spec).as_deref(), file_set) {
             return Some(hit);
         }
     }
