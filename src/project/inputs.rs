@@ -52,9 +52,10 @@ impl<'a> ProjectInputSnapshot<'a> {
 
     pub(crate) fn read_evaluation(&mut self, rel: &str) -> Observation {
         // Discovery must still read projects when Git cannot classify an evaluator dependency.
-        let allowed = *self.evaluation_policy.entry(rel.into()).or_insert_with(|| {
-            matches!(Ignored::path_is_ignored(self.root, rel), Ok(false))
-        });
+        let allowed = *self
+            .evaluation_policy
+            .entry(rel.into())
+            .or_insert_with(|| matches!(Ignored::path_is_ignored(self.root, rel), Ok(false)));
         if !allowed {
             return Observation::Excluded;
         }

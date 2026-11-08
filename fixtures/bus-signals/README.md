@@ -2,7 +2,7 @@
 
 Invented lending-library vocabulary for the native in-repository message-bus
 hop: one file per publish idiom, one file per consumer/handler idiom, a
-fan-out, and five shapes that must resolve to no hop at all. The bus,
+fan-out, and nine negative shapes that must resolve to no hop at all. The bus,
 mediator, consumer and handler types are local stand-ins declared in
 `Framework.cs` -- the same package-free stance `fixtures/csharp-flowtrace/README.md`
 already takes -- so the fixture needs no external reference to parse.
