@@ -2,11 +2,6 @@ using System;
 
 namespace Beta;
 
-public class DockedBase
-{
-    protected MassTransit.ISendEndpointProvider hold;
-}
-
 public class Docked : DockedBase
 {
     public void Post()
