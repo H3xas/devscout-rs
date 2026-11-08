@@ -464,6 +464,12 @@ impl Resolver<'_> {
         let nested = self.config.packages.as_ref()?.by_dir.get(dir)?;
         let (target, dir_mark) = main_target(nested, dir)?;
         if is_module(nested) {
+            // A normalized path keeps TypeScript's directory marker, and an ES
+            // module has no directory entry. A written path keeps its old
+            // answer.
+            if dir_mark && origin == Origin::Landed {
+                return None;
+            }
             match self.written_entry(nested, &target) {
                 Resolution::Resolved(hit) => Some(hit),
                 _ => None,

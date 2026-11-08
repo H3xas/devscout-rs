@@ -71,6 +71,16 @@ const FILES: &[&str] = &[
     "packages/backslashmain/package.json",
     "packages/backslashmain/entry.ts",
     "packages/backslashmain/entry/index.ts",
+    "packages/modmark/package.json",
+    "packages/modmark/entry.ts",
+    "packages/modmark/index.ts",
+    "packages/modplain/package.json",
+    "packages/modplain/entry.ts",
+    "packages/q/modmark/package.json",
+    "packages/q/modmark/entry.ts",
+    "packages/q/modmark/index.ts",
+    "packages/q/modplain/package.json",
+    "packages/q/modplain/entry.ts",
 ];
 
 fn workspace(mode: &str) -> Temp {
@@ -189,6 +199,28 @@ fn workspace(mode: &str) -> Temp {
     );
     root.write("packages/backslashmain/entry.ts", "");
     root.write("packages/backslashmain/entry/index.ts", "");
+    root.write(
+        "packages/modmark/package.json",
+        r#"{"name":"modmark","type":"module","main":"./entry.js/"}"#,
+    );
+    root.write("packages/modmark/entry.ts", "");
+    root.write("packages/modmark/index.ts", "");
+    root.write(
+        "packages/modplain/package.json",
+        r#"{"name":"modplain","type":"module","main":"./entry.js"}"#,
+    );
+    root.write("packages/modplain/entry.ts", "");
+    root.write(
+        "packages/q/modmark/package.json",
+        r#"{"type":"module","main":"./entry.js/"}"#,
+    );
+    root.write("packages/q/modmark/entry.ts", "");
+    root.write("packages/q/modmark/index.ts", "");
+    root.write(
+        "packages/q/modplain/package.json",
+        r#"{"type":"module","main":"./entry.js"}"#,
+    );
+    root.write("packages/q/modplain/entry.ts", "");
     root.write("secret.ts", "");
     root
 }

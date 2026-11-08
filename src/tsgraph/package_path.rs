@@ -167,6 +167,9 @@ impl Resolver<'_> {
             return Resolution::Unresolved(Reason::DeclarationOnlyTarget);
         }
         if is_module(package) {
+            if dir_mark {
+                return Resolution::Unresolved(Reason::DirectoryImportNotAllowed);
+            }
             return self.written_entry(package, &target);
         }
         self.landed_main(package, &target, dir_mark)

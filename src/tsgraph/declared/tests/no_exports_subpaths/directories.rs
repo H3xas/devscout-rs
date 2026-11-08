@@ -25,6 +25,50 @@ fn no_exports_subpaths_ac_1_landed_directory_follows_a_nested_main() {
 }
 
 #[test]
+fn no_exports_subpaths_ac_2_module_type_nested_keeps_a_directory_main_marker() {
+    for (mode, usage) in [
+        ("bundler", Usage::Import),
+        ("node10", Usage::Import),
+        ("node16", Usage::Require),
+    ] {
+        let root = workspace(mode);
+        for spec in ["@probe/lib/../q/modmark", "@probe/lib/../q/modmark/"] {
+            assert_eq!(
+                resolved(&root, spec, usage).as_deref(),
+                Some("packages/q/modmark/index.ts"),
+                "{mode} {spec}"
+            );
+        }
+        for spec in ["@probe/lib/../q/modplain", "@probe/lib/../q/modplain/"] {
+            assert_eq!(
+                resolved(&root, spec, usage).as_deref(),
+                Some("packages/q/modplain/entry.ts"),
+                "{mode} {spec}"
+            );
+        }
+    }
+    for mode in ["node16", "nodenext"] {
+        let root = workspace(mode);
+        for spec in ["@probe/lib/../q/modmark", "@probe/lib/../q/modmark/"] {
+            assert!(
+                matches!(
+                    resolve(&root, FILES, spec, Usage::Import),
+                    Resolution::Unresolved(Reason::DirectoryImportNotAllowed)
+                ),
+                "{mode} {spec}"
+            );
+        }
+        for spec in ["@probe/lib/../q/modplain", "@probe/lib/../q/modplain/"] {
+            assert_eq!(
+                resolved(&root, spec, Usage::Import).as_deref(),
+                Some("packages/q/modplain/entry.ts"),
+                "{mode} {spec}"
+            );
+        }
+    }
+}
+
+#[test]
 fn no_exports_subpaths_ac_2_nested_directory_keeps_a_directory_main_marker() {
     for (mode, usage) in [
         ("bundler", Usage::Import),
