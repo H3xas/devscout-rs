@@ -171,8 +171,10 @@ no index. A `main` is read as an entry: its file first, then a directory of that
 through to the `index`.
 
 A landed path with an empty remainder is the member root. Outside ESM usage it reads the member's
-`main`, then its `index`. An ESM import reads the `main` only, so a member with no `main` gives no
-edge, with `target-not-indexed`.
+`main` as a file. If no file answers, it reads the `index` of the directory that `main` names, and a
+manifest inside that directory is not read again. If that index is absent, it reads the member's own
+`index`. An ESM import reads the `main` and that directory `index` only. It has no member `index`
+fallback, so a member with no `main` gives no edge, with `target-not-indexed`.
 
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
