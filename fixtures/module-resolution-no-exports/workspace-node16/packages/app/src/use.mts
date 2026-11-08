@@ -37,3 +37,7 @@ import { rootNestedCo } from "@probe/lib/../../rootnestedco";
 import { rootNestedCoDir } from "@probe/lib/../../rootnestedco/";
 import { rootNestedDecl } from "@probe/lib/../../rootnesteddecl";
 import { rootNestedDeclDir } from "@probe/lib/../../rootnesteddecl/";
+import { slashMain } from "@probe/lib/../../slashmain";
+import { slashMainDir } from "@probe/lib/../../slashmain/";
+import { slashNoIndex } from "@probe/lib/../../slashmainnoidx";
+import { slashNoIndexDir } from "@probe/lib/../../slashmainnoidx/";

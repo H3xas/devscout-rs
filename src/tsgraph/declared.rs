@@ -6,8 +6,8 @@ use super::modes::{Mode, ModuleKind};
 use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
-    alias_targets, dir_of, extension_of, join_rel, join_written, resolve_specifier, scope_for,
-    TsAliasScopes,
+    alias_targets, dir_of, extension_of, join_rel, join_written, main_target, resolve_specifier,
+    scope_for, TsAliasScopes,
 };
 
 #[derive(Clone, Copy)]
@@ -462,14 +462,19 @@ impl Resolver<'_> {
     // directory still answers with its own index.
     fn nested_main(&self, dir: &str, origin: Origin) -> Option<String> {
         let nested = self.config.packages.as_ref()?.by_dir.get(dir)?;
-        let target = join_written(dir, entry_main(nested)?)?;
+        let (target, dir_mark) = main_target(nested, dir)?;
         if is_module(nested) {
             match self.written_entry(nested, &target) {
                 Resolution::Resolved(hit) => Some(hit),
                 _ => None,
             }
         } else if origin == Origin::Landed {
-            self.probe(&target, true, false, Rows::Stem)
+            if dir_mark {
+                join_rel(&target, "index")
+                    .and_then(|index| self.probe_file(&index, false, Rows::Stem))
+            } else {
+                self.probe(&target, true, false, Rows::Stem)
+            }
         } else {
             self.probe_file(&target, false, Rows::Stem)
         }

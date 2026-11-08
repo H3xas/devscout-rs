@@ -4,6 +4,7 @@ use crate::tsgraph::package_path::{landing, Landing};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod directories;
 mod roots;
 
 const FILES: &[&str] = &[
@@ -22,6 +23,13 @@ const FILES: &[&str] = &[
     "packages/q/decl/package.json",
     "packages/q/decl/only.d.ts",
     "packages/q/decl/index.ts",
+    "packages/q/declmark/package.json",
+    "packages/q/declmark/entry.ts",
+    "packages/q/declmark/entry/index.ts",
+    "packages/q/declmark/index.ts",
+    "packages/q/declmarknoidx/package.json",
+    "packages/q/declmarknoidx/entry.ts",
+    "packages/q/declmarknoidx/index.ts",
     "packages/q/declmissing/package.json",
     "packages/q/declmissing/index.ts",
     "packages/rootmissing/package.json",
@@ -50,6 +58,19 @@ const FILES: &[&str] = &[
     "packages/plain/package.json",
     "packages/plain/p.ts",
     "packages/plain/index.ts",
+    "packages/slashmain/package.json",
+    "packages/slashmain/entry.ts",
+    "packages/slashmain/entry/index.ts",
+    "packages/slashmain/index.ts",
+    "packages/slashmainnoidx/package.json",
+    "packages/slashmainnoidx/entry.ts",
+    "packages/slashmainnoidx/index.ts",
+    "packages/slashdotmain/package.json",
+    "packages/slashdotmain/entry.ts",
+    "packages/slashdotmain/entry/index.ts",
+    "packages/backslashmain/package.json",
+    "packages/backslashmain/entry.ts",
+    "packages/backslashmain/entry/index.ts",
 ];
 
 fn workspace(mode: &str) -> Temp {
@@ -75,6 +96,16 @@ fn workspace(mode: &str) -> Temp {
     root.write("packages/q/decl/package.json", r#"{"main":"./only.d.ts"}"#);
     root.write("packages/q/decl/only.d.ts", "");
     root.write("packages/q/decl/index.ts", "");
+    root.write("packages/q/declmark/package.json", r#"{"main":"./entry/"}"#);
+    root.write("packages/q/declmark/entry.ts", "");
+    root.write("packages/q/declmark/entry/index.ts", "");
+    root.write("packages/q/declmark/index.ts", "");
+    root.write(
+        "packages/q/declmarknoidx/package.json",
+        r#"{"main":"./entry/"}"#,
+    );
+    root.write("packages/q/declmarknoidx/entry.ts", "");
+    root.write("packages/q/declmarknoidx/index.ts", "");
     root.write(
         "packages/q/declmissing/package.json",
         r#"{"main":"./absent.d.ts"}"#,
@@ -133,6 +164,31 @@ fn workspace(mode: &str) -> Temp {
     root.write("packages/plain/package.json", r#"{"name":"plain"}"#);
     root.write("packages/plain/p.ts", "");
     root.write("packages/plain/index.ts", "");
+    root.write(
+        "packages/slashmain/package.json",
+        r#"{"name":"slashmain","main":"./entry/"}"#,
+    );
+    root.write("packages/slashmain/entry.ts", "");
+    root.write("packages/slashmain/entry/index.ts", "");
+    root.write("packages/slashmain/index.ts", "");
+    root.write(
+        "packages/slashmainnoidx/package.json",
+        r#"{"name":"slashmainnoidx","main":"./entry/"}"#,
+    );
+    root.write("packages/slashmainnoidx/entry.ts", "");
+    root.write("packages/slashmainnoidx/index.ts", "");
+    root.write(
+        "packages/slashdotmain/package.json",
+        r#"{"name":"slashdotmain","main":"./entry/."}"#,
+    );
+    root.write("packages/slashdotmain/entry.ts", "");
+    root.write("packages/slashdotmain/entry/index.ts", "");
+    root.write(
+        "packages/backslashmain/package.json",
+        r#"{"name":"backslashmain","main":"./entry\\"}"#,
+    );
+    root.write("packages/backslashmain/entry.ts", "");
+    root.write("packages/backslashmain/entry/index.ts", "");
     root.write("secret.ts", "");
     root
 }
@@ -289,136 +345,6 @@ fn no_exports_subpaths_ac_1_landed_empty_rest_is_the_root_lookup() {
             resolved(&root, spec, Usage::Import).as_deref(),
             Some("packages/q/main.ts"),
             "{spec}"
-        );
-    }
-}
-
-#[test]
-fn no_exports_subpaths_ac_1_landed_directory_follows_a_nested_main() {
-    for (mode, usage) in [
-        ("bundler", Usage::Import),
-        ("node10", Usage::Import),
-        ("node16", Usage::Require),
-    ] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/deep/", usage).as_deref(),
-            Some("packages/q/deep/entry/index.ts"),
-            "{mode}"
-        );
-    }
-    for mode in ["node16", "nodenext"] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/deep/", Usage::Import).as_deref(),
-            Some("packages/q/deep/entry/index.ts"),
-            "{mode}"
-        );
-    }
-}
-
-#[test]
-fn no_exports_subpaths_ac_1_landed_declaration_main_gives_no_edge() {
-    for (mode, usage, reason) in [
-        ("bundler", Usage::Import, Reason::DeclarationOnlyTarget),
-        ("node10", Usage::Import, Reason::DeclarationOnlyTarget),
-        ("node16", Usage::Require, Reason::DeclarationOnlyTarget),
-        ("node16", Usage::Import, Reason::DirectoryImportNotAllowed),
-        ("nodenext", Usage::Import, Reason::DirectoryImportNotAllowed),
-    ] {
-        let root = workspace(mode);
-        assert!(
-            matches!(
-                resolve(&root, FILES, "@probe/lib/../q/decl/", usage),
-                Resolution::Unresolved(found) if found == reason
-            ),
-            "{mode} {reason:?}"
-        );
-    }
-}
-
-#[test]
-fn no_exports_subpaths_ac_1_landed_missing_declaration_main_reads_the_index() {
-    for (mode, usage) in [
-        ("bundler", Usage::Import),
-        ("node10", Usage::Import),
-        ("node16", Usage::Require),
-    ] {
-        let root = workspace(mode);
-        for spec in [
-            "@probe/lib/../q/declmissing/",
-            "@probe/lib/../q/declmissing",
-        ] {
-            assert_eq!(
-                resolved(&root, spec, usage).as_deref(),
-                Some("packages/q/declmissing/index.ts"),
-                "{mode} {spec}"
-            );
-        }
-    }
-    for mode in ["node16", "nodenext"] {
-        let root = workspace(mode);
-        for spec in [
-            "@probe/lib/../q/declmissing/",
-            "@probe/lib/../q/declmissing",
-        ] {
-            assert!(
-                matches!(
-                    resolve(&root, FILES, spec, Usage::Import),
-                    Resolution::Unresolved(Reason::DirectoryImportNotAllowed)
-                ),
-                "{mode} {spec}"
-            );
-        }
-    }
-}
-
-#[test]
-fn no_exports_subpaths_ac_1_landed_path_reads_a_directory() {
-    for (mode, usage) in [
-        ("bundler", Usage::Import),
-        ("node10", Usage::Import),
-        ("node16", Usage::Require),
-    ] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/deep", usage).as_deref(),
-            Some("packages/q/deep/entry/index.ts"),
-            "{mode}"
-        );
-        assert_eq!(
-            resolved(&root, "@probe/lib/../../plain", usage).as_deref(),
-            Some("packages/plain/index.ts"),
-            "{mode}"
-        );
-        assert!(
-            matches!(
-                resolve(&root, FILES, "@probe/lib/../q/decl", usage),
-                Resolution::Unresolved(Reason::DeclarationOnlyTarget)
-            ),
-            "{mode}"
-        );
-    }
-    for mode in ["node16", "nodenext"] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/deep", Usage::Import).as_deref(),
-            Some("packages/q/deep/entry/index.ts"),
-            "{mode}"
-        );
-        assert!(
-            matches!(
-                resolve(&root, FILES, "@probe/lib/../q/decl", Usage::Import),
-                Resolution::Unresolved(Reason::DirectoryImportNotAllowed)
-            ),
-            "{mode}"
-        );
-        assert!(
-            matches!(
-                resolve(&root, FILES, "@probe/lib/../../plain", Usage::Import),
-                Resolution::Unresolved(Reason::TargetNotIndexed)
-            ),
-            "{mode}"
         );
     }
 }

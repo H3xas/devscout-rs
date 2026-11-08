@@ -86,6 +86,10 @@ workspace-bundler	packages/app/src/use.ts	43	@probe/lib/../../rootnestedco	packa
 workspace-bundler	packages/app/src/use.ts	44	@probe/lib/../../rootnestedco/	packages/rootnestedco/index.ts
 workspace-bundler	packages/app/src/use.ts	45	@probe/lib/../../rootnesteddecl	packages/rootnesteddecl/entry/index.ts
 workspace-bundler	packages/app/src/use.ts	46	@probe/lib/../../rootnesteddecl/	packages/rootnesteddecl/entry/index.ts
+workspace-bundler	packages/app/src/use.ts	47	@probe/lib/../../slashmain	packages/slashmain/entry/index.ts
+workspace-bundler	packages/app/src/use.ts	48	@probe/lib/../../slashmain/	packages/slashmain/entry/index.ts
+workspace-bundler	packages/app/src/use.ts	49	@probe/lib/../../slashmainnoidx	packages/slashmainnoidx/index.ts
+workspace-bundler	packages/app/src/use.ts	50	@probe/lib/../../slashmainnoidx/	packages/slashmainnoidx/index.ts
 workspace-node10	packages/app/src/backslash.ts	1	@probe/lib/..\q\secret	packages/q/secret.ts
 workspace-node10	packages/app/src/backslash.ts	2	@probe/lib/..\..\q\secret	unresolved:bare-package-outside-workspace
 workspace-node10	packages/app/src/backslash.ts	3	@probe/lib/..\..\secret	unresolved:bare-package-outside-workspace
@@ -133,6 +137,10 @@ workspace-node10	packages/app/src/use.ts	43	@probe/lib/../../rootnestedco	packag
 workspace-node10	packages/app/src/use.ts	44	@probe/lib/../../rootnestedco/	packages/rootnestedco/index.ts
 workspace-node10	packages/app/src/use.ts	45	@probe/lib/../../rootnesteddecl	packages/rootnesteddecl/entry/index.ts
 workspace-node10	packages/app/src/use.ts	46	@probe/lib/../../rootnesteddecl/	packages/rootnesteddecl/entry/index.ts
+workspace-node10	packages/app/src/use.ts	47	@probe/lib/../../slashmain	packages/slashmain/entry/index.ts
+workspace-node10	packages/app/src/use.ts	48	@probe/lib/../../slashmain/	packages/slashmain/entry/index.ts
+workspace-node10	packages/app/src/use.ts	49	@probe/lib/../../slashmainnoidx	packages/slashmainnoidx/index.ts
+workspace-node10	packages/app/src/use.ts	50	@probe/lib/../../slashmainnoidx/	packages/slashmainnoidx/index.ts
 workspace-node16	packages/app/src/backslash.cts	1	@probe/lib/..\q\secret	packages/q/secret.ts
 workspace-node16	packages/app/src/backslash.cts	2	@probe/lib/..\..\q\secret	unresolved:bare-package-outside-workspace
 workspace-node16	packages/app/src/backslash.cts	3	@probe/lib/..\..\secret	unresolved:bare-package-outside-workspace
@@ -188,6 +196,10 @@ workspace-node16	packages/app/src/use.cts	43	@probe/lib/../../rootnestedco	packa
 workspace-node16	packages/app/src/use.cts	44	@probe/lib/../../rootnestedco/	packages/rootnestedco/index.ts
 workspace-node16	packages/app/src/use.cts	45	@probe/lib/../../rootnesteddecl	packages/rootnesteddecl/entry/index.ts
 workspace-node16	packages/app/src/use.cts	46	@probe/lib/../../rootnesteddecl/	packages/rootnesteddecl/entry/index.ts
+workspace-node16	packages/app/src/use.cts	47	@probe/lib/../../slashmain	packages/slashmain/entry/index.ts
+workspace-node16	packages/app/src/use.cts	48	@probe/lib/../../slashmain/	packages/slashmain/entry/index.ts
+workspace-node16	packages/app/src/use.cts	49	@probe/lib/../../slashmainnoidx	packages/slashmainnoidx/index.ts
+workspace-node16	packages/app/src/use.cts	50	@probe/lib/../../slashmainnoidx/	packages/slashmainnoidx/index.ts
 workspace-node16	packages/app/src/use.mts	1	@probe/lib/x.js	packages/lib/x.ts
 workspace-node16	packages/app/src/use.mts	2	@probe/lib/x	unresolved:esm-extension-required
 workspace-node16	packages/app/src/use.mts	3	@probe/lib/../lib/x.js	packages/lib/x.ts
@@ -223,6 +235,10 @@ workspace-node16	packages/app/src/use.mts	36	@probe/lib/../../rootnestedco	unres
 workspace-node16	packages/app/src/use.mts	37	@probe/lib/../../rootnestedco/	unresolved:target-not-indexed
 workspace-node16	packages/app/src/use.mts	38	@probe/lib/../../rootnesteddecl	packages/rootnesteddecl/entry/index.ts
 workspace-node16	packages/app/src/use.mts	39	@probe/lib/../../rootnesteddecl/	packages/rootnesteddecl/entry/index.ts
+workspace-node16	packages/app/src/use.mts	40	@probe/lib/../../slashmain	packages/slashmain/entry/index.ts
+workspace-node16	packages/app/src/use.mts	41	@probe/lib/../../slashmain/	packages/slashmain/entry/index.ts
+workspace-node16	packages/app/src/use.mts	42	@probe/lib/../../slashmainnoidx	unresolved:target-not-indexed
+workspace-node16	packages/app/src/use.mts	43	@probe/lib/../../slashmainnoidx/	unresolved:target-not-indexed
 workspace-nodenext	packages/app/src/backslash.mts	1	@probe/lib/..\q\secret.js	packages/q/secret.ts
 workspace-nodenext	packages/app/src/backslash.mts	2	@probe/lib/..\..\q\secret.js	unresolved:bare-package-outside-workspace
 workspace-nodenext	packages/app/src/backslash.mts	3	@probe/lib/..\..\secret.js	unresolved:bare-package-outside-workspace
@@ -266,3 +282,7 @@ workspace-nodenext	packages/app/src/use.mts	36	@probe/lib/../../rootnestedco	unr
 workspace-nodenext	packages/app/src/use.mts	37	@probe/lib/../../rootnestedco/	unresolved:target-not-indexed
 workspace-nodenext	packages/app/src/use.mts	38	@probe/lib/../../rootnesteddecl	packages/rootnesteddecl/entry/index.ts
 workspace-nodenext	packages/app/src/use.mts	39	@probe/lib/../../rootnesteddecl/	packages/rootnesteddecl/entry/index.ts
+workspace-nodenext	packages/app/src/use.mts	40	@probe/lib/../../slashmain	packages/slashmain/entry/index.ts
+workspace-nodenext	packages/app/src/use.mts	41	@probe/lib/../../slashmain/	packages/slashmain/entry/index.ts
+workspace-nodenext	packages/app/src/use.mts	42	@probe/lib/../../slashmainnoidx	unresolved:target-not-indexed
+workspace-nodenext	packages/app/src/use.mts	43	@probe/lib/../../slashmainnoidx/	unresolved:target-not-indexed

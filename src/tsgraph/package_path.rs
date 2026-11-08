@@ -18,8 +18,8 @@ use super::disclosure::Reason;
 use super::modes::Mode;
 use super::packages::Package;
 use super::workspaces::Workspace;
-use super::{join_rel, join_written};
-use crate::tsgraph::declared::{entry_main, is_declaration, is_module};
+use super::{join_rel, main_target};
+use crate::tsgraph::declared::{is_declaration, is_module};
 
 /// Where a package subpath lands after its text is read as a path under
 /// `node_modules`.
@@ -160,8 +160,7 @@ impl Resolver<'_> {
     // written root, an ESM import has no member `index` fallback, so a `main`
     // that reaches nothing gives no target.
     pub(super) fn esm_landed_root(&self, package: &Package) -> Resolution {
-        let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
-        else {
+        let Some((target, dir_mark)) = main_target(package, &package.dir) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         if is_declaration(&target) && self.files.contains(target.as_str()) {
@@ -170,7 +169,7 @@ impl Resolver<'_> {
         if is_module(package) {
             return self.written_entry(package, &target);
         }
-        self.landed_main(package, &target)
+        self.landed_main(package, &target, dir_mark)
     }
 
     // A landed package root reads its `main` as a file, then as the `index` of
@@ -179,9 +178,8 @@ impl Resolver<'_> {
     // A declaration entry that exists stays terminal, because no index stands
     // in for it.
     pub(super) fn landed_root(&self, package: &Package) -> Resolution {
-        if let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
-        {
-            match self.landed_main(package, &target) {
+        if let Some((target, dir_mark)) = main_target(package, &package.dir) {
+            match self.landed_main(package, &target, dir_mark) {
                 Resolution::Resolved(hit) => return Resolution::Resolved(hit),
                 Resolution::Unresolved(Reason::DeclarationOnlyTarget)
                     if self.files.contains(target.as_str()) =>
@@ -198,9 +196,17 @@ impl Resolver<'_> {
     }
 
     // A landed `main` answers as a file, then as the `index` of the directory
-    // it names. TypeScript does not read a manifest inside that directory
-    // again, so a nested `main` never answers the member's own entry.
-    fn landed_main(&self, package: &Package, target: &str) -> Resolution {
+    // it names. A main whose text ends in a separator names a directory, so a
+    // same-named sibling file never answers it. TypeScript does not read a
+    // manifest inside that directory again, so a nested `main` never answers
+    // the member's own entry.
+    fn landed_main(&self, package: &Package, target: &str, dir_mark: bool) -> Resolution {
+        if dir_mark {
+            return join_rel(target, "index")
+                .map_or(Resolution::Unresolved(Reason::TargetNotIndexed), |index| {
+                    self.package_file(package, &index, false, false, Rows::Stem)
+                });
+        }
         let answer = self.package_file(package, target, false, false, Rows::Stem);
         if let Resolution::Resolved(_) = answer {
             return answer;
@@ -241,16 +247,23 @@ impl Resolver<'_> {
             .packages
             .as_ref()
             .and_then(|packages| packages.by_dir.get(dir))
-            .and_then(entry_main)
-            .and_then(|main| join_written(dir, main));
-        if let Some(target) = main {
-            match self.package_file(package, &target, true, false, Rows::Stem) {
+            .and_then(|nested| main_target(nested, dir));
+        if let Some((target, dir_mark)) = main {
+            let answer = if dir_mark {
+                join_rel(&target, "index")
+                    .map_or(Resolution::Unresolved(Reason::TargetNotIndexed), |index| {
+                        self.package_file(package, &index, false, false, Rows::Stem)
+                    })
+            } else {
+                self.package_file(package, &target, true, false, Rows::Stem)
+            };
+            match answer {
                 Resolution::Resolved(hit) => return Resolution::Resolved(hit),
                 // A `main` that names an absent declaration is no entry, so
                 // the directory's `index` answers. A declaration file that
                 // exists is the entry, and no index stands in for it.
                 Resolution::Unresolved(Reason::DeclarationOnlyTarget)
-                    if self.files.contains(target.as_str()) =>
+                    if !dir_mark && self.files.contains(target.as_str()) =>
                 {
                     return Resolution::Unresolved(Reason::DeclarationOnlyTarget)
                 }
