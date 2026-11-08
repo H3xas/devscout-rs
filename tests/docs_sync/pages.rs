@@ -1008,6 +1008,23 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
 
+    page.push_str("## Fragment release generation and build identity\n\n");
+    page.push_str(
+        "Release preparation advances the numeric fragment cache/index generation once per release. \
+         Feature changes take no new number. A build embeds a SHA256 identity over the complete \
+         `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, \
+         independent of Git, timestamps or checkout location. Source packages build without Git. \
+         Missing or unreadable required inputs fail the build.\n\n\
+         Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), \
+         the current `payload` form and the owning worktree. Reuse admits the entire pair and its \
+         matching entry keys before extraction planning. Missing, malformed, incompatible or \
+         disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
+         The next `map` extracts again and atomically replaces the same release-named files, \
+         including recovery from an interruption between their writes. No digest-named files \
+         accumulate. An identical build with unchanged input and configuration stays warm without \
+         extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.\n\n",
+    );
+
     page.push_str("## One owner per index\n\n");
     page.push_str(
         "The paths above are shared by every linked worktree of a repository, but the index is \

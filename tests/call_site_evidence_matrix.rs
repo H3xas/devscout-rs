@@ -325,7 +325,6 @@ fn assert_never_emitted(fx: &Fixture) {
 // written, so a behavior change that would silently invalidate a claim here
 // panics this generator (and so `cargo test`) instead of quietly producing a
 // document that still asserts it.
-#[allow(clippy::too_many_lines)]
 fn build_matrix_doc(fx: &Fixture) -> String {
     let refs_record = fx.json(&["refs", "Record", "--json"]);
     let refs_record_async = fx.json(&["refs", "RecordAsync", "--json"]);
