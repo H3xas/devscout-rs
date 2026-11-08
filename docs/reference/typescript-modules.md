@@ -169,14 +169,18 @@ no index. A `main` is read as an entry: its file first, then a directory of that
 `main` or `index`. A manifest `main` that ends in a separator names a directory, so only that
 directory's `index` answers it, and a same-named sibling file does not. A `main` that names a
 declaration file in the index gives no edge, with `declaration-only-target`. When that declaration
-is absent from the index, the lookup falls through to the `index`.
+is absent from the index, the lookup falls through to the `index`. A nested manifest in a
+`type: module` package keeps the separator as a directory mark. An ES module has no directory
+entry, so that lookup gives no edge.
 
 A landed path with an empty remainder is the member root. Outside ESM usage it reads the `main` as
 a file, then the `index` of the directory that `main` names. A `main` that ends in a separator
 names a directory, so it reads that directory's `index` and no same-named sibling file answers it.
 A manifest inside that directory is not read again. If that index is absent, it reads the member's
 own `index`. An ESM import reads the `main` and that directory `index` only. It has no member
-`index` fallback, so a member with no `main` gives no edge, with `target-not-indexed`.
+`index` fallback, so a member with no `main` gives no edge, with `target-not-indexed`. In a
+`type: module` member, a `main` that ends in a separator names a directory, and an ES module has
+no directory entry. The import gives no edge, with `directory-import-not-allowed`.
 
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
