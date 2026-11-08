@@ -102,3 +102,50 @@ fn transport_usings_ac_4_tracked_import_keeps_git_ignore_exception() {
     assert_eq!(query(&fx), "fresh");
     assert!(fx.record()["config_inputs"]["src/A/Local.props"].is_string());
 }
+
+#[cfg(unix)]
+#[test]
+fn transport_usings_ac_5_symlink_appearance_invalidates_missing_lookups() {
+    for (import, link, target, scope, initial) in [
+        (
+            "link/Local.props",
+            "src/A/link",
+            "../../shared/target",
+            ".",
+            3,
+        ),
+        (
+            "../../shared/link/Local.props",
+            "shared/link",
+            "target",
+            "src/A",
+            2,
+        ),
+        (
+            "Local.props",
+            "src/A/Local.props",
+            "../../shared/target/Local.props",
+            ".",
+            3,
+        ),
+    ] {
+        let fx = setup("transport-symlink-appearance");
+        fx.write(
+            "shared/target/Local.props",
+            "<Project><ItemGroup><Using Remove=\"MassTransit\"/></ItemGroup></Project>",
+        );
+        fx.write("src/A/Directory.Build.props", &format!("<Project><ItemGroup><Using Include=\"MassTransit\"/></ItemGroup><Import Project=\"{import}\" Condition=\"Exists('{import}')\"/></Project>"));
+        map(&fx, scope);
+        assert_eq!(facts(&fx).len(), initial);
+        assert_eq!(query(&fx), "fresh");
+        std::os::unix::fs::symlink(target, fx.root.join(link)).unwrap();
+        assert_ne!(query(&fx), "fresh", "{import}");
+        map(&fx, scope);
+        assert_eq!(facts(&fx).len(), initial - 1);
+        assert_eq!(fx.record()["state"], "published");
+        assert_eq!(query(&fx), "fresh");
+        fx.write("shared/target/Local.props", "<Project/>");
+        assert_eq!(query(&fx), "fresh");
+        assert!(map(&fx, scope).contains("graph unchanged"));
+    }
+}
