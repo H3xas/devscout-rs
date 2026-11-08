@@ -463,6 +463,10 @@ impl<'de> Visitor<'de> for RawVisitor {
 }
 
 #[cfg(test)]
+#[path = "../tests/support_matrix/mutations.rs"]
+mod mutations;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -479,7 +483,7 @@ mod tests {
 
     #[test]
     fn an_unknown_key_is_refused_with_its_name() {
-        let text = data().replacen("\"version\"", "\"version_extra\": 1, \"version\"", 1);
+        let text = mutations::Defect::UnknownKey("version_extra").apply(&data());
         let refusal = parse("matrix.json", &text).expect_err("an unknown key is refused");
         assert!(refusal.to_string().contains("matrix.json"), "{refusal}");
         assert!(refusal.detail().contains("version_extra"), "{refusal}");
@@ -487,7 +491,7 @@ mod tests {
 
     #[test]
     fn a_duplicate_key_is_refused_with_its_name() {
-        let text = data().replacen("\"version\"", "\"version\": \"0.0.0\", \"version\"", 1);
+        let text = mutations::Defect::DuplicateVersion.apply(&data());
         let refusal = parse("matrix.json", &text).expect_err("a duplicate key is refused");
         assert!(refusal.detail().contains("duplicate key"), "{refusal}");
         assert!(refusal.detail().contains("version"), "{refusal}");
@@ -495,23 +499,39 @@ mod tests {
 
     #[test]
     fn an_unknown_status_is_refused_with_its_value() {
-        let text = data().replacen("\"status\": \"supported\"", "\"status\": \"maybe\"", 1);
+        let text = mutations::Defect::UnknownStatus.apply(&data());
         let refusal = parse("matrix.json", &text).expect_err("an unknown status is refused");
         assert!(refusal.detail().contains("maybe"), "{refusal}");
     }
 
     #[test]
     fn an_unknown_level_is_refused_with_its_value() {
-        let text = data().replacen("\"level\": \"stable\"", "\"level\": \"beta\"", 1);
+        let text = mutations::Defect::UnknownLevel.apply(&data());
         let refusal = parse("matrix.json", &text).expect_err("an unknown level is refused");
         assert!(refusal.detail().contains("beta"), "{refusal}");
     }
 
     #[test]
     fn a_missing_field_is_refused_with_its_name() {
-        let text = data().replacen("\"version\": \"0.10.0\",", "", 1);
+        let text = mutations::Defect::MissingVersion.apply(&data());
         let refusal = parse("matrix.json", &text).expect_err("a missing field is refused");
         assert!(refusal.detail().contains("version"), "{refusal}");
+    }
+
+    fn parse_mutation(text: &str) -> Result<String, String> {
+        parse("matrix.json", text)
+            .map(|matrix| matrix.version)
+            .map_err(|refusal| refusal.to_string())
+    }
+
+    #[test]
+    fn support_matrix_mutation_ac_1_embedded_layouts() {
+        mutations::verify_layouts(DATA, "embedded", mutations::LIBRARY_DEFECTS, parse_mutation);
+    }
+
+    #[test]
+    fn support_matrix_mutation_ac_2_embedded_versions() {
+        mutations::verify_versions(DATA, "embedded", mutations::LIBRARY_DEFECTS, parse_mutation);
     }
 
     #[test]

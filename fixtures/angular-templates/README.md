@@ -61,7 +61,8 @@ components hold the same forms in a single-, double- and backtick-quoted
 template. One more holds conjunctions written without a space.
 
 `trailing-list.component.html` holds one array literal with a trailing comma
-before `]`, and its inline companion holds the same element.
+before `]`. Its inline companion holds the same array. Both hold the same title
+and suffix elements.
 
 `numeric-forms.component.html` writes one number form on each line. It holds the
 forms Angular reads (`1.2.3`, `1e5e3`, `5.`, `.5`, `1_000`, `1e-3`, `1E+3`). It
