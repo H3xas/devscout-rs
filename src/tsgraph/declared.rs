@@ -739,67 +739,13 @@ impl Resolver<'_> {
     }
 }
 
-// TypeScript's `pathIsRelative` matches `.` and `..`, and a leading `.\` or
-// `..\`. An `imports` target in that form goes to a module lookup from the
-// package directory. A target that starts with `../`, `/` or a drive root does
-// not, so the walk leaves it alone.
-fn is_relative_import_target(target: &str) -> bool {
-    target == "." || target == ".." || target.starts_with(".\\") || target.starts_with("..\\")
-}
+mod names;
 
-fn is_typescript_extension(extension: &str) -> bool {
-    matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts")
-}
-
-fn is_javascript_extension(extension: &str) -> bool {
-    matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
-}
-
-// TypeScript reads a relative name whose last segment is `.` or `..` as a
-// directory, so a same-named sibling file never answers it.
-fn names_directory(spec: &str) -> bool {
-    let relative = matches!(spec, "." | "..") || spec.starts_with("./") || spec.starts_with("../");
-    relative
-        && matches!(
-            spec.rsplit('/').find(|segment| !segment.is_empty()),
-            Some("." | "..")
-        )
-}
-
-pub(super) fn entry_main(package: &Package) -> Option<&str> {
-    package.main.as_deref().filter(|main| !main.is_empty())
-}
-
-pub(super) fn is_module(package: &Package) -> bool {
-    package.module_type.as_deref() == Some("module")
-}
-
-// TypeScript takes a package-map target as the exact name the manifest writes.
-// A target with no suffix, or with one it does not recognize, can only match
-// that indexed entry; it never gains a source or output extension.
-fn supported_target_extension(path: &str) -> bool {
-    let extension = extension_of(path);
-    is_typescript_extension(extension) || is_javascript_extension(extension)
-}
-
-pub(super) fn is_declaration(path: &str) -> bool {
-    [".d.ts", ".d.mts", ".d.cts"]
-        .iter()
-        .any(|suffix| path.ends_with(suffix))
-}
-
-pub(super) fn package_name(spec: &str) -> (String, String) {
-    let count = if spec.starts_with('@') { 2 } else { 1 };
-    let mut parts = spec.split('/');
-    let name = parts.by_ref().take(count).collect::<Vec<_>>().join("/");
-    let rest = parts.collect::<Vec<_>>().join("/");
-    let subpath = if rest.is_empty() {
-        ".".to_string()
-    } else {
-        format!("./{rest}")
-    };
-    (name, subpath)
-}
+pub(super) use names::{entry_main, is_declaration, is_module, package_name};
+use names::{
+    is_javascript_extension, is_relative_import_target, is_typescript_extension, names_directory,
+    supported_target_extension,
+};
 
 #[cfg(test)]
 mod tests;
