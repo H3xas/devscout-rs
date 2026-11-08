@@ -197,7 +197,7 @@ impl Resolver<'_> {
         }
         if !matched {
             if let Some(base) = &aliases.base_url_dir {
-                if let Some(path) = join_rel(base, spec) {
+                if let Some(path) = join_written(base, spec) {
                     if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
                         return Resolution::Resolved(target);
                     }
@@ -266,7 +266,7 @@ impl Resolver<'_> {
     }
 
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
-        let Some(path) = join_rel(dir_of(file), spec) else {
+        let Some(path) = join_written(dir_of(file), spec) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         let strict =
@@ -393,11 +393,7 @@ impl Resolver<'_> {
         } else {
             subpath.strip_prefix("./").unwrap_or(subpath)
         };
-        let joined = if subpath == "." {
-            join_written(&package.dir, path)
-        } else {
-            join_rel(&package.dir, path)
-        };
+        let joined = join_written(&package.dir, path);
         let Some(target) = joined else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
@@ -443,7 +439,7 @@ impl Resolver<'_> {
         subpath: &str,
         origin: Origin,
     ) -> Resolution {
-        let Some(target) = join_rel(&package.dir, subpath) else {
+        let Some(target) = join_written(&package.dir, subpath) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         // A subpath that ends in `/` writes no extension, so only a nested

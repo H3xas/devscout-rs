@@ -117,10 +117,9 @@ impl Drop for Case {
 
 struct Matched {
     matched: usize,
-    skipped: usize,
 }
 
-fn check_fixture(fixture_root: &str, skip_backslash: bool) -> Matched {
+fn check_fixture(fixture_root: &str) -> Matched {
     let expected = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("fixtures")
@@ -131,15 +130,10 @@ fn check_fixture(fixture_root: &str, skip_backslash: bool) -> Matched {
     let mut current_name = String::new();
     let mut current = None;
     let mut matched = 0;
-    let mut skipped = 0;
     for row in expected.lines().skip(1) {
         let parts: Vec<&str> = row.split('\t').collect();
         assert_eq!(parts.len(), 5, "{row}");
         let [name, file, line, spec, target] = [parts[0], parts[1], parts[2], parts[3], parts[4]];
-        if skip_backslash && spec.contains('\\') {
-            skipped += 1;
-            continue;
-        }
         if name != current_name {
             current = Some(Case::from(fixture_root, name));
             current_name = name.to_string();
@@ -180,13 +174,12 @@ fn check_fixture(fixture_root: &str, skip_backslash: bool) -> Matched {
         }
         matched += 1;
     }
-    Matched { matched, skipped }
+    Matched { matched }
 }
 
 fn assert_fixture_matches_truth(fixture_root: &str) {
-    let rows = check_fixture(fixture_root, false);
+    let rows = check_fixture(fixture_root);
     assert!(rows.matched > 0);
-    assert_eq!(rows.skipped, 0);
 }
 
 #[test]
@@ -469,13 +462,8 @@ fn no_exports_subpaths_ac_3_import_equals() {
 #[test]
 fn no_exports_subpaths_ac_6_fixture_targets_and_reasons_match_truth() {
     let expected = tsv_rows("expected.tsv");
-    let backslash = expected.iter().filter(|row| row[3].contains('\\')).count();
-    assert!(backslash > 0, "the fixture holds rows with a backslash");
-    // The extractor records a specifier with an escape sequence cut at its
-    // first backslash, so those rows match at the resolver instead.
-    let rows = check_fixture("module-resolution-no-exports", true);
+    let rows = check_fixture("module-resolution-no-exports");
     assert!(rows.matched > 0);
-    assert_eq!(rows.skipped, backslash);
     let cases: std::collections::BTreeSet<&str> =
         expected.iter().map(|row| row[0].as_str()).collect();
     for entry in fs::read_dir(no_exports_root()).unwrap() {
@@ -500,9 +488,6 @@ fn no_exports_subpaths_ac_7_controls_give_no_edge_and_the_expected_reason() {
             row[3].as_str(),
             row[5].as_str(),
         );
-        if spec.contains('\\') {
-            continue;
-        }
         if name != current_name {
             current = Some(Case::from("module-resolution-no-exports", name));
             current_name = name.to_string();
@@ -536,7 +521,7 @@ fn no_exports_subpaths_ac_4_a_climbing_site_carries_the_token_everywhere() {
         graph["stats"]["ts"]["unresolved_import_reasons"][reason]
             .as_u64()
             .unwrap(),
-        4
+        5
     );
     let output = case.output(&["export"]);
     assert!(
@@ -632,4 +617,120 @@ fn no_exports_subpaths_ac_9_a_0_10_0_index_loses_the_false_edge() {
     );
     assert!(!graph_dir.join("fragments-v44.json").exists());
     assert!(!graph_dir.join("fragments-index-v44.json").exists());
+}
+
+fn import_targets(graph: &Value, file: &str, line: u64) -> Vec<String> {
+    graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|edge| {
+            edge["kind"] == "import" && edge["from_file"] == file && edge["from_line"] == line
+        })
+        .map(|edge| edge["to_file"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn unresolved_reasons(graph: &Value, file: &str, line: u64) -> Vec<String> {
+    graph["unresolved_imports"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter(|row| row["from_file"] == file && row["from_line"] == line)
+                .map(|row| row["reason"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn escaped_string_values_ac_6_fixture_targets_and_reasons_match_truth() {
+    assert_fixture_matches_truth("module-resolution-escapes");
+}
+
+#[test]
+fn escaped_string_values_ac_6_nul_and_lone_surrogate_lines() {
+    let graph = Case::from("module-resolution-escapes", "probe-bundler").graph();
+    let unresolved = graph["unresolved_imports"].as_array().unwrap();
+    assert!(
+        unresolved.iter().any(|row| {
+            row["from_file"] == "app/probe.ts"
+                && row["from_line"] == 12
+                && row["target"] == "./s\0t"
+                && row["reason"] == "target-not-indexed"
+        }),
+        "{unresolved:?}"
+    );
+    assert!(import_targets(&graph, "app/probe.ts", 13).is_empty());
+    assert!(unresolved
+        .iter()
+        .all(|row| row["from_file"] != "app/probe.ts" || row["from_line"] != 13));
+}
+
+#[test]
+fn escaped_string_values_ac_7_backslash_climb_matches_slash_climb() {
+    let graph = Case::from("module-resolution-escapes", "climb-bundler").graph();
+    let answer = |line: u64| {
+        (
+            import_targets(&graph, "app/main.ts", line),
+            unresolved_reasons(&graph, "app/main.ts", line),
+        )
+    };
+    let backslash = answer(1);
+    assert!(
+        !backslash.0.is_empty() || !backslash.1.is_empty(),
+        "{}",
+        graph["edges"]
+    );
+    assert_eq!(backslash, answer(2));
+}
+
+#[test]
+fn escaped_string_values_ac_9_a_foreign_build_identity_pair_is_not_read() {
+    let case = Case::from("module-resolution-escapes", "probe-bundler");
+    let graph_dir = case.repo.join(".scout/graph");
+    let current = devscout_rs::graph::fragment_generation();
+    let fresh = case.graph();
+    assert_eq!(
+        import_targets(&fresh, "app/probe.ts", 6),
+        ["app/g/h.ts".to_string()]
+    );
+
+    let mut stale = fresh.clone();
+    for edge in stale["edges"].as_array_mut().unwrap() {
+        if edge["from_file"] == "app/probe.ts" && edge["from_line"] == 6 {
+            edge["to_file"] = Value::String("app/g.ts".to_string());
+        }
+    }
+    fs::write(
+        graph_dir.join("graph.json"),
+        serde_json::to_vec(&stale).unwrap(),
+    )
+    .unwrap();
+    let foreign = "0".repeat(64);
+    for name in [
+        format!("fragments-v{current}.json"),
+        format!("fragments-index-v{current}.json"),
+    ] {
+        let path = graph_dir.join(name);
+        let mut stamped: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        stamped["build_identity"] = Value::String(foreign.clone());
+        fs::write(&path, serde_json::to_vec(&stamped).unwrap()).unwrap();
+    }
+
+    case.run(&["map", "."]);
+
+    let rebuilt = case.graph();
+    assert_eq!(
+        import_targets(&rebuilt, "app/probe.ts", 6),
+        ["app/g/h.ts".to_string()]
+    );
+    for name in [
+        format!("fragments-v{current}.json"),
+        format!("fragments-index-v{current}.json"),
+    ] {
+        let stamped: Value =
+            serde_json::from_str(&fs::read_to_string(graph_dir.join(name)).unwrap()).unwrap();
+        assert_eq!(stamped["build_identity"], env!("FRAGMENT_BUILD_IDENTITY"));
+    }
 }

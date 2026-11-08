@@ -4,6 +4,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 use super::text::{named_children, text, truncate};
+use super::ts_string_value::name_value;
 
 // ---------------------------------------------------------------------------
 // TS/JS purpose extraction. PURPOSES ONLY: this module never builds a
@@ -437,12 +438,7 @@ fn object_literal_export_entries(
                 let Some(key) = c.child_by_field_name("key") else {
                     continue;
                 };
-                let name = if key.kind() == "string" {
-                    named_children(key).into_iter().next().map(|n| text(n, src))
-                } else {
-                    Some(text(key, src))
-                };
-                if let Some(name) = name {
+                if let Some(name) = name_value(key, src) {
                     entries.push(property_export_entry(name, local_kinds));
                 }
             }
@@ -533,11 +529,12 @@ fn ts_reexport_names(program_node: Node, src: &[u8]) -> Vec<String> {
             .into_iter()
             .find(|c| c.kind() == "namespace_export")
         {
-            if let Some(id) = named_children(ns_export)
+            let name = named_children(ns_export)
                 .into_iter()
-                .find(|c| c.kind() == "identifier")
-            {
-                push_reexport_name(text(id, src), &mut names, &mut seen);
+                .find(|c| matches!(c.kind(), "identifier" | "string"))
+                .and_then(|c| name_value(c, src));
+            if let Some(name) = name {
+                push_reexport_name(name, &mut names, &mut seen);
             }
             continue;
         }
@@ -549,10 +546,11 @@ fn ts_reexport_names(program_node: Node, src: &[u8]) -> Vec<String> {
                 if spec.kind() != "export_specifier" {
                     continue;
                 }
-                let alias = spec.child_by_field_name("alias").map(|n| text(n, src));
-                let name = spec.child_by_field_name("name").map(|n| text(n, src));
-                if let Some(chosen) = alias.or(name) {
-                    push_reexport_name(chosen, &mut names, &mut seen);
+                let chosen = spec
+                    .child_by_field_name("alias")
+                    .or_else(|| spec.child_by_field_name("name"));
+                if let Some(name) = chosen.and_then(|node| name_value(node, src)) {
+                    push_reexport_name(name, &mut names, &mut seen);
                 }
             }
             continue;
