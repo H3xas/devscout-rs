@@ -15,7 +15,47 @@ pub use shared::*;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command, Output};
+use std::time::{Duration, Instant};
+
+pub fn wait_with_output_deadline(mut child: Child, limit: Duration) -> Output {
+    fn reader(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes).expect("read child output");
+            bytes
+        })
+    }
+
+    let deadline = Instant::now() + limit;
+    let stdin = child.stdin.take();
+    let stdout = reader(child.stdout.take().expect("piped stdout"));
+    let stderr = reader(child.stderr.take().expect("piped stderr"));
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            timed_out = true;
+            let _ = child.kill();
+            break child.wait().expect("reap child after deadline");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    drop(stdin);
+    let output = Output {
+        status,
+        stdout: stdout.join().expect("join stdout reader"),
+        stderr: stderr.join().expect("join stderr reader"),
+    };
+    assert!(
+        !timed_out,
+        "child {} did not exit within {limit:?}",
+        child.id()
+    );
+    output
+}
 
 pub(crate) fn is_inherited_scout_name(name: &OsStr) -> bool {
     #[cfg(unix)]

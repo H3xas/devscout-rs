@@ -70,6 +70,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
+- Angular quoted literals preserve URL ampersands and decode named references by context,
+  following Angular 18.2.x ([Resolution](docs/explanation/resolution.md)).
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
 - **C# generic names skip same-named using aliases**, including receiver/base retries and nested
   argument comparisons, while keeping ordinary lookup and applicable aliases
   ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).
