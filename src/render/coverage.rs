@@ -24,7 +24,7 @@ pub fn render_tests_text(model: &query::TestsModel) -> String {
     let files = model.rows.len();
     let mut out: Vec<String> = vec![format!(
         "tests for {}{}",
-        model.symbol,
+        crate::repo_path::human_identifier(&model.symbol),
         count_suffix("files", files, files)
     )];
     if model.rows.is_empty() && model.bus.total == 0 {
@@ -40,7 +40,7 @@ pub fn render_tests_text(model: &query::TestsModel) -> String {
     for r in &model.rows {
         out.push(format!(
             "{}{}{}",
-            r.file,
+            crate::repo_path::human_path(&r.file),
             heuristic_suffix(r.heuristic, r.tier),
             test_via_suffix(r.via)
         ));
@@ -57,7 +57,10 @@ pub fn render_tests_text(model: &query::TestsModel) -> String {
             out.push(format!("  lines: {lines}"));
         } else {
             for def_id in &r.test_defs {
-                out.push(format!("  {def_id}  lines: {lines}"));
+                out.push(format!(
+                    "  {}  lines: {lines}",
+                    crate::repo_path::human_identifier(def_id)
+                ));
             }
         }
     }
@@ -91,12 +94,19 @@ fn name_hint_lines(out: &mut Vec<String>, hint: &[query::NameHintRow]) {
     out.push("hint (file name only, not a test reference):".to_string());
     for row in hint {
         out.push(if row.references.is_empty() {
-            format!("  {}  references no indexed production symbol", row.file)
+            format!(
+                "  {}  references no indexed production symbol",
+                crate::repo_path::human_path(&row.file)
+            )
         } else {
             format!(
                 "  {}  references {}{}",
-                row.file,
-                row.references.join(", "),
+                crate::repo_path::human_path(&row.file),
+                row.references
+                    .iter()
+                    .map(|id| crate::repo_path::human_identifier(id))
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 more_suffix(row.reference_total, row.references.len())
             )
         });
@@ -118,7 +128,7 @@ pub fn render_tests_compact(model: &query::TestsModel) -> String {
     let files = model.rows.len();
     let mut out: Vec<String> = vec![format!(
         "tests {} files={} refs={}{heur}{}",
-        model.symbol,
+        crate::repo_path::human_identifier(&model.symbol),
         model.test_file_count,
         model.ref_count,
         count_suffix("files", files, files)
@@ -129,11 +139,18 @@ pub fn render_tests_compact(model: &query::TestsModel) -> String {
         } else {
             format!(
                 "{}{}",
-                row.references.join(","),
+                row.references
+                    .iter()
+                    .map(|id| crate::repo_path::human_identifier(id))
+                    .collect::<Vec<_>>()
+                    .join(","),
                 more_suffix(row.reference_total, row.references.len())
             )
         };
-        out.push(format!("hint {} -> {refs}", row.file));
+        out.push(format!(
+            "hint {} -> {refs}",
+            crate::repo_path::human_path(&row.file)
+        ));
     }
     for r in &model.rows {
         let lines = r
@@ -142,7 +159,7 @@ pub fn render_tests_compact(model: &query::TestsModel) -> String {
             .map(|l| format!("{l}{}", compact_marker(r.heuristic, r.tier)))
             .collect::<Vec<_>>()
             .join(",");
-        out.push(format!("{} {lines}", r.file));
+        out.push(format!("{} {lines}", crate::repo_path::human_path(&r.file)));
     }
     // Same marker-plus-path-to-full-row shape `refs`' own compact `bus-hop`
     // block established, reused verbatim rather than respelled here.

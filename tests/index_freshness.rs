@@ -423,9 +423,9 @@ fn non_utf8_status_ac_3_a_query_ignores_an_irrelevant_non_utf8_record() {
 
 #[cfg(unix)]
 #[test]
-fn non_utf8_status_ac_4_a_query_keeps_unknown_for_a_relevant_non_utf8_record() {
+fn non_utf8_status_ac_4_a_query_keeps_unknown_for_an_unsupported_configuration_record() {
     let (fx, _sha) = Fixture::mapped("non-utf8-relevant", BASELINE);
-    for record in [&b"?? src/caf\xe9.cs\0"[..], b" D src/caf\xe9.cs\0"] {
+    for record in [&b"?? src/caf\xe9.csproj\0"[..], b" D src/caf\xe9.csproj\0"] {
         let answer = status_answer_with(&fx, record);
         let out = run_with_status_answer(&fx, &answer, &["refs", "IWidget", "--json"]);
         assert!(out.status.success(), "{out:?}");
@@ -464,14 +464,14 @@ fn non_utf8_status_ac_5_map_keeps_its_dirty_set_past_an_irrelevant_non_utf8_reco
 
 #[cfg(unix)]
 #[test]
-fn non_utf8_status_ac_6_map_publishes_no_dirty_set_past_a_relevant_non_utf8_record() {
+fn non_utf8_status_ac_6_map_publishes_no_dirty_set_past_an_unsupported_configuration_record() {
     let (fx, _sha) = Fixture::mapped("non-utf8-map-relevant", BASELINE);
     let committed = fx.read("src/WidgetImpl.cs");
     fx.write(
         "src/WidgetImpl.cs",
         &committed.replace("{ }", "{ int x = 1; }"),
     );
-    let answer = status_answer_with(&fx, b"?? src/caf\xe9.cs\0");
+    let answer = status_answer_with(&fx, b"?? src/caf\xe9.csproj\0");
 
     let map = run_with_status_answer(&fx, &answer, &["map", "."]);
     assert!(map.status.success(), "{map:?}");

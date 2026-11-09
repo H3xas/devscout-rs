@@ -170,3 +170,97 @@ fn angular_entity_decoding_ac_5_unspaced_conjunction_cache() {
     assert!(again.contains("graph unchanged"), "{again}");
     assert_eq!(entity_edges(&fx.graph()), before);
 }
+
+#[test]
+fn angular_literal_entities_ac_5_build_identity_refreshes_both_templates_and_stays_warm() {
+    use super::quoted_literals::{quoted_edges, QUOTED_HTML, QUOTED_TS};
+    let fx = Fixture::build("quoted-build-refresh");
+    let original_edges = quoted_edges(&fx.graph());
+    let original_rows = fx.graph()["template_unsupported"].clone();
+    let sources: Vec<_> = [QUOTED_HTML, QUOTED_TS]
+        .into_iter()
+        .map(|file| {
+            let path = fx.repo.join(file);
+            (
+                path.clone(),
+                fs::read(&path).unwrap(),
+                fs::metadata(path).unwrap().modified().unwrap(),
+            )
+        })
+        .collect();
+    let directory = fx.repo.join(".scout/graph");
+    let generation = devscout_rs::graph::fragment_generation();
+    let cache = directory.join(format!("fragments-v{generation}.json"));
+    let index = directory.join(format!("fragments-index-v{generation}.json"));
+    let mut payload = read_json(&cache);
+    let mut keys = read_json(&index);
+    let identity = payload["build_identity"].as_str().unwrap().to_string();
+    assert_eq!(keys["build_identity"], identity);
+    let mut other = identity.clone().into_bytes();
+    other[0] = if other[0] == b'0' { b'1' } else { b'0' };
+    let other = String::from_utf8(other).unwrap();
+    let before_entries = payload["entries"].clone();
+    let external = &mut payload["entries"][QUOTED_HTML]["fragment"];
+    assert!(!external["reads"].as_array().unwrap().is_empty());
+    external["reads"] = json!([]);
+    external["gaps"] = json!([{"line":1,"reason":"unparsed-expression"}]);
+    let mut planted = 0;
+    for component in payload["entries"][QUOTED_TS]["fragment"]["components"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if component["name"] == "QuotedInline" {
+            assert!(!component["inline"]["reads"].as_array().unwrap().is_empty());
+            component["inline"] = json!({"gaps":[{"line":15,"reason":"unparsed-expression"}]});
+            planted += 1;
+        }
+    }
+    assert_eq!(planted, 1);
+    assert_ne!(before_entries[QUOTED_HTML], payload["entries"][QUOTED_HTML]);
+    assert_ne!(before_entries[QUOTED_TS], payload["entries"][QUOTED_TS]);
+    for (file, entry) in payload["entries"].as_object().unwrap() {
+        assert_eq!(entry["mtime"], before_entries[file]["mtime"]);
+        assert_eq!(entry["mtime"], keys["entries"][file]);
+    }
+    let header_before = (payload["payload"].clone(), payload["owner"].clone());
+    payload["build_identity"] = json!(other);
+    keys["build_identity"] = json!(other);
+    write_json(&cache, &payload);
+    write_json(&index, &keys);
+    let result = fx.expect_ok(&["map", "."]);
+    assert!(result.contains("graph rebuilt"), "{result}");
+    let refreshed = read_json(&cache);
+    assert_eq!(refreshed["build_identity"], identity);
+    assert_eq!(read_json(&index)["build_identity"], identity);
+    assert_eq!(
+        (refreshed["payload"].clone(), refreshed["owner"].clone()),
+        header_before
+    );
+    assert_eq!(quoted_edges(&fx.graph()), original_edges);
+    assert_eq!(fx.graph()["template_unsupported"], original_rows);
+    assert_eq!(
+        refreshed["entries"][QUOTED_HTML],
+        before_entries[QUOTED_HTML]
+    );
+    assert_eq!(refreshed["entries"][QUOTED_TS], before_entries[QUOTED_TS]);
+    let pair: Vec<_> = [&cache, &index]
+        .into_iter()
+        .map(|p| {
+            (
+                fs::read(p).unwrap(),
+                fs::metadata(p).unwrap().modified().unwrap(),
+            )
+        })
+        .collect();
+    let result = fx.expect_ok(&["map", "."]);
+    assert!(result.contains("graph unchanged"), "{result}");
+    assert_eq!(quoted_edges(&fx.graph()), original_edges);
+    for (p, (bytes, modified)) in [&cache, &index].into_iter().zip(pair) {
+        assert_eq!(fs::read(p).unwrap(), bytes);
+        assert_eq!(fs::metadata(p).unwrap().modified().unwrap(), modified);
+    }
+    for (path, bytes, modified) in sources {
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), modified);
+    }
+}

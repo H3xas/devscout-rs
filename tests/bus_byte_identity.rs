@@ -100,7 +100,7 @@ fn hex_sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-const SCHEMA_PREFIX: &str = r#"{"schema_version":4,"#;
+const SCHEMA_PREFIX: &str = r#"{"schema_version":5,"#;
 
 // Reference bytes re-derived from the release/0.7.0 base binary (commit
 // 771d5b6d49e07968362a447416cc2338ef5fc9e2), the last point before any
@@ -111,7 +111,7 @@ const SCHEMA_PREFIX: &str = r#"{"schema_version":4,"#;
 // With those keys removed and the version set back to 3, the bytes equal the
 // previous reference bytes.
 const SEMANTIC_LEN: usize = 40092;
-const SEMANTIC_SHA256: &str = "740b8f6abb2863bd4d5a9c6876b8cbf4b609d102c4aa9e03c1483a9c942d6c4a";
+const SEMANTIC_SHA256: &str = "66e6ff4d5c72e43c37bdd31b94d19d34eec2200bad6aa264e6f6de831da8f0a9";
 
 // Re-derived when an explicit interface implementation stopped counting as a
 // member of its declaring type: the one `this.Stamp()` edge in
@@ -125,7 +125,7 @@ const SEMANTIC_SHA256: &str = "740b8f6abb2863bd4d5a9c6876b8cbf4b609d102c4aa9e03c
 // graph byte stays unchanged.
 // Re-derived for schema 4 by the same rule: four edges gained the key.
 const DIRECTION_LEN: usize = 29917;
-const DIRECTION_SHA256: &str = "6e349c988f02847dc2e0444abc3209e370bdc7cc3480931b9accf7ce31fde023";
+const DIRECTION_SHA256: &str = "1d1fe92bb393515efbda2438a44430fb2a9cdfcfb80e19156f6b4c219255bb8a";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
@@ -143,7 +143,7 @@ fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
     );
     assert!(
         bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 4"
+        "schema_version must stay 5"
     );
 }
 
@@ -163,6 +163,6 @@ fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
     );
     assert!(
         bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 4"
+        "schema_version must stay 5"
     );
 }

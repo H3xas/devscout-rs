@@ -315,7 +315,12 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
 pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
     // Lossy read: an invalid byte becomes U+FFFD rather than dropping the
     // file.
-    let text = String::from_utf8_lossy(&fs::read(root.join(rel)).ok()?).into_owned();
+    let text = String::from_utf8_lossy(
+        &crate::repo_path::source_path(root, rel)
+            .and_then(fs::read)
+            .ok()?,
+    )
+    .into_owned();
     Some(markup_fragment_text(rel, &text))
 }
 

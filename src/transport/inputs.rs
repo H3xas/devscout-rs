@@ -48,18 +48,23 @@ pub struct SettingsFile {
 /// Whether a repository path names a settings file a binding reads:
 /// `appsettings.json` or `appsettings.<name>.json`.
 pub(crate) fn is_settings_file(rel: &str) -> bool {
-    let name = rel.rsplit('/').next().unwrap_or(rel);
-    let Some(stem) = name.strip_suffix(".json") else {
+    let Ok(path) = crate::repo_path::RepoPath::from_key(rel) else {
         return false;
     };
-    stem == "appsettings"
+    let Some(name) = path.components().last() else {
+        return false;
+    };
+    let Some(stem) = name.strip_suffix(b".json") else {
+        return false;
+    };
+    stem == b"appsettings"
         || stem
-            .strip_prefix("appsettings.")
-            .is_some_and(|s| !s.is_empty())
+            .strip_prefix(b"appsettings.")
+            .is_some_and(|suffix| !suffix.is_empty())
 }
 
-fn parent_dir(rel: &str) -> &str {
-    rel.rsplit_once('/').map_or("", |(dir, _)| dir)
+fn parent_dir(rel: &str) -> String {
+    crate::repo_path::parent_key(rel).unwrap_or_default()
 }
 
 /// Discovers the inputs of every unit of `model`. `files` is the run's
@@ -81,7 +86,9 @@ pub(crate) fn discover(
             .iter()
             .filter(|f| is_settings_file(f) && parent_dir(f) == unit.dir)
             .filter_map(|f| {
-                let bytes = fs::read(root.join(f)).ok()?;
+                let bytes = crate::repo_path::source_path(root, f)
+                    .and_then(fs::read)
+                    .ok()?;
                 Some(SettingsFile {
                     file: f.clone(),
                     digest: crate::freshness::record::sha256_hex(&bytes),

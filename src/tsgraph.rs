@@ -93,41 +93,20 @@ pub fn ts_def_id(file: &str, name: &str) -> String {
     format!("{file}{DEF_SEPARATOR}{name}")
 }
 
-fn dir_of(rel: &str) -> &str {
-    match rel.rfind('/') {
-        None => "",
-        Some(i) => &rel[..i],
-    }
+fn dir_of(rel: &str) -> String {
+    crate::repo_path::parent_key(rel).unwrap_or_default()
 }
 
-// `/`-joined, repo-relative, no filesystem access: a `..` that would climb
-// above the repo root returns `None` rather than an absolute escape.
 fn join_rel(base: &str, rest: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    let joined = format!("{base}/{rest}");
-    for seg in joined.split('/') {
-        if seg.is_empty() || seg == "." {
-            continue;
-        }
-        if seg == ".." {
-            if parts.is_empty() {
-                return None;
-            }
-            parts.pop();
-            continue;
-        }
-        parts.push(seg);
-    }
-    Some(parts.join("/"))
+    crate::repo_path::join_key(base, rest)
 }
 
-fn extension_of(rel: &str) -> &str {
-    let slash = rel.rfind('/').map(|i| i as i64).unwrap_or(-1);
-    let dot = rel.rfind('.').map(|i| i as i64).unwrap_or(-1);
-    if dot > slash {
-        &rel[dot as usize..]
+fn extension_of(rel: &str) -> String {
+    let ext = crate::repo_path::extension(rel);
+    if ext.is_empty() {
+        ext
     } else {
-        ""
+        format!(".{ext}")
     }
 }
 
@@ -142,22 +121,22 @@ fn probe_file(base: Option<&str>, file_set: &HashSet<&str>) -> Option<String> {
     }
     let ext = extension_of(base);
     if let Some((_, sources)) = OUTPUT_EXTENSION_SOURCES.iter().find(|(e, _)| *e == ext) {
-        let stem = &base[..base.len() - ext.len()];
+        let stem = crate::repo_path::strip_suffix(base, &ext)?;
         for s in *sources {
-            let candidate = format!("{stem}{s}");
+            let candidate = crate::repo_path::append_suffix(&stem, s)?;
             if file_set.contains(candidate.as_str()) {
                 return Some(candidate);
             }
         }
     }
     for e in PROBE_EXTENSIONS {
-        let candidate = format!("{base}{e}");
+        let candidate = crate::repo_path::append_suffix(base, e)?;
         if file_set.contains(candidate.as_str()) {
             return Some(candidate);
         }
     }
     for e in PROBE_EXTENSIONS {
-        let candidate = format!("{base}/index{e}");
+        let candidate = join_rel(base, &format!("index{e}"))?;
         if file_set.contains(candidate.as_str()) {
             return Some(candidate);
         }
@@ -510,7 +489,7 @@ fn owning_tsconfig_dir(
     let own = alias_cache
         .entry(dir.to_string())
         .or_insert_with(|| {
-            let config = format!("{dir}/tsconfig.json");
+            let config = join_rel(dir, "tsconfig.json")?;
             if !reader.is_file(&config) {
                 return None;
             }
@@ -523,7 +502,7 @@ fn owning_tsconfig_dir(
     let answer = if own {
         Some(dir.to_string())
     } else {
-        owning_tsconfig_dir(reader, dir_of(dir), owner_cache, alias_cache)
+        owning_tsconfig_dir(reader, &dir_of(dir), owner_cache, alias_cache)
     };
     owner_cache.insert(dir.to_string(), answer.clone());
     answer
@@ -547,7 +526,7 @@ pub(crate) fn read_ts_alias_scopes<'a>(
     let mut owners: HashSet<String> = HashSet::new();
     for file in files {
         if let Some(owner) =
-            owning_tsconfig_dir(reader, dir_of(file), &mut owner_cache, &mut alias_cache)
+            owning_tsconfig_dir(reader, &dir_of(file), &mut owner_cache, &mut alias_cache)
         {
             owners.insert(owner);
         }
@@ -576,10 +555,7 @@ pub(crate) fn read_ts_alias_scopes<'a>(
 // an owner directory `apps/web`.
 fn scope_for<'a>(from_file: &str, scopes: &'a TsAliasScopes) -> &'a TsPathAliases {
     for (dir, aliases) in &scopes.nested {
-        if from_file.len() > dir.len()
-            && from_file.starts_with(dir.as_str())
-            && from_file.as_bytes()[dir.len()] == b'/'
-        {
+        if crate::repo_path::relative_key(from_file, dir).is_some() {
             return aliases;
         }
     }
@@ -637,7 +613,7 @@ pub fn resolve_specifier(
     alias: &TsAliasScopes,
 ) -> Option<String> {
     if spec.starts_with('.') {
-        return probe_file(join_written(dir_of(from_file), spec).as_deref(), file_set);
+        return probe_file(join_written(&dir_of(from_file), spec).as_deref(), file_set);
     }
     let scope = scope_for(from_file, alias);
     for candidate in alias_targets(spec, &scope.aliases) {

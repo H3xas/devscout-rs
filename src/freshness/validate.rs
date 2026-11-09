@@ -58,16 +58,29 @@ pub struct Begin {
     // directory. `None` when the invocation directory has no `.git` ancestor.
     asking: Option<String>,
     snapshot: RecordState,
+    record_identity: Option<ArtifactIdentity>,
+    graph_identity: Option<ArtifactIdentity>,
+    manifest_identity: Option<ArtifactIdentity>,
+    opening_changed: bool,
 }
 
 /// Snapshots the record and resolves the asking worktree. Does no Git work.
 #[must_use]
 pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
     let asking = crate::repo::find_repo_root(invocation_dir).and_then(|r| record::owner_of(&r));
+    let record_identity = ArtifactIdentity::of(&record::record_path(root));
+    let snapshot = record::read_record(root);
+    let graph_identity = ArtifactIdentity::of(&graph_json_path(root));
+    let manifest_identity = ArtifactIdentity::of(&manifest_artifact_path(root));
+    let opening_changed = record_identity != ArtifactIdentity::of(&record::record_path(root));
     Begin {
         root: root.to_path_buf(),
         asking,
-        snapshot: record::read_record(root),
+        snapshot,
+        record_identity,
+        graph_identity,
+        manifest_identity,
+        opening_changed,
     }
 }
 
@@ -101,37 +114,64 @@ impl Begin {
             Err(validation) => return validation,
         };
 
+        let result = self.validate_published(&published, &id);
+        if self.observed_change() {
+            return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id)));
+        }
+        result
+    }
+
+    /// Whether the record or answer artifacts moved across this observation bracket.
+    pub(crate) fn observed_change(&self) -> bool {
+        self.opening_changed
+            || self.record_identity != ArtifactIdentity::of(&record::record_path(&self.root))
+            || self.snapshot != record::read_record(&self.root)
+            || self.graph_identity != ArtifactIdentity::of(&graph_json_path(&self.root))
+            || self.manifest_identity != ArtifactIdentity::of(&manifest_artifact_path(&self.root))
+    }
+
+    fn validate_published(&self, published: &Record, id: &str) -> Validation {
+        let root = self.root.as_path();
+        if self.graph_identity != published.artifacts.graph
+            || self.manifest_identity != published.artifacts.manifest
+        {
+            return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
+        }
         let Some(head) = crate::manifest::git_head(root) else {
             return unknown(UnknownReason::GitUnavailable, None);
         };
 
-        let candidates = match self.candidates(root, &published, &id) {
+        let candidates = match self.candidates(root, published, id) {
             Ok(candidates) => candidates,
             Err(validation) => return validation,
         };
 
-        // A clean tree opens no digest table at all: there is nothing to
-        // compare, and the common case pays nothing for the check.
-        let digests: Option<DigestTable> = if candidates.is_empty() {
-            None
-        } else {
-            match record::read_digests(root) {
-                Some(table) if table.generation == published.generation => Some(table),
-                // A table from another run, or none at all, describes bytes that
-                // are not the ones this record certifies.
-                _ => return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id))),
+        let digests = match record::read_digests_strict(root) {
+            Ok(table) if table.generation == published.generation => table,
+            Err(record::DigestReadError::Changed) => {
+                return unknown(UnknownReason::IndexChanged, Some(index_changed_line(id)));
+            }
+            _ => {
+                return unknown(
+                    UnknownReason::DigestTableUnavailable,
+                    Some(uncertifiable_line(id)),
+                );
             }
         };
-
-        let changed_files =
-            match changed_candidates(root, &published, &candidates, digests.as_ref()) {
-                Ok(count) => count,
-                Err(validation) => return validation,
-            };
-
-        if let Some(validation) = end_changed(root, &published, &id) {
-            return validation;
+        if crate::graph::read_graph(root).is_none()
+            || !crate::manifest::read_manifest(root)
+                .ok()
+                .flatten()
+                .as_ref()
+                .is_some_and(crate::manifest::has_current_paths)
+        {
+            return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
         }
+
+        let changed_files = match changed_candidates(root, published, &candidates, &digests) {
+            Ok(count) => count,
+            Err(validation) => return validation,
+        };
 
         let indexed_head = published.indexed_head.clone().unwrap_or_default();
         if published.indexed_head.as_deref() == Some(head.as_str()) && changed_files == 0 {
@@ -141,7 +181,7 @@ impl Begin {
             }
         } else {
             Validation {
-                warning: Some(stale_line(&id, &indexed_head, &head, changed_files)),
+                warning: Some(stale_line(id, &indexed_head, &head, changed_files)),
                 state: FreshnessState::Stale {
                     indexed_head,
                     current_head: head,
@@ -228,6 +268,7 @@ impl Begin {
         let mut candidates: BTreeSet<String> = status
             .utf8
             .iter()
+            .chain(status.native.iter())
             .filter(|p| relevance::is_watched(p, &published.scope, &published.config_inputs))
             .cloned()
             .collect();
@@ -256,7 +297,7 @@ fn changed_candidates(
     root: &Path,
     published: &Record,
     candidates: &BTreeSet<String>,
-    digests: Option<&DigestTable>,
+    digests: &DigestTable,
 ) -> Result<usize, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
@@ -265,7 +306,9 @@ fn changed_candidates(
         {
             continue;
         }
-        if let Ok(meta) = fs::symlink_metadata(root.join(candidate)) {
+        if let Ok(meta) =
+            crate::repo_path::source_path(root, candidate).and_then(fs::symlink_metadata)
+        {
             if meta.is_file() {
                 estimated_bytes = estimated_bytes.saturating_add(meta.len());
             }
@@ -325,29 +368,6 @@ fn budget(published: &Record, root: &Path) -> Validation {
     )
 }
 
-// The bracket's closing half: a `map` that landed while this query ran changed
-// the record or one of the two artifacts the answer came from.
-fn end_changed(root: &Path, published: &Record, id: &str) -> Option<Validation> {
-    match record::read_record(root) {
-        RecordState::Published(end) if end.generation == published.generation => {}
-        _ => {
-            return Some(unknown(
-                UnknownReason::IndexChanged,
-                Some(index_changed_line(id)),
-            ))
-        }
-    }
-    if ArtifactIdentity::of(&graph_json_path(root)) != published.artifacts.graph
-        || ArtifactIdentity::of(&manifest_artifact_path(root)) != published.artifacts.manifest
-    {
-        return Some(unknown(
-            UnknownReason::IndexChanged,
-            Some(index_changed_line(id)),
-        ));
-    }
-    None
-}
-
 /// The manifest artifact's path, matching `manifest.json`'s own resolution
 /// beside the record.
 #[must_use]
@@ -374,13 +394,13 @@ fn status_pathspecs(published: &Record) -> Vec<String> {
 // falls back to the indexed digest, which an in-scope `tsconfig.json` has.
 fn recorded_digest<'a>(
     published: &'a Record,
-    digests: Option<&'a DigestTable>,
+    digests: &'a DigestTable,
     rel: &str,
 ) -> Option<&'a String> {
     published
         .config_inputs
         .get(rel)
-        .or_else(|| digests.and_then(|t| t.files.get(rel)))
+        .or_else(|| digests.files.get(rel))
 }
 
 struct CandidateRead {
@@ -401,7 +421,15 @@ fn read_candidate(root: &Path, rel: &str, missing: bool) -> CandidateRead {
             absent: lookup_is_absent(root, rel),
         };
     }
-    let path = root.join(rel);
+    let Ok(path) = crate::repo_path::source_path(root, rel) else {
+        return CandidateRead {
+            path: rel.to_string(),
+            digest: None,
+            bytes: None,
+            regular: false,
+            absent: false,
+        };
+    };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
     match fs::read(&path) {
         Ok(bytes) => CandidateRead {
@@ -560,7 +588,7 @@ mod tests {
     #[test]
     fn the_published_format_probe_rejects_the_legacy_shape() {
         assert!(is_published_format(
-            r#"{"format":"devscout-index-state","version":2,"state":"published"}"#
+            r#"{"format":"devscout-index-state","version":3,"state":"published"}"#
         ));
         assert!(!is_published_format(r#"{"head":"abc"}"#));
     }

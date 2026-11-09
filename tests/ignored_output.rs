@@ -422,9 +422,6 @@ fn ignored_output_ac_4_failed_query_refuses_and_keeps_the_prior_index() {
     let empty = shim_dir(&fx, "shim-empty", "printf 'a\\0\\0'; exit 0");
     assert_refused_query_keeps_the_index(&fx, &path_with(&empty));
 
-    let non_utf8 = shim_dir(&fx, "shim-non-utf8", "printf 'out/\\377\\0'; exit 0");
-    assert_refused_query_keeps_the_index(&fx, &path_with(&non_utf8));
-
     let unterminated = shim_dir(&fx, "shim-unterminated", "printf 'build/'; exit 0");
     assert_refused_query_keeps_the_index(&fx, &path_with(&unterminated));
 }

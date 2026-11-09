@@ -62,7 +62,7 @@ fn impact_target_resolves(index: &GraphIndex, seed: &str) -> bool {
 fn reads_as_a_seed(argv: &NextArgv) -> bool {
     argv.iter()
         .skip(1)
-        .all(|arg| arg == "-" || !arg.starts_with('-'))
+        .all(|arg| !arg.contains('\0') && (arg == "-" || !arg.starts_with('-')))
 }
 
 // Every list leaves through here, so the two rules that make a suggestion worth
