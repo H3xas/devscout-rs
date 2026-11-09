@@ -17,7 +17,7 @@ fn impact_json_leads_with_schema_version_ahead_of_query() {
     };
     let json = impact_model_to_json("Widget", &model);
     assert!(
-        json.starts_with(r#"{"schema_version":1,"query":"Widget","status":"resolved""#),
+        json.starts_with(r#"{"schema_version":2,"query":"Widget","status":"resolved""#),
         "schema_version leads, ahead of the query key that used to be first: {json}"
     );
 }

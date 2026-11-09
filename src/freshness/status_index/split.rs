@@ -158,8 +158,8 @@ impl Bitmap {
         while index < self.words.len() {
             let word = self.words[index];
             index += 1;
-            let run_len = (word & 0xFFFF_FFFF) as usize;
-            let run_set = (word >> 32) & 1 == 1;
+            let run_len = ((word >> 1) & 0xFFFF_FFFF) as usize;
+            let run_set = word & 1 == 1;
             let literals = (word >> 33) as usize;
             let run_width = run_len.checked_mul(64).ok_or(Stop)?;
             if run_set {

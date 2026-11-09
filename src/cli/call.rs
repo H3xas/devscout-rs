@@ -63,6 +63,13 @@ pub(crate) fn is_query_call(argv: &[String]) -> bool {
 /// Runs one query call from `start_dir`. `argv` is the argument list without
 /// the program name, as a single call gets it.
 pub(crate) fn query_call(start_dir: &Path, argv: &[String]) -> Captured {
+    if argv.iter().any(|arg| arg.contains('\0')) {
+        return Captured {
+            code: crate::exit::EXIT_USAGE,
+            stdout: String::new(),
+            stderr: "devscout: arguments must not contain NUL bytes\n".to_string(),
+        };
+    }
     session::start_call();
     let mut args = Vec::with_capacity(argv.len() + 1);
     args.push(PROGRAM.to_string());

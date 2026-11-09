@@ -158,6 +158,16 @@ impl Begin {
                 );
             }
         };
+        if crate::graph::read_graph(root).is_none()
+            || !crate::manifest::read_manifest(root)
+                .ok()
+                .flatten()
+                .as_ref()
+                .is_some_and(crate::manifest::has_current_paths)
+        {
+            return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
+        }
+
         let changed_files = match changed_candidates(root, published, &candidates, &digests) {
             Ok(count) => count,
             Err(validation) => return validation,
@@ -258,6 +268,7 @@ impl Begin {
         let mut candidates: BTreeSet<String> = status
             .utf8
             .iter()
+            .chain(status.native.iter())
             .filter(|p| relevance::is_watched(p, &published.scope, &published.config_inputs))
             .cloned()
             .collect();
@@ -282,7 +293,9 @@ fn changed_candidates(
 ) -> Result<usize, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
-        if let Ok(meta) = fs::symlink_metadata(root.join(candidate)) {
+        if let Ok(meta) =
+            crate::repo_path::source_path(root, candidate).and_then(fs::symlink_metadata)
+        {
             if meta.is_file() {
                 estimated_bytes = estimated_bytes.saturating_add(meta.len());
             }
@@ -381,7 +394,14 @@ struct CandidateRead {
 }
 
 fn read_candidate(root: &Path, rel: &str) -> CandidateRead {
-    let path = root.join(rel);
+    let Ok(path) = crate::repo_path::source_path(root, rel) else {
+        return CandidateRead {
+            path: rel.to_string(),
+            digest: None,
+            bytes: None,
+            regular: false,
+        };
+    };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
     match fs::read(&path) {
         Ok(bytes) => CandidateRead {
@@ -520,7 +540,7 @@ mod tests {
     #[test]
     fn the_published_format_probe_rejects_the_legacy_shape() {
         assert!(is_published_format(
-            r#"{"format":"devscout-index-state","version":2,"state":"published"}"#
+            r#"{"format":"devscout-index-state","version":3,"state":"published"}"#
         ));
         assert!(!is_published_format(r#"{"head":"abc"}"#));
     }

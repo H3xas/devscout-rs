@@ -70,7 +70,7 @@ impl<'r> InputReader<'r> {
     /// Only a regular file is recorded. A query reads a symbolic link as no
     /// file, so a recorded link would read as changed after every `map`.
     pub(crate) fn read_text(&self, rel: &str) -> Option<String> {
-        self.read_at(rel, &self.root.join(rel))
+        self.read_at(rel, &crate::repo_path::source_path(self.root, rel).ok()?)
     }
 
     /// [`Self::read_text`] for a walk that holds the entry's own path, which
@@ -94,7 +94,7 @@ impl<'r> InputReader<'r> {
 
     /// Whether `rel` is a file, a probe that records nothing.
     pub(crate) fn is_file(&self, rel: &str) -> bool {
-        self.root.join(rel).is_file()
+        crate::repo_path::source_path(self.root, rel).is_ok_and(|path| path.is_file())
     }
 
     /// Whether the chain link `rel` is a file. A link other than the chain's

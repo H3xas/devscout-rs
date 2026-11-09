@@ -224,9 +224,9 @@ fn release_fragment_cache_ac_5_empty_scope_replaces_an_unusable_pair() {
 #[test]
 fn release_fragment_cache_ac_6_release_paths_and_numeric_generation_agree() {
     let f = Fixture::new();
-    assert_eq!(graph::fragment_generation(), 64);
-    assert!(f.paths()[0].ends_with("fragments-v64.json"));
-    assert!(f.paths()[1].ends_with("fragments-index-v64.json"));
+    assert_eq!(graph::fragment_generation(), 65);
+    assert!(f.paths()[0].ends_with("fragments-v65.json"));
+    assert!(f.paths()[1].ends_with("fragments-index-v65.json"));
 }
 
 #[test]

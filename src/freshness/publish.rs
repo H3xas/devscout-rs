@@ -89,6 +89,13 @@ impl MapSession {
         Ok(state)
     }
 
+    pub(crate) fn validate_prior_paths(&self) -> io::Result<()> {
+        match &self.prior {
+            Some(RecordFile::Bytes(bytes)) => super::record::validate_record_paths(bytes),
+            _ => Ok(()),
+        }
+    }
+
     /// Marks the point of no return, called right before the first artifact
     /// write: from here an error keeps the marker, because the artifacts the
     /// prior record certified may already be replaced.
