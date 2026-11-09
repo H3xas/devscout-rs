@@ -16,6 +16,7 @@ use super::ts_purpose::{
     common_js_export_target, compose_hybrid_ts_purpose, is_default_export_statement,
     ts_declared_name, ts_pattern_names, ts_purpose_segments, CjsTarget,
 };
+use super::ts_string_value::{name_value, string_value};
 
 // The dispatching call names, framework-specific BY NAME on purpose.
 // `dispatch(x)` covers redux
@@ -34,22 +35,11 @@ const TS_REFERENCE_NODES: &[&str] = &[
     "jsx_self_closing_element",
 ];
 
-// `None` for anything that is not a `string` node, and the empty string for
-// a string with no `string_fragment` child.
+// `None` for anything that is not a `string` node, and for a value the
+// decoder refuses. The value decodes, so a specifier with an escape records
+// the text TypeScript records.
 fn ts_string_literal(node: Option<Node>, src: &[u8]) -> Option<String> {
-    let node = node?;
-    if node.kind() != "string" {
-        return None;
-    }
-    Some(
-        match named_children(node)
-            .into_iter()
-            .find(|c| c.kind() == "string_fragment")
-        {
-            Some(frag) => text(frag, src),
-            None => String::new(),
-        },
-    )
+    string_value(node?, src)
 }
 
 fn ts_line(node: Node) -> usize {
@@ -98,10 +88,14 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
                         continue;
                     };
                     let alias = spec.child_by_field_name("alias");
-                    out.push(TsBinding {
-                        local: text(alias.unwrap_or(name), src),
-                        imported: text(name, src),
-                    });
+                    let Some(imported) = name_value(name, src) else {
+                        continue;
+                    };
+                    let Some(local) = alias.map_or(Some(imported.clone()), |a| name_value(a, src))
+                    else {
+                        continue;
+                    };
+                    out.push(TsBinding { local, imported });
                 }
             }
             _ => {}
@@ -110,7 +104,9 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
     out
 }
 
-// A bare `export * from 'm'` carries no names and is marked `star`.
+// A bare `export * from 'm'` carries no names and is marked `star`. A
+// namespace export whose name has no value keeps the specifier and spells the
+// `export {} from` shape, so it never becomes a bare `export *`.
 fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
     let spec = ts_string_literal(stmt.child_by_field_name("source"), src)?;
     let line = ts_line(stmt);
@@ -120,7 +116,7 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             line,
             star: false,
             names: Vec::new(),
-            namespace: Some(namespace),
+            namespace,
         });
     }
     let Some(clause) = named_children(stmt)
@@ -144,10 +140,13 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             continue;
         };
         let alias = s.child_by_field_name("alias");
-        names.push(TsReexportName {
-            exported: text(alias.unwrap_or(name), src),
-            imported: text(name, src),
-        });
+        let (Some(exported), Some(imported)) = (
+            name_value(alias.unwrap_or(name), src),
+            name_value(name, src),
+        ) else {
+            continue;
+        };
+        names.push(TsReexportName { exported, imported });
     }
     Some(TsReexport {
         spec,

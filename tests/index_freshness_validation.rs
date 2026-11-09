@@ -144,7 +144,7 @@ fn index_freshness_ac_6_an_artifact_rewritten_in_place_uncertifies_until_a_map()
     assert_eq!(state_of(&out), "unknown", "{out:?}");
     assert_eq!(
         fixture::freshness_of(&out)["reason"].as_str().unwrap(),
-        "index-changed"
+        "no-index-state"
     );
 
     assert!(fx.run(&["map", "."]).status.success());

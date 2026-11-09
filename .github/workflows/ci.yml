@@ -52,6 +52,12 @@ jobs:
       - name: Clippy baseline self-test
         run: sh tools/check-clippy-baseline-selftest.sh
 
+      - name: Support matrix since dates
+        run: sh tools/check-support-matrix-since.sh
+
+      - name: Support matrix since dates self-test
+        run: sh tools/check-support-matrix-since-selftest.sh
+
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
         with:

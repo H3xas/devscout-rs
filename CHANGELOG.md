@@ -67,6 +67,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Angular quoted literals preserve URL ampersands and decode named references by context,
+  following Angular 18.2.x ([Resolution](docs/explanation/resolution.md)).
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
+- **C# generic names skip same-named using aliases**, including receiver/base retries and nested
+  argument comparisons, while keeping ordinary lookup and applicable aliases
+  ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).
+- Queries distinguish unusable freshness metadata from an observed index change, including on
+  clean trees. Export preserves the same distinction in its
+  [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
@@ -81,6 +92,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
   bundler rules.
+- **An escaped module specifier keeps its decoded value.** `require("./g\\h")` records `./g\h` and
+  resolves to `g/h.ts`, and a string-form export name loses its quotes. An existing index takes
+  the change at its next full `map` ([TypeScript modules](docs/reference/typescript-modules.md)).
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
