@@ -233,7 +233,9 @@ fn add_agent_scope(
 /// (last_read_ts backfill, read_count/bytes_delivered backfill, agent-scope
 /// rebuild) idempotently. A freshly created database never takes any migration
 /// branch -- the `CREATE TABLE` already has every column the migrations would
-/// otherwise add. Repository-tracked stores, named sidecars and symlink components
+/// otherwise add.
+///
+/// Repository-tracked stores, named sidecars and symlink components
 /// are refused before any `SQLite` operation.
 pub fn open_store(root: &Path) -> Result<Connection, StoreOpenError> {
     let db_path = repo::scout_dir(root).join(crate::layout::CACHE_DB_FILE);
@@ -689,7 +691,9 @@ fn default_content_db_path() -> PathBuf {
 
 /// Opens the content database with the same WAL + busy_timeout=5000 treatment
 /// and the same one-time agent-scope migration as `open_store`, applied to the
-/// single `content` table. Admission checks the resolved path’s owning index
+/// single `content` table.
+///
+/// Admission checks the resolved path’s owning index
 /// before any `SQLite` operation.
 pub fn open_content_store() -> Result<Connection, StoreOpenError> {
     let path = content_db_path();

@@ -503,6 +503,7 @@ breaking one is a behaviour change even when every test still passes.
 | `src/hookio/tests.rs` | Read and bash hook regression tests. | Hook protocol, scoped dedup and best-effort failure behavior stay covered. |
 | `src/store/open_error.rs` | Typed pre-open admission and SQLite errors. | Callers distinguish admission refusal without matching diagnostic text; paths are escaped for display. |
 | `src/store/guard.rs` | Read-only admission at both SQLite filesystem open boundaries. | Each open checks current owning indexes; no trust cache or store mutation. |
+| `src/store/guard/filename.rs` | Resolves SQLite URI filenames to their guarded filesystem path. | Preserves URI escapes and in-memory/temporary semantics while the original filename still reaches SQLite. |
 | `src/store/guard/identity.rs` | Native indexed-path identity, including missing case and Unicode aliases. | Uses live filesystem case sensitivity, independent of repository configuration; unprovable comparison refuses admission. |
 | `src/store/guard/paths.rs` | Native store and sidecar traversal and strict owning-worktree discovery. | Retains symlink components and resolved targets; only positive marker absence establishes a non-Git location. |
 | `src/store/guard/git.rs` | Anchored, sanitized Git index query and complete native record parsing. | Git reads its own index forms with optional locks and fsmonitor disabled; failures never admit a store. |

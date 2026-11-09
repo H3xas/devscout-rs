@@ -41,7 +41,13 @@ fn tracked_sqlite_store_ac_2_child() {
         return;
     };
     let path = devscout_rs::store::content_db_path();
-    if mode == "empty" {
+    if mode == "admitted" || mode == "memory" {
+        let connection = devscout_rs::store::open_content_store().unwrap();
+        let journal: String = connection
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(journal, if mode == "memory" { "memory" } else { "wal" });
+    } else if mode == "empty" {
         assert!(path.as_os_str().is_empty());
         assert!(devscout_rs::store::open_content_store().is_ok());
     } else {
@@ -117,4 +123,32 @@ fn tracked_sqlite_store_ac_4_missing_content_name_aliases() {
             }
         }
     }
+}
+
+#[test]
+fn tracked_sqlite_store_ac_2_uri_environment_resolution() {
+    let f = Fixture::new(true);
+    let path = f.root.join("content.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("CREATE TABLE sentinel(value TEXT);")
+        .unwrap();
+    drop(conn);
+    f.stage(&path);
+    let before = f.snapshot(&path);
+    let uri = format!("file:{}?mode=rw", path.display());
+    child(&f, "absolute", Some(std::path::Path::new(&uri)));
+    f.assert_unchanged(&before);
+}
+
+#[test]
+fn tracked_sqlite_store_ac_5_uri_untracked_and_memory_compatibility() {
+    let f = Fixture::new(true);
+    let path = f.root.join("content.db");
+    let uri = format!("file:{}?mode=rwc#ignored", path.display());
+    child(&f, "admitted", Some(std::path::Path::new(&uri)));
+    f.stage(&path);
+    let before = f.snapshot(&path);
+    let memory = format!("file:{}?mode=memory&cache=private", path.display());
+    child(&f, "memory", Some(std::path::Path::new(&memory)));
+    f.assert_unchanged(&before);
 }

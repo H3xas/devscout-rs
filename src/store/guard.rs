@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::StoreAdmissionError;
 
+mod filename;
 mod git;
 mod identity;
 mod paths;
@@ -23,7 +24,10 @@ pub(super) fn admit(store: &Path) -> Result<(), StoreAdmissionError> {
 }
 
 fn check(store: &Path) -> Result<(), Option<PathBuf>> {
-    let candidates = paths::candidates(store).map_err(|_| None)?;
+    let Some(path) = filename::filesystem_path(store).map_err(|()| None)? else {
+        return Ok(());
+    };
+    let candidates = paths::candidates(&path).map_err(|_| None)?;
     let mut owners: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
     for path in candidates {
         if let Some(owner) = paths::owner(&path).map_err(|_| None)? {
