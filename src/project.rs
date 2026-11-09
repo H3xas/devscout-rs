@@ -147,7 +147,13 @@ pub fn discover_with_digests(
     // Recursive walk of each scope directory.
     let found = walk::list_files_with_ext(root, scope, &[".csproj", ".props"], ignored)?;
     for rel in found {
-        let abs = root.join(&rel);
+        let abs = crate::repo_path::source_path(root, &rel)?;
+        if rel.contains('\0')
+            && (crate::repo_path::has_suffix(&rel, ".csproj")
+                || scan::is_directory_build_props(&abs))
+        {
+            return Err(io::Error::other("configuration paths must be valid UTF-8"));
+        }
         if rel.ends_with(".csproj") {
             csproj_files.insert(abs);
         } else if scan::is_directory_build_props(&abs) {
@@ -294,21 +300,15 @@ impl ProjectModel {
     /// which of the colliding projects owns the file. `None` when no
     /// ancestor, up to and including the repo root, owns exactly one unit.
     pub fn unit_of_file(&self, rel: &str) -> Option<usize> {
-        let mut dir = match rel.rfind('/') {
-            Some(i) => &rel[..i],
-            None => "",
-        };
+        let mut dir = crate::repo_path::parent_key(rel).ok()?;
         loop {
-            if let Some(&idx) = self.dir_to_unit.get(dir) {
+            if let Some(&idx) = self.dir_to_unit.get(&dir) {
                 return Some(idx);
             }
             if dir.is_empty() {
                 return None;
             }
-            dir = match dir.rfind('/') {
-                Some(i) => &dir[..i],
-                None => "",
-            };
+            dir = crate::repo_path::parent_key(&dir).ok()?;
         }
     }
 

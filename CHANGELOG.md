@@ -70,6 +70,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
   a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
   `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
+
+- Unix source filenames keep exact bytes through mapping, symbol queries and freshness.
+  Git ignored names match those bytes; required configuration paths still need valid UTF-8
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
+- Angular quoted literals preserve URL ampersands and decode named references by context,
+  following Angular 18.2.x ([Resolution](docs/explanation/resolution.md)).
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
+- **C# generic names skip same-named using aliases**, including receiver/base retries and nested
+  argument comparisons, while keeping ordinary lookup and applicable aliases
+  ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).
+- Queries distinguish unusable freshness metadata from an observed index change, including on
+  clean trees. Export preserves the same distinction in its
+  [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
+- **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
+  extracts.** They report `index-changed` there too. A `map` that fails before its first write
+  leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
@@ -81,6 +99,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
   bundler rules.
+- **An escaped module specifier keeps its decoded value.** `require("./g\\h")` records `./g\h` and
+  resolves to `g/h.ts`, and a string-form export name loses its quotes. An existing index takes
+  the change at its next full `map` ([TypeScript modules](docs/reference/typescript-modules.md)).
 - **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
   target names nothing in the repository, the scored tier draws an empty pool. `using S =
   Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
@@ -118,9 +139,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`read` and `find` keep the source of a file that is not valid UTF-8.** Before, one malformed
   byte blanked the span or the `find` line. Now they keep their text, and an undecodable byte
   shows as U+FFFD ([CLI reference](docs/reference/cli.md#flags-by-verb)).
-- A `git status` path that is not UTF-8 no longer makes the whole index report `unknown`. The
-  query and `map` ignore an irrelevant path. A path shaped like an indexed file or a
-  configuration input keeps the old answer ([freshness](docs/reference/json-output.md#freshness)).
+- Unix source filenames keep their exact bytes through indexing, source reads and freshness.
+  Required configuration paths remain UTF-8
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
@@ -188,8 +209,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A TypeScript configuration edit re-resolves at the next `map`.** A changed resolution input,
   such as `tsconfig.json`, an `extends` target or `package.json`, that Git does not ignore makes a
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
+- Split-index repositories retain refreshed private status copies when Git compresses
+  deletion or replacement bitmaps, restoring cache reuse across repeated queries.
 
 ### Upgrade
+
+- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 5 use exact native paths.
+  Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage
+  ([Upgrading](docs/guides/upgrading.md#native-source-names)).
 
 - Bare `clear` is now a usage error. Update scripts to `clear --all` for the
   whole-store form, `clear --older-than <days>` or `clear --session <id>`

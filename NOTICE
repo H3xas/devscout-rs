@@ -10,3 +10,8 @@ dependencies and, for the `rusqlite` crate's "bundled" feature, a vendored copy 
 release is generated as a CycloneDX Software Bill of Materials and attached to that
 release's GitHub Release page; none of those components' license terms are altered by their
 inclusion here.
+
+The compiled-in HTML named-reference data comes from @angular/compiler 18.2.14,
+Copyright Google LLC, distributed under MIT. Published source:
+https://registry.npmjs.org/@angular/compiler/-/compiler-18.2.14.tgz
+The original notice and license are in src/ngtemplate/entity_names/LICENSE.

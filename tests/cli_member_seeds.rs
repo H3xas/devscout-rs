@@ -195,7 +195,7 @@ fn refs_and_read_answer_the_same_seed_with_a_resolved_member_and_an_empty_inboun
         assert_eq!(json.status.code(), Some(3), "{verb}: {json:?}");
         let out = stdout_of(&json);
         assert!(
-            out.starts_with(r#"{"schema_version":1,"status":"members","query":"Anchor.Weigh""#),
+            out.starts_with(r#"{"schema_version":2,"status":"members","query":"Anchor.Weigh""#),
             "{verb}: {out}"
         );
         assert!(

@@ -16,12 +16,12 @@ use crate::parse;
 
 // Whether `rel` is a C# source file (`.cs`).
 fn is_csharp(rel: &str) -> bool {
-    rel.ends_with(".cs")
+    crate::parse::is_csharp(rel)
 }
 
 // Whether `rel` is a template a component can name (`.html`).
 fn is_template(rel: &str) -> bool {
-    rel.ends_with(".html")
+    crate::repo_path::has_suffix(rel, ".html")
 }
 
 // The files that contribute a graph fragment: C# (defs, refs, member names),

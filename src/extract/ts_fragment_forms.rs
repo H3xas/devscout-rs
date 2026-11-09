@@ -2,6 +2,7 @@ use tree_sitter::Node;
 
 use super::text::{named_children, text};
 use super::ts_fragment_types::{TsBinding, TsDynamicImport, TsImport};
+use super::ts_string_value::{name_value, string_value};
 
 pub(super) fn import_equals(stmt: Node, src: &[u8]) -> Option<TsImport> {
     let clause = named_children(stmt)
@@ -49,22 +50,26 @@ pub(super) fn default_export_clause(stmt: Node, src: &[u8]) -> Option<String> {
         let Some(name) = spec.child_by_field_name("name") else {
             continue;
         };
-        let exported = spec.child_by_field_name("alias").unwrap_or(name);
-        if text(exported, src) == "default" {
-            return Some(text(name, src));
+        let alias = spec.child_by_field_name("alias");
+        let exported = alias.unwrap_or(name);
+        if name_value(exported, src).as_deref() == Some("default") {
+            return name_value(name, src);
         }
     }
     None
 }
 
-pub(super) fn namespace_export(stmt: Node, src: &[u8]) -> Option<String> {
+/// The name of a `export * as …` re-export: `None` when the statement carries
+/// no `namespace_export` node, `Some(None)` when it carries one whose name has
+/// no value, and the name otherwise.
+pub(super) fn namespace_export(stmt: Node, src: &[u8]) -> Option<Option<String>> {
     let namespace = named_children(stmt)
         .into_iter()
         .find(|child| child.kind() == "namespace_export")?;
     let name = named_children(namespace)
         .into_iter()
-        .find(|child| child.kind() == "identifier")?;
-    Some(text(name, src))
+        .find(|child| matches!(child.kind(), "identifier" | "string"));
+    Some(name.and_then(|node| name_value(node, src)))
 }
 
 pub(super) fn dynamic_import(call: Node, src: &[u8]) -> Option<Option<TsDynamicImport>> {
@@ -83,20 +88,5 @@ pub(super) fn dynamic_import(call: Node, src: &[u8]) -> Option<Option<TsDynamicI
 }
 
 fn string_literal(node: Node, src: &[u8]) -> Option<String> {
-    match node.kind() {
-        "string" | "template_string" => {
-            let parts = named_children(node);
-            if parts
-                .iter()
-                .any(|part| part.kind() == "template_substitution")
-            {
-                return None;
-            }
-            let literal = text(node, src);
-            literal
-                .get(1..literal.len().saturating_sub(1))
-                .map(str::to_owned)
-        }
-        _ => None,
-    }
+    string_value(node, src)
 }

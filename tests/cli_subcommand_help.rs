@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use devscout_rs::cli::arg_scan::{row_for, VERBS};
 use devscout_rs::store;
@@ -145,7 +145,7 @@ impl World {
     }
 
     fn run_help(&self, dir: &Path, args: &[&str]) -> Output {
-        let mut child = test_process::devscout_command()
+        let child = test_process::devscout_command()
             .current_dir(dir)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)
@@ -157,18 +157,7 @@ impl World {
             .stderr(Stdio::piped())
             .spawn()
             .expect("devscout must run");
-        let deadline = Instant::now() + HELP_LIMIT;
-        loop {
-            match child.try_wait().expect("wait for devscout") {
-                Some(_) => break,
-                None if Instant::now() > deadline => {
-                    let _ = child.kill();
-                    panic!("{args:?} did not exit: it read stdin");
-                }
-                None => std::thread::sleep(Duration::from_millis(20)),
-            }
-        }
-        child.wait_with_output().expect("collect devscout output")
+        test_process::wait_with_output_deadline(child, HELP_LIMIT)
     }
 }
 
@@ -585,8 +574,6 @@ fn subcommand_help_ac_5_declared_flags_keep_their_behavior() {
     assert!(stdout_of(&out).contains("under src"), "{}", stdout_of(&out));
 }
 
-// A usage line is printed from its constant, so no verb keeps a second copy
-// of its own usage text.
 #[test]
 fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
     let world = World::build("ac6");
@@ -640,8 +627,6 @@ fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
     );
 }
 
-// The root's own tree is left alone whether the verb is reached from inside
-// it or through `-C`, and the refusal prints before any arm runs.
 #[test]
 fn help_verb_refusal_ac_1_help_refuses_an_undeclared_flag_before_any_work() {
     let world = World::build("help-refusal");
@@ -692,8 +677,6 @@ fn help_verb_refusal_ac_1_help_refuses_an_undeclared_flag_before_any_work() {
     }
 }
 
-// A help request wins over a flag the row does not declare, and the answer is
-// the top-level text the binary prints for `--help`, byte for byte.
 #[test]
 fn help_verb_refusal_ac_2_help_answers_keep_the_top_level_bytes() {
     let world = World::build("help-bytes");
@@ -730,8 +713,6 @@ fn help_verb_refusal_ac_2_help_answers_keep_the_top_level_bytes() {
     assert_unchanged(&before, &after, "-C help -h --bogus");
 }
 
-// The top-level options and the unknown-command line keep their answers, and
-// every other row answers help with its own usage text.
 #[test]
 fn help_verb_refusal_ac_3_the_rest_of_the_command_line_keeps_its_answers() {
     let world = World::build("help-rest");
@@ -771,8 +752,6 @@ fn help_verb_refusal_ac_3_the_rest_of_the_command_line_keeps_its_answers() {
     }
 }
 
-// One constant feeds the refusal and the generated page, and the page renders
-// it under its own heading.
 #[test]
 fn help_verb_refusal_ac_4_one_usage_source_and_the_generated_page() {
     assert_eq!(usage::HELP_USAGE, "usage: devscout help");

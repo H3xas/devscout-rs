@@ -85,7 +85,7 @@ pub fn utf16_index(byte: usize) -> usize {
 
 /// Whether `rel` is a C# file, by its last `.` extension like `ts_grammar_for`.
 pub fn is_csharp(rel: &str) -> bool {
-    rel.rfind('.').is_some_and(|dot| &rel[dot..] == ".cs")
+    crate::repo_path::has_suffix(rel, ".cs")
 }
 
 /// One parse of C# source given as UTF-16 units. `None` only on the same
@@ -331,18 +331,15 @@ pub enum TsGrammar {
     Javascript,
 }
 
-/// Maps a file extension to its grammar. Based on the last `.` in `rel`, not
-/// path-aware: a dotted directory segment on a file with no extension of its
-/// own would misfire (a known, accepted edge case).
+/// Maps the validated native filename extension to its grammar.
 pub fn ts_grammar_for(rel: &str) -> Option<TsGrammar> {
-    let dot = rel.rfind('.')?;
-    match &rel[dot..] {
+    match crate::repo_path::extension(rel).as_str() {
         // `.mts`/`.cts` are TypeScript modules, `.mjs`/`.cjs` their JavaScript
         // counterparts: the module suffix picks the module system, never the
         // grammar.
-        ".ts" | ".mts" | ".cts" => Some(TsGrammar::Typescript),
-        ".tsx" => Some(TsGrammar::Tsx),
-        ".js" | ".jsx" | ".mjs" | ".cjs" => Some(TsGrammar::Javascript),
+        "ts" | "mts" | "cts" => Some(TsGrammar::Typescript),
+        "tsx" => Some(TsGrammar::Tsx),
+        "js" | "jsx" | "mjs" | "cjs" => Some(TsGrammar::Javascript),
         _ => None,
     }
 }
@@ -381,7 +378,7 @@ pub fn parse_ts_js(units: &[u16], grammar: TsGrammar) -> Option<tree_sitter::Tre
 /// Whether `rel` is a Rust file, by its last `.` extension like
 /// `ts_grammar_for`.
 pub fn is_rust(rel: &str) -> bool {
-    rel.rfind('.').is_some_and(|dot| &rel[dot..] == ".rs")
+    crate::repo_path::has_suffix(rel, ".rs")
 }
 
 fn new_rust_parser() -> Parser {

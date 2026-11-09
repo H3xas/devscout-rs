@@ -1,5 +1,7 @@
 use super::index::{name_probe, DefIndex};
-use super::levels::{alias_for_head, enclosing_type, namespace_prefixes, walk_levels, LevelAnswer};
+use super::levels::{
+    alias_for_head, enclosing_type, namespace_prefixes, walk_levels, AliasEligibility, LevelAnswer,
+};
 use super::members::inheritance_walk_matches;
 use super::receiver::{
     extractor_vouches_instance, is_this_shaped_receiver, nested_candidate_visible_from_site,
@@ -399,17 +401,37 @@ fn nested_type_reading(index: &DefIndex, path: &str, arity: Option<usize>) -> Op
 // same as absent for both the step-1 prefix walk and the step-3 same-namespace
 // check, so folding `None` to `""` up front avoids re-deriving that check at
 // every call site.
-#[allow(
-    clippy::too_many_lines,
-    clippy::cognitive_complexity,
-    reason = "one ordered ladder of resolution steps tried in a fixed order; splitting it would separate steps whose fallthrough order is the whole point"
-)]
 pub(super) fn resolve_ref(
     ref_: &FragRef,
     usings: &FileUsings,
     ns: &str,
     index: &DefIndex,
     file_contexts: &HashMap<String, FileContext>,
+) -> Resolution {
+    resolve_ref_with_alias_eligibility(
+        ref_,
+        usings,
+        ns,
+        index,
+        file_contexts,
+        AliasEligibility::from_written_arity(ref_.type_arg_count),
+    )
+}
+
+// Relaxing candidate arity must not make an alias eligible for a name that
+// the source wrote with type arguments.
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    reason = "one ordered ladder of resolution steps tried in a fixed order; splitting it would separate steps whose fallthrough order is the whole point"
+)]
+pub(super) fn resolve_ref_with_alias_eligibility(
+    ref_: &FragRef,
+    usings: &FileUsings,
+    ns: &str,
+    index: &DefIndex,
+    file_contexts: &HashMap<String, FileContext>,
+    aliases: AliasEligibility,
 ) -> Resolution {
     // Every enclosing-namespace prefix of the reference site, innermost first
     // and ending with the empty prefix (the name as literally written).
@@ -661,7 +683,14 @@ pub(super) fn resolve_ref(
     // reading of a target that spells an in-graph nested type with dots. A
     // target outside the graph finishes the ref settled rather than
     // unanswered.
-    match walk_levels(&ref_.name, ref_.type_arg_count, &prefixes, usings, index) {
+    match walk_levels(
+        &ref_.name,
+        ref_.type_arg_count,
+        aliases,
+        &prefixes,
+        usings,
+        index,
+    ) {
         Some(LevelAnswer::Found(res)) => return res,
         Some(LevelAnswer::Alias(target)) => {
             if let Some(idx) = type_candidate(index, target, ref_.type_arg_count) {

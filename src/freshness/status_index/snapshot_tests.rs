@@ -196,6 +196,7 @@ fn stat_only_refresh_ac_2_a_forced_stat_only_verdict_loses_the_shared_answer() {
     assert_eq!(
         private_removed,
         Outcome::Private(Ok(StatusPaths {
+            native: Default::default(),
             utf8: ["outside/b.ts".to_string()].into_iter().collect(),
             lossy: Default::default(),
         })),

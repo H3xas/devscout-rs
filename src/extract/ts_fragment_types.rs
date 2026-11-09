@@ -135,7 +135,7 @@ pub struct TsFragment {
     /// The routing tag, always `1` and always FIRST -- `resolve_graph`'s
     /// door-level split reads it to send this fragment to the TS resolver
     /// instead of the C# one, and `graph::AnyFragment` reads it to tell the
-    /// two cached shapes apart. Required on the read side too: a C#/markup
+    /// four cached shapes apart. Required on the read side too: a C#/markup
     /// fragment carries no `ts` key at all, which is what makes the untagged
     /// discrimination total.
     pub ts: u8,

@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
-use super::crates::{join, RootKind, RustCrates};
+use super::crates::{RootKind, RustCrates};
 use crate::extract::RsFragment;
 
 /// One module: a file's root or an inline module inside it.
@@ -104,7 +104,7 @@ pub(super) fn build(fragments: &[(String, RsFragment)], crates: Option<&RustCrat
     }
     b.resolve_externs();
     let mut orphans: Vec<usize> = (0..fragments.len()).collect();
-    orphans.sort_by(|a, c| fragments[*a].0.cmp(&fragments[*c].0));
+    orphans.sort_by(|a, c| crate::repo_path::cmp_keys(&fragments[*a].0, &fragments[*c].0));
     for file in orphans {
         if b.file_node[file].is_none() {
             b.walk_root(file);
@@ -125,11 +125,11 @@ fn declared_roots(
     let Some(crates) = crates else {
         let mut roots: Vec<usize> = (0..fragments.len())
             .filter(|&i| {
-                let name = fragments[i].0.rsplit('/').next().unwrap_or("");
-                name == "lib.rs" || name == "main.rs"
+                crate::repo_path::has_name(&fragments[i].0, "lib.rs")
+                    || crate::repo_path::has_name(&fragments[i].0, "main.rs")
             })
             .collect();
-        roots.sort_by(|a, b| fragments[*a].0.cmp(&fragments[*b].0));
+        roots.sort_by(|a, b| crate::repo_path::cmp_keys(&fragments[*a].0, &fragments[*b].0));
         return roots.into_iter().map(|r| (r, None)).collect();
     };
     let mut out = Vec::new();
@@ -251,34 +251,21 @@ impl Builder<'_> {
     // owns its directory, then one directory per enclosing inline module.
     fn default_folder(&self, file: usize, prefix: &str, root: usize) -> String {
         let path = self.fragments[file].0.as_str();
-        let (dir, base) = match path.rfind('/') {
-            Some(i) => (&path[..i], &path[i + 1..]),
-            None => ("", path),
+        let owns_dir = crate::repo_path::has_name(path, "mod.rs")
+            || self.file_node[file] == Some(root)
+            || self.path_owned[file];
+        let folder = if owns_dir {
+            crate::repo_path::parent_key(path).unwrap_or_default()
+        } else {
+            crate::repo_path::strip_suffix(path, ".rs").unwrap_or_else(|| path.to_string())
         };
-        let owns_dir =
-            base == "mod.rs" || self.file_node[file] == Some(root) || self.path_owned[file];
-        let mut parts: Vec<&str> = Vec::new();
-        if !dir.is_empty() {
-            parts.push(dir);
-        }
-        let stem = base.strip_suffix(".rs").unwrap_or(base);
-        if !owns_dir {
-            parts.push(stem);
-        }
-        parts.extend(prefix.split("::").filter(|p| !p.is_empty()));
-        parts.join("/")
+        crate::repo_path::join_key(&folder, &prefix.replace("::", "/")).unwrap_or_default()
     }
 
     // The file a `mod name;` in `file` under inline `prefix` names.
     fn module_file(&self, file: usize, prefix: &str, name: &str, root: usize) -> Option<usize> {
         let folder = self.default_folder(file, prefix, root);
-        let join = |tail: &str| {
-            if folder.is_empty() {
-                tail.to_string()
-            } else {
-                format!("{folder}/{tail}")
-            }
-        };
+        let join = |tail: &str| crate::repo_path::join_key(&folder, tail).unwrap_or_default();
         let flat = self
             .file_index
             .get(join(&format!("{name}.rs")).as_str())
@@ -307,17 +294,11 @@ impl Builder<'_> {
             return None;
         }
         let folder = if prefix.is_empty() {
-            let path = self.fragments[file].0.as_str();
-            path.rfind('/').map_or("", |i| &path[..i]).to_string()
+            crate::repo_path::parent_key(&self.fragments[file].0).ok()?
         } else {
             self.default_folder(file, prefix, root)
         };
-        let joined = if folder.is_empty() {
-            literal.to_string()
-        } else {
-            format!("{folder}/{literal}")
-        };
-        let target = join("", &joined)?;
+        let target = crate::repo_path::join_key(&folder, literal)?;
         self.file_index.get(target.as_str()).copied()
     }
 

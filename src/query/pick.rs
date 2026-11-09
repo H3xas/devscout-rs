@@ -39,12 +39,24 @@ pub enum PickedSeed {
 /// refusal prints its rows in is the order `--pick` numbers them -- so the
 /// form lives here once, beside that order.
 pub fn type_candidate_row(id: &str, d: &graph::Def) -> String {
-    format!("{id}  {}:{}  {}", d.file, d.line, d.kind)
+    format!(
+        "{}  {}:{}  {}",
+        crate::repo_path::human_identifier(id),
+        crate::repo_path::human_path(&d.file),
+        d.line,
+        d.kind
+    )
 }
 
 /// The refusal's own text row for one member candidate.
 pub fn member_candidate_row(c: &MemberCandidate) -> String {
-    format!("{}.{}  {}:{}", c.owner, c.name, c.file, c.line)
+    format!(
+        "{}.{}  {}:{}",
+        crate::repo_path::human_identifier(&c.owner),
+        c.name,
+        crate::repo_path::human_path(&c.file),
+        c.line
+    )
 }
 
 /// The type candidate ids in the order the refusal prints their rows.

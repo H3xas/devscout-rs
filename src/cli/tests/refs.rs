@@ -6,7 +6,7 @@ fn refs_json_leads_with_schema_version_ahead_of_every_existing_key() {
     let json = refs_model_to_json(&model);
     assert!(
         json.starts_with(
-            r#"{"schema_version":1,"status":"resolved","query":"Widget","id":"App.Widget","kind":"class""#
+            r#"{"schema_version":2,"status":"resolved","query":"Widget","id":"App.Widget","kind":"class""#
         ),
         "schema_version is the first key and every existing key keeps its slot after it: {json}"
     );
@@ -130,7 +130,7 @@ fn member_refs_json_wraps_unchanged_resolved_models_under_status_query_members()
     let json = member_refs_to_json("Widget", std::slice::from_ref(&one), query::Outcome::Hit);
     assert!(
         json.starts_with(
-            r#"{"schema_version":1,"status":"members","query":"Widget","members":[{"schema_version":1,"status":"resolved""#
+            r#"{"schema_version":2,"status":"members","query":"Widget","members":[{"schema_version":2,"status":"resolved""#
         ),
         "schema_version is the first key, ahead of status, on both the wrapper and each member: {json}"
     );

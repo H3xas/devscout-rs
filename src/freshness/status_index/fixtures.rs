@@ -250,6 +250,7 @@ pub(super) fn diff_files(root: &Path, index: &Path) -> String {
 
 pub(super) fn utf8(paths: &[&str]) -> StatusPaths {
     StatusPaths {
+        native: BTreeSet::new(),
         utf8: paths.iter().map(|p| (*p).to_string()).collect(),
         lossy: BTreeSet::new(),
     }
