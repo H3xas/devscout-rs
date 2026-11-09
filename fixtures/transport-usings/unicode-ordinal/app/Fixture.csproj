@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Using Include="Fixture.Case0" Condition="'I' == 'ı'"/><Using Include="Fixture.Case1" Condition="'S' == 'ſ'"/><Using Include="Fixture.Case2" Condition="'K' == 'K'"/><Using Include="Fixture.Case3" Condition="'ß' == 'ẞ'"/><Using Include="Fixture.Case4" Condition="'Σ' == 'ς'"/></ItemGroup></Project>

@@ -3,12 +3,12 @@ use crate::ngtemplate::scan_template;
 
 #[test]
 fn angular_templates_ac_8_a_template_fragment_round_trips_as_its_own_shape() {
-    let fragment = HtmlFragment::from_scan(scan_template("{{ a }}\n@if (b) {", 1));
+    let fragment = HtmlFragment::from_scan(scan_template("{{ a }}\n{{ this[key] }}", 1));
     let any = AnyFragment::from(fragment.clone());
     let json = serde_json::to_string(&any).unwrap();
     assert_eq!(
         json,
-        r#"{"html":1,"reads":[{"name":"a","line":1}],"gaps":[{"line":2,"reason":"control-flow-block"}]}"#
+        r#"{"html":1,"reads":[{"name":"a","line":1}],"gaps":[{"line":2,"reason":"unparsed-expression"}]}"#
     );
     assert_eq!(
         serde_json::from_str::<AnyFragment>(&json).unwrap(),

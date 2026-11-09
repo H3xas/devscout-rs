@@ -1,0 +1,1 @@
+<Project><ItemGroup><Using Remove="System.IO"/><Using Include="Fixture.Before"/></ItemGroup></Project>

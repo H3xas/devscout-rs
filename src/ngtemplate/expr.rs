@@ -1,9 +1,6 @@
-// Angular template expressions: a recursive-descent parser for the
-// subset the index reads. The parser builds no tree. Operator precedence
-// cannot change which identifier is the root of an operand, so a binary chain
-// is read flat; what the parser keeps is every root identifier with its line.
-// An expression outside the subset is refused whole, so the caller records one
-// gap instead of a partial read set.
+// Expression occurrences retain receiver category and original coordinates so
+// a nested null target cannot become a component root during projection.
+// Unsupported grammar refuses its complete expression before any read escapes.
 
 use super::entities::Context;
 pub(super) use super::lexer::{lex, Tok, Token};
@@ -15,15 +12,18 @@ pub(super) struct Read {
     pub(super) name: String,
     pub(super) line: usize,
     pub(super) keyed_this: bool,
+    pub(super) explicit_this: bool,
+    pub(super) nested: bool,
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) kind: &'static str,
 }
 
 const BINARY_OPS: &[&str] = &[
-    "===", "!==", "??", "==", "!=", "<=", ">=", "&&", "||", "**", "+", "-", "*", "/", "%", "<", ">",
+    "===", "!==", "??", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "<", ">",
 ];
 
-const ASSIGN_OPS: &[&str] = &[
-    "=", "+=", "-=", "*=", "/=", "%=", "**=", "&&=", "||=", "??=",
-];
+const ASSIGN_OPS: &[&str] = &["=", "+=", "-=", "*=", "/=", "%=", "&&=", "||=", "??="];
 
 // Names that are never a component member, whatever the component declares.
 const NOT_READS: &[&str] = &["true", "false", "null", "undefined", "this", "$any"];
@@ -119,12 +119,17 @@ impl<'t> Parser<'t> {
         }
     }
 
-    fn read(&mut self, name: String, line: usize, keyed_this: bool) {
+    fn read(&mut self, name: String, line: usize, keyed_this: bool, at: usize) {
         if !NOT_READS.contains(&name.as_str()) {
             self.reads.push(Read {
                 name,
                 line,
                 keyed_this,
+                explicit_this: false,
+                nested: false,
+                start: self.toks[at].start,
+                end: self.toks[at].end,
+                kind: "PropertyRead",
             });
         }
     }
@@ -147,10 +152,16 @@ impl<'t> Parser<'t> {
     // A loop rather than right recursion, so `a = b = c ...` costs no depth.
     fn assign(&mut self) -> Step {
         loop {
+            let first_read = self.reads.len();
             self.conditional()?;
             let assigns = matches!(self.peek(), Some(Tok::Punct(p)) if ASSIGN_OPS.contains(p));
             if !(self.allow_assign && assigns) {
                 return Ok(());
+            }
+            if self.reads.len() > first_read {
+                if let Some(read) = self.reads.last_mut() {
+                    read.kind = "PropertyWrite";
+                }
             }
             self.pos += 1;
         }
@@ -194,9 +205,11 @@ impl<'t> Parser<'t> {
         self.primary()?;
         loop {
             if self.eat_punct(".") {
-                self.eat_ident().ok_or(())?;
+                self.nested_read(false)?;
             } else if self.eat_punct("?.") {
-                if self.eat_ident().is_none() && !self.peek_punct("[") && !self.peek_punct("(") {
+                if matches!(self.peek(), Some(Tok::Ident(_))) {
+                    self.nested_read(true)?;
+                } else if !self.peek_punct("[") && !self.peek_punct("(") {
                     return Err(());
                 }
             } else if self.eat_punct("[") {
@@ -208,6 +221,26 @@ impl<'t> Parser<'t> {
                 return Ok(());
             }
         }
+    }
+
+    fn nested_read(&mut self, safe: bool) -> Step {
+        let at = self.pos;
+        let name = self.eat_ident().ok_or(())?;
+        self.reads.push(Read {
+            name,
+            line: self.line_at(at),
+            keyed_this: false,
+            explicit_this: false,
+            nested: true,
+            start: self.toks[at].start,
+            end: self.toks[at].end,
+            kind: if safe {
+                "SafePropertyRead"
+            } else {
+                "PropertyRead"
+            },
+        });
+        Ok(())
     }
 
     // Comma-separated call arguments up to `close`, which is consumed. A call
@@ -239,7 +272,7 @@ impl<'t> Parser<'t> {
         match self.peek().cloned() {
             Some(Tok::Ident(name)) => {
                 self.pos += 1;
-                self.read(name, line, false);
+                self.read(name, line, false, self.pos - 1);
                 Ok(())
             }
             Some(Tok::Number | Tok::Str(_)) => {
@@ -318,7 +351,9 @@ impl<'t> Parser<'t> {
             if self.eat_punct("[") {
                 return self.keyed_step();
             }
-            return self.dotted_step();
+            self.dotted_step()?;
+            self.reads.last_mut().ok_or(())?.kind = "SafePropertyRead";
+            return Ok(());
         }
         if self.eat_punct(".") {
             return self.dotted_step();
@@ -335,7 +370,8 @@ impl<'t> Parser<'t> {
         if reserved_name(&name) {
             return Err(());
         }
-        self.read(name, self.line_at(at), false);
+        self.read(name, self.line_at(at), false, at);
+        self.reads.last_mut().ok_or(())?.explicit_this = true;
         Ok(())
     }
 
@@ -351,7 +387,8 @@ impl<'t> Parser<'t> {
         if key.is_empty() || key.starts_with('#') || reserved_name(&key) {
             return Err(());
         }
-        self.read(key, self.line_at(at), true);
+        self.read(key, self.line_at(at), true, at);
+        self.reads.last_mut().ok_or(())?.explicit_this = true;
         Ok(())
     }
 
@@ -394,7 +431,7 @@ impl<'t> Parser<'t> {
                         if key == "this" {
                             return Err(());
                         }
-                        self.read(key, line, false);
+                        self.read(key, line, false, self.pos - 1);
                     }
                 }
                 Some(Tok::Str(_)) => {

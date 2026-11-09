@@ -472,9 +472,9 @@ const ALLOWED_STARTS: &[AllowedStart] = &[
     AllowedStart {
         file: "src/walk/ignored.rs",
         program: "\"git\"",
-        count: 1,
+        count: 2,
         kind: StartKind::Product,
-        reason: "product read of the ignored set",
+        reason: "product reads of the ignored set and dependency ignore policy",
     },
     AllowedStart {
         file: "src/freshness/status.rs",

@@ -380,10 +380,12 @@ fn fact_export_ac_4_provenance_separates_source_analysis_and_index() {
             .expect("config inputs")
             .iter()
             .map(|(path, digest)| {
-                serde_json::json!({
-                    "path": path,
-                    "digest": format!("sha256:{}", digest.as_str().expect("a bare digest")),
-                })
+                let digest = digest.as_str().expect("a digest or input marker");
+                let expected = match digest {
+                    "missing" | "unreadable" => Value::Null,
+                    _ => Value::from(format!("sha256:{digest}")),
+                };
+                serde_json::json!({ "path": path, "digest": expected })
             })
             .collect();
         assert_eq!(

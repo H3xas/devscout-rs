@@ -70,6 +70,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
   a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
   `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
+- Transport namespaces follow supported props, imports, targets and static conditions,
+  including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
@@ -98,6 +100,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An Angular `this['name']` binding reads the component member.** `this['title']` and the
   other bound forms read the member, and a local never hides the keyed read. Each other use of
   `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
+- Bind Angular control-flow locals, let declarations and references by view under Angular 18.2.10;
+  refuse uncertain scopes without speculative member reads. See
+  [resolution](docs/explanation/resolution.md).
+
 - **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
   `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
   bundler rules.
@@ -212,6 +218,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+
+### Security
+
+- Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
+  ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
 
 ### Upgrade
 
