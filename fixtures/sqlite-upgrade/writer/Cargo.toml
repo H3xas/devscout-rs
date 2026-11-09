@@ -1,0 +1,12 @@
+[package]
+name = "sqlite-upgrade-fixture-writer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+devscout-rs = { git = "https://github.com/H3xas/devscout-rs", rev = "ce65cb1c87d4d33157d69cf6132f34b23f5cbc02" }
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+sha2 = "=0.11.0"
