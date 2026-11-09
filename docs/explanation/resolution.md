@@ -60,11 +60,15 @@ what the edge targets. An explicit interface implementation is a member only of 
 binds the base. A same-count overload whose parameter types reject a written argument's known type
 is skipped, and the walk continues to the base, sibling-interface or extension overload that accepts
 it; an argument of unknown type leaves every same-count overload available.
-Two shapes are decided by information the graph does not carry and bind the wrong side of an
+Without compiler facts, a read of a private property or field from outside its declaring type gets
+no precise edge to that type. This holds for a property or field that a class, struct or record
+declares. The lookup goes on to the in-graph bases, so a private `new` field or property hides no
+base member from outside. A read from inside the type, from a type nested in it, or from another
+part of a partial type keeps its precise edge.
+One shape is decided by information the graph does not carry and binds the wrong side of an
 `inherits` edge: an `internal new` member hiding a public base member (only `public` counts as
-visible to a receiver other than `this`, so an `internal override` is a silent miss instead); and a
-`private new` field shadowing a public base property when read from outside its type. Each is pinned
-as a known false positive in `fixtures/csharp-direction`.
+visible to a receiver other than `this`, so an `internal override` is a silent miss instead). It is
+pinned as a known false positive in `fixtures/csharp-direction`.
 
 ## Type-argument counts
 

@@ -13,6 +13,7 @@ pub(super) enum Reason {
     TargetNotIndexed,
     AmbiguousWorkspaceName,
     ConfigurationRefused,
+    SubpathAboveNodeModules,
 }
 
 impl Reason {
@@ -29,6 +30,7 @@ impl Reason {
             Self::TargetNotIndexed => "target-not-indexed",
             Self::AmbiguousWorkspaceName => "ambiguous-workspace-name",
             Self::ConfigurationRefused => "configuration-refused",
+            Self::SubpathAboveNodeModules => "subpath-above-node-modules",
         }
     }
 }
@@ -77,4 +79,5 @@ pub(super) const REASONS: &[Reason] = &[
     Reason::TargetNotIndexed,
     Reason::AmbiguousWorkspaceName,
     Reason::ConfigurationRefused,
+    Reason::SubpathAboveNodeModules,
 ];

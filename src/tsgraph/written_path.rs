@@ -7,12 +7,24 @@
 //! directory walks and the build-output stems. Those names keep one reading
 //! on every host.
 
+use super::declared::entry_main;
 use super::join_rel;
+use super::packages::Package;
 
 /// Changes each `\` in `written` to `/` and then joins the result with
 /// `base`, as TypeScript does for a target, a field or an `extends` value.
 pub(super) fn join_written(base: &str, written: &str) -> Option<String> {
     join_rel(base, &written.replace('\\', "/"))
+}
+
+/// The `main` of `package`, joined to `dir`, and whether its text ends in a
+/// separator. TypeScript reads such a main as the directory it names, so a
+/// same-named sibling file never answers it.
+pub(super) fn main_target(package: &Package, dir: &str) -> Option<(String, bool)> {
+    let main = entry_main(package)?;
+    let target = join_written(dir, main)?;
+    let dir_mark = main.ends_with('/') || main.ends_with('\\');
+    Some((target, dir_mark))
 }
 
 /// The target text a `paths` entry produces for `capture`, before the join.
