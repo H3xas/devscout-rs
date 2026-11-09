@@ -159,11 +159,14 @@ mod tests {
 
     #[test]
     fn tracked_sqlite_store_ac_5_runner_errors_and_unparseable_output() {
-        assert!(query(Command::new("devscout-nonexistent-git-executable")).is_err());
-        let mut failed = Command::new(std::env::current_exe().unwrap());
+        assert!(query(crate::test_process::clean_command(
+            "devscout-nonexistent-git-executable"
+        ))
+        .is_err());
+        let mut failed = crate::test_process::clean_command(std::env::current_exe().unwrap());
         failed.arg("--invalid-test-runner-argument");
         assert!(query(failed).is_err());
-        let mut malformed = Command::new(std::env::current_exe().unwrap());
+        let mut malformed = crate::test_process::clean_command(std::env::current_exe().unwrap());
         malformed.arg("--list");
         assert!(query(malformed).is_err());
     }

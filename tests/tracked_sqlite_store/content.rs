@@ -1,10 +1,9 @@
 use super::fixtures::{sidecar, Fixture};
 use std::fs;
-use std::process::Command;
 
 fn child(f: &Fixture, mode: &str, path: Option<&std::path::Path>) {
     let home = super::test_process::fresh_dir("devscout-content-home");
-    let mut command = Command::new(std::env::current_exe().unwrap());
+    let mut command = super::test_process::clean_command(std::env::current_exe().unwrap());
     command
         .current_dir(&f.root)
         .args([
