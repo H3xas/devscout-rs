@@ -291,8 +291,15 @@ the missing shape; a `silent` or `leaks` row is not asserted in either direction
   first named argument or an `amqp://`,
   `amqps://`, `http(s)://` or other URI scheme (each reads `unknown`); configuration from sources other than `appsettings.json` and
   `appsettings.*.json` in the project directory (environment variables, compose files, user
-  secrets, the command line, vaults, infrastructure as code), from `Directory.Build.props`
-  `ImplicitUsings` or `Using` items, and the Amazon SQS `Scope` and RabbitMQ `Port` options
+  secrets, the command line, vaults, infrastructure as code), and the Amazon SQS `Scope`
+  and RabbitMQ `Port` options
   properties; queue names derived from an endpoint name formatter and the output of a custom
   formatter; AWS SDK SNS and SQS calls, Lambda event handlers, Azure Service Bus and raw
   RabbitMQ.Client. See [Transport address](fact-export.md#transport-address).
+
+Project-wide transport namespace evidence follows supported props, project, targets and
+explicit imports, with ordered Using Include/Remove and static conditions. Its SDK model
+is pinned to 8.0.121; unknown relevant evaluation withholds the unit's evaluated evidence,
+while unrelated settings and source usings remain independent. Mapping executes no build tool.
+See the [static evaluation boundary](fact-export.md#transport-address) and
+[fixture oracle](../../fixtures/transport-usings/README.md).

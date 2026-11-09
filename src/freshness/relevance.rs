@@ -120,7 +120,10 @@ pub fn is_config_input(rel: &str, scope: &[String]) -> bool {
     if name == "tsconfig.base.json" && dir.is_empty() {
         return true;
     }
-    if !(name.ends_with(".csproj") || name == "Directory.Build.props" || name == "tsconfig.json") {
+    if !(name.ends_with(".csproj")
+        || matches!(name, "Directory.Build.props" | "Directory.Build.targets")
+        || name == "tsconfig.json")
+    {
         return false;
     }
     in_scope || ancestor_dirs_of_scope(scope).iter().any(|a| a == dir)
@@ -219,6 +222,7 @@ pub fn config_pathspecs(scope: &[String]) -> Vec<String> {
             format!("{dir}/")
         };
         out.push(format!(":(literal){prefix}Directory.Build.props"));
+        out.push(format!(":(literal){prefix}Directory.Build.targets"));
         out.push(format!(":(glob){prefix}*.csproj"));
         out.push(format!(":(literal){prefix}tsconfig.json"));
         if dir.is_empty() {

@@ -1,0 +1,1 @@
+<Project><Import Project="Absent.props" Condition="'$(ImplicitUsings)' == 'enable'"/><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>

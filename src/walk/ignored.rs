@@ -107,6 +107,32 @@ impl Ignored {
         Self::parse(&output.stdout)
     }
 
+    /// Checks policy for one dependency, including paths that do not exist yet.
+    /// Tracked paths keep Git's tracked-file exception.
+    pub(crate) fn path_is_ignored(root: &Path, rel: &str) -> Result<bool, IgnoreQueryError> {
+        if !is_repo_relative(rel.as_bytes()) {
+            return Err(unreadable());
+        }
+        if !root.join(".git").exists() {
+            return Ok(false);
+        }
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["--no-optional-locks", "check-ignore", "--quiet", "--", rel])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| IgnoreQueryError(format!("could not run git check-ignore: {e}")))?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(IgnoreQueryError(format!(
+                "git check-ignore exited with {}",
+                output.status
+            ))),
+        }
+    }
+
     /// Splits a NUL-separated `git ls-files` answer into the two sets.
     ///
     /// Git terminates every record, so an answer whose last byte is not that

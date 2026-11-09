@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup Condition="true And !(false Or false)"><Using Include="Fixture.True" Condition="'value' != 'OTHER'"/><Using Include="Fixture.False" Condition="false"/></ItemGroup></Project>
