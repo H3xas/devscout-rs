@@ -19,7 +19,7 @@ use std::process::{Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
-use test_process::TestCommand as Command;
+use test_process::TestCommand;
 
 use serde_json::Value;
 
@@ -144,7 +144,7 @@ impl Workspace {
         workspace
     }
 
-    fn command(&self, cwd: &Path) -> Command {
+    fn command(&self, cwd: &Path) -> TestCommand {
         let mut command = test_process::devscout_command();
         command
             .current_dir(cwd)
@@ -167,7 +167,7 @@ impl Workspace {
             .expect("devscout must run")
     }
 
-    fn batch_command(&self, cwd: &Path, experimental: Option<&str>, args: &[&str]) -> Command {
+    fn batch_command(&self, cwd: &Path, experimental: Option<&str>, args: &[&str]) -> TestCommand {
         let mut command = self.command(cwd);
         command.arg("batch").args(args);
         if let Some(value) = experimental {
@@ -181,7 +181,7 @@ impl Workspace {
     }
 }
 
-fn run_with_input(mut command: Command, input: &[u8]) -> Output {
+fn run_with_input(mut command: TestCommand, input: &[u8]) -> Output {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -202,7 +202,7 @@ fn run_with_input(mut command: Command, input: &[u8]) -> Output {
 
 // Waits for a child whose stdin stays open: a child that reads its stdin
 // never finishes, and the bound fails the test instead of hanging it.
-fn wait_with_open_stdin(mut command: Command) -> Output {
+fn wait_with_open_stdin(mut command: TestCommand) -> Output {
     let child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

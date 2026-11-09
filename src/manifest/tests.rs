@@ -513,7 +513,7 @@ fn scope_for_prefers_explicit_dirs_then_registry_then_dot() {
         .unwrap();
 
         env::set_var("SCOUT_REGISTRY", &reg_path);
-        let result = (|| {
+        {
             assert_eq!(
                 scope_for(&scoped, None).unwrap(),
                 vec!["src".to_string(), "app".to_string()]
@@ -521,8 +521,7 @@ fn scope_for_prefers_explicit_dirs_then_registry_then_dot() {
             assert_eq!(scope_for(&unscoped, None).unwrap(), vec![".".to_string()]);
             let explicit = vec!["a".to_string(), "b".to_string()];
             assert_eq!(scope_for(&scoped, Some(&explicit)).unwrap(), explicit);
-        })();
+        }
         env::remove_var("SCOUT_REGISTRY");
-        result
     })
 }

@@ -24,8 +24,7 @@ fn crates_of(files: &[(&str, &str)]) -> Option<RustCrates> {
         .filter(|(rel, _)| rel.ends_with(".rs"))
         .map(|(rel, _)| rel.to_string())
         .collect();
-    let out = discover(&dir, &[".".to_string()], &rs).unwrap();
-    out
+    discover(&dir, &[".".to_string()], &rs).unwrap()
 }
 
 /// The graph `files` project into: every `.rs` file extracted, the Cargo

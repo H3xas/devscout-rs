@@ -9,7 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use test_process::TestCommand as Command;
+use test_process::TestCommand;
 
 const CHILD_ROOT: &str = "SCOUT_FRESH_BINARY_HOME_ROOT";
 const CHILD_TEST: &str = "fresh_binary_home_ac_3_child";
@@ -20,7 +20,7 @@ fn temp_dir(prefix: &str) -> test_process::TestPath {
         .expect("a temporary directory resolves")
 }
 
-fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
+fn last_env<'a>(command: &'a TestCommand, name: &OsStr) -> Option<Option<&'a OsStr>> {
     command
         .get_envs()
         .filter(|(key, _)| *key == name)
@@ -28,7 +28,7 @@ fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>>
         .map(|(_, value)| value)
 }
 
-fn env_value(command: &Command, name: &str) -> OsString {
+fn env_value(command: &TestCommand, name: &str) -> OsString {
     last_env(command, OsStr::new(name))
         .flatten()
         .unwrap_or_else(|| panic!("{name} is not set"))

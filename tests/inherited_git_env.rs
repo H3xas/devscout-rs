@@ -244,6 +244,22 @@ fn inherited_git_env_ac_2_the_scan_refuses_each_unlisted_form() {
 }
 
 #[test]
+fn test_temp_cleanup_ac_2_owned_command_names_are_not_raw_starts() {
+    let sources = [
+        (HELPER_FILE.to_string(), start_call("program").into_bytes()),
+        (
+            "tests/example.rs".to_string(),
+            b"use test_process::TestCommand as Owned; let owned = TestCommand::new(clean_command(program));".to_vec(),
+        ),
+    ];
+    assert!(scan_sources(&sources, &[]).is_empty());
+    let mixed = "use process::{TestCommand as Owned, Command as Raw};";
+    assert!(scan_one(mixed)
+        .iter()
+        .any(|problem| problem.contains("aliased Command import")));
+}
+
+#[test]
 fn inherited_git_env_ac_2_a_bad_list_entry_is_refused() {
     crate::test_process::run_test(None, || {
         let source = [(
@@ -598,10 +614,7 @@ fn tree_sources() -> Vec<(String, Vec<u8>)> {
 }
 
 fn collect_sources(directory: &Path, root: &Path, sources: &mut Vec<(String, Vec<u8>)>) {
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(_) => return,
-    };
+    let entries = fs::read_dir(directory).expect("read source directory");
     for entry in entries {
         let entry = entry.expect("source entry");
         let path = entry.path();
@@ -651,7 +664,14 @@ fn scan_sources(sources: &[(String, Vec<u8>)], allowed: &[AllowedStart]) -> Vec<
         };
         for (index, line) in text.lines().enumerate() {
             let trimmed = line.trim_start();
-            if trimmed.starts_with("use ") && trimmed.contains("Command as ") {
+            if trimmed.starts_with("use ")
+                && trimmed.match_indices("Command as ").any(|(at, _)| {
+                    !trimmed[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                })
+            {
                 problems.push(format!(
                     "{file}:{}: an aliased Command import hides a start",
                     index + 1
@@ -662,6 +682,13 @@ fn scan_sources(sources: &[(String, Vec<u8>)], allowed: &[AllowedStart]) -> Vec<
         while let Some(offset) = text[cursor..].find(&needle) {
             let at = cursor + offset;
             cursor = at + needle.len();
+            if text[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            {
+                continue;
+            }
             occurrences += 1;
             let line = text[..at].matches('\n').count() + 1;
             let mut open = at + needle.len();

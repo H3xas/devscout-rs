@@ -143,6 +143,21 @@ unittest.main()
                     if paths:
                         self.assertIn("test-temp-retained:", result.stderr)
 
+    @unittest.skipIf(os.name == "nt", "native Windows filenames exclude newline characters")
+    def test_shell_preserves_a_root_ending_in_newline(self):
+        alias = self.root / "chosen"
+        alias.mkdir()
+        root = self.root / "chosen\n"
+        root.mkdir()
+        source = '. tools/test-temp.sh\nexport work\npython3 -c \'import json,os; print(json.dumps(os.environ["work"]))\''
+        env = dict(os.environ, DEVSCOUT_TEST_TMP_ROOT=str(root), DEVSCOUT_TEST_KEEP_FAILED="0")
+        result = subprocess.run(["sh", "-c", source], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result)
+        created = Path(json.loads(result.stdout))
+        self.assertEqual(created.parent.resolve(), root.resolve())
+        self.assertEqual(list(root.iterdir()), [])
+        self.assertEqual(list(alias.iterdir()), [])
+
     def test_python_expected_failure_and_unexpected_success_outcomes(self):
         for mode in ["expected", "unexpected"]:
             root = self.root / mode

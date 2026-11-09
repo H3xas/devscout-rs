@@ -82,7 +82,7 @@ fn assert_claims_after(wanted: &Path) {
     let name = wanted.file_name().unwrap().to_string_lossy().into_owned();
     let mut claims = Vec::new();
     for attempt in 1..=2 {
-        let claimed = test_process::claim_dir(wanted.to_path_buf());
+        let claimed = test_process::claim_dir(wanted);
         assert_eq!(claimed, wanted.with_file_name(format!("{name}-{attempt}")));
         let meta = fs::symlink_metadata(&claimed).expect("stat the claimed dir");
         assert!(

@@ -1,6 +1,6 @@
 #!/bin/sh
 
-test_temp_parent=$(python3 -c 'import sys; sys.path.insert(0, "tools"); from test_temp import inputs; print(inputs()[0].as_posix())') || exit 2
+test_temp_parent=$(python3 -c 'import sys; sys.path.insert(0, "tools"); from test_temp import inputs; print(inputs()[0].as_posix() + "/.")') || exit 2
 work=$(mktemp -d "$test_temp_parent/ds.XXXXXXXX") || exit 1
 
 test_temp_finish() {
