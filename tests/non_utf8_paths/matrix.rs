@@ -316,9 +316,10 @@ fn non_utf8_paths_ac_5_native_publications_are_versioned() {
             artifact(&fx, ".git/scout/manifest.json")["path_encoding"],
             "unix-hex-v1"
         );
+        let context = crate::test_process::TestScope::current();
         std::thread::scope(|scope| {
-            let first = scope.spawn(|| fx.run(&["map", "."]));
-            let second = scope.spawn(|| fx.run(&["map", "."]));
+            let first = scope.spawn(|| context.attach(|| fx.run(&["map", "."])));
+            let second = scope.spawn(|| context.attach(|| fx.run(&["map", "."])));
             assert!(first.join().unwrap().status.success());
             assert!(second.join().unwrap().status.success());
         });
