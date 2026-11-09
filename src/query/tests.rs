@@ -51,8 +51,7 @@ fn write_manifest_fixture(root: &Path, files: &[&str]) {
             serde_json::json!({"purpose": "x", "mtime": 1, "source": "ast"}),
         );
     }
-    let manifest =
-        serde_json::json!({"built_at_head": "deadbeef", "scoped_dirs": ["."], "entries": entries});
+    let manifest = serde_json::json!({"path_encoding": "unix-hex-v1", "built_at_head": "deadbeef", "scoped_dirs": ["."], "entries": entries});
     fs::write(
         dir.join("manifest.json"),
         serde_json::to_string(&manifest).unwrap(),

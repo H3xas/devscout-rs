@@ -23,8 +23,29 @@ its own, unrelated `GRAPH_SCHEMA_VERSION`), and not of the CLI. It is always the
 every object this document covers, so a consumer reading keys positionally sees it before
 anything else.
 
-Today it is always `1`. It bumps only when an existing key is renamed, removed, or given a
+Shared query answers use version `2`. It bumps only when an existing key is renamed, removed, or given a
 different meaning; adding a new key -- the ordinary way this contract grows -- never bumps it.
+
+## Source paths and identifiers
+
+UTF-8 source paths retain their strings. A Unix source path with non-UTF-8 bytes is an object:
+
+```json
+{"encoding":"unix-bytes","hex":"7372632fff2e7473"}
+```
+
+The lowercase hex encodes the complete repository-relative native path. A file-derived identifier
+in that file is `{"file":{"encoding":"unix-bytes","hex":"7372632fff2e7473"},"symbol":"run"}`.
+Ordinary identifiers remain strings. These shapes apply to nested answers, candidates, declaration
+sites, endpoints, test and impact rows, and references to the same identity. Source text and raw
+import text keep their existing content decoding; they are not path encodings.
+
+Human output quotes native filename bytes with an explicit `unix-bytes` label. Use UTF-8 symbol
+queries and candidate picks to read these files. Encoded keys and output objects are not CLI or
+batch input syntax; direct native path arguments are unsupported. Suggested commands contain only
+arguments the UTF-8 input grammar can express. Repository roots, configured scopes and required
+project/configuration paths must still be UTF-8. The separate batch envelope and experimental
+`at` answer keep their own versions; an embedded shared query answer uses version 2.
 
 ## `outcome`
 
@@ -210,7 +231,7 @@ devscout refs Manifest --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "outcome": "ambiguous",
   "query": "Manifest",
   "candidates": [
@@ -229,7 +250,7 @@ devscout refs Stow --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "outcome": "ambiguous",
   "query": "Stow",
   "candidates": [
@@ -255,7 +276,7 @@ always belongs to exactly one candidate.
 
 `next` is the union of the sections' own `next` lists, by the same merge the `members` wrapper
 applies to its members. `outcome` is `hit` when at least one section is, and `zero-hit` otherwise,
-with exit code 0 or 3 to match. `schema_version` stays 1 and the `outcome` set keeps its four
+with exit code 0 or 3 to match. `schema_version` stays 2 and the `outcome` set keeps its four
 values: `sections` is a `status`, not a fifth outcome.
 
 The example below is a real run of `devscout refs Stow --pick all --json` on
@@ -267,7 +288,7 @@ devscout refs Stow --pick all --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "sections",
   "query": "Stow",
   "sections": [
@@ -275,12 +296,12 @@ devscout refs Stow --pick all --json
       "pick": 1,
       "candidate": { "owner": "Nautical.Crew.Hold", "name": "Stow", "file": "Hold.cs", "line": 5 },
       "answer": {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "members",
         "query": "Stow",
         "members": [
           {
-            "schema_version": 1,
+            "schema_version": 2,
             "status": "resolved",
             "query": "Nautical.Crew.Hold.Stow",
             "id": "Nautical.Crew.Hold.Stow",
@@ -314,12 +335,12 @@ devscout refs Stow --pick all --json
       "pick": 2,
       "candidate": { "owner": "Nautical.Crew.IHold", "name": "Stow", "file": "IHold.cs", "line": 5 },
       "answer": {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "members",
         "query": "Stow",
         "members": [
           {
-            "schema_version": 1,
+            "schema_version": 2,
             "status": "resolved",
             "query": "Nautical.Crew.IHold.Stow",
             "id": "Nautical.Crew.IHold.Stow",
@@ -458,7 +479,7 @@ and neither the attribute nor the project vouch reaches it. Such a row
 writes `via: "path"` where a project-vouched row writes `via: "project"`, and the default
 renderer marks it ` (test path)`. `impact`'s `testsAffected` reads the same definition.
 
-None of these additions changes `schema_version`; it stays `1`.
+None of these additions changes the query-answer [schema_version](#schema_version).
 
 `why` is derived entirely from what the graph already persists on the edge that produced the row:
 its kind, and, for a `uses-member` edge, its `tier` (`ext`, `guess`, or absent, meaning precise).
@@ -499,7 +520,7 @@ query.
 | --- | --- |
 | `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
 | `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
-| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a `git status` record whose path is not UTF-8 and has the shape of an indexed file or a configuration input, because the index cannot name that path. |
+| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
@@ -572,8 +593,8 @@ the line are absent from every other answer, C# member answers included.
 
 `stats.ts.template_unsupported_count` is the row count, also omitted when zero. A repository
 without a component class has neither key. Template edges count in
-`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version,
-and `schema_version` stays `1`.
+`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version
+or the query-answer [schema_version](#schema_version).
 
 ## `bus-hop`
 
@@ -661,12 +682,12 @@ devscout refs CountItems --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "members",
   "query": "CountItems",
   "members": [
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "status": "resolved",
       "query": "CountItems",
       "id": "Widgetworks.Catalog.InMemoryCatalogStore.CountItems",
@@ -720,7 +741,7 @@ devscout read InMemoryCatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "resolved",
   "query": "InMemoryCatalogStore",
   "id": "Widgetworks.Catalog.InMemoryCatalogStore",
@@ -801,7 +822,7 @@ devscout impact ICatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "query": "ICatalogStore",
   "status": "resolved",
   "kind": "symbol",
@@ -864,7 +885,7 @@ devscout tests InMemoryCatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "resolved",
   "query": "InMemoryCatalogStore",
   "symbol": "Widgetworks.Catalog.InMemoryCatalogStore",
@@ -912,4 +933,4 @@ in path order:
 The key is a file-name hint and not test evidence. A name match means the file and the symbol share
 a stem. It does not mean that the file tests the symbol. A consumer must not read `nameHint` as
 coverage. A symbol with at least one row carries no `nameHint` key at all. So does a file reached
-over a possible route. `schema_version` stays `1`.
+over a possible route. `schema_version` stays `2`.

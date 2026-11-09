@@ -109,6 +109,29 @@ fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, Expor
             graph.schema_version
         )));
     }
+    let manifest = crate::manifest::read_manifest(root)
+        .map_err(|_| ExportRefusal::ArtifactUnreadable("the manifest does not parse".into()))?
+        .ok_or_else(|| ExportRefusal::ArtifactMissing("the manifest".into()))?;
+    let entries = manifest
+        .get("entries")
+        .and_then(crate::manifest::Value::as_object)
+        .ok_or_else(|| {
+            ExportRefusal::ArtifactUnreadable("the manifest has no source entries".into())
+        })?;
+    if entries
+        .iter()
+        .any(|(key, _)| crate::repo_path::RepoPath::from_key(key).is_err())
+    {
+        return Err(ExportRefusal::ArtifactUnreadable(
+            "invalid repository-relative path encoding".into(),
+        ));
+    }
+    if !crate::manifest::has_current_paths(&manifest) {
+        return Err(ExportRefusal::UnknownGeneration(
+            "the manifest path encoding is not supported".into(),
+        ));
+    }
+
     if ArtifactIdentity::of(&graph_path) != Some(expected_graph)
         || ArtifactIdentity::of(&manifest_path) != record.artifacts.manifest
     {
@@ -133,6 +156,14 @@ fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, Expor
         return Err(ExportRefusal::IndexChanged(
             "the index moved while the export ran".to_string(),
         ));
+    }
+    if digests
+        .files
+        .keys()
+        .chain(entries.iter().map(|(key, _)| key))
+        .any(|key| key.contains('\0'))
+    {
+        return Err(ExportRefusal::UnsupportedPathEncoding("export requires a UTF-8-only indexed scope; rename the source or choose such a scope, then remap".into()));
     }
     Ok(Snapshot {
         record,
@@ -162,9 +193,14 @@ fn published_record(root: &Path) -> Result<Record, ExportRefusal> {
         } else {
             ExportRefusal::NoIndex("this repository has no index".to_string())
         }),
-        RecordState::Uncertifiable => Err(ExportRefusal::LegacyIndex(
-            "the index record is not a shape this build certifies".to_string(),
-        )),
+        RecordState::Uncertifiable => {
+            record::validate_path_encodings(root).map_err(|_| {
+                ExportRefusal::ArtifactUnreadable(crate::repo_path::INVALID_ENCODING.into())
+            })?;
+            Err(ExportRefusal::LegacyIndex(
+                "the index record is not a shape this build certifies".to_string(),
+            ))
+        }
         RecordState::InProgress(_) => Err(ExportRefusal::IndexChanged(
             "a `map` is running in this repository".to_string(),
         )),

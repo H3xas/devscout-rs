@@ -12,6 +12,7 @@ use crate::extract::Extent;
 /// Represents `AlsoIn`.
 pub struct AlsoIn {
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line value.
     pub line: usize,
@@ -21,6 +22,7 @@ pub struct AlsoIn {
 /// Represents `Def`.
 pub struct Def {
     /// The id value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
     pub id: String,
     /// The name value.
     pub name: String,
@@ -29,6 +31,7 @@ pub struct Def {
     /// The kind value.
     pub kind: String,
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line value.
     pub line: usize,

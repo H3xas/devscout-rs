@@ -239,7 +239,7 @@ pub fn load_graph_index_with<'g>(
     opts: IndexOptions,
 ) -> GraphIndex<'g> {
     let manifest_value = match manifest::read_manifest(root) {
-        Ok(v) => v,
+        Ok(v) => v.filter(manifest::has_current_paths),
         Err(_) => None, // corrupt manifest.json: fail open, see module header
     };
     let manifest_present = manifest_value.is_some();

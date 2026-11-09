@@ -266,7 +266,7 @@ impl Resolver<'_> {
     }
 
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
-        let Some(path) = join_written(dir_of(file), spec) else {
+        let Some(path) = join_written(&dir_of(file), spec) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         let strict =
@@ -596,18 +596,21 @@ impl Resolver<'_> {
         self.config
             .workspaces
             .as_ref()
-            .and_then(|workspaces| workspaces.nearest(&format!("{}/package.json", package.dir)))
+            .and_then(|workspaces| {
+                join_rel(&package.dir, "package.json").and_then(|file| workspaces.nearest(&file))
+            })
             .is_some_and(|workspace| workspace.members.contains_key(&name))
     }
 
     fn probe_typescript(&self, path: &str) -> Option<String> {
-        let extension = extension_of(path);
+        let extension_owned = extension_of(path);
+        let extension = extension_owned.as_str();
         if is_typescript_extension(extension) {
             return self.files.contains(path).then(|| path.to_string());
         }
         let stem = match extension {
-            "" => path,
-            ".js" | ".jsx" | ".mjs" | ".cjs" => &path[..path.len() - extension.len()],
+            "" => path.to_string(),
+            ".js" | ".jsx" | ".mjs" | ".cjs" => crate::repo_path::strip_suffix(path, extension)?,
             _ => return None,
         };
         let candidates: &[&str] = match extension {
@@ -619,7 +622,7 @@ impl Resolver<'_> {
             _ => return None,
         };
         candidates.iter().find_map(|suffix| {
-            let candidate = format!("{stem}{suffix}");
+            let candidate = crate::repo_path::append_suffix(&stem, suffix)?;
             self.files.contains(candidate.as_str()).then_some(candidate)
         })
     }
@@ -668,7 +671,8 @@ impl Resolver<'_> {
         if is_declaration(path) {
             return None;
         }
-        let extension = extension_of(path);
+        let extension_owned = extension_of(path);
+        let extension = extension_owned.as_str();
         if is_typescript_extension(extension) {
             if matches!(rows, Rows::Written) {
                 return self.files.contains(path).then(|| path.to_string());
@@ -687,15 +691,15 @@ impl Resolver<'_> {
             _ => &[".ts", ".tsx", ".js", ".jsx", extension],
         };
         let stem = if extension.is_empty() || !is_javascript_extension(extension) {
-            path
+            path.to_string()
         } else {
-            &path[..path.len() - extension.len()]
+            crate::repo_path::strip_suffix(path, extension)?
         };
         for suffix in candidates {
             let candidate = if *suffix == extension && !extension.is_empty() && stem == path {
                 path.to_string()
             } else {
-                format!("{stem}{suffix}")
+                crate::repo_path::append_suffix(&stem, suffix)?
             };
             if !is_declaration(&candidate) && self.files.contains(candidate.as_str()) {
                 return Some(candidate);
@@ -707,7 +711,7 @@ impl Resolver<'_> {
     /// The replacement row TypeScript 5.9.3 applies to a TypeScript-extension
     /// name: the name's own extension, then the JavaScript twin's row.
     fn probe_stem(&self, path: &str, extension: &str) -> Option<String> {
-        let stem = &path[..path.len() - extension.len()];
+        let stem = crate::repo_path::strip_suffix(path, extension)?;
         let candidates: &[&str] = match extension {
             ".ts" => &[".ts", ".tsx", ".js", ".jsx"],
             ".tsx" => &[".tsx", ".ts", ".jsx", ".js"],
@@ -715,7 +719,7 @@ impl Resolver<'_> {
             _ => &[".cts", ".cjs"],
         };
         candidates.iter().find_map(|suffix| {
-            let candidate = format!("{stem}{suffix}");
+            let candidate = crate::repo_path::append_suffix(&stem, suffix)?;
             self.files.contains(candidate.as_str()).then_some(candidate)
         })
     }

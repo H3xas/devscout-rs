@@ -9,7 +9,7 @@
 /// is renamed, removed, or given a different meaning -- adding a new key, as
 /// `schema_version` and `why` themselves were added, never requires a bump. A
 /// consumer should ignore any key it does not recognise.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
 /// One of the four words a query verb's `--json` answer names its result
 /// with.

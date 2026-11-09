@@ -110,6 +110,9 @@ jobs:
       - name: Test
         run: cargo test --all-targets
 
+      - name: Native source filename evidence (Linux)
+        run: python3 tools/check-native-paths.py
+
       # The export contract's second reader: a dependency-free Node check
       # streams each pinned export, validates every line against the committed
       # schema and recomputes the trailer's payload digest, then refuses each

@@ -47,14 +47,15 @@ pub(in crate::tsgraph) fn is_module(package: &Package) -> bool {
 // A target with no suffix, or with one it does not recognize, can only match
 // that indexed entry; it never gains a source or output extension.
 pub(super) fn supported_target_extension(path: &str) -> bool {
-    let extension = extension_of(path);
+    let extension_owned = extension_of(path);
+    let extension = extension_owned.as_str();
     is_typescript_extension(extension) || is_javascript_extension(extension)
 }
 
 pub(in crate::tsgraph) fn is_declaration(path: &str) -> bool {
     [".d.ts", ".d.mts", ".d.cts"]
         .iter()
-        .any(|suffix| path.ends_with(suffix))
+        .any(|suffix| crate::repo_path::has_suffix(path, suffix))
 }
 
 pub(in crate::tsgraph) fn package_name(spec: &str) -> (String, String) {

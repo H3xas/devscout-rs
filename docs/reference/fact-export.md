@@ -207,6 +207,7 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | `artifact-missing` | A private artifact the export reads is absent |
 | `artifact-unreadable` | A private artifact, including the digest table, is present but cannot be read or parsed |
 | `unknown-generation` | An unsupported artifact format/version, or a readable digest table already belonging to another publication generation |
+| `unsupported-path-encoding` | Indexed source coverage contains a non-UTF-8 native path; choose a UTF-8-only scope or rename the source, then remap |
 | `index-changed` | A running/interrupted `map`, or a record/generation or artifact transition observed during export (including a digest table changing during its strict read) |
 
 The export reads one published generation or refuses: it brackets its reads with
@@ -215,6 +216,14 @@ digest table is required even for a clean tree. Static missing, unreadable, unsu
 foreign-generation tables retain the refusal causes above; copied graph/manifest identities
 remain uncertifiable even when their bytes match. These failures do not imply that the index
 moved during export. An observed closing transition takes precedence over a static refusal.
+
+A valid non-UTF-8 source identity anywhere in indexed coverage refuses before stdout or an output
+destination is written, including a source indexed only by the manifest and digest table. An
+existing destination is unchanged. An ignored filename that contributes no indexed source does not
+trigger the refusal. Malformed encoded identities report `artifact-unreadable`. The fact-stream
+schema is unchanged and requires UTF-8-only source coverage; repeating `map` alone cannot remove
+this restriction.
+
 `legacy-index`, `no-index` and `no-index-state` are the compatibility story for
 older indexes — the recovery is always one `devscout map`.
 

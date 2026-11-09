@@ -56,10 +56,11 @@ fn normalize(s: &str) -> String {
 // The file name's last path segment without its last extension, or `None` for
 // a segment that carries no extension at all -- a bare `.spec` has no stem to
 // match on, so it is never a candidate rather than matching on its own dot.
-fn stem(file: &str) -> Option<&str> {
-    let segment = file.rsplit('/').next()?;
+fn stem(file: &str) -> Option<String> {
+    let path = crate::repo_path::RepoPath::from_key(file).ok()?;
+    let segment = path.file_name_utf8()?;
     let dot = segment.rfind('.')?;
-    (dot > 0).then(|| &segment[..dot])
+    (dot > 0).then(|| segment[..dot].to_string())
 }
 
 /// Whether the test file `file` is named after `name` under the stem rule.
@@ -72,7 +73,7 @@ pub fn stem_matches(name: &str, file: &str) -> bool {
     let Some(stem) = stem(file) else {
         return false;
     };
-    let normalized = normalize(stem);
+    let normalized = normalize(&stem);
     let wanted = normalize(name);
     AFFIXES
         .iter()

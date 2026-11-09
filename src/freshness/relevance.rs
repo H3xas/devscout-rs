@@ -29,9 +29,8 @@ use crate::walk::{SKIP_DIRS, SOURCE_EXT};
 /// under `dir/`.
 #[must_use]
 pub fn is_within_scope(rel: &str, scope: &[String]) -> bool {
-    scope
-        .iter()
-        .any(|d| d == "." || rel == d || rel.starts_with(&format!("{d}/")))
+    crate::repo_path::RepoPath::from_key(rel)
+        .is_ok_and(|path| scope.iter().any(|dir| path.in_scope(dir)))
 }
 
 /// The directory part of a `/`-joined relative path, `""` at the repo root.
@@ -56,25 +55,23 @@ fn has_skipped_component(dir: &str) -> bool {
     dir.split('/').any(|part| SKIP_DIRS.contains(&part))
 }
 
-/// The substring from a file name's last `.` onward, matching
-/// `walk::extension_of` (and therefore [`SOURCE_EXT`]'s own matching rule).
-fn extension_of(name: &str) -> &str {
-    match name.rfind('.') {
-        Some(i) => &name[i..],
-        None => "",
-    }
-}
-
 /// Whether `rel` is a source file `map` would index inside `scope`.
 #[must_use]
 pub fn is_indexed_path(rel: &str, scope: &[String]) -> bool {
-    if rel.is_empty() || !is_within_scope(rel, scope) {
+    let Ok(path) = crate::repo_path::RepoPath::from_key(rel) else {
+        return false;
+    };
+    if !scope.iter().any(|dir| path.in_scope(dir)) {
         return false;
     }
-    if has_skipped_component(dir_of(rel)) {
-        return false;
-    }
-    SOURCE_EXT.contains(&extension_of(name_of(rel)))
+    let mut parts: Vec<_> = path.components().collect();
+    parts.pop();
+    !parts
+        .iter()
+        .any(|part| SKIP_DIRS.iter().any(|skip| part == &skip.as_bytes()))
+        && SOURCE_EXT
+            .iter()
+            .any(|ext| path.bytes().ends_with(ext.as_bytes()))
 }
 
 /// The directories strictly between a scope directory and the repo root.
@@ -176,16 +173,15 @@ pub fn is_watched(rel: &str, scope: &[String], config_inputs: &BTreeMap<String, 
         || (is_package_input(rel) && reads_packages(config_inputs.keys()))
 }
 
-/// [`is_watched`] for a `git status` record whose path is not UTF-8, judged by
-/// shape the way [`is_relevant_non_utf8`] judges it. No recorded input is named
-/// by such a path.
+/// Whether an unsupported native configuration shape prevents certification.
+/// Source candidates use exact keys through [`is_watched`] instead.
 #[must_use]
 pub fn is_watched_non_utf8(
     lossy: &str,
     scope: &[String],
     config_inputs: &BTreeMap<String, String>,
 ) -> bool {
-    is_relevant_non_utf8(lossy, scope)
+    is_config_input(lossy, scope)
         || (is_package_input(lossy) && reads_packages(config_inputs.keys()))
 }
 

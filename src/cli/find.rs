@@ -170,7 +170,10 @@ fn find_result_out(
         let purpose = h.purpose.as_deref().unwrap_or("undefined");
         let agent = if h.source == "agent" { " [agent]" } else { "" };
         let line = decl_line_by_file.get(&h.path).copied().unwrap_or(1);
-        format!("{}:{line}: {purpose}{agent}", h.path)
+        format!(
+            "{}:{line}: {purpose}{agent}",
+            crate::repo_path::human_path(&h.path)
+        )
     }));
     if r.hits.len() > cap {
         lines.push(format!("… +{} more (refine query)", r.hits.len() - cap));

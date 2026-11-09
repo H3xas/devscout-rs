@@ -149,3 +149,41 @@ fn escaped_string_values_ac_5_the_legacy_base_url_join_reads_a_backslash_as_slas
         Some("k/l.ts")
     );
 }
+
+fn native_relative_files() -> [String; 2] {
+    [
+        b"app/dir-\xff\\literal/use.ts".as_slice(),
+        b"app/dir-\xff\\literal/k/l.ts",
+    ]
+    .map(|bytes| crate::repo_path::RepoPath::from_bytes(bytes).unwrap().key())
+}
+
+#[test]
+fn non_utf8_paths_ac_3_legacy_relative_specifiers_preserve_native_parent() {
+    let root = workspace("node10");
+    let keys = native_relative_files();
+    let files = keys.each_ref().map(String::as_str);
+    for spec in [r"./k\l", r".\k\l", "./k/l"] {
+        assert_eq!(
+            legacy(&root, &files, &keys[0], spec),
+            Some(keys[1].clone()),
+            "{spec}"
+        );
+    }
+}
+
+#[test]
+fn non_utf8_paths_ac_3_declared_relative_specifiers_preserve_native_parent() {
+    let keys = native_relative_files();
+    let files = keys.each_ref().map(String::as_str);
+    for mode in MODES {
+        let root = workspace(mode);
+        for spec in [r"./k\l", r".\k\l", "./k/l"] {
+            assert_eq!(
+                answered(&root, &files, spec),
+                Some(keys[1].clone()),
+                "{mode} {spec}"
+            );
+        }
+    }
+}

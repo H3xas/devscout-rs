@@ -73,3 +73,21 @@ fn freshness_cause_ac_5_digest_read_transition_overrides_read_failure() {
         Err(DigestReadError::Changed)
     );
 }
+
+#[test]
+fn non_utf8_paths_ac_5_digest_path_failure_keeps_transition_precedence() {
+    for key in ["\0unix:ff00", "\0unix:666f6f2e6373", "../outside.cs"] {
+        let root = super::tests::scratch("digest-path-transition");
+        write_digests(&root, "generation", &BTreeMap::new()).unwrap();
+        let path = digest_path(&root);
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        value["files"][key] = serde_json::json!("digest");
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(read_digests_strict(&root), Err(DigestReadError::Unreadable));
+        assert_eq!(
+            read_digests_bracketed(&root, &mut |p| fs::remove_file(p).unwrap()),
+            Err(DigestReadError::Changed)
+        );
+    }
+}
