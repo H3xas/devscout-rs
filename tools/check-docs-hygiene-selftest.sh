@@ -293,6 +293,7 @@ if [ "$skip_inherited_variables_case" -eq 0 ]; then
   new_fixture inherited-git-variables
   decoy="$fixture"
   cp "$self" "$decoy/tools/check-docs-hygiene-selftest.sh"
+  cp tools/test-temp.sh tools/test_temp.py "$decoy/tools/"
   snapshot_git_dir "$decoy/.git" > "$work/inherited-git-variables-before"
 
   child_status=0
