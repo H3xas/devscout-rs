@@ -96,15 +96,7 @@ fn diff_files(root: &Path, index: &Path) -> String {
             .unwrap();
         remaining = &remaining[end + 1..];
         assert_eq!(length, remaining.len());
-        let scratch = std::env::temp_dir().join(format!(
-            "scout-pair-diff-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&scratch).unwrap();
+        let scratch = test_process::fresh_dir("scout-pair-diff");
         let path = scratch.join("index");
         fs::write(&path, remaining).unwrap();
         Some(path)

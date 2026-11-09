@@ -14,6 +14,8 @@ changing.
 The `at` answer has its own shape, described under [`at`](#at): it shares the `schema_version`
 and `outcome` keys, and it carries no `next`, `why` or `freshness` key.
 
+A `batch` record has its own shape too, described under [`batch`](#batch).
+
 ## `schema_version`
 
 `schema_version` is the version of the answer *shape* -- not of the graph (`graph.json` carries
@@ -136,6 +138,56 @@ devscout at InMemoryCatalogStore.cs:11 --json
   "parseErrors": false,
   "outcome": "hit"
 }
+```
+
+## `batch`
+
+`batch` is Experimental. If `SCOUT_EXPERIMENTAL` does not name `batch`, the verb refuses. The
+[stability page](stability.md#experimental) gives the tier rules. It reads lines from stdin. Each line is one JSON
+array of strings: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, without
+the program name. `-C <dir>` pairs can come before the verb, and they start from the directory
+that the batch started in.
+
+Each line gets one record on stdout: one JSON object on one line. The records come in input order,
+and each record is written before the batch reads the next line. A record has its keys in this
+order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | The version of the record shape, separate from the `schema_version` of a query answer. Always `1`. |
+| `line` | The one-based number of the input line. |
+| `argv` | The array that the line holds. For a line that holds no array of strings, `null`. |
+| `exit` | The exit status of the single call with the same arguments. |
+| `stdout` | The stdout text of that single call. |
+| `stderr` | The stderr text of that single call, the freshness warning and the zero-hit note included. |
+
+The record carries no `outcome` key. The `stdout` of a `--json` line holds the answer with its own
+`outcome`.
+
+A line that is not one JSON array of one or more strings gets a usage record: `exit` is `2`,
+`stdout` is the `batch` usage with a newline, and `stderr` is empty. A line whose verb is not one
+of the five gets the same usage record, with the array in `argv`. A usage record runs nothing.
+JSON white space can come before and after the array, and a last line without a newline counts.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository, with these three input lines:
+
+```
+SCOUT_EXPERIMENTAL=batch devscout batch < lines.jsonl
+```
+
+```jsonl
+["refs","ICatalogStore","--compact"]
+["find","NoSuchName"]
+["map"]
+```
+
+The batch writes these three records:
+
+```jsonl
+{"schema_version":1,"line":1,"argv":["refs","ICatalogStore","--compact"],"exit":0,"stdout":"Widgetworks.Catalog.ICatalogStore  (interface)  1 inbound (showing 1)\ndef: ICatalogStore.cs:3\nin:inherits (1):\n  InMemoryCatalogStore.cs:5\nsummary: edges=1 shown=1 dropped=0 ambiguous=0\nnext: devscout tests Widgetworks.Catalog.ICatalogStore | devscout impact ICatalogStore.cs\n","stderr":""}
+{"schema_version":1,"line":2,"argv":["find","NoSuchName"],"exit":3,"stdout":"no matches for \"NoSuchName\" (run 'devscout map' if manifest is missing)\n","stderr":"devscout find: zero hits — the manifest was searched and nothing matched. Not an error; fall back to text search (rg/grep) rather than rephrasing.\n"}
+{"schema_version":1,"line":3,"argv":["map"],"exit":2,"stdout":"usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests\n","stderr":""}
 ```
 
 ## The `ambiguous` envelope
@@ -441,19 +493,28 @@ query.
 | `"stale"` | The index is behind the working tree. | `indexedHead`, `currentHead` (both full-length, unlike the truncated stderr warning), `changedFiles` (indexed files and configuration inputs whose bytes differ from the indexed bytes, plus added and deleted relevant files) |
 | `"unknown"` | Freshness could not be established either way. | `reason`, one of the words below |
 
-`freshness.reason` is one of five words:
+`freshness.reason` is one of six words:
 
 | `reason` | Meaning |
 | --- | --- |
-| `"no-index-state"` | No `index-state.json`, or one this build cannot certify: an index built by 0.9.0, an interrupted one, or a corrupt one. The stderr line distinguishes a missing record, which stays silent, from an uncertifiable one, which asks for a re-run. |
+| `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
+| `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
 | `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a `git status` record whose path is not UTF-8 and has the shape of an indexed file or a configuration input, because the index cannot name that path. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
-| `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
+| `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
 
-`changedFiles` counts files by their bytes, never by size or modification time, and includes
+Freshness requires a usable digest table matching the published generation, even on a clean
+working tree. A copied or restored artifact with a different file identity is uncertifiable;
+equal bytes do not repair its certificate. Static metadata failures give rebuild advice without
+claiming movement during the query. An observed transition takes precedence over a static failure.
+
+`changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or
-`Cargo.toml`, and a new file the walk would index.
+`Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
+resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
+`package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
+missing at map time counts when it appears. A file that Git ignores is not counted.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr
@@ -503,7 +564,7 @@ the line are absent from every other answer, C# member answers included.
 | `reason` | The site |
 |---|---|
 | `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
-| `unparsed-expression` | a binding or interpolation expression the scanner cannot parse |
+| `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
 | `unknown-member` | a read that is not a template local, not `true`, `false`, `null`, `undefined`, `this` or `$any`, and not a member of the component class. A member inherited from a base class is one. |

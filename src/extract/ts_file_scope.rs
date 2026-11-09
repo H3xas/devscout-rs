@@ -6,6 +6,7 @@ use super::point::{Extent, Point};
 use super::text::{named_children, text};
 use super::ts_fragment_types::TsFragmentDef;
 use super::ts_purpose::{ts_declared_name, ts_pattern_names};
+use super::ts_string_value::string_value;
 
 #[derive(Debug, Clone)]
 pub(super) struct TsDecl {
@@ -103,13 +104,7 @@ pub(super) fn require_spec(declarator: Node, src: &[u8]) -> Option<String> {
     if first.kind() != "string" {
         return None;
     }
-    Some(
-        named_children(first)
-            .into_iter()
-            .find(|n| n.kind() == "string_fragment")
-            .map(|n| text(n, src))
-            .unwrap_or_default(),
-    )
+    string_value(first, src)
 }
 
 fn declaration_of(stmt: Node) -> Node {

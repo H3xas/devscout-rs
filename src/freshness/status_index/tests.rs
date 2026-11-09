@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::fixtures::*;
-use super::unix::test_support::{force, Step};
+use super::test_support::{force, Step};
 use super::unix::{classify, key, Entry};
 use super::{read, Cause, Outcome};
 use crate::freshness::record::owner_of;

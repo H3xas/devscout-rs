@@ -12,7 +12,9 @@
 use serde::{Deserialize, Serialize};
 
 mod entities;
+mod entity_names;
 mod expr;
+mod lexer;
 mod markup;
 mod micro;
 mod scope;
@@ -21,7 +23,13 @@ mod scope;
 mod entity_tests;
 
 #[cfg(test)]
+mod number_tests;
+
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod this_tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json
 /// sorts rows of one line by.
@@ -30,7 +38,8 @@ mod tests;
 pub enum GapReason {
     /// A line that opens a built-in control flow block (`@if`, `@for`, ...).
     ControlFlowBlock,
-    /// A binding or interpolation expression the scanner cannot parse.
+    /// A binding, event, microsyntax or interpolation expression the scanner
+    /// cannot parse or refuses whole.
     UnparsedExpression,
     /// A literal `templateUrl` that names no file in the indexed root.
     TemplateUrlUnresolved,
@@ -76,3 +85,9 @@ pub struct TemplateScan {
 pub fn scan_template(text: &str, first_line: usize) -> TemplateScan {
     scope::walk(markup::events(text, first_line))
 }
+
+#[cfg(test)]
+mod literal_entity_tests;
+
+#[cfg(test)]
+mod lexer_tests;

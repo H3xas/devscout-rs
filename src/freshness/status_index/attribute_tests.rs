@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::fixtures::*;
-use super::unix::test_support::{force, take_source, Source, Step};
+use super::test_support::{force, take_source, Source, Step};
 use super::{read, Outcome};
 use crate::freshness::status::shared_status_paths;
 

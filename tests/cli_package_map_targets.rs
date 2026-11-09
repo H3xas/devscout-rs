@@ -2,14 +2,10 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Project {
     root: PathBuf,
@@ -19,11 +15,7 @@ struct Project {
 
 impl Project {
     fn new(files: &[(&str, &str)]) -> Self {
-        let root = env::temp_dir().join(format!(
-            "devscout-package-map-targets-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-package-map-targets");
         let repo = root.join("repo");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();

@@ -66,9 +66,19 @@
 //!   skip-worktree bit of a vivified sparse-checkout file, never reaches a
 //!   copy. `stop` covers an input the reader cannot frame.
 //! - A read holds a shared lock on the worktree's reader lock until its Git run
-//!   exits. Old copies, snapshots, dead Git locks and temporary files are
-//!   removed only under the exclusive lock, which a read only tries for, so no
-//!   read waits and no copy is removed under a running read.
+//!   exits, and checks after the lock that the locked file is the file at its
+//!   name. A lock on a file that was unlinked or replaced under the read gives
+//!   the shared read. Old copies, snapshots, dead Git locks and temporary files
+//!   are removed only under the exclusive lock, which a read only tries for, so
+//!   no read waits and no copy is removed under a running read. The cleanup
+//!   makes the same check after its own lock.
+//! - A worktree key is live while it is the common Git folder, while its
+//!   `worktrees/` entry holds a `locked` file, or while that entry's `gitdir`
+//!   names an existing path. An entry with neither is dead, even while its
+//!   folder stands. A read also removes the files of every dead worktree,
+//!   under that key's exclusive lock and after a second check of its liveness,
+//!   and it removes that key's reader lock last. A live set that cannot be read
+//!   in full removes nothing.
 //! - A failed snapshot or status step, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
 //!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
 //!   index: today's read, with `--no-optional-locks` so it never takes
@@ -246,40 +256,12 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use std::process::Stdio;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn scratch(label: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let wanted = std::env::temp_dir().join(format!(
-            "scout-freshness-status-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::canonicalize(claim(wanted)).unwrap()
-    }
-
-    // Claims a new directory at `wanted`, or at the first free `-<n>` variant: a
-    // repeated process id and counter must not reopen an earlier run's directory
-    // and with it the files a test expects to have created itself.
-    fn claim(wanted: PathBuf) -> PathBuf {
-        let name = wanted
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        for attempt in 0..10_000u32 {
-            let candidate = if attempt == 0 {
-                wanted.clone()
-            } else {
-                wanted.with_file_name(format!("{name}-{attempt}"))
-            };
-            match fs::create_dir(&candidate) {
-                Ok(()) => return candidate,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
-            }
-        }
-        panic!("no free scratch directory name for {}", wanted.display());
+        fs::canonicalize(crate::test_process::fresh_dir(&format!(
+            "scout-freshness-status-{label}"
+        )))
+        .unwrap()
     }
 
     fn git(dir: &Path, args: &[&str]) {
@@ -590,7 +572,7 @@ mod tests {
         fs::create_dir(&stale).unwrap();
         fs::write(stale.join("a.cs"), "class A { }\n").unwrap();
 
-        let claimed = claim(stale.clone());
+        let claimed = crate::test_process::claim_dir(stale.clone());
 
         assert_ne!(
             claimed, stale,

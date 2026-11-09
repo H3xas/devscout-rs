@@ -10,8 +10,9 @@ a fixture solution with its own committed fact document.
 `Widgets.cs` is unchanged from before per-reference occurrence facts existed, and keeps exercising
 the declared-symbol/diagnostic facts the protocol document must be able to carry:
 
-- `Widget.Render()` and `Widget.Render(bool)` sit on the same source line -- two same-line
-  occurrences and two overloads of one name at once.
+- `Widget.Render()` and `Widget.Render(bool)` are declared on the same source line. `Callers.cs`
+  supplies the two same-line invocations, so one name has two declarations and two overloads at
+  once.
 - `Widget.Load()` calls a method that does not exist (`CS1061`) -- a failed binding, which demotes
   the whole unit's `coverage.state` to `incomplete` with the compiler's own reason.
 - `Widget.Reference()` references an undeclared identifier (`CS0103`) -- an unresolved site,

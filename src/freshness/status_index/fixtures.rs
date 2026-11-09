@@ -7,7 +7,6 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::unix::{identity_key, kept_name, key};
@@ -16,37 +15,11 @@ use crate::freshness::record::owner_of;
 use crate::freshness::status::{git_status_paths, shared_status_paths, StatusPaths};
 use crate::layout;
 
-pub(super) static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 pub(super) fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let wanted = std::env::temp_dir().join(format!(
-        "scout-status-copy-{label}-{}-{n}",
-        std::process::id()
-    ));
-    fs::canonicalize(claim(wanted)).unwrap()
-}
-
-// A repeated process id and counter must not reopen an earlier run's
-// directory, whose copies and locks the test would then count as its own.
-pub(super) fn claim(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
-        }
-    }
-    panic!("no free scratch directory name for {}", wanted.display());
+    fs::canonicalize(crate::test_process::fresh_dir(&format!(
+        "scout-status-copy-{label}"
+    )))
+    .unwrap()
 }
 
 pub(super) fn git(dir: &Path, args: &[&str]) -> String {
@@ -96,6 +69,65 @@ pub(super) fn write(root: &Path, rel: &str, body: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, body).unwrap();
+}
+
+/// A detached linked worktree of `root`, at a path beside it.
+pub(super) fn linked(root: &Path, label: &str) -> PathBuf {
+    let path = root.with_file_name(format!(
+        "{}-{label}",
+        root.file_name().unwrap().to_string_lossy()
+    ));
+    git(
+        root,
+        &["worktree", "add", "-q", "--detach", path.to_str().unwrap()],
+    );
+    path
+}
+
+/// The shared Git directory of `root`.
+pub(super) fn common(root: &Path) -> PathBuf {
+    crate::repo::git_common_dir(root).unwrap()
+}
+
+/// The key the status directory names one worktree's files by.
+pub(super) fn worktree_key(root: &Path) -> String {
+    key(owner_of(root).unwrap().as_bytes())
+}
+
+/// Every worktree key the names of `dir` carry.
+pub(super) fn keys_in(dir: &Path) -> BTreeSet<String> {
+    entries(dir)
+        .iter()
+        .filter_map(|name| super::names::key_of(name).map(str::to_owned))
+        .collect()
+}
+
+/// The names of `dir` that belong to one worktree key.
+pub(super) fn names_of(dir: &Path, worktree: &str) -> Vec<String> {
+    entries(dir)
+        .into_iter()
+        .filter(|name| super::names::key_of(name) == Some(worktree))
+        .collect()
+}
+
+/// Writes one name of each form the cleanup removes for `worktree`.
+pub(super) fn plant(dir: &Path, worktree: &str) -> Vec<String> {
+    let identity = "0123456789abcdef";
+    let names = vec![
+        format!("{worktree}.{identity}.pair"),
+        format!("{worktree}.publish.7.0"),
+        format!("{worktree}.snapshot.7.0"),
+        format!("{worktree}.snapshot.7.0.lock"),
+        format!("{worktree}.{identity}.index"),
+        format!("{worktree}.{identity}.index.lock"),
+        format!(".{worktree}.{identity}.index.tmp.7.0"),
+        format!("{worktree}.readers"),
+    ];
+    fs::create_dir_all(dir).unwrap();
+    for name in &names {
+        fs::write(dir.join(name), b"planted").unwrap();
+    }
+    names
 }
 
 /// Gives every file in `names` a new modification time and the same bytes.

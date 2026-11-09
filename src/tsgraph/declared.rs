@@ -2,11 +2,12 @@ use std::collections::HashSet;
 
 use super::config::ModuleConfig;
 use super::disclosure::Reason;
-use super::modes::Mode;
-use super::package_map::{self, MapMatch};
+use super::modes::{Mode, ModuleKind};
+use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
-    alias_targets, dir_of, extension_of, join_rel, resolve_specifier, scope_for, TsAliasScopes,
+    alias_targets, dir_of, extension_of, join_rel, join_written, resolve_specifier, scope_for,
+    TsAliasScopes,
 };
 
 #[derive(Clone, Copy)]
@@ -82,9 +83,56 @@ impl Resolver<'_> {
         };
         match scope.mode {
             Mode::Node16 | Mode::NodeNext => self.file_format(file),
-            Mode::Bundler if file.ends_with(".cts") || file.ends_with(".cjs") => Usage::Require,
+            Mode::Bundler => {
+                if self.bundler_common_js(scope.module_kind, file) {
+                    Usage::Require
+                } else {
+                    Usage::Import
+                }
+            }
             _ => Usage::Import,
         }
+    }
+
+    /// The condition an `import()` takes. A bundler scope keeps `import` for
+    /// the node and preserve module kinds; otherwise the emit format of the
+    /// file decides, and a `CommonJS` format takes `require`.
+    pub fn dynamic_usage(&self, file: &str) -> Usage {
+        let Some(scope) = self.config.mode(file) else {
+            return Usage::Import;
+        };
+        if scope.mode != Mode::Bundler {
+            return Usage::Import;
+        }
+        if matches!(scope.module_kind, ModuleKind::Node | ModuleKind::Preserve) {
+            return Usage::Import;
+        }
+        // Every module kind that is neither an ES one nor a node or preserve
+        // one emits below ES2015, so its `import()` becomes `require`.
+        let common_js = if file.ends_with(".mts") || file.ends_with(".mjs") {
+            false
+        } else if file.ends_with(".cts") || file.ends_with(".cjs") {
+            true
+        } else {
+            matches!(scope.module_kind, ModuleKind::CommonJs | ModuleKind::Other)
+        };
+        if common_js {
+            Usage::Require
+        } else {
+            Usage::Import
+        }
+    }
+
+    // A file is CommonJS when its extension says so, or when the module kind
+    // of the scope gives that format to every other file.
+    fn bundler_common_js(&self, kind: ModuleKind, file: &str) -> bool {
+        if file.ends_with(".mts") || file.ends_with(".mjs") {
+            return false;
+        }
+        if file.ends_with(".cts") || file.ends_with(".cjs") {
+            return true;
+        }
+        kind == ModuleKind::CommonJs
     }
 
     fn file_format(&self, file: &str) -> Usage {
@@ -139,7 +187,7 @@ impl Resolver<'_> {
         }
         if !matched {
             if let Some(base) = &aliases.base_url_dir {
-                if let Some(path) = join_rel(base, spec) {
+                if let Some(path) = join_written(base, spec) {
                     if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
                         return Resolution::Resolved(target);
                     }
@@ -208,30 +256,57 @@ impl Resolver<'_> {
     }
 
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
-        let Some(path) = join_rel(dir_of(file), spec) else {
+        let Some(path) = join_written(dir_of(file), spec) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         let strict =
             matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import);
+        if names_directory(spec) {
+            return match self.probe_directory(&path) {
+                Some(hit) if !strict => Resolution::Resolved(hit),
+                Some(_) => Resolution::Unresolved(Reason::DirectoryImportNotAllowed),
+                None => Resolution::Unresolved(Reason::TargetNotIndexed),
+            };
+        }
+        self.relative_path(&path, strict)
+    }
+
+    // An `imports` target in the relative form follows the rules of a relative
+    // import whose base is the package directory. `join_written` changes `\`
+    // first, as TypeScript does before it looks the target up.
+    fn relative_import(&self, package_dir: &str, target: &str, strict: bool) -> Resolution {
+        let Some(path) = join_written(package_dir, target) else {
+            return Resolution::Unresolved(Reason::TargetNotIndexed);
+        };
+        self.relative_path(&path, strict)
+    }
+
+    fn relative_path(&self, path: &str, strict: bool) -> Resolution {
         if !strict {
-            return self.probe(&path, true, false, Rows::Stem).map_or(
+            return self.probe(path, true, false, Rows::Stem).map_or(
                 Resolution::Unresolved(Reason::TargetNotIndexed),
                 Resolution::Resolved,
             );
         }
-        if !extension_of(&path).is_empty() {
-            return self.probe(&path, false, true, Rows::Stem).map_or(
+        if !extension_of(path).is_empty() {
+            return self.probe(path, false, true, Rows::Stem).map_or(
                 Resolution::Unresolved(Reason::TargetNotIndexed),
                 Resolution::Resolved,
             );
         }
-        if self.probe_file(&path, false, Rows::Stem).is_some() {
-            return Resolution::Unresolved(Reason::EsmExtensionRequired);
+        Resolution::Unresolved(self.esm_refusal(path))
+    }
+
+    // The reason an ESM lookup refuses a target that the CommonJS lookup
+    // would reach as a file or as a directory.
+    fn esm_refusal(&self, path: &str) -> Reason {
+        if self.probe_file(path, false, Rows::Stem).is_some() {
+            Reason::EsmExtensionRequired
+        } else if self.probe_directory(path).is_some() {
+            Reason::DirectoryImportNotAllowed
+        } else {
+            Reason::TargetNotIndexed
         }
-        if self.probe_directory(&path).is_some() {
-            return Resolution::Unresolved(Reason::DirectoryImportNotAllowed);
-        }
-        Resolution::Unresolved(Reason::TargetNotIndexed)
     }
 
     fn package_import(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
@@ -280,15 +355,96 @@ impl Resolver<'_> {
                 );
             }
         }
+        if matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import) {
+            return if subpath == "." {
+                self.esm_root(package)
+            } else {
+                self.esm_subpath(package, subpath)
+            };
+        }
         let path = if subpath == "." {
             package.main.as_deref().unwrap_or("index")
         } else {
             subpath.strip_prefix("./").unwrap_or(subpath)
         };
-        let Some(target) = join_rel(&package.dir, path) else {
+        let joined = join_written(&package.dir, path);
+        let Some(target) = joined else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         self.package_file(package, &target, true, false, Rows::Stem)
+    }
+
+    // A `type: module` package reads its `main` by ESM rules and any other
+    // package by CommonJS rules. A root whose `main` reaches nothing still
+    // has its `index.js`; a subpath has no such fallback.
+    fn esm_root(&self, package: &Package) -> Resolution {
+        let mut reason = Reason::TargetNotIndexed;
+        if let Some(target) = entry_main(package).and_then(|main| join_written(&package.dir, main))
+        {
+            if is_declaration(&target) && self.files.contains(target.as_str()) {
+                return Resolution::Unresolved(Reason::DeclarationOnlyTarget);
+            }
+            let answer = if is_module(package) {
+                self.written_entry(package, &target)
+            } else {
+                self.package_file(package, &target, true, false, Rows::Stem)
+            };
+            match answer {
+                Resolution::Resolved(hit) => return Resolution::Resolved(hit),
+                Resolution::Unresolved(found) => reason = found,
+                Resolution::LegacyExternal => {}
+            }
+        }
+        let Some(index) = join_rel(&package.dir, "index.js") else {
+            return Resolution::Unresolved(reason);
+        };
+        match self.written_entry(package, &index) {
+            Resolution::Resolved(hit) => Resolution::Resolved(hit),
+            _ => Resolution::Unresolved(reason),
+        }
+    }
+
+    fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
+        let Some(target) = join_written(&package.dir, subpath) else {
+            return Resolution::Unresolved(Reason::TargetNotIndexed);
+        };
+        // A subpath that ends in `/` writes no extension, so only a nested
+        // manifest can answer it.
+        let refused = if subpath.ends_with('/') {
+            Resolution::Unresolved(self.esm_refusal(&target))
+        } else {
+            match self.written_entry(package, &target) {
+                Resolution::Resolved(hit) => return Resolution::Resolved(hit),
+                refused => refused,
+            }
+        };
+        self.nested_main(&target)
+            .map_or(refused, Resolution::Resolved)
+    }
+
+    // A directory under an ESM subpath answers only through the `main` of its
+    // own manifest, read by that manifest's `type`; it has no index.
+    fn nested_main(&self, dir: &str) -> Option<String> {
+        let nested = self.config.packages.as_ref()?.by_dir.get(dir)?;
+        let target = join_written(dir, entry_main(nested)?)?;
+        if is_module(nested) {
+            match self.written_entry(nested, &target) {
+                Resolution::Resolved(hit) => Some(hit),
+                _ => None,
+            }
+        } else {
+            self.probe_file(&target, false, Rows::Stem)
+        }
+    }
+
+    // An ESM entry is the name its manifest or specifier writes. Without a
+    // supported extension it gains none, and no `outDir` mapping supplies one.
+    fn written_entry(&self, package: &Package, target: &str) -> Resolution {
+        if supported_target_extension(target) {
+            self.package_file(package, target, false, true, Rows::Stem)
+        } else {
+            Resolution::Unresolved(self.esm_refusal(target))
+        }
     }
 
     fn map_target(
@@ -331,20 +487,28 @@ impl Resolver<'_> {
     fn walk(
         &self,
         package: &Package,
-        targets: &[String],
+        targets: &[MapTarget],
         imports: bool,
         strict: bool,
         pass: Pass,
     ) -> Walk {
         let mut last = Reason::TargetNotIndexed;
         for target in targets {
-            if !target.starts_with("./") {
-                if imports && self.names_workspace_member(package, target) {
+            if imports && is_relative_import_target(&target.written) {
+                match self.relative_import(&package.dir, &target.substituted, strict) {
+                    Resolution::Resolved(hit) => return Walk::Resolved(hit),
+                    Resolution::Unresolved(reason) => last = reason,
+                    Resolution::LegacyExternal => {}
+                }
+                continue;
+            }
+            if !target.substituted.starts_with("./") {
+                if imports && self.names_workspace_member(package, &target.substituted) {
                     return Walk::Stopped(Reason::TargetNotIndexed);
                 }
                 continue;
             }
-            let Some(path) = join_rel(&package.dir, target) else {
+            let Some(path) = join_written(&package.dir, &target.substituted) else {
                 continue;
             };
             if is_declaration(&path) {
@@ -514,16 +678,24 @@ impl Resolver<'_> {
             .as_ref()
             .and_then(|packages| packages.by_dir.get(path))
         {
-            if let Some(main) = &package.main {
-                if let Some(candidate) = join_rel(path, main) {
+            if let Some(main) = entry_main(package) {
+                if let Some(candidate) = join_written(path, main) {
                     if let Some(hit) = self.probe_file(&candidate, false, Rows::Stem) {
                         return Some(hit);
                     }
                 }
             }
         }
-        self.probe_file(&format!("{path}/index"), false, Rows::Stem)
+        join_rel(path, "index").and_then(|index| self.probe_file(&index, false, Rows::Stem))
     }
+}
+
+// TypeScript's `pathIsRelative` matches `.` and `..`, and a leading `.\` or
+// `..\`. An `imports` target in that form goes to a module lookup from the
+// package directory. A target that starts with `../`, `/` or a drive root does
+// not, so the walk leaves it alone.
+fn is_relative_import_target(target: &str) -> bool {
+    target == "." || target == ".." || target.starts_with(".\\") || target.starts_with("..\\")
 }
 
 fn is_typescript_extension(extension: &str) -> bool {
@@ -532,6 +704,25 @@ fn is_typescript_extension(extension: &str) -> bool {
 
 fn is_javascript_extension(extension: &str) -> bool {
     matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
+}
+
+// TypeScript reads a relative name whose last segment is `.` or `..` as a
+// directory, so a same-named sibling file never answers it.
+fn names_directory(spec: &str) -> bool {
+    let relative = matches!(spec, "." | "..") || spec.starts_with("./") || spec.starts_with("../");
+    relative
+        && matches!(
+            spec.rsplit('/').find(|segment| !segment.is_empty()),
+            Some("." | "..")
+        )
+}
+
+fn entry_main(package: &Package) -> Option<&str> {
+    package.main.as_deref().filter(|main| !main.is_empty())
+}
+
+fn is_module(package: &Package) -> bool {
+    package.module_type.as_deref() == Some("module")
 }
 
 // TypeScript takes a package-map target as the exact name the manifest writes.

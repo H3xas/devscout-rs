@@ -13,15 +13,11 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const PAGE: &str = "docs/reference/json-output.md";
 
@@ -61,13 +57,10 @@ struct Fixture {
 }
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-json-output-examples-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-json-output-examples-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -775,4 +768,64 @@ fn json_example_location_ac_5_a_page_out_of_table_order_names_the_first_moved_ex
     let error = check_page(&also_unlisted).unwrap_err();
     assert!(error.contains("is not in the example table"), "{error}");
     assert!(error.contains("devscout refs Nobody --json"), "{error}");
+}
+
+// The two `jsonl` blocks after the batch command block: the input lines and
+// the records the page says they get.
+fn batch_example(page: &str) -> (String, String) {
+    let after = page
+        .split_once("```\nSCOUT_EXPERIMENTAL=batch devscout batch < lines.jsonl\n```")
+        .expect("the page holds the batch command block")
+        .1;
+    let mut blocks = after.split("```jsonl\n").skip(1).map(|block| {
+        block
+            .split_once("```")
+            .expect("each jsonl block closes")
+            .0
+            .to_string()
+    });
+    let input = blocks.next().expect("the input block");
+    let records = blocks.next().expect("the record block");
+    (input, records)
+}
+
+#[test]
+fn batch_verb_ac_3_the_page_example_is_a_fixture_run() {
+    let (input, page_records) = batch_example(&page_text());
+    let fx = Fixture::build(FixtureKind::Conformance);
+    let mut command = test_process::devscout_command();
+    command
+        .arg("batch")
+        .current_dir(&fx.root)
+        .env("HOME", &fx.home)
+        .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
+        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+        .env("SCOUT_EXPERIMENTAL", "batch")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().expect("devscout must start");
+    {
+        use std::io::Write as _;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        stdin
+            .write_all(input.as_bytes())
+            .expect("write the input lines");
+    }
+    let output = child.wait_with_output().expect("devscout must finish");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let real = String::from_utf8(output.stdout).expect("stdout is utf-8");
+    assert_eq!(
+        page_records, real,
+        "the page records drifted from the binary"
+    );
+    let exits: Vec<i64> = real
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<Value>(line).unwrap()["exit"]
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(exits, [0, 3, 2]);
 }

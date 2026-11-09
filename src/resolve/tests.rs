@@ -26,6 +26,8 @@ mod explicit_overloads;
 mod extension_generics;
 mod extension_layer;
 mod extension_tier;
+mod generic_alias;
+mod generic_alias_arguments;
 mod generic_foreach;
 mod generic_receiver_path;
 mod graph_invariants;
@@ -55,7 +57,7 @@ mod using_levels;
 /// Not a real git repo -- `resolve_graph`'s single I/O call (`git_head`)
 /// fails closed to `None` here, the same as a non-repo shell-out failure.
 fn no_git_root() -> std::path::PathBuf {
-    std::env::temp_dir().join("scout-resolve-test-not-a-repo")
+    crate::test_process::fresh_dir("scout-resolve-test").join("not-a-repo")
 }
 
 fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {

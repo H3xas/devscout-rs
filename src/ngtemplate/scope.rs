@@ -2,10 +2,12 @@
 // is collected before any read is judged. A structural directive's locals and
 // an `ng-template`'s `let-x` cover the host element -- every attribute on it,
 // the directive's own value included -- and its children. `$event` covers the
-// one event binding it appears in.
+// one event binding it appears in. A keyed `this['name']` read is never hidden,
+// because a template local binds only a property read of the same name.
 
 use std::collections::HashSet;
 
+use super::entities::Context::{AttributeExpression, Interpolation};
 use super::expr::{parse_action, parse_binding, Read};
 use super::markup::{interpolations, Attr, Event};
 use super::micro::{parse_micro, Micro};
@@ -64,11 +66,16 @@ impl Walk {
     }
 
     fn keep(&mut self, reads: Vec<Read>, event_local: bool) {
-        for (name, line) in reads {
-            if (event_local && name == "$event") || self.hidden(&name) {
+        for r in reads {
+            // A keyed `this` read is not a name a local can bind: the Angular
+            // binder maps only property reads to a template local.
+            if (event_local && r.name == "$event") || (!r.keyed_this && self.hidden(&r.name)) {
                 continue;
             }
-            self.out.reads.push(TemplateRead { name, line });
+            self.out.reads.push(TemplateRead {
+                name: r.name,
+                line: r.line,
+            });
         }
     }
 
@@ -86,7 +93,7 @@ impl Walk {
             let (text, line) = a.value.clone().unwrap_or((String::new(), a.line));
             micros.push(match binding_of(&tag, &a.name) {
                 Binding::Structural => {
-                    let m = parse_micro(&text, line);
+                    let m = parse_micro(&text, line, AttributeExpression);
                     if let Ok(m) = &m {
                         locals.extend(m.locals.iter().cloned());
                     }
@@ -112,12 +119,14 @@ impl Walk {
         let (text, line) = a.value.clone().unwrap_or((String::new(), a.line));
         let parsed = match binding_of(tag, &a.name) {
             Binding::Structural => micro.map_or(Ok(Vec::new()), |m| m.map(|m| m.reads)),
-            Binding::Event => parse_action(&text, line),
-            Binding::TwoWay | Binding::Property => parse_binding(&text, line),
+            Binding::Event => parse_action(&text, line, AttributeExpression),
+            Binding::TwoWay | Binding::Property => parse_binding(&text, line, AttributeExpression),
             Binding::Ref | Binding::LetLocal => Ok(Vec::new()),
             Binding::Plain => {
                 for piece in interpolations(&text, line) {
-                    match piece.and_then(|(expr, at)| parse_binding(&expr, at).map_err(|()| at)) {
+                    match piece.and_then(|(expr, at)| {
+                        parse_binding(&expr, at, Interpolation).map_err(|()| at)
+                    }) {
                         Ok(reads) => self.keep(reads, false),
                         Err(at) => self.gap(at),
                     }
@@ -165,7 +174,7 @@ pub(super) fn walk(events: Vec<Event>) -> TemplateScan {
         match event {
             Event::Open { tag, attrs, closes } => w.open(tag, &attrs, closes),
             Event::Close { tag } => w.close(&tag),
-            Event::Interp { expr, line } => match parse_binding(&expr, line) {
+            Event::Interp { expr, line } => match parse_binding(&expr, line, Interpolation) {
                 Ok(reads) => w.keep(reads, false),
                 Err(()) => w.gap(line),
             },

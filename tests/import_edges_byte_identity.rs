@@ -7,9 +7,6 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -18,12 +15,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-import-edges-byte-identity-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-import-edges-byte-identity");
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/conformance");
         for name in [
             "ICatalogStore.cs",
@@ -33,11 +25,8 @@ impl Fixture {
         ] {
             fs::copy(base.join("csharp").join(name), root.join(name)).unwrap();
         }
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-import-edges-byte-identity-registry-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let registry = test_process::fresh_dir("devscout-import-edges-byte-identity-registry")
+            .join("registry.json");
         let fixture = Self { root, registry };
         let init = fixture.run(&["init", "--no-hooks"]);
         assert!(init.status.success(), "init failed: {init:?}");

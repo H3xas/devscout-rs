@@ -23,6 +23,9 @@ are invented. Nothing here is meant to build.
 | `src/app/entity-forms.component.ts` | `EntityConjunction` | inline, conjunctions with no space after the operator |
 | `src/app/trailing-list.component.ts` | `TrailingList` | `./trailing-list.component.html` |
 | `src/app/trailing-list.component.ts` | `TrailingInline` | inline, an array literal with a trailing comma |
+| `src/app/numeric-forms.component.ts` | `NumericForms` | `./numeric-forms.component.html` |
+| `src/app/numeric-forms.component.ts` | `NumericInline` | inline, the same number forms |
+| `src/app/keyed-panel.component.ts` | `Panel`, `InlinePanel` | `./keyed-panel.component.html`, and inline for the second |
 
 `src/app/plain-helper.ts` declares `PlainHelper`, a class without a decorator, so
 its member gets no name row. `src/app/showcase-base.ts` declares the base class of
@@ -58,7 +61,20 @@ components hold the same forms in a single-, double- and backtick-quoted
 template. One more holds conjunctions written without a space.
 
 `trailing-list.component.html` holds one array literal with a trailing comma
-before `]`, and its inline companion holds the same element.
+before `]`. Its inline companion holds the same array. Both hold the same title
+and suffix elements.
+
+`numeric-forms.component.html` writes one number form on each line. It holds the
+forms Angular reads (`1.2.3`, `1e5e3`, `5.`, `.5`, `1_000`, `1e-3`, `1E+3`). It
+also holds the forms Angular refuses (`1__0`, `1_`, `1_.5`, `1._5`, `1e`, `1e+`,
+`1ex`). One line has a number before an identifier in a binding, and one has it
+in an action. One line has a microsyntax key after a number. Four lines hold
+object keys. Its inline companion holds the same lines.
+
+`keyed-panel.component.html` reads a member through `this` with a quoted key on
+each of its first two lines. Its third line names no member, and its last two
+lines use `this` in a form the scanner refuses. Its inline companion holds the
+same five lines.
 
 ## Sites without an edge
 
@@ -72,3 +88,40 @@ conjunction now decodes, and it reads a member of the base class, which gives an
 
 `orphan-view.html` holds reads, an expression that the scanner cannot parse and
 a control flow block, but no component names it, so it gives nothing.
+
+## Quoted entity contexts
+
+Angular 18.2.x is the baseline, with @angular/compiler 18.2.14 as the exact evidence pin.
+`quoted-literals.component.ts` and its external HTML cover the five callers, URL ampersands,
+unknown-name refusal isolation, exact keyed members and single/double/backtick inline templates.
+Attributes decode terminated ASCII-letter names, refuse unknown names, and preserve names with
+no terminator or with digits. Interpolation decodes recognized names including digits and
+preserves unknown replacement spans without retrying nested ampersands. Unterminated `&#38`
+refuses in attributes and stays text in interpolation. Named values can contain multiple scalars.
+
+`quoted-entity-contexts.json` is the reusable, offline corpus, schema version 1:
+
+- `schemaVersion`, `angularVersion`: schema and exact compiler version, never relabelled.
+- `source`: package, published tarball URL, tarball SHA256 and compiler SHA256.
+- `cases`: exactly 40 cells (eight spellings crossed with five contexts), each with a unique,
+  stable public `id` and `context` (property, event, text_interpolation,
+  attribute_interpolation or microsyntax).
+- `input`: exact `literalSource`, `expression`, complete `template` and physical `firstLine`.
+- `angular`: observed `status` (accepted/error), exact `literals` and compiler `errors`.
+  Error text is provenance, not a devscout diagnostic contract.
+- `devscout`: `status` (accepted/refused), ordered `reads` (`name`, `line`), `gaps`
+  (`line`, `reason`) and `literalTokens` (`content`, `line`). A null content is the escaped-key
+  sentinel. Refused cells have no reads/tokens and one unparsed-expression gap.
+
+The fixture retains the published compiler's 34 accepted and six error outcomes. Rust tests
+validate the full Cartesian product, production scanner callers and exact literal token values.
+Run offline with `cargo test angular_literal_entities_ac_`. No Angular install or network is used.
+A later compiler oracle must verify patch-pin agreement or report a mismatch with 18.2.14,
+keeping the original provenance and observations.
+
+The complete named data and MIT notice ship in `src/ngtemplate/entity_names/`. Regenerate using
+`node tools/generate-angular-entity-data.mjs compiler.mjs`, or add `--check` for byte comparison.
+Supply the published 18.2.14 `fesm2022/compiler.mjs` explicitly; the tool verifies its SHA256
+before extraction and never downloads or executes package scripts. Changing the pin requires new
+compiler evidence and an explicit corpus version/provenance decision. The canonical sorted table
+SHA256 is `46e5c519dfb0b7ec46784bcfeb503522a1494cd5b80d40b1f35fb8f8f351d4fe`.

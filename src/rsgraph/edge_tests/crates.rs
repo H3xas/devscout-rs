@@ -168,6 +168,7 @@ fn a_rebuild_writes_the_sidecar_and_removes_it_when_no_package_remains() {
         None,
         Some(&model),
         None,
+        None,
     )
     .unwrap();
     let path = crate::graph::rust_crates_path(&dir);

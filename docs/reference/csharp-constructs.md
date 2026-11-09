@@ -280,11 +280,14 @@ the missing shape; a `silent` or `leaks` row is not asserted in either direction
   member reference inside a dead body.
 - **Transport shapes with no fact**: receivers typed only by a `var` from a package call, a
   `using` alias, a `using static` import or a framework property chain the catalogue does not
-  list; a receiver declared only in a base type outside the repository, in an interface, or as a
-  type parameter; a member name whose fitting overloads have more than one receiver type; and a
-  file that the prefilter does not admit, which holds no catalogue type simple name, no bus root
-  member name and no address sender member name; values written as `nameof`, an interpolated
-  string, a `static readonly` field, a configuration indexer, an argument at or after a call's
+  list; a receiver declared only in a base type outside the repository, in an interface, as a
+  type parameter, or in a type whose partial parts name two different class bases; a member name
+  whose fitting overloads have more than one receiver type; and a
+  file that the prefilter does not admit. The prefilter reads each catalogue type simple name,
+  short attribute name (including `EntityName`), bus root member name and address sender member
+  name as a whole identifier, admitting uncertain non-ASCII or escaped runs conservatively. Other
+  shapes with no fact include values written as `nameof`, an interpolated string, a `static readonly`
+  field, a configuration indexer, an argument at or after a call's
   first named argument or an `amqp://`,
   `amqps://`, `http(s)://` or other URI scheme (each reads `unknown`); configuration from sources other than `appsettings.json` and
   `appsettings.*.json` in the project directory (environment variables, compose files, user

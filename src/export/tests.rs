@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
 use crate::atomic_file::test_support::plant_symlink;
@@ -21,15 +20,14 @@ use super::refusal::ExportRefusal;
 use super::snapshot;
 use super::stream;
 
+mod causes;
 mod key_order;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-export-{label}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+    fs::canonicalize(crate::test_process::fresh_dir(&format!(
+        "scout-export-{label}"
+    )))
+    .expect("canonicalize scratch dir")
 }
 
 fn git(root: &std::path::Path, args: &[&str]) {
@@ -87,6 +85,8 @@ pub(super) fn indexed_root(label: &str) -> PathBuf {
     crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())
         .expect("write fragments");
+    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default())
+        .expect("write fragment index");
 
     let generation = record::new_generation("test");
     record::write_digests(&root, &generation, &BTreeMap::new()).expect("write digests");
@@ -426,6 +426,18 @@ fn fact_export_ac_4_the_payload_digest_covers_the_fact_lines_alone() {
         format!("sha256:{}", record::sha256_hex(body.as_bytes()))
     );
     assert_eq!(trailer["counts"]["definition"], 0);
+}
+
+#[test]
+fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
+    let root = indexed_root("release-generation");
+    let loaded = snapshot::load(&root, &root).unwrap();
+    let bytes = stream::render(&loaded).bytes();
+    let header: serde_json::Value =
+        serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 64);
+    assert!(header.get("build_identity").is_none());
+    assert!(header.get("buildIdentity").is_none());
 }
 
 // The temporary name beside `--out` is predictable -- a pid and a counter, the
