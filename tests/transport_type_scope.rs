@@ -7,7 +7,6 @@ mod support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use serde_json::Value;
 use support::Fixture;
@@ -16,9 +15,8 @@ fn source() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/transport-type-scope")
 }
 
-fn shared() -> &'static Fixture {
-    static FIXTURE: OnceLock<Fixture> = OnceLock::new();
-    FIXTURE.get_or_init(|| Fixture::build_from(&source(), "transport-type-scope"))
+fn new_fixture() -> Fixture {
+    Fixture::build_from(&source(), "transport-type-scope")
 }
 
 fn facts(fixture: &Fixture) -> Vec<Value> {
@@ -70,7 +68,8 @@ fn assert_same_as_twin(facts: &[Value], case: (&str, &str, &str), twin: (&str, &
 #[test]
 fn type_scope_ac_1_a_nested_lookalike_in_the_declaring_type_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let found = facts_in(&facts, "src/Nested/DepotCall.cs");
         assert!(
             found.is_empty(),
@@ -88,7 +87,8 @@ fn type_scope_ac_1_a_nested_lookalike_in_the_declaring_type_gives_no_fact() {
 #[test]
 fn type_scope_ac_2_an_inherited_nested_type_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for file in [
             "src/Inherited/Walked.cs",
             "src/Inherited/HostCall.cs",
@@ -110,7 +110,8 @@ fn type_scope_ac_2_an_inherited_nested_type_gives_no_fact() {
 #[test]
 fn type_scope_ac_3_a_base_list_keeps_the_enclosing_scope() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         assert_same_as_twin(
             &facts,
             (
@@ -143,7 +144,8 @@ fn type_scope_ac_3_a_base_list_keeps_the_enclosing_scope() {
 #[test]
 fn type_scope_ac_4_a_nested_chain_start_receiver_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let found = facts_in(&facts, "src/Chain/ChainScope.cs");
         assert!(
             found.is_empty(),
@@ -158,7 +160,8 @@ fn type_scope_ac_4_a_nested_chain_start_receiver_gives_no_fact() {
 #[test]
 fn type_scope_ac_5_fact_types_and_constant_owners_read_the_inherited_nested_type() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let entity = fact(
             &facts,
             "src/Facts/MessageHost.cs",

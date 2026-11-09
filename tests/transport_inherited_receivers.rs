@@ -7,7 +7,6 @@ mod support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use serde_json::Value;
 use support::Fixture;
@@ -21,9 +20,8 @@ fn fixture_source(relative: &str) -> String {
     fs::read_to_string(source().join(relative)).expect("read the fixture source")
 }
 
-fn shared() -> &'static Fixture {
-    static FIXTURE: OnceLock<Fixture> = OnceLock::new();
-    FIXTURE.get_or_init(|| Fixture::build_from(&source(), "transport-inherited"))
+fn new_fixture() -> Fixture {
+    Fixture::build_from(&source(), "transport-inherited")
 }
 
 fn facts(fixture: &Fixture) -> Vec<Value> {
@@ -75,7 +73,8 @@ fn assert_same_as_twin(facts: &[Value], case: (&str, &str, &str), twin: (&str, &
 #[test]
 fn inherited_receivers_ac_1_another_part_gives_the_same_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Twins/RelayTwins.cs";
         let cases = [
             ("src/Alpha/Relay.Bare.cs", "send-address", "relay-bare"),
@@ -96,7 +95,8 @@ fn inherited_receivers_ac_1_another_part_gives_the_same_fact() {
 #[test]
 fn inherited_receivers_ac_2_a_repository_base_gives_the_same_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Beta/VesselTwins.cs";
         let cases = [
             ("src/Beta/Vessel.cs", "send-address", "vessel-bare"),
@@ -158,7 +158,8 @@ fn inherited_receiver_fixtures_ac_1_consumer_files_hold_no_catalogue_text() {
 #[test]
 fn inherited_receiver_fixtures_ac_2_carrier_importing_base_gives_the_same_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Beta/VesselTwins.cs";
         assert_same_as_twin(
             &facts,
@@ -171,7 +172,8 @@ fn inherited_receiver_fixtures_ac_2_carrier_importing_base_gives_the_same_fact()
 #[test]
 fn inherited_receiver_fixtures_ac_2_docked_importing_base_gives_the_same_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Beta/VesselTwins.cs";
         assert_same_as_twin(
             &facts,
@@ -184,7 +186,8 @@ fn inherited_receiver_fixtures_ac_2_docked_importing_base_gives_the_same_fact() 
 #[test]
 fn inherited_receiver_fixtures_ac_3_qualified_base_gives_one_fact_and_its_twin() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Beta/VesselTwins.cs";
         assert_same_as_twin(
             &facts,
@@ -201,7 +204,8 @@ fn inherited_receiver_fixtures_ac_3_qualified_base_gives_one_fact_and_its_twin()
 #[test]
 fn inherited_receivers_ac_3_refusals_give_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for file in [
             "src/Refusals/Outside.cs",
             "src/Refusals/Lookalike.cs",
@@ -222,7 +226,8 @@ fn inherited_receivers_ac_3_refusals_give_no_fact() {
 #[test]
 fn inherited_receivers_ac_4_the_prefilter_admits_a_lone_sender_member() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let walked = facts_in(&facts, "src/Alpha/Relay.Bare.cs");
         assert_eq!(
             walked.len(),
@@ -241,7 +246,8 @@ fn inherited_receivers_ac_4_the_prefilter_admits_a_lone_sender_member() {
 #[test]
 fn split_class_bases_ac_1_one_declaring_base_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let found = facts_in(&facts, "src/Refusals/SplitCall.cs");
         assert!(
             found.is_empty(),
@@ -253,7 +259,8 @@ fn split_class_bases_ac_1_one_declaring_base_gives_no_fact() {
 #[test]
 fn split_class_bases_ac_2_the_lookup_stops_at_the_type() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for file in [
             "src/Refusals/SplitPartCall.cs",
             "src/Refusals/SplitNested.cs",
@@ -268,7 +275,8 @@ fn split_class_bases_ac_2_the_lookup_stops_at_the_type() {
 #[test]
 fn split_class_bases_ac_3_a_base_qualified_by_an_enclosing_type_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let found = facts_in(&facts, "src/Refusals/SplitScope.cs");
         assert!(
             found.is_empty(),
@@ -280,7 +288,8 @@ fn split_class_bases_ac_3_a_base_qualified_by_an_enclosing_type_gives_no_fact() 
 #[test]
 fn split_class_bases_ac_4_one_class_base_keeps_the_twin_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let twins = "src/Twins/SplitTwins.cs";
         let cases = [
             ("src/Beta/SplitSpellings.cs", "send-address", "split-simple"),

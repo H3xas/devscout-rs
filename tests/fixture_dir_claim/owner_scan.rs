@@ -45,6 +45,18 @@ fn lost_owners(source: &str) -> Vec<usize> {
     let mut pending = vec![tree.root_node()];
     let mut problems = Vec::new();
     while let Some(node) = pending.pop() {
+        if node.kind() == "static_item" {
+            if let Some(kind) = node.child_by_field_name("type") {
+                let kind = &source[kind.byte_range()];
+                if (kind.contains("OnceLock") || kind.contains("LazyLock"))
+                    && ["Fixture", "TestPath", "OwnedValue"]
+                        .iter()
+                        .any(|name| kind.contains(name))
+                {
+                    problems.push(node.start_position().row + 1);
+                }
+            }
+        }
         if node.kind() == "function_item" {
             if let (Some(kind), Some(body)) = (
                 node.child_by_field_name("return_type"),
@@ -68,12 +80,16 @@ fn lost_owners(source: &str) -> Vec<usize> {
 fn test_temp_cleanup_ac_1_owner_discarding_returns_are_refused() {
     crate::test_process::run_test(None, || {
         for source in [
+            "static F: OnceLock<Fixture> = OnceLock::new();",
+            "static F: LazyLock<TestPath> = LazyLock::new(|| fresh_dir(\"x\"));",
             "fn f() -> PathBuf { fresh_dir(\"x\").as_path().to_path_buf() }",
             "fn f() -> PathBuf { std::fs::canonicalize(fresh_dir(\"x\")).unwrap() }",
             "use test_process::fresh_dir as allocate; fn f() -> PathBuf { allocate(\"x\").as_path().to_path_buf() }",
             "fn f() -> Graph { let root = fresh_dir(\"x\"); graph(&root) }",
+            "fn f() -> Graph { resolve_graph(&no_git_root(), &[]) }",
         ] { assert_eq!(lost_owners(source).len(), 1, "{source}"); }
         for source in [
+            "static WORDS: OnceLock<HashSet<&str>> = OnceLock::new();",
             "fn f() -> TestPath { fresh_dir(\"x\").canonicalize().unwrap() }",
             "fn f() -> OwnedValue<Graph> { let root = fresh_dir(\"x\"); OwnedValue::new(graph(&root), root) }",
             "fn f() -> PathBuf { PathBuf::from(\"an observation\") }",

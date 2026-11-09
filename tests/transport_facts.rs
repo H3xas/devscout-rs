@@ -10,7 +10,6 @@ mod support;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use serde_json::Value;
 use support::{family_lines, trailer_of, Fixture};
@@ -21,9 +20,8 @@ fn source() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(TRANSPORT_FIXTURE)
 }
 
-fn shared() -> &'static Fixture {
-    static FIXTURE: OnceLock<Fixture> = OnceLock::new();
-    FIXTURE.get_or_init(|| Fixture::build_from(&source(), "transport"))
+fn new_fixture() -> Fixture {
+    Fixture::build_from(&source(), "transport")
 }
 
 fn facts(fixture: &Fixture) -> Vec<Value> {
@@ -119,7 +117,8 @@ fn transport_facts_ac_1_no_other_production_file_spells_a_catalogue_name() {
 #[test]
 fn transport_facts_ac_2_every_receiver_shape_gives_its_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let program = "src/Service/Program.cs";
         assert_eq!(
             in_file(&facts, program, "bus").len(),
@@ -166,7 +165,8 @@ fn transport_facts_ac_2_every_receiver_shape_gives_its_fact() {
 #[test]
 fn transport_facts_ac_2_a_this_qualified_member_keeps_its_declared_type() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for value in [
             "this-field-refunds",
             "this-property-refunds",
@@ -183,7 +183,8 @@ fn transport_facts_ac_2_a_this_qualified_member_keeps_its_declared_type() {
 #[test]
 fn transport_facts_ac_2_a_lookalike_type_out_of_scope_refuses_nothing() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let buses: Vec<&str> = in_file(&facts, "src/Worker/WorkerBus.cs", "bus")
             .iter()
             .filter_map(|f| f["transport"].as_str())
@@ -195,7 +196,8 @@ fn transport_facts_ac_2_a_lookalike_type_out_of_scope_refuses_nothing() {
 #[test]
 fn transport_facts_ac_2_each_refusal_gives_no_fact() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let refused: Vec<&Value> = facts
             .iter()
             .filter(|f| {
@@ -483,7 +485,8 @@ fn transport_readme_ac_3_an_empty_inventory_fails_loudly() {
 #[test]
 fn transport_facts_ac_3_every_kind_is_recorded() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for kind in [
             "bus",
             "host",
@@ -513,7 +516,8 @@ fn transport_facts_ac_3_every_kind_is_recorded() {
 #[test]
 fn transport_facts_ac_3_nested_facts_name_their_bus() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let program = "src/Service/Program.cs";
         let bus_line = in_file(&facts, program, "bus")[0]["line"].clone();
         for kind in [
@@ -536,7 +540,8 @@ fn transport_facts_ac_3_nested_facts_name_their_bus() {
 #[test]
 fn transport_facts_ac_3_a_receive_endpoint_holds_its_configured_types() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let intake = in_file(&facts, "src/Service/Program.cs", "receive-endpoint")
             .into_iter()
             .find(|f| f["address"]["value"] == "order-intake")
@@ -566,7 +571,8 @@ fn transport_facts_ac_3_a_receive_endpoint_holds_its_configured_types() {
 #[test]
 fn transport_facts_ac_3_the_formatter_in_force_is_stated_not_applied() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let words: Vec<(String, String)> = of_kind(&facts, "configure-endpoints")
             .iter()
             .map(|f| (f["formatter"].to_string(), f["formatterSource"].to_string()))
@@ -603,7 +609,8 @@ fn transport_facts_ac_3_the_formatter_in_force_is_stated_not_applied() {
 #[test]
 fn transport_facts_ac_3_no_address_value_is_absent_from_the_source() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let mut corpus = String::new();
         let mut stack = vec![source()];
         while let Some(dir) = stack.pop() {
@@ -646,7 +653,8 @@ fn collect_values(value: &Value, out: &mut Vec<String>) {
 #[test]
 fn transport_facts_ac_4_each_class_reads_as_documented() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let convention = addressed(&facts, "endpoint-convention", "submit-order");
         assert_eq!(convention[0]["address"]["class"], "literal");
         assert_eq!(convention[0]["address"]["scheme"], "queue");
@@ -705,7 +713,8 @@ fn transport_facts_ac_4_each_class_reads_as_documented() {
 #[test]
 fn transport_facts_ac_4_every_reason_word_occurs() {
     crate::test_process::run_test(None, || {
-        let found = reasons(&facts(shared()));
+        let fixture = new_fixture();
+        let found = reasons(&facts(&fixture));
         for reason in [
             "interpolated-string",
             "parameter",
@@ -726,7 +735,8 @@ fn transport_facts_ac_4_every_reason_word_occurs() {
         ] {
             assert!(found.contains(reason), "{reason}: {found:?}");
         }
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let values = in_file(&facts, "src/Billing/Values.cs", "receive-endpoint");
         let cycle = values
             .iter()
@@ -790,7 +800,8 @@ fn transport_facts_ac_4_an_implicit_usings_edit_alone_moves_the_binding() {
 #[test]
 fn transport_facts_ac_5_one_queue_name_on_three_buses_exports_three_scopes() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let intake = addressed(&facts, "receive-endpoint", "order-intake");
         let scopes: BTreeSet<String> = intake.iter().map(|f| f["scope"].to_string()).collect();
         assert_eq!(scopes.len(), 3, "{scopes:#?}");
@@ -811,7 +822,8 @@ fn transport_facts_ac_5_one_queue_name_on_three_buses_exports_three_scopes() {
 #[test]
 fn transport_facts_ac_5_addresses_and_hosts_state_their_scope() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let arn = in_file(&facts, "src/Worker/WorkerBus.cs", "entity-name");
         assert_eq!(scope_part(arn[0], "account")["value"], "123456789012");
         assert_eq!(scope_part(arn[0], "region")["value"], "us-east-2");
@@ -840,7 +852,8 @@ fn transport_facts_ac_5_addresses_and_hosts_state_their_scope() {
 #[test]
 fn transport_facts_ac_5_a_named_argument_is_never_read_by_position() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let hosts = in_file(&facts, "src/Billing/NamedArguments.cs", "host");
         assert_eq!(hosts.len(), 2);
         for part in ["host", "virtualHost"] {
@@ -876,7 +889,7 @@ fn transport_facts_ac_5_a_named_argument_is_never_read_by_position() {
 #[test]
 fn transport_facts_ac_6_no_secret_reaches_an_artifact_or_the_export() {
     crate::test_process::run_test(None, || {
-        let fixture = shared();
+        let fixture = new_fixture();
         let secrets = [
             "s3cret-broker-pass",
             "s3cret-db-pass",
@@ -915,7 +928,8 @@ fn transport_facts_ac_6_no_secret_reaches_an_artifact_or_the_export() {
 #[test]
 fn transport_facts_ac_6_user_information_joined_to_a_constant_still_resolves() {
     crate::test_process::run_test(None, || {
-        let facts = facts(shared());
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         for (value, fields) in [
             (
                 "joined-invoices",
@@ -1066,8 +1080,8 @@ fn transport_facts_ac_6_a_settings_edit_over_an_earlier_form_keeps_the_graph() {
 #[test]
 fn transport_facts_ac_7_a_test_substitution_stays_a_test_fact() {
     crate::test_process::run_test(None, || {
-        let fixture = shared();
-        let facts = facts(fixture);
+        let fixture = new_fixture();
+        let facts = facts(&fixture);
         let harness = in_file(&facts, "tests/Fixture.Tests/OrderFlowTests.cs", "bus");
         assert_eq!(harness.len(), 1);
         assert_eq!(harness[0]["transport"], "test-harness");
@@ -1089,10 +1103,10 @@ fn transport_facts_ac_7_a_test_substitution_stays_a_test_fact() {
 #[test]
 fn transport_facts_ac_8_the_family_line_and_its_counts() {
     crate::test_process::run_test(None, || {
-        let fixture = shared();
+        let fixture = new_fixture();
         let lines = fixture.lines();
         let transport = family_lines(&lines, "transport-address");
-        assert_eq!(transport.len(), facts(fixture).len());
+        assert_eq!(transport.len(), facts(&fixture).len());
         for line in lines
             .iter()
             .filter(|l| l.contains("\"transport-address\",\"evidence\""))
