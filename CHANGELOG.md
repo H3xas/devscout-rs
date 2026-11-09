@@ -212,6 +212,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
 
+### Security
+
+- Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
+  ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
+
 ### Upgrade
 
 - Rebuild derived indexes after upgrading: record 3, digests 2 and graph 5 use exact native paths.
