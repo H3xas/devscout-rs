@@ -83,8 +83,10 @@ fn encoded_bitmaps(index: &frame::Frame) -> [EncodedBitmap; 2] {
         let count = u32::from_be_bytes(payload[at + 4..at + 8].try_into().unwrap()) as usize;
         at += 8;
         let words: Vec<u64> = payload[at..at + 8 * count]
-            .chunks_exact(8)
-            .map(|w| u64::from_be_bytes(w.try_into().unwrap()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|w| u64::from_be_bytes(*w))
             .collect();
         at += 8 * count + 4;
         let mut i = 0;
