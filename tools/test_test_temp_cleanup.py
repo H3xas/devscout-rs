@@ -143,11 +143,10 @@ unittest.main()
                     if paths:
                         self.assertIn("test-temp-retained:", result.stderr)
 
-    @unittest.skipIf(os.name == "nt", "native Windows filenames exclude newline characters")
-    def test_shell_preserves_a_root_ending_in_newline(self):
+    def test_shell_preserves_native_root_names(self):
         alias = self.root / "chosen"
         alias.mkdir()
-        root = self.root / "chosen\n"
+        root = self.root / ("chosen λ" if os.name == "nt" else "chosen\n")
         root.mkdir()
         source = '. tools/test-temp.sh\nexport work\npython3 -c \'import json,os; print(json.dumps(os.environ["work"]))\''
         env = dict(os.environ, DEVSCOUT_TEST_TMP_ROOT=str(root), DEVSCOUT_TEST_KEEP_FAILED="0")
