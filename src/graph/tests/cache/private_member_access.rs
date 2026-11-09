@@ -27,23 +27,26 @@ fn precise(g: &Graph) -> usize {
 
 #[test]
 fn private_member_access_ac_6_old_cache_is_swept_and_matches_cold() {
-    let mut fragment = serde_json::to_value(fresh().remove("Private.cs").unwrap()).unwrap();
-    for def in fragment["defs"].as_array_mut().unwrap() {
-        def.as_object_mut().unwrap().remove("privateMembers");
-    }
-    let stale =
-        serde_json::to_string(&serde_json::json!({"Private.cs": {"mtime":7,"fragment":fragment}}))
-            .unwrap();
-    let warm = temp_dir("private-member-old-cache");
-    fs::create_dir_all(graph_dir(&warm)).unwrap();
-    plant_cache_pair(&warm, &stale, r#"{"Private.cs":7}"#, "-v53");
-    assert_eq!(precise(&rebuild(&warm)), 0);
-    assert!(!graph_dir(&warm).join("fragments-v53.json").exists());
-    assert!(!graph_dir(&warm).join("fragments-index-v53.json").exists());
-    let cold = temp_dir("private-member-cold-cache");
-    assert_eq!(precise(&rebuild(&cold)), 0);
-    let reused = temp_dir("private-member-current-cache");
-    fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, r#"{"Private.cs":7}"#, "-v65");
-    assert_eq!(precise(&rebuild(&reused)), 1);
+    crate::test_process::run_test(None, || {
+        let mut fragment = serde_json::to_value(fresh().remove("Private.cs").unwrap()).unwrap();
+        for def in fragment["defs"].as_array_mut().unwrap() {
+            def.as_object_mut().unwrap().remove("privateMembers");
+        }
+        let stale = serde_json::to_string(
+            &serde_json::json!({"Private.cs": {"mtime":7,"fragment":fragment}}),
+        )
+        .unwrap();
+        let warm = temp_dir("private-member-old-cache");
+        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        plant_cache_pair(&warm, &stale, r#"{"Private.cs":7}"#, "-v53");
+        assert_eq!(precise(&rebuild(&warm)), 0);
+        assert!(!graph_dir(&warm).join("fragments-v53.json").exists());
+        assert!(!graph_dir(&warm).join("fragments-index-v53.json").exists());
+        let cold = temp_dir("private-member-cold-cache");
+        assert_eq!(precise(&rebuild(&cold)), 0);
+        let reused = temp_dir("private-member-current-cache");
+        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        plant_cache_pair(&reused, &stale, r#"{"Private.cs":7}"#, "-v65");
+        assert_eq!(precise(&rebuild(&reused)), 1);
+    })
 }

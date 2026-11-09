@@ -441,65 +441,71 @@ mod tests {
 
     #[test]
     fn caps_are_the_documented_values() {
-        assert_eq!(STATUS_ENTRY_CAP, 5_000);
-        assert_eq!(CANDIDATE_PATH_CAP, 2_048);
-        assert_eq!(CANDIDATE_BYTE_CAP, 16 * 1024 * 1024);
+        crate::test_process::run_test(None, || {
+            assert_eq!(STATUS_ENTRY_CAP, 5_000);
+            assert_eq!(CANDIDATE_PATH_CAP, 2_048);
+            assert_eq!(CANDIDATE_BYTE_CAP, 16 * 1024 * 1024);
+        })
     }
 
     #[test]
     fn a_missing_record_opens_and_finishes_silently() {
-        let dir = crate::test_process::fresh_dir("scout-validate-empty");
-        let begin = begin(&dir, &dir);
-        let validation = begin.finish();
-        assert_eq!(
-            validation.state,
-            FreshnessState::Unknown {
-                reason: UnknownReason::NoIndexState
-            }
-        );
-        assert!(validation.warning.is_none());
+        crate::test_process::run_test(None, || {
+            let dir = crate::test_process::fresh_dir("scout-validate-empty");
+            let begin = begin(&dir, &dir);
+            let validation = begin.finish();
+            assert_eq!(
+                validation.state,
+                FreshnessState::Unknown {
+                    reason: UnknownReason::NoIndexState
+                }
+            );
+            assert!(validation.warning.is_none());
+        })
     }
 
     #[test]
     fn a_map_between_begin_and_finish_reports_index_changed() {
-        let dir = crate::test_process::fresh_dir("scout-validate-bracket");
-        let git = |args: &[&str]| {
-            let out = crate::test_process::git_command()
-                .args(args)
-                .env("GIT_AUTHOR_NAME", "devscout-test")
-                .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
-                .env("GIT_COMMITTER_NAME", "devscout-test")
-                .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com")
-                .current_dir(&dir)
-                .output()
-                .expect("git must be installed");
-            assert!(out.status.success(), "git {args:?}: {out:?}");
-            String::from_utf8(out.stdout).unwrap().trim().to_string()
-        };
-        git(&["init", "-q", "."]);
-        fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
+        crate::test_process::run_test(None, || {
+            let dir = crate::test_process::fresh_dir("scout-validate-bracket");
+            let git = |args: &[&str]| {
+                let out = crate::test_process::git_command()
+                    .args(args)
+                    .env("GIT_AUTHOR_NAME", "devscout-test")
+                    .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
+                    .env("GIT_COMMITTER_NAME", "devscout-test")
+                    .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com")
+                    .current_dir(&dir)
+                    .output()
+                    .expect("git must be installed");
+                assert!(out.status.success(), "git {args:?}: {out:?}");
+                String::from_utf8(out.stdout).unwrap().trim().to_string()
+            };
+            git(&["init", "-q", "."]);
+            fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
 
-        let scope = vec![".".to_string()];
-        let opts = crate::mapcmd::MapOptions::default();
-        git(&["add", "-A"]);
-        let tree = git(&["write-tree"]);
-        let sha = git(&["commit-tree", &tree, "-m", "init"]);
-        git(&["update-ref", "refs/heads/main", &sha]);
-        // `git init` names its first branch from configuration, which differs between machines.
-        git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+            let scope = vec![".".to_string()];
+            let opts = crate::mapcmd::MapOptions::default();
+            git(&["add", "-A"]);
+            let tree = git(&["write-tree"]);
+            let sha = git(&["commit-tree", &tree, "-m", "init"]);
+            git(&["update-ref", "refs/heads/main", &sha]);
+            // `git init` names its first branch from configuration, which differs between machines.
+            git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
 
-        crate::mapcmd::map_repo(&dir, &scope, opts.clone()).unwrap();
+            crate::mapcmd::map_repo(&dir, &scope, opts.clone()).unwrap();
 
-        let begin = begin(&dir, &dir);
-        // A second run publishes a new generation while the answer is built.
-        crate::mapcmd::map_repo(&dir, &scope, opts).unwrap();
+            let begin = begin(&dir, &dir);
+            // A second run publishes a new generation while the answer is built.
+            crate::mapcmd::map_repo(&dir, &scope, opts).unwrap();
 
-        assert_eq!(
-            begin.finish().state,
-            FreshnessState::Unknown {
-                reason: UnknownReason::IndexChanged
-            }
-        );
+            assert_eq!(
+                begin.finish().state,
+                FreshnessState::Unknown {
+                    reason: UnknownReason::IndexChanged
+                }
+            );
+        })
     }
 
     fn read(digest: Option<&str>, regular: bool) -> CandidateRead {
@@ -513,35 +519,39 @@ mod tests {
 
     #[test]
     fn ts_config_inputs_ac_4_a_marker_reads_as_changed_only_when_the_file_changes() {
-        let missing = record::MISSING_INPUT.to_string();
-        let unreadable = record::UNREADABLE_INPUT.to_string();
-        let recorded = "ab".to_string();
-        assert!(differs(Some(&missing), &read(Some("cd"), true)), "created");
-        assert!(
-            !differs(Some(&missing), &read(None, false)),
-            "still missing"
-        );
-        assert!(
-            differs(Some(&unreadable), &read(Some("cd"), true)),
-            "readable now"
-        );
-        assert!(differs(Some(&unreadable), &read(None, false)), "gone");
-        assert!(
-            !differs(Some(&unreadable), &read(None, true)),
-            "still unreadable"
-        );
-        assert!(!differs(Some(&recorded), &read(Some("ab"), true)));
-        assert!(differs(Some(&recorded), &read(Some("cd"), true)));
-        assert!(differs(Some(&recorded), &read(None, false)), "removed");
-        assert!(differs(None, &read(Some("cd"), true)), "added");
-        assert!(!differs(None, &read(None, false)));
+        crate::test_process::run_test(None, || {
+            let missing = record::MISSING_INPUT.to_string();
+            let unreadable = record::UNREADABLE_INPUT.to_string();
+            let recorded = "ab".to_string();
+            assert!(differs(Some(&missing), &read(Some("cd"), true)), "created");
+            assert!(
+                !differs(Some(&missing), &read(None, false)),
+                "still missing"
+            );
+            assert!(
+                differs(Some(&unreadable), &read(Some("cd"), true)),
+                "readable now"
+            );
+            assert!(differs(Some(&unreadable), &read(None, false)), "gone");
+            assert!(
+                !differs(Some(&unreadable), &read(None, true)),
+                "still unreadable"
+            );
+            assert!(!differs(Some(&recorded), &read(Some("ab"), true)));
+            assert!(differs(Some(&recorded), &read(Some("cd"), true)));
+            assert!(differs(Some(&recorded), &read(None, false)), "removed");
+            assert!(differs(None, &read(Some("cd"), true)), "added");
+            assert!(!differs(None, &read(None, false)));
+        })
     }
 
     #[test]
     fn the_published_format_probe_rejects_the_legacy_shape() {
-        assert!(is_published_format(
-            r#"{"format":"devscout-index-state","version":3,"state":"published"}"#
-        ));
-        assert!(!is_published_format(r#"{"head":"abc"}"#));
+        crate::test_process::run_test(None, || {
+            assert!(is_published_format(
+                r#"{"format":"devscout-index-state","version":3,"state":"published"}"#
+            ));
+            assert!(!is_published_format(r#"{"head":"abc"}"#));
+        })
     }
 }

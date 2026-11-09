@@ -216,124 +216,139 @@ mod tests {
 
     #[test]
     fn a_trailing_nul_leaves_no_empty_record_and_no_output_is_the_empty_set() {
-        let set = parse(&["build/", "lib/slug.js"]).unwrap();
-        assert_eq!(set.dirs.len(), 1);
-        assert_eq!(set.files.len(), 1);
-        assert!(Ignored::parse(b"").unwrap().is_empty());
+        crate::test_process::run_test(None, || {
+            let set = parse(&["build/", "lib/slug.js"]).unwrap();
+            assert_eq!(set.dirs.len(), 1);
+            assert_eq!(set.files.len(), 1);
+            assert!(Ignored::parse(b"").unwrap().is_empty());
+        })
     }
 
     #[test]
     fn an_empty_interior_record_is_unreadable() {
-        let mut bytes = b"build/\0".to_vec();
-        bytes.extend_from_slice(b"\0out/\0");
-        assert_eq!(Ignored::parse(&bytes), Err(unreadable()));
+        crate::test_process::run_test(None, || {
+            let mut bytes = b"build/\0".to_vec();
+            bytes.extend_from_slice(b"\0out/\0");
+            assert_eq!(Ignored::parse(&bytes), Err(unreadable()));
+        })
     }
 
     #[test]
     fn an_answer_whose_last_record_is_unterminated_is_unreadable() {
-        assert_eq!(Ignored::parse(b"build/"), Err(unreadable()));
-        assert_eq!(Ignored::parse(b"build/\0out/"), Err(unreadable()));
-        assert_eq!(Ignored::parse(b"\0"), Err(unreadable()));
+        crate::test_process::run_test(None, || {
+            assert_eq!(Ignored::parse(b"build/"), Err(unreadable()));
+            assert_eq!(Ignored::parse(b"build/\0out/"), Err(unreadable()));
+            assert_eq!(Ignored::parse(b"\0"), Err(unreadable()));
+        })
     }
 
     #[test]
     fn escaping_records_are_unreadable() {
-        for bad in ["/etc/passwd", "..", "a/../b", "a//b", "./a"] {
-            assert_eq!(
-                Ignored::parse(format!("{bad}\0").as_bytes()),
-                Err(unreadable()),
-                "{bad} must not parse"
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for bad in ["/etc/passwd", "..", "a/../b", "a//b", "./a"] {
+                assert_eq!(
+                    Ignored::parse(format!("{bad}\0").as_bytes()),
+                    Err(unreadable()),
+                    "{bad} must not parse"
+                );
+            }
+        })
     }
 
     #[test]
     fn non_utf8_paths_ac_1_ignore_records_preserve_bytes() {
-        let set = Ignored::parse(b"src/\xff.ts\0gen/\xfe/\0").unwrap();
-        assert!(set.covers_bytes(b"src/\xff.ts"));
-        assert!(!set.covers_bytes(b"src/\xfe.ts"));
-        assert!(!set.covers_bytes("src/�.ts".as_bytes()));
-        assert!(set.covers_bytes(b"gen/\xfe/deep/a.ts"));
-        assert!(!set.covers_bytes(b"gen/\xff/deep/a.ts"));
-        for bad in [
-            b"a/../\xff\0".as_slice(),
-            b"a//\xff\0",
-            b"/\xff\0",
-            b"\xff\0\0",
-            b"\xff",
-        ] {
-            assert_eq!(Ignored::parse(bad), Err(unreadable()));
-        }
+        crate::test_process::run_test(None, || {
+            let set = Ignored::parse(b"src/\xff.ts\0gen/\xfe/\0").unwrap();
+            assert!(set.covers_bytes(b"src/\xff.ts"));
+            assert!(!set.covers_bytes(b"src/\xfe.ts"));
+            assert!(!set.covers_bytes("src/�.ts".as_bytes()));
+            assert!(set.covers_bytes(b"gen/\xfe/deep/a.ts"));
+            assert!(!set.covers_bytes(b"gen/\xff/deep/a.ts"));
+            for bad in [
+                b"a/../\xff\0".as_slice(),
+                b"a//\xff\0",
+                b"/\xff\0",
+                b"\xff\0\0",
+                b"\xff",
+            ] {
+                assert_eq!(Ignored::parse(bad), Err(unreadable()));
+            }
+        })
     }
 
     #[test]
     fn covers_respects_component_boundaries_and_directory_ancestors() {
-        let set = parse(&["build/", "lib/slug.js", "gen/deep/"]).unwrap();
-        assert!(set.covers("build"));
-        assert!(set.covers("build/slug.mjs"));
-        assert!(set.covers("lib/slug.js"));
-        assert!(set.covers("gen/deep/anything/x.ts"));
-        assert!(
-            !set.covers("buildx/a.ts"),
-            "a name prefix is not a component"
-        );
-        assert!(!set.covers("lib/keep.ts"), "a file record covers one path");
-        assert!(!set.covers("gen/other/x.ts"));
+        crate::test_process::run_test(None, || {
+            let set = parse(&["build/", "lib/slug.js", "gen/deep/"]).unwrap();
+            assert!(set.covers("build"));
+            assert!(set.covers("build/slug.mjs"));
+            assert!(set.covers("lib/slug.js"));
+            assert!(set.covers("gen/deep/anything/x.ts"));
+            assert!(
+                !set.covers("buildx/a.ts"),
+                "a name prefix is not a component"
+            );
+            assert!(!set.covers("lib/keep.ts"), "a file record covers one path");
+            assert!(!set.covers("gen/other/x.ts"));
+        })
     }
 
     #[test]
     fn a_root_without_a_git_entry_is_the_empty_set_and_runs_no_git() {
-        let dir = crate::test_process::fresh_dir("scout-walk-ignored");
-        let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
-        assert!(set.is_empty());
-        assert!(!set.covers("build/slug.mjs"));
-        fs::remove_dir_all(&dir).ok();
+        crate::test_process::run_test(None, || {
+            let dir = crate::test_process::fresh_dir("scout-walk-ignored");
+            let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
+            assert!(set.is_empty());
+            assert!(!set.covers("build/slug.mjs"));
+        })
     }
 
     #[test]
     fn a_nonempty_set_removes_exactly_its_paths_and_keeps_the_walk_order() {
-        let root = crate::test_process::fresh_dir("scout-walk-ignored-order");
-        for (rel, body) in [
-            ("src/a.ts", "a"),
-            ("src/z.ts", "z"),
-            ("src/build/keep.ts", "k"),
-            ("build/slug.mjs", "b"),
-            ("build/sub/deep.ts", "d"),
-        ] {
-            let path = root.join(rel);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, body).unwrap();
-        }
+        crate::test_process::run_test(None, || {
+            let root = crate::test_process::fresh_dir("scout-walk-ignored-order");
+            for (rel, body) in [
+                ("src/a.ts", "a"),
+                ("src/z.ts", "z"),
+                ("src/build/keep.ts", "k"),
+                ("build/slug.mjs", "b"),
+                ("build/sub/deep.ts", "d"),
+            ] {
+                let path = root.join(rel);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, body).unwrap();
+            }
 
-        let set = parse(&["build/", "lib/slug.js"]).unwrap();
-        let files = crate::walk::list_source_files(&root, &[".".to_string()], &set).unwrap();
-        assert_eq!(
-            files,
-            vec![
-                "src/a.ts".to_string(),
-                "src/build/keep.ts".to_string(),
-                "src/z.ts".to_string(),
-            ],
-            "an ignored directory record drops its whole subtree, a name that \
+            let set = parse(&["build/", "lib/slug.js"]).unwrap();
+            let files = crate::walk::list_source_files(&root, &[".".to_string()], &set).unwrap();
+            assert_eq!(
+                files,
+                vec![
+                    "src/a.ts".to_string(),
+                    "src/build/keep.ts".to_string(),
+                    "src/z.ts".to_string(),
+                ],
+                "an ignored directory record drops its whole subtree, a name that \
              merely shares its prefix stays"
-        );
+            );
 
-        let nested =
-            crate::walk::list_source_files(&root, &["build/sub".to_string()], &set).unwrap();
-        assert!(
-            nested.is_empty(),
-            "a scope below an ignored ancestor is skipped whole: {nested:?}"
-        );
-
-        fs::remove_dir_all(&root).ok();
+            let nested =
+                crate::walk::list_source_files(&root, &["build/sub".to_string()], &set).unwrap();
+            assert!(
+                nested.is_empty(),
+                "a scope below an ignored ancestor is skipped whole: {nested:?}"
+            );
+        })
     }
 
     #[test]
     fn the_query_covers_the_scope_and_its_ancestor_configuration_paths() {
-        assert_eq!(query_pathspecs(&scope(&["."])), vec![".".to_string()]);
-        let specs = query_pathspecs(&scope(&["a/b"]));
-        assert!(specs.contains(&":(literal)a/b".to_string()));
-        assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
-        assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
+        crate::test_process::run_test(None, || {
+            assert_eq!(query_pathspecs(&scope(&["."])), vec![".".to_string()]);
+            let specs = query_pathspecs(&scope(&["a/b"]));
+            assert!(specs.contains(&":(literal)a/b".to_string()));
+            assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
+            assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
+        })
     }
 }

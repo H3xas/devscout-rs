@@ -10,8 +10,7 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+. tools/test-temp.sh
 
 root_attr='#![cfg_attr(not(test), deny(clippy::too_many_lines, clippy::cognitive_complexity))]'
 policy_diagnostic='check-size-and-complexity: lint policy guard failed'

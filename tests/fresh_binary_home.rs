@@ -8,16 +8,16 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
+use test_process::TestCommand as Command;
 
 const CHILD_ROOT: &str = "SCOUT_FRESH_BINARY_HOME_ROOT";
 const CHILD_TEST: &str = "fresh_binary_home_ac_3_child";
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-fresh-binary-home-{prefix}"
-    )))
-    .expect("a temporary directory resolves")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-fresh-binary-home-{prefix}")))
+        .canonicalize()
+        .expect("a temporary directory resolves")
 }
 
 fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
@@ -90,190 +90,200 @@ fn committed_repo(dir: &Path) -> String {
 
 #[test]
 fn fresh_binary_home_ac_1_the_helper_cleans_every_scout_name() {
-    let mut vars: Vec<(OsString, OsString)> = vec![
-        ("SCOUT_REGISTRY".into(), "/decoy/repos.json".into()),
-        ("SCOUT_CONTENT_DB".into(), "/decoy/content.db".into()),
-        ("SCOUT_TELEMETRY".into(), "1".into()),
-        ("SCOUT_EXPERIMENTAL".into(), "1".into()),
-        ("XSCOUT_A".into(), "1".into()),
-        ("scout_a".into(), "1".into()),
-        ("GIT_DIR".into(), "/decoy/.git".into()),
-        ("PATH".into(), "/bin".into()),
-    ];
-    #[cfg(unix)]
-    let binary_name = {
-        use std::os::unix::ffi::OsStringExt;
-        let name = OsString::from_vec(b"SCOUT_\xff".to_vec());
-        vars.push((name.clone(), "1".into()));
-        name
-    };
+    crate::test_process::run_test(None, || {
+        let mut vars: Vec<(OsString, OsString)> = vec![
+            ("SCOUT_REGISTRY".into(), "/decoy/repos.json".into()),
+            ("SCOUT_CONTENT_DB".into(), "/decoy/content.db".into()),
+            ("SCOUT_TELEMETRY".into(), "1".into()),
+            ("SCOUT_EXPERIMENTAL".into(), "1".into()),
+            ("XSCOUT_A".into(), "1".into()),
+            ("scout_a".into(), "1".into()),
+            ("GIT_DIR".into(), "/decoy/.git".into()),
+            ("PATH".into(), "/bin".into()),
+        ];
+        #[cfg(unix)]
+        let binary_name = {
+            use std::os::unix::ffi::OsStringExt;
+            let name = OsString::from_vec(b"SCOUT_\xff".to_vec());
+            vars.push((name.clone(), "1".into()));
+            name
+        };
 
-    let command = test_process::devscout_command_from(&vars);
-    for name in [
-        "SCOUT_REGISTRY",
-        "SCOUT_CONTENT_DB",
-        "SCOUT_TELEMETRY",
-        "SCOUT_EXPERIMENTAL",
-    ] {
+        let command = test_process::devscout_command_from(&vars);
+        for name in [
+            "SCOUT_REGISTRY",
+            "SCOUT_CONTENT_DB",
+            "SCOUT_TELEMETRY",
+            "SCOUT_EXPERIMENTAL",
+        ] {
+            assert_eq!(
+                last_env(&command, OsStr::new(name)),
+                Some(None),
+                "{name} is not removed"
+            );
+        }
+        #[cfg(unix)]
         assert_eq!(
-            last_env(&command, OsStr::new(name)),
+            last_env(&command, &binary_name),
             Some(None),
-            "{name} is not removed"
+            "a non-utf-8 SCOUT_ name is not removed"
         );
-    }
-    #[cfg(unix)]
-    assert_eq!(
-        last_env(&command, &binary_name),
-        Some(None),
-        "a non-utf-8 SCOUT_ name is not removed"
-    );
-    for name in ["XSCOUT_A", "scout_a", "PATH"] {
-        assert_eq!(
-            last_env(&command, OsStr::new(name)),
-            None,
-            "{name} is touched"
-        );
-    }
+        for name in ["XSCOUT_A", "scout_a", "PATH"] {
+            assert_eq!(
+                last_env(&command, OsStr::new(name)),
+                None,
+                "{name} is touched"
+            );
+        }
 
-    assert_eq!(
-        last_env(&command, OsStr::new("GIT_DIR")),
-        Some(None),
-        "GIT_DIR is not removed"
-    );
-    for (name, value) in [
-        ("GIT_CONFIG_NOSYSTEM", "1"),
-        ("GIT_CONFIG_GLOBAL", "/dev/null"),
-        ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
-        ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
-        ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
-        ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
-    ] {
         assert_eq!(
-            last_env(&command, OsStr::new(name)),
-            Some(Some(OsStr::new(value))),
-            "{name} carries the wrong value"
+            last_env(&command, OsStr::new("GIT_DIR")),
+            Some(None),
+            "GIT_DIR is not removed"
         );
-    }
+        for (name, value) in [
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
+            ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
+            ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
+            ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
+        ] {
+            assert_eq!(
+                last_env(&command, OsStr::new(name)),
+                Some(Some(OsStr::new(value))),
+                "{name} carries the wrong value"
+            );
+        }
+    })
 }
 
 #[test]
 fn fresh_binary_home_ac_2_each_start_has_its_own_home() {
-    let vars: Vec<(OsString, OsString)> = vec![
-        ("HOME".into(), "/caller/home".into()),
-        ("SCOUT_REGISTRY".into(), "/caller/repos.json".into()),
-        ("SCOUT_CONTENT_DB".into(), "/caller/content.db".into()),
-        ("SCOUT_EXPERIMENTAL".into(), "1".into()),
-        ("PATH".into(), "/bin".into()),
-    ];
+    crate::test_process::run_test(None, || {
+        let vars: Vec<(OsString, OsString)> = vec![
+            ("HOME".into(), "/caller/home".into()),
+            ("SCOUT_REGISTRY".into(), "/caller/repos.json".into()),
+            ("SCOUT_CONTENT_DB".into(), "/caller/content.db".into()),
+            ("SCOUT_EXPERIMENTAL".into(), "1".into()),
+            ("PATH".into(), "/bin".into()),
+        ];
 
-    let first = env_value(&test_process::devscout_command_from(&vars), "HOME");
-    let second = env_value(&test_process::devscout_command_from(&vars), "HOME");
-    assert_ne!(first, second, "two starts share one HOME");
+        let first_command = test_process::devscout_command_from(&vars);
+        let first = env_value(&first_command, "HOME");
+        let second_command = test_process::devscout_command_from(&vars);
+        let second = env_value(&second_command, "HOME");
+        assert_ne!(first, second, "two starts share one HOME");
 
-    let probe = test_process::fresh_dir("scout-fresh-binary-home-probe");
-    let temp = probe
-        .parent()
-        .expect("a claimed directory has a parent")
-        .to_path_buf();
-    for home in [&first, &second] {
-        let path = Path::new(home);
-        assert!(
-            path.starts_with(&temp),
-            "{} is not under the system temporary folder",
-            path.display()
-        );
-        assert!(path.is_dir(), "{} does not exist", path.display());
-        assert_eq!(
-            fs::read_dir(path).expect("read the temporary HOME").count(),
-            0,
-            "{} is not empty",
-            path.display()
-        );
-        assert_ne!(
-            path,
-            Path::new("/caller/home"),
-            "a start keeps the HOME of the variable list"
-        );
-    }
+        let probe = test_process::fresh_dir("scout-fresh-binary-home-probe");
+        let temp = probe
+            .parent()
+            .expect("a claimed directory has a parent")
+            .to_path_buf();
+        for home in [&first, &second] {
+            let path = Path::new(home);
+            assert!(
+                path.starts_with(&temp),
+                "{} is not under the system temporary folder",
+                path.display()
+            );
+            assert!(path.is_dir(), "{} does not exist", path.display());
+            assert_eq!(
+                fs::read_dir(path).expect("read the temporary HOME").count(),
+                0,
+                "{} is not empty",
+                path.display()
+            );
+            assert_ne!(
+                path,
+                Path::new("/caller/home"),
+                "a start keeps the HOME of the variable list"
+            );
+        }
 
-    let mut later = test_process::devscout_command_from(&vars);
-    later
-        .env("HOME", "/caller/later-home")
-        .env("SCOUT_REGISTRY", "/caller/later-repos.json")
-        .env("SCOUT_CONTENT_DB", "/caller/later-content.db")
-        .env("SCOUT_EXPERIMENTAL", "0");
-    for (name, value) in [
-        ("HOME", "/caller/later-home"),
-        ("SCOUT_REGISTRY", "/caller/later-repos.json"),
-        ("SCOUT_CONTENT_DB", "/caller/later-content.db"),
-        ("SCOUT_EXPERIMENTAL", "0"),
-    ] {
-        assert_eq!(
-            last_env(&later, OsStr::new(name)),
-            Some(Some(OsStr::new(value))),
-            "a value set after the helper does not win for {name}"
-        );
-    }
+        let mut later = test_process::devscout_command_from(&vars);
+        later
+            .env("HOME", "/caller/later-home")
+            .env("SCOUT_REGISTRY", "/caller/later-repos.json")
+            .env("SCOUT_CONTENT_DB", "/caller/later-content.db")
+            .env("SCOUT_EXPERIMENTAL", "0");
+        for (name, value) in [
+            ("HOME", "/caller/later-home"),
+            ("SCOUT_REGISTRY", "/caller/later-repos.json"),
+            ("SCOUT_CONTENT_DB", "/caller/later-content.db"),
+            ("SCOUT_EXPERIMENTAL", "0"),
+        ] {
+            assert_eq!(
+                last_env(&later, OsStr::new(name)),
+                Some(Some(OsStr::new(value))),
+                "a value set after the helper does not win for {name}"
+            );
+        }
+    })
 }
 
 #[test]
 fn fresh_binary_home_ac_3_the_caller_stores_stay_as_they_were() {
-    let base = temp_dir("decoy");
-    let decoy_home = base.join("home");
-    fs::create_dir_all(&decoy_home).expect("create the decoy HOME");
-    fs::write(decoy_home.join("note.txt"), "keep\n").expect("write the decoy note");
-    let decoy_registry = base.join("repos.json");
-    let decoy_store = base.join("content.db");
-    let before = snapshot(&decoy_home);
+    crate::test_process::run_test(None, || {
+        let base = temp_dir("decoy");
+        let decoy_home = base.join("home");
+        fs::create_dir_all(&decoy_home).expect("create the decoy HOME");
+        fs::write(decoy_home.join("note.txt"), "keep\n").expect("write the decoy note");
+        let decoy_registry = base.join("repos.json");
+        let decoy_store = base.join("content.db");
+        let before = snapshot(&decoy_home);
 
-    let child = test_process::clean_command(env::current_exe().expect("test executable"))
-        .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
-        .env(CHILD_ROOT, &base)
-        .env("HOME", &decoy_home)
-        .env("SCOUT_REGISTRY", &decoy_registry)
-        .env("SCOUT_CONTENT_DB", &decoy_store)
-        .stdin(Stdio::null())
-        .output()
-        .expect("start the child test");
+        let child = test_process::clean_command(env::current_exe().expect("test executable"))
+            .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
+            .env(CHILD_ROOT, &base)
+            .env("HOME", &decoy_home)
+            .env("SCOUT_REGISTRY", &decoy_registry)
+            .env("SCOUT_CONTENT_DB", &decoy_store)
+            .stdin(Stdio::null())
+            .output()
+            .expect("start the child test");
 
-    assert!(
-        child.status.success(),
-        "the child failed: {}",
-        String::from_utf8_lossy(&child.stderr)
-    );
-    assert_eq!(
-        before,
-        snapshot(&decoy_home),
-        "a test start wrote into the decoy HOME"
-    );
-    assert!(
-        !decoy_registry.exists(),
-        "a test start wrote the decoy registry"
-    );
-    assert!(
-        !decoy_store.exists(),
-        "a test start wrote the decoy content store"
-    );
+        assert!(
+            child.status.success(),
+            "the child failed: {}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        assert_eq!(
+            before,
+            snapshot(&decoy_home),
+            "a test start wrote into the decoy HOME"
+        );
+        assert!(
+            !decoy_registry.exists(),
+            "a test start wrote the decoy registry"
+        );
+        assert!(
+            !decoy_store.exists(),
+            "a test start wrote the decoy content store"
+        );
+    })
 }
 
 #[test]
 fn fresh_binary_home_ac_3_child() {
-    let Some(root) = env::var_os(CHILD_ROOT) else {
-        return;
-    };
-    let base = PathBuf::from(root);
-    let fixture = base.join("fixture");
-    committed_repo(&fixture);
+    crate::test_process::run_test(None, || {
+        let Some(root) = env::var_os(CHILD_ROOT) else {
+            return;
+        };
+        let base = PathBuf::from(root);
+        let fixture = base.join("fixture");
+        committed_repo(&fixture);
 
-    let init = test_process::devscout_command()
-        .args(["init", "--no-hooks", "--no-map"])
-        .current_dir(&fixture)
-        .stdin(Stdio::null())
-        .output()
-        .expect("devscout must run");
-    assert!(
-        init.status.success(),
-        "init failed: {}",
-        String::from_utf8_lossy(&init.stderr)
-    );
+        let init = test_process::devscout_command()
+            .args(["init", "--no-hooks", "--no-map"])
+            .current_dir(&fixture)
+            .stdin(Stdio::null())
+            .output()
+            .expect("devscout must run");
+        assert!(
+            init.status.success(),
+            "init failed: {}",
+            String::from_utf8_lossy(&init.stderr)
+        );
+    })
 }

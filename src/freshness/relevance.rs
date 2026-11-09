@@ -262,122 +262,138 @@ mod tests {
 
     #[test]
     fn indexed_paths_follow_scope_skip_dirs_and_extensions() {
-        let s = scope(&["src"]);
-        assert!(is_indexed_path("src/a.cs", &s));
-        assert!(is_indexed_path("src/deep/a.ts", &s));
-        assert!(!is_indexed_path("other/a.cs", &s), "outside the scope");
-        assert!(
-            !is_indexed_path("src/notes.txt", &s),
-            "not a source extension"
-        );
-        assert!(
-            !is_indexed_path("src/bin/a.cs", &s),
-            "a skipped directory is never indexed"
-        );
-        assert!(is_indexed_path("anything/a.cs", &scope(&["."])));
+        crate::test_process::run_test(None, || {
+            let s = scope(&["src"]);
+            assert!(is_indexed_path("src/a.cs", &s));
+            assert!(is_indexed_path("src/deep/a.ts", &s));
+            assert!(!is_indexed_path("other/a.cs", &s), "outside the scope");
+            assert!(
+                !is_indexed_path("src/notes.txt", &s),
+                "not a source extension"
+            );
+            assert!(
+                !is_indexed_path("src/bin/a.cs", &s),
+                "a skipped directory is never indexed"
+            );
+            assert!(is_indexed_path("anything/a.cs", &scope(&["."])));
+        })
     }
 
     #[test]
     fn angular_templates_ac_8_a_template_path_is_indexed() {
-        assert!(is_indexed_path(
-            "src/app/card.component.html",
-            &scope(&["src"])
-        ));
-        assert!(!is_indexed_path(
-            "src/app/card.component.htm",
-            &scope(&["src"])
-        ));
+        crate::test_process::run_test(None, || {
+            assert!(is_indexed_path(
+                "src/app/card.component.html",
+                &scope(&["src"])
+            ));
+            assert!(!is_indexed_path(
+                "src/app/card.component.htm",
+                &scope(&["src"])
+            ));
+        })
     }
 
     #[test]
     fn a_file_with_no_extension_is_never_indexed() {
-        // `walk::extension_of` reads the whole name for a leading-dot file, so
-        // `.gitignore` is not a `.gitignore` extension and never matches.
-        assert!(!is_indexed_path(".gitignore", &scope(&["."])));
+        crate::test_process::run_test(None, || {
+            // `walk::extension_of` reads the whole name for a leading-dot file, so
+            // `.gitignore` is not a `.gitignore` extension and never matches.
+            assert!(!is_indexed_path(".gitignore", &scope(&["."])));
+        })
     }
 
     #[test]
     fn config_inputs_cover_scope_and_ancestors() {
-        let s = scope(&["src"]);
-        assert!(is_config_input("src/App.csproj", &s));
-        assert!(is_config_input("App.csproj", &s), "root is an ancestor dir");
-        assert!(is_config_input("Directory.Build.props", &s));
-        assert!(
-            !is_config_input("vendor/App.csproj", &s),
-            "a sibling directory is neither in scope nor an ancestor"
-        );
-        assert!(
-            !is_config_input("vendor/nested/App.csproj", &s),
-            "the ancestor scan is non-recursive: only a direct child counts"
-        );
-        assert!(
-            !is_config_input("src/App.props", &s),
-            "only that exact props file"
-        );
+        crate::test_process::run_test(None, || {
+            let s = scope(&["src"]);
+            assert!(is_config_input("src/App.csproj", &s));
+            assert!(is_config_input("App.csproj", &s), "root is an ancestor dir");
+            assert!(is_config_input("Directory.Build.props", &s));
+            assert!(
+                !is_config_input("vendor/App.csproj", &s),
+                "a sibling directory is neither in scope nor an ancestor"
+            );
+            assert!(
+                !is_config_input("vendor/nested/App.csproj", &s),
+                "the ancestor scan is non-recursive: only a direct child counts"
+            );
+            assert!(
+                !is_config_input("src/App.props", &s),
+                "only that exact props file"
+            );
+        })
     }
 
     #[test]
     fn cargo_manifests_count_in_scope_only() {
-        let s = scope(&["src"]);
-        assert!(is_config_input("src/Cargo.toml", &s));
-        assert!(is_config_input("src/member/Cargo.toml", &s));
-        assert!(
-            !is_config_input("Cargo.toml", &s),
-            "crate discovery never scans ancestors"
-        );
+        crate::test_process::run_test(None, || {
+            let s = scope(&["src"]);
+            assert!(is_config_input("src/Cargo.toml", &s));
+            assert!(is_config_input("src/member/Cargo.toml", &s));
+            assert!(
+                !is_config_input("Cargo.toml", &s),
+                "crate discovery never scans ancestors"
+            );
+        })
     }
 
     #[test]
     fn a_root_scope_covers_the_whole_repo_with_no_ancestor_specs() {
-        let s = scope(&["."]);
-        assert!(is_config_input("Cargo.toml", &s));
-        assert!(is_config_input("deep/App.csproj", &s));
-        assert!(config_pathspecs(&s).is_empty());
+        crate::test_process::run_test(None, || {
+            let s = scope(&["."]);
+            assert!(is_config_input("Cargo.toml", &s));
+            assert!(is_config_input("deep/App.csproj", &s));
+            assert!(config_pathspecs(&s).is_empty());
+        })
     }
 
     #[test]
     fn non_utf8_status_ac_2_the_shape_is_judged_on_the_lossy_text() {
-        let s = scope(&["src"]);
-        let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        crate::test_process::run_test(None, || {
+            let s = scope(&["src"]);
+            let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
 
-        for bytes in [&b"src/caf\xe9.cs"[..], b"src/caf\xe9/A.cs"] {
-            assert!(
-                is_relevant_non_utf8(&lossy(bytes), &s),
-                "an indexed path: {:?}",
-                lossy(bytes)
-            );
-        }
-        for bytes in [
-            &b"src/caf\xe9.csproj"[..],
-            b"src/caf\xe9/Cargo.toml",
-            b"caf\xe9.csproj",
-        ] {
-            assert!(
-                is_relevant_non_utf8(&lossy(bytes), &s),
-                "a configuration input: {:?}",
-                lossy(bytes)
-            );
-        }
-        for bytes in [
-            &b"docs/caf\xe9.cs"[..],
-            b"src/caf\xe9.txt",
-            b"src/obj/caf\xe9.cs",
-        ] {
-            assert!(
-                !is_relevant_non_utf8(&lossy(bytes), &s),
-                "outside the shapes: {:?}",
-                lossy(bytes)
-            );
-        }
+            for bytes in [&b"src/caf\xe9.cs"[..], b"src/caf\xe9/A.cs"] {
+                assert!(
+                    is_relevant_non_utf8(&lossy(bytes), &s),
+                    "an indexed path: {:?}",
+                    lossy(bytes)
+                );
+            }
+            for bytes in [
+                &b"src/caf\xe9.csproj"[..],
+                b"src/caf\xe9/Cargo.toml",
+                b"caf\xe9.csproj",
+            ] {
+                assert!(
+                    is_relevant_non_utf8(&lossy(bytes), &s),
+                    "a configuration input: {:?}",
+                    lossy(bytes)
+                );
+            }
+            for bytes in [
+                &b"docs/caf\xe9.cs"[..],
+                b"src/caf\xe9.txt",
+                b"src/obj/caf\xe9.cs",
+            ] {
+                assert!(
+                    !is_relevant_non_utf8(&lossy(bytes), &s),
+                    "outside the shapes: {:?}",
+                    lossy(bytes)
+                );
+            }
+        })
     }
 
     #[test]
     fn config_pathspecs_name_each_ancestor_directory() {
-        let specs = config_pathspecs(&scope(&["a/b"]));
-        assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
-        assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
-        assert!(specs.contains(&":(literal)Directory.Build.props".to_string()));
-        assert!(specs.contains(&":(glob)*.csproj".to_string()));
+        crate::test_process::run_test(None, || {
+            let specs = config_pathspecs(&scope(&["a/b"]));
+            assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
+            assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
+            assert!(specs.contains(&":(literal)Directory.Build.props".to_string()));
+            assert!(specs.contains(&":(glob)*.csproj".to_string()));
+        })
     }
 
     fn inputs(keys: &[&str]) -> BTreeMap<String, String> {
@@ -388,83 +404,89 @@ mod tests {
 
     #[test]
     fn ts_config_inputs_ac_4_tsconfig_files_count_in_scope_and_above_it() {
-        let s = scope(&["apps/web"]);
-        assert!(is_config_input("apps/web/tsconfig.json", &s));
-        assert!(is_config_input("apps/web/deep/tsconfig.json", &s));
-        assert!(is_config_input("apps/tsconfig.json", &s));
-        assert!(is_config_input("tsconfig.json", &s));
-        assert!(is_config_input("tsconfig.base.json", &s));
-        assert!(
-            !is_config_input("apps/tsconfig.base.json", &s),
-            "the resolver reads that name only at the root"
-        );
-        assert!(!is_config_input("libs/tsconfig.json", &s), "a sibling");
-        assert!(!is_config_input(
-            "apps/web/node_modules/x/tsconfig.json",
-            &s
-        ));
-        assert_eq!(
-            ts_config_paths_outside_scope(&s),
-            ["tsconfig.json", "tsconfig.base.json", "apps/tsconfig.json"]
-        );
-        assert!(ts_config_paths_outside_scope(&scope(&["."])).is_empty());
-        let specs = config_pathspecs(&s);
-        for spec in [
-            ":(literal)apps/tsconfig.json",
-            ":(literal)tsconfig.json",
-            ":(literal)tsconfig.base.json",
-        ] {
-            assert!(specs.contains(&spec.to_string()), "{spec}: {specs:?}");
-        }
-        assert!(!specs.contains(&":(literal)apps/tsconfig.base.json".to_string()));
+        crate::test_process::run_test(None, || {
+            let s = scope(&["apps/web"]);
+            assert!(is_config_input("apps/web/tsconfig.json", &s));
+            assert!(is_config_input("apps/web/deep/tsconfig.json", &s));
+            assert!(is_config_input("apps/tsconfig.json", &s));
+            assert!(is_config_input("tsconfig.json", &s));
+            assert!(is_config_input("tsconfig.base.json", &s));
+            assert!(
+                !is_config_input("apps/tsconfig.base.json", &s),
+                "the resolver reads that name only at the root"
+            );
+            assert!(!is_config_input("libs/tsconfig.json", &s), "a sibling");
+            assert!(!is_config_input(
+                "apps/web/node_modules/x/tsconfig.json",
+                &s
+            ));
+            assert_eq!(
+                ts_config_paths_outside_scope(&s),
+                ["tsconfig.json", "tsconfig.base.json", "apps/tsconfig.json"]
+            );
+            assert!(ts_config_paths_outside_scope(&scope(&["."])).is_empty());
+            let specs = config_pathspecs(&s);
+            for spec in [
+                ":(literal)apps/tsconfig.json",
+                ":(literal)tsconfig.json",
+                ":(literal)tsconfig.base.json",
+            ] {
+                assert!(specs.contains(&spec.to_string()), "{spec}: {specs:?}");
+            }
+            assert!(!specs.contains(&":(literal)apps/tsconfig.base.json".to_string()));
+        })
     }
 
     #[test]
     fn ts_config_inputs_ac_4_package_files_are_watched_only_after_a_package_read() {
-        let s = scope(&["apps/web"]);
-        let read = inputs(&["package.json", "config/base.json"]);
-        let no_read = inputs(&["config/base.json"]);
-        assert!(
-            is_watched("config/base.json", &s, &no_read),
-            "a recorded input"
-        );
-        assert!(!is_watched("config/other.json", &s, &read));
-        for rel in ["packages/lib/package.json", "pnpm-workspace.yaml"] {
-            assert!(is_watched(rel, &s, &read), "{rel}");
-            assert!(!is_watched(rel, &s, &no_read), "{rel}");
-            assert!(is_watched_non_utf8(rel, &s, &read), "{rel}");
-            assert!(!is_watched_non_utf8(rel, &s, &no_read), "{rel}");
-        }
-        for rel in [
-            "node_modules/x/package.json",
-            "packages/lib/target/package.json",
-            "packages/lib/package.jsonc",
-        ] {
-            assert!(!is_package_input(rel), "{rel}");
-            assert!(!is_watched(rel, &s, &read), "{rel}");
-        }
+        crate::test_process::run_test(None, || {
+            let s = scope(&["apps/web"]);
+            let read = inputs(&["package.json", "config/base.json"]);
+            let no_read = inputs(&["config/base.json"]);
+            assert!(
+                is_watched("config/base.json", &s, &no_read),
+                "a recorded input"
+            );
+            assert!(!is_watched("config/other.json", &s, &read));
+            for rel in ["packages/lib/package.json", "pnpm-workspace.yaml"] {
+                assert!(is_watched(rel, &s, &read), "{rel}");
+                assert!(!is_watched(rel, &s, &no_read), "{rel}");
+                assert!(is_watched_non_utf8(rel, &s, &read), "{rel}");
+                assert!(!is_watched_non_utf8(rel, &s, &no_read), "{rel}");
+            }
+            for rel in [
+                "node_modules/x/package.json",
+                "packages/lib/target/package.json",
+                "packages/lib/package.jsonc",
+            ] {
+                assert!(!is_package_input(rel), "{rel}");
+                assert!(!is_watched(rel, &s, &read), "{rel}");
+            }
+        })
     }
 
     #[test]
     fn ts_config_inputs_ac_4_recorded_inputs_outside_the_scope_get_pathspecs() {
-        let s = scope(&["apps/web"]);
-        let keys = inputs(&["apps/web/base.json", "config/base.json", "package.json"]);
-        assert_eq!(
-            input_pathspecs(&s, keys.keys()),
-            [
-                ":(literal)config/base.json",
-                ":(literal)package.json",
-                ":(glob)**/package.json",
-                ":(glob)**/pnpm-workspace.yaml",
-            ]
-        );
-        assert_eq!(
-            input_pathspecs(&s, inputs(&["config/base.json"]).keys()),
-            [":(literal)config/base.json"]
-        );
-        assert!(
-            input_pathspecs(&scope(&["."]), keys.keys()).is_empty(),
-            "the root scope pathspec covers every file"
-        );
+        crate::test_process::run_test(None, || {
+            let s = scope(&["apps/web"]);
+            let keys = inputs(&["apps/web/base.json", "config/base.json", "package.json"]);
+            assert_eq!(
+                input_pathspecs(&s, keys.keys()),
+                [
+                    ":(literal)config/base.json",
+                    ":(literal)package.json",
+                    ":(glob)**/package.json",
+                    ":(glob)**/pnpm-workspace.yaml",
+                ]
+            );
+            assert_eq!(
+                input_pathspecs(&s, inputs(&["config/base.json"]).keys()),
+                [":(literal)config/base.json"]
+            );
+            assert!(
+                input_pathspecs(&scope(&["."]), keys.keys()).is_empty(),
+                "the root scope pathspec covers every file"
+            );
+        })
     }
 }

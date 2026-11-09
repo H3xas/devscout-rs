@@ -16,16 +16,15 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-member-rows-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-member-rows-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -61,8 +60,8 @@ fn bootstrap_initial_commit(dir: &Path) {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -179,66 +178,72 @@ fn widget_fixture(prefix: &str, consumer: &'static str) -> Fixture {
 
 #[test]
 fn member_rows_ac_1_two_members_on_one_line_give_one_row_each() {
-    let fx = widget_fixture("two-members", CONSUMER);
+    crate::test_process::run_test(None, || {
+        let fx = widget_fixture("two-members", CONSUMER);
 
-    let width = fx.run(&["refs", "Widget.Width", "--json"]);
-    assert_eq!(width.status.code(), Some(0), "{width:?}");
-    let width = json_of(&width);
-    assert_eq!(
-        member_rows(&width),
-        vec![(7, None), (14, None)],
-        "line 7 holds two member reads; each member gets the line once"
-    );
-    assert_eq!(member_total(&width), 2);
+        let width = fx.run(&["refs", "Widget.Width", "--json"]);
+        assert_eq!(width.status.code(), Some(0), "{width:?}");
+        let width = json_of(&width);
+        assert_eq!(
+            member_rows(&width),
+            vec![(7, None), (14, None)],
+            "line 7 holds two member reads; each member gets the line once"
+        );
+        assert_eq!(member_total(&width), 2);
 
-    let height = fx.run(&["refs", "Widget.Height", "--json"]);
-    assert_eq!(height.status.code(), Some(0), "{height:?}");
-    assert_eq!(member_rows(&json_of(&height)), vec![(7, None), (8, None)]);
+        let height = fx.run(&["refs", "Widget.Height", "--json"]);
+        assert_eq!(height.status.code(), Some(0), "{height:?}");
+        assert_eq!(member_rows(&json_of(&height)), vec![(7, None), (8, None)]);
+    })
 }
 
 #[test]
 fn member_rows_ac_1_read_gives_the_same_rows() {
-    let fx = widget_fixture("read-same-rows", CONSUMER);
+    crate::test_process::run_test(None, || {
+        let fx = widget_fixture("read-same-rows", CONSUMER);
 
-    for seed in ["Widget.Width", "Widget.Height"] {
-        let refs = json_of(&fx.run(&["refs", seed, "--json"]));
-        let read = json_of(&fx.run(&["read", seed, "--json"]));
-        assert_eq!(
-            member_rows(&read),
-            member_rows(&refs),
-            "`read {seed}` answers the same rows as `refs {seed}`"
-        );
-    }
+        for seed in ["Widget.Width", "Widget.Height"] {
+            let refs = json_of(&fx.run(&["refs", seed, "--json"]));
+            let read = json_of(&fx.run(&["read", seed, "--json"]));
+            assert_eq!(
+                member_rows(&read),
+                member_rows(&refs),
+                "`read {seed}` answers the same rows as `refs {seed}`"
+            );
+        }
+    })
 }
 
 #[test]
 fn member_rows_ac_2_a_same_named_local_adds_no_row() {
-    let fx = widget_fixture("same-named-local", CONSUMER);
+    crate::test_process::run_test(None, || {
+        let fx = widget_fixture("same-named-local", CONSUMER);
 
-    let width = fx.run(&["refs", "Widget.Width", "--json"]);
-    assert_eq!(width.status.code(), Some(0), "{width:?}");
-    assert_eq!(
-        member_rows(&json_of(&width)),
-        vec![(7, None), (14, None)],
-        "lines 8 and 9 carry `Width` but read other members of the owner"
-    );
+        let width = fx.run(&["refs", "Widget.Width", "--json"]);
+        assert_eq!(width.status.code(), Some(0), "{width:?}");
+        assert_eq!(
+            member_rows(&json_of(&width)),
+            vec![(7, None), (14, None)],
+            "lines 8 and 9 carry `Width` but read other members of the owner"
+        );
 
-    let text = stdout_of(&fx.run(&["refs", "Widget.Width"]));
-    assert!(text.contains("src/Consumer.cs:7"), "{text}");
-    assert!(text.contains("src/Consumer.cs:14"), "{text}");
-    assert!(!text.contains("src/Consumer.cs:8"), "{text}");
-    assert!(!text.contains("src/Consumer.cs:9"), "{text}");
+        let text = stdout_of(&fx.run(&["refs", "Widget.Width"]));
+        assert!(text.contains("src/Consumer.cs:7"), "{text}");
+        assert!(text.contains("src/Consumer.cs:14"), "{text}");
+        assert!(!text.contains("src/Consumer.cs:8"), "{text}");
+        assert!(!text.contains("src/Consumer.cs:9"), "{text}");
 
-    let compact = stdout_of(&fx.run(&["refs", "Widget.Width", "--compact"]));
-    assert!(
-        compact.contains("src/Consumer.cs:7,14"),
-        "the compact answer names the same two lines: {compact}"
-    );
+        let compact = stdout_of(&fx.run(&["refs", "Widget.Width", "--compact"]));
+        assert!(
+            compact.contains("src/Consumer.cs:7,14"),
+            "the compact answer names the same two lines: {compact}"
+        );
 
-    let height = fx.run(&["refs", "Widget.Height", "--json"]);
-    assert_eq!(member_rows(&json_of(&height)), vec![(7, None), (8, None)]);
-    let depth = fx.run(&["refs", "Widget.Depth", "--json"]);
-    assert_eq!(member_rows(&json_of(&depth)), vec![(9, None)]);
+        let height = fx.run(&["refs", "Widget.Height", "--json"]);
+        assert_eq!(member_rows(&json_of(&height)), vec![(7, None), (8, None)]);
+        let depth = fx.run(&["refs", "Widget.Depth", "--json"]);
+        assert_eq!(member_rows(&json_of(&depth)), vec![(9, None)]);
+    })
 }
 
 const SIZE_TYPES: &[(&str, &str)] = &[
@@ -311,72 +316,78 @@ fn size_fixture(prefix: &str, uses: (&'static str, &'static str)) -> Fixture {
 
 #[test]
 fn member_rows_ac_4_a_type_with_only_other_member_edges_does_not_make_the_seed_ambiguous() {
-    let fx = size_fixture("size-single", SIZE_USES);
+    crate::test_process::run_test(None, || {
+        let fx = size_fixture("size-single", SIZE_USES);
 
-    let out = fx.run(&["refs", "Size", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let json = json_of(&out);
-    assert_eq!(json["outcome"], "hit", "{json}");
-    assert_eq!(json["members"][0]["id"], "Shapes.Box.Size");
-    assert_eq!(member_rows(&json), vec![(9, None)]);
+        let out = fx.run(&["refs", "Size", "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let json = json_of(&out);
+        assert_eq!(json["outcome"], "hit", "{json}");
+        assert_eq!(json["members"][0]["id"], "Shapes.Box.Size");
+        assert_eq!(member_rows(&json), vec![(9, None)]);
 
-    let text = fx.run(&["refs", "Size"]);
-    assert_eq!(text.status.code(), Some(0), "{text:?}");
-    let text = stdout_of(&text);
-    assert!(text.contains("Shapes.Box.Size"), "{text}");
-    assert!(!text.contains("candidate"), "{text}");
+        let text = fx.run(&["refs", "Size"]);
+        assert_eq!(text.status.code(), Some(0), "{text:?}");
+        let text = stdout_of(&text);
+        assert!(text.contains("Shapes.Box.Size"), "{text}");
+        assert!(!text.contains("candidate"), "{text}");
 
-    let drum = fx.run(&["refs", "Drum.Size", "--json"]);
-    assert_eq!(
-        drum.status.code(),
-        Some(3),
-        "a type whose edges all record other members answers nothing: {drum:?}"
-    );
-    assert_eq!(member_total(&json_of(&drum)), 0);
+        let drum = fx.run(&["refs", "Drum.Size", "--json"]);
+        assert_eq!(
+            drum.status.code(),
+            Some(3),
+            "a type whose edges all record other members answers nothing: {drum:?}"
+        );
+        assert_eq!(member_total(&json_of(&drum)), 0);
+    })
 }
 
 #[test]
 fn member_rows_ac_4_two_types_with_matching_edges_stay_ambiguous() {
-    let fx = size_fixture("size-pair", SIZE_USES_PAIR);
+    crate::test_process::run_test(None, || {
+        let fx = size_fixture("size-pair", SIZE_USES_PAIR);
 
-    let out = fx.run(&["refs", "Size", "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let json = json_of(&out);
-    assert_eq!(json["outcome"], "ambiguous", "{json}");
-    let mut owners: Vec<&str> = json["candidates"]
-        .as_array()
-        .expect("candidates")
-        .iter()
-        .map(|c| c["owner"].as_str().expect("owner"))
-        .collect();
-    owners.sort_unstable();
-    assert_eq!(owners, ["Shapes.Box", "Shapes.Crate"], "{json}");
+        let out = fx.run(&["refs", "Size", "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let json = json_of(&out);
+        assert_eq!(json["outcome"], "ambiguous", "{json}");
+        let mut owners: Vec<&str> = json["candidates"]
+            .as_array()
+            .expect("candidates")
+            .iter()
+            .map(|c| c["owner"].as_str().expect("owner"))
+            .collect();
+        owners.sort_unstable();
+        assert_eq!(owners, ["Shapes.Box", "Shapes.Crate"], "{json}");
 
-    let text = fx.run(&["refs", "Size"]);
-    assert_eq!(text.status.code(), Some(1), "{text:?}");
-    assert!(!stdout_of(&text).contains("Drum"), "{}", stdout_of(&text));
+        let text = fx.run(&["refs", "Size"]);
+        assert_eq!(text.status.code(), Some(1), "{text:?}");
+        assert!(!stdout_of(&text).contains("Drum"), "{}", stdout_of(&text));
+    })
 }
 
 #[test]
 fn member_rows_ac_4_pick_uses_the_same_rule() {
-    let fx = size_fixture("size-pick", SIZE_USES_PAIR);
+    crate::test_process::run_test(None, || {
+        let fx = size_fixture("size-pick", SIZE_USES_PAIR);
 
-    for nth in ["1", "2"] {
-        let out = fx.run(&["refs", "Size", "--pick", nth, "--json"]);
-        assert_eq!(out.status.code(), Some(0), "{out:?}");
-        let json = json_of(&out);
-        let id = json["members"][0]["id"].as_str().expect("id");
-        let row = match id {
-            "Shapes.Box.Size" => 9,
-            "Shapes.Crate.Size" => 10,
-            other => panic!("a pick answers one declared type, not {other}: {json}"),
-        };
-        assert_eq!(
-            member_rows(&json),
-            vec![(row, None)],
-            "the picked type's answer keeps only its own recorded Size read"
-        );
-    }
+        for nth in ["1", "2"] {
+            let out = fx.run(&["refs", "Size", "--pick", nth, "--json"]);
+            assert_eq!(out.status.code(), Some(0), "{out:?}");
+            let json = json_of(&out);
+            let id = json["members"][0]["id"].as_str().expect("id");
+            let row = match id {
+                "Shapes.Box.Size" => 9,
+                "Shapes.Crate.Size" => 10,
+                other => panic!("a pick answers one declared type, not {other}: {json}"),
+            };
+            assert_eq!(
+                member_rows(&json),
+                vec![(row, None)],
+                "the picked type's answer keeps only its own recorded Size read"
+            );
+        }
+    })
 }
 
 const WIDGET_TWICE: &str = "\
@@ -396,15 +407,17 @@ namespace Shapes
 
 #[test]
 fn member_rows_ac_5_two_reads_of_one_member_keep_two_rows() {
-    let fx = widget_fixture("two-reads", WIDGET_TWICE);
+    crate::test_process::run_test(None, || {
+        let fx = widget_fixture("two-reads", WIDGET_TWICE);
 
-    let out = fx.run(&["refs", "Widget.Width", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(
-        member_rows(&json_of(&out)),
-        vec![(9, Some(0)), (9, Some(1))],
-        "two real reads of one member are two rows"
-    );
+        let out = fx.run(&["refs", "Widget.Width", "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(
+            member_rows(&json_of(&out)),
+            vec![(9, Some(0)), (9, Some(1))],
+            "two real reads of one member are two rows"
+        );
+    })
 }
 
 const WIDGET_ALONE: &str = "\
@@ -424,9 +437,11 @@ namespace Shapes
 
 #[test]
 fn member_rows_ac_5_a_member_alone_on_its_line_keeps_its_row() {
-    let fx = widget_fixture("alone", WIDGET_ALONE);
+    crate::test_process::run_test(None, || {
+        let fx = widget_fixture("alone", WIDGET_ALONE);
 
-    let out = fx.run(&["refs", "Widget.Width", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(member_rows(&json_of(&out)), vec![(9, None)]);
+        let out = fx.run(&["refs", "Widget.Width", "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(member_rows(&json_of(&out)), vec![(9, None)]);
+    })
 }

@@ -32,6 +32,34 @@ execution evidence.
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
 
+**Temporary test folders.** Each allocating Rust test runs inside an explicit outcome boundary.
+Directory owners survive derived paths, fixture assertions, open handles and running children;
+children are killed and reaped during teardown. The same ownership rules cover tool selftests.
+Successful tests and default failed runs remove their owned folders. Set
+`DEVSCOUT_TEST_KEEP_FAILED=1` to retain folders belonging to a failed parent test and report their
+paths. Unset or `0` disables retention; an expected child error or caught/expected panic is success.
+
+```sh
+python3 tools/check-test-temp-cleanup.py --selftest
+python3 tools/check-test-temp-cleanup.py -- cargo test --locked --all-targets
+python3 tools/check-test-platform-inventory.py
+```
+
+The runner creates a private root with separate owned and external scratch subtrees, forces
+retention off, waits for the command, and inspects owned entries before removing the run root.
+A leftover, unreadable inspection or failed command fails the gate and retains its run root for
+inspection. Compiler/SDK scratch uses the external subtree. The test-only
+`DEVSCOUT_TEST_TMP_ROOT` input selects an existing absolute writable parent; helpers never own or
+remove that supplied parent. Invalid declarations or checker arguments refuse with
+`test-temp-input-invalid` before allocating or launching tests. Creation/removal errors remain
+operational failures. These inputs do not configure the shipped binary.
+
+CI runs the complete applicable suite and cleanup checks natively on Linux, macOS and Windows.
+Private-index optimization tests are Unix-only. Eight compiler-facts cases use shell engines and
+are Unix-only; its fourteen portable import/status/refusal cases still execute on Windows.
+The native case-list check rejects missing or ignored cases. Unix sockets run on Unix and the
+exclusive Windows file-handle lifetime case runs on Windows.
+
 **Documented commands.** `cargo test --test documented_commands` runs every `console` block of
 `README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
 `docs/sample/`. If a command prints other output than its example, the test fails and names the

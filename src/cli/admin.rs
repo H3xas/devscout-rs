@@ -300,7 +300,7 @@ mod tests {
     // root, and it keeps the run a plain root: a `.git` entry would mean a Git
     // root, where `cmd_map` runs the ignore query against a repository that
     // does not exist here.
-    fn fake_repo(label: &str) -> std::path::PathBuf {
+    fn fake_repo(label: &str) -> crate::test_process::TestPath {
         let dir = crate::test_process::fresh_dir(&format!("scout-admin-test-{label}"));
         std::fs::create_dir_all(dir.join(".scout")).expect("create fake repo root");
         dir
@@ -311,28 +311,30 @@ mod tests {
     // `map_repo` sees the argument list.
     #[test]
     fn no_semantic_flag_is_stripped_and_never_becomes_a_scope_dir() {
-        let root = fake_repo("no-semantic");
-        let (code, out) = cmd_map(
-            &root,
-            &["--no-semantic".to_string(), "--refresh".to_string()],
-        );
-        assert_eq!(code, 0, "unexpected failure: {out}");
-        assert!(
-            out.contains("mapped 0 files under ."),
-            "with no positional scope dirs left, the run covers the whole repo: {out}"
-        );
-        std::fs::remove_dir_all(&root).ok();
+        crate::test_process::run_test(None, || {
+            let root = fake_repo("no-semantic");
+            let (code, out) = cmd_map(
+                &root,
+                &["--no-semantic".to_string(), "--refresh".to_string()],
+            );
+            assert_eq!(code, 0, "unexpected failure: {out}");
+            assert!(
+                out.contains("mapped 0 files under ."),
+                "with no positional scope dirs left, the run covers the whole repo: {out}"
+            );
+        })
     }
 
     #[test]
     fn no_semantic_flag_coexists_with_a_real_scope_dir() {
-        let root = fake_repo("no-semantic-scope");
-        let (code, out) = cmd_map(&root, &["--no-semantic".to_string(), "src".to_string()]);
-        assert_eq!(code, 0, "unexpected failure: {out}");
-        assert!(
-            out.contains("under src"),
-            "the real scope dir must survive flag stripping: {out}"
-        );
-        std::fs::remove_dir_all(&root).ok();
+        crate::test_process::run_test(None, || {
+            let root = fake_repo("no-semantic-scope");
+            let (code, out) = cmd_map(&root, &["--no-semantic".to_string(), "src".to_string()]);
+            assert_eq!(code, 0, "unexpected failure: {out}");
+            assert!(
+                out.contains("under src"),
+                "the real scope dir must survive flag stripping: {out}"
+            );
+        })
     }
 }

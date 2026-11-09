@@ -112,86 +112,92 @@ fn canary_fixture(prefix: &str) -> Fixture {
 
 #[test]
 fn index_freshness_ac_10_controls_stay_fresh() {
-    let fx = canary_fixture("ac10-controls");
-    for _ in 0..3 {
-        check(&fx, "untouched", &["refs", "IWidget", "--json"]);
-    }
+    crate::test_process::run_test(None, || {
+        let fx = canary_fixture("ac10-controls");
+        for _ in 0..3 {
+            check(&fx, "untouched", &["refs", "IWidget", "--json"]);
+        }
+    })
 }
 
 #[test]
 fn index_freshness_ac_10_the_transition_sequence_never_reports_a_false_fresh() {
-    let fx = canary_fixture("ac10-sequence");
-    let query: &[&str] = &["refs", "IWidget", "--json"];
+    crate::test_process::run_test(None, || {
+        let fx = canary_fixture("ac10-sequence");
+        let query: &[&str] = &["refs", "IWidget", "--json"];
 
-    // An edit of a file that was clean when it was indexed.
-    fx.write("src/WidgetImpl.cs", EDITED_IMPL);
-    check(&fx, "edit of a clean file", query);
+        // An edit of a file that was clean when it was indexed.
+        fx.write("src/WidgetImpl.cs", EDITED_IMPL);
+        check(&fx, "edit of a clean file", query);
 
-    // A second edit of a file that was already dirty at map time.
-    fx.write("src/Rev.cs", REVISIONS[1]);
-    check(&fx, "second edit of a dirty file", query);
+        // A second edit of a file that was already dirty at map time.
+        fx.write("src/Rev.cs", REVISIONS[1]);
+        check(&fx, "second edit of a dirty file", query);
 
-    // A revert to the bytes the repository holds.
-    fx.write("src/WidgetImpl.cs", BASELINE[1].1);
-    check(&fx, "revert", query);
+        // A revert to the bytes the repository holds.
+        fx.write("src/WidgetImpl.cs", BASELINE[1].1);
+        check(&fx, "revert", query);
 
-    // A rename.
-    fs::rename(fx.root.join("src/Rev.cs"), fx.root.join("src/Moved.cs")).unwrap();
-    check(&fx, "rename", query);
+        // A rename.
+        fs::rename(fx.root.join("src/Rev.cs"), fx.root.join("src/Moved.cs")).unwrap();
+        check(&fx, "rename", query);
 
-    // A delete.
-    fx.remove("src/Moved.cs");
-    check(&fx, "delete", query);
+        // A delete.
+        fx.remove("src/Moved.cs");
+        check(&fx, "delete", query);
 
-    // A new file the walk would index.
-    fx.write(
-        "src/Added.cs",
-        "namespace App.Widgets\n{\n    public class Added { }\n}\n",
-    );
-    check(&fx, "new file", query);
+        // A new file the walk would index.
+        fx.write(
+            "src/Added.cs",
+            "namespace App.Widgets\n{\n    public class Added { }\n}\n",
+        );
+        check(&fx, "new file", query);
 
-    // A configuration input.
-    fx.write(
-        "App.csproj",
-        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup></PropertyGroup></Project>\n",
-    );
-    check(&fx, "configuration edit", query);
+        // A configuration input.
+        fx.write(
+            "App.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup></PropertyGroup></Project>\n",
+        );
+        check(&fx, "configuration edit", query);
 
-    // A second worktree publishing its own index.
-    let linked = fx.add_worktree("linked");
-    let map = fx.run_in(&linked, &["map", "."]);
-    assert!(map.status.success(), "{map:?}");
-    check(&fx, "another worktree published", query);
+        // A second worktree publishing its own index.
+        let linked = fx.add_worktree("linked");
+        let map = fx.run_in(&linked, &["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        check(&fx, "another worktree published", query);
 
-    // A branch switch.
-    fixture::git(&fx.root, &["checkout", "-q", "-b", "feature"]);
-    fs::write(
-        fx.root.join("src/Added.cs"),
-        "namespace App.Widgets\n{\n    public class Added { public void B() { } }\n}\n",
-    )
-    .unwrap();
-    fixture::git(&fx.root, &["add", "-A"]);
-    let tree = fixture::git(&fx.root, &["write-tree"]);
-    let parent = fixture::git(&fx.root, &["rev-parse", "HEAD"]);
-    let sha = fixture::git(
-        &fx.root,
-        &["commit-tree", &tree, "-p", &parent, "-m", "feature"],
-    );
-    fixture::git(&fx.root, &["update-ref", "refs/heads/feature", &sha]);
-    check(&fx, "branch switch", query);
+        // A branch switch.
+        fixture::git(&fx.root, &["checkout", "-q", "-b", "feature"]);
+        fs::write(
+            fx.root.join("src/Added.cs"),
+            "namespace App.Widgets\n{\n    public class Added { public void B() { } }\n}\n",
+        )
+        .unwrap();
+        fixture::git(&fx.root, &["add", "-A"]);
+        let tree = fixture::git(&fx.root, &["write-tree"]);
+        let parent = fixture::git(&fx.root, &["rev-parse", "HEAD"]);
+        let sha = fixture::git(
+            &fx.root,
+            &["commit-tree", &tree, "-p", &parent, "-m", "feature"],
+        );
+        fixture::git(&fx.root, &["update-ref", "refs/heads/feature", &sha]);
+        check(&fx, "branch switch", query);
 
-    // An interrupted map: the marker with no record behind it.
-    fx.write_marker(&fx.owner());
-    let interrupted = fx.run(query);
-    assert_ne!(
-        state_of(&interrupted),
-        "fresh",
-        "an interrupted run must not certify anything"
-    );
-    let map = fx.run(&["map", "."]);
-    assert!(map.status.success(), "{map:?}");
-    assert_eq!(state_of(&fx.run(query)), "fresh");
+        // An interrupted map: the marker with no record behind it.
+        fx.write_marker(&fx.owner());
+        let interrupted = fx.run(query);
+        assert_ne!(
+            state_of(&interrupted),
+            "fresh",
+            "an interrupted run must not certify anything"
+        );
+        let map = fx.run(&["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        assert_eq!(state_of(&fx.run(query)), "fresh");
+    })
 }
 
 const EDITED_IMPL: &str =
     "using App.Widgets;\n\nnamespace App.Widgets.Impl\n{\n    public class WidgetImpl : IWidget\n    {\n        public void Render() { }\n        public void Extra() { }\n    }\n}\n";
+
+mod test_process;

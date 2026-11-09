@@ -38,8 +38,7 @@ real_git=$(command -v git)
 REAL_GIT=$real_git
 export REAL_GIT
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+. tools/test-temp.sh
 
 fail=0
 fixture=''

@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import test_temp
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -762,7 +763,7 @@ def compose_all(no_restore):
     if not no_restore:
         clean_tree_build_state()
     rows = {}
-    with tempfile.TemporaryDirectory() as tmp:
+    with test_temp.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         for profile_id, csproj_rel, tfm, track, bind_expected, *row_pin in PROFILE_ROWS:
             rows[profile_id] = compose_profile_row(
@@ -829,4 +830,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(test_temp.run_main(main))

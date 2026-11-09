@@ -34,47 +34,55 @@ fn refused(change: impl FnOnce(&Fixture), reason: &str) {
 
 #[test]
 fn freshness_cause_ac_7_missing_table() {
-    refused(
-        |f| fs::remove_file(f.state_dir().join("index-digests.json")).unwrap(),
-        "legacy-index",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| fs::remove_file(f.state_dir().join("index-digests.json")).unwrap(),
+            "legacy-index",
+        );
+    })
 }
 #[test]
 fn freshness_cause_ac_7_unreadable_table() {
-    refused(
-        |f| fs::write(f.state_dir().join("index-digests.json"), "{").unwrap(),
-        "artifact-unreadable",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| fs::write(f.state_dir().join("index-digests.json"), "{").unwrap(),
+            "artifact-unreadable",
+        );
+    })
 }
 #[test]
 fn freshness_cause_ac_7_unsupported_table() {
-    refused(
-        |f| {
-            let mut v = f.digests();
-            v["version"] = json!(999);
-            fs::write(
-                f.state_dir().join("index-digests.json"),
-                serde_json::to_vec(&v).unwrap(),
-            )
-            .unwrap();
-        },
-        "unknown-generation",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| {
+                let mut v = f.digests();
+                v["version"] = json!(999);
+                fs::write(
+                    f.state_dir().join("index-digests.json"),
+                    serde_json::to_vec(&v).unwrap(),
+                )
+                .unwrap();
+            },
+            "unknown-generation",
+        );
+    })
 }
 #[test]
 fn freshness_cause_ac_7_foreign_table() {
-    refused(
-        |f| {
-            let mut v = f.digests();
-            v["generation"] = json!("foreign");
-            fs::write(
-                f.state_dir().join("index-digests.json"),
-                serde_json::to_vec(&v).unwrap(),
-            )
-            .unwrap();
-        },
-        "unknown-generation",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| {
+                let mut v = f.digests();
+                v["generation"] = json!("foreign");
+                fs::write(
+                    f.state_dir().join("index-digests.json"),
+                    serde_json::to_vec(&v).unwrap(),
+                )
+                .unwrap();
+            },
+            "unknown-generation",
+        );
+    })
 }
 fn replace(f: &Fixture, rel: &str) {
     let p = f.state_dir().join(rel);
@@ -84,37 +92,47 @@ fn replace(f: &Fixture, rel: &str) {
 }
 #[test]
 fn freshness_cause_ac_7_static_graph() {
-    refused(|f| replace(f, "graph/graph.json"), "legacy-index");
+    crate::test_process::run_test(None, || {
+        refused(|f| replace(f, "graph/graph.json"), "legacy-index");
+    })
 }
 #[test]
 fn freshness_cause_ac_7_static_manifest() {
-    refused(|f| replace(f, "manifest.json"), "legacy-index");
+    crate::test_process::run_test(None, || {
+        refused(|f| replace(f, "manifest.json"), "legacy-index");
+    })
 }
 #[test]
 fn freshness_cause_ac_7_marker() {
-    refused(
-        |f| {
-            let mut v = f.record();
-            v["state"] = json!("in-progress");
-            v["started_at"] = json!("2020-01-01T00:00:00Z");
-            fs::write(
-                f.state_path().join("index-state.json"),
-                serde_json::to_vec(&v).unwrap(),
-            )
-            .unwrap();
-        },
-        "index-changed",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| {
+                let mut v = f.record();
+                v["state"] = json!("in-progress");
+                v["started_at"] = json!("2020-01-01T00:00:00Z");
+                fs::write(
+                    f.state_path().join("index-state.json"),
+                    serde_json::to_vec(&v).unwrap(),
+                )
+                .unwrap();
+            },
+            "index-changed",
+        );
+    })
 }
 
 #[test]
 fn freshness_cause_ac_7_unreadable_table_file() {
-    refused(
-        |f| {
-            let path = f.state_dir().join("index-digests.json");
-            fs::remove_file(&path).unwrap();
-            fs::create_dir(path).unwrap();
-        },
-        "artifact-unreadable",
-    );
+    crate::test_process::run_test(None, || {
+        refused(
+            |f| {
+                let path = f.state_dir().join("index-digests.json");
+                fs::remove_file(&path).unwrap();
+                fs::create_dir(path).unwrap();
+            },
+            "artifact-unreadable",
+        );
+    })
 }
+
+mod test_process;

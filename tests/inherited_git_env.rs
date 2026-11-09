@@ -9,7 +9,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use serde_json::Value;
 
@@ -17,11 +17,10 @@ const CHILD_ROOT: &str = "SCOUT_INHERITED_GIT_ENV_ROOT";
 const CHILD_FIRST: &str = "inherited_git_env_ac_3_child";
 const CHILD_MAP: &str = "inherited_git_env_ac_4_child";
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-inherited-git-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-inherited-git-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn git(dir: &Path, args: &[&str]) -> Output {
@@ -80,7 +79,7 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-fn last_env<'a>(command: &'a Command, name: &OsStr) -> Option<Option<&'a OsStr>> {
+fn last_env<'a>(command: &'a test_process::TestCommand, name: &OsStr) -> Option<Option<&'a OsStr>> {
     command
         .get_envs()
         .filter(|(key, _)| *key == name)
@@ -99,335 +98,351 @@ fn scan_one(source: &str) -> Vec<String> {
 
 #[test]
 fn inherited_git_env_ac_1_the_helper_cleans_every_git_name() {
-    let mut vars: Vec<(OsString, OsString)> = vec![
-        ("GIT_DIR".into(), "/decoy/.git".into()),
-        ("GIT_INDEX_FILE".into(), "/decoy/.git/index".into()),
-        ("GIT_WORK_TREE".into(), "/decoy".into()),
-        ("GIT_CONFIG_PARAMETERS".into(), "'a.b'='c'".into()),
-        ("GIT_UNRECOGNIZED_NAME".into(), "1".into()),
-        ("PATH".into(), "/bin".into()),
-    ];
-    #[cfg(unix)]
-    let binary_name = {
-        use std::os::unix::ffi::OsStringExt;
-        let name = OsString::from_vec(b"GIT_\xff".to_vec());
-        vars.push((name.clone(), "1".into()));
-        name
-    };
+    crate::test_process::run_test(None, || {
+        let mut vars: Vec<(OsString, OsString)> = vec![
+            ("GIT_DIR".into(), "/decoy/.git".into()),
+            ("GIT_INDEX_FILE".into(), "/decoy/.git/index".into()),
+            ("GIT_WORK_TREE".into(), "/decoy".into()),
+            ("GIT_CONFIG_PARAMETERS".into(), "'a.b'='c'".into()),
+            ("GIT_UNRECOGNIZED_NAME".into(), "1".into()),
+            ("PATH".into(), "/bin".into()),
+        ];
+        #[cfg(unix)]
+        let binary_name = {
+            use std::os::unix::ffi::OsStringExt;
+            let name = OsString::from_vec(b"GIT_\xff".to_vec());
+            vars.push((name.clone(), "1".into()));
+            name
+        };
 
-    let command = test_process::clean_command_from("git", &vars);
-    for name in [
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_UNRECOGNIZED_NAME",
-    ] {
+        let command = test_process::clean_command_from("git", &vars);
+        for name in [
+            "GIT_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_WORK_TREE",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_UNRECOGNIZED_NAME",
+        ] {
+            assert_eq!(
+                last_env(&command, OsStr::new(name)),
+                Some(None),
+                "{name} is not removed"
+            );
+        }
+        #[cfg(unix)]
         assert_eq!(
-            last_env(&command, OsStr::new(name)),
+            last_env(&command, &binary_name),
             Some(None),
-            "{name} is not removed"
+            "a non-utf-8 GIT_ name is not removed"
         );
-    }
-    #[cfg(unix)]
-    assert_eq!(
-        last_env(&command, &binary_name),
-        Some(None),
-        "a non-utf-8 GIT_ name is not removed"
-    );
-    assert_eq!(
-        last_env(&command, OsStr::new("PATH")),
-        None,
-        "a name outside GIT_ stays inherited"
-    );
-    for (name, value) in [
-        ("GIT_CONFIG_NOSYSTEM", "1"),
-        ("GIT_CONFIG_GLOBAL", "/dev/null"),
-        ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
-        ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
-        ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
-        ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
-    ] {
         assert_eq!(
-            last_env(&command, OsStr::new(name)),
-            Some(Some(OsStr::new(value))),
-            "{name} carries the wrong value"
+            last_env(&command, OsStr::new("PATH")),
+            None,
+            "a name outside GIT_ stays inherited"
         );
-    }
+        for (name, value) in [
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
+            ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),
+            ("GIT_COMMITTER_NAME", test_process::FIXTURE_NAME),
+            ("GIT_COMMITTER_EMAIL", test_process::FIXTURE_EMAIL),
+        ] {
+            assert_eq!(
+                last_env(&command, OsStr::new(name)),
+                Some(Some(OsStr::new(value))),
+                "{name} carries the wrong value"
+            );
+        }
 
-    let mut later = test_process::clean_command_from("git", &vars);
-    later
-        .env("GIT_INDEX_FILE", "/fixture/index")
-        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00+00:00");
-    assert_eq!(
-        last_env(&later, OsStr::new("GIT_INDEX_FILE")),
-        Some(Some(OsStr::new("/fixture/index"))),
-        "a value set after the helper does not win"
-    );
-    assert_eq!(
-        last_env(&later, OsStr::new("GIT_AUTHOR_DATE")),
-        Some(Some(OsStr::new("2026-01-01T00:00:00+00:00"))),
-        "a value set after the helper does not win"
-    );
+        let mut later = test_process::clean_command_from("git", &vars);
+        later
+            .env("GIT_INDEX_FILE", "/fixture/index")
+            .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00+00:00");
+        assert_eq!(
+            last_env(&later, OsStr::new("GIT_INDEX_FILE")),
+            Some(Some(OsStr::new("/fixture/index"))),
+            "a value set after the helper does not win"
+        );
+        assert_eq!(
+            last_env(&later, OsStr::new("GIT_AUTHOR_DATE")),
+            Some(Some(OsStr::new("2026-01-01T00:00:00+00:00"))),
+            "a value set after the helper does not win"
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_2_the_scan_refuses_each_unlisted_form() {
-    let cases: Vec<(String, String)> = vec![
-        (
-            "a raw Git start".to_string(),
-            format!("fn f() {{\n    {}\n}}", start_call("\"git\"")),
-        ),
-        (
-            "a devscout start".to_string(),
-            format!(
-                "fn f() {{\n    {}\n}}",
-                start_call("env!(\"CARGO_BIN_EXE_devscout\")")
+    crate::test_process::run_test(None, || {
+        let cases: Vec<(String, String)> = vec![
+            (
+                "a raw Git start".to_string(),
+                format!("fn f() {{\n    {}\n}}", start_call("\"git\"")),
             ),
-        ),
-        (
-            "a program variable".to_string(),
-            format!("fn f() {{\n    {}\n}}", start_call("program")),
-        ),
-        (
-            "a start without an argument list".to_string(),
-            format!("fn f() {{\n    {};\n}}", ["Command", "::new"].concat()),
-        ),
-        (
-            "an argument list without its close".to_string(),
-            format!("fn f() {{\n    {}(", ["Command", "::new"].concat()),
-        ),
-        (
-            "a start across lines".to_string(),
-            format!(
-                "fn f() {{\n    {}(\n        \"git\"\n    )\n}}",
-                ["Command", "::new"].concat()
+            (
+                "a devscout start".to_string(),
+                format!(
+                    "fn f() {{\n    {}\n}}",
+                    start_call("env!(\"CARGO_BIN_EXE_devscout\")")
+                ),
             ),
-        ),
-    ];
-    for (label, source) in cases {
-        let problems = scan_one(&source);
-        assert_eq!(problems.len(), 1, "{label}: {problems:?}");
+            (
+                "a program variable".to_string(),
+                format!("fn f() {{\n    {}\n}}", start_call("program")),
+            ),
+            (
+                "a start without an argument list".to_string(),
+                format!("fn f() {{\n    {};\n}}", ["Command", "::new"].concat()),
+            ),
+            (
+                "an argument list without its close".to_string(),
+                format!("fn f() {{\n    {}(", ["Command", "::new"].concat()),
+            ),
+            (
+                "a start across lines".to_string(),
+                format!(
+                    "fn f() {{\n    {}(\n        \"git\"\n    )\n}}",
+                    ["Command", "::new"].concat()
+                ),
+            ),
+        ];
+        for (label, source) in cases {
+            let problems = scan_one(&source);
+            assert_eq!(problems.len(), 1, "{label}: {problems:?}");
+            assert!(
+                problems[0].contains("src/example.rs:2"),
+                "{label} names no file and line: {}",
+                problems[0]
+            );
+        }
+
+        let aliased = "use std::process::Command as Spawn;\n";
+        let problems = scan_one(aliased);
+        assert_eq!(problems.len(), 1, "an aliased import is not refused");
         assert!(
-            problems[0].contains("src/example.rs:2"),
-            "{label} names no file and line: {}",
-            problems[0]
+            problems[0].contains("aliased"),
+            "the alias refusal reads {problems:?}"
         );
-    }
 
-    let aliased = "use std::process::Command as Spawn;\n";
-    let problems = scan_one(aliased);
-    assert_eq!(problems.len(), 1, "an aliased import is not refused");
-    assert!(
-        problems[0].contains("aliased"),
-        "the alias refusal reads {problems:?}"
-    );
+        let non_utf8 = [("src/example.rs".to_string(), vec![0xff, 0xfe, b'\n'])];
+        let problems = scan_sources(&non_utf8, &[]);
+        assert_eq!(problems.len(), 1, "a non-utf-8 source is not refused");
+        assert!(
+            problems[0].contains("not UTF-8"),
+            "the source refusal reads {problems:?}"
+        );
 
-    let non_utf8 = [("src/example.rs".to_string(), vec![0xff, 0xfe, b'\n'])];
-    let problems = scan_sources(&non_utf8, &[]);
-    assert_eq!(problems.len(), 1, "a non-utf-8 source is not refused");
-    assert!(
-        problems[0].contains("not UTF-8"),
-        "the source refusal reads {problems:?}"
-    );
-
-    let empty = [("src/example.rs".to_string(), b"fn f() {}\n".to_vec())];
-    let problems = scan_sources(&empty, &[]);
-    assert_eq!(problems.len(), 1, "a tree with no start is not refused");
-    assert!(
-        problems[0].contains("no start"),
-        "the empty-tree refusal reads {problems:?}"
-    );
+        let empty = [("src/example.rs".to_string(), b"fn f() {}\n".to_vec())];
+        let problems = scan_sources(&empty, &[]);
+        assert_eq!(problems.len(), 1, "a tree with no start is not refused");
+        assert!(
+            problems[0].contains("no start"),
+            "the empty-tree refusal reads {problems:?}"
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_2_a_bad_list_entry_is_refused() {
-    let source = [(
-        "src/example.rs".to_string(),
-        start_call("\"git\"").into_bytes(),
-    )];
-    let malformed = [AllowedStart {
-        file: "",
-        program: "\"git\"",
-        count: 1,
-        kind: StartKind::NoGit,
-        reason: "malformed entry",
-    }];
-    let problems = scan_sources(&source, &malformed);
-    assert!(
-        problems.iter().any(|problem| problem.contains("malformed")),
-        "a malformed entry is not refused: {problems:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let source = [(
+            "src/example.rs".to_string(),
+            start_call("\"git\"").into_bytes(),
+        )];
+        let malformed = [AllowedStart {
+            file: "",
+            program: "\"git\"",
+            count: 1,
+            kind: StartKind::NoGit,
+            reason: "malformed entry",
+        }];
+        let problems = scan_sources(&source, &malformed);
+        assert!(
+            problems.iter().any(|problem| problem.contains("malformed")),
+            "a malformed entry is not refused: {problems:?}"
+        );
 
-    let wrong_count = [AllowedStart {
-        file: "src/example.rs",
-        program: "\"git\"",
-        count: 2,
-        kind: StartKind::Product,
-        reason: "count mismatch",
-    }];
-    let problems = scan_sources(&source, &wrong_count);
-    assert_eq!(problems.len(), 1, "a count mismatch is not refused");
-    assert!(
-        problems[0].contains("closed list says 2"),
-        "the count refusal reads {problems:?}"
-    );
+        let wrong_count = [AllowedStart {
+            file: "src/example.rs",
+            program: "\"git\"",
+            count: 2,
+            kind: StartKind::Product,
+            reason: "count mismatch",
+        }];
+        let problems = scan_sources(&source, &wrong_count);
+        assert_eq!(problems.len(), 1, "a count mismatch is not refused");
+        assert!(
+            problems[0].contains("closed list says 2"),
+            "the count refusal reads {problems:?}"
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_2_the_tree_has_no_unlisted_start() {
-    let sources = tree_sources();
-    assert!(sources.len() > 100, "the scan read too few sources");
-    let problems = scan_sources(&sources, ALLOWED_STARTS);
-    assert!(
-        problems.is_empty(),
-        "the tree holds a start outside the helper:\n{}",
-        problems.join("\n")
-    );
+    crate::test_process::run_test(None, || {
+        let sources = tree_sources();
+        assert!(sources.len() > 100, "the scan read too few sources");
+        let problems = scan_sources(&sources, ALLOWED_STARTS);
+        assert!(
+            problems.is_empty(),
+            "the tree holds a start outside the helper:\n{}",
+            problems.join("\n")
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_3_the_decoy_repository_is_not_written() {
-    let base = temp_dir("decoy-first");
-    let decoy = base.join("decoy");
-    let decoy_head = committed_repo(&decoy, "decoy");
-    let git_dir = decoy.join(".git");
-    let before = snapshot(&git_dir);
+    crate::test_process::run_test(None, || {
+        let base = temp_dir("decoy-first");
+        let decoy = base.join("decoy");
+        let decoy_head = committed_repo(&decoy, "decoy");
+        let git_dir = decoy.join(".git");
+        let before = snapshot(&git_dir);
 
-    let child = test_process::clean_command(std::env::current_exe().expect("test executable"))
-        .args([CHILD_FIRST, "--exact", "--nocapture", "--test-threads=1"])
-        .env("GIT_DIR", &git_dir)
-        .env("GIT_INDEX_FILE", git_dir.join("index"))
-        .env("GIT_WORK_TREE", &decoy)
-        .env(CHILD_ROOT, &base)
-        .stdin(Stdio::null())
-        .output()
-        .expect("start the child test");
-    let after = snapshot(&git_dir);
+        let child = test_process::clean_command(std::env::current_exe().expect("test executable"))
+            .args([CHILD_FIRST, "--exact", "--nocapture", "--test-threads=1"])
+            .env("GIT_DIR", &git_dir)
+            .env("GIT_INDEX_FILE", git_dir.join("index"))
+            .env("GIT_WORK_TREE", &decoy)
+            .env(CHILD_ROOT, &base)
+            .stdin(Stdio::null())
+            .output()
+            .expect("start the child test");
+        let after = snapshot(&git_dir);
 
-    assert!(
-        child.status.success(),
-        "the child failed: {}",
-        String::from_utf8_lossy(&child.stderr)
-    );
-    assert_eq!(
-        before, after,
-        "a test start wrote into the decoy repository"
-    );
+        assert!(
+            child.status.success(),
+            "the child failed: {}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        assert_eq!(
+            before, after,
+            "a test start wrote into the decoy repository"
+        );
 
-    let fixture = PathBuf::from(
-        fs::read_to_string(base.join("fixture-path"))
-            .expect("the child names its fixture")
-            .trim(),
-    );
-    let recorded = fs::read_to_string(base.join("fixture-head"))
-        .expect("the child names its commit")
-        .trim()
-        .to_string();
-    assert_ne!(recorded, decoy_head, "the fixture shares the decoy head");
-    assert_eq!(
-        git_text(&fixture, &["rev-parse", "HEAD"]),
-        recorded,
-        "the fixture repository does not hold the commit"
-    );
+        let fixture = PathBuf::from(
+            fs::read_to_string(base.join("fixture-path"))
+                .expect("the child names its fixture")
+                .trim(),
+        );
+        let recorded = fs::read_to_string(base.join("fixture-head"))
+            .expect("the child names its commit")
+            .trim()
+            .to_string();
+        assert_ne!(recorded, decoy_head, "the fixture shares the decoy head");
+        assert_eq!(
+            git_text(&fixture, &["rev-parse", "HEAD"]),
+            recorded,
+            "the fixture repository does not hold the commit"
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_4_the_binary_under_test_reads_its_fixture() {
-    let base = temp_dir("decoy-map");
-    let decoy = base.join("decoy");
-    let decoy_head = committed_repo(&decoy, "decoy");
-    let git_dir = decoy.join(".git");
+    crate::test_process::run_test(None, || {
+        let base = temp_dir("decoy-map");
+        let decoy = base.join("decoy");
+        let decoy_head = committed_repo(&decoy, "decoy");
+        let git_dir = decoy.join(".git");
 
-    let child = test_process::clean_command(std::env::current_exe().expect("test executable"))
-        .args([CHILD_MAP, "--exact", "--nocapture", "--test-threads=1"])
-        .env("GIT_DIR", &git_dir)
-        .env("GIT_INDEX_FILE", git_dir.join("index"))
-        .env("GIT_WORK_TREE", &decoy)
-        .env(CHILD_ROOT, &base)
-        .stdin(Stdio::null())
-        .output()
-        .expect("start the child test");
-    assert!(
-        child.status.success(),
-        "the child failed: {}",
-        String::from_utf8_lossy(&child.stderr)
-    );
+        let child = test_process::clean_command(std::env::current_exe().expect("test executable"))
+            .args([CHILD_MAP, "--exact", "--nocapture", "--test-threads=1"])
+            .env("GIT_DIR", &git_dir)
+            .env("GIT_INDEX_FILE", git_dir.join("index"))
+            .env("GIT_WORK_TREE", &decoy)
+            .env(CHILD_ROOT, &base)
+            .stdin(Stdio::null())
+            .output()
+            .expect("start the child test");
+        assert!(
+            child.status.success(),
+            "the child failed: {}",
+            String::from_utf8_lossy(&child.stderr)
+        );
 
-    let fixture = PathBuf::from(
-        fs::read_to_string(base.join("fixture-path"))
-            .expect("the child names its fixture")
-            .trim(),
-    );
-    let fixture_head = fs::read_to_string(base.join("fixture-head"))
-        .expect("the child names its commit")
-        .trim()
-        .to_string();
-    assert_ne!(
-        fixture_head, decoy_head,
-        "the fixture shares the decoy head"
-    );
+        let fixture = PathBuf::from(
+            fs::read_to_string(base.join("fixture-path"))
+                .expect("the child names its fixture")
+                .trim(),
+        );
+        let fixture_head = fs::read_to_string(base.join("fixture-head"))
+            .expect("the child names its commit")
+            .trim()
+            .to_string();
+        assert_ne!(
+            fixture_head, decoy_head,
+            "the fixture shares the decoy head"
+        );
 
-    let graph_path = devscout_rs::graph::graph_json_path(&fixture);
-    let graph: Value =
-        serde_json::from_slice(&fs::read(&graph_path).expect("read the persisted graph"))
-            .expect("the graph is JSON");
-    assert_eq!(
-        graph["built_at_head"],
-        Value::String(fixture_head),
-        "the graph records the decoy head"
-    );
+        let graph_path = devscout_rs::graph::graph_json_path(&fixture);
+        let graph: Value =
+            serde_json::from_slice(&fs::read(&graph_path).expect("read the persisted graph"))
+                .expect("the graph is JSON");
+        assert_eq!(
+            graph["built_at_head"],
+            Value::String(fixture_head),
+            "the graph records the decoy head"
+        );
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_3_child() {
-    let Some(root) = env::var_os(CHILD_ROOT) else {
-        return;
-    };
-    let base = PathBuf::from(root);
-    let fixture = base.join("fixture");
-    let head = committed_repo(&fixture, "fixture");
-    fs::write(
-        base.join("fixture-path"),
-        fixture.to_str().expect("utf-8 path"),
-    )
-    .expect("write the fixture path");
-    fs::write(base.join("fixture-head"), head).expect("write the fixture head");
+    crate::test_process::run_test(None, || {
+        let Some(root) = env::var_os(CHILD_ROOT) else {
+            return;
+        };
+        let base = PathBuf::from(root);
+        let fixture = base.join("fixture");
+        let head = committed_repo(&fixture, "fixture");
+        fs::write(
+            base.join("fixture-path"),
+            fixture.to_str().expect("utf-8 path"),
+        )
+        .expect("write the fixture path");
+        fs::write(base.join("fixture-head"), head).expect("write the fixture head");
+    })
 }
 
 #[test]
 fn inherited_git_env_ac_4_child() {
-    let Some(root) = env::var_os(CHILD_ROOT) else {
-        return;
-    };
-    let base = PathBuf::from(root);
-    let fixture = base.join("fixture");
-    let home = base.join("home");
-    fs::create_dir_all(&home).expect("create home dir");
-    let head = committed_repo(&fixture, "fixture");
+    crate::test_process::run_test(None, || {
+        let Some(root) = env::var_os(CHILD_ROOT) else {
+            return;
+        };
+        let base = PathBuf::from(root);
+        let fixture = base.join("fixture");
+        let home = base.join("home");
+        fs::create_dir_all(&home).expect("create home dir");
+        let head = committed_repo(&fixture, "fixture");
 
-    let run = |args: &[&str]| {
-        test_process::devscout_command()
-            .args(args)
-            .current_dir(&fixture)
-            .env("HOME", &home)
-            .env("SCOUT_REGISTRY", home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", home.join("content.db"))
-            .stdin(Stdio::null())
-            .output()
-            .expect("devscout must run")
-    };
-    let init = run(&["init", "--no-hooks", "--no-map"]);
-    assert!(init.status.success(), "init failed: {init:?}");
-    let map = run(&["map", "."]);
-    assert!(map.status.success(), "map failed: {map:?}");
+        let run = |args: &[&str]| {
+            test_process::devscout_command()
+                .args(args)
+                .current_dir(&fixture)
+                .env("HOME", &home)
+                .env("SCOUT_REGISTRY", home.join("repos.json"))
+                .env("SCOUT_CONTENT_DB", home.join("content.db"))
+                .stdin(Stdio::null())
+                .output()
+                .expect("devscout must run")
+        };
+        let init = run(&["init", "--no-hooks", "--no-map"]);
+        assert!(init.status.success(), "init failed: {init:?}");
+        let map = run(&["map", "."]);
+        assert!(map.status.success(), "map failed: {map:?}");
 
-    fs::write(
-        base.join("fixture-path"),
-        fixture.to_str().expect("utf-8 path"),
-    )
-    .expect("write the fixture path");
-    fs::write(base.join("fixture-head"), head).expect("write the fixture head");
+        fs::write(
+            base.join("fixture-path"),
+            fixture.to_str().expect("utf-8 path"),
+        )
+        .expect("write the fixture path");
+        fs::write(base.join("fixture-head"), head).expect("write the fixture head");
+    })
 }
 
 /// The start kind an entry admits.

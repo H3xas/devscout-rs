@@ -105,42 +105,44 @@ fn rebuild_qualified_receiver(dir: &std::path::Path) -> Graph {
 
 #[test]
 fn a_prior_generation_cache_cannot_leave_a_qualified_receiver_on_its_bare_tail() {
-    let index = r#"{"src/App/Runner.cs":7}"#;
-    let stale = qualified_receiver_payload_without_the_qualifier();
+    crate::test_process::run_test(None, || {
+        let index = r#"{"src/App/Runner.cs":7}"#;
+        let stale = qualified_receiver_payload_without_the_qualifier();
 
-    let warm = temp_dir("qualified-receiver-warm-v33-cache");
-    fs::create_dir_all(graph_dir(&warm)).unwrap();
-    plant_cache_pair(&warm, &stale, index, "-v33");
-    let warm_graph = rebuild_qualified_receiver(&warm);
-    assert_eq!(
-        qualified_receiver_targets(&warm_graph),
-        vec!["App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings"],
-        "the v33 payload is not read, so this run re-parses the source and keeps the qualifier"
-    );
-    assert!(!graph_dir(&warm).join("fragments-v33.json").exists());
+        let warm = temp_dir("qualified-receiver-warm-v33-cache");
+        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        plant_cache_pair(&warm, &stale, index, "-v33");
+        let warm_graph = rebuild_qualified_receiver(&warm);
+        assert_eq!(
+            qualified_receiver_targets(&warm_graph),
+            vec!["App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings"],
+            "the v33 payload is not read, so this run re-parses the source and keeps the qualifier"
+        );
+        assert!(!graph_dir(&warm).join("fragments-v33.json").exists());
 
-    let cold = temp_dir("qualified-receiver-cold-cache");
-    fs::create_dir_all(graph_dir(&cold)).unwrap();
-    let cold_graph = rebuild_qualified_receiver(&cold);
-    assert_eq!(
-        qualified_receiver_targets(&warm_graph),
-        qualified_receiver_targets(&cold_graph),
-        "a run that ignored a prior-generation cache agrees with a cold one"
-    );
+        let cold = temp_dir("qualified-receiver-cold-cache");
+        fs::create_dir_all(graph_dir(&cold)).unwrap();
+        let cold_graph = rebuild_qualified_receiver(&cold);
+        assert_eq!(
+            qualified_receiver_targets(&warm_graph),
+            qualified_receiver_targets(&cold_graph),
+            "a run that ignored a prior-generation cache agrees with a cold one"
+        );
 
-    // The control: the same payload at the CURRENT generation is reused on
-    // its matching mtime, and the receiver falls back to its bare tail --
-    // which the file's own `using App.Bench;` answers with the decoy
-    // sharing that tail. That is the loss the rename prevents, so this half
-    // fails the moment the generation bump is reverted.
-    let reused = temp_dir("qualified-receiver-current-generation-cache");
-    fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v65");
-    let reused_graph = rebuild_qualified_receiver(&reused);
-    assert_eq!(
+        // The control: the same payload at the CURRENT generation is reused on
+        // its matching mtime, and the receiver falls back to its bare tail --
+        // which the file's own `using App.Bench;` answers with the decoy
+        // sharing that tail. That is the loss the rename prevents, so this half
+        // fails the moment the generation bump is reverted.
+        let reused = temp_dir("qualified-receiver-current-generation-cache");
+        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        plant_cache_pair(&reused, &stale, index, "-v65");
+        let reused_graph = rebuild_qualified_receiver(&reused);
+        assert_eq!(
         qualified_receiver_targets(&reused_graph),
         vec!["App.Bench.ConfigurationBatchSettings"],
         "reusing the tail-only entry at the current generation is exactly the wrong target the \
          rename prevents"
     );
+    })
 }

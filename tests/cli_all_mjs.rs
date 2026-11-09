@@ -19,8 +19,10 @@ use std::process::Output;
 
 use serde_json::Value;
 
-fn temp_dir() -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir("scout-all-mjs")).expect("canonicalize temp dir")
+fn temp_dir() -> test_process::TestPath {
+    (test_process::fresh_dir("scout-all-mjs"))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -99,17 +101,11 @@ const TREE: [&str; 11] = [
 ];
 
 struct Fixture {
-    base: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
+    base: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
     init_stdout: String,
     map_stdout: String,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
-    }
 }
 
 impl Fixture {
@@ -133,6 +129,7 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         test_process::devscout_command()
+            .lease(&self.base)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -335,203 +332,215 @@ fn census(stdout: &str) -> &str {
 
 #[test]
 fn all_mjs_ac_1_the_tree_is_pure_mjs() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let paths = tree_paths(&fx.repo);
-    if let Some(impure) = paths.iter().find(|p| !p.ends_with(".mjs")) {
-        panic!("the copied tree holds a file that is not .mjs: {impure}");
-    }
-    assert_eq!(paths, TREE, "the fixture's file set moved");
+        let paths = tree_paths(&fx.repo);
+        if let Some(impure) = paths.iter().find(|p| !p.ends_with(".mjs")) {
+            panic!("the copied tree holds a file that is not .mjs: {impure}");
+        }
+        assert_eq!(paths, TREE, "the fixture's file set moved");
 
-    assert_eq!(census(&fx.init_stdout), "languages: 11 .mjs (Preview)");
+        assert_eq!(census(&fx.init_stdout), "languages: 11 .mjs (Preview)");
+    })
 }
 
 #[test]
 fn all_mjs_ac_2_map_reports_the_tree_and_find_locates_its_declarations() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    assert!(
-        fx.map_stdout.contains(
-            "mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, \
+        assert!(
+            fx.map_stdout.contains(
+                "mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, \
              11 new, 0 removed, 10 ast signatures)"
-        ),
-        "{}",
-        fx.map_stdout
-    );
-    assert!(
-        fx.map_stdout.contains("(11 defs, 24 edges)"),
-        "{}",
-        fx.map_stdout
-    );
+            ),
+            "{}",
+            fx.map_stdout
+        );
+        assert!(
+            fx.map_stdout.contains("(11 defs, 24 edges)"),
+            "{}",
+            fx.map_stdout
+        );
 
-    let graph = fx.graph();
-    let expected_defs: BTreeSet<String> = [
-        (APP, "summarize"),
-        (APP, "makeWallet"),
-        ("src/case/__Tests__/check.mjs", "casedSegment"),
-        (PATH_TEST_FILE, "pathTotal"),
-        ("src/core/__tests__x/check.mjs", "partialSegment"),
-        (MONEY, "total"),
-        (MONEY, "Wallet"),
-        (SPEC_FILE, "checksTotal"),
-        (NEAR_MISSES[0], "casedName"),
-        (FORMAT, "formatAmount"),
-        (NEAR_MISSES[3], "helper"),
-    ]
-    .into_iter()
-    .map(|(file, name)| id(file, name))
-    .collect();
-    assert_eq!(
-        def_ids(&graph),
-        expected_defs,
-        "the graph's definitions moved"
-    );
-    assert_eq!(edge_sites(&graph).len(), 24, "the graph's edge count moved");
+        let graph = fx.graph();
+        let expected_defs: BTreeSet<String> = [
+            (APP, "summarize"),
+            (APP, "makeWallet"),
+            ("src/case/__Tests__/check.mjs", "casedSegment"),
+            (PATH_TEST_FILE, "pathTotal"),
+            ("src/core/__tests__x/check.mjs", "partialSegment"),
+            (MONEY, "total"),
+            (MONEY, "Wallet"),
+            (SPEC_FILE, "checksTotal"),
+            (NEAR_MISSES[0], "casedName"),
+            (FORMAT, "formatAmount"),
+            (NEAR_MISSES[3], "helper"),
+        ]
+        .into_iter()
+        .map(|(file, name)| id(file, name))
+        .collect();
+        assert_eq!(
+            def_ids(&graph),
+            expected_defs,
+            "the graph's definitions moved"
+        );
+        assert_eq!(edge_sites(&graph).len(), 24, "the graph's edge count moved");
 
-    assert_eq!(bound_defs(&graph, APP, 1, MONEY), vec![id(MONEY, "total")]);
-    assert_eq!(
-        bound_defs(&graph, APP, 2, CORE_INDEX),
-        Vec::<String>::new(),
-        "the barrel binds nothing itself"
-    );
-    assert_eq!(bound_defs(&graph, APP, 2, MONEY), vec![id(MONEY, "Wallet")]);
-    assert_eq!(
-        bound_defs(&graph, APP, 3, FORMAT),
-        vec![id(FORMAT, "formatAmount")]
-    );
-    assert!(
-        has_edge(&graph, "call", APP, 6, MONEY),
-        "the caller's call to total is missing"
-    );
-    assert!(
-        has_edge(&graph, "call", APP, 6, FORMAT),
-        "the caller's call to formatAmount is missing"
-    );
+        assert_eq!(bound_defs(&graph, APP, 1, MONEY), vec![id(MONEY, "total")]);
+        assert_eq!(
+            bound_defs(&graph, APP, 2, CORE_INDEX),
+            Vec::<String>::new(),
+            "the barrel binds nothing itself"
+        );
+        assert_eq!(bound_defs(&graph, APP, 2, MONEY), vec![id(MONEY, "Wallet")]);
+        assert_eq!(
+            bound_defs(&graph, APP, 3, FORMAT),
+            vec![id(FORMAT, "formatAmount")]
+        );
+        assert!(
+            has_edge(&graph, "call", APP, 6, MONEY),
+            "the caller's call to total is missing"
+        );
+        assert!(
+            has_edge(&graph, "call", APP, 6, FORMAT),
+            "the caller's call to formatAmount is missing"
+        );
 
-    let found = fx.expect_ok(&["find", "total"]);
-    assert!(
-        found.contains("src/core/money.mjs:1: class Wallet; balance | function total"),
-        "{found}"
-    );
-    let found = fx.expect_ok(&["find", "Wallet"]);
-    assert!(
-        found.contains("src/core/money.mjs:1: class Wallet; balance | function total"),
-        "{found}"
-    );
-    let found = fx.expect_ok(&["find", "formatAmount"]);
-    assert!(
-        found.contains("src/util/format.mjs:1: function formatAmount"),
-        "{found}"
-    );
+        let found = fx.expect_ok(&["find", "total"]);
+        assert!(
+            found.contains("src/core/money.mjs:1: class Wallet; balance | function total"),
+            "{found}"
+        );
+        let found = fx.expect_ok(&["find", "Wallet"]);
+        assert!(
+            found.contains("src/core/money.mjs:1: class Wallet; balance | function total"),
+            "{found}"
+        );
+        let found = fx.expect_ok(&["find", "formatAmount"]);
+        assert!(
+            found.contains("src/util/format.mjs:1: function formatAmount"),
+            "{found}"
+        );
+    })
 }
 
 #[test]
 fn all_mjs_ac_3_refs_and_read_agree_on_the_referrers() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let refs = fx.json(&["refs", "total", "--all", "--json"]);
-    let inbound = &refs["inbound"];
-    assert_eq!(counts(&inbound["call"]), (9, 0, 9));
-    assert_eq!(counts(&inbound["import"]), (8, 0, 8));
-    assert_eq!(
-        row_sites(&inbound["call"]),
-        vec![
-            (APP.to_string(), 6),
-            ("src/case/__Tests__/check.mjs".to_string(), 4),
-            (PATH_TEST_FILE.to_string(), 4),
-            ("src/core/__tests__x/check.mjs".to_string(), 4),
-            (MONEY.to_string(), 11),
-            (SPEC_FILE.to_string(), 4),
-            (NODE_TEST_SUITE.to_string(), 6),
-            (NEAR_MISSES[0].to_string(), 4),
-            (NEAR_MISSES[3].to_string(), 4),
-        ],
-        "the call rows moved"
-    );
+        let refs = fx.json(&["refs", "total", "--all", "--json"]);
+        let inbound = &refs["inbound"];
+        assert_eq!(counts(&inbound["call"]), (9, 0, 9));
+        assert_eq!(counts(&inbound["import"]), (8, 0, 8));
+        assert_eq!(
+            row_sites(&inbound["call"]),
+            vec![
+                (APP.to_string(), 6),
+                ("src/case/__Tests__/check.mjs".to_string(), 4),
+                (PATH_TEST_FILE.to_string(), 4),
+                ("src/core/__tests__x/check.mjs".to_string(), 4),
+                (MONEY.to_string(), 11),
+                (SPEC_FILE.to_string(), 4),
+                (NODE_TEST_SUITE.to_string(), 6),
+                (NEAR_MISSES[0].to_string(), 4),
+                (NEAR_MISSES[3].to_string(), 4),
+            ],
+            "the call rows moved"
+        );
 
-    let wallet = fx.json(&["refs", "Wallet", "--all", "--json"]);
-    assert_eq!(
-        row_sites(&wallet["inbound"]["call"]),
-        vec![(APP.to_string(), 10), (NODE_TEST_SUITE.to_string(), 10)]
-    );
+        let wallet = fx.json(&["refs", "Wallet", "--all", "--json"]);
+        assert_eq!(
+            row_sites(&wallet["inbound"]["call"]),
+            vec![(APP.to_string(), 10), (NODE_TEST_SUITE.to_string(), 10)]
+        );
 
-    let read = fx.json(&["read", "total", "--json"]);
-    assert_eq!(read["span"]["file"], MONEY);
-    assert_eq!(read["span"]["startLine"], 1);
-    assert_eq!(read["span"]["endLine"], 3);
-    assert_eq!(
-        read["span"]["source"],
-        "export function total(items) {\n  return items.length;\n}"
-    );
-    assert_eq!(counts(&read["inbound"]["call"]), (9, 0, 9));
-    assert_eq!(counts(&read["inbound"]["import"]), (8, 0, 8));
+        let read = fx.json(&["read", "total", "--json"]);
+        assert_eq!(read["span"]["file"], MONEY);
+        assert_eq!(read["span"]["startLine"], 1);
+        assert_eq!(read["span"]["endLine"], 3);
+        assert_eq!(
+            read["span"]["source"],
+            "export function total(items) {\n  return items.length;\n}"
+        );
+        assert_eq!(counts(&read["inbound"]["call"]), (9, 0, 9));
+        assert_eq!(counts(&read["inbound"]["import"]), (8, 0, 8));
+    })
 }
 
 #[test]
 fn all_mjs_ac_4_impact_reaches_the_importers_without_the_seed() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let impact = fx.json(&["impact", MONEY, "--hops", "1", "--json"]);
-    assert_eq!(impact["totalAffected"], 8);
-    assert_eq!(impact["testsAffected"], 3);
-    let affected: BTreeSet<String> = impact["rows"]
-        .as_array()
-        .expect("impact rows")
-        .iter()
-        .map(|r| r["file"].as_str().unwrap().to_string())
-        .collect();
-    let expected: BTreeSet<String> = std::iter::once(APP)
-        .chain(std::iter::once(SPEC_FILE))
-        .chain(std::iter::once(PATH_TEST_FILE))
-        .chain(std::iter::once(NODE_TEST_SUITE))
-        .chain(NEAR_MISSES)
-        .map(str::to_string)
-        .collect();
-    assert_eq!(affected, expected, "the affected set moved");
-    assert!(
-        !affected.contains(MONEY),
-        "the seed is not one of its own affected files"
-    );
+        let impact = fx.json(&["impact", MONEY, "--hops", "1", "--json"]);
+        assert_eq!(impact["totalAffected"], 8);
+        assert_eq!(impact["testsAffected"], 3);
+        let affected: BTreeSet<String> = impact["rows"]
+            .as_array()
+            .expect("impact rows")
+            .iter()
+            .map(|r| r["file"].as_str().unwrap().to_string())
+            .collect();
+        let expected: BTreeSet<String> = std::iter::once(APP)
+            .chain(std::iter::once(SPEC_FILE))
+            .chain(std::iter::once(PATH_TEST_FILE))
+            .chain(std::iter::once(NODE_TEST_SUITE))
+            .chain(NEAR_MISSES)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(affected, expected, "the affected set moved");
+        assert!(
+            !affected.contains(MONEY),
+            "the seed is not one of its own affected files"
+        );
+    })
 }
 
 #[test]
 fn all_mjs_ac_5_tests_vouches_the_paths_and_nothing_near_them() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let tests = fx.json(&["tests", "total", "--json"]);
-    assert_eq!(
-        test_rows(&tests),
-        vec![
-            path_row(PATH_TEST_FILE, [1, 4]),
-            path_row(SPEC_FILE, [1, 4]),
-            path_row(NODE_TEST_SUITE, [3, 6]),
-        ],
-        "the test rows moved"
-    );
-    assert_eq!(tests["testFileCount"], 3);
-    assert_eq!(tests["refCount"], 6);
-    assert_eq!(tests["heuristicFileCount"], 0);
-
-    let refs = fx.json(&["refs", "total", "--all", "--json"]);
-    let referrers = row_sites(&refs["inbound"]["call"]);
-    for near_miss in NEAR_MISSES {
-        assert!(
-            referrers.iter().any(|(file, _)| file == near_miss),
-            "{near_miss} must still answer refs: {referrers:?}"
+        let tests = fx.json(&["tests", "total", "--json"]);
+        assert_eq!(
+            test_rows(&tests),
+            vec![
+                path_row(PATH_TEST_FILE, [1, 4]),
+                path_row(SPEC_FILE, [1, 4]),
+                path_row(NODE_TEST_SUITE, [3, 6]),
+            ],
+            "the test rows moved"
         );
-    }
+        assert_eq!(tests["testFileCount"], 3);
+        assert_eq!(tests["refCount"], 6);
+        assert_eq!(tests["heuristicFileCount"], 0);
+
+        let refs = fx.json(&["refs", "total", "--all", "--json"]);
+        let referrers = row_sites(&refs["inbound"]["call"]);
+        for near_miss in NEAR_MISSES {
+            assert!(
+                referrers.iter().any(|(file, _)| file == near_miss),
+                "{near_miss} must still answer refs: {referrers:?}"
+            );
+        }
+    })
 }
 
 #[test]
 fn all_mjs_ac_6_a_cached_remap_moves_no_answer() {
-    let fx = Fixture::build();
-    let before = answers(&fx);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
+        let before = answers(&fx);
 
-    let remapped = fx.expect_ok(&["map", "."]);
-    assert!(
-        remapped.contains("0 new, 0 removed") && remapped.contains("graph unchanged"),
-        "{remapped}"
-    );
+        let remapped = fx.expect_ok(&["map", "."]);
+        assert!(
+            remapped.contains("0 new, 0 removed") && remapped.contains("graph unchanged"),
+            "{remapped}"
+        );
 
-    assert_eq!(answers(&fx), before, "an answer moved across the remap");
+        assert_eq!(answers(&fx), before, "an answer moved across the remap");
+    })
 }

@@ -76,9 +76,8 @@ mod tests {
     use super::*;
     use crate::tsgraph::{alias_targets, read_ts_path_aliases, read_tsconfig_chain, InputReader};
     use std::fs;
-    use std::path::PathBuf;
 
-    struct Temp(PathBuf);
+    struct Temp(crate::test_process::TestPath);
 
     impl Temp {
         fn new() -> Self {
@@ -93,55 +92,53 @@ mod tests {
         }
     }
 
-    impl Drop for Temp {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
-
     #[test]
     fn written_path_separators_ac_1_helper_changes_each_written_backslash() {
-        assert_eq!(
-            join_written("p", r".\src\x.ts").as_deref(),
-            Some("p/src/x.ts")
-        );
-        assert_eq!(
-            join_written("p", r".\src\\x.ts").as_deref(),
-            Some("p/src/x.ts")
-        );
-        assert_eq!(
-            join_written("p", r".\src\deep\y.ts").as_deref(),
-            Some("p/src/deep/y.ts")
-        );
-        assert_eq!(
-            join_written("p", "./src/deep/y.ts").as_deref(),
-            Some("p/src/deep/y.ts")
-        );
-        assert_eq!(join_written("", r"..\x.ts"), None);
+        crate::test_process::run_test(None, || {
+            assert_eq!(
+                join_written("p", r".\src\x.ts").as_deref(),
+                Some("p/src/x.ts")
+            );
+            assert_eq!(
+                join_written("p", r".\src\\x.ts").as_deref(),
+                Some("p/src/x.ts")
+            );
+            assert_eq!(
+                join_written("p", r".\src\deep\y.ts").as_deref(),
+                Some("p/src/deep/y.ts")
+            );
+            assert_eq!(
+                join_written("p", "./src/deep/y.ts").as_deref(),
+                Some("p/src/deep/y.ts")
+            );
+            assert_eq!(join_written("", r"..\x.ts"), None);
+        })
     }
 
     #[test]
     fn written_path_separators_ac_5_paths_target_changes_after_the_capture() {
-        let temp = Temp::new();
-        temp.write(
+        crate::test_process::run_test(None, || {
+            let temp = Temp::new();
+            temp.write(
             "tsconfig.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@alias/*":["packages\\lib\\src\\*"]}}}"#,
         );
-        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
-        assert_eq!(
-            alias_targets("@alias/x", &aliases.aliases),
-            vec![Some("packages/lib/src/x".to_string())]
-        );
+            let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
+            assert_eq!(
+                alias_targets("@alias/x", &aliases.aliases),
+                vec![Some("packages/lib/src/x".to_string())]
+            );
 
-        temp.write(
+            temp.write(
             "tsconfig.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@s/*":["packages/lib/src/*\\index.ts"]}}}"#,
         );
-        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
-        assert_eq!(
-            alias_targets("@s/deep", &aliases.aliases),
-            vec![Some("packages/lib/src/deep/index.ts".to_string())]
-        );
+            let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
+            assert_eq!(
+                alias_targets("@s/deep", &aliases.aliases),
+                vec![Some("packages/lib/src/deep/index.ts".to_string())]
+            );
+        })
     }
 
     fn targets(paths: &str, spec: &str) -> Vec<Option<String>> {
@@ -160,136 +157,154 @@ mod tests {
 
     #[test]
     fn written_path_separators_ac_13_a_capture_goes_into_the_first_star() {
-        for target in [r"src/pre*", r"src\\pre*"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
-                Some("src/prefoo")
-            );
-        }
-        for target in [r"src/pre*suf", r"src\\pre*suf"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
-                Some("src/prefoosuf")
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for target in [r"src/pre*", r"src\\pre*"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
+                    Some("src/prefoo")
+                );
+            }
+            for target in [r"src/pre*suf", r"src\\pre*suf"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
+                    Some("src/prefoosuf")
+                );
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_13_an_exact_key_keeps_its_star() {
-        for target in [r"src/*", r"src\\*"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x":["{target}"]}}"#), "@x").as_deref(),
-                Some("src/*")
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for target in [r"src/*", r"src\\*"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x":["{target}"]}}"#), "@x").as_deref(),
+                    Some("src/*")
+                );
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_13_a_target_without_a_star_drops_the_capture() {
-        for target in [r"src/impl", r"src\\impl"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
-                Some("src/impl")
-            );
-        }
-        for target in [r"src/lib.ts", r"src\\lib.ts"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
-                Some("src/lib.ts")
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for target in [r"src/impl", r"src\\impl"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
+                    Some("src/impl")
+                );
+            }
+            for target in [r"src/lib.ts", r"src\\lib.ts"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/foo").as_deref(),
+                    Some("src/lib.ts")
+                );
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_13_an_empty_capture_keeps_its_star() {
-        for target in [r"src/*", r"src\\*"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/").as_deref(),
-                Some("src/*")
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for target in [r"src/*", r"src\\*"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/").as_deref(),
+                    Some("src/*")
+                );
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_14_a_capture_reads_the_replace_patterns() {
-        let cases = [
-            (r#"{"@x/*":["src/*"]}"#, "@x/a$&b", "src/a*b"),
-            (r#"{"@x/*":["src\\*"]}"#, "@x/a$&b", "src/a*b"),
-            (r#"{"@x/*":["src/*"]}"#, "@x/a$$b", "src/a$b"),
-            (r#"{"@x/*":["lib/*"]}"#, r"@x/m$`n", "lib/mlib/n"),
-            (r#"{"@x/*":["lib\\*"]}"#, r"@x/m$`n", "lib/mlib/n"),
-            (r#"{"@x/*":["src/pre*-x"]}"#, "@x/a$'", "src/prea-x-x"),
-            (r#"{"@x/*":["src\\pre*\\x"]}"#, "@x/a$'", "src/prea/x/x"),
-            (r#"{"@x/*":["src/*"]}"#, "@x/a$1b", "src/a$1b"),
-            (r#"{"@x/*":["src/*"]}"#, "@x/a$<n>b", "src/a$<n>b"),
-            (r#"{"@x/*":["src/*"]}"#, "@x/a$", "src/a$"),
-        ];
-        for (paths, spec, expected) in cases {
-            assert_eq!(one(paths, spec).as_deref(), Some(expected), "{spec}");
-        }
+        crate::test_process::run_test(None, || {
+            let cases = [
+                (r#"{"@x/*":["src/*"]}"#, "@x/a$&b", "src/a*b"),
+                (r#"{"@x/*":["src\\*"]}"#, "@x/a$&b", "src/a*b"),
+                (r#"{"@x/*":["src/*"]}"#, "@x/a$$b", "src/a$b"),
+                (r#"{"@x/*":["lib/*"]}"#, r"@x/m$`n", "lib/mlib/n"),
+                (r#"{"@x/*":["lib\\*"]}"#, r"@x/m$`n", "lib/mlib/n"),
+                (r#"{"@x/*":["src/pre*-x"]}"#, "@x/a$'", "src/prea-x-x"),
+                (r#"{"@x/*":["src\\pre*\\x"]}"#, "@x/a$'", "src/prea/x/x"),
+                (r#"{"@x/*":["src/*"]}"#, "@x/a$1b", "src/a$1b"),
+                (r#"{"@x/*":["src/*"]}"#, "@x/a$<n>b", "src/a$<n>b"),
+                (r#"{"@x/*":["src/*"]}"#, "@x/a$", "src/a$"),
+            ];
+            for (paths, spec, expected) in cases {
+                assert_eq!(one(paths, spec).as_deref(), Some(expected), "{spec}");
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_15_each_array_target_takes_its_own_shape() {
-        for (paths, spec) in [
-            (r#"{"@x/*":["src/missing/*","src/impl","src/*"]}"#, "@x/foo"),
-            (
-                r#"{"@x/*":["src\\missing\\*","src\\impl","src\\*"]}"#,
-                "@x/foo",
-            ),
-        ] {
-            assert_eq!(
-                targets(paths, spec),
-                vec![
-                    Some("src/missing/foo".to_string()),
-                    Some("src/impl".to_string()),
-                    Some("src/foo".to_string()),
-                ]
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for (paths, spec) in [
+                (r#"{"@x/*":["src/missing/*","src/impl","src/*"]}"#, "@x/foo"),
+                (
+                    r#"{"@x/*":["src\\missing\\*","src\\impl","src\\*"]}"#,
+                    "@x/foo",
+                ),
+            ] {
+                assert_eq!(
+                    targets(paths, spec),
+                    vec![
+                        Some("src/missing/foo".to_string()),
+                        Some("src/impl".to_string()),
+                        Some("src/foo".to_string()),
+                    ]
+                );
+            }
+        })
     }
 
     #[test]
     fn written_path_separators_ac_5_base_url_changes_before_the_join() {
-        let temp = Temp::new();
-        temp.write(
-            "tsconfig.json",
-            r#"{"compilerOptions":{"baseUrl":".\\packages"}}"#,
-        );
-        assert_eq!(
-            read_ts_path_aliases(&InputReader::new(&temp.0))
-                .base_url_dir
-                .as_deref(),
-            Some("packages")
-        );
+        crate::test_process::run_test(None, || {
+            let temp = Temp::new();
+            temp.write(
+                "tsconfig.json",
+                r#"{"compilerOptions":{"baseUrl":".\\packages"}}"#,
+            );
+            assert_eq!(
+                read_ts_path_aliases(&InputReader::new(&temp.0))
+                    .base_url_dir
+                    .as_deref(),
+                Some("packages")
+            );
+        })
     }
 
     #[test]
     fn written_path_separators_ac_6_extends_alias_chain_reads_backslash_as_slash() {
-        let temp = Temp::new();
-        temp.write("tsconfig.json", r#"{"extends":".\\cfg\\base.json"}"#);
-        temp.write(
+        crate::test_process::run_test(None, || {
+            let temp = Temp::new();
+            temp.write("tsconfig.json", r#"{"extends":".\\cfg\\base.json"}"#);
+            temp.write(
             "cfg/base.json",
             r#"{"compilerOptions":{"baseUrl":".","paths":{"@alias/*":["packages/lib/src/*"]}}}"#,
         );
-        assert_eq!(
-            read_tsconfig_chain(&InputReader::new(&temp.0), "tsconfig.json").len(),
-            2
-        );
-        let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
-        assert_eq!(
-            alias_targets("@alias/x", &aliases.aliases),
-            vec![Some("cfg/packages/lib/src/x".to_string())]
-        );
+            assert_eq!(
+                read_tsconfig_chain(&InputReader::new(&temp.0), "tsconfig.json").len(),
+                2
+            );
+            let aliases = read_ts_path_aliases(&InputReader::new(&temp.0));
+            assert_eq!(
+                alias_targets("@alias/x", &aliases.aliases),
+                vec![Some("cfg/packages/lib/src/x".to_string())]
+            );
+        })
     }
 
     #[test]
     fn written_path_separators_ac_13_a_capture_cannot_climb_above_the_root() {
-        for target in [r"src/*", r"src\\*"] {
-            assert_eq!(
-                one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/../../x"),
-                None
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for target in [r"src/*", r"src\\*"] {
+                assert_eq!(
+                    one(&format!(r#"{{"@x/*":["{target}"]}}"#), "@x/../../x"),
+                    None
+                );
+            }
+        })
     }
 }

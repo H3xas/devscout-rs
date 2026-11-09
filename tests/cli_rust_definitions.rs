@@ -15,8 +15,9 @@ use std::process::{Output, Stdio};
 const CENSUS_MIXED: &str =
     "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)";
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-rust-{prefix}")))
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-cli-rust-{prefix}")))
+        .canonicalize()
         .expect("canonicalize temp dir")
 }
 
@@ -38,8 +39,8 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -82,7 +83,7 @@ impl Fixture {
         String::from_utf8(self.run(args).stdout).expect("utf-8 stdout")
     }
 
-    fn scout(&self, rel: &str) -> PathBuf {
+    fn scout(&self, rel: &str) -> test_process::TestPath {
         self.root.join(".scout").join(rel)
     }
 
@@ -369,177 +370,191 @@ fn assert_read_opens_with(fx: &Fixture, item: &Item, text: &str) {
 
 #[test]
 fn find_prints_a_declaration_row_for_every_kind() {
-    let fx = Fixture::with_rust_fixture("find");
-    for item in ITEMS {
-        let source = fx.source_lines(item.file)[item.name_line - 1]
-            .trim()
-            .to_string();
-        assert!(source.contains(item.name), "{} on its own line", item.name);
-        let row = format!("{}:{}  {}", item.file, item.name_line, source);
-        let out = fx.stdout(&["find", item.name]);
-        assert!(
-            out.lines().any(|l| l == row),
-            "find {} should print {row:?}, got:\n{out}",
-            item.name
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("find");
+        for item in ITEMS {
+            let source = fx.source_lines(item.file)[item.name_line - 1]
+                .trim()
+                .to_string();
+            assert!(source.contains(item.name), "{} on its own line", item.name);
+            let row = format!("{}:{}  {}", item.file, item.name_line, source);
+            let out = fx.stdout(&["find", item.name]);
+            assert!(
+                out.lines().any(|l| l == row),
+                "find {} should print {row:?}, got:\n{out}",
+                item.name
+            );
+        }
+    })
 }
 
 #[test]
 fn unrecorded_constructs_have_no_declaration_row() {
-    let fx = Fixture::with_rust_fixture("unrecorded");
-    for name in UNRECORDED {
-        let out = fx.stdout(&["find", name]);
-        assert!(
-            !out.lines()
-                .any(|l| l.starts_with("src/") && l.contains(name)),
-            "{name} must not have a declaration row:\n{out}"
-        );
-    }
-    let graph = fx.json("graph/graph.json");
-    for def in graph["defs"].as_array().unwrap() {
-        let name = def["name"].as_str().unwrap();
-        assert!(!UNRECORDED.contains(&name) && name != "_", "def {def}");
-        assert_ne!(def["kind"], "impl", "an impl block is not an item: {def}");
-    }
-    for row in graph["names"].as_array().unwrap() {
-        let name = row["name"].as_str().unwrap();
-        assert!(!UNRECORDED.contains(&name) && name != "_", "name row {row}");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("unrecorded");
+        for name in UNRECORDED {
+            let out = fx.stdout(&["find", name]);
+            assert!(
+                !out.lines()
+                    .any(|l| l.starts_with("src/") && l.contains(name)),
+                "{name} must not have a declaration row:\n{out}"
+            );
+        }
+        let graph = fx.json("graph/graph.json");
+        for def in graph["defs"].as_array().unwrap() {
+            let name = def["name"].as_str().unwrap();
+            assert!(!UNRECORDED.contains(&name) && name != "_", "def {def}");
+            assert_ne!(def["kind"], "impl", "an impl block is not an item: {def}");
+        }
+        for row in graph["names"].as_array().unwrap() {
+            let name = row["name"].as_str().unwrap();
+            assert!(!UNRECORDED.contains(&name) && name != "_", "name row {row}");
+        }
+    })
 }
 
 #[test]
 fn read_quotes_the_whole_span_by_name_id_and_path() {
-    let fx = Fixture::with_rust_fixture("read");
-    for item in ITEMS {
-        let mut spellings = vec![item.name, item.id];
-        spellings.extend(item.path);
-        for query in spellings {
-            let out = fx.run(&["read", query]);
-            assert!(out.status.success(), "read {query}: {out:?}");
-            let text = String::from_utf8(out.stdout).unwrap();
-            assert_read_opens_with(&fx, item, &text);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("read");
+        for item in ITEMS {
+            let mut spellings = vec![item.name, item.id];
+            spellings.extend(item.path);
+            for query in spellings {
+                let out = fx.run(&["read", query]);
+                assert!(out.status.success(), "read {query}: {out:?}");
+                let text = String::from_utf8(out.stdout).unwrap();
+                assert_read_opens_with(&fx, item, &text);
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn shared_paths_are_ambiguous_and_the_suffixed_id_reads_the_second() {
-    let fx = Fixture::with_rust_fixture("ambiguous");
-    let out = fx.run(&["read", "Gadget::fmt"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let text = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("ambiguous");
+        let out = fx.run(&["read", "Gadget::fmt"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
         text,
         "ambiguous symbol \"Gadget::fmt\" — 2 candidates:\nsrc/shelf.rs#Gadget::fmt  src/shelf.rs:99  fn\nsrc/shelf.rs#Gadget::fmt-1  src/shelf.rs:105  fn\n"
     );
 
-    let second = Item {
-        name: "fmt",
-        kind: "fn",
-        file: "src/shelf.rs",
-        id: "src/shelf.rs#Gadget::fmt-1",
-        line: 105,
-        name_line: 105,
-        end_line: 107,
-        path: None,
-    };
-    let read = fx.run(&["read", second.id]);
-    assert!(read.status.success(), "{read:?}");
-    let text = String::from_utf8(read.stdout).unwrap();
-    assert_read_opens_with(&fx, &second, &text);
-    assert!(
-        text.contains("write!(f, \"Gadget\")"),
-        "the Debug body: {text}"
-    );
+        let second = Item {
+            name: "fmt",
+            kind: "fn",
+            file: "src/shelf.rs",
+            id: "src/shelf.rs#Gadget::fmt-1",
+            line: 105,
+            name_line: 105,
+            end_line: 107,
+            path: None,
+        };
+        let read = fx.run(&["read", second.id]);
+        assert!(read.status.success(), "{read:?}");
+        let text = String::from_utf8(read.stdout).unwrap();
+        assert_read_opens_with(&fx, &second, &text);
+        assert!(
+            text.contains("write!(f, \"Gadget\")"),
+            "the Debug body: {text}"
+        );
 
-    let twins = fx.run(&["read", "home_shelf-1"]);
-    assert_eq!(
-        twins.status.code(),
-        Some(3),
-        "a suffix alone is not a name: {twins:?}"
-    );
-    let twin = fx.run(&["read", "src/shelf.rs#home_shelf-1"]);
-    assert!(twin.status.success(), "{twin:?}");
-    let twin = String::from_utf8(twin.stdout).unwrap();
-    assert!(
-        twin.starts_with("src/shelf.rs#home_shelf-1  (fn)  "),
-        "the suffixed id names the second item: {twin}"
-    );
-    assert!(
-        twin.contains("\ndef: src/shelf.rs:115-118\n#[cfg(not(unix))]\n"),
-        "the second item's own span: {twin}"
-    );
+        let twins = fx.run(&["read", "home_shelf-1"]);
+        assert_eq!(
+            twins.status.code(),
+            Some(3),
+            "a suffix alone is not a name: {twins:?}"
+        );
+        let twin = fx.run(&["read", "src/shelf.rs#home_shelf-1"]);
+        assert!(twin.status.success(), "{twin:?}");
+        let twin = String::from_utf8(twin.stdout).unwrap();
+        assert!(
+            twin.starts_with("src/shelf.rs#home_shelf-1  (fn)  "),
+            "the suffixed id names the second item: {twin}"
+        );
+        assert!(
+            twin.contains("\ndef: src/shelf.rs:115-118\n#[cfg(not(unix))]\n"),
+            "the second item's own span: {twin}"
+        );
+    })
 }
 
 #[test]
 fn a_function_inside_a_body_is_not_found() {
-    let fx = Fixture::with_rust_fixture("not-found");
-    for query in ["tucked_helper", "polish::tucked_helper", "hidden_in_const"] {
-        let out = fx.run(&["read", query]);
-        assert_eq!(out.status.code(), Some(3), "read {query}: {out:?}");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("not-found");
+        for query in ["tucked_helper", "polish::tucked_helper", "hidden_in_const"] {
+            let out = fx.run(&["read", query]);
+            assert_eq!(out.status.code(), Some(3), "read {query}: {out:?}");
+        }
+    })
 }
 
 #[test]
 fn read_json_carries_the_span() {
-    let fx = Fixture::with_rust_fixture("json");
-    for item in ITEMS {
-        let out = fx.run(&["read", "--json", item.id]);
-        assert!(out.status.success(), "{out:?}");
-        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        let lines = fx.source_lines(item.file);
-        assert_eq!(v["id"], item.id);
-        assert_eq!(v["kind"], item.kind);
-        assert_eq!(v["span"]["file"], item.file);
-        assert_eq!(v["span"]["startLine"], item.line);
-        assert_eq!(v["span"]["endLine"], item.end_line);
-        assert_eq!(
-            v["span"]["source"],
-            lines[item.line - 1..item.end_line].join("\n")
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("json");
+        for item in ITEMS {
+            let out = fx.run(&["read", "--json", item.id]);
+            assert!(out.status.success(), "{out:?}");
+            let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            let lines = fx.source_lines(item.file);
+            assert_eq!(v["id"], item.id);
+            assert_eq!(v["kind"], item.kind);
+            assert_eq!(v["span"]["file"], item.file);
+            assert_eq!(v["span"]["startLine"], item.line);
+            assert_eq!(v["span"]["endLine"], item.end_line);
+            assert_eq!(
+                v["span"]["source"],
+                lines[item.line - 1..item.end_line].join("\n")
+            );
+        }
+    })
 }
 
 #[test]
 fn purposes_follow_the_rust_rule() {
-    let fx = Fixture::with_rust_fixture("purposes");
-    let manifest = fx.json("manifest.json");
-    let entry = |rel: &str| {
-        let e = &manifest["entries"][rel];
-        (
-            e["purpose"].as_str().unwrap().to_string(),
-            e["source"].as_str().unwrap().to_string(),
-        )
-    };
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("purposes");
+        let manifest = fx.json("manifest.json");
+        let entry = |rel: &str| {
+            let e = &manifest["entries"][rel];
+            (
+                e["purpose"].as_str().unwrap().to_string(),
+                e["source"].as_str().unwrap().to_string(),
+            )
+        };
+        assert_eq!(
         entry("src/shelf.rs"),
         (
             "Shelves, the widgets that sit on them, and how they are polished. — struct Widget | struct Gadget | enum Tone | union Bits | trait Render | type Shade | fn polish | fn home_shelf | fn home_shelf | ...".to_string(),
             "ast".to_string()
         )
     );
-    assert_eq!(
-        entry("src/cabinet.rs"),
-        (
-            "Cabinets and the fittings inside them. — mod cabinet".to_string(),
-            "ast".to_string()
-        )
-    );
-    assert_eq!(
-        entry("src/tones.rs"),
-        (
-            "fn default_tone | const TONE_COUNT".to_string(),
-            "ast".to_string()
-        )
-    );
-    assert_eq!(
-        entry("src/prelude.rs"),
-        (
-            "pub use crate::cabinet::cabinet::Hinge;".to_string(),
-            "ast-none".to_string()
-        )
-    );
+        assert_eq!(
+            entry("src/cabinet.rs"),
+            (
+                "Cabinets and the fittings inside them. — mod cabinet".to_string(),
+                "ast".to_string()
+            )
+        );
+        assert_eq!(
+            entry("src/tones.rs"),
+            (
+                "fn default_tone | const TONE_COUNT".to_string(),
+                "ast".to_string()
+            )
+        );
+        assert_eq!(
+            entry("src/prelude.rs"),
+            (
+                "pub use crate::cabinet::cabinet::Hinge;".to_string(),
+                "ast-none".to_string()
+            )
+        );
+    })
 }
 
 fn rows_of<'a>(graph: &'a serde_json::Value, key: &str, file: &str) -> Vec<&'a serde_json::Value> {
@@ -553,58 +568,60 @@ fn rows_of<'a>(graph: &'a serde_json::Value, key: &str, file: &str) -> Vec<&'a s
 
 #[test]
 fn unchanged_remap_reuses_everything_and_one_edit_moves_only_its_rows() {
-    let fx = Fixture::with_rust_fixture("reuse");
-    let artifacts = [
-        "graph/graph.json",
-        "manifest.json",
-        "graph/fragments-v65.json",
-        "graph/fragments-index-v65.json",
-    ];
-    let before: Vec<Vec<u8>> = artifacts
-        .iter()
-        .map(|a| fs::read(fx.scout(a)).expect("artifact present"))
-        .collect();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("reuse");
+        let artifacts = [
+            "graph/graph.json",
+            "manifest.json",
+            "graph/fragments-v65.json",
+            "graph/fragments-index-v65.json",
+        ];
+        let before: Vec<Vec<u8>> = artifacts
+            .iter()
+            .map(|a| fs::read(fx.scout(a)).expect("artifact present"))
+            .collect();
 
-    let again = fx.stdout(&["map", "."]);
-    assert!(again.contains("graph unchanged"), "{again}");
-    for (artifact, bytes) in artifacts.iter().zip(&before) {
-        assert_eq!(&fs::read(fx.scout(artifact)).unwrap(), bytes, "{artifact}");
-    }
+        let again = fx.stdout(&["map", "."]);
+        assert!(again.contains("graph unchanged"), "{again}");
+        for (artifact, bytes) in artifacts.iter().zip(&before) {
+            assert_eq!(&fs::read(fx.scout(artifact)).unwrap(), bytes, "{artifact}");
+        }
 
-    let old_graph = fx.json("graph/graph.json");
-    let tones = fs::read_to_string(fx.root.join("src/tones.rs")).unwrap();
-    let edited = tones.replacen(
-        "}\n\n/// How many tones there are.",
-        "}\n\n// Tone counts.\n\n/// How many tones there are.",
-        1,
-    );
-    assert_ne!(edited, tones);
-    fs::write(fx.root.join("src/tones.rs"), edited).unwrap();
-
-    let rebuilt = fx.stdout(&["map", "."]);
-    assert!(rebuilt.contains("graph rebuilt"), "{rebuilt}");
-    let new_graph = fx.json("graph/graph.json");
-    assert_eq!(new_graph["stats"], old_graph["stats"]);
-    for file in ["src/shelf.rs", "src/cabinet.rs"] {
-        assert_eq!(
-            rows_of(&new_graph, "defs", file),
-            rows_of(&old_graph, "defs", file)
+        let old_graph = fx.json("graph/graph.json");
+        let tones = fs::read_to_string(fx.root.join("src/tones.rs")).unwrap();
+        let edited = tones.replacen(
+            "}\n\n/// How many tones there are.",
+            "}\n\n// Tone counts.\n\n/// How many tones there are.",
+            1,
         );
+        assert_ne!(edited, tones);
+        fs::write(fx.root.join("src/tones.rs"), edited).unwrap();
+
+        let rebuilt = fx.stdout(&["map", "."]);
+        assert!(rebuilt.contains("graph rebuilt"), "{rebuilt}");
+        let new_graph = fx.json("graph/graph.json");
+        assert_eq!(new_graph["stats"], old_graph["stats"]);
+        for file in ["src/shelf.rs", "src/cabinet.rs"] {
+            assert_eq!(
+                rows_of(&new_graph, "defs", file),
+                rows_of(&old_graph, "defs", file)
+            );
+            assert_eq!(
+                rows_of(&new_graph, "names", file),
+                rows_of(&old_graph, "names", file)
+            );
+        }
+        let moved = rows_of(&new_graph, "defs", "src/tones.rs");
+        assert_eq!(moved.len(), 2);
         assert_eq!(
-            rows_of(&new_graph, "names", file),
-            rows_of(&old_graph, "names", file)
+            (moved[1]["line"].as_u64(), moved[1]["endLine"].as_u64()),
+            (Some(10), Some(11))
         );
-    }
-    let moved = rows_of(&new_graph, "defs", "src/tones.rs");
-    assert_eq!(moved.len(), 2);
-    assert_eq!(
-        (moved[1]["line"].as_u64(), moved[1]["endLine"].as_u64()),
-        (Some(10), Some(11))
-    );
-    assert_ne!(
-        rows_of(&new_graph, "defs", "src/tones.rs"),
-        rows_of(&old_graph, "defs", "src/tones.rs")
-    );
+        assert_ne!(
+            rows_of(&new_graph, "defs", "src/tones.rs"),
+            rows_of(&old_graph, "defs", "src/tones.rs")
+        );
+    })
 }
 
 const MIXED_CS: &str = "namespace Shop\n{\n    public class Counter\n    {\n    }\n}\n";
@@ -627,136 +644,142 @@ fn mixed_root(prefix: &str, with_rust: bool) -> Fixture {
 
 #[test]
 fn rust_files_index_in_a_tree_with_no_cargo_manifest() {
-    let fx = mixed_root("mixed", true);
-    let init = fx.run(&["init", "--no-hooks"]);
-    assert!(init.status.success(), "{init:?}");
-    let text = String::from_utf8(init.stdout).unwrap();
-    assert!(text.lines().any(|l| l == CENSUS_MIXED), "{text}");
-    assert!(text.contains("map: mapped 5 files under ."), "{text}");
+    crate::test_process::run_test(None, || {
+        let fx = mixed_root("mixed", true);
+        let init = fx.run(&["init", "--no-hooks"]);
+        assert!(init.status.success(), "{init:?}");
+        let text = String::from_utf8(init.stdout).unwrap();
+        assert!(text.lines().any(|l| l == CENSUS_MIXED), "{text}");
+        assert!(text.contains("map: mapped 5 files under ."), "{text}");
 
-    let find = fx.stdout(&["find", "shelf_total"]);
-    assert!(
-        find.lines()
-            .any(|l| l == "crates/count/src/lib.rs:2  pub fn shelf_total() -> u32 {"),
-        "{find}"
-    );
-    let read = fx.stdout(&["read", "Ledger::close"]);
-    assert!(
-        read.starts_with("crates/count/src/ledger.rs#Ledger::close  (fn)  "),
-        "{read}"
-    );
+        let find = fx.stdout(&["find", "shelf_total"]);
+        assert!(
+            find.lines()
+                .any(|l| l == "crates/count/src/lib.rs:2  pub fn shelf_total() -> u32 {"),
+            "{find}"
+        );
+        let read = fx.stdout(&["read", "Ledger::close"]);
+        assert!(
+            read.starts_with("crates/count/src/ledger.rs#Ledger::close  (fn)  "),
+            "{read}"
+        );
 
-    let manifest = fx.json("manifest.json");
-    let entries = manifest["entries"].as_object().unwrap();
-    assert!(
-        entries.keys().all(|k| !k.starts_with("target/")),
-        "{entries:?}"
-    );
-    assert!(entries.contains_key("crates/count/src/lib.rs"));
+        let manifest = fx.json("manifest.json");
+        let entries = manifest["entries"].as_object().unwrap();
+        assert!(
+            entries.keys().all(|k| !k.starts_with("target/")),
+            "{entries:?}"
+        );
+        assert!(entries.contains_key("crates/count/src/lib.rs"));
+    })
 }
 
 #[test]
 fn rust_rows_are_a_suffix_and_move_only_their_own_stats() {
-    let with = mixed_root("suffix-with", true);
-    let without = mixed_root("suffix-without", false);
-    for fx in [&with, &without] {
-        let init = fx.run(&["init", "--no-hooks"]);
-        assert!(init.status.success(), "{init:?}");
-    }
-    let mut g_with = with.json("graph/graph.json");
-    let g_without = without.json("graph/graph.json");
+    crate::test_process::run_test(None, || {
+        let with = mixed_root("suffix-with", true);
+        let without = mixed_root("suffix-without", false);
+        for fx in [&with, &without] {
+            let init = fx.run(&["init", "--no-hooks"]);
+            assert!(init.status.success(), "{init:?}");
+        }
+        let mut g_with = with.json("graph/graph.json");
+        let g_without = without.json("graph/graph.json");
 
-    let is_rust = |r: &serde_json::Value| r["file"].as_str().unwrap().ends_with(".rs");
-    let is_rust_edge =
-        |e: &serde_json::Value| e["from_file"].as_str().unwrap_or("").ends_with(".rs");
-    for key in ["defs", "names"] {
-        let rows = g_with[key].as_array().unwrap();
-        let first_rust = rows.iter().position(is_rust).expect("rust rows present");
+        let is_rust = |r: &serde_json::Value| r["file"].as_str().unwrap().ends_with(".rs");
+        let is_rust_edge =
+            |e: &serde_json::Value| e["from_file"].as_str().unwrap_or("").ends_with(".rs");
+        for key in ["defs", "names"] {
+            let rows = g_with[key].as_array().unwrap();
+            let first_rust = rows.iter().position(is_rust).expect("rust rows present");
+            assert!(
+                rows[first_rust..].iter().all(is_rust),
+                "{key}: rust rows are a suffix"
+            );
+        }
+        let edges = g_with["edges"].as_array().unwrap();
+        let first_rust_edge = edges.iter().position(is_rust_edge).unwrap_or(edges.len());
         assert!(
-            rows[first_rust..].iter().all(is_rust),
-            "{key}: rust rows are a suffix"
+            edges[first_rust_edge..].iter().all(is_rust_edge),
+            "edges: rust edges are a suffix"
         );
-    }
-    let edges = g_with["edges"].as_array().unwrap();
-    let first_rust_edge = edges.iter().position(is_rust_edge).unwrap_or(edges.len());
-    assert!(
-        edges[first_rust_edge..].iter().all(is_rust_edge),
-        "edges: rust edges are a suffix"
-    );
-    let rust_defs = g_with["defs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| is_rust(r))
-        .count();
-    assert_eq!(rust_defs, 3);
-
-    for key in ["defs", "names"] {
-        let kept: Vec<serde_json::Value> = g_with[key]
+        let rust_defs = g_with["defs"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|r| !is_rust(r))
+            .filter(|r| is_rust(r))
+            .count();
+        assert_eq!(rust_defs, 3);
+
+        for key in ["defs", "names"] {
+            let kept: Vec<serde_json::Value> = g_with[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| !is_rust(r))
+                .cloned()
+                .collect();
+            g_with[key] = serde_json::Value::Array(kept);
+        }
+        let rust_edges: Vec<serde_json::Value> = g_with["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| is_rust_edge(e))
             .cloned()
             .collect();
-        g_with[key] = serde_json::Value::Array(kept);
-    }
-    let rust_edges: Vec<serde_json::Value> = g_with["edges"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| is_rust_edge(e))
-        .cloned()
-        .collect();
-    let kept: Vec<serde_json::Value> = g_with["edges"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| !is_rust_edge(e))
-        .cloned()
-        .collect();
-    g_with["edges"] = serde_json::Value::Array(kept);
-    assert_eq!(
-        rust_edges.len(),
-        1,
-        "the `impl Ledger` self type: {rust_edges:?}"
-    );
-    for edge in &rust_edges {
-        let kind = edge["kind"].as_str().unwrap();
-        let count = &mut g_with["stats"]["edges_by_kind"][kind];
-        *count = serde_json::Value::from(count.as_u64().unwrap() - 1);
-    }
-    let stats_with = g_with["stats"].clone();
-    assert_eq!(
-        stats_with["file_count"].as_u64().unwrap(),
-        g_without["stats"]["file_count"].as_u64().unwrap() + 2
-    );
-    assert_eq!(
-        stats_with["def_count"].as_u64().unwrap(),
-        g_without["stats"]["def_count"].as_u64().unwrap() + 3
-    );
-    g_with["stats"]["file_count"] = g_without["stats"]["file_count"].clone();
-    g_with["stats"]["def_count"] = g_without["stats"]["def_count"].clone();
-    assert_eq!(g_with, g_without);
+        let kept: Vec<serde_json::Value> = g_with["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| !is_rust_edge(e))
+            .cloned()
+            .collect();
+        g_with["edges"] = serde_json::Value::Array(kept);
+        assert_eq!(
+            rust_edges.len(),
+            1,
+            "the `impl Ledger` self type: {rust_edges:?}"
+        );
+        for edge in &rust_edges {
+            let kind = edge["kind"].as_str().unwrap();
+            let count = &mut g_with["stats"]["edges_by_kind"][kind];
+            *count = serde_json::Value::from(count.as_u64().unwrap() - 1);
+        }
+        let stats_with = g_with["stats"].clone();
+        assert_eq!(
+            stats_with["file_count"].as_u64().unwrap(),
+            g_without["stats"]["file_count"].as_u64().unwrap() + 2
+        );
+        assert_eq!(
+            stats_with["def_count"].as_u64().unwrap(),
+            g_without["stats"]["def_count"].as_u64().unwrap() + 3
+        );
+        g_with["stats"]["file_count"] = g_without["stats"]["file_count"].clone();
+        g_with["stats"]["def_count"] = g_without["stats"]["def_count"].clone();
+        assert_eq!(g_with, g_without);
+    })
 }
 
 #[test]
 fn every_id_path_is_safe_as_a_shell_argument() {
-    let fx = Fixture::with_rust_fixture("shell-safe");
-    let forbidden = [
-        '<', '>', '[', ']', '(', ')', '{', '}', '\'', '"', '$', '*', '?', '!', ';', '&', '|',
-    ];
-    let graph = fx.json("graph/graph.json");
-    let defs = graph["defs"].as_array().unwrap();
-    assert_eq!(defs.len(), 46);
-    for def in defs {
-        let id = def["id"].as_str().unwrap();
-        let path = &id[id.rfind('#').expect("a Rust id carries #") + 1..];
-        assert!(
-            !path
-                .chars()
-                .any(|c| c.is_whitespace() || forbidden.contains(&c)),
-            "unsafe path in {id}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_rust_fixture("shell-safe");
+        let forbidden = [
+            '<', '>', '[', ']', '(', ')', '{', '}', '\'', '"', '$', '*', '?', '!', ';', '&', '|',
+        ];
+        let graph = fx.json("graph/graph.json");
+        let defs = graph["defs"].as_array().unwrap();
+        assert_eq!(defs.len(), 46);
+        for def in defs {
+            let id = def["id"].as_str().unwrap();
+            let path = &id[id.rfind('#').expect("a Rust id carries #") + 1..];
+            assert!(
+                !path
+                    .chars()
+                    .any(|c| c.is_whitespace() || forbidden.contains(&c)),
+                "unsafe path in {id}"
+            );
+        }
+    })
 }

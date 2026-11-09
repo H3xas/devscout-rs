@@ -26,11 +26,12 @@ fn edges_from(src: &str) -> Vec<(String, usize)> {
 
 #[test]
 fn as_cast_receiver_ac_2_an_as_typed_local_binds_its_declared_type() {
-    let src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = source as Buffer;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
-    let read = line_of(src, "b.Read()");
-    let conditional = line_of(src, "b?.Read()");
-    let peek = line_of(src, "b.Peek()");
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = source as Buffer;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
+        let read = line_of(src, "b.Read()");
+        let conditional = line_of(src, "b?.Read()");
+        let peek = line_of(src, "b.Peek()");
+        assert_eq!(
         edges_from(src),
         vec![
             ("App.Cast.Buffer".to_string(), read),
@@ -39,34 +40,39 @@ fn as_cast_receiver_ac_2_an_as_typed_local_binds_its_declared_type() {
         ],
         "an `as` initializer types the local exactly as the cast does: Read binds Buffer, Peek binds the base that declares it"
     );
+    })
 }
 
 #[test]
 fn as_cast_receiver_ac_2_the_as_local_binds_exactly_as_the_cast_local() {
-    let as_src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = source as Buffer;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
-    let cast_src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = (Buffer)source;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
-    assert_eq!(
-        edges_from(as_src),
-        edges_from(cast_src),
-        "every site the `as` local reaches must reach what the cast local reaches"
-    );
+    crate::test_process::run_test(None, || {
+        let as_src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = source as Buffer;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
+        let cast_src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    var b = (Buffer)source;\n    b.Read();\n    b?.Read();\n    b.Peek();\n  }\n}\n";
+        assert_eq!(
+            edges_from(as_src),
+            edges_from(cast_src),
+            "every site the `as` local reaches must reach what the cast local reaches"
+        );
+    })
 }
 
 #[test]
 fn as_cast_receiver_ac_3_a_bang_receiver_binds_the_type_of_its_base_access() {
-    let src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    source!.Read();\n    var cast = (Buffer)source;\n    cast!.Read();\n    Buffer declared = source as Buffer;\n    declared!.Read();\n    var inferred = source as Buffer;\n    inferred!.Read();\n  }\n}\n";
-    let field = line_of(src, "source!.Read()");
-    let cast = line_of(src, "cast!.Read()");
-    let declared = line_of(src, "declared!.Read()");
-    let inferred = line_of(src, "inferred!.Read()");
-    assert_eq!(
-        edges_from(src),
-        vec![
-            ("App.Cast.Buffer".to_string(), cast),
-            ("App.Cast.Buffer".to_string(), declared),
-            ("App.Cast.Buffer".to_string(), inferred),
-            ("App.Cast.Source".to_string(), field),
-        ],
-        "the `!` suffix changes no binding: each site binds the type its receiver already had"
-    );
+    crate::test_process::run_test(None, || {
+        let src = "\nusing App.Cast;\n\nnamespace App.Consumers;\n\npublic class Cast\n{\n  private Source source = new Buffer();\n\n  public void Run()\n  {\n    source!.Read();\n    var cast = (Buffer)source;\n    cast!.Read();\n    Buffer declared = source as Buffer;\n    declared!.Read();\n    var inferred = source as Buffer;\n    inferred!.Read();\n  }\n}\n";
+        let field = line_of(src, "source!.Read()");
+        let cast = line_of(src, "cast!.Read()");
+        let declared = line_of(src, "declared!.Read()");
+        let inferred = line_of(src, "inferred!.Read()");
+        assert_eq!(
+            edges_from(src),
+            vec![
+                ("App.Cast.Buffer".to_string(), cast),
+                ("App.Cast.Buffer".to_string(), declared),
+                ("App.Cast.Buffer".to_string(), inferred),
+                ("App.Cast.Source".to_string(), field),
+            ],
+            "the `!` suffix changes no binding: each site binds the type its receiver already had"
+        );
+    })
 }

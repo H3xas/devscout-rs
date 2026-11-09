@@ -6,7 +6,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const PAGE: &str = "docs/benchmarks/methodology.md";
@@ -316,11 +316,10 @@ fn has_unquoted_expansion(line: &str) -> bool {
     false
 }
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-ts-parity-{prefix}"
-    )))
-    .expect("canonicalize a temporary directory")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-ts-parity-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize a temporary directory")
 }
 
 fn hostile_path(root: &Path, stem: &str) -> String {
@@ -431,55 +430,62 @@ const BASE_BLOCK: &str = concat!(
 
 #[test]
 fn ts_parity_rerun_ac_1_each_arm_reaches_the_scorer_whole() {
-    let page = read_page(PAGE, &page_text()).expect("the page must parse");
-    let root = temp_dir("values");
-    let store = hostile_path(&root, "store");
-    let bench = hostile_path(&root, "bench");
-    arm_arguments_arrive_whole(PAGE, &page.commands, &store, &bench)
-        .expect("each scorer command must pass three arm arguments whole");
+    crate::test_process::run_test(None, || {
+        let page = read_page(PAGE, &page_text()).expect("the page must parse");
+        let root = temp_dir("values");
+        let store = hostile_path(&root, "store");
+        let bench = hostile_path(&root, "bench");
+        arm_arguments_arrive_whole(PAGE, &page.commands, &store, &bench)
+            .expect("each scorer command must pass three arm arguments whole");
+    })
 }
 
 #[test]
 fn ts_parity_rerun_ac_2_the_block_quotes_its_expansions() {
-    let page = read_page(PAGE, &page_text()).expect("the page must parse");
-    let unquoted = unquoted_expansions(&page);
-    assert!(
-        unquoted.is_empty(),
-        "{PAGE}: unquoted expansions at lines {unquoted:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let page = read_page(PAGE, &page_text()).expect("the page must parse");
+        let unquoted = unquoted_expansions(&page);
+        assert!(
+            unquoted.is_empty(),
+            "{PAGE}: unquoted expansions at lines {unquoted:?}"
+        );
 
-    // A comment holds prose and an escaped dollar holds no expansion, so only
-    // the assignment's value is unquoted.
-    let synthetic = page_with(concat!(
-        "# the store at $STORE and `backquote` stay prose\n",
-        "escaped=\\$STORE\n",
-        "arms=$STORE/runs/out-base\n",
-        "python3 -B \"$BENCH/ts_parity_preregistered.py\" score bench/truth/typescript",
-        " \"$BENCH/nx-crg\" \"$STORE/scores-preregistered.json\" \"crg=$STORE/runs/out-crg\"\n",
-        "python3 -B bench/ts_parity.py score bench/truth/typescript \"$BENCH/nx-crg\"",
-        " \"$STORE/scores.json\" \"crg=$STORE/runs/out-crg\""
-    ));
-    let synthetic = read_page("synthetic", &synthetic).expect("the synthetic page must parse");
-    assert_eq!(unquoted_expansions(&synthetic), vec![8]);
+        // A comment holds prose and an escaped dollar holds no expansion, so only
+        // the assignment's value is unquoted.
+        let synthetic = page_with(concat!(
+            "# the store at $STORE and `backquote` stay prose\n",
+            "escaped=\\$STORE\n",
+            "arms=$STORE/runs/out-base\n",
+            "python3 -B \"$BENCH/ts_parity_preregistered.py\" score bench/truth/typescript",
+            " \"$BENCH/nx-crg\" \"$STORE/scores-preregistered.json\" \"crg=$STORE/runs/out-crg\"\n",
+            "python3 -B bench/ts_parity.py score bench/truth/typescript \"$BENCH/nx-crg\"",
+            " \"$STORE/scores.json\" \"crg=$STORE/runs/out-crg\""
+        ));
+        let synthetic = read_page("synthetic", &synthetic).expect("the synthetic page must parse");
+        assert_eq!(unquoted_expansions(&synthetic), vec![8]);
+    })
 }
 
 #[test]
 fn ts_parity_rerun_ac_3_the_base_form_fails() {
-    let text = page_with(BASE_BLOCK);
-    let page = read_page("base form", &text).expect("the base form must parse");
-    let root = temp_dir("values");
-    let store = hostile_path(&root, "store");
-    let bench = hostile_path(&root, "bench");
-    let failure = arm_arguments_arrive_whole("base form", &page.commands, &store, &bench)
-        .expect_err("the base form must not pass the arm arguments whole");
-    assert!(failure.contains("line 7"), "{failure}");
-    assert!(failure.contains("6 arguments"), "{failure}");
-    assert_eq!(unquoted_expansions(&page), vec![7, 8]);
+    crate::test_process::run_test(None, || {
+        let text = page_with(BASE_BLOCK);
+        let page = read_page("base form", &text).expect("the base form must parse");
+        let root = temp_dir("values");
+        let store = hostile_path(&root, "store");
+        let bench = hostile_path(&root, "bench");
+        let failure = arm_arguments_arrive_whole("base form", &page.commands, &store, &bench)
+            .expect_err("the base form must not pass the arm arguments whole");
+        assert!(failure.contains("line 7"), "{failure}");
+        assert!(failure.contains("6 arguments"), "{failure}");
+        assert_eq!(unquoted_expansions(&page), vec![7, 8]);
+    })
 }
 
 #[test]
 fn ts_parity_rerun_ac_4_one_failure_for_an_unreadable_page() {
-    let faults = [
+    crate::test_process::run_test(None, || {
+        let faults = [
         (
             "heading",
             "# A page without the section\n\n## Another section\n\n```sh\npython3 -B x.py score y\n```\n"
@@ -504,10 +510,11 @@ fn ts_parity_rerun_ac_4_one_failure_for_an_unreadable_page() {
             format!("{SECTION}\n\n```sh\npython3 -B \"$BENCH/a.py\" score x\n```\n"),
         ),
     ];
-    for (fault, text) in faults {
-        let failure = read_page(PAGE, &text).expect_err("the reader must refuse the page");
-        assert!(failure.contains(PAGE), "{failure}");
-        assert!(failure.contains(SECTION), "{failure}");
-        assert!(failure.contains(fault), "{failure}");
-    }
+        for (fault, text) in faults {
+            let failure = read_page(PAGE, &text).expect_err("the reader must refuse the page");
+            assert!(failure.contains(PAGE), "{failure}");
+            assert!(failure.contains(SECTION), "{failure}");
+            assert!(failure.contains(fault), "{failure}");
+        }
+    })
 }

@@ -254,14 +254,13 @@ pub fn is_working_tree_dirty(root: &Path, scope: &[String]) -> bool {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
+
     use std::process::Stdio;
 
-    fn scratch(label: &str) -> PathBuf {
-        fs::canonicalize(crate::test_process::fresh_dir(&format!(
-            "scout-freshness-status-{label}"
-        )))
-        .unwrap()
+    fn scratch(label: &str) -> crate::test_process::TestPath {
+        (crate::test_process::fresh_dir(&format!("scout-freshness-status-{label}")))
+            .canonicalize()
+            .unwrap()
     }
 
     fn git(dir: &Path, args: &[&str]) {
@@ -299,7 +298,7 @@ mod tests {
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     }
 
-    fn repo(label: &str) -> PathBuf {
+    fn repo(label: &str) -> crate::test_process::TestPath {
         let dir = scratch(label);
         git(&dir, &["init", "-q", "."]);
         dir
@@ -307,78 +306,92 @@ mod tests {
 
     #[test]
     fn scope_pathspecs_marks_each_dir_literal() {
-        assert_eq!(
-            scope_pathspecs(&["src".to_string(), "app".to_string()]),
-            vec![":(literal)src".to_string(), ":(literal)app".to_string()]
-        );
-        assert_eq!(scope_pathspecs(&[".".to_string()]), vec![".".to_string()]);
+        crate::test_process::run_test(None, || {
+            assert_eq!(
+                scope_pathspecs(&["src".to_string(), "app".to_string()]),
+                vec![":(literal)src".to_string(), ":(literal)app".to_string()]
+            );
+            assert_eq!(scope_pathspecs(&[".".to_string()]), vec![".".to_string()]);
+        })
     }
 
     #[test]
     fn a_clean_repo_reads_as_an_empty_set_not_a_failure() {
-        let dir = repo("clean");
-        fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
-        commit_all(&dir);
-        let set = git_status_paths(&dir, &[".".to_string()], None).unwrap();
-        assert_eq!(set, StatusPaths::default());
+        crate::test_process::run_test(None, || {
+            let dir = repo("clean");
+            fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
+            commit_all(&dir);
+            let set = git_status_paths(&dir, &[".".to_string()], None).unwrap();
+            assert_eq!(set, StatusPaths::default());
+        })
     }
 
     #[test]
     fn untracked_files_and_paths_with_spaces_quotes_and_non_ascii_parse() {
-        let dir = repo("names");
-        for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
-            fs::write(dir.join(name), "class A {}\n").unwrap();
-        }
-        let set = git_status_paths(&dir, &[".".to_string()], None).unwrap();
-        for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
-            assert!(set.utf8.contains(name), "{name} missing from {set:?}");
-        }
+        crate::test_process::run_test(None, || {
+            let dir = repo("names");
+            for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
+                fs::write(dir.join(name), "class A {}\n").unwrap();
+            }
+            let set = git_status_paths(&dir, &[".".to_string()], None).unwrap();
+            for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
+                assert!(set.utf8.contains(name), "{name} missing from {set:?}");
+            }
+        })
     }
 
     #[test]
     fn pathspecs_bound_the_read_to_the_scope() {
-        let dir = repo("scope");
-        fs::create_dir_all(dir.join("src")).unwrap();
-        fs::create_dir_all(dir.join("other")).unwrap();
-        fs::write(dir.join("src/in.cs"), "class A {}\n").unwrap();
-        fs::write(dir.join("other/out.cs"), "class B {}\n").unwrap();
-        let set = git_status_paths(&dir, &scope_pathspecs(&["src".to_string()]), None).unwrap();
-        assert!(set.utf8.contains("src/in.cs"));
-        assert!(!set.utf8.contains("other/out.cs"), "{set:?}");
+        crate::test_process::run_test(None, || {
+            let dir = repo("scope");
+            fs::create_dir_all(dir.join("src")).unwrap();
+            fs::create_dir_all(dir.join("other")).unwrap();
+            fs::write(dir.join("src/in.cs"), "class A {}\n").unwrap();
+            fs::write(dir.join("other/out.cs"), "class B {}\n").unwrap();
+            let set = git_status_paths(&dir, &scope_pathspecs(&["src".to_string()]), None).unwrap();
+            assert!(set.utf8.contains("src/in.cs"));
+            assert!(!set.utf8.contains("other/out.cs"), "{set:?}");
+        })
     }
 
     #[test]
     fn a_cap_reports_budget_rather_than_a_truncated_set() {
-        let dir = repo("cap");
-        for i in 0..3 {
-            fs::write(dir.join(format!("f{i}.cs")), "class A {}\n").unwrap();
-        }
-        let at_cap = git_status_paths(&dir, &[".".to_string()], Some(3)).unwrap();
-        assert_eq!(at_cap.utf8.len(), 3);
-        assert_eq!(
-            git_status_paths(&dir, &[".".to_string()], Some(2)),
-            Err(StatusError::BudgetExceeded)
-        );
+        crate::test_process::run_test(None, || {
+            let dir = repo("cap");
+            for i in 0..3 {
+                fs::write(dir.join(format!("f{i}.cs")), "class A {}\n").unwrap();
+            }
+            let at_cap = git_status_paths(&dir, &[".".to_string()], Some(3)).unwrap();
+            assert_eq!(at_cap.utf8.len(), 3);
+            assert_eq!(
+                git_status_paths(&dir, &[".".to_string()], Some(2)),
+                Err(StatusError::BudgetExceeded)
+            );
+        })
     }
 
     #[test]
     fn a_non_repo_is_git_unavailable_and_false() {
-        let dir = scratch("norepo");
-        fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
-        assert_eq!(
-            git_status_paths(&dir, &[".".to_string()], None),
-            Err(StatusError::GitUnavailable)
-        );
-        assert!(!is_working_tree_dirty(&dir, &[".".to_string()]));
+        crate::test_process::run_test(None, || {
+            let dir = scratch("norepo");
+            fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
+            assert_eq!(
+                git_status_paths(&dir, &[".".to_string()], None),
+                Err(StatusError::GitUnavailable)
+            );
+            assert!(!is_working_tree_dirty(&dir, &[".".to_string()]));
+        })
     }
 
     #[test]
     fn a_dirty_tree_reports_true() {
-        let dir = repo("dirty");
-        fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
-        commit_all(&dir);
-        fs::write(dir.join("a.cs"), "class A { int X; }\n").unwrap();
-        assert!(is_working_tree_dirty(&dir, &[".".to_string()]));
+        crate::test_process::run_test(None, || {
+            let dir = repo("dirty");
+            fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
+            commit_all(&dir);
+            fs::write(dir.join("a.cs"), "class A { int X; }\n").unwrap();
+            assert!(is_working_tree_dirty(&dir, &[".".to_string()]));
+        })
     }
 
     const CAPS: [Option<usize>; 3] = [None, Some(1), Some(10)];
@@ -416,187 +429,221 @@ mod tests {
 
     #[test]
     fn status_framing_ac_1_a_lone_cut_record_is_refused() {
-        refused(b" M src/WidgetImpl.cs", &CAPS);
-        refused(b" M src/WidgetImpl.c", &CAPS);
+        crate::test_process::run_test(None, || {
+            refused(b" M src/WidgetImpl.cs", &CAPS);
+            refused(b" M src/WidgetImpl.c", &CAPS);
+        })
     }
 
     #[test]
     fn status_framing_ac_1_complete_records_then_a_cut_record_are_refused() {
-        refused(b" M src/IWidget.cs\0 M src/Widget", &[None, Some(10)]);
-        refused(b" M a.cs\0?? b.cs\0 M c", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b" M src/IWidget.cs\0 M src/Widget", &[None, Some(10)]);
+            refused(b" M a.cs\0?? b.cs\0 M c", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_1_a_cut_inside_the_status_letters_is_refused() {
-        refused(b" ", &CAPS);
-        refused(b"?", &CAPS);
-        refused(b" M a.cs\0?", &[None, Some(10)]);
-        refused(b" M a.cs\0 M", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b" ", &CAPS);
+            refused(b"?", &CAPS);
+            refused(b" M a.cs\0?", &[None, Some(10)]);
+            refused(b" M a.cs\0 M", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_1_a_cut_answer_past_the_cap_is_refused_not_over_budget() {
-        refused(
-            b" M a.cs\0 M b.cs\0 M c.cs\0 M d",
-            &[Some(1), Some(2), Some(3)],
-        );
+        crate::test_process::run_test(None, || {
+            refused(
+                b" M a.cs\0 M b.cs\0 M c.cs\0 M d",
+                &[Some(1), Some(2), Some(3)],
+            );
+        })
     }
 
     #[test]
     fn status_framing_ac_2_a_lone_nul_is_refused() {
-        refused(b"\0", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b"\0", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_2_an_empty_first_record_is_refused() {
-        refused(b"\0 M src/WidgetImpl.cs\0", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b"\0 M src/WidgetImpl.cs\0", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_2_an_empty_record_between_records_is_refused() {
-        refused(b" M a.cs\0\0 M b.cs\0", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b" M a.cs\0\0 M b.cs\0", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_2_a_second_nul_at_the_end_is_refused() {
-        refused(b" M src/WidgetImpl.cs\0\0", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b" M src/WidgetImpl.cs\0\0", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn status_framing_ac_3_an_empty_answer_is_the_empty_set() {
-        for cap in [None, Some(0), Some(10)] {
-            assert_eq!(
-                parse_status(b"", cap),
-                Ok(StatusPaths::default()),
-                "cap {cap:?}"
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for cap in [None, Some(0), Some(10)] {
+                assert_eq!(
+                    parse_status(b"", cap),
+                    Ok(StatusPaths::default()),
+                    "cap {cap:?}"
+                );
+            }
+        })
     }
 
     #[test]
     fn status_framing_ac_3_terminated_records_give_their_paths() {
-        let answer =
+        crate::test_process::run_test(None, || {
+            let answer =
             " M has space.cs\0?? has\"quote.cs\0 D café.cs\0AM plain.cs\0?? new\nline.cs\0 M -dash.cs\0"
                 .as_bytes();
-        let want = status(&[
-            "has space.cs",
-            "has\"quote.cs",
-            "café.cs",
-            "plain.cs",
-            "new\nline.cs",
-            "-dash.cs",
-        ]);
-        for cap in [None, Some(6), Some(10)] {
-            assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
-        }
+            let want = status(&[
+                "has space.cs",
+                "has\"quote.cs",
+                "café.cs",
+                "plain.cs",
+                "new\nline.cs",
+                "-dash.cs",
+            ]);
+            for cap in [None, Some(6), Some(10)] {
+                assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
+            }
+        })
     }
 
     #[test]
     fn status_framing_ac_3_a_well_formed_answer_past_the_cap_is_over_budget() {
-        let answer = b" M a.cs\0 M b.cs\0 M c.cs\0";
-        assert_eq!(
-            parse_status(answer, Some(2)),
-            Err(StatusError::BudgetExceeded)
-        );
-        assert_eq!(
-            parse_status(answer, Some(3)),
-            Ok(status(&["a.cs", "b.cs", "c.cs"]))
-        );
-        // The cap is still checked before the shape of the record it stops at.
-        assert_eq!(
-            parse_status(b" M a.cs\0 M b.cs\0x\0", Some(2)),
-            Err(StatusError::BudgetExceeded)
-        );
+        crate::test_process::run_test(None, || {
+            let answer = b" M a.cs\0 M b.cs\0 M c.cs\0";
+            assert_eq!(
+                parse_status(answer, Some(2)),
+                Err(StatusError::BudgetExceeded)
+            );
+            assert_eq!(
+                parse_status(answer, Some(3)),
+                Ok(status(&["a.cs", "b.cs", "c.cs"]))
+            );
+            // The cap is still checked before the shape of the record it stops at.
+            assert_eq!(
+                parse_status(b" M a.cs\0 M b.cs\0x\0", Some(2)),
+                Err(StatusError::BudgetExceeded)
+            );
+        })
     }
 
     #[test]
     fn non_utf8_status_ac_1_a_lone_non_utf8_record_is_kept_apart() {
-        for cap in [None, Some(1), Some(10)] {
-            assert_eq!(
-                parse_status(b"?? caf\xe9.cs\0", cap),
-                Ok(native(b"caf\xe9.cs")),
-                "cap {cap:?}"
-            );
-        }
+        crate::test_process::run_test(None, || {
+            for cap in [None, Some(1), Some(10)] {
+                assert_eq!(
+                    parse_status(b"?? caf\xe9.cs\0", cap),
+                    Ok(native(b"caf\xe9.cs")),
+                    "cap {cap:?}"
+                );
+            }
+        })
     }
 
     #[test]
     fn non_utf8_status_ac_1_a_non_utf8_record_between_utf8_records_is_kept_apart() {
-        let answer = b" M src/IWidget.cs\0?? src/caf\xe9.cs\0 D src/Widget.cs\0";
-        let want = StatusPaths {
-            native: [crate::repo_path::RepoPath::from_bytes(b"src/caf\xe9.cs")
-                .unwrap()
-                .key()]
-            .into_iter()
-            .collect(),
-            utf8: ["src/IWidget.cs".to_string(), "src/Widget.cs".to_string()]
-                .into_iter()
-                .collect(),
-            lossy: ["src/caf\u{fffd}.cs".to_string()].into_iter().collect(),
-        };
-        for cap in [None, Some(3), Some(10)] {
-            assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
-        }
-    }
-
-    #[test]
-    fn non_utf8_status_ac_1_each_status_letter_keeps_the_record_apart() {
-        for letters in [&b"??"[..], b" M", b" D"] {
-            let mut answer = letters.to_vec();
-            answer.extend_from_slice(b" src/caf\xe9.cs\0");
-            for cap in [None, Some(1), Some(10)] {
-                assert_eq!(
-                    parse_status(&answer, cap),
-                    Ok(native(b"src/caf\xe9.cs")),
-                    "{letters:?} with cap {cap:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn non_utf8_status_ac_1_the_cap_counts_a_non_utf8_record() {
-        let answer = b" M a.cs\0?? caf\xe9.cs\0";
-        assert_eq!(
-            parse_status(answer, Some(1)),
-            Err(StatusError::BudgetExceeded)
-        );
-        assert_eq!(
-            parse_status(answer, Some(2)),
-            Ok(StatusPaths {
-                native: [crate::repo_path::RepoPath::from_bytes(b"caf\xe9.cs")
+        crate::test_process::run_test(None, || {
+            let answer = b" M src/IWidget.cs\0?? src/caf\xe9.cs\0 D src/Widget.cs\0";
+            let want = StatusPaths {
+                native: [crate::repo_path::RepoPath::from_bytes(b"src/caf\xe9.cs")
                     .unwrap()
                     .key()]
                 .into_iter()
                 .collect(),
-                utf8: ["a.cs".to_string()].into_iter().collect(),
-                lossy: ["caf\u{fffd}.cs".to_string()].into_iter().collect(),
-            })
-        );
+                utf8: ["src/IWidget.cs".to_string(), "src/Widget.cs".to_string()]
+                    .into_iter()
+                    .collect(),
+                lossy: ["src/caf\u{fffd}.cs".to_string()].into_iter().collect(),
+            };
+            for cap in [None, Some(3), Some(10)] {
+                assert_eq!(parse_status(answer, cap), Ok(want.clone()), "cap {cap:?}");
+            }
+        })
+    }
+
+    #[test]
+    fn non_utf8_status_ac_1_each_status_letter_keeps_the_record_apart() {
+        crate::test_process::run_test(None, || {
+            for letters in [&b"??"[..], b" M", b" D"] {
+                let mut answer = letters.to_vec();
+                answer.extend_from_slice(b" src/caf\xe9.cs\0");
+                for cap in [None, Some(1), Some(10)] {
+                    assert_eq!(
+                        parse_status(&answer, cap),
+                        Ok(native(b"src/caf\xe9.cs")),
+                        "{letters:?} with cap {cap:?}"
+                    );
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn non_utf8_status_ac_1_the_cap_counts_a_non_utf8_record() {
+        crate::test_process::run_test(None, || {
+            let answer = b" M a.cs\0?? caf\xe9.cs\0";
+            assert_eq!(
+                parse_status(answer, Some(1)),
+                Err(StatusError::BudgetExceeded)
+            );
+            assert_eq!(
+                parse_status(answer, Some(2)),
+                Ok(StatusPaths {
+                    native: [crate::repo_path::RepoPath::from_bytes(b"caf\xe9.cs")
+                        .unwrap()
+                        .key()]
+                    .into_iter()
+                    .collect(),
+                    utf8: ["a.cs".to_string()].into_iter().collect(),
+                    lossy: ["caf\u{fffd}.cs".to_string()].into_iter().collect(),
+                })
+            );
+        })
     }
 
     #[test]
     fn non_utf8_status_ac_1_a_cut_answer_or_empty_record_still_refuses() {
-        refused(b"?? caf\xe9.cs\0 M a", &[None, Some(10)]);
-        refused(b"?? caf\xe9.cs\0\0 M a.cs\0", &[None, Some(10)]);
+        crate::test_process::run_test(None, || {
+            refused(b"?? caf\xe9.cs\0 M a", &[None, Some(10)]);
+            refused(b"?? caf\xe9.cs\0\0 M a.cs\0", &[None, Some(10)]);
+        })
     }
 
     #[test]
     fn a_scratch_directory_left_by_an_earlier_run_is_never_reopened() {
-        let base = scratch("reuse");
-        let stale = base.join("stale");
-        fs::create_dir(&stale).unwrap();
-        fs::write(stale.join("a.cs"), "class A { }\n").unwrap();
+        crate::test_process::run_test(None, || {
+            let base = scratch("reuse");
+            let stale = base.join("stale");
+            fs::create_dir(&stale).unwrap();
+            fs::write(stale.join("a.cs"), "class A { }\n").unwrap();
 
-        let claimed = crate::test_process::claim_dir(stale.clone());
+            let claimed = crate::test_process::claim_dir(stale.clone());
 
-        assert_ne!(
-            claimed, stale,
-            "a directory an earlier run holds is not reused"
-        );
-        assert!(
-            !claimed.join("a.cs").exists(),
-            "a claimed scratch directory holds no earlier run's file"
-        );
+            assert_ne!(
+                claimed, stale,
+                "a directory an earlier run holds is not reused"
+            );
+            assert!(
+                !claimed.join("a.cs").exists(),
+                "a claimed scratch directory holds no earlier run's file"
+            );
+        })
     }
 }

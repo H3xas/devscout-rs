@@ -6,7 +6,7 @@ mod test_process;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn scratch_dir(label: &str) -> PathBuf {
+fn scratch_dir(label: &str) -> test_process::TestPath {
     test_process::fresh_dir(&format!("scout-fixture-packages-{label}"))
 }
 
@@ -59,35 +59,41 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn fixture_packages_ac_1() {
-    cargo_test_package("rust-edges", &fixture("rust-edges"))
-        .unwrap_or_else(|message| panic!("{message}"));
+    crate::test_process::run_test(None, || {
+        cargo_test_package("rust-edges", &fixture("rust-edges"))
+            .unwrap_or_else(|message| panic!("{message}"));
+    })
 }
 
 #[test]
 fn fixture_packages_ac_2() {
-    cargo_test_package("rust-targets", &fixture("rust-targets"))
-        .unwrap_or_else(|message| panic!("{message}"));
+    crate::test_process::run_test(None, || {
+        cargo_test_package("rust-targets", &fixture("rust-targets"))
+            .unwrap_or_else(|message| panic!("{message}"));
+    })
 }
 
 #[test]
 fn fixture_packages_ac_3() {
-    let source = scratch_dir("failing-source");
-    fs::write(
-        source.join("Cargo.toml"),
-        "[package]\nname = \"failing-package\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-    )
-    .expect("write manifest");
-    fs::create_dir_all(source.join("src")).expect("create src");
-    fs::write(
-        source.join("src/lib.rs"),
-        "#[test]\nfn the_failing_test() {\n    assert_eq!(1, 2);\n}\n",
-    )
-    .expect("write library");
+    crate::test_process::run_test(None, || {
+        let source = scratch_dir("failing-source");
+        fs::write(
+            source.join("Cargo.toml"),
+            "[package]\nname = \"failing-package\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .expect("write manifest");
+        fs::create_dir_all(source.join("src")).expect("create src");
+        fs::write(
+            source.join("src/lib.rs"),
+            "#[test]\nfn the_failing_test() {\n    assert_eq!(1, 2);\n}\n",
+        )
+        .expect("write library");
 
-    let message = cargo_test_package("failing-package", &source)
-        .expect_err("a failing package must fail the guard");
+        let message = cargo_test_package("failing-package", &source)
+            .expect_err("a failing package must fail the guard");
 
-    assert!(message.contains("failing-package"), "{message}");
-    assert!(message.contains("exit status"), "{message}");
-    assert!(message.contains("the_failing_test"), "{message}");
+        assert!(message.contains("failing-package"), "{message}");
+        assert!(message.contains("exit status"), "{message}");
+        assert!(message.contains("the_failing_test"), "{message}");
+    })
 }

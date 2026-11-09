@@ -66,122 +66,135 @@ fn offers(output: &str) -> bool {
 
 #[test]
 fn index_freshness_ac_9_an_offer_comes_from_the_owning_worktree() {
-    let (fx, _sha) = Fixture::mapped("ac9-offer", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-offer", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
 
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s1"));
-    assert!(
-        offers(&out),
-        "a fresh read of an indexed file offers: {out:?}"
-    );
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s1"));
+        assert!(
+            offers(&out),
+            "a fresh read of an indexed file offers: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_sibling_worktree_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-sibling", BASELINE);
-    let linked = fx.add_worktree("linked");
-    let init = test_process::devscout_command()
-        .args(["init", "--no-hooks", "--no-map"])
-        .current_dir(&linked)
-        .env("HOME", &fx.home)
-        .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
-        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
-        .output()
-        .expect("init in the linked worktree");
-    assert!(init.status.success(), "{init:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-sibling", BASELINE);
+        let linked = fx.add_worktree("linked");
+        let init = test_process::devscout_command()
+            .args(["init", "--no-hooks", "--no-map"])
+            .current_dir(&linked)
+            .env("HOME", &fx.home)
+            .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
+            .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+            .output()
+            .expect("init in the linked worktree");
+        assert!(init.status.success(), "{init:?}");
 
-    let file = linked.join("src/IWidget.cs");
-    let body = fs::read_to_string(&file).unwrap();
-    let out = hook_read(&fx, &linked, &full_read_payload(&file, &body, "s2"));
-    assert!(
-        !offers(&out),
-        "the index belongs to another worktree, so it certifies nothing here: {out:?}"
-    );
+        let file = linked.join("src/IWidget.cs");
+        let body = fs::read_to_string(&file).unwrap();
+        let out = hook_read(&fx, &linked, &full_read_payload(&file, &body, "s2"));
+        assert!(
+            !offers(&out),
+            "the index belongs to another worktree, so it certifies nothing here: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_second_edit_of_a_dirty_file_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-edit", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    assert!(offers(&hook_read(
-        &fx,
-        &fx.root,
-        &full_read_payload(&file, &body, "s3-1")
-    )));
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-edit", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        assert!(offers(&hook_read(
+            &fx,
+            &fx.root,
+            &full_read_payload(&file, &body, "s3-1")
+        )));
 
-    fx.write("src/IWidget.cs", EDITED);
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s3-2"));
-    assert!(
-        !offers(&out),
-        "the file's bytes are no longer the ones the index recorded: {out:?}"
-    );
+        fx.write("src/IWidget.cs", EDITED);
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s3-2"));
+        assert!(
+            !offers(&out),
+            "the file's bytes are no longer the ones the index recorded: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_legacy_record_gets_no_offer() {
-    let (fx, sha) = Fixture::mapped("ac9-legacy", BASELINE);
-    fx.write_legacy_record(&sha);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s4"));
-    assert!(!offers(&out), "{out:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, sha) = Fixture::mapped("ac9-legacy", BASELINE);
+        fx.write_legacy_record(&sha);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s4"));
+        assert!(!offers(&out), "{out:?}");
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_an_in_progress_marker_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-marker", BASELINE);
-    let owner = fx.owner();
-    fx.write_marker(&owner);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s5"));
-    assert!(!offers(&out), "{out:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-marker", BASELINE);
+        let owner = fx.owner();
+        fx.write_marker(&owner);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s5"));
+        assert!(!offers(&out), "{out:?}");
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_the_head_moved_note_and_the_repeat_read_stub_are_unchanged() {
-    let (fx, _sha) = Fixture::mapped("ac9-note", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-note", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
 
-    let first = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
-    assert!(offers(&first), "{first:?}");
+        let first = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
+        assert!(offers(&first), "{first:?}");
 
-    let repeat = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
-    assert!(
-        repeat.contains("unchanged since first read this session"),
-        "a repeat read still stubs: {repeat:?}"
-    );
+        let repeat = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
+        assert!(
+            repeat.contains("unchanged since first read this session"),
+            "a repeat read still stubs: {repeat:?}"
+        );
 
-    // A different body, so the repeat-read stub cannot answer first.
-    fx.advance_head();
-    fx.write("src/IWidget.cs", EDITED);
-    let after = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s6"));
-    assert!(
-        after.contains("manifest stale — HEAD moved since last map"),
-        "the HEAD-moved note is unchanged: {after:?}"
-    );
+        // A different body, so the repeat-read stub cannot answer first.
+        fx.advance_head();
+        fx.write("src/IWidget.cs", EDITED);
+        let after = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s6"));
+        assert!(
+            after.contains("manifest stale — HEAD moved since last map"),
+            "the HEAD-moved note is unchanged: {after:?}"
+        );
+    })
 }
 
 #[cfg(unix)]
 #[test]
 fn index_freshness_ac_9_the_hook_runs_no_git_status_per_read() {
-    use std::os::unix::fs::PermissionsExt;
+    crate::test_process::run_test(None, || {
+        use std::os::unix::fs::PermissionsExt;
 
-    let (fx, _sha) = Fixture::mapped("ac9-nospawn", BASELINE);
-    let real = Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output()
-        .expect("locate git");
-    let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
+        let (fx, _sha) = Fixture::mapped("ac9-nospawn", BASELINE);
+        let real = Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .expect("locate git");
+        let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
 
-    let shim_dir = fx.base.join("hook-shim");
-    fs::create_dir_all(&shim_dir).unwrap();
-    let tally = shim_dir.join("status-count");
-    let shim = shim_dir.join("git");
-    fs::write(
+        let shim_dir = fx.base.join("hook-shim");
+        fs::create_dir_all(&shim_dir).unwrap();
+        let tally = shim_dir.join("status-count");
+        let shim = shim_dir.join("git");
+        fs::write(
         &shim,
         format!(
             "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"status\" ]; then\n    echo s >> {tally}\n  fi\ndone\nexec {real} \"$@\"\n",
@@ -189,23 +202,24 @@ fn index_freshness_ac_9_the_hook_runs_no_git_status_per_read() {
         ),
     )
     .unwrap();
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read_with_path(
-        &fx,
-        &fx.root,
-        &full_read_payload(&file, &body, "s7"),
-        Some(format!(
-            "{}:{}",
-            shim_dir.display(),
-            std::env::var("PATH").unwrap_or_default()
-        )),
-    );
-    assert!(offers(&out), "{out:?}");
-    assert!(
-        !tally.exists(),
-        "the hook decides from the record and the file's own digest, never from git status"
-    );
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read_with_path(
+            &fx,
+            &fx.root,
+            &full_read_payload(&file, &body, "s7"),
+            Some(format!(
+                "{}:{}",
+                shim_dir.display(),
+                std::env::var("PATH").unwrap_or_default()
+            )),
+        );
+        assert!(offers(&out), "{out:?}");
+        assert!(
+            !tally.exists(),
+            "the hook decides from the record and the file's own digest, never from git status"
+        );
+    })
 }

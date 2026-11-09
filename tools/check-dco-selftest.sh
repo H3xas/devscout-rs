@@ -10,8 +10,7 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+. tools/test-temp.sh
 
 mkdir -p "$work/.claude/hooks" "$work/tools"
 cp .claude/hooks/comment-hygiene.py "$work/.claude/hooks/comment-hygiene.py"
