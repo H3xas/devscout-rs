@@ -70,7 +70,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
   a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
   `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
-
+- **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
+  landed directory entry follow TypeScript, in a `type: module` member too. A path above
+  `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
 - Unix source filenames keep exact bytes through mapping, symbol queries and freshness.
   Git ignored names match those bytes; required configuration paths still need valid UTF-8
   ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
@@ -120,7 +122,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reads of private properties and fields from outside their type no longer get a precise edge
   to that type, and those members no longer hide base members from outside
   ([resolution](docs/explanation/resolution.md)).
-
 - **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
   written extension is tried first, then the JavaScript twin's candidates
   ([Module resolution](docs/reference/typescript-modules.md)).

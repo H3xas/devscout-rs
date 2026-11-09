@@ -8,6 +8,7 @@ mod escaped_specifiers;
 mod esm_package_entries;
 mod esm_refusal_reasons;
 mod extension_replacement;
+mod no_exports_subpaths;
 mod package_map_targets;
 mod written_path_separators;
 

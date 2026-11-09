@@ -33,12 +33,13 @@ mod extend;
 mod inputs;
 mod modes;
 mod package_map;
+mod package_path;
 mod packages;
 mod templates;
 mod workspaces;
 mod written_path;
 
-use written_path::{join_written, substitute_capture};
+use written_path::{join_written, main_target, substitute_capture};
 
 use bindings::{file_imports, resolve_reexports, Exports};
 pub use config::{read_ts_resolution, ModuleConfig, TsResolution};
