@@ -38,10 +38,15 @@ fn check(store: &Path) -> Result<(), Option<PathBuf>> {
         // Reading all entries also covers case and native filesystem aliases that
         // a literal Git pathspec would not select on a case-insensitive volume.
         let entries = git::entries(&owner).map_err(|()| None)?;
+        let paths: Vec<_> = paths.into_iter().map(identity::Identity::new).collect();
         for entry in entries {
             let indexed = owner.join(entry.path);
+            let indexed_identity = identity::Identity::new(indexed.clone());
             for path in &paths {
-                if identity::matches(path, &indexed, entry.symlink).map_err(|()| None)? {
+                if path
+                    .matches(&indexed_identity, entry.symlink)
+                    .map_err(|()| None)?
+                {
                     return Err(Some(indexed));
                 }
             }

@@ -219,3 +219,14 @@ fn tracked_sqlite_store_ac_4_sidecar_alias_crosses_owner_and_symlink_parent() {
     let error = devscout_rs::store::open_store(&alias.join("..")).unwrap_err();
     assert!(error.is_admission_refusal(), "{error}");
 }
+
+#[cfg(unix)]
+#[test]
+fn tracked_sqlite_store_ac_4_existing_hard_link_keeps_identity() {
+    let f = Fixture::new(true);
+    let tracked = f.root.join("unrelated-name");
+    fs::write(&tracked, b"invalid").unwrap();
+    f.stage(&tracked);
+    fs::hard_link(&tracked, f.db()).unwrap();
+    super::fixtures::refused(&f);
+}
