@@ -222,9 +222,6 @@ pub fn owner_of_git_dir(dir: &Path) -> String {
     canonical.to_string_lossy().into_owned()
 }
 
-// The digest table's `{format, version, generation, files}` shape. `files`
-// holds every indexed path's SHA-256, written once per map and opened by a query
-// only when it has at least one candidate to compare.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RawDigests {
     format: String,
@@ -270,27 +267,45 @@ pub(crate) use paths::{validate_path_encodings, validate_record_paths};
 
 /// Reads and validates the digest table, naming what stopped it.
 pub(crate) fn read_digests_strict(root: &Path) -> Result<DigestTable, DigestReadError> {
+    read_digests_bracketed(root, &mut |_| {})
+}
+
+fn read_digests_bracketed(
+    root: &Path,
+    between: &mut dyn FnMut(&Path),
+) -> Result<DigestTable, DigestReadError> {
     let path = digest_path(root);
     let before = ArtifactIdentity::of(&path);
-    let text = fs::read_to_string(&path).map_err(|_| DigestReadError::Missing)?;
-    let raw: RawDigests = serde_json::from_str(&text).map_err(|_| DigestReadError::Unreadable)?;
-    if raw.format != DIGESTS_FORMAT || raw.version != DIGESTS_VERSION {
-        return Err(DigestReadError::UnknownFormat);
-    }
-    if before.is_none() || before != ArtifactIdentity::of(&path) {
+    let result = (|| {
+        let text = fs::read_to_string(&path).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                DigestReadError::Missing
+            } else {
+                DigestReadError::Unreadable
+            }
+        })?;
+        let raw: RawDigests =
+            serde_json::from_str(&text).map_err(|_| DigestReadError::Unreadable)?;
+        if raw.format != DIGESTS_FORMAT || raw.version != DIGESTS_VERSION {
+            return Err(DigestReadError::UnknownFormat);
+        }
+        if raw
+            .files
+            .keys()
+            .any(|key| crate::repo_path::RepoPath::from_key(key).is_err())
+        {
+            return Err(DigestReadError::Unreadable);
+        }
+        Ok(DigestTable {
+            generation: raw.generation,
+            files: raw.files,
+        })
+    })();
+    between(&path);
+    if before != ArtifactIdentity::of(&path) {
         return Err(DigestReadError::Changed);
     }
-    if raw
-        .files
-        .keys()
-        .any(|key| crate::repo_path::RepoPath::from_key(key).is_err())
-    {
-        return Err(DigestReadError::Unreadable);
-    }
-    Ok(DigestTable {
-        generation: raw.generation,
-        files: raw.files,
-    })
+    result
 }
 
 /// Writes the digest table, by atomic rename like every other artifact.
@@ -496,256 +511,7 @@ fn write_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(unix)]
-    use crate::atomic_file::test_support::plant_symlink;
-    use crate::atomic_file::test_support::{plant_file, tries, with_candidates};
-    use std::collections::BTreeMap;
+mod tests;
 
-    fn scratch(label: &str) -> PathBuf {
-        crate::test_process::fresh_dir(&format!("scout-freshness-record-{label}"))
-    }
-
-    fn sample() -> Record {
-        Record {
-            format: RECORD_FORMAT.to_string(),
-            version: RECORD_VERSION,
-            state: "published".to_string(),
-            owner: "/tmp/repo/.git".to_string(),
-            generation: new_generation("/tmp/repo/.git"),
-            indexed_head: Some("abc".to_string()),
-            scope: vec![".".to_string()],
-            indexed_at: "2026-01-01T00:00:00Z".to_string(),
-            file_count: 2,
-            dirty_at_map: Some(vec!["src/a.cs".to_string()]),
-            config_inputs: BTreeMap::new(),
-            artifacts: Artifacts {
-                graph: None,
-                manifest: None,
-            },
-        }
-    }
-
-    #[test]
-    fn a_missing_record_is_missing() {
-        assert_eq!(read_record(&scratch("missing")), RecordState::Missing);
-    }
-
-    #[test]
-    fn a_record_round_trips() {
-        let dir = scratch("roundtrip");
-        let r = sample();
-        write_record(&dir, &r).unwrap();
-        assert_eq!(read_record(&dir), RecordState::Published(Box::new(r)));
-    }
-
-    #[test]
-    fn the_legacy_shape_is_uncertifiable() {
-        let dir = scratch("legacy");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        fs::write(
-            record_path(&dir),
-            r#"{"head": "abc", "dirty": false, "indexed_at": "x", "file_count": 1, "dirty_indexed_files": []}"#,
-        )
-        .unwrap();
-        assert_eq!(read_record(&dir), RecordState::Uncertifiable);
-    }
-
-    #[test]
-    fn a_missing_required_field_is_uncertifiable() {
-        let dir = scratch("missing-field");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        let mut value = serde_json::to_value(sample()).unwrap();
-        value.as_object_mut().unwrap().remove("owner");
-        fs::write(record_path(&dir), value.to_string()).unwrap();
-        assert_eq!(read_record(&dir), RecordState::Uncertifiable);
-    }
-
-    #[test]
-    fn corrupt_bytes_are_uncertifiable_not_missing() {
-        let dir = scratch("corrupt");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        fs::write(record_path(&dir), "{not json").unwrap();
-        assert_eq!(read_record(&dir), RecordState::Uncertifiable);
-    }
-
-    #[test]
-    fn a_marker_reads_as_in_progress() {
-        let dir = scratch("marker");
-        write_marker(&dir, "/tmp/repo/.git").unwrap();
-        match read_record(&dir) {
-            RecordState::InProgress(m) => assert_eq!(m.owner, "/tmp/repo/.git"),
-            other => panic!("expected a marker, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn generations_are_unique_and_are_32_hex_characters() {
-        let a = new_generation("owner");
-        let b = new_generation("owner");
-        assert_ne!(a, b);
-        assert_eq!(a.len(), 32);
-        assert!(a
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
-    }
-
-    #[test]
-    fn rewriting_the_record_changes_nothing_about_how_it_is_written_but_a_new_file_gets_a_new_inode(
-    ) {
-        let dir = scratch("identity");
-        let path = dir.join("artifact.json");
-        fs::write(&path, b"one").unwrap();
-        let first = ArtifactIdentity::of(&path).unwrap();
-        fs::write(&path, b"two").unwrap();
-        let rewritten = ArtifactIdentity::of(&path).unwrap();
-        assert_ne!(first, rewritten, "a rewrite must be visible");
-    }
-
-    #[test]
-    fn the_digest_table_round_trips_and_rejects_another_format() {
-        let dir = scratch("digests");
-        let mut files = BTreeMap::new();
-        files.insert("src/a.cs".to_string(), sha256_hex(b"a"));
-        write_digests(&dir, "gen", &files).unwrap();
-        let read = read_digests(&dir).unwrap();
-        assert_eq!(read.generation, "gen");
-        assert_eq!(read.files, files);
-
-        fs::write(digest_path(&dir), r#"{"format":"other","version":1}"#).unwrap();
-        assert!(read_digests(&dir).is_none());
-    }
-
-    #[test]
-    fn removing_state_clears_the_record_and_digest_table() {
-        let dir = scratch("remove");
-        write_record(&dir, &sample()).unwrap();
-        write_digests(&dir, "gen", &BTreeMap::new()).unwrap();
-        remove_state(&dir).unwrap();
-        assert_eq!(read_record(&dir), RecordState::Missing);
-        assert!(read_digests(&dir).is_none());
-    }
-
-    #[test]
-    fn map_in_progress_ac_3_a_restore_puts_the_bytes_back() {
-        let dir = scratch("restore-bytes");
-        let record = sample();
-        write_record(&dir, &record).unwrap();
-        let prior = read_record_file(&dir);
-        let RecordFile::Bytes(bytes) = &prior else {
-            panic!("expected the record's bytes, got {prior:?}");
-        };
-        write_marker(&dir, "/tmp/repo/.git").unwrap();
-
-        restore_record(&dir, &prior).unwrap();
-
-        assert_eq!(&fs::read(record_path(&dir)).unwrap(), bytes);
-        assert_eq!(read_record(&dir), RecordState::Published(Box::new(record)));
-    }
-
-    #[test]
-    fn map_in_progress_ac_3_a_restore_of_no_record_removes_the_marker_only() {
-        let dir = scratch("restore-absent");
-        write_digests(&dir, "gen", &BTreeMap::new()).unwrap();
-        let prior = read_record_file(&dir);
-        assert_eq!(prior, RecordFile::Absent);
-        write_marker(&dir, "/tmp/repo/.git").unwrap();
-
-        restore_record(&dir, &prior).unwrap();
-        restore_record(&dir, &prior).unwrap();
-
-        assert!(!record_path(&dir).exists());
-        assert_eq!(read_digests(&dir).unwrap().generation, "gen");
-    }
-
-    #[test]
-    fn map_in_progress_ac_3_an_unreadable_record_is_not_restored() {
-        let dir = scratch("restore-unreadable");
-        fs::create_dir_all(record_path(&dir)).unwrap();
-        let prior = read_record_file(&dir);
-        assert_eq!(prior, RecordFile::Unreadable);
-        assert_eq!(prior.state(), RecordState::Missing);
-        assert_eq!(read_record(&dir), RecordState::Missing);
-
-        restore_record(&dir, &prior).expect_err("unknown bytes cannot be restored");
-        assert!(record_path(&dir).is_dir());
-    }
-
-    #[test]
-    fn a_record_that_is_not_utf8_reads_as_missing() {
-        let dir = scratch("not-utf8");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        fs::write(record_path(&dir), [0xff, 0xfe, b'{']).unwrap();
-        assert_eq!(read_record(&dir), RecordState::Missing);
-        assert_eq!(read_record_file(&dir).state(), RecordState::Missing);
-    }
-
-    #[test]
-    fn sha256_hex_is_lowercase_and_64_characters() {
-        let hex = sha256_hex(b"hello");
-        assert_eq!(hex.len(), 64);
-        assert_eq!(
-            hex,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn atomic_write_ac_2_write_atomic_reaches_the_primitive() {
-        let dir = scratch("ac2-record");
-        let sentinel = dir.join("sentinel.txt");
-        plant_file(&sentinel, b"PREEXISTING USER DATA");
-        let path = dir.join("record.json");
-        let first = dir.join(".record.json.tmp.0");
-        let second = dir.join(".record.json.tmp.1");
-        plant_symlink(&first, &sentinel);
-
-        let (result, names) = with_candidates(vec![first.clone(), second.clone()], || {
-            write_atomic(&path, &[1, 2, 3])
-        });
-
-        result.unwrap();
-        assert_eq!(names, vec![first.clone(), second.clone()]);
-        assert_eq!(fs::read(&sentinel).unwrap(), b"PREEXISTING USER DATA");
-        assert!(fs::symlink_metadata(&first)
-            .unwrap()
-            .file_type()
-            .is_symlink());
-        assert_eq!(fs::read(&path).unwrap(), b"[\n  1,\n  2,\n  3\n]\n");
-    }
-
-    #[test]
-    fn atomic_write_ac_4_a_failed_rename_leaves_no_temporary_file() {
-        let dir = scratch("ac4-record");
-        let path = dir.join("record.json");
-        fs::create_dir_all(path.join("child")).unwrap();
-        fs::write(path.join("child").join("keep.txt"), b"keep").unwrap();
-
-        let (result, names) = tries(|| write_atomic(&path, &[1, 2, 3]));
-
-        result.expect_err("a rename onto a non-empty directory fails");
-        assert_eq!(names.len(), 1);
-        let leftovers: Vec<_> = fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|entry| entry.ok())
-            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp."))
-            .collect();
-        assert!(leftovers.is_empty(), "no temporary file is left");
-        assert_eq!(
-            fs::read(path.join("child").join("keep.txt")).unwrap(),
-            b"keep"
-        );
-    }
-
-    #[test]
-    fn atomic_write_ac_5_write_atomic_keeps_pretty_json_and_creates_the_parent() {
-        let dir = scratch("ac5-record");
-        let path = dir.join("nested").join("deeper").join("record.json");
-
-        write_atomic(&path, &[1, 2, 3]).unwrap();
-
-        assert_eq!(fs::read(&path).unwrap(), b"[\n  1,\n  2,\n  3\n]\n");
-    }
-}
+#[cfg(test)]
+mod cause_tests;

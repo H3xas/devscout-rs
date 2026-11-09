@@ -18,12 +18,14 @@ Neither tier's edges become the premise of a further `impact` hop; `--no-guess` 
 tier from `refs`/`read`/`impact`/`tests` while keeping `ext`; compact output marks the two `x`/`h`.
 Precise edges carry neither `heuristic` nor `tier`.
 
-**A name an alias answers is settled, not unanswered.** A `using` alias names a namespace or a
+**A name an eligible alias answers is settled, not unanswered.** A `using` alias names a namespace or a
 type. When its target names nothing the graph holds, the name is something outside the graph. The
 `guess` tier draws an empty pool for that name, as it does for a narrowed-away qualifier. So no
 edge goes to a same-named member. The rule covers a bare name and a dotted name whose head the
 alias rewrote. It covers both consumers: a type qualifier and a recorded receiver type. It applies
 at every alias level, including a compilation unit and a `global using`.
+An alias skipped because its name carries type arguments does not settle the name; ordinary
+lookup, including global uniqueness, continues.
 
 ### Receiver typing
 
@@ -75,6 +77,18 @@ resolve elsewhere or turn external instead of binding the wrong count. Two shape
 type arguments: a receiver typed from a `foreach` variable or a lambda parameter, whose element type
 is recorded without its arguments, and the bare `IFoo` of `class X : IFoo, IFoo<int>`, whose base
 list keeps one entry per name and carries the generic one.
+
+**A bare name written with type arguments skips same-named using aliases.** `Box<int>` searches
+ordinary types and imports at each namespace level, passing over aliases named `Box` at the site,
+outer namespaces, compilation unit and global-using level. Receiver and base probes keep this
+distinction even when an internal retry relaxes the type-argument count. Generic heads in argument
+compatibility follow the same rule, including nested descriptors and arrays, in each side's file
+context. A skipped alias leaves the existing ordinary fallback available: a sole eligible global
+type may answer, several remain ambiguous and none leaves the name external.
+
+A name with no written arguments keeps alias eligibility, including internal probes with an
+unknown or zero count and a bare alias of a closed generic type. In `Kit.Box<int>`, the plain
+namespace-alias head `Kit` is still eligible; in `Envelope<Alias>`, the argument `Alias` is too.
 
 ## Qualified names
 
@@ -254,17 +268,34 @@ Each other use of `this` in an expression position refuses the whole expression.
 and `handle(this)`. A computed key, a key built with `+`, an empty key, a key that starts with `#`
 and a reserved key or step all refuse.
 
-A binding expression decodes HTML character references before it is tokenized, so
-`firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
-their case unchanged: `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. A numeric reference is
-decimal (`&#38;`) or hexadecimal (`&#x26;` or `&#X26;`). Every reference ends with a semicolon and
-names a nonzero Unicode scalar value.
+Angular 18.2.x is the template-expression baseline; quoted character-reference behavior is
+pinned to Angular 18.2.14. The lexer decodes characters as it reads them, with one quote and
+backslash state. Outside a quoted literal, five case-sensitive named references decode:
+`&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. Decimal (`&#38;`) and hexadecimal
+(`&#x26;`, `&#X26;`) references must end in `;` and name a nonzero Unicode scalar.
+Thus `firstTerm &amp;&amp; ready` reads both operands.
 
-Decoding runs once, over the original expression text. `&amp;lt;` therefore becomes the text
-`&lt;` and not `<`. A reference that decodes to a newline is content, so the read keeps the line
-of the reference itself. A declaration the scanner cannot read refuses the whole expression. The
-expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
-literal stays outside the grammar, and a literal `&&` is still the operator.
+Inside a quoted property, two-way, event or structural-directive expression, a name consisting
+of ASCII letters followed by `;` decodes using the pinned Angular vocabulary, including
+multi-scalar values such as `&NotEqualTilde;`. An unknown terminated name refuses the expression.
+A name with digits or without a terminator stays text: `'a&b'`, `'&amp'`, `'&page='`,
+`'Tom&Jerry'` and `'&frac12;'` are accepted unchanged. A numeric declaration still requires its
+terminator, so `'&#38'` refuses in these attribute expressions.
+
+Text and plain-attribute interpolation use a single replacement pass inside quoted literals.
+Known names, including digit-containing names such as `&frac12;`, decode; unknown matched
+spellings and unterminated references stay text. An unknown matched span is opaque, so its
+nested ampersand is not retried. `'&#38'` stays text here. The `&ngsp;` pseudo-entity produces
+U+E500 in an attribute expression and a space in interpolation. This does not extend general
+HTML parsing, numeric coercion, unquoted grammar or TypeScript string cooking.
+
+A decoded quote opens or closes the same string state as a raw quote; a backslash escapes the
+next decoded character. Decoding runs once: `'&amp;lt;'` becomes the literal `&lt;`.
+Only physical source newlines advance source lines. Decoded characters retain their reference's
+physical line, including encoded newlines and multi-scalar output. Raw markup boundaries are
+already fixed, so decoded quotes and angles cannot end attributes or open tags. A refused
+reference or malformed expression gives one `unparsed-expression` row and no partial reads;
+the following independent expression still scans.
 
 The number grammar is Angular's: digits, a `.` fraction (also a leading `.5`), a `_` between two
 digits and an exponent with an optional sign are read, while a bad separator, an exponent with no
@@ -273,10 +304,10 @@ digit, a number that an identifier follows and a number object key give one
 
 A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
 `a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
-at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
-ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
-whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
-reads.
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Outside quoted
+literals, any other ampersand before a letter or `#` starts a declaration;
+an unreadable declaration refuses the whole expression. Quoted literals use the context rules
+above.
 
 Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
 of a structural directive and `let-x` on `ng-template` cover the host element and its children.

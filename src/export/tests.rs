@@ -20,6 +20,7 @@ use super::refusal::ExportRefusal;
 use super::snapshot;
 use super::stream;
 
+mod causes;
 mod key_order;
 
 fn scratch(label: &str) -> PathBuf {

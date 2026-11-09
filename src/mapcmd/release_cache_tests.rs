@@ -256,3 +256,169 @@ fn release_fragment_cache_ac_3_concurrent_maps_publish_one_complete_pair() {
     assert_eq!(outcomes.iter().map(|(_, calls)| calls).sum::<usize>(), 5);
     f.assert_pair();
 }
+
+struct RecoveryFixture {
+    files: Fixture,
+}
+
+impl RecoveryFixture {
+    fn new() -> Self {
+        let root = crate::test_process::fresh_dir("fragment-recovery");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(
+            root.join("src/recur.ts"),
+            "export function recur(n: number): number { return n ? recur(n - 1) : 0; }\nexport function caller() { return recur(2); }\n",
+        )
+        .unwrap();
+        let fixture = Self {
+            files: Fixture(root),
+        };
+        assert_eq!(fixture.files.map().1, 1);
+        fixture.assert_complete();
+        fixture
+    }
+
+    fn assert_complete(&self) {
+        let root = &self.files.0;
+        let graph: serde_json::Value =
+            serde_json::from_slice(&fs::read(graph::graph_json_path(root)).unwrap()).unwrap();
+        let mut names: Vec<_> = graph["defs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|def| {
+                assert_eq!(def["file"], "src/recur.ts");
+                def["name"].as_str().unwrap()
+            })
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["caller", "recur"]);
+        let pair = graph::read_fragment_pair(root);
+        assert!(pair.usable);
+        let entry = pair.cache.get("src/recur.ts").unwrap();
+        assert_eq!(pair.index.get("src/recur.ts"), Some(&entry.mtime));
+        assert_eq!(pair.index.len(), 1);
+        let graph::AnyFragment::Ts(fragment) = &entry.fragment else {
+            panic!("expected a TypeScript fragment");
+        };
+        assert_eq!(fragment.defs.len(), 2);
+    }
+
+    fn recover(&self, damage: impl FnOnce(&Path)) {
+        let root = &self.files.0;
+        let source = root.join("src/recur.ts");
+        let bytes = fs::read(&source).unwrap();
+        let mtime = fs::metadata(&source).unwrap().modified().unwrap();
+        let [payload, index] = self.files.paths();
+        let index_bytes = fs::read(&index).unwrap();
+        damage(&payload);
+        assert_eq!(fs::read(&index).unwrap(), index_bytes);
+        assert!(!graph::read_fragment_pair(root).usable);
+        fs::remove_file(graph::graph_json_path(root)).unwrap();
+        let (report, calls) = self.files.map();
+        assert!(report.graph_rebuilt);
+        assert_eq!(calls, 1);
+        assert_eq!(fs::read(source).unwrap(), bytes);
+        assert_eq!(
+            fs::metadata(root.join("src/recur.ts"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            mtime
+        );
+        self.assert_complete();
+    }
+}
+
+#[test]
+fn fragment_recovery_ac_1_malformed_payload() {
+    RecoveryFixture::new().recover(|path| fs::write(path, b"{").unwrap());
+}
+
+#[test]
+fn fragment_recovery_ac_2_missing_payload() {
+    RecoveryFixture::new().recover(|path| fs::remove_file(path).unwrap());
+}
+
+#[test]
+fn fragment_recovery_ac_3_missing_entry() {
+    RecoveryFixture::new().recover(|path| {
+        edit(path, |v| {
+            v["entries"].as_object_mut().unwrap().remove("src/recur.ts");
+        });
+    });
+}
+
+#[test]
+fn fragment_recovery_ac_4_unusable_entry() {
+    RecoveryFixture::new().recover(|path| {
+        edit(path, |v| {
+            v["entries"]["src/recur.ts"]["fragment"] = 7.into()
+        });
+    });
+}
+
+#[test]
+fn fragment_recovery_ac_5_healthy_pair_stays_warm() {
+    let f = RecoveryFixture::new();
+    let (report, calls) = f.files.map();
+    assert_eq!(calls, 0);
+    assert!(!report.graph_rebuilt);
+    f.assert_complete();
+}
+
+#[test]
+fn fragment_recovery_ac_6_map_rejects_missing_fragment_and_retries() {
+    let f = RecoveryFixture::new();
+    let root = &f.files.0;
+    assert!(crate::test_process::git_command()
+        .args(["init", "-q"])
+        .current_dir(root)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    f.files.map();
+    assert!(matches!(
+        freshness::record::read_record(root),
+        freshness::RecordState::Published(_)
+    ));
+    fs::write(f.files.paths()[0].clone(), b"{").unwrap();
+    let paths = [
+        graph::graph_json_path(root),
+        f.files.paths()[0].clone(),
+        f.files.paths()[1].clone(),
+        freshness::record::digest_path(root),
+        graph::project_units_path(root),
+        graph::rust_crates_path(root),
+        graph::transport_inputs_path(root),
+        graph::ts_inputs_path(root),
+    ];
+    let before: Vec<_> = paths.iter().map(|path| fs::read(path).ok()).collect();
+    let calls = AtomicUsize::new(0);
+    let err = map_with_extractor(root, &[], MapOptions::default(), &|_, _| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        None
+    })
+    .unwrap_err();
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    assert!(err.to_string().contains("src/recur.ts"));
+    assert_eq!(
+        paths
+            .iter()
+            .map(|path| fs::read(path).ok())
+            .collect::<Vec<_>>(),
+        before
+    );
+    assert!(matches!(
+        freshness::record::read_record(root),
+        freshness::RecordState::InProgress(_)
+    ));
+    assert_eq!(f.files.map().1, 1);
+    f.assert_complete();
+    assert!(matches!(
+        freshness::record::read_record(root),
+        freshness::RecordState::Published(_)
+    ));
+}

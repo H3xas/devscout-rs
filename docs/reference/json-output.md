@@ -514,15 +514,21 @@ query.
 | `"stale"` | The index is behind the working tree. | `indexedHead`, `currentHead` (both full-length, unlike the truncated stderr warning), `changedFiles` (indexed files and configuration inputs whose bytes differ from the indexed bytes, plus added and deleted relevant files) |
 | `"unknown"` | Freshness could not be established either way. | `reason`, one of the words below |
 
-`freshness.reason` is one of five words:
+`freshness.reason` is one of six words:
 
 | `reason` | Meaning |
 | --- | --- |
-| `"no-index-state"` | No `index-state.json`, or one this build cannot certify: an index built by 0.9.0, an interrupted one, or a corrupt one. The stderr line distinguishes a missing record, which stays silent, from an uncertifiable one, which asks for a re-run. |
+| `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
+| `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
 | `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
-| `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
+| `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
+
+Freshness requires a usable digest table matching the published generation, even on a clean
+working tree. A copied or restored artifact with a different file identity is uncertifiable;
+equal bytes do not repair its certificate. Static metadata failures give rebuild advice without
+claiming movement during the query. An observed transition takes precedence over a static failure.
 
 `changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or

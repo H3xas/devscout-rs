@@ -164,7 +164,7 @@ fn fact_export_ac_6_a_map_in_progress_refuses_with_index_changed() {
 }
 
 #[test]
-fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_index_changed() {
+fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_unknown_generation() {
     let fixture = Fixture::build("csharp");
     let digests = fixture.state_path().join("index-digests.json");
     let mut value = read_json(&digests);
@@ -174,7 +174,7 @@ fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_index_changed()
         serde_json::to_vec(&value).expect("serialize the digests"),
     )
     .expect("write the other generation");
-    assert_refused(&fixture, "index-changed", None);
+    assert_refused(&fixture, "unknown-generation", None);
 }
 
 #[test]

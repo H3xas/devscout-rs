@@ -46,12 +46,18 @@ fn angular_numeric_tokens_ac_1_each_form_reads_the_other_operand() {
 #[test]
 fn angular_numeric_tokens_ac_1_a_repeated_separator_stays_one_token() {
     for form in READ_FORMS {
-        let toks = lex(form, 1).expect(form);
+        let toks = lex(form, 1, super::entities::Context::AttributeExpression).expect(form);
         assert_eq!(toks.len(), 1, "{form}");
         assert_eq!(toks[0].tok, Tok::Number, "{form}");
     }
-    assert_eq!(lex("1.2.3", 1).unwrap()[0].tok, Tok::Number);
-    assert_eq!(lex("1e5e3", 1).unwrap()[0].tok, Tok::Number);
+    assert_eq!(
+        lex("1.2.3", 1, super::entities::Context::AttributeExpression).unwrap()[0].tok,
+        Tok::Number
+    );
+    assert_eq!(
+        lex("1e5e3", 1, super::entities::Context::AttributeExpression).unwrap()[0].tok,
+        Tok::Number
+    );
 }
 
 #[test]
@@ -113,7 +119,8 @@ fn angular_numeric_tokens_ac_5_numbers_and_strings_stay_operands() {
         assert_eq!(names(text), ["count"], "{text}");
         assert_eq!(gaps(text), [], "{text}");
     }
-    let toks = lex("1 'a'", 1).expect("number and string");
+    let toks =
+        lex("1 'a'", 1, super::entities::Context::AttributeExpression).expect("number and string");
     assert_eq!(toks.len(), 2);
     assert_eq!(toks[0].tok, Tok::Number);
     assert_eq!(toks[1].tok, Tok::Str(Some("a".to_string())));
