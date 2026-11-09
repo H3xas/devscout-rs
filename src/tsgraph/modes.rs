@@ -65,7 +65,7 @@ pub(super) fn read_modes<'a>(
         let mut dir = dir_of(file);
         let mut owner = None;
         while !dir.is_empty() {
-            let candidate = format!("{dir}/tsconfig.json");
+            let candidate = super::join_rel(&dir, "tsconfig.json").unwrap_or_default();
             let scope = cache
                 .entry(candidate.clone())
                 .or_insert_with(|| read_mode_chain(reader, &candidate, &mut refused));
@@ -73,7 +73,7 @@ pub(super) fn read_modes<'a>(
                 owner = scope.clone();
                 break;
             }
-            dir = dir_of(dir);
+            dir = dir_of(&dir);
         }
         if owner.is_none() {
             for &candidate in TSCONFIG_ROOTS {
@@ -168,7 +168,7 @@ fn read_mode_chain(
         } else {
             format!("{next}.json")
         };
-        let Some(joined) = join_written(dir_of(&rel), &spelled) else {
+        let Some(joined) = join_written(&dir_of(&rel), &spelled) else {
             break;
         };
         rel = joined;

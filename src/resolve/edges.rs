@@ -1,6 +1,9 @@
-use super::arity::generic_args_unify;
+use super::arity::{base_arity, generic_args_unify};
 use super::index::{name_probe, DefIndex};
-use super::ladder::{capped_candidates, resolve_ref, Resolution};
+use super::ladder::{
+    capped_candidates, resolve_ref, resolve_ref_with_alias_eligibility, Resolution,
+};
+use super::levels::AliasEligibility;
 use super::scope::{FileContext, FileUsings};
 use crate::graph::{
     Candidate, Def, Edge, FragRef, Fragment, GraphName, HeuristicByTier, HeuristicTier, Inside,
@@ -129,12 +132,13 @@ pub(super) fn resolve_ctor_param(
                 // file context -- exactly inherited_member_declared's own
                 // pattern.
                 let probe = name_probe(base_name.clone(), &cand_def.namespace, Vec::new());
-                let base_res = resolve_ref(
+                let base_res = resolve_ref_with_alias_eligibility(
                     &probe,
                     &cand_ctx.usings,
                     &cand_def.namespace,
                     index,
                     file_contexts,
+                    AliasEligibility::from_written_arity(Some(base_arity(index, cand, base_name))),
                 );
                 let Resolution::Resolved(resolved_iface, _) = base_res else {
                     continue;

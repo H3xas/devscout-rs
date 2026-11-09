@@ -457,3 +457,42 @@ fn angular_scope_ac_6_multiline_attribute_occurrences_keep_source_lines() {
     assert_eq!(occurrences[2]["classification"], "component");
     assert_eq!(analysis["scan"]["reads"][1]["line"], 16);
 }
+
+#[test]
+fn angular_scope_ac_5_decoded_tokens_preserve_local_targets_and_spans() {
+    let text = "@let local = source; @for (item of items; track item) { <p [title]=\"'Tom&Jerry' + local + item + this['a&amp;b']\">{{ '&unknown&amp;' + local + item + tail }}</p> }";
+    assert_eq!(names(text), ["source", "items", "a&b", "tail"]);
+    let analysis = serde_json::to_value(super::scope::analyze(text, 7)).unwrap();
+    for row in analysis["occurrences"].as_array().unwrap() {
+        let start = row["start"].as_u64().unwrap() as usize;
+        let end = row["end"].as_u64().unwrap() as usize;
+        let name = row["name"].as_str().unwrap();
+        assert_eq!(row["line"], 7);
+        if name == "a&b" {
+            assert_eq!(&text[start..end], "'a&amp;b'");
+            assert_eq!(row["classification"], "component");
+        } else {
+            assert_eq!(&text[start..end], name);
+        }
+        if matches!(name, "local" | "item") {
+            assert_eq!(row["classification"], "entity");
+            assert_eq!(row["target"]["name"], name);
+        }
+    }
+}
+
+#[test]
+fn angular_scope_ac_5_encoded_token_spans_keep_original_bytes() {
+    use super::entities::Context::{AttributeExpression, Interpolation};
+    for context in [AttributeExpression, Interpolation] {
+        let source = "ca&#116; + this[&quot;a&amp;b&quot;] + tail";
+        let reads = super::expr::parse_binding(source, 9, context).unwrap();
+        assert_eq!(
+            reads
+                .iter()
+                .map(|r| (&source[r.start..r.end], r.line))
+                .collect::<Vec<_>>(),
+            [("ca&#116;", 9), ("&quot;a&amp;b&quot;", 9), ("tail", 9)]
+        );
+    }
+}

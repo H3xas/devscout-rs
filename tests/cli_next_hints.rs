@@ -590,7 +590,7 @@ fn every_resolved_answer_carries_its_suggestions_as_json_argvs() {
             "{args:?}: the key sits immediately before `outcome`: {text}"
         );
         let answer: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(answer["schema_version"], 1, "{args:?}");
+        assert_eq!(answer["schema_version"], 2, "{args:?}");
     }
 }
 

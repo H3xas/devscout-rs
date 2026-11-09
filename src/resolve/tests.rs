@@ -26,6 +26,8 @@ mod explicit_overloads;
 mod extension_generics;
 mod extension_layer;
 mod extension_tier;
+mod generic_alias;
+mod generic_alias_arguments;
 mod generic_foreach;
 mod generic_receiver_path;
 mod graph_invariants;

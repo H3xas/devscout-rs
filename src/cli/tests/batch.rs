@@ -18,7 +18,7 @@ fn mapped_root(prefix: &str) -> PathBuf {
     std::fs::create_dir_all(root.join(".scout").join("graph")).unwrap();
     std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "entries": {} }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": {} }"#,
     )
     .unwrap();
     let fragments = [("src/Widget.cs", WIDGET_CS), ("src/Caller.cs", CALLER_CS)]

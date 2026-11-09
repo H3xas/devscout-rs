@@ -1,189 +1,211 @@
-// HTML character references inside an Angular expression. The raw markup is
-// segmented before this runs, so an encoded quote or angle bracket is already
-// expression content here: decoding cannot move a tag, end an attribute or
-// open an interpolation boundary. Decoding sits below that seam on purpose.
-//
-// One pass reads the original text, and every emitted byte carries the
-// physical line it came from. A reference that decodes to a newline is
-// content, not a line break in the source, so the lexer takes a token's line
-// from this map rather than from the decoded text. Only the five named
-// references and decimal or hexadecimal numerics are recognized, all
-// semicolon-terminated; a declaration this scanner cannot read refuses the
-// whole expression, so a malformed reference cannot leave a partial read set
-// behind. The original text is inspected once, so a decoded ampersand never
-// begins a second decoding pass.
-//
-// A raw `&&` is an operator before it is a pair of declaration starts, so the
-// pair is copied together and its second ampersand claims nothing. A complete
-// reference at that second ampersand is the one exception: it decodes on the
-// ordinary pass, which keeps `a&&amp;b` the same expression as `a&&b`.
+// Raw markup boundaries are settled before decoding. The lexer alone owns
+// quote/escape state and chooses the policy for each pulled character.
+// Quoted Angular 18.2.14 attributes and interpolations have different named
+// reference rules; unquoted expressions retain the restricted vocabulary.
+// Emitted references are never re-read, and only raw newlines move a line.
 
-/// Decoded expression text, and for each of its bytes the 1-based line of the
-/// original text that byte came from.
-pub(super) struct Decoded {
-    pub(super) text: String,
-    pub(super) lines: Vec<usize>,
-    pub(super) origins: Vec<usize>,
-    pub(super) ends: Vec<usize>,
+use super::entity_names;
+use std::rc::Rc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Context {
+    AttributeExpression,
+    Interpolation,
 }
 
-// Case-sensitive, and only these five: the full HTML vocabulary is out of
-// scope, so a name outside this table is a refusal rather than a guess.
-const NAMED: &[(&str, char)] = &[
-    ("&amp;", '&'),
-    ("&lt;", '<'),
-    ("&gt;", '>'),
-    ("&quot;", '"'),
-    ("&apos;", '\''),
-];
-
-/// Decodes every character reference in `source`, whose first line is
-/// `first_line`, or refuses the text when a declaration it starts cannot be
-/// read.
-pub(super) fn decode(source: &str, first_line: usize) -> Result<Decoded, ()> {
-    let mut text = String::with_capacity(source.len());
-    let mut lines = Vec::with_capacity(source.len());
-    let mut origins = Vec::with_capacity(source.len());
-    let mut ends = Vec::with_capacity(source.len());
-    let mut line = first_line;
-    let mut i = 0;
-    while i < source.len() {
-        let rest = &source[i..];
-        let c = rest.chars().next().expect("the remainder is not empty");
-        if c == '&' {
-            if let Some((decoded, consumed)) = reference(rest) {
-                push(
-                    &mut text,
-                    &mut lines,
-                    &mut origins,
-                    &mut ends,
-                    decoded,
-                    line,
-                    (i, i + consumed),
-                );
-                i += consumed;
-                continue;
-            }
-            if rest.as_bytes().get(1) == Some(&b'&') {
-                if reference(&rest[1..]).is_some() {
-                    // The second ampersand begins a complete reference, which
-                    // the ordinary pass decodes; only this one stays raw.
-                    push(
-                        &mut text,
-                        &mut lines,
-                        &mut origins,
-                        &mut ends,
-                        '&',
-                        line,
-                        (i, i + 1),
-                    );
-                    i += 1;
-                } else {
-                    // A raw `&&` is one operator, so its second ampersand
-                    // cannot begin a declaration.
-                    push(
-                        &mut text,
-                        &mut lines,
-                        &mut origins,
-                        &mut ends,
-                        '&',
-                        line,
-                        (i, i + 1),
-                    );
-                    push(
-                        &mut text,
-                        &mut lines,
-                        &mut origins,
-                        &mut ends,
-                        '&',
-                        line,
-                        (i, i + 1),
-                    );
-                    i += 2;
-                }
-                continue;
-            }
-            if starts_declaration(rest.as_bytes()) {
-                return Err(());
-            }
-        }
-        push(
-            &mut text,
-            &mut lines,
-            &mut origins,
-            &mut ends,
-            c,
-            line,
-            (i, i + c.len_utf8()),
-        );
-        if c == '\n' {
-            line += 1;
-        }
-        i += c.len_utf8();
-    }
-    Ok(Decoded {
-        text,
-        lines,
-        origins,
-        ends,
-    })
+#[derive(Clone, Copy)]
+pub(super) enum Policy {
+    Unquoted,
+    Quoted(Context),
 }
 
-// Appends one scalar and the physical line of every byte it emits, so the
-// lexer's byte offsets stay aligned with the source map.
-fn push(
-    text: &mut String,
-    lines: &mut Vec<usize>,
-    origins: &mut Vec<usize>,
-    ends: &mut Vec<usize>,
-    c: char,
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LocatedChar {
+    pub(super) start: usize,
+    pub(super) value: char,
+    pub(super) line: usize,
+}
+
+#[derive(Clone)]
+pub(super) struct Cursor<'a> {
+    source: &'a str,
+    pos: usize,
     line: usize,
-    span: (usize, usize),
-) {
-    let mut buf = [0u8; 4];
-    let width = c.encode_utf8(&mut buf).len();
-    lines.resize(lines.len() + width, line);
-    origins.resize(origins.len() + width, span.0);
-    ends.resize(ends.len() + width, span.1);
-    text.push(c);
+    semicolons: Rc<Vec<usize>>,
+    semi: usize,
+    pending: &'static str,
+    pending_line: usize,
+    pending_start: usize,
+    opaque_end: usize,
 }
 
-// An ampersand begins an attempted declaration only before a letter or `#`.
-// Every other ampersand stays ordinary content for the expression grammar,
-// which is what keeps a quoted `&` working. A raw `&&` never reaches this
-// test at its second byte.
-fn starts_declaration(bytes: &[u8]) -> bool {
-    bytes
-        .get(1)
-        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'#')
-}
-
-// One complete reference and the number of bytes it spans, its semicolon
-// included. An attempted declaration this cannot read returns `None`, which
-// the caller treats as a refusal inside an expression.
-fn reference(rest: &str) -> Option<(char, usize)> {
-    for (pattern, decoded) in NAMED {
-        if rest.starts_with(pattern) {
-            return Some((*decoded, pattern.len()));
+impl<'a> Cursor<'a> {
+    pub(super) fn new(source: &'a str, first_line: usize) -> Self {
+        Self {
+            source,
+            pos: 0,
+            line: first_line,
+            semicolons: Rc::new(source.match_indices(';').map(|(i, _)| i).collect()),
+            semi: 0,
+            pending: "",
+            pending_line: first_line,
+            pending_start: 0,
+            opaque_end: 0,
         }
     }
-    if !rest.starts_with("&#") {
-        return None;
+
+    pub(super) fn position(&self) -> usize {
+        self.pos
     }
-    let (radix, open) = if rest.starts_with("&#x") || rest.starts_with("&#X") {
-        (16, 3)
-    } else {
-        (10, 2)
-    };
-    let digits = &rest[open..];
-    let end = digits.find(';')?;
-    let digits = &digits[..end];
-    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-        return None;
+
+    fn advance(&mut self, bytes: usize) {
+        self.line += self.source[self.pos..self.pos + bytes]
+            .bytes()
+            .filter(|b| *b == b'\n')
+            .count();
+        self.pos += bytes;
+        while self
+            .semicolons
+            .get(self.semi)
+            .is_some_and(|i| *i < self.pos)
+        {
+            self.semi += 1;
+        }
     }
-    let value = u32::from_str_radix(digits, radix).ok()?;
-    // Zero is a scalar value but not one a template author can mean; a
-    // surrogate or an out-of-range value has no `char` at all.
-    let decoded = char::from_u32(value).filter(|_| value != 0)?;
-    Some((decoded, open + end + 1))
+
+    fn raw(&mut self) -> Option<LocatedChar> {
+        let value = self.source[self.pos..].chars().next()?;
+        let line = self.line;
+        let start = self.pos;
+        self.advance(value.len_utf8());
+        Some(LocatedChar { value, line, start })
+    }
+
+    fn emit(&mut self, text: &'static str, bytes: usize) -> LocatedChar {
+        self.pending = text;
+        self.pending_line = self.line;
+        self.pending_start = self.pos;
+        self.advance(bytes);
+        self.pop_pending().unwrap()
+    }
+
+    fn pop_pending(&mut self) -> Option<LocatedChar> {
+        let value = self.pending.chars().next()?;
+        self.pending = &self.pending[value.len_utf8()..];
+        Some(LocatedChar {
+            value,
+            line: self.pending_line,
+            start: self.pending_start,
+        })
+    }
+
+    pub(super) fn next(&mut self, policy: Policy) -> Result<Option<LocatedChar>, ()> {
+        if let Some(c) = self.pop_pending() {
+            return Ok(Some(c));
+        }
+        if self.pos < self.opaque_end || !self.source[self.pos..].starts_with('&') {
+            return Ok(self.raw());
+        }
+        match policy {
+            Policy::Unquoted => self.unquoted(),
+            Policy::Quoted(Context::AttributeExpression) => self.attribute(),
+            Policy::Quoted(Context::Interpolation) => self.interpolation(),
+        }
+    }
+
+    fn numeric(&mut self, end: usize) -> Result<LocatedChar, ()> {
+        let body = &self.source[self.pos + 2..end];
+        let (radix, digits) = body
+            .strip_prefix('x')
+            .or_else(|| body.strip_prefix('X'))
+            .map_or((10, body), |digits| (16, digits));
+        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+            return Err(());
+        }
+        let value = u32::from_str_radix(digits, radix).map_err(|_| ())?;
+        let value = char::from_u32(value).filter(|_| value != 0).ok_or(())?;
+        let line = self.line;
+        let start = self.pos;
+        self.advance(end + 1 - self.pos);
+        Ok(LocatedChar { value, line, start })
+    }
+
+    fn legacy_reference(&mut self) -> Result<Option<LocatedChar>, ()> {
+        for (name, value) in [
+            ("&amp;", "&"),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", "\""),
+            ("&apos;", "'"),
+        ] {
+            if self.source[self.pos..].starts_with(name) {
+                return Ok(Some(self.emit(value, name.len())));
+            }
+        }
+        if self.source[self.pos..].starts_with("&#") {
+            let end = *self.semicolons.get(self.semi).ok_or(())?;
+            return self.numeric(end).map(Some);
+        }
+        Ok(None)
+    }
+
+    fn unquoted(&mut self) -> Result<Option<LocatedChar>, ()> {
+        if let Some(c) = self.legacy_reference()? {
+            return Ok(Some(c));
+        }
+        let rest = &self.source[self.pos..];
+        if rest.starts_with("&&") {
+            let first = self.raw();
+            let mut look = self.clone();
+            if !matches!(look.legacy_reference(), Ok(Some(_))) {
+                self.opaque_end = self.pos + 1;
+            }
+            return Ok(first);
+        }
+        if rest
+            .as_bytes()
+            .get(1)
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'#')
+        {
+            return Err(());
+        }
+        Ok(self.raw())
+    }
+
+    fn attribute(&mut self) -> Result<Option<LocatedChar>, ()> {
+        let rest = &self.source[self.pos..];
+        if rest.starts_with("&#") {
+            let end = *self.semicolons.get(self.semi).ok_or(())?;
+            return self.numeric(end).map(Some);
+        }
+        let length = rest[1..]
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
+        if length > 0 && rest.as_bytes().get(length + 1) == Some(&b';') {
+            let value = entity_names::lookup(&rest[1..length + 1]).ok_or(())?;
+            return Ok(Some(self.emit(value, length + 2)));
+        }
+        Ok(self.raw())
+    }
+
+    fn interpolation(&mut self) -> Result<Option<LocatedChar>, ()> {
+        let Some(&end) = self.semicolons.get(self.semi) else {
+            return Ok(self.raw());
+        };
+        if end == self.pos + 1 {
+            return Ok(self.raw());
+        }
+        let name = &self.source[self.pos + 1..end];
+        if name.starts_with('#') {
+            return self.numeric(end).map(Some);
+        }
+        if let Some(value) = entity_names::lookup(name) {
+            let value = if name == "ngsp" { " " } else { value };
+            return Ok(Some(self.emit(value, end + 1 - self.pos)));
+        }
+        // Replacement spans are opaque even when they hold another ampersand.
+        self.opaque_end = end + 1;
+        Ok(self.raw())
+    }
 }

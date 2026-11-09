@@ -11,6 +11,8 @@ mkdirSync(root);
 mkdirSync(root + '/src');
 cpSync(repo + '/src/ngtemplate.rs', root + '/src/ngtemplate.rs');
 cpSync(repo + '/src/ngtemplate', root + '/src/ngtemplate', {recursive: true});
+mkdirSync(root + '/fixtures/angular-templates', {recursive: true});
+cpSync(repo + '/fixtures/angular-templates/quoted-entity-contexts.json', root + '/fixtures/angular-templates/quoted-entity-contexts.json');
 writeFileSync(root + '/src/lib.rs', 'pub mod ngtemplate;\n');
 writeFileSync(root + '/Cargo.toml', '[package]\nname="angular-scope-deliberate"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nserde={version="=1.0.229",features=["derive"]}\nserde_json="=1.0.151"\n');
 const sources = ['src/ngtemplate.rs', ...readdirSync(repo + '/src/ngtemplate').filter(n => n.endsWith('.rs')).map(n => 'src/ngtemplate/' + n)]
@@ -21,7 +23,7 @@ const specs = [
   ['view-boundaries', 'scope.rs', 'if tag.eq_ignore_ascii_case("ng-template") || tag.eq_ignore_ascii_case("ng-content") {\n            self.current = self.child();', 'if tag.eq_ignore_ascii_case("ng-template") || tag.eq_ignore_ascii_case("ng-content") {\n            self.current = 0;', 'angular_scope_ac_4_reference_views_and_first_declaration'],
   ['first-declaration', 'scope.rs', '.or_insert(entity);', '.and_modify(|entry| *entry = entity.clone()).or_insert(entity);', 'angular_scope_ac_4_declaration_identity_and_first_definition'],
   ['loop-declarations', 'blocks.rs', 'for name in CONTEXT {', 'for name in &CONTEXT[1..] {', 'angular_scope_ac_2_loop_expression_views_and_context'],
-  ['loop-expression-views', 'scope.rs', 'for expression in block.outer {\n            self.site(expression, false);', 'for expression in block.outer {\n            self.site(expression, false);\n            self.sites.last_mut().unwrap().view = self.views.len();', 'angular_scope_ac_2_loop_expression_views_and_context'],
+  ['loop-expression-views', 'scope.rs', 'for expression in block.outer {\n            self.site(expression, false, Interpolation);', 'for expression in block.outer {\n            self.site(expression, false, Interpolation);\n            self.sites.last_mut().unwrap().view = self.views.len();', 'angular_scope_ac_2_loop_expression_views_and_context'],
   ['conditional-branches', 'scope.rs', 'for declaration in block.declarations {\n            self.declare(declaration);', 'for declaration in block.declarations {\n            let child = self.current; self.current = parent; self.declare(declaration); self.current = child;', 'angular_scope_ac_3_conditional_branch_isolation'],
   ['let-initializer', 'scope.rs', filter, filter + '.filter(|entity| !(entity.kind == "LetDeclaration" && site.expression.start + read.start >= entity.span.start && site.expression.start + read.start < entity.span.end))', 'angular_scope_ac_4_let_forward_self_and_explicit_receiver'],
   ['reference-host-view', 'scope.rs', 'let name = attr\n                .name\n                .strip_prefix', 'if tag.eq_ignore_ascii_case("ng-template") { continue; }\n            let name = attr\n                .name\n                .strip_prefix', 'angular_scope_ac_4_reference_views_and_first_declaration'],

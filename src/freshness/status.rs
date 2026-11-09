@@ -8,12 +8,10 @@
 //! malformed record is [`StatusError::GitUnavailable`], never an empty set, so
 //! no caller mistakes "could not check" for "confirmed clean".
 //!
-//! A record's path is data, not a frame rule. Git reports a path that is not
-//! valid UTF-8 as its own bytes, and the index cannot name such a path, so the
-//! reader keeps those records apart from the UTF-8 ones: the UTF-8 paths
-//! compare as bytes, and each non-UTF-8 path is judged by the shape of its
-//! lossy text. One such record therefore decides only its own path, never the
-//! freshness of the whole tree.
+//! A record's path is data, not a frame rule. Source candidates retain their
+//! exact native bytes through validated artifact keys. Replacement text is
+//! kept separately only to identify unsupported configuration shapes, which
+//! must not certify a source index.
 //!
 //! `--no-renames` deliberately: a rename then shows as a deletion plus an
 //! addition, which is exactly the pair of paths a content comparison needs, and
@@ -124,17 +122,14 @@ pub fn scope_pathspecs(scope: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// A `git status` answer split by whether each path is valid UTF-8.
-///
-/// [`utf8`](Self::utf8) holds the records Git reported in valid UTF-8, exact
-/// and comparable with the record and the digest table. [`lossy`](Self::lossy)
-/// holds the replacement-character text of the records it reported in other
-/// bytes: the index cannot name those paths, so each caller judges them by
-/// their shape instead of comparing their bytes.
+/// One status answer's exact UTF-8 and native source keys, plus conservative
+/// display-shape information for unsupported configuration inputs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StatusPaths {
     /// Paths Git reported as valid UTF-8.
     pub utf8: BTreeSet<String>,
+    /// Exact artifact keys of non-UTF-8 source candidates.
+    pub native: BTreeSet<String>,
     /// The lossy text of the paths Git reported in other bytes.
     pub lossy: BTreeSet<String>,
 }
@@ -215,11 +210,16 @@ pub(super) fn parse_status(
         if record.len() < 4 || record[2] != b' ' {
             return Err(StatusError::GitUnavailable);
         }
+        crate::repo_path::RepoPath::from_bytes(&record[3..])
+            .map_err(|_| StatusError::GitUnavailable)?;
         match std::str::from_utf8(&record[3..]) {
             Ok(path) => {
                 paths.utf8.insert(path.to_string());
             }
             Err(_) => {
+                let native = crate::repo_path::RepoPath::from_bytes(&record[3..])
+                    .map_err(|_| StatusError::GitUnavailable)?;
+                paths.native.insert(native.key());
                 paths
                     .lossy
                     .insert(String::from_utf8_lossy(&record[3..]).into_owned());
@@ -396,15 +396,21 @@ mod tests {
 
     fn status(paths: &[&str]) -> StatusPaths {
         StatusPaths {
+            native: BTreeSet::new(),
             utf8: paths.iter().map(|p| (*p).to_string()).collect(),
             lossy: BTreeSet::new(),
         }
     }
 
-    fn lossy(paths: &[&str]) -> StatusPaths {
+    fn native(bytes: &[u8]) -> StatusPaths {
         StatusPaths {
+            native: [crate::repo_path::RepoPath::from_bytes(bytes).unwrap().key()]
+                .into_iter()
+                .collect(),
             utf8: BTreeSet::new(),
-            lossy: paths.iter().map(|p| (*p).to_string()).collect(),
+            lossy: [String::from_utf8_lossy(bytes).into_owned()]
+                .into_iter()
+                .collect(),
         }
     }
 
@@ -508,7 +514,7 @@ mod tests {
         for cap in [None, Some(1), Some(10)] {
             assert_eq!(
                 parse_status(b"?? caf\xe9.cs\0", cap),
-                Ok(lossy(&["caf\u{fffd}.cs"])),
+                Ok(native(b"caf\xe9.cs")),
                 "cap {cap:?}"
             );
         }
@@ -518,6 +524,11 @@ mod tests {
     fn non_utf8_status_ac_1_a_non_utf8_record_between_utf8_records_is_kept_apart() {
         let answer = b" M src/IWidget.cs\0?? src/caf\xe9.cs\0 D src/Widget.cs\0";
         let want = StatusPaths {
+            native: [crate::repo_path::RepoPath::from_bytes(b"src/caf\xe9.cs")
+                .unwrap()
+                .key()]
+            .into_iter()
+            .collect(),
             utf8: ["src/IWidget.cs".to_string(), "src/Widget.cs".to_string()]
                 .into_iter()
                 .collect(),
@@ -536,7 +547,7 @@ mod tests {
             for cap in [None, Some(1), Some(10)] {
                 assert_eq!(
                     parse_status(&answer, cap),
-                    Ok(lossy(&["src/caf\u{fffd}.cs"])),
+                    Ok(native(b"src/caf\xe9.cs")),
                     "{letters:?} with cap {cap:?}"
                 );
             }
@@ -553,6 +564,11 @@ mod tests {
         assert_eq!(
             parse_status(answer, Some(2)),
             Ok(StatusPaths {
+                native: [crate::repo_path::RepoPath::from_bytes(b"caf\xe9.cs")
+                    .unwrap()
+                    .key()]
+                .into_iter()
+                .collect(),
                 utf8: ["a.cs".to_string()].into_iter().collect(),
                 lossy: ["caf\u{fffd}.cs".to_string()].into_iter().collect(),
             })

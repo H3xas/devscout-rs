@@ -23,6 +23,12 @@ cargo test
 dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
 process on Linux and macOS. Nothing in the test suite reaches the network.
 
+**Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
+matrix and requires every expected filesystem case to pass, with no missing or ignored cases.
+Fixture creation failure fails the test. On macOS, native filename cases are explicitly ignored
+with a reason; byte/codec/parser and native argv tests still run. macOS skips do not provide Linux
+execution evidence.
+
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
 
@@ -42,6 +48,7 @@ cargo clippy --all-targets
 sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
 sh tools/check-size-and-complexity.sh
+sh tools/check-support-matrix-since.sh
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and

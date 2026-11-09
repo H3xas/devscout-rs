@@ -360,7 +360,7 @@ fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
         ],
     );
     let text = fx.graph_text();
-    assert!(text.starts_with(r#"{"schema_version":4,"#), "{text}");
+    assert!(text.starts_with(r#"{"schema_version":5,"#), "{text}");
     let mut marked = marked_edges(&fx.graph());
     marked.sort();
     assert_eq!(
@@ -382,7 +382,7 @@ fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
 }
 
 fn cache(fx: &Fixture) -> Value {
-    let text = fs::read_to_string(fx.graph_dir().join("fragments-v64.json")).expect("read cache");
+    let text = fs::read_to_string(fx.graph_dir().join("fragments-v65.json")).expect("read cache");
     serde_json::from_str(&text).expect("cache json")
 }
 
@@ -441,22 +441,22 @@ fn read_containment_ac_6_a_previous_generation_gains_the_marker_on_the_next_map(
     let fx = Fixture::new("ac6-prior", &[("src/rec.js", RECURSION_JS)]);
     let dir = fx.graph_dir();
     fs::rename(
-        dir.join("fragments-v64.json"),
+        dir.join("fragments-v65.json"),
         dir.join("fragments-v53.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v64.json"),
+        dir.join("fragments-index-v65.json"),
         dir.join("fragments-index-v53.json"),
     )
     .unwrap();
     write_schema_3(&fx);
     fx.map();
-    assert!(dir.join("fragments-v64.json").exists());
-    assert!(dir.join("fragments-index-v64.json").exists());
+    assert!(dir.join("fragments-v65.json").exists());
+    assert!(dir.join("fragments-index-v65.json").exists());
     assert!(!dir.join("fragments-v53.json").exists());
     assert!(!dir.join("fragments-index-v53.json").exists());
-    assert!(fx.graph_text().starts_with(r#"{"schema_version":4,"#));
+    assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
     assert_eq!(marked_edges(&fx.graph()).len(), 3);
     assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
 }
@@ -467,7 +467,7 @@ fn write_schema_3(fx: &Fixture) {
     let path = fx.graph_dir().join("graph.json");
     let text = fx.graph_text();
     let old = text
-        .replacen(r#"{"schema_version":4,"#, r#"{"schema_version":3,"#, 1)
+        .replacen(r#"{"schema_version":5,"#, r#"{"schema_version":3,"#, 1)
         .replace(r#","inside":"target""#, "")
         .replace(r#","inside":"enum""#, "");
     assert!(old.starts_with(r#"{"schema_version":3,"#));
@@ -476,18 +476,17 @@ fn write_schema_3(fx: &Fixture) {
 }
 
 #[test]
-fn read_containment_ac_7_an_older_graph_keeps_the_line_rule_until_the_next_map() {
+fn read_containment_ac_7_an_older_graph_requires_a_rebuild() {
     let fx = Fixture::new(
         "ac7",
         &[("src/rec.js", RECURSION_JS), ("src/Node.cs", NODE_CS)],
     );
     write_schema_3(&fx);
-    assert_read_rows(&fx, "src/rec.js#nine", &[], 2);
-    assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
-    assert_read_rows(&fx, "N.Node", &[], 2);
+    let refused = fx.run(&["read", "src/rec.js#nine"]);
+    assert_ne!(refused.status.code(), Some(0), "{refused:?}");
 
     fx.map();
-    assert!(fx.graph_text().starts_with(r#"{"schema_version":4,"#));
+    assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
     assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
     assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
 }

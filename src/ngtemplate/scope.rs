@@ -1,6 +1,7 @@
 // Declarations belong to views rather than HTML elements. Collecting the full
 // view graph before lookup preserves forward references and declaration identity.
 
+use super::entities::Context::{self, AttributeExpression, Interpolation};
 use super::expr::{parse_action, parse_binding, Read};
 use super::markup::{interpolations, Attr, Event};
 use super::micro::parse_micro;
@@ -96,16 +97,16 @@ impl Collector {
             .or_insert(entity);
     }
 
-    fn site(&mut self, expression: Expression, event: bool) {
+    fn site(&mut self, expression: Expression, event: bool, context: Context) {
         if self.views[self.current].refused {
             return;
         }
         let reads = if event {
-            parse_action(&expression.text, expression.line)
+            parse_action(&expression.text, expression.line, context)
         } else {
-            parse_binding(&expression.text, expression.line)
+            parse_binding(&expression.text, expression.line, context)
         };
-        if reads.is_err() && malformed_ending(&expression.text, expression.line) {
+        if reads.is_err() && malformed_ending(&expression.text, expression.line, context) {
             self.uncertain = Some("malformed-expression-tail");
         }
         self.sites.push(Site {
@@ -206,7 +207,7 @@ impl Collector {
         if let Some(attr) = structural.first() {
             let (text, line) = attr.value.clone().unwrap_or((String::new(), attr.line));
             let expression = Expression::at(&text, attr.value_start, line);
-            let micro = parse_micro(&text, line);
+            let micro = parse_micro(&text, line, AttributeExpression);
             self.current = self.child();
             match micro {
                 Ok(micro) => {
@@ -263,13 +264,13 @@ impl Collector {
             return;
         }
         if name.starts_with('(') || name.starts_with("on-") {
-            self.site(expression, true);
+            self.site(expression, true, AttributeExpression);
         } else if name.starts_with('[') || name.starts_with("bind-") || name.starts_with("bindon-")
         {
             let two_way = name.starts_with("[(") || name.starts_with("bindon-");
-            self.site(expression.clone(), false);
+            self.site(expression.clone(), false, AttributeExpression);
             if two_way {
-                self.site(expression, true);
+                self.site(expression, true, AttributeExpression);
                 self.sites
                     .last_mut()
                     .expect("the event site was just appended")
@@ -280,7 +281,7 @@ impl Collector {
                 match piece {
                     Ok(mut value) => {
                         value.start += attr.value_start;
-                        self.site(value, false);
+                        self.site(value, false, Interpolation);
                     }
                     Err(at) => {
                         self.uncertain = Some("ambiguous-attribute-interpolation");
@@ -337,7 +338,7 @@ impl Collector {
         };
         self.current = outer;
         for expression in block.outer {
-            self.site(expression, false);
+            self.site(expression, false, Interpolation);
         }
         self.current = parent;
         self.current = self.child();
@@ -345,7 +346,7 @@ impl Collector {
             self.declare(declaration);
         }
         for expression in block.inner {
-            self.site(expression, false);
+            self.site(expression, false, Interpolation);
         }
         self.blocks.push(BlockFrame {
             kind: block.kind,
@@ -391,7 +392,7 @@ impl Collector {
                 .close(&tag, end)
                 .map_err(|()| "crossed-or-unmatched-html-boundary")?,
             Event::Interp { expr, line, start } => {
-                self.site(Expression::at(&expr, start, line), false)
+                self.site(Expression::at(&expr, start, line), false, Interpolation)
             }
             Event::Let {
                 declaration,
@@ -399,7 +400,7 @@ impl Collector {
             } => {
                 self.require_expression(&initializer, "unparsed-let-initializer")?;
                 self.declare(declaration);
-                self.site(initializer, false);
+                self.site(initializer, false, Interpolation);
             }
             Event::Block(block) => {
                 for expression in block.outer.iter().chain(&block.inner) {
@@ -426,7 +427,7 @@ impl Collector {
         reason: &'static str,
     ) -> Result<(), &'static str> {
         if !self.views[self.current].refused
-            && parse_binding(&expression.text, expression.line).is_err()
+            && parse_binding(&expression.text, expression.line, Interpolation).is_err()
         {
             self.first_line = expression.line;
             Err(reason)
@@ -534,8 +535,8 @@ pub(super) fn analyze(text: &str, first_line: usize) -> Analysis {
     collector.out
 }
 
-fn malformed_ending(text: &str, line: usize) -> bool {
-    super::expr::lex(text, line)
+fn malformed_ending(text: &str, line: usize, context: Context) -> bool {
+    super::expr::lex(text, line, context)
         .ok()
         .and_then(|tokens| tokens.last().cloned())
         .is_some_and(|token| {

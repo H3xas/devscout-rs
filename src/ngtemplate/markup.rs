@@ -157,8 +157,9 @@ impl Scanner<'_> {
         };
         let text = &self.text[self.i..self.i + length + 1];
         matches!(text, "&lbrace;" | "&lcub;" | "&rbrace;" | "&rcub;")
-            || super::entities::decode(text, self.line)
-                .is_ok_and(|decoded| matches!(decoded.text.as_str(), "{" | "}"))
+            || super::entities::Cursor::new(text, self.line)
+                .next(super::entities::Policy::Unquoted)
+                .is_ok_and(|decoded| decoded.is_some_and(|c| matches!(c.value, '{' | '}')))
     }
 
     fn interpolation(&mut self) -> bool {

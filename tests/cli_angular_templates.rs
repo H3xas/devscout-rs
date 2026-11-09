@@ -30,6 +30,9 @@ mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
 
+#[path = "cli_angular_templates/quoted_literals.rs"]
+mod quoted_literals;
+
 const CARD_TS: &str = "src/app/profile-card.component.ts";
 const CARD_HTML: &str = "src/app/profile-card.component.html";
 const MOTTO_TS: &str = "src/app/motto-banner.component.ts";
@@ -568,10 +571,24 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             ]
             .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
         );
+        for (file, offset) in [
+            (quoted_literals::QUOTED_HTML, 0),
+            (quoted_literals::QUOTED_TS, 14),
+        ] {
+            for (line, reason) in [
+                (9, "unknown-member"),
+                (10, "unparsed-expression"),
+                (11, "unparsed-expression"),
+                (12, "unparsed-expression"),
+            ] {
+                rows.push((file.to_string(), line + offset, reason.to_string()));
+            }
+        }
+        rows.sort();
         rows
     };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 45);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 53);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),

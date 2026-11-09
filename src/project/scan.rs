@@ -93,7 +93,11 @@ pub(super) fn scan_ancestor_dir(
             continue;
         }
         let path = entry.path();
-        if !ignored.is_empty() && ignored.covers(&repo::rel_path(root, &path)) {
+        if !ignored.is_empty()
+            && path
+                .strip_prefix(root)
+                .is_ok_and(|rel| ignored.covers_bytes(rel.as_os_str().as_encoded_bytes()))
+        {
             continue;
         }
         if path

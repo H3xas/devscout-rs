@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::graph::OrderedMap;
 
 use super::modes::RefusedConfig;
-use super::{dir_of, join_rel, InputReader, PACKAGE_WALK_SKIP};
+use super::{dir_of, InputReader, PACKAGE_WALK_SKIP};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(untagged)]
@@ -59,26 +59,26 @@ impl Packages {
     pub fn nearest(&self, file: &str) -> Option<&Package> {
         let mut dir = dir_of(file);
         loop {
-            if let Some(package) = self.by_dir.get(dir) {
+            if let Some(package) = self.by_dir.get(&dir) {
                 return Some(package);
             }
             if dir.is_empty() {
                 return None;
             }
-            dir = dir_of(dir);
+            dir = dir_of(&dir);
         }
     }
 
     pub fn nearest_refused(&self, file: &str) -> bool {
         let mut dir = dir_of(file);
         loop {
-            if self.refused_dirs.contains(dir) {
+            if self.refused_dirs.contains(&dir) {
                 return true;
             }
-            if self.by_dir.contains_key(dir) || dir.is_empty() {
+            if self.by_dir.contains_key(&dir) || dir.is_empty() {
                 return false;
             }
-            dir = dir_of(dir);
+            dir = dir_of(&dir);
         }
     }
 }
@@ -87,7 +87,9 @@ pub(super) fn read_packages(reader: &InputReader) -> Packages {
     let mut packages = Packages::default();
     let mut dirs = vec![String::new()];
     while let Some(dir) = dirs.pop() {
-        let full = reader.root().join(&dir);
+        let Ok(full) = crate::repo_path::directory_path(reader.root(), &dir) else {
+            continue;
+        };
         let Ok(entries) = fs::read_dir(&full) else {
             continue;
         };
@@ -101,12 +103,19 @@ pub(super) fn read_packages(reader: &InputReader) -> Packages {
             let name = entry.file_name().to_string_lossy().into_owned();
             if kind.is_dir() {
                 if !PACKAGE_WALK_SKIP.contains(&name.as_str()) {
-                    if let Some(child) = join_rel(&dir, &name) {
-                        dirs.push(child)
+                    if let Ok(child) =
+                        crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                    {
+                        dirs.push(child.key())
                     }
                 }
             } else if kind.is_file() && name == "package.json" {
-                let rel = join_rel(&dir, &name).unwrap_or(name);
+                let Ok(path) =
+                    crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                else {
+                    continue;
+                };
+                let rel = path.key();
                 let parsed = reader
                     .read_at(&rel, &entry.path())
                     .ok_or("document")

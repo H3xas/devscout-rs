@@ -257,11 +257,21 @@ fn angular_entity_decoding_ac_4_a_refused_expression_keeps_no_partial_reads() {
 }
 
 #[test]
-fn angular_entity_decoding_ac_4_a_malformed_reference_inside_a_literal_refuses() {
-    one_gap("{{ 'text &nbsp; text' && caption }}");
-    one_gap("<a [x]=\"'&amp' + caption\"></a>");
-    one_gap("<a [href]=\"'/s?q=' + term + '&page=' + page\"></a>");
-    one_gap("{{ 'Tom&Jerry' + caption }}");
+fn angular_entity_decoding_ac_4_quoted_ampersands_keep_their_reads() {
+    for template in [
+        "{{ 'text &nbsp; text' && caption }}",
+        "<a [x]=\"'&amp' + caption\"></a>",
+        "{{ 'Tom&Jerry' + caption }}",
+    ] {
+        assert_eq!(names(template), ["caption"]);
+        assert_eq!(gaps(template), []);
+    }
+    assert_eq!(
+        names("<a [href]=\"'/s?q=' + term + '&page=' + page\"></a>"),
+        ["term", "page"]
+    );
+    one_gap("<a [x]=\"first + '&nosuchentity;'\"></a>");
+    one_gap("{{ first + 'unterminated }}");
 }
 
 #[test]

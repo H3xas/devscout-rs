@@ -97,8 +97,11 @@ pub fn discover_with_digests(
     let walked: HashSet<&str> = rs_files.iter().map(String::as_str).collect();
     let mut packages = Vec::new();
     for rel in crate::walk::list_files_with_ext(root, scope, &[".toml"], ignored)? {
-        if rel != "Cargo.toml" && !rel.ends_with("/Cargo.toml") {
+        if !crate::repo_path::has_name(&rel, "Cargo.toml") {
             continue;
+        }
+        if rel.contains('\0') {
+            return Err(io::Error::other("configuration paths must be valid UTF-8"));
         }
         let Ok(bytes) = fs::read(root.join(&rel)) else {
             continue;
@@ -214,21 +217,25 @@ fn package_of(dir: &str, text: &str, walked: &HashSet<&str>) -> Option<RustPacka
         ("examples", RootKind::Example),
         ("benches", RootKind::Bench),
     ] {
-        let prefix = join(dir, folder).map(|p| p + "/").unwrap_or_default();
+        let prefix = join(dir, folder).unwrap_or_default();
         let mut found: Vec<&&str> = walked
             .iter()
             .filter(|f| {
-                f.strip_prefix(prefix.as_str())
-                    .is_some_and(is_default_target)
+                crate::repo_path::relative_key(f, &prefix)
+                    .is_some_and(|rest| is_default_target(&rest))
             })
             .collect();
-        found.sort();
+        found.sort_by(|left, right| crate::repo_path::cmp_keys(left, right));
         for file in found {
             add(kind, Some((*file).to_string()));
         }
     }
     add(RootKind::Build, join(dir, "build.rs"));
-    roots.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.file.cmp(&b.file)));
+    roots.sort_by(|a, b| {
+        a.kind
+            .cmp(&b.kind)
+            .then_with(|| crate::repo_path::cmp_keys(&a.file, &b.file))
+    });
     let has_lib = roots.iter().any(|r| r.kind == RootKind::Lib);
     let lib = has_lib.then(|| m.lib_name.unwrap_or_else(|| name.replace('-', "_")));
     Some(RustPackage {
@@ -242,9 +249,14 @@ fn package_of(dir: &str, text: &str, walked: &HashSet<&str>) -> Option<RustPacka
 // Cargo's two auto-discovered layouts below a target folder: a direct
 // `<name>.rs`, or `<name>/main.rs` exactly one directory down.
 fn is_default_target(rest: &str) -> bool {
-    match rest.split_once('/') {
-        None => rest.ends_with(".rs"),
-        Some((name, file)) => !name.is_empty() && file == "main.rs",
+    let Ok(path) = crate::repo_path::RepoPath::from_key(rest) else {
+        return false;
+    };
+    let parts: Vec<_> = path.components().collect();
+    match parts.as_slice() {
+        [name] => name.ends_with(b".rs"),
+        [_, file] => *file == b"main.rs",
+        _ => false,
     }
 }
 

@@ -35,15 +35,24 @@ const TESTS_SEGMENT: &str = "__tests__";
 /// suffixes this module lists, or a file of a classified extension below a
 /// directory segment exactly `__tests__`.
 pub(crate) fn is_test_path(file: &str) -> bool {
-    if !TEST_EXTENSIONS.iter().any(|ext| file.ends_with(ext)) {
+    let Ok(path) = crate::repo_path::RepoPath::from_key(file) else {
+        return false;
+    };
+    if !TEST_EXTENSIONS
+        .iter()
+        .any(|ext| path.bytes().ends_with(ext.as_bytes()))
+    {
         return false;
     }
-    if TEST_SUFFIXES.iter().any(|suffix| file.ends_with(suffix)) {
+    if TEST_SUFFIXES
+        .iter()
+        .any(|suffix| path.bytes().ends_with(suffix.as_bytes()))
+    {
         return true;
     }
-    let mut segments: Vec<&str> = file.split('/').collect();
-    segments.pop();
-    segments.contains(&TESTS_SEGMENT)
+    let mut parts: Vec<_> = path.components().collect();
+    parts.pop();
+    parts.contains(&TESTS_SEGMENT.as_bytes())
 }
 
 /// Which vouch, if any, makes `file` a test file.

@@ -63,7 +63,6 @@ use std::io;
 use std::path::Path;
 
 use crate::layout;
-use crate::repo;
 
 /// Directory names skipped outright (and never recursed into), regardless
 /// of depth. Exact-name match against a single path component -- not a
@@ -169,12 +168,12 @@ fn walk_with(
             }
             walk_with(root, &entry.path(), exts, ignored, out)?;
         } else if file_type.is_file() {
-            let name_str = name.to_string_lossy();
-            if exts.contains(&extension_of(&name_str)) {
+            let rel = crate::repo_path::RepoPath::relative_to(root, &entry.path())?;
+            if exts.iter().any(|ext| rel.bytes().ends_with(ext.as_bytes())) {
                 if is_ignored(root, &entry.path(), ignored) {
                     continue;
                 }
-                out.push(repo::rel_path(root, &entry.path()));
+                out.push(rel.key());
             }
         }
         // Symlinks (file_type.is_symlink()) match neither arm above and
@@ -186,7 +185,9 @@ fn walk_with(
 // The empty-set fast path: `repo::rel_path` resolves both paths, so it is only
 // worth computing when there is a set to test against.
 fn is_ignored(root: &Path, path: &Path, ignored: &Ignored) -> bool {
-    !ignored.is_empty() && ignored.covers(&repo::rel_path(root, path))
+    !ignored.is_empty()
+        && crate::repo_path::RepoPath::relative_to(root, path)
+            .is_ok_and(|rel| ignored.covers_bytes(rel.bytes()))
 }
 
 fn is_skip_dir(name: &OsStr) -> bool {
@@ -200,12 +201,6 @@ fn is_skip_dir(name: &OsStr) -> bool {
 
 // The substring from the last `.` in `name` to the end, or `""` if `name` has
 // no `.`.
-fn extension_of(name: &str) -> &str {
-    match name.rfind('.') {
-        Some(idx) => &name[idx..],
-        None => "",
-    }
-}
 
 /// Detailed variant of `default_purpose`, exposing whether the returned line
 /// came from the comment-marker branch (`match_comment`). `mapcmd.rs`'s TS/JS
@@ -226,7 +221,7 @@ pub struct DefaultPurposeDetail {
 /// Decode is lossy so a strict UTF-8 read cannot drop real files carrying stray
 /// non-UTF-8 bytes (seen in the wild in comments).
 pub fn default_purpose_detailed(root: &Path, rel: &str) -> DefaultPurposeDetail {
-    match fs::read(root.join(rel)) {
+    match crate::repo_path::source_path(root, rel).and_then(fs::read) {
         Ok(bytes) => default_purpose_detailed_in(&String::from_utf8_lossy(&bytes)),
         Err(_) => DefaultPurposeDetail {
             text: String::new(),

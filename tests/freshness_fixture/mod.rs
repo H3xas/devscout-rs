@@ -13,13 +13,16 @@
 #![allow(dead_code)]
 
 #[path = "../test_process/mod.rs"]
-mod test_process;
+pub(crate) mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
+
+#[cfg(unix)]
+pub mod paused_map;
 
 /// The C# pair every fixture starts from: a type and one implementation of it,
 /// so `refs`/`impact`/`tests` have a real inbound edge and their answers are
@@ -180,9 +183,17 @@ impl Fixture {
     }
 
     pub fn run_in(&self, dir: &Path, args: &[&str]) -> Output {
+        self.devscout_in(dir)
+            .args(args)
+            .output()
+            .expect("devscout must run")
+    }
+
+    /// A devscout start in `dir` that reads this fixture's store and Git
+    /// configuration, for a test that sets its own arguments and streams.
+    pub fn devscout_in(&self, dir: &Path) -> std::process::Command {
         let mut command = test_process::devscout_command();
         command
-            .args(args)
             .current_dir(dir)
             .env("HOME", &self.home)
             // Pinned too: with `HOME` moved but `XDG_CONFIG_HOME` inherited, Git
@@ -197,7 +208,7 @@ impl Fixture {
         if global.is_file() {
             command.env("GIT_CONFIG_GLOBAL", global);
         }
-        command.output().expect("devscout must run")
+        command
     }
 
     /// The record file's path, beside the manifest under the shared scout dir.
@@ -235,9 +246,14 @@ impl Fixture {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             path,
-            format!(
-                "{{\n  \"format\": \"devscout-index-state\",\n  \"version\": 2,\n  \"state\": \"in-progress\",\n  \"owner\": \"{owner}\",\n  \"started_at\": \"2020-01-01T00:00:00Z\"\n}}\n"
-            ),
+            serde_json::to_vec(&serde_json::json!({
+                "format": "devscout-index-state",
+                "version": devscout_rs::freshness::record::RECORD_VERSION,
+                "state": "in-progress",
+                "owner": owner,
+                "started_at": "2020-01-01T00:00:00Z",
+            }))
+            .unwrap(),
         )
         .unwrap();
     }
