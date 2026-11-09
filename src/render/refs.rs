@@ -14,7 +14,7 @@ fn refs_head_line(model: &query::RefsModel) -> String {
     let (total, shown) = query::inbound_reference_counts(&model.inbound);
     format!(
         "{}  ({}){}",
-        model.id,
+        crate::repo_path::human_identifier(&model.id),
         model.kind,
         count_suffix("inbound", total, shown)
     )
@@ -56,12 +56,12 @@ pub(super) fn bus_hop_line(r: &query::BusHopRow) -> String {
     format!(
         "{}:{}  {}  message={}  handler={}  handlerFile={}  evidence={}  handlers={}  \
          ({BUS_HOP_UNVERIFIED})",
-        r.file,
+        crate::repo_path::human_path(&r.file),
         r.line,
         r.direction.as_str(),
         r.message,
-        r.to,
-        r.to_file,
+        crate::repo_path::human_identifier(&r.to),
+        crate::repo_path::human_path(&r.to_file),
         r.evidence,
         r.message_handlers
     )
@@ -80,7 +80,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         model
             .sites
             .iter()
-            .map(|s| format!("{}:{}", s.file, s.line))
+            .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
             .collect::<Vec<_>>()
             .join("  ")
     ));
@@ -93,7 +93,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         |r: &query::InboundRow| {
             format!(
                 "{}:{}  inherits{}{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
                 source_suffix(&r.source)
@@ -107,7 +107,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         |r: &query::InboundRow| {
             format!(
                 "{}:{}  uses-type{}{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
                 source_suffix(&r.source)
@@ -121,7 +121,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         |r: &query::InboundRow| {
             format!(
                 "{}:{}  uses-member{}{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
                 source_suffix(&r.source)
@@ -135,7 +135,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         |r: &query::InboundRow| {
             format!(
                 "{}:{}  implements{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
                 source_suffix(&r.source)
             )
@@ -148,7 +148,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         |r: &query::InboundRow| {
             format!(
                 "{}:{}  overrides{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
                 source_suffix(&r.source)
             )
@@ -187,9 +187,9 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::OutboundRow| {
                 format!(
                     "{}:{}  inherits  -> {}{}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.to_file,
+                    crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
                     source_suffix(&r.source)
                 )
@@ -202,9 +202,9 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::OutboundRow| {
                 format!(
                     "{}:{}  uses-type  -> {}{}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.to_file,
+                    crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
                     source_suffix(&r.source)
                 )
@@ -217,9 +217,9 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::OutboundRow| {
                 format!(
                     "{}:{}  uses-member  -> {}{}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.to_file,
+                    crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
                     source_suffix(&r.source)
                 )
@@ -232,9 +232,9 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::OutboundRow| {
                 format!(
                     "{}:{}  implements  -> {}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.to_file,
+                    crate::repo_path::human_path(&r.to_file),
                     source_suffix(&r.source)
                 )
             },
@@ -246,9 +246,9 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::OutboundRow| {
                 format!(
                     "{}:{}  overrides  -> {}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.to_file,
+                    crate::repo_path::human_path(&r.to_file),
                     source_suffix(&r.source)
                 )
             },
@@ -260,7 +260,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             |r: &query::ImportRow| {
                 format!(
                     "{}:{}  imports  -> {}{}",
-                    r.file,
+                    crate::repo_path::human_path(&r.file),
                     r.line,
                     r.target,
                     source_suffix(&r.source)
@@ -292,7 +292,11 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
         let amb_row = |r: &query::AmbiguousRow| {
             format!(
                 "{}:{}  {}  raw=\"{}\"  candidates={}",
-                r.file, r.line, r.origin, r.raw, r.candidate_count
+                crate::repo_path::human_path(&r.file),
+                r.line,
+                crate::repo_path::human_identifier(&r.origin),
+                r.raw,
+                r.candidate_count
             )
         };
         if amb_in.total != 0 {
@@ -325,7 +329,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
         model
             .sites
             .iter()
-            .map(|s| format!("{}:{}", s.file, s.line))
+            .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
             .collect::<Vec<_>>()
             .join("  ")
     ));

@@ -89,6 +89,18 @@ prints both arms' p95 for both states, the deltas, the dirty state's `freshness`
 candidate byte total, and exits non-zero when a delta exceeds its budget or the dirty state does
 not answer `stale`.
 
+```sh
+sh bench/freshness-latency.sh --stale-index bench/clones/typescript [baseline-binary]
+```
+
+With `--stale-index`, the script measures a tree whose Git index is stale for every tracked file.
+It maps each arm and measures the branch's median query time with a refreshed index. Then it
+gives every tracked file a new modification time with the same bytes, and no Git command runs.
+It times the first query alone and takes the median of the 50 queries after it, in both arms. The
+baseline arm builds tag `v0.10.0` when no binary is given. The script exits non-zero when the
+branch's stale median is more than 1.25 times its refreshed median, when the stale state does not
+answer `fresh`, or when a run fails.
+
 ## Read-hook offer latency
 
 Run `sh bench/hook-latency.sh [binary]` to measure a release build on an isolated two-file C#

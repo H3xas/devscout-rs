@@ -1,0 +1,1 @@
+{"name": "@probe/lib", "exports": {"./in": "./src/x.ts", ".": "./src/index.ts"}}

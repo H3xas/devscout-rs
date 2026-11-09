@@ -2,20 +2,19 @@ use super::*;
 use crate::tsgraph::read_ts_resolution;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+mod dot_directories;
+mod escaped_specifiers;
+mod esm_package_entries;
+mod extension_replacement;
+mod package_map_targets;
+mod written_path_separators;
 
 struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "devscout-declared-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
+        let path = crate::test_process::fresh_dir("devscout-declared-resolution");
         Self(path)
     }
     fn write(&self, name: &str, content: &str) {
@@ -40,6 +39,30 @@ fn resolve(root: &Temp, files: &[&str], spec: &str, usage: Usage) -> Resolution 
         config: &config,
     }
     .resolve(files[0], spec, usage)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Form {
+    Static,
+    Require,
+    Dynamic,
+}
+
+// A static import and an export-from both take the importing file's format.
+fn resolve_as(root: &Temp, files: &[&str], from: &str, spec: &str, form: Form) -> Resolution {
+    let (alias, config) = read_ts_resolution(&root.0, files.iter().copied());
+    let file_set: HashSet<&str> = files.iter().copied().collect();
+    let resolver = Resolver {
+        files: &file_set,
+        alias: &alias,
+        config: &config,
+    };
+    let usage = match form {
+        Form::Static => resolver.static_usage(from),
+        Form::Require => Usage::Require,
+        Form::Dynamic => Usage::Import,
+    };
+    resolver.resolve(from, spec, usage)
 }
 
 fn target(answer: Resolution) -> Option<String> {
@@ -200,28 +223,6 @@ fn module_resolution_ac_3_esm_maps_do_not_append_extensions_to_dotted_targets() 
     ];
     assert!(target(resolve(&root, &files, "#own", Usage::Import)).is_none());
     assert!(target(resolve(&root, &files, "pkg", Usage::Import)).is_none());
-}
-
-#[test]
-fn module_resolution_ac_3_esm_package_main_can_probe_dotted_targets() {
-    let root = Temp::new();
-    root.write(
-        "tsconfig.json",
-        r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
-    );
-    root.write(
-        "package.json",
-        r#"{"type":"module","workspaces":["packages/*"]}"#,
-    );
-    root.write(
-        "packages/pkg/package.json",
-        r#"{"name":"pkg","type":"module","main":"./src/user.service"}"#,
-    );
-    let files = ["src/use.ts", "packages/pkg/src/user.service.ts"];
-    assert_eq!(
-        target(resolve(&root, &files, "pkg", Usage::Import)).as_deref(),
-        Some("packages/pkg/src/user.service.ts")
-    );
 }
 
 #[test]
@@ -552,4 +553,175 @@ fn module_resolution_ac_3_exports_and_imports_choose_declared_targets() {
         target(resolve(&root, &files, "pkg", Usage::Require)).as_deref(),
         Some("packages/pkg/src/cjs.ts")
     );
+}
+
+fn segments_workspace(mode: &str, lib_manifest: &str) -> Temp {
+    let root = Temp::new();
+    root.write(
+        "tsconfig.json",
+        &format!(r#"{{"compilerOptions":{{"moduleResolution":"{mode}"}}}}"#),
+    );
+    root.write(
+        "package.json",
+        r#"{"type":"module","workspaces":["packages/*"]}"#,
+    );
+    root.write("packages/lib/package.json", lib_manifest);
+    root.write("packages/q/package.json", r#"{"name":"@probe/q"}"#);
+    root
+}
+
+const SEGMENT_FILES: [&str; 4] = [
+    "app/main.ts",
+    "packages/lib/src/index.ts",
+    "packages/lib/src/x.ts",
+    "packages/q/secret.ts",
+];
+
+#[test]
+fn package_map_segments_ac_1_workspace_member_target_leaves_no_edge() {
+    let root = segments_workspace(
+        "nodenext",
+        r#"{"name":"@probe/lib","type":"module","exports":{"./up":"./../q/secret.ts","./x":"./src/./x.ts"}}"#,
+    );
+    for spec in ["@probe/lib/up", "@probe/lib/x"] {
+        assert!(
+            matches!(
+                resolve(&root, &SEGMENT_FILES, spec, Usage::Import),
+                Resolution::Unresolved(Reason::TargetNotIndexed)
+            ),
+            "{spec}"
+        );
+    }
+}
+
+#[test]
+fn package_map_segments_ac_1_self_name_and_imports_targets_leave_no_edge() {
+    let root = segments_workspace(
+        "node16",
+        r##"{"name":"@probe/lib","type":"module","exports":{"./up":"./../q/secret.ts"},"imports":{"#up":"./../q/secret.ts","#ok":"./src/x.ts"}}"##,
+    );
+    let files = [
+        "packages/lib/src/use.ts",
+        "packages/lib/src/x.ts",
+        "packages/q/secret.ts",
+    ];
+    for spec in ["@probe/lib/up", "#up"] {
+        assert!(
+            matches!(
+                resolve(&root, &files, spec, Usage::Import),
+                Resolution::Unresolved(Reason::TargetNotIndexed)
+            ),
+            "{spec}"
+        );
+    }
+    assert_eq!(
+        target(resolve(&root, &files, "#ok", Usage::Import)).as_deref(),
+        Some("packages/lib/src/x.ts")
+    );
+}
+
+#[test]
+fn package_map_segments_ac_2_capture_leaves_no_edge_for_each_lookup() {
+    let root = segments_workspace(
+        "bundler",
+        r##"{"name":"@probe/lib","exports":{"./*":"./src/*.ts"},"imports":{"#src/*":"./src/*.ts"}}"##,
+    );
+    for spec in ["@probe/lib/../../q/secret", "@probe/lib/sub/../x"] {
+        assert!(
+            matches!(
+                resolve(&root, &SEGMENT_FILES, spec, Usage::Import),
+                Resolution::Unresolved(Reason::TargetNotIndexed)
+            ),
+            "{spec}"
+        );
+    }
+    let files = ["packages/lib/src/use.ts", "packages/q/secret.ts"];
+    for spec in ["#src/../../q/secret", "@probe/lib/../../q/secret"] {
+        assert!(
+            matches!(
+                resolve(&root, &files, spec, Usage::Import),
+                Resolution::Unresolved(Reason::TargetNotIndexed)
+            ),
+            "{spec}"
+        );
+    }
+}
+
+#[test]
+fn package_map_segments_ac_3_walk_goes_on_past_a_refused_target() {
+    for (mode, manifest) in [
+        (
+            "nodenext",
+            r#"{"name":"@probe/lib","type":"module","exports":{".":{"import":"./../q/secret.ts","default":"./src/index.ts"}}}"#,
+        ),
+        (
+            "node16",
+            r#"{"name":"@probe/lib","exports":{".":["./../q/secret.ts","./src/index.ts"]}}"#,
+        ),
+        (
+            "bundler",
+            r#"{"name":"@probe/lib","exports":{".":{"import":["./node_modules/x.ts",{"default":"./src/./index.ts"}],"default":"./src/index.ts"}}}"#,
+        ),
+    ] {
+        let root = segments_workspace(mode, manifest);
+        assert_eq!(
+            target(resolve(&root, &SEGMENT_FILES, "@probe/lib", Usage::Import)).as_deref(),
+            Some("packages/lib/src/index.ts"),
+            "{mode}"
+        );
+    }
+}
+
+#[test]
+fn package_map_segments_ac_3_only_refused_targets_report_target_not_indexed() {
+    let root = segments_workspace(
+        "bundler",
+        r#"{"name":"@probe/lib","exports":{".":{"import":"./../q/secret.ts","node":"./src/index.ts","default":null}}}"#,
+    );
+    assert!(matches!(
+        resolve(&root, &SEGMENT_FILES, "@probe/lib", Usage::Import),
+        Resolution::Unresolved(Reason::TargetNotIndexed)
+    ));
+}
+
+#[test]
+fn package_map_segments_ac_3_refused_target_does_not_set_the_reason() {
+    let root = segments_workspace(
+        "node16",
+        r#"{"name":"@probe/lib","type":"module","exports":{".":{"import":"./dist/index.js","default":"./../q/secret.ts"}}}"#,
+    );
+    root.write(
+        "packages/lib/tsconfig.json",
+        r#"{"compilerOptions":{"outDir":"dist"}}"#,
+    );
+    assert!(matches!(
+        resolve(&root, &SEGMENT_FILES, "@probe/lib", Usage::Import),
+        Resolution::Unresolved(Reason::BuildOutputWithoutSourceMapping)
+    ));
+}
+
+#[test]
+fn package_map_segments_ac_2_capture_root_keeps_the_edge_for_each_lookup() {
+    let root = segments_workspace(
+        "bundler",
+        r##"{"name":"@probe/lib","exports":{"./a/*":"./src/*.ts"},"imports":{"#a/*":"./src/*.ts"}}"##,
+    );
+    let member = ["app/main.ts", "packages/lib/x.ts"];
+    let own = ["packages/lib/src/use.ts", "packages/lib/x.ts"];
+    for (files, spec) in [
+        (member, "@probe/lib/a///../x"),
+        (own, "@probe/lib/a///../x"),
+        (own, "#a///../x"),
+    ] {
+        assert_eq!(
+            target(resolve(&root, &files, spec, Usage::Import)).as_deref(),
+            Some("packages/lib/x.ts"),
+            "{} {spec}",
+            files[0]
+        );
+    }
+    assert!(matches!(
+        resolve(&root, &own, "#a///x/../../x", Usage::Import),
+        Resolution::Unresolved(Reason::TargetNotIndexed)
+    ));
 }

@@ -49,8 +49,10 @@ pub(super) fn lambda_arity_admits(
         shapes,
         type_args_written: r.method_type_arg_count.is_some(),
     };
-    overloads
-        .iter()
+    // An explicit interface implementation is not a candidate for a call on
+    // the declaring type, so it cannot admit the call's lambda arguments.
+    super::explicit_overloads::lookup(overloads)
+        .into_iter()
         .any(|overload| overload_admits(index, file_contexts, idx, overload, &call))
 }
 

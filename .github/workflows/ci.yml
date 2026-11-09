@@ -49,6 +49,15 @@ jobs:
       - name: DCO sign-off checker self-test
         run: sh tools/check-dco-selftest.sh
 
+      - name: Clippy baseline self-test
+        run: sh tools/check-clippy-baseline-selftest.sh
+
+      - name: Support matrix since dates
+        run: sh tools/check-support-matrix-since.sh
+
+      - name: Support matrix since dates self-test
+        run: sh tools/check-support-matrix-since-selftest.sh
+
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
         with:
@@ -88,6 +97,11 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --lib --bins --locked
 
+      - name: Clippy baseline against the merge base
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: sh tools/check-clippy-baseline.sh "$BASE"
+
       - name: Library docs (rustdoc warnings denied)
         env:
           RUSTDOCFLAGS: -D warnings
@@ -96,11 +110,22 @@ jobs:
       - name: Test
         run: cargo test --all-targets
 
+      - name: Native source filename evidence (Linux)
+        run: python3 tools/check-native-paths.py
+
       # The export contract's second reader: a dependency-free Node check
       # streams each pinned export, validates every line against the committed
       # schema and recomputes the trailer's payload digest, then refuses each
-      # negative fixture for its own named reason. It runs on the runner's own
-      # node rather than through a pinned `actions/setup-node`.
+      # negative fixture for its own named reason. The runtime is pinned to one
+      # patch because the runner image's own node decides what this check
+      # tests, so an image update could change the checker's runtime without a
+      # repository change. Setup failure stops the job: there is no
+      # ambient-node fallback.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+
       - name: Fact export round trip (node)
         run: |
           node --version

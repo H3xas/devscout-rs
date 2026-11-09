@@ -6,25 +6,18 @@
 // HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB pointed at a scratch directory
 // outside the mapped root, so no real settings, registry or content store is
 // read or written. The fixture tree is copied, never mapped in place.
+mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Output, Stdio};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-const CENSUS_MIXED: &str = "languages: 1 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 2 .rs (indexed and graphed, path-resolved edges); 1 .md (present, not indexed)";
+const CENSUS_MIXED: &str =
+    "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-cli-rust-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-rust-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_src() -> PathBuf {
@@ -74,7 +67,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -564,8 +557,8 @@ fn unchanged_remap_reuses_everything_and_one_edit_moves_only_its_rows() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v44.json",
-        "graph/fragments-index-v44.json",
+        "graph/fragments-v65.json",
+        "graph/fragments-index-v65.json",
     ];
     let before: Vec<Vec<u8>> = artifacts
         .iter()

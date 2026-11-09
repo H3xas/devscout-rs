@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use tree_sitter::Node;
 
+use super::point::{Extent, Point};
 use super::rs_attrs::{self, PathFact};
 use super::rs_facts_types::{RsImpl, RsModPath};
 use super::rs_fragment_types::{RsFileExtraction, RsFragment, RsItem};
@@ -111,6 +112,7 @@ struct Found {
     line: usize,
     name_line: usize,
     end_line: usize,
+    extent: Extent,
     file_level: bool,
     mark: Mark,
     impl_index: Option<usize>,
@@ -296,13 +298,18 @@ fn record_item(
         value.path_bytes += path.len();
         cost.set(value);
     });
+    let start = span_start(node);
     out.push(Found {
         name: name.clone(),
         kind,
         path,
-        line: span_start_line(node),
+        line: start.line(),
         name_line: name_node.start_position().row + 1,
         end_line: end_line(node),
+        extent: Extent {
+            start,
+            end: Point::end_of(node),
+        },
         file_level: ctx.file_level,
         mark,
         impl_index: ctx.in_impl,
@@ -369,19 +376,19 @@ fn type_head(mut node: Node, src: &[u8]) -> String {
     }
 }
 
-// The first line of an item's span: the first outer doc comment or outer
+// The start of an item's span: the first outer doc comment or outer
 // attribute directly above it. A plain comment among them is passed over but
 // never starts the span; an inner doc comment, an inner attribute, any other
 // node or the start of the body ends the backward walk.
-fn span_start_line(node: Node) -> usize {
-    let mut start = node.start_position().row;
+fn span_start(node: Node) -> Point {
+    let mut start = Point::start_of(node);
     let mut current = node.prev_sibling();
     while let Some(prev) = current {
         match prev.kind() {
-            "attribute_item" => start = prev.start_position().row,
+            "attribute_item" => start = Point::start_of(prev),
             "line_comment" | "block_comment" => {
                 if prev.child_by_field_name("outer").is_some() {
-                    start = prev.start_position().row;
+                    start = Point::start_of(prev);
                 } else if prev.child_by_field_name("inner").is_some() {
                     break;
                 }
@@ -390,7 +397,7 @@ fn span_start_line(node: Node) -> usize {
         }
         current = prev.prev_sibling();
     }
-    start + 1
+    start
 }
 
 // The line of an item's last character: a node that ends right after a line
@@ -425,6 +432,8 @@ fn dedupe(found: Vec<Found>) -> Vec<RsItem> {
                 line: f.line,
                 name_line: f.name_line,
                 end_line: f.end_line,
+                start_at: Some(f.extent.start),
+                end_at: Some(f.extent.end),
             }
         })
         .collect()

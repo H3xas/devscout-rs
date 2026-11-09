@@ -104,6 +104,38 @@ pub(super) fn type_fact(
     })
 }
 
+// The fact a `foreach` header writes when the grammar reads
+// `(Box < Item) > x` as a comparison: the base and type argument
+// `member_scope::recovered_generic_type` read off that header, in the exact
+// shape `type_fact` gives the same type written where the grammar parses it.
+// Equal by every field, so the recovered loop variable and an ordinary
+// explicitly typed declaration of it are one fact rather than a conflict. An
+// argument naming a type parameter of the enclosing type or method takes the
+// same wildcard descriptor an ordinary declaration of it takes.
+pub(super) fn recovered_generic_fact(
+    base: &str,
+    argument: &str,
+    type_params: &HashSet<String>,
+) -> Fact {
+    let argument = if type_params.contains(argument) {
+        "*"
+    } else {
+        argument
+    };
+    Fact {
+        type_name: base.to_string(),
+        qualified_type: None,
+        descriptor: Some(format!("{base}<{argument}>")),
+        receiver_admissible: true,
+        args: Some(vec![argument.to_string()]),
+        call: None,
+        awaited: false,
+        is_array: false,
+        nullable: false,
+        lambda: None,
+    }
+}
+
 // A direct named child of `node` with kind `target`, or -- when the direct
 // child is an `await_expression` -- that same kind one level INSIDE it:
 // `var x = await Q.M()` puts `await_expression` as the declarator's direct
@@ -161,6 +193,22 @@ fn cast_expression_fact(
         .into_iter()
         .find(|c| c.kind() == "cast_expression")?;
     type_fact(cast.child_by_field_name("type"), src, type_params)
+}
+
+// `var x = e as T` -- the same declarator scan again, for an `as_expression`'s
+// own TYPE operand. C# gives `e as T` the type `T`, so the fact is the one a
+// cast to the same written type gives. The operand can be any expression; only
+// the right-hand type matters here. A parenthesized `as` or one under `!` does
+// not present the `as_expression` as the declarator's direct child, so those
+// shapes keep their answers.
+fn as_expression_fact(declarator: Node, src: &[u8], type_params: &HashSet<String>) -> Option<Fact> {
+    let as_expr = named_children(declarator)
+        .into_iter()
+        .find(|c| c.kind() == "as_expression")?;
+    let type_node = as_expr
+        .child_by_field_name("right")
+        .or_else(|| named_children(as_expr).into_iter().last())?;
+    type_fact(Some(type_node), src, type_params)
 }
 
 fn literal_initializer_fact(declarator: Node, src: &[u8]) -> Option<Fact> {
@@ -504,6 +552,7 @@ fn visit_member_facts(
             let fact = if is_var {
                 new_expression_fact(decl, src, type_params)
                     .or_else(|| cast_expression_fact(decl, src, type_params))
+                    .or_else(|| as_expression_fact(decl, src, type_params))
                     .or_else(|| literal_initializer_fact(decl, src))
             } else {
                 declared.clone()
@@ -590,7 +639,7 @@ fn visit_member_facts(
     for name in untyped_declared_names(n, src) {
         table.declare(Some(name), None, n);
     }
-    table.note_misread_loop(n, src);
+    table.note_misread_loop(n, src, type_params);
     for c in named_children(n) {
         visit_member_facts(
             c,

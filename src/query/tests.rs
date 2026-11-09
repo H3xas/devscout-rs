@@ -1,8 +1,6 @@
 use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::refs_tables::edge_loc;
 use crate::graph;
@@ -26,22 +24,17 @@ mod name_hint;
 mod next;
 mod pick;
 mod read;
+mod read_find_lossy;
 mod refs_bare_member;
 mod refs_enum;
+mod refs_lossy;
 mod refs_tables;
 mod symbol;
 mod test_path;
 mod ts_edges;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_repo_root(label: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-query-test-{label}-{nanos}-{n}"));
+    let dir = crate::test_process::fresh_dir(&format!("scout-query-test-{label}"));
     fs::create_dir_all(dir.join(".git")).unwrap();
     dir
 }
@@ -58,8 +51,7 @@ fn write_manifest_fixture(root: &Path, files: &[&str]) {
             serde_json::json!({"purpose": "x", "mtime": 1, "source": "ast"}),
         );
     }
-    let manifest =
-        serde_json::json!({"built_at_head": "deadbeef", "scoped_dirs": ["."], "entries": entries});
+    let manifest = serde_json::json!({"path_encoding": "unix-hex-v1", "built_at_head": "deadbeef", "scoped_dirs": ["."], "entries": entries});
     fs::write(
         dir.join("manifest.json"),
         serde_json::to_string(&manifest).unwrap(),
@@ -87,8 +79,10 @@ fn dummy_stats() -> graph::Stats {
     }
 }
 
+// Runs the containment pass as `map` does: these hand-built edges carry no
+// parser points, so the line rule marks them and `read` answers as before.
 fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
-    graph::Graph {
+    let mut g = graph::Graph {
         schema_version: graph::GRAPH_SCHEMA_VERSION,
         built_at_head: Some("deadbeef".to_string()),
         defs,
@@ -99,7 +93,9 @@ fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
-    }
+    };
+    graph::mark_inside(&mut g);
+    g
 }
 
 /// `make_graph` plus a `.csproj` project model -- `load_graph_index`
@@ -130,6 +126,7 @@ fn def(id: &str, name: &str, namespace: &str, kind: &str, file: &str, line: usiz
         also_in: vec![],
         end_line: 0,
         local: false,
+        extent: Default::default(),
     }
 }
 
@@ -160,6 +157,7 @@ fn def_also(
             .collect(),
         end_line: 0,
         local: false,
+        extent: Default::default(),
     }
 }
 
@@ -170,6 +168,7 @@ fn inherits(from_file: &str, from_line: usize, to: &str, to_file: &str) -> graph
         to: to.into(),
         to_file: to_file.into(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -180,6 +179,7 @@ fn uses_type(from_file: &str, from_line: usize, to: &str, to_file: &str) -> grap
         to: to.into(),
         to_file: to_file.into(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -194,6 +194,7 @@ fn uses_member(from_file: &str, from_line: usize, to: &str, to_file: &str) -> gr
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -215,6 +216,7 @@ fn heuristic_uses_member(
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -231,6 +233,7 @@ fn ext_uses_member(from_file: &str, from_line: usize, to: &str, to_file: &str) -
         member: None,
         source: None,
         overload_signature: None,
+        inside: Default::default(),
     }
 }
 
@@ -241,6 +244,7 @@ fn heuristic_uses_type(from_file: &str, from_line: usize, to: &str, to_file: &st
         to: to.into(),
         to_file: to_file.into(),
         heuristic: true,
+        inside: Default::default(),
     }
 }
 
@@ -531,8 +535,7 @@ fn ctor_di_to(
 /// entry point, whatever its in-degree), `Core/Shared.cs` only by
 /// IN-DEGREE. `Core/Plain.cs` is neither and must keep expanding.
 /// `Core/S5.cs`'s edge into `Core/Shared.cs` is a heuristic guess, so the
-/// in-degree it contributes is the proof that the index spans both edge
-/// kinds.
+/// in-degree it contributes is the proof that the index spans both edge kinds.
 fn hub_fixture_graph() -> graph::Graph {
     let mut defs = vec![
         def(

@@ -9,24 +9,19 @@
 //! dir -- the same isolation rule and per-file helpers as the other `cli_*`
 //! tests, since each tests/*.rs file compiles as its own binary.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::Value;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-ts-query-edges-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-ts-query-edges-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -88,7 +83,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)

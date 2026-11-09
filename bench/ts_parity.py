@@ -29,7 +29,7 @@ ARM_VERBS = {"devscout-base": DEVSCOUT_VERBS, "devscout-head": DEVSCOUT_VERBS, "
 # Pre-registered files each step reads; the step re-checks them against the manifest itself.
 RUN_INPUTS = ("templates.tsv", "seeds.json")
 # Exit codes each arm answers with: devscout exits 3 for a resolved seed with an empty
-# answer (docs/answer-contract.md); any other code is a failed run that answers nothing.
+# answer (docs/reference/json-output.md); any other code is a failed run that answers nothing.
 ANSWER_EXITS = {"devscout-base": (0, 3), "devscout-head": (0, 3), "crg": (0,)}
 # The peer exits 0 on its own errors, so its payload status decides; not_found is its answer
 # for a name it holds no node for.

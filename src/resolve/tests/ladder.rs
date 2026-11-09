@@ -2,14 +2,9 @@ use super::*;
 
 #[test]
 fn resolve_graph_threads_the_real_head_hash_through_built_at_head() {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("scout-resolve-head-test-{nanos}"));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::test_process::fresh_dir("scout-resolve-head-test");
     let run = |args: &[&str]| {
-        assert!(std::process::Command::new("git")
+        assert!(crate::test_process::git_command()
             .args(args)
             .current_dir(&dir)
             .status()
@@ -58,6 +53,7 @@ fn alias_wins_over_an_otherwise_ambiguous_simple_name() {
                     alias: "Cash".into(),
                     target: "A.Money".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![type_ref("uses-type", "Cash", None, "C")],
             ),
@@ -92,6 +88,7 @@ fn local_alias_shadows_a_same_named_global_alias() {
                     alias: "Cash".into(),
                     target: "A.Money".into(),
                     global: true,
+                    namespace: String::new(),
                 }],
                 vec![],
             ),
@@ -104,6 +101,7 @@ fn local_alias_shadows_a_same_named_global_alias() {
                     alias: "Cash".into(),
                     target: "B.Money".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![type_ref("uses-type", "Cash", None, "C")],
             ),

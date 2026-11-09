@@ -19,11 +19,25 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. There are no test-only
-dependencies beyond a stable Rust toolchain; nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite has one test-only
+dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
+process on Linux and macOS. Nothing in the test suite reaches the network.
+
+**Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
+matrix and requires every expected filesystem case to pass, with no missing or ignored cases.
+Fixture creation failure fails the test. On macOS, native filename cases are explicitly ignored
+with a reason; byte/codec/parser and native argv tests still run. macOS skips do not provide Linux
+execution evidence.
 
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
+
+**Documented commands.** `cargo test --test documented_commands` runs every `console` block of
+`README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
+`docs/sample/`. If a command prints other output than its example, the test fails and names the
+page, the line, the expected lines and the actual output. When a command exits with another status
+than the page declares, the test also fails. A change to a documented output updates its example
+in the same change.
 
 Before opening a pull request, run:
 
@@ -31,8 +45,10 @@ Before opening a pull request, run:
 cargo fmt --all -- --check
 cargo clippy --lib --bins
 cargo clippy --all-targets
+sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
 sh tools/check-size-and-complexity.sh
+sh tools/check-support-matrix-since.sh
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
@@ -42,17 +58,19 @@ row or a row names a module that no longer exists, and CI runs it on every push.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 
-Two clippy lints are denied and CI gates on them: `too_many_lines` at 100 lines and
-`cognitive_complexity` at 25, with the thresholds in `clippy.toml`. Both gate library and
-binary code only — CI runs `cargo clippy --lib --bins --locked`, never against `--tests`, so
-test code is exempt by design and a long or complex test function trips neither lint. A
-function under `src/` that trips either is split; an existing one that cannot be is carried
-by a single `#[allow(...)]` attribute whose `reason` says why, and `tools/size-ratchet.toml`
-caps how many of those attributes the tree may hold. That same ratchet caps every file under
-`src/` at 800 lines, except the large files it names individually at their current length.
+Two clippy lints are denied at their default thresholds: `too_many_lines` at 100 lines and
+`cognitive_complexity` at 25. The denies are crate attributes on each shipped crate root,
+guarded by `not(test)`. They gate shipped code only, so a long or complex test function
+trips neither lint, and `cargo clippy --all-targets` exits 0. A function under `src/` that
+trips either is split. An existing one that cannot be is carried by a single
+`#[allow(...)]` attribute whose `reason` says why. `tools/size-ratchet.toml` caps how many
+of those attributes the tree may hold. That same ratchet caps every file under `src/` at
+800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption.
+check rejects an oversized file and an extra exemption. CI also runs
+`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
+all targets, including tests, while allowing the existing baseline.
 
 `cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
 `too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing
@@ -72,6 +90,19 @@ cargo deny check
 
 Its policy lives in `deny.toml` at the repo root.
 
+## Fragment cache policy
+
+Release preparation changes the numeric fragment cache/index generation once when opening or
+preparing a release and records one cache-rebuild Upgrade bullet. Feature changes take no number:
+the build hashes the complete `src/` tree and `Cargo.lock`, including source-package builds without
+Git. Both persisted headers must match that build identity, payload form and owner before reuse.
+
+An in-flight branch merging the release target keeps its established generation. Drop the branch's
+local numeric bump, new version-history comment and duplicate upgrade notice; retain the feature
+change, adapt its tests and regenerate storage documentation if needed. A moved target alone does
+not call for another number. Within a release, a changed build replaces the same cache/index paths
+on the next `map`; the identical build stays warm on unchanged input.
+
 ## Developer Certificate of Origin
 
 Every commit must carry a sign-off certifying you wrote it or otherwise have the right to
@@ -90,8 +121,32 @@ force-push before merge; CODEOWNERS review does not substitute for the DCO trail
 
 - Keep changes focused; unrelated cleanup belongs in its own PR.
 - Add or update tests for behavior you add or change.
-- Update `CHANGELOG.md` under `[Unreleased]` for anything user-visible.
+- Update `CHANGELOG.md` under `[Unreleased]` for anything user-visible (see
+  [Changelog](#changelog)).
 - Fill in the pull request template, including the DCO checkbox.
+
+## Changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Write every
+entry for the reader who upgrades the tool.
+
+- **Categories.** Under a version heading, use only `Added`, `Changed`, `Deprecated`,
+  `Removed`, `Fixed`, `Security` and `Upgrade`.
+- **Size.** One bullet has at most 3 lines, and no line of a bullet is longer than 100
+  characters. A bullet says what changed for the user, and it links to the docs for detail.
+  Do not name an internal constant. Describe its effect instead.
+- **`### Upgrade`.** Add an `Upgrade` subsection for work the reader must do: a re-index, a
+  configuration change or another step. A change of the graph schema, the fragment
+  generation, the answer `schema_version` or the manifest version always needs one.
+- **Compare links.** Every tagged version heading has one link definition. `[Unreleased]`
+  compares the newest version tag with `HEAD`. Each dated version compares the next older
+  tag with its own tag. The oldest tagged version links its tree. `[0.1.0]` has no tag and
+  no definition.
+- **Ledger.** A deprecation adds a row to the deprecation ledger in
+  [the stability page](docs/reference/stability.md). The row names the tier, the release
+  that deprecates, the due release and the replacement. A new Experimental surface adds a
+  `trial` row with its due release. The release that reaches the due version records Go or
+  Drop.
 
 ## Reaching release-gate confidence locally
 

@@ -48,7 +48,8 @@ about a position in it.
 ### Edge keys by kind
 
 `kind` is the edge's own kind, the same one the graph records. The keys after it
-are the recorded fields, renamed to camelCase, in this order:
+are the recorded fields, renamed to camelCase, in the order that a line of that
+kind writes them:
 
 | `kind` | Keys after `file`, `line`, `kind` |
 | --- | --- |
@@ -56,11 +57,11 @@ are the recorded fields, renamed to camelCase, in this order:
 | `uses-member` | `to`, `toFile`, `tier` (`ext`/`guess`), `heuristic`, `source` (`semantic`/`semantic-discovered`), `member`, `overloadSignature` |
 | `imports` | `target` (a C# `using`: a namespace, resolving to no file) |
 | `ambiguous` | `origin`, `raw`, `candidates[{id,file}]`, `candidateCount` |
-| `ctor-di` | `iface`, `resolution` (`plain`, `closed`, `open-generic`, `ambiguous`, `infra`, `unresolved`), `args`, `to`, `candidates[{id,file}]` |
-| `import` | `target`, `toFile`, `via`, `boundDefs` |
+| `ctor-di` | `to`, `candidates[{id,file}]`, `iface`, `resolution` (`plain`, `closed`, `open-generic`, `ambiguous`, `infra`, `unresolved`), `args` |
+| `import` | `toFile`, `target`, `via`, `boundDefs` |
 | `call`, `jsx-use`, `dispatch` | `to`, `toFile` |
 | `implements`, `overrides` | `to`, `toFile`, `member` |
-| `bus-hop` | `message`, `to`, `toFile`, `hopEvidence` |
+| `bus-hop` | `to`, `toFile`, `message`, `hopEvidence` |
 
 A `bus-hop` line's own `hopEvidence` is the recorded evidence word for the consumer
 shape the hop was established through. It is a different fact from the line's
@@ -130,7 +131,8 @@ them against different things.
 
 `analysis` — the inputs the analysis depended on: `devscoutVersion`,
 `graphSchemaVersion`, `fragmentGeneration`, `indexStateVersion`, `configInputs`
-(each configuration input's recorded digest), `compilerFacts` (the digest of the
+(each configuration input's recorded digest, or `null` for an input that the map
+looked for and did not find, or found and could not read), `compilerFacts` (the digest of the
 admitted compiler-fact artifact as it was read, or `none`), and `semanticLane`
 (the run's lane state, or `none`).
 
@@ -185,12 +187,13 @@ lines themselves rather than over a table of them.
 The header's `freshness` is the query vocabulary observed at export time:
 `fresh`, `stale` (with `indexedHead`, `currentHead` and `changedFiles`), or
 `unknown` with a reason (`no-index-state`, `git-unavailable`, `other-worktree`,
-`validation-budget`, `index-changed`). A stale index, or one published by another
-worktree, still exports and is labelled — the consumer decides what to do with
+`validation-budget`, `digest-table-unavailable`, `index-changed`). A stale index, or one
+published by another worktree, still exports and is labelled — the consumer decides what to do with
 it.
 
 An export refuses when it cannot state what it read, or when the index moves
-under it. One stderr line, exit status 1, no stream on stdout, no `--out` file:
+under it. One stderr line, exit status 1, no stream on stdout, and no creation or
+replacement of the requested `--out` file:
 
 ```text
 devscout export: refused (<reason>): <detail>; run `devscout map`, then export again
@@ -200,14 +203,27 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | --- | --- |
 | `no-index` | No repository, or a repository with neither a record nor a graph |
 | `no-index-state` | A graph with no published record: an index from before provenance was recorded, or a tree outside Git |
-| `legacy-index` | A record or digest table this build cannot certify |
+| `legacy-index` | An uncertifiable record, a missing digest table, or a pre-existing graph/manifest certification mismatch |
 | `artifact-missing` | A private artifact the export reads is absent |
-| `artifact-unreadable` | A private artifact is present but does not parse |
-| `unknown-generation` | A private artifact is of a generation this build does not know |
-| `index-changed` | A `map` is running, a `map` ran while the export read, or an artifact is not the one the record certifies |
+| `artifact-unreadable` | A private artifact, including the digest table, is present but cannot be read or parsed |
+| `unknown-generation` | An unsupported artifact format/version, or a readable digest table already belonging to another publication generation |
+| `unsupported-path-encoding` | Indexed source coverage contains a non-UTF-8 native path; choose a UTF-8-only scope or rename the source, then remap |
+| `index-changed` | A running/interrupted `map`, or a record/generation or artifact transition observed during export (including a digest table changing during its strict read) |
 
 The export reads one published generation or refuses: it brackets its reads with
-the artifact identities the record certifies and compares them again at the end.
+start and end observations, separately checking the publication certificates. A usable matching
+digest table is required even for a clean tree. Static missing, unreadable, unsupported or
+foreign-generation tables retain the refusal causes above; copied graph/manifest identities
+remain uncertifiable even when their bytes match. These failures do not imply that the index
+moved during export. An observed closing transition takes precedence over a static refusal.
+
+A valid non-UTF-8 source identity anywhere in indexed coverage refuses before stdout or an output
+destination is written, including a source indexed only by the manifest and digest table. An
+existing destination is unchanged. An ignored filename that contributes no indexed source does not
+trigger the refusal. Malformed encoded identities report `artifact-unreadable`. The fact-stream
+schema is unchanged and requires UTF-8-only source coverage; repeating `map` alone cannot remove
+this restriction.
+
 `legacy-index`, `no-index` and `no-index-state` are the compatibility story for
 older indexes — the recovery is always one `devscout map`.
 
@@ -247,18 +263,29 @@ receiver is one of these:
 - a lambda parameter that a catalogue signature types, through nested lambdas
 - a field, property, parameter or explicitly typed local whose written type
   qualifies to a catalogue type
+- a field or property that a C# fragment records with a type, declared in
+  another part of the same partial type, in a repository class on the
+  class-base chain of the enclosing type, or in those places for an enclosing
+  type. The type qualifies in the context of its own declaring file, so the
+  walked file need not import the catalogue namespace
 - a static catalogue type, or the return value of another catalogue call
 - for a chain start (`AddMassTransit`, `AddMassTransitTestHarness`,
   `AddOptions<T>`, `Configure<T>`), any receiver, also a dotted or untyped one
 
-A written name qualifies through the enclosing namespaces, the file's `using`
-directives, the project's `global using` directives, the SDK's implicit usings
-when `ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
+A written name qualifies through the type that holds it. It also qualifies
+through the nested types that this type inherits through its repository
+class-base chain. The same applies to each enclosing type. A base list sees
+only the enclosing types and their inherited nested types. The nested types of
+a base outside the repository stay unknown. A name also qualifies through the
+enclosing namespaces and the file's `using` directives. The project's `global
+using` directives also count. So do the SDK's implicit usings when
+`ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
 items. The name must qualify to exactly one candidate, and that candidate must
-be the catalogue type. A repository type in scope with the same name makes the
-name ambiguous, and the call gives no fact. A chain start gives no fact when a
-repository extension method of the same name is in a namespace that the file
-imports, or when its declared receiver is a repository type.
+be the catalogue type. A
+repository type in scope with the same name makes the name ambiguous, and the
+call gives no fact. A chain start gives no fact when a repository extension
+method of the same name is in a namespace that the file imports, or when its
+declared receiver is a repository type.
 
 The keys follow `family` and `evidence` in this order. A kind omits every key it
 does not state.
@@ -389,3 +416,10 @@ recomputes the payload digest and compares it with the trailer, and refuses a
 `\r`, a missing final newline, a missing trailer and a mismatched digest. It has
 no dependencies and holds one line at a time, so a consumer can lift it as a
 starting point.
+
+The checker decodes the stream as strict UTF-8. It refuses a byte sequence that
+UTF-8 cannot represent with `the stream is not valid UTF-8`. This rule covers a
+sequence that the stream ends in the middle of. A literal `U+FFFD` in the text
+stays valid, because the bytes decide and not the decoded characters. A leading
+byte order mark is not stripped, so it keeps its existing refusal as a line that
+is not JSON.

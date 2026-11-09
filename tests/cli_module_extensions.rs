@@ -11,25 +11,20 @@
 //! a fresh temp dir, so every verb after the first reads the persisted graph
 //! from a new process rather than a warm one.
 
+mod test_process;
+
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::Value;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-module-extensions-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-module-extensions-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -101,7 +96,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -503,10 +498,8 @@ fn module_extensions_ac_4_vouches_javascript_test_paths_and_nothing_near_them() 
 fn module_extensions_ac_5_reports_the_suffixes_and_discloses_them() {
     let fx = Fixture::build("reporting");
     assert!(
-        fx.init_stdout.contains(
-            "languages: 5 .cjs, 2 .cts, 4 .js, 1 .jsx, 14 .mjs, 5 .mts \
-             (indexed and graphed, narrower edge coverage)"
-        ),
+        fx.init_stdout
+            .contains("languages: 5 .cjs, 2 .cts, 4 .js, 1 .jsx, 14 .mjs, 5 .mts (Preview)"),
         "{}",
         fx.init_stdout
     );

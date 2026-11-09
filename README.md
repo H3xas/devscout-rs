@@ -40,31 +40,29 @@ Signed binaries for Linux, macOS and Windows are on the
 
 ## Quickstart
 
-Run these from the root of any repository with C#, TypeScript or Rust in it. The output below
-comes from a small sample of three C# files and eleven TypeScript and JavaScript files:
+Run these from a copy of [`docs/sample/`](docs/sample/). [Getting started](docs/getting-started.md)
+shows how to make the copy. The output below comes from it:
 
 ```console
 $ devscout init --no-hooks
 devscout initialized at ...
-languages: ...
+languages: 6 .cs (Stable); 1 .rs, 3 .ts (Preview); 1 .md (present, not indexed)
 hooks: skipped (--no-hooks)
-map: mapped 14 files under . (preserved 0 agent purposes, downgraded 0 changed, 14 new, 0 removed, 14 ast signatures); graph rebuilt in ... (30 defs, 7 edges)
+map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 29 edges)
 
 $ devscout refs IOrderRepository
-Shop.Data.IOrderRepository  (interface)  1 inbound (showing 1)
+Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
 def: src/IOrderRepository.cs:3
-inbound:
-  inherits (1):
-    src/OrderRepository.cs:3  inherits  public class OrderRepository : IOrderRepository
-  uses-type (0):
-  uses-member (0):
+...
 next: devscout tests Shop.Data.IOrderRepository | devscout impact src/IOrderRepository.cs
 
 $ devscout impact src/OrderRepository.cs --hops 2
-impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  1 files (showing 1)
-affected files: 1  shown: 1  dropped: 0
+impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  3 files (showing 3)
+affected files: 3  shown: 3  dropped: 0 tests=1
 file  hops  via  top-symbols
-src/OrderController.cs  1  3  OrderRepository
+src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
+src/OrderServiceTests.cs  1  1  OrderRepository
+src/OrderController.cs  2  3  OrderService
 next: devscout refs Shop.Data.OrderRepository
 ```
 
@@ -81,35 +79,26 @@ candidate: `--pick N` answers the nth one, and `--pick all` answers each in its 
 
 ## Language support
 
-**C#** (`.cs`) is the complete story: definitions, inheritance, type and member references,
-implementations registered through dependency injection, and candidate message-bus routes, with
-optional compiler-verified enrichment ([Compiler facts](docs/guides/compiler-facts.md)). Which
-constructs produce facts is catalogued in [C# constructs](docs/reference/csharp-constructs.md),
-and the targets the compiler-fact path is qualified on in
-[.NET targets](docs/reference/dotnet-targets.md).
+<!-- support-matrix:begin -->
+devscout indexes C#, TypeScript, JavaScript and Rust. Each language is at one level, and a measurable entry bar decides that level:
 
-**TypeScript and JavaScript** (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) are
-indexed for `find` and file purposes and graphed with imports (tsconfig `paths` and re-export
-barrels), calls, JSX usage and dispatch. `refs`, `read`, `impact` and `tests` read those edges for
-TypeScript and JavaScript alike. File-scope declarations, including declarations in a top-level
-IIFE body, are indexed even without an export. Their references resolve within the same file only,
-except that a default import binds a declaration its file names in `export default <name>` or
-`export { <name> as default }`. Only the statement form `export default <name>` keeps the
-declaration `"local": true`. Access by its own name from another file stays unbound. The clause
-form `export { <name> as default }` exports the declaration, so its row omits `"local"`. An import
-by its own name binds it as for any exported definition. An exported definition wins a bare-name
-tie. JavaScript query quality is not measured.
+| Language | Suffixes | Level |
+| --- | --- | --- |
+| C# | `.cs` | Stable |
+| TypeScript | `.ts` `.tsx` `.mts` `.cts` | Preview |
+| JavaScript | `.js` `.jsx` `.mjs` `.cjs` | Preview |
+| Rust | `.rs` | Preview |
 
-**Angular templates** (`.html`) are read for the components that name them. Each member of an
-exported `@Component({...})` class gets a name row. A member read in the component's
-`templateUrl` file or inline `template` becomes a `uses-member` edge from the template line, so
-`refs <member>` lists the template lines that read it. TypeScript member reads (`this.x` in a
-class) are not indexed, and the `refs` answer prints a note that says so
-([Angular templates](docs/explanation/resolution.md#angular-templates)).
+JavaScript query quality is not measured.
 
-**Rust** (`.rs`) is indexed and graphed through path resolution: modules, `use` scope, calls,
-type uses, trait impls and `#[test]` functions, with no method-call typing
-([Rust constructs](docs/reference/rust-constructs.md)).
+devscout also reads Angular templates (`.html`), XAML markup (`.xaml`) and Resources (`.resw` `.resx`) beside these columns. [Supporting inputs](docs/reference/support-matrix.md#supporting-inputs) names the capability and the limit behind each.
+
+TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
+
+[Compiler facts](docs/guides/compiler-facts.md) and [.NET targets](docs/reference/dotnet-targets.md) describe the optional C# enrichment and its coverage.
+
+[Language support matrix](docs/reference/support-matrix.md) lists every capability, cell by cell, and names the test behind each claim.
+<!-- support-matrix:end -->
 
 Every known gap, one line each: [Limitations](docs/limitations.md).
 
@@ -119,8 +108,10 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
   interface, callers of a member through a base type, the blast radius of a file.
 - **Use `rg`** to find a distinctive string. It is as correct and faster there; the
   [benchmarks](docs/benchmarks/README.md) publish where each tool wins.
-- **Candidates are labelled.** Heuristic rows carry a `tier`; message-bus rows are possible
-  routes, not verified ones. `--no-guess` and `--no-bus` remove them.
+- **Heuristic rows are labelled.** A `uses-member` row carries a `tier`: `ext` or `guess`.
+  Message-bus rows are possible routes (`bus-hop`), not verified ones. `--no-guess`, `--no-dispatch`
+  and `--no-bus` remove them. The [agent guide](docs/agent-guide.md) maps each question to a
+  command.
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 
@@ -135,7 +126,9 @@ with a one-line marker. The index works the same without them.
 
 | I want to | Read |
 | --- | --- |
+| Learn the tool on a sample | [Getting started](docs/getting-started.md) |
 | Find the right page | [Documentation map](docs/README.md) |
+| Work with a coding agent | [Agent guide](docs/agent-guide.md) |
 | Understand the graph, edges, tiers and seeds | [Concepts](docs/concepts.md) |
 | Look up a command, flag or variable | [Reference](docs/README.md#reference) |
 | Enrich C# with compiler-verified facts | [Compiler facts](docs/guides/compiler-facts.md) |
@@ -148,8 +141,9 @@ with a one-line marker. The index works the same without them.
 
 ## Project status
 
-devscout is pre-1.0 and follows semantic versioning; releases are cut from `v*` tags, and a
-minor release may change the artifact layout ([Upgrading](docs/guides/upgrading.md)). Changes:
+devscout is pre-1.0 and follows semantic versioning; releases are cut from `v*` tags, and
+each documented surface has one of four stability tiers
+([Stability policy](docs/reference/stability.md)). Changes:
 [CHANGELOG.md](CHANGELOG.md). Security reports: [SECURITY.md](SECURITY.md). How the project is
 run: [GOVERNANCE.md](GOVERNANCE.md), [MAINTAINERS.md](MAINTAINERS.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).

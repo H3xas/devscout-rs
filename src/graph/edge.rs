@@ -1,13 +1,17 @@
 use serde::{Deserialize, Serialize};
 
 use super::fragment_types::is_false;
+use super::inside::Inside;
+use crate::extract::Point;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Represents `Candidate`.
 pub struct Candidate {
     /// The id value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
     pub id: String,
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
 }
 
@@ -76,42 +80,57 @@ pub enum Edge {
     /// Represents `Inherits`.
     Inherits {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
         heuristic: bool,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     #[serde(rename = "uses-type")]
     /// Represents `UsesType`.
     UsesType {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
         heuristic: bool,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     #[serde(rename = "uses-member")]
     /// Represents `UsesMember`.
     UsesMember {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "is_false")]
         /// The value value.
@@ -146,11 +165,15 @@ pub enum Edge {
         /// built without the semantic layer byte-identical to one built
         /// before this field existed.
         overload_signature: Option<String>,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     #[serde(rename = "imports")]
     /// The value value.
     Imports {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
@@ -161,8 +184,10 @@ pub enum Edge {
     /// Represents `Ambiguous`.
     Ambiguous {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         origin: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
@@ -185,6 +210,7 @@ pub enum Edge {
     #[serde(rename = "ctor-di")]
     CtorDi {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
@@ -222,19 +248,25 @@ pub enum Edge {
     #[serde(rename = "import")]
     Import {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
         target: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The value value.
         via: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         /// The definitions this edge's bindings resolve to (see above).
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifiers")]
         bound_defs: Vec<String>,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// A call or `new` naming an imported or locally-exported
     /// declaration.
@@ -242,26 +274,38 @@ pub enum Edge {
     /// The value value.
     Call {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// A JSX tag naming a component declaration.
     #[serde(rename = "jsx-use")]
     /// The value value.
     JsxUse {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// An action creator or thunk handed to a dispatching call
     /// (`dispatch(...)`, `ofType(...)`).
@@ -269,13 +313,19 @@ pub enum Edge {
     /// The value value.
     Dispatch {
         /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The source line.
         from_line: usize,
         /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// The implementation of a service interface: either a type-level fact
     /// (`member` absent) read off a two-type-argument DI registration call
@@ -291,17 +341,23 @@ pub enum Edge {
     #[serde(rename = "implements")]
     Implements {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The interface member this implementation satisfies; absent for
         /// the type-level, registration-driven fact.
         member: Option<String>,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// An `override` member connected to the nearest in-graph base member of
     /// the same name and arity, matched the same way `implements` is: two or
@@ -310,16 +366,22 @@ pub enum Edge {
     #[serde(rename = "overrides")]
     Overrides {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         /// The value value.
         member: Option<String>,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
     },
     /// A message-bus hop: a publish site whose resolved message reaches a
     /// registered consumer/handler def, both ends resolved through the
@@ -336,14 +398,17 @@ pub enum Edge {
     #[serde(rename = "bus-hop")]
     BusHop {
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         from_file: String,
         /// The value value.
         from_line: usize,
         /// The value value.
         message: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
         to: String,
         /// The value value.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
         to_file: String,
         /// The value value.
         evidence: String,
@@ -394,6 +459,7 @@ impl Edge {
             member,
             source: None,
             overload_signature: None,
+            inside: Inside::default(),
         }
     }
 
@@ -423,7 +489,44 @@ impl Edge {
             member,
             source: Some(provenance),
             overload_signature,
+            inside: Inside::default(),
         }
+    }
+
+    /// The TS-family reference edge of `kind`: `call`, `jsx-use` or
+    /// `dispatch`. `None` for any other kind.
+    pub fn ts_reference(
+        kind: &str,
+        from_file: String,
+        from_line: usize,
+        to: String,
+        to_file: String,
+    ) -> Option<Edge> {
+        let inside = Inside::default();
+        Some(match kind {
+            "call" => Edge::Call {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                inside,
+            },
+            "jsx-use" => Edge::JsxUse {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                inside,
+            },
+            "dispatch" => Edge::Dispatch {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                inside,
+            },
+            _ => return None,
+        })
     }
 
     /// Which population produced this edge, when it names one at all --
@@ -432,6 +535,119 @@ impl Edge {
     pub fn provenance(&self) -> Option<SemanticProvenance> {
         match self {
             Edge::UsesMember { source, .. } => *source,
+            _ => None,
+        }
+    }
+
+    /// The `inside` marker of the nine inbound kinds; `None` on every other
+    /// kind.
+    pub fn inside(&self) -> Option<&Inside> {
+        match self {
+            Edge::Inherits { inside, .. }
+            | Edge::UsesType { inside, .. }
+            | Edge::UsesMember { inside, .. }
+            | Edge::Import { inside, .. }
+            | Edge::Call { inside, .. }
+            | Edge::JsxUse { inside, .. }
+            | Edge::Dispatch { inside, .. }
+            | Edge::Implements { inside, .. }
+            | Edge::Overrides { inside, .. } => Some(inside),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn inside_mut(&mut self) -> Option<&mut Inside> {
+        match self {
+            Edge::Inherits { inside, .. }
+            | Edge::UsesType { inside, .. }
+            | Edge::UsesMember { inside, .. }
+            | Edge::Import { inside, .. }
+            | Edge::Call { inside, .. }
+            | Edge::JsxUse { inside, .. }
+            | Edge::Dispatch { inside, .. }
+            | Edge::Implements { inside, .. }
+            | Edge::Overrides { inside, .. } => Some(inside),
+            _ => None,
+        }
+    }
+
+    /// The edge with its reference at `point`, for the containment pass.
+    #[must_use]
+    pub fn at(mut self, point: Option<Point>) -> Edge {
+        self.set_at(point);
+        self
+    }
+
+    /// Records the parser point of the reference this edge came from.
+    pub fn set_at(&mut self, point: Option<Point>) {
+        if let Some(inside) = self.inside_mut() {
+            *inside = Inside::at(point);
+        }
+    }
+
+    /// The source file and line of an edge of the nine inbound kinds and the
+    /// def ids it is inbound to: its `to`, or the bound definitions of an
+    /// `import` edge.
+    pub(crate) fn inbound_site(&self) -> Option<(&str, usize, Vec<&str>)> {
+        match self {
+            Edge::Inherits {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::UsesType {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::UsesMember {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::Call {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::JsxUse {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::Dispatch {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::Implements {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::Overrides {
+                from_file,
+                from_line,
+                to,
+                ..
+            } => Some((from_file, *from_line, vec![to.as_str()])),
+            Edge::Import {
+                from_file,
+                from_line,
+                bound_defs,
+                ..
+            } => Some((
+                from_file,
+                *from_line,
+                bound_defs.iter().map(String::as_str).collect(),
+            )),
             _ => None,
         }
     }

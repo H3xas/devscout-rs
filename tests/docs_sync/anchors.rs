@@ -5,9 +5,11 @@
 //! published documentation, so the check resolves every inbound link against
 //! the headings the generated page actually carries.
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The GitHub-style slug of a heading: lowercase, spaces to hyphens, everything
 /// that is neither alphanumeric nor a hyphen or underscore dropped.
@@ -37,7 +39,7 @@ pub struct InboundLink {
 /// name. `git ls-files` supplies the set, so a file the repository does not
 /// track cannot make the check pass or fail.
 pub fn inbound_links(root: &Path, pages: &[&str]) -> Result<Vec<InboundLink>, String> {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--", "*.md"])
@@ -58,7 +60,12 @@ pub fn inbound_links(root: &Path, pages: &[&str]) -> Result<Vec<InboundLink>, St
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         let directory = Path::new(relative).parent().unwrap_or(Path::new(""));
-        for target in markdown_links(&text) {
+        for target in destinations(&text).map_err(|line| {
+            format!(
+                "{}:{line}: cannot read the destination of a link",
+                path.display()
+            )
+        })? {
             let Some((file, fragment)) = target.split_once('#') else {
                 continue;
             };
@@ -86,9 +93,95 @@ pub fn inbound_links(root: &Path, pages: &[&str]) -> Result<Vec<InboundLink>, St
     Ok(links)
 }
 
-// `[text](target)`: the target of every inline link whose target carries a
-// fragment. Images and reference-style links are not page links.
-fn markdown_links(text: &str) -> Vec<String> {
+/// Every link target in `text`, from both link forms: an inline link whose
+/// target carries a fragment, and every link reference definition, whether or
+/// not a reference uses it. A line either form cannot be read on stops the
+/// whole read with its line number, so no malformed link is skipped.
+fn destinations(text: &str) -> Result<Vec<String>, usize> {
+    let mut destinations = Vec::new();
+    for (offset, line) in text.lines().enumerate() {
+        match link_definition(line) {
+            LinkDefinition::None => {}
+            LinkDefinition::Unreadable => return Err(offset + 1),
+            LinkDefinition::Destination(destination) if destination.starts_with("http") => {}
+            LinkDefinition::Destination(destination) => destinations.push(destination.to_string()),
+        }
+    }
+    destinations.extend(
+        inline_destinations(text)?
+            .into_iter()
+            .map(|(_, destination)| destination),
+    );
+    Ok(destinations)
+}
+
+enum LinkDefinition<'a> {
+    None,
+    Unreadable,
+    Destination(&'a str),
+}
+
+/// A definition line: a label in brackets, a colon, then a destination. The
+/// label is not empty, holds no `]` and does not start with `^`, which marks a
+/// footnote definition rather than a link. A line with a definition's shape but
+/// an unreadable destination is `Unreadable`, never `None`.
+fn link_definition(line: &str) -> LinkDefinition<'_> {
+    let Some(rest) = strip_containers(line).strip_prefix('[') else {
+        return LinkDefinition::None;
+    };
+    let Some(close) = rest.find(']') else {
+        return LinkDefinition::None;
+    };
+    let label = &rest[..close];
+    let Some(rest) = rest[close + 1..].strip_prefix(':') else {
+        return LinkDefinition::None;
+    };
+    if label.is_empty() || label.starts_with('^') {
+        return LinkDefinition::None;
+    }
+    match read_destination(rest) {
+        Some(destination) => LinkDefinition::Destination(destination),
+        None => LinkDefinition::Unreadable,
+    }
+}
+
+/// The container prefixes a definition line may carry: leading whitespace,
+/// block-quote markers and list markers, in any order and any number.
+fn strip_containers(mut line: &str) -> &str {
+    loop {
+        let rest = line.trim_start();
+        if let Some(rest) = rest.strip_prefix('>') {
+            line = rest;
+            continue;
+        }
+        if let Some(rest) = list_marker(rest) {
+            line = rest;
+            continue;
+        }
+        return rest;
+    }
+}
+
+fn list_marker(line: &str) -> Option<&str> {
+    match line.chars().next() {
+        Some('-' | '*' | '+') => return line[1..].strip_prefix(' '),
+        Some(character) if character.is_ascii_digit() => {}
+        _ => return None,
+    }
+    let digits = line
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(line.len());
+    let rest = line[digits..]
+        .strip_prefix('.')
+        .or_else(|| line[digits..].strip_prefix(')'))?;
+    rest.strip_prefix(' ')
+}
+
+/// `[text](target)`: the destination of every inline link whose raw target
+/// carries a fragment. An image and a target that already starts with `http`
+/// are not page links. A value returned is the destination alone, without the
+/// title and without the angle brackets.
+fn inline_destinations(text: &str) -> Result<Vec<(usize, String)>, usize> {
     let mut links = Vec::new();
     let bytes = text.as_bytes();
     let mut index = 0usize;
@@ -105,13 +198,64 @@ fn markdown_links(text: &str) -> Vec<String> {
         let Some(close) = text[start..].find(')').map(|offset| start + offset) else {
             break;
         };
-        let target = text[start..close].trim().to_string();
-        if target.contains('#') && !target.starts_with("http") {
-            links.push(target);
+        let raw = text[start..close].trim();
+        let line = text[..index].bytes().filter(|byte| *byte == b'\n').count() + 1;
+        if raw.contains('#') && !raw.starts_with("http") {
+            match read_destination(raw) {
+                Some(destination) if destination.starts_with("http") => {}
+                Some(destination) => links.push((line, destination.to_string())),
+                None => return Err(line),
+            }
         }
         index = close + 1;
     }
-    links
+    Ok(links)
+}
+
+/// The destination of a link target in either link form: bare, a run of
+/// non-whitespace, or in angle brackets, which hold no `<`, `>` or line break.
+/// Either form may carry one title in double quotes, single quotes or
+/// parentheses, on the same line, and nothing but whitespace may follow it.
+fn read_destination(text: &str) -> Option<&str> {
+    let text = text.trim_start();
+    let (destination, rest) = if let Some(inside) = text.strip_prefix('<') {
+        let close = inside.find('>')?;
+        (&inside[..close], &inside[close + 1..])
+    } else {
+        let end = text
+            .find(|character: char| character.is_whitespace())
+            .unwrap_or(text.len());
+        (&text[..end], &text[end..])
+    };
+    if destination.is_empty()
+        || destination
+            .chars()
+            .any(|character| matches!(character, '<' | '>' | '\n'))
+    {
+        return None;
+    }
+    if !only_a_title_follows(rest) {
+        return None;
+    }
+    Some(destination)
+}
+
+fn only_a_title_follows(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    if rest.is_empty() {
+        return true;
+    }
+    let close = match rest.chars().next() {
+        Some('"') => '"',
+        Some('\'') => '\'',
+        Some('(') => ')',
+        _ => return false,
+    };
+    let body = &rest[1..];
+    let Some(end) = body.find(close) else {
+        return false;
+    };
+    body[end + close.len_utf8()..].trim().is_empty()
 }
 
 /// The slugs a page's headings answer to.

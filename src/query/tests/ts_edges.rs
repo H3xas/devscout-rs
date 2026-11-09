@@ -10,6 +10,7 @@ fn call(from: &str, line: usize, to_file: &str, name: &str) -> graph::Edge {
         from_line: line,
         to: format!("{to_file}#{name}"),
         to_file: to_file.into(),
+        inside: Default::default(),
     }
 }
 
@@ -19,6 +20,7 @@ fn jsx_use(from: &str, line: usize, to_file: &str, name: &str) -> graph::Edge {
         from_line: line,
         to: format!("{to_file}#{name}"),
         to_file: to_file.into(),
+        inside: Default::default(),
     }
 }
 
@@ -28,6 +30,7 @@ fn dispatch_edge(from: &str, line: usize, to_file: &str, name: &str) -> graph::E
         from_line: line,
         to: format!("{to_file}#{name}"),
         to_file: to_file.into(),
+        inside: Default::default(),
     }
 }
 
@@ -39,6 +42,7 @@ fn import(from: &str, line: usize, to_file: &str, bound: &[&str]) -> graph::Edge
         to_file: to_file.into(),
         via: None,
         bound_defs: bound.iter().map(|n| format!("{to_file}#{n}")).collect(),
+        inside: Default::default(),
     }
 }
 

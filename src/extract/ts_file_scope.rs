@@ -2,15 +2,18 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::point::{Extent, Point};
 use super::text::{named_children, text};
 use super::ts_fragment_types::TsFragmentDef;
 use super::ts_purpose::{ts_declared_name, ts_pattern_names};
+use super::ts_string_value::string_value;
 
 #[derive(Debug, Clone)]
 pub(super) struct TsDecl {
     pub kind: &'static str,
     pub line: usize,
     pub end_line: usize,
+    pub extent: Extent,
     require_bound: bool,
 }
 
@@ -27,14 +30,7 @@ impl TsDecls {
         }
     }
 
-    fn add(
-        &mut self,
-        name: String,
-        kind: &'static str,
-        line: usize,
-        end_line: usize,
-        require_bound: bool,
-    ) {
+    fn add(&mut self, name: String, kind: &'static str, extent: Extent, require_bound: bool) {
         if name.is_empty() || self.by_name.contains_key(&name) {
             return;
         }
@@ -43,14 +39,15 @@ impl TsDecls {
             name,
             TsDecl {
                 kind,
-                line,
-                end_line,
+                line: extent.start.line(),
+                end_line: extent.end.line(),
+                extent,
                 require_bound,
             },
         );
     }
 
-    fn add_declaration(&mut self, node: Node, src: &[u8]) {
+    fn add_declaration(&mut self, node: Node, src: &[u8], admit_require_bound: bool) {
         let Some(kind) = ts_decl_kind(node) else {
             return;
         };
@@ -60,26 +57,24 @@ impl TsDecls {
                     continue;
                 }
                 let require_bound = require_spec(declarator, src).is_some();
+                if require_bound && !admit_require_bound {
+                    continue;
+                }
                 let name_node = declarator.child_by_field_name("name");
-                let line = name_node.unwrap_or(declarator).start_position().row + 1;
+                let extent = Extent {
+                    start: Point::start_of(name_node.unwrap_or(declarator)),
+                    end: Point::end_of(declarator),
+                };
                 for name in ts_pattern_names(name_node, src) {
-                    self.add(
-                        name,
-                        kind,
-                        line,
-                        declarator.end_position().row + 1,
-                        require_bound,
-                    );
+                    self.add(name, kind, extent, require_bound);
                 }
             }
         } else {
-            self.add(
-                ts_declared_name(node, src),
-                kind,
-                node.start_position().row + 1,
-                node.end_position().row + 1,
-                false,
-            );
+            let extent = Extent {
+                start: Point::start_of(node),
+                end: Point::end_of(node),
+            };
+            self.add(ts_declared_name(node, src), kind, extent, false);
         }
     }
 }
@@ -109,13 +104,7 @@ pub(super) fn require_spec(declarator: Node, src: &[u8]) -> Option<String> {
     if first.kind() != "string" {
         return None;
     }
-    Some(
-        named_children(first)
-            .into_iter()
-            .find(|n| n.kind() == "string_fragment")
-            .map(|n| text(n, src))
-            .unwrap_or_default(),
-    )
+    string_value(first, src)
 }
 
 fn declaration_of(stmt: Node) -> Node {
@@ -175,37 +164,107 @@ fn bodies_at_level(container: Node) -> Vec<Node> {
     bodies
 }
 
-pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> (TsDecls, TsDecls) {
+/// A literal `require` binding, scoped to the collected IIFE body that declares
+/// it. The binding never becomes a definition, and inside its own body it
+/// hides the bare name from a declaration elsewhere in the file.
+pub(super) struct RequireBindings {
+    ranges: HashMap<String, Vec<(usize, usize)>>,
+}
+
+impl RequireBindings {
+    fn new() -> Self {
+        Self {
+            ranges: HashMap::new(),
+        }
+    }
+
+    fn record(&mut self, body: Node, src: &[u8]) {
+        let range = (body.start_byte(), body.end_byte());
+        for name in require_bound_names(body, src) {
+            let ranges = self.ranges.entry(name).or_default();
+            if !ranges.contains(&range) {
+                ranges.push(range);
+            }
+        }
+    }
+
+    /// Whether `at` names a binding declared by a literal `require` in an IIFE
+    /// body that encloses it. Node offsets come from the same parse as the
+    /// recorded body ranges, so a same-line sibling is told apart from the
+    /// binding's own body.
+    pub(super) fn withholds(&self, name: &str, at: Node) -> bool {
+        let (start, end) = (at.start_byte(), at.end_byte());
+        self.ranges
+            .get(name)
+            .is_some_and(|ranges| ranges.iter().any(|&(s, e)| s <= start && end <= e))
+    }
+}
+
+fn require_bound_names(body: Node, src: &[u8]) -> Vec<String> {
+    let mut names = Vec::new();
+    for stmt in named_children(body) {
+        if !matches!(stmt.kind(), "lexical_declaration" | "variable_declaration") {
+            continue;
+        }
+        for declarator in named_children(stmt) {
+            if declarator.kind() != "variable_declarator" || require_spec(declarator, src).is_none()
+            {
+                continue;
+            }
+            names.extend(ts_pattern_names(
+                declarator.child_by_field_name("name"),
+                src,
+            ));
+        }
+    }
+    names
+}
+
+pub(super) struct TsFileScope {
+    pub program: TsDecls,
+    pub iife: TsDecls,
+    pub require_bindings: RequireBindings,
+}
+
+pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
     let mut top = TsDecls::new();
     for stmt in named_children(program) {
-        top.add_declaration(declaration_of(stmt), src);
+        top.add_declaration(declaration_of(stmt), src, true);
     }
-    let mut inside = TsDecls::new();
+    let mut iife = TsDecls::new();
+    let mut require_bindings = RequireBindings::new();
     let mut pending = bodies_at_level(program);
     while !pending.is_empty() {
         pending.sort_by_key(Node::start_byte);
         let body = pending.remove(0);
+        require_bindings.record(body, src);
         for stmt in named_children(body) {
-            inside.add_declaration(stmt, src);
+            // A require-bound declarator never becomes a definition, so it
+            // must not reserve the first-wins slot of a same-name concrete
+            // declaration in a sibling wrapper.
+            iife.add_declaration(stmt, src, false);
         }
         pending.extend(bodies_at_level(body));
     }
-    (top, inside)
+    TsFileScope {
+        program: top,
+        iife,
+        require_bindings,
+    }
 }
 
 pub(super) fn local_defs(
-    top: &TsDecls,
-    inside: &TsDecls,
+    scope: &TsFileScope,
     exported: &[String],
     imported: &HashSet<String>,
 ) -> Vec<TsFragmentDef> {
     let exported: HashSet<&str> = exported.iter().map(String::as_str).collect();
     let mut out = Vec::new();
-    for (nested, table) in [(false, top), (true, inside)] {
+    for (nested, table) in [(false, &scope.program), (true, &scope.iife)] {
         for name in &table.order {
             if exported.contains(name.as_str())
                 || imported.contains(name)
-                || (nested && top.by_name.contains_key(name))
+                || (nested && scope.program.by_name.contains_key(name))
             {
                 continue;
             }
@@ -219,6 +278,8 @@ pub(super) fn local_defs(
                 line: decl.line,
                 end_line: decl.end_line,
                 local: true,
+                start_at: Some(decl.extent.start),
+                end_at: Some(decl.extent.end),
             });
         }
     }

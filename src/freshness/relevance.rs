@@ -8,12 +8,20 @@
 //!   `walk::list_source_files` would hand `map`;
 //! - a **configuration input**: a `.csproj`, `Directory.Build.props` or
 //!   `Cargo.toml` that `project::discover` or `rsgraph::crates::discover`
-//!   reads.
+//!   reads, or a `tsconfig.json` or `tsconfig.base.json` that TypeScript
+//!   resolution reads from above the scope.
+//!
+//! A query also watches each input the record names, and, when the published
+//! `map` read package files, every `package.json` and `pnpm-workspace.yaml`
+//! that walk reaches ([`is_watched`]).
 //!
 //! Whether a path that passes the shape test is really a regular file (the walk
 //! skips symlinks) is a candidate-evaluation question, not this predicate's: the
 //! shape alone selects candidates, and the digest comparison then decides.
 
+use std::collections::BTreeMap;
+
+use crate::tsgraph::PACKAGE_WALK_SKIP;
 use crate::walk::{SKIP_DIRS, SOURCE_EXT};
 
 /// Whether `rel` (a `/`-joined repo-relative path) falls under one of `scope`'s
@@ -21,9 +29,8 @@ use crate::walk::{SKIP_DIRS, SOURCE_EXT};
 /// under `dir/`.
 #[must_use]
 pub fn is_within_scope(rel: &str, scope: &[String]) -> bool {
-    scope
-        .iter()
-        .any(|d| d == "." || rel == d || rel.starts_with(&format!("{d}/")))
+    crate::repo_path::RepoPath::from_key(rel)
+        .is_ok_and(|path| scope.iter().any(|dir| path.in_scope(dir)))
 }
 
 /// The directory part of a `/`-joined relative path, `""` at the repo root.
@@ -48,25 +55,23 @@ fn has_skipped_component(dir: &str) -> bool {
     dir.split('/').any(|part| SKIP_DIRS.contains(&part))
 }
 
-/// The substring from a file name's last `.` onward, matching
-/// `walk::extension_of` (and therefore [`SOURCE_EXT`]'s own matching rule).
-fn extension_of(name: &str) -> &str {
-    match name.rfind('.') {
-        Some(i) => &name[i..],
-        None => "",
-    }
-}
-
 /// Whether `rel` is a source file `map` would index inside `scope`.
 #[must_use]
 pub fn is_indexed_path(rel: &str, scope: &[String]) -> bool {
-    if rel.is_empty() || !is_within_scope(rel, scope) {
+    let Ok(path) = crate::repo_path::RepoPath::from_key(rel) else {
+        return false;
+    };
+    if !scope.iter().any(|dir| path.in_scope(dir)) {
         return false;
     }
-    if has_skipped_component(dir_of(rel)) {
-        return false;
-    }
-    SOURCE_EXT.contains(&extension_of(name_of(rel)))
+    let mut parts: Vec<_> = path.components().collect();
+    parts.pop();
+    !parts
+        .iter()
+        .any(|part| SKIP_DIRS.iter().any(|skip| part == &skip.as_bytes()))
+        && SOURCE_EXT
+            .iter()
+            .any(|ext| path.bytes().ends_with(ext.as_bytes()))
 }
 
 /// The directories strictly between a scope directory and the repo root.
@@ -95,12 +100,15 @@ pub fn ancestor_dirs_of_scope(scope: &[String]) -> Vec<String> {
     out
 }
 
-/// Whether `rel` is a configuration input model discovery reads.
+/// Whether `rel` is a configuration input model discovery or TypeScript
+/// resolution reads.
 ///
 /// `Cargo.toml` only ever counts inside `scope` (`rsgraph::crates::discover`
-/// scans scope, never its ancestors); `.csproj` and `Directory.Build.props`
-/// also count as direct children of an ancestor directory of a scope directory,
-/// which is where `project::discover`'s non-recursive ancestor scan looks.
+/// scans scope, never its ancestors); `.csproj`, `Directory.Build.props` and
+/// `tsconfig.json` also count as direct children of an ancestor directory of a
+/// scope directory, which is where `project::discover`'s non-recursive ancestor
+/// scan and the TypeScript owner walk look. `tsconfig.base.json` counts at the
+/// repository root, the one place the resolver looks for it by name.
 #[must_use]
 pub fn is_config_input(rel: &str, scope: &[String]) -> bool {
     let name = name_of(rel);
@@ -109,10 +117,72 @@ pub fn is_config_input(rel: &str, scope: &[String]) -> bool {
     if name == "Cargo.toml" {
         return in_scope;
     }
-    if !(name.ends_with(".csproj") || name == "Directory.Build.props") {
+    if name == "tsconfig.base.json" && dir.is_empty() {
+        return true;
+    }
+    if !(name.ends_with(".csproj") || name == "Directory.Build.props" || name == "tsconfig.json") {
         return false;
     }
     in_scope || ancestor_dirs_of_scope(scope).iter().any(|a| a == dir)
+}
+
+/// The TypeScript configuration inputs [`is_config_input`] accepts outside
+/// `scope`.
+///
+/// They are each ancestor directory's `tsconfig.json` and the root
+/// `tsconfig.base.json`. `map` records the bytes of each one present, because
+/// a query watches them whether or not a resolution read them.
+#[must_use]
+pub fn ts_config_paths_outside_scope(scope: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in ancestor_dirs_of_scope(scope) {
+        if dir.is_empty() {
+            out.push("tsconfig.json".to_string());
+            out.push("tsconfig.base.json".to_string());
+        } else {
+            out.push(format!("{dir}/tsconfig.json"));
+        }
+    }
+    out
+}
+
+/// Whether `rel` is a file the package and workspace walks read: a
+/// `package.json` or `pnpm-workspace.yaml` under no `.git`, `node_modules` or
+/// `target` directory.
+#[must_use]
+pub fn is_package_input(rel: &str) -> bool {
+    matches!(name_of(rel), "package.json" | "pnpm-workspace.yaml")
+        && !dir_of(rel)
+            .split('/')
+            .any(|part| PACKAGE_WALK_SKIP.contains(&part))
+}
+
+/// Whether the recorded inputs come from a `map` that read package files. Such
+/// a read always records the root `package.json`, found or missing.
+fn reads_packages<'a>(mut keys: impl Iterator<Item = &'a String>) -> bool {
+    keys.any(|rel| rel == "package.json")
+}
+
+/// Whether a changed `rel` can invalidate an index that recorded
+/// `config_inputs`: a relevant path, an input the record names, or a package
+/// file when the recorded `map` read package files.
+#[must_use]
+pub fn is_watched(rel: &str, scope: &[String], config_inputs: &BTreeMap<String, String>) -> bool {
+    is_relevant(rel, scope)
+        || config_inputs.contains_key(rel)
+        || (is_package_input(rel) && reads_packages(config_inputs.keys()))
+}
+
+/// Whether an unsupported native configuration shape prevents certification.
+/// Source candidates use exact keys through [`is_watched`] instead.
+#[must_use]
+pub fn is_watched_non_utf8(
+    lossy: &str,
+    scope: &[String],
+    config_inputs: &BTreeMap<String, String>,
+) -> bool {
+    is_config_input(lossy, scope)
+        || (is_package_input(lossy) && reads_packages(config_inputs.keys()))
 }
 
 /// Whether a changed `rel` can invalidate the index -- an indexed path or a
@@ -122,11 +192,23 @@ pub fn is_relevant(rel: &str, scope: &[String]) -> bool {
     is_indexed_path(rel, scope) || is_config_input(rel, scope)
 }
 
+/// Whether a `git status` record whose path is not UTF-8 has a relevant shape.
+///
+/// The shape test reads only ASCII parts and the scope prefix, and a
+/// replacement character never equals an ASCII byte, so the lossy text matches
+/// every shape the path's own bytes match. A real name that holds U+FFFD can
+/// only make an irrelevant path read as relevant, which costs an `unknown`
+/// answer, never a wrong `fresh`.
+#[must_use]
+pub fn is_relevant_non_utf8(lossy: &str, scope: &[String]) -> bool {
+    is_relevant(lossy, scope)
+}
+
 /// The pathspecs a `git status` read needs beyond [`super::status::scope_pathspecs`].
 ///
 /// They cover every configuration input the relevance predicate accepts from
-/// the ancestor scan: each ancestor directory's `Directory.Build.props` and
-/// `*.csproj`.
+/// the ancestor scan: each ancestor directory's `Directory.Build.props`,
+/// `*.csproj` and `tsconfig.json`, and the root `tsconfig.base.json`.
 #[must_use]
 pub fn config_pathspecs(scope: &[String]) -> Vec<String> {
     let mut out = Vec::new();
@@ -138,6 +220,34 @@ pub fn config_pathspecs(scope: &[String]) -> Vec<String> {
         };
         out.push(format!(":(literal){prefix}Directory.Build.props"));
         out.push(format!(":(glob){prefix}*.csproj"));
+        out.push(format!(":(literal){prefix}tsconfig.json"));
+        if dir.is_empty() {
+            out.push(":(literal)tsconfig.base.json".to_string());
+        }
+    }
+    out
+}
+
+/// The pathspecs that cover what [`is_watched`] adds for recorded `keys`.
+///
+/// Each recorded input outside the scope gets its literal path, and every
+/// package file gets a pattern when the recorded `map` read package files. A
+/// scope pathspec already covers an input inside it.
+#[must_use]
+pub fn input_pathspecs<'a>(
+    scope: &[String],
+    keys: impl IntoIterator<Item = &'a String>,
+) -> Vec<String> {
+    let keys: Vec<&String> = keys.into_iter().collect();
+    let whole_repo = scope.iter().any(|d| d == ".");
+    let mut out: Vec<String> = keys
+        .iter()
+        .filter(|rel| !is_within_scope(rel, scope))
+        .map(|rel| format!(":(literal){rel}"))
+        .collect();
+    if !whole_repo && reads_packages(keys.iter().copied()) {
+        out.push(":(glob)**/package.json".to_string());
+        out.push(":(glob)**/pnpm-workspace.yaml".to_string());
     }
     out
 }
@@ -226,11 +336,135 @@ mod tests {
     }
 
     #[test]
+    fn non_utf8_status_ac_2_the_shape_is_judged_on_the_lossy_text() {
+        let s = scope(&["src"]);
+        let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+
+        for bytes in [&b"src/caf\xe9.cs"[..], b"src/caf\xe9/A.cs"] {
+            assert!(
+                is_relevant_non_utf8(&lossy(bytes), &s),
+                "an indexed path: {:?}",
+                lossy(bytes)
+            );
+        }
+        for bytes in [
+            &b"src/caf\xe9.csproj"[..],
+            b"src/caf\xe9/Cargo.toml",
+            b"caf\xe9.csproj",
+        ] {
+            assert!(
+                is_relevant_non_utf8(&lossy(bytes), &s),
+                "a configuration input: {:?}",
+                lossy(bytes)
+            );
+        }
+        for bytes in [
+            &b"docs/caf\xe9.cs"[..],
+            b"src/caf\xe9.txt",
+            b"src/obj/caf\xe9.cs",
+        ] {
+            assert!(
+                !is_relevant_non_utf8(&lossy(bytes), &s),
+                "outside the shapes: {:?}",
+                lossy(bytes)
+            );
+        }
+    }
+
+    #[test]
     fn config_pathspecs_name_each_ancestor_directory() {
         let specs = config_pathspecs(&scope(&["a/b"]));
         assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
         assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
         assert!(specs.contains(&":(literal)Directory.Build.props".to_string()));
         assert!(specs.contains(&":(glob)*.csproj".to_string()));
+    }
+
+    fn inputs(keys: &[&str]) -> BTreeMap<String, String> {
+        keys.iter()
+            .map(|k| ((*k).to_string(), "ab".to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn ts_config_inputs_ac_4_tsconfig_files_count_in_scope_and_above_it() {
+        let s = scope(&["apps/web"]);
+        assert!(is_config_input("apps/web/tsconfig.json", &s));
+        assert!(is_config_input("apps/web/deep/tsconfig.json", &s));
+        assert!(is_config_input("apps/tsconfig.json", &s));
+        assert!(is_config_input("tsconfig.json", &s));
+        assert!(is_config_input("tsconfig.base.json", &s));
+        assert!(
+            !is_config_input("apps/tsconfig.base.json", &s),
+            "the resolver reads that name only at the root"
+        );
+        assert!(!is_config_input("libs/tsconfig.json", &s), "a sibling");
+        assert!(!is_config_input(
+            "apps/web/node_modules/x/tsconfig.json",
+            &s
+        ));
+        assert_eq!(
+            ts_config_paths_outside_scope(&s),
+            ["tsconfig.json", "tsconfig.base.json", "apps/tsconfig.json"]
+        );
+        assert!(ts_config_paths_outside_scope(&scope(&["."])).is_empty());
+        let specs = config_pathspecs(&s);
+        for spec in [
+            ":(literal)apps/tsconfig.json",
+            ":(literal)tsconfig.json",
+            ":(literal)tsconfig.base.json",
+        ] {
+            assert!(specs.contains(&spec.to_string()), "{spec}: {specs:?}");
+        }
+        assert!(!specs.contains(&":(literal)apps/tsconfig.base.json".to_string()));
+    }
+
+    #[test]
+    fn ts_config_inputs_ac_4_package_files_are_watched_only_after_a_package_read() {
+        let s = scope(&["apps/web"]);
+        let read = inputs(&["package.json", "config/base.json"]);
+        let no_read = inputs(&["config/base.json"]);
+        assert!(
+            is_watched("config/base.json", &s, &no_read),
+            "a recorded input"
+        );
+        assert!(!is_watched("config/other.json", &s, &read));
+        for rel in ["packages/lib/package.json", "pnpm-workspace.yaml"] {
+            assert!(is_watched(rel, &s, &read), "{rel}");
+            assert!(!is_watched(rel, &s, &no_read), "{rel}");
+            assert!(is_watched_non_utf8(rel, &s, &read), "{rel}");
+            assert!(!is_watched_non_utf8(rel, &s, &no_read), "{rel}");
+        }
+        for rel in [
+            "node_modules/x/package.json",
+            "packages/lib/target/package.json",
+            "packages/lib/package.jsonc",
+        ] {
+            assert!(!is_package_input(rel), "{rel}");
+            assert!(!is_watched(rel, &s, &read), "{rel}");
+        }
+    }
+
+    #[test]
+    fn ts_config_inputs_ac_4_recorded_inputs_outside_the_scope_get_pathspecs() {
+        let s = scope(&["apps/web"]);
+        let keys = inputs(&["apps/web/base.json", "config/base.json", "package.json"]);
+        assert_eq!(
+            input_pathspecs(&s, keys.keys()),
+            [
+                ":(literal)config/base.json",
+                ":(literal)package.json",
+                ":(glob)**/package.json",
+                ":(glob)**/pnpm-workspace.yaml",
+            ]
+        );
+        assert_eq!(
+            input_pathspecs(&s, inputs(&["config/base.json"]).keys()),
+            [":(literal)config/base.json"]
+        );
+        assert!(
+            input_pathspecs(&scope(&["."]), keys.keys()).is_empty(),
+            "the root scope pathspec covers every file"
+        );
     }
 }

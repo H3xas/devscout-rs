@@ -1,11 +1,14 @@
 use super::index::{name_probe, DefIndex};
+use super::levels::{
+    alias_for_head, enclosing_type, namespace_prefixes, walk_levels, AliasEligibility, LevelAnswer,
+};
 use super::members::inheritance_walk_matches;
 use super::receiver::{
     extractor_vouches_instance, is_this_shaped_receiver, nested_candidate_visible_from_site,
 };
 use super::scope::{FileContext, FileUsings};
 use crate::graph::{Candidate, FragRef};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub(crate) const AMBIGUOUS_CAP: usize = 5;
 
@@ -102,6 +105,14 @@ pub(super) enum Resolution {
     /// same rule as any other.
     Ambiguous(Vec<usize>, Via),
     External,
+    /// An alias answered the name, and its target names nothing the graph
+    /// holds. The name is SETTLED: a `using` alias names a namespace or a
+    /// type, so a target the graph cannot place is something outside it, not
+    /// a name the ladder never found. The two are the same answer for every
+    /// precise tier and opposite answers for the scored tier, which must not
+    /// guess a same-named member at an alias-settled name (an empty pool, as
+    /// a narrowed-away qualifier gets).
+    SettledExternal,
 }
 
 /// The project model's answer to an ambiguity the ladder could not settle:
@@ -342,61 +353,99 @@ pub(super) fn type_candidate(index: &DefIndex, name: &str, arity: Option<usize>)
     }
 }
 
+// Read a dot-joined type path the way step 1.5 and the compiler-facts layer's
+// `translate_type_id` read one: nested def ids join with '+', so a path that
+// misses by exact id may still name a nested type. The shortest dot-joined
+// head that is a def id starts the walk, and each remaining segment is one
+// exact `{id}+{segment}` lookup; a walk that does not consume every remaining
+// segment drops in favour of the next, longer head. Only the final segment
+// carries the arity the caller's exact lookup used -- a def id joins nesting
+// with '+', so a list on an earlier segment can only belong to an outer type.
+//
+// This is the reading an alias target gets after its exact lookup misses: an
+// alias may spell an in-graph nested type with dots (`Lib.Outer.Seal` for
+// `Lib.Outer+Seal`), and that alias binds the nested def exactly.
+fn nested_type_reading(index: &DefIndex, path: &str, arity: Option<usize>) -> Option<usize> {
+    let segments: Vec<&str> = path.split('.').collect();
+    for k in 1..segments.len() {
+        let head = segments[..k].join(".");
+        let Some(&start) = index.qualified_name_to_def.get(&head) else {
+            continue;
+        };
+        let mut cur = start;
+        let mut complete = true;
+        for (i, segment) in segments.iter().enumerate().skip(k) {
+            let segment_arity = if i + 1 == segments.len() { arity } else { None };
+            match type_candidate(
+                index,
+                &format!("{}+{}", index.defs[cur].id, segment),
+                segment_arity,
+            ) {
+                Some(next) => cur = next,
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if complete {
+            return Some(cur);
+        }
+    }
+    None
+}
+
 // Resolve one ref (a type reference OR a uses-member qualifier -- same shape,
 // same ladder) against the current file's using/alias context. `ns` is
 // `ref.namespace` with `None` folded to `""`: an EMPTY namespace is treated the
 // same as absent for both the step-1 prefix walk and the step-3 same-namespace
 // check, so folding `None` to `""` up front avoids re-deriving that check at
 // every call site.
-#[allow(
-    clippy::too_many_lines,
-    clippy::cognitive_complexity,
-    reason = "one ordered ladder of resolution steps tried in a fixed order; splitting it would separate steps whose fallthrough order is the whole point"
-)]
 pub(super) fn resolve_ref(
     ref_: &FragRef,
     usings: &FileUsings,
     ns: &str,
     index: &DefIndex,
-    aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
+) -> Resolution {
+    resolve_ref_with_alias_eligibility(
+        ref_,
+        usings,
+        ns,
+        index,
+        file_contexts,
+        AliasEligibility::from_written_arity(ref_.type_arg_count),
+    )
+}
+
+// Relaxing candidate arity must not make an alias eligible for a name that
+// the source wrote with type arguments.
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    reason = "one ordered ladder of resolution steps tried in a fixed order; splitting it would separate steps whose fallthrough order is the whole point"
+)]
+pub(super) fn resolve_ref_with_alias_eligibility(
+    ref_: &FragRef,
+    usings: &FileUsings,
+    ns: &str,
+    index: &DefIndex,
+    file_contexts: &HashMap<String, FileContext>,
+    aliases: AliasEligibility,
 ) -> Resolution {
     // Every enclosing-namespace prefix of the reference site, innermost first
     // and ending with the empty prefix (the name as literally written).
     // Shared by steps 1, 2 and 3, all three of which walk it.
-    let segments: Vec<&str> = if ns.is_empty() {
-        Vec::new()
-    } else {
-        ns.split('.').collect()
-    };
-    let prefixes: Vec<String> = (0..=segments.len())
-        .rev()
-        .map(|i| segments[..i].join("."))
-        .collect();
+    let prefixes = namespace_prefixes(ns);
+    // Whether step 1a rewrote the head of this dotted name through an alias.
+    let mut alias_settled = false;
 
-    // Step 0: alias short-circuit, bare names only.
+    // Step 0b: the enclosing TYPE chain, bare names only. It comes before
+    // every alias, because C# searches the enclosing types before any
+    // namespace level.
     if ref_.qualified.is_none() {
-        if let Some(alias_target) = aliases.get(&ref_.name) {
-            return match type_candidate(index, alias_target, ref_.type_arg_count) {
-                Some(idx) => Resolution::Resolved(idx, Via::Alias),
-                None => Resolution::External,
-            };
-        }
-        // Step 0b: the enclosing TYPE chain, longest prefix first (innermost
-        // out). A nested def id is its chain joined with "+" onto the ref's own
-        // namespace, so this is one exact id lookup per level and can never
-        // produce two candidates. A ref with no stack -- every namespace-level
-        // ref, every fragment cached without a type stack -- skips it.
-        for i in (1..=ref_.outer_types.len()).rev() {
-            let stack = ref_.outer_types[..i].join("+");
-            let candidate = if ns.is_empty() {
-                format!("{stack}+{}", ref_.name)
-            } else {
-                format!("{ns}.{stack}+{}", ref_.name)
-            };
-            if let Some(idx) = type_candidate(index, &candidate, ref_.type_arg_count) {
-                return Resolution::Resolved(idx, Via::Nested);
-            }
+        if let Some(idx) = enclosing_type(&ref_.name, ref_.type_arg_count, ref_, ns, index) {
+            return Resolution::Resolved(idx, Via::Nested);
         }
     }
 
@@ -434,13 +483,23 @@ pub(super) fn resolve_ref(
         // target is already fully qualified, so the rewritten name gets one
         // exact lookup and no prefix walk -- `using Ns = Some.Namespace;` makes
         // `Ns.MyEnum` read as `Some.Namespace.MyEnum`. A rewritten name that
-        // finds nothing continues into step 1b under its expanded text.
+        // finds nothing continues into step 1b under its expanded text. The
+        // head is an alias only where the bare-name walk for it meets the
+        // alias before a type of the same name.
         let written = written_type_path(qualified);
-        let expanded: Option<String> = written
-            .split_once('.')
-            .and_then(|(head, rest)| aliases.get(head).map(|target| format!("{target}.{rest}")));
+        let expanded: Option<String> = written.split_once('.').and_then(|(head, rest)| {
+            alias_for_head(head, ref_, ns, &prefixes, usings, index)
+                .map(|target| format!("{target}.{rest}"))
+        });
+        alias_settled = expanded.is_some();
         if let Some(expanded) = &expanded {
             if let Some(idx) = type_candidate(index, expanded, ref_.type_arg_count) {
+                return Resolution::Resolved(idx, Via::Qualified);
+            }
+            // The alias target may spell an in-graph nested type with dots,
+            // so the expanded text gets the nested reading before step 1b can
+            // answer it with a same-suffixed stranger.
+            if let Some(idx) = nested_type_reading(index, expanded, ref_.type_arg_count) {
                 return Resolution::Resolved(idx, Via::Qualified);
             }
         }
@@ -495,7 +554,7 @@ pub(super) fn resolve_ref(
                     ..name_probe(String::new(), ns, ref_.outer_types.clone())
                 };
                 if let Resolution::Resolved(qidx, _) =
-                    resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+                    resolve_ref(&probe, usings, ns, index, file_contexts)
                 {
                     matches = pool
                         .iter()
@@ -566,7 +625,7 @@ pub(super) fn resolve_ref(
                 head.name = segs[0].to_string();
                 head.qualified = None;
                 head.type_arg_count = None;
-                match resolve_ref(&head, usings, ns, index, aliases, file_contexts) {
+                match resolve_ref(&head, usings, ns, index, file_contexts) {
                     Resolution::Resolved(idx, _) => Some(idx),
                     _ => None,
                 }
@@ -608,39 +667,41 @@ pub(super) fn resolve_ref(
     // A dotted reference is finished here. Steps 1, 1a, 1b and 1.5 are the
     // whole ladder it gets: steps 2-4 all key on the bare `ref_.name`, and
     // letting `RabbitMQ.Client.ExchangeType` reach them is exactly how an
-    // out-of-graph name binds an unrelated same-named def.
+    // out-of-graph name binds an unrelated same-named def. When step 1a
+    // rewrote the head through an alias, the name is settled rather than
+    // unanswered: the scored tier must not guess a same-named member for it.
     if ref_.qualified.is_some() {
-        return Resolution::External;
+        return if alias_settled {
+            Resolution::SettledExternal
+        } else {
+            Resolution::External
+        };
     }
 
-    // Steps 2 and 3, interleaved one namespace level at a time: the site's
-    // namespace, then each ancestor, innermost first, ending with the global
-    // namespace. At each level a type declared there answers first; only
-    // then are the using directives declared at exactly that level tried.
-    // Compilation-unit and `global using` directives sit at the global
-    // level, so they come after every enclosing namespace's own types, and a
-    // directive declared in a namespace block that does not enclose the site
-    // is never consulted for it. A candidate the site file's project cannot
-    // reference is passed over at its level, after each directive's own
-    // first-match reading, so the directive is never re-read further out.
-    for prefix in &prefixes {
-        let candidate = if prefix.is_empty() {
-            ref_.name.clone()
-        } else {
-            format!("{prefix}.{}", ref_.name)
-        };
-        if let Some(idx) = type_candidate(index, &candidate, ref_.type_arg_count)
-            .filter(|&idx| usings.reaches(idx))
-        {
-            return Resolution::Resolved(idx, Via::Namespace);
+    // Steps 2 and 3, one namespace level at a time (`walk_levels`). An alias
+    // the walk meets answers by its target's exact id, or by the nested
+    // reading of a target that spells an in-graph nested type with dots. A
+    // target outside the graph finishes the ref settled rather than
+    // unanswered.
+    match walk_levels(
+        &ref_.name,
+        ref_.type_arg_count,
+        aliases,
+        &prefixes,
+        usings,
+        index,
+    ) {
+        Some(LevelAnswer::Found(res)) => return res,
+        Some(LevelAnswer::Alias(target)) => {
+            if let Some(idx) = type_candidate(index, target, ref_.type_arg_count) {
+                return Resolution::Resolved(idx, Via::Alias);
+            }
+            if let Some(idx) = nested_type_reading(index, target, ref_.type_arg_count) {
+                return Resolution::Resolved(idx, Via::Alias);
+            }
+            return Resolution::SettledExternal;
         }
-        let mut using_matches = imported_at_level(usings.at_level(prefix), &prefixes, ref_, index);
-        using_matches.retain(|&idx| usings.reaches(idx));
-        match using_matches.as_slice() {
-            [idx] => return Resolution::Resolved(*idx, Via::Usings),
-            [_, _, ..] => return Resolution::Ambiguous(using_matches, Via::Usings),
-            [] => {}
-        }
+        None => {}
     }
 
     // Step 4: globally unique simple name. Enum members are excluded from
@@ -667,38 +728,6 @@ pub(super) fn resolve_ref(
         [_, _, ..] => Resolution::Ambiguous(matches, Via::Global),
         _ => Resolution::External,
     }
-}
-
-// The candidates one level's using directives import for a bare name. Each
-// directive's OWN text is walked over every enclosing-namespace prefix of the
-// site -- `using Configuration;` inside `namespace A.B.C` reaches
-// `A.Configuration.T` -- and contributes at most one candidate, its innermost
-// reading, exactly like step 1's first-match-wins walk. Two directive texts
-// landing on the same def count once.
-fn imported_at_level<'u>(
-    directives: impl Iterator<Item = &'u str>,
-    prefixes: &[String],
-    ref_: &FragRef,
-    index: &DefIndex,
-) -> Vec<usize> {
-    let mut matches: Vec<usize> = Vec::new();
-    let mut seen_ids: HashSet<&str> = HashSet::new();
-    for u in directives {
-        for prefix in prefixes {
-            let candidate = if prefix.is_empty() {
-                format!("{u}.{}", ref_.name)
-            } else {
-                format!("{prefix}.{u}.{}", ref_.name)
-            };
-            if let Some(idx) = type_candidate(index, &candidate, ref_.type_arg_count) {
-                if seen_ids.insert(index.defs[idx].id.as_str()) {
-                    matches.push(idx);
-                }
-                break;
-            }
-        }
-    }
-    matches
 }
 
 // ---------------------------------------------------------------------------

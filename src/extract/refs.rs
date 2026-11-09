@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::delegate_args::delegate_argument_param_count;
+use super::point::Point;
 use super::text::{name_text, named_children, path_text, text};
 use super::types::{Fact, RefRecord, RegistrationRecord};
 
@@ -410,7 +411,7 @@ pub(super) fn push_ref(
     refs: &mut Vec<RefRecord>,
     kind: &str,
     name: String,
-    line: usize,
+    at: Point,
     ns: Option<String>,
     qualified: Option<String>,
     type_stack: &[String],
@@ -420,7 +421,7 @@ pub(super) fn push_ref(
         name,
         qualified,
         member: None,
-        line,
+        line: at.line(),
         namespace: ns,
         type_arg_count: None,
         generic: false,
@@ -442,6 +443,7 @@ pub(super) fn push_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        at: Some(at),
     });
 }
 
@@ -452,7 +454,7 @@ pub(super) fn push_ref(
 pub(super) fn push_ctor_param_ref(
     refs: &mut Vec<RefRecord>,
     name: String,
-    line: usize,
+    at: Option<Point>,
     ns: String,
     args: Option<Vec<String>>,
     type_stack: &[String],
@@ -462,7 +464,7 @@ pub(super) fn push_ctor_param_ref(
         name,
         qualified: None,
         member: None,
-        line,
+        line: at.map_or(0, Point::line),
         namespace: Some(ns),
         type_arg_count: Some(args.as_ref().map_or(0, Vec::len)),
         generic: false,
@@ -484,6 +486,7 @@ pub(super) fn push_ctor_param_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        at,
     });
 }
 
@@ -550,7 +553,7 @@ pub(super) fn push_member_ref(
     refs: &mut Vec<RefRecord>,
     qualifier_text: &str,
     member: String,
-    line: usize,
+    at: Point,
     ns: String,
     generic: bool,
     receiver: Option<Fact>,
@@ -629,7 +632,7 @@ pub(super) fn push_member_ref(
         name,
         qualified,
         member: Some(member),
-        line,
+        line: at.line(),
         namespace: Some(ns),
         type_arg_count: arity,
         generic,
@@ -651,6 +654,7 @@ pub(super) fn push_member_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        at: Some(at),
     });
 }
 
@@ -688,14 +692,14 @@ pub(super) fn record_single_type(
     let Some(raw) = outer_type_name(node, src) else {
         return;
     };
-    let line = node.start_position().row + 1;
+    let at = Point::start_of(node);
     let arity = Some(type_argument_arity(Some(node), src).unwrap_or(0));
     match raw.rfind('.') {
         Some(dot) => push_ref(
             refs,
             kind,
             raw[dot + 1..].to_string(),
-            line,
+            at,
             Some(ns.to_string()),
             Some(raw.clone()),
             type_stack,
@@ -704,7 +708,7 @@ pub(super) fn record_single_type(
             refs,
             kind,
             raw.clone(),
-            line,
+            at,
             Some(ns.to_string()),
             None,
             type_stack,

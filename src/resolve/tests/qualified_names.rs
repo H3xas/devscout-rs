@@ -408,6 +408,7 @@ fn alias_qualified_name_whose_target_lacks_the_type_is_external_even_when_anothe
                     alias: "Ns".into(),
                     target: "Some.Namespace".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![member_ref(
                     "MyEnum",

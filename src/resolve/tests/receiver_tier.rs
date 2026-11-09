@@ -302,6 +302,7 @@ fn stage2_tier_e_a_receiver_type_reached_only_through_a_type_alias_resolves_too(
                     alias: "AliasedItem".into(),
                     target: "App.Two.Item".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![receiver_ref(
                     "item",

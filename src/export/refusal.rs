@@ -30,12 +30,15 @@ pub(crate) enum ExportRefusal {
     UnknownGeneration(String),
     /// The index moved while the export ran, or a `map` holds it right now.
     IndexChanged(String),
+    /// The indexed source coverage requires native filename bytes.
+    UnsupportedPathEncoding(String),
 }
 
 impl ExportRefusal {
     /// The reason word this refusal prints, and the one a consumer branches on.
     pub(crate) fn reason(&self) -> &'static str {
         match self {
+            ExportRefusal::UnsupportedPathEncoding(_) => "unsupported-path-encoding",
             ExportRefusal::NoIndex(_) => "no-index",
             ExportRefusal::NoIndexState(_) => "no-index-state",
             ExportRefusal::LegacyIndex(_) => "legacy-index",
@@ -49,7 +52,8 @@ impl ExportRefusal {
     /// What went wrong, named specifically enough to diagnose without the code.
     fn detail(&self) -> &str {
         match self {
-            ExportRefusal::NoIndex(detail)
+            ExportRefusal::UnsupportedPathEncoding(detail)
+            | ExportRefusal::NoIndex(detail)
             | ExportRefusal::NoIndexState(detail)
             | ExportRefusal::LegacyIndex(detail)
             | ExportRefusal::ArtifactMissing(detail)
@@ -62,6 +66,9 @@ impl ExportRefusal {
     /// The single stderr line every refusal prints. `devscout map` is named in
     /// every one of them: it is the one recovery the export has.
     pub(crate) fn line(&self) -> String {
+        if let Self::UnsupportedPathEncoding(detail) = self {
+            return format!("devscout export: refused ({}): {detail}", self.reason());
+        }
         format!(
             "devscout export: refused ({}): {}; run `devscout map`, then export again",
             self.reason(),
@@ -75,6 +82,9 @@ impl ExportRefusal {
     #[cfg(test)]
     pub(crate) fn every_variant() -> Vec<ExportRefusal> {
         vec![
+            ExportRefusal::UnsupportedPathEncoding(
+                "rename or choose a UTF-8-only scope, then remap".to_string(),
+            ),
             ExportRefusal::NoIndex("detail".to_string()),
             ExportRefusal::NoIndexState("detail".to_string()),
             ExportRefusal::LegacyIndex("detail".to_string()),

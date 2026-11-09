@@ -1,14 +1,12 @@
 //! File-scope TypeScript and JavaScript declaration behavior at the CLI boundary.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::{json, Value};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     base: PathBuf,
@@ -39,8 +37,7 @@ fn copy_tree(source: &Path, target: &Path) {
 
 impl Fixture {
     fn build(source: &str) -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let base = env::temp_dir().join(format!("scout-file-scope-{}-{n}", std::process::id()));
+        let base = test_process::fresh_dir("scout-file-scope");
         let repo = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -57,7 +54,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -542,21 +539,21 @@ fn default_import_local_ac_6_unchanged_index_gains_the_binding_on_its_next_map()
     let fixture = fresh("default-imports");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v44.json"),
+        dir.join("fragments-v65.json"),
         dir.join("fragments-v43.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v44.json"),
+        dir.join("fragments-index-v65.json"),
         dir.join("fragments-index-v43.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v44.json").exists());
-    assert!(dir.join("fragments-index-v44.json").exists());
+    assert!(dir.join("fragments-v65.json").exists());
+    assert!(dir.join("fragments-index-v65.json").exists());
     assert!(!dir.join("fragments-v43.json").exists());
     assert!(!dir.join("fragments-index-v43.json").exists());
-    let cache = fs::read_to_string(dir.join("fragments-v44.json")).unwrap();
+    let cache = fs::read_to_string(dir.join("fragments-v65.json")).unwrap();
     assert!(cache.contains("\"default\":\"dialReading\""), "{cache}");
     let graph = fixture.graph();
     assert_eq!(
@@ -652,18 +649,18 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
     let fixture = fresh("mixed");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v44.json"),
+        dir.join("fragments-v65.json"),
         dir.join("fragments-v33.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v44.json"),
+        dir.join("fragments-index-v65.json"),
         dir.join("fragments-index-v33.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v44.json").exists());
-    assert!(dir.join("fragments-index-v44.json").exists());
+    assert!(dir.join("fragments-v65.json").exists());
+    assert!(dir.join("fragments-index-v65.json").exists());
     assert!(!dir.join("fragments-v33.json").exists());
     assert!(!dir.join("fragments-index-v33.json").exists());
     assert_eq!(def(&fixture.graph(), "main.js#localFn")["local"], true);
@@ -672,7 +669,7 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
 #[test]
 fn file_scope_defs_ac_8_invalid_local_cache_value_reextracts() {
     let fixture = fresh("mixed");
-    let cache = fixture.repo.join(".scout/graph/fragments-v44.json");
+    let cache = fixture.repo.join(".scout/graph/fragments-v65.json");
     let text = fs::read_to_string(&cache).unwrap();
     assert!(text.contains("\"local\":true"));
     fs::write(
@@ -815,4 +812,218 @@ fn file_scope_defs_ac_10_public_docs_disclose_scope_and_resolution() {
         assert!(text.contains("iife"));
         assert!(text.contains("file-scope") || text.contains("file scope"));
     }
+}
+
+/// A projection of the parts of a graph a corrected extraction must reproduce
+/// exactly: every definition's identity and span, and every edge's endpoints.
+fn graph_projection(graph: &Value) -> Value {
+    let mut defs: Vec<Value> = graph["defs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| json!({"id": d["id"], "kind": d["kind"], "line": d["line"], "endLine": d["endLine"], "local": d["local"]}))
+        .collect();
+    defs.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    let mut edges: Vec<Value> = graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| json!({"kind": e["kind"], "from_file": e["from_file"], "from_line": e["from_line"], "to": e["to"], "to_file": e["to_file"]}))
+        .collect();
+    edges.sort_by_key(|e| serde_json::to_string(e).unwrap());
+    json!({"defs": defs, "edges": edges})
+}
+
+#[test]
+fn iife_require_shadow_ac_1_recovered_definition_has_its_own_span() {
+    let fixture = fresh("iife-require-shadow");
+    let graph = fixture.graph();
+    for (id, line) in [
+        ("s.js#helper", 7_u64),
+        ("concrete-first.js#helper", 2),
+        ("same-line.js#helper", 1),
+        ("nested.js#helper", 9),
+        ("program.js#helper", 1),
+    ] {
+        let d = def(&graph, id);
+        assert_eq!(d["kind"], "function", "{id}");
+        assert_eq!(d["line"], line, "{id}");
+        assert_eq!(d["endLine"], line, "{id}");
+        assert_eq!(d["local"], true, "{id}");
+    }
+    let helpers = graph["defs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["name"] == "helper")
+        .count();
+    assert_eq!(helpers, 5, "one concrete definition per file");
+}
+
+#[test]
+fn iife_require_shadow_ac_2_require_bound_calls_never_reach_the_definition() {
+    let fixture = fresh("iife-require-shadow");
+    let graph = fixture.graph();
+    for (file, line) in [
+        ("s.js", 8_u64),
+        ("concrete-first.js", 3),
+        ("same-line.js", 1),
+        ("nested.js", 10),
+    ] {
+        let to = format!("{file}#helper");
+        assert_eq!(edge_count(&graph, "call", file, line, &to), 1, "{file}");
+    }
+    for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 5)] {
+        let to = format!("{file}#helper");
+        assert_eq!(edge_count(&graph, "call", file, line, &to), 0, "{file}");
+    }
+    let same_line: Vec<&Value> = graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["kind"] == "call"
+                && e["from_file"] == "same-line.js"
+                && e["from_line"] == 1
+                && e["to"] == "same-line.js#helper"
+        })
+        .collect();
+    assert_eq!(same_line.len(), 1, "one call, not both same-line calls");
+
+    let imports: Vec<&Value> = graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "import")
+        .collect();
+    assert_eq!(
+        imports.len(),
+        2,
+        "only the consumer's own imports: {imports:?}"
+    );
+    assert!(imports.iter().all(|e| e["from_file"] == "consumer.js"));
+    assert!(program_counter_call_is_absent(&graph));
+}
+
+fn program_counter_call_is_absent(graph: &Value) -> bool {
+    graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| !(e["from_file"] == "program.js" && e["to"] == "program.js#helper"))
+}
+
+#[test]
+fn iife_require_shadow_ac_3_program_and_export_controls_hold() {
+    let fixture = fresh("iife-require-shadow");
+    let graph = fixture.graph();
+    assert_eq!(def(&graph, "program.js#helper")["line"], 1);
+
+    let iife = fresh("iife");
+    let graph = iife.graph();
+    assert!(graph["defs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["name"] != "boundInside"));
+    assert_eq!(def(&graph, "forms.js#programFirst")["local"], true);
+
+    let exports = fresh("require-exports");
+    let graph = exports.graph();
+    let exported: Vec<String> = graph["defs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d.get("local").is_none())
+        .map(|d| d["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(!exported.is_empty(), "exported require rows stay exported");
+}
+
+#[test]
+fn iife_require_shadow_ac_4_queries_expose_the_recovered_local() {
+    let fixture = fresh("iife-require-shadow");
+    let found = fixture.ok(&["find", "helper"]);
+    assert!(found.contains("s.js:7"), "{found}");
+    assert!(found.contains("program.js:1"), "{found}");
+
+    let read = fixture.ok(&["read", "s.js#helper"]);
+    assert!(read.starts_with("s.js#helper"), "{read}");
+    assert!(read.contains("def: s.js:7-7"), "{read}");
+
+    let refs = fixture.ok(&["refs", "s.js#helper"]);
+    assert!(refs.contains("s.js:8"), "{refs}");
+    assert!(!refs.contains("s.js:3"), "{refs}");
+    assert!(refs.contains("1 inbound"), "{refs}");
+    assert!(!refs.contains("consumer.js"), "{refs}");
+
+    let graph = fixture.graph();
+    assert!(graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| !(e["from_file"] == "consumer.js" && e["to"] == "s.js#helper")));
+    assert!(graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "import" && e["from_file"] == "consumer.js")
+        .all(|e| e.get("bound_defs").is_none()));
+}
+
+#[test]
+fn iife_require_shadow_ac_5_pre_fix_cache_of_unchanged_source_is_not_reused() {
+    let fixture = fresh("iife-require-shadow");
+    let dir = fixture.repo.join(".scout/graph");
+    let payload_path = dir.join("fragments-v65.json");
+    let index_path = dir.join("fragments-index-v65.json");
+    let cold = fresh("iife-require-shadow");
+
+    let pre_fix: Value = serde_json::from_str(include_str!(
+        "../fixtures/file-scope-defs/baseline/iife-require-shadow-v45.json"
+    ))
+    .unwrap();
+    assert!(
+        pre_fix["defs"].as_array().unwrap().is_empty(),
+        "the captured pre-fix fragment records no definition for the hidden declaration"
+    );
+    let mut planted: Value =
+        serde_json::from_str(&fs::read_to_string(&payload_path).unwrap()).unwrap();
+    planted["entries"]["s.js"]["fragment"] = pre_fix;
+    let index: Value = serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+    fs::write(
+        dir.join("fragments-v45.json"),
+        serde_json::to_vec(&planted).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("fragments-index-v45.json"),
+        serde_json::to_vec(&index).unwrap(),
+    )
+    .unwrap();
+    fs::remove_file(&payload_path).unwrap();
+    fs::remove_file(&index_path).unwrap();
+
+    let source = fs::read(fixture.repo.join("s.js")).unwrap();
+    fixture.ok(&["map", "."]);
+    assert_eq!(fs::read(fixture.repo.join("s.js")).unwrap(), source);
+    assert!(payload_path.exists());
+    assert!(index_path.exists());
+    assert!(!dir.join("fragments-v45.json").exists());
+    assert!(!dir.join("fragments-index-v45.json").exists());
+    assert_eq!(
+        graph_projection(&fixture.graph()),
+        graph_projection(&cold.graph()),
+        "an upgraded map matches a cold map"
+    );
+    assert!(fs::read_to_string(&payload_path)
+        .unwrap()
+        .contains("\"helper\""));
+
+    fixture.ok(&["map", "."]);
+    assert_eq!(
+        graph_projection(&fixture.graph()),
+        graph_projection(&cold.graph()),
+        "a further warm map keeps the corrected result"
+    );
 }

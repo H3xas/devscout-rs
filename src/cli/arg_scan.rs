@@ -46,6 +46,17 @@ pub enum Refusal {
     VerbOwn,
 }
 
+/// Who answers a help request for one row.
+#[derive(Clone, Copy)]
+pub enum HelpAnswer {
+    /// The scan prints the row's usage text.
+    Usage,
+    /// The verb's own dispatch arm answers. `help` prints the top-level help
+    /// text from its arm byte for byte, so its row leaves the request there
+    /// rather than printing a usage line.
+    VerbOwn,
+}
+
 /// One verb's row in the scan table.
 pub struct VerbScan {
     /// The verb name the row matches.
@@ -58,6 +69,8 @@ pub struct VerbScan {
     pub flags: &'static [DeclaredFlag],
     /// Where a refusal prints and which status it returns.
     pub refusal: Refusal,
+    /// Who answers a help request.
+    pub help: HelpAnswer,
 }
 
 /// The plumbing verbs report a refusal with the failure status on stderr.
@@ -81,6 +94,12 @@ const STDERR_USAGE: Refusal = Refusal::Scan {
 
 /// `audit` keeps its refusal in its own parser.
 const OWN: Refusal = Refusal::VerbOwn;
+
+/// The scan answers a help request with the row's usage text.
+const SCAN_HELP: HelpAnswer = HelpAnswer::Usage;
+
+/// The verb's own dispatch arm answers a help request.
+const OWN_HELP: HelpAnswer = HelpAnswer::VerbOwn;
 
 /// The flags `refs`, `read`, `impact` and `tests` share.
 const QUERY_FLAGS: &[DeclaredFlag] = &[
@@ -150,6 +169,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::NOOP_USAGE],
         flags: &[],
         refusal: PLUMBING,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "parse",
@@ -157,6 +177,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::PARSE_USAGE],
         flags: &[],
         refusal: PLUMBING,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "spans",
@@ -164,6 +185,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::SPANS_USAGE],
         flags: &[],
         refusal: PLUMBING,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "extract-dump",
@@ -171,6 +193,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::EXTRACT_DUMP_USAGE],
         flags: &[],
         refusal: PLUMBING,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "hook",
@@ -178,6 +201,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::HOOK_USAGE],
         flags: &[],
         refusal: PLUMBING,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "refs",
@@ -185,6 +209,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::REFS_USAGE],
         flags: REFS_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "read",
@@ -192,6 +217,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::READ_USAGE],
         flags: QUERY_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "impact",
@@ -199,6 +225,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::IMPACT_USAGE],
         flags: IMPACT_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "tests",
@@ -206,6 +233,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::TESTS_USAGE],
         flags: QUERY_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "find",
@@ -213,6 +241,23 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::FIND_USAGE],
         flags: &[flag("--resources")],
         refusal: QUERY,
+        help: SCAN_HELP,
+    },
+    VerbScan {
+        verb: "at",
+        sub: None,
+        usage: &[usage::AT_USAGE],
+        flags: &[flag("--json")],
+        refusal: QUERY,
+        help: SCAN_HELP,
+    },
+    VerbScan {
+        verb: "batch",
+        sub: None,
+        usage: &[usage::BATCH_USAGE],
+        flags: &[],
+        refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "import-edges",
@@ -220,6 +265,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::IMPORT_EDGES_USAGE],
         flags: &[value("--repo")],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "compiler-facts",
@@ -227,6 +273,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::COMPILER_FACTS_USAGE],
         flags: &[],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "compiler-facts",
@@ -234,6 +281,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::COMPILER_FACTS_RUN_USAGE],
         flags: COMPILER_FACTS_RUN_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "compiler-facts",
@@ -241,6 +289,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::COMPILER_FACTS_IMPORT_USAGE],
         flags: COMPILER_FACTS_IMPORT_FLAGS,
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "compiler-facts",
@@ -248,6 +297,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::COMPILER_FACTS_STATUS_USAGE],
         flags: &[],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "export",
@@ -255,6 +305,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::EXPORT_USAGE],
         flags: &[value("--out")],
         refusal: STDERR_USAGE,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "map",
@@ -262,6 +313,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::MAP_USAGE],
         flags: &[flag("--refresh"), flag("--no-semantic")],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "stats",
@@ -269,6 +321,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::STATS_USAGE],
         flags: &[],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "clear",
@@ -280,6 +333,7 @@ pub static VERBS: &[VerbScan] = &[
         ],
         flags: &[flag("--all"), value("--older-than"), value("--session")],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "init",
@@ -287,6 +341,7 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::INIT_USAGE],
         flags: &[value("--label"), flag("--no-hooks"), flag("--no-map")],
         refusal: QUERY,
+        help: SCAN_HELP,
     },
     VerbScan {
         verb: "audit",
@@ -294,6 +349,15 @@ pub static VERBS: &[VerbScan] = &[
         usage: &[usage::AUDIT_USAGE],
         flags: AUDIT_FLAGS,
         refusal: OWN,
+        help: SCAN_HELP,
+    },
+    VerbScan {
+        verb: "help",
+        sub: None,
+        usage: &[usage::HELP_USAGE],
+        flags: &[],
+        refusal: QUERY,
+        help: OWN_HELP,
     },
 ];
 
@@ -313,7 +377,8 @@ pub fn row_for(verb: &str, args: &[String]) -> Option<&'static VerbScan> {
 
 /// What the scan answers for one argument list.
 pub enum Answer {
-    /// No help request and no undeclared flag: the verb runs unchanged.
+    /// No help request that the scan answers, and no undeclared flag: the
+    /// verb runs unchanged.
     Run,
     /// The usage text to print on stdout, exit 0.
     Help(String),
@@ -353,8 +418,10 @@ pub fn usage_text(row: &VerbScan) -> String {
 /// Scans a full argument vector, program name included.
 ///
 /// The help request wins in any position, including the value position of a
-/// value-taking flag. Then a walk in order skips each value-taking flag's own
-/// value and refuses the first flag-shaped token the row does not declare.
+/// value-taking flag. A row whose help answer is the verb's own leaves that
+/// request to the verb arm. Then a walk in order skips each value-taking
+/// flag's own value and refuses the first flag-shaped token the row does not
+/// declare.
 pub fn scan(args: &[String]) -> Answer {
     let Some(verb) = args.get(1).map(String::as_str) else {
         return Answer::Run;
@@ -364,7 +431,10 @@ pub fn scan(args: &[String]) -> Answer {
         return Answer::Run;
     };
     if rest.iter().any(|token| token == "--help" || token == "-h") {
-        return Answer::Help(usage_text(row));
+        return match row.help {
+            HelpAnswer::Usage => Answer::Help(usage_text(row)),
+            HelpAnswer::VerbOwn => Answer::Run,
+        };
     }
     let Refusal::Scan { code, on_stderr } = row.refusal else {
         return Answer::Run;

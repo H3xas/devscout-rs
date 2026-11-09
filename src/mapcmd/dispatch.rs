@@ -16,12 +16,12 @@ use crate::parse;
 
 // Whether `rel` is a C# source file (`.cs`).
 fn is_csharp(rel: &str) -> bool {
-    rel.ends_with(".cs")
+    crate::parse::is_csharp(rel)
 }
 
 // Whether `rel` is a template a component can name (`.html`).
 fn is_template(rel: &str) -> bool {
-    rel.ends_with(".html")
+    crate::repo_path::has_suffix(rel, ".html")
 }
 
 // The files that contribute a graph fragment: C# (defs, refs, member names),
@@ -286,6 +286,47 @@ mod tests {
         assert_eq!(fallback_source("src/app/card.html"), "heuristic");
         let parsed = reparse("src/app/card.html", "<p>{{ title }}</p>");
         assert!(matches!(parsed, Some(ParsedFile::Html(_, f)) if f.reads.len() == 1));
+    }
+
+    #[test]
+    fn supporting_inputs_ac_5_declared_suffixes_and_the_walk_agree_with_the_dispatch() {
+        let matrix = crate::support_matrix::embedded().expect("the committed data file parses");
+        for suffix in crate::walk::SOURCE_EXT {
+            let rel = format!("a{suffix}");
+            let declared = matrix.language_for_suffix(suffix).is_some()
+                || matrix.supporting_input_for_suffix(suffix).is_some();
+            assert_eq!(declared, is_graph_source(&rel), "{rel}");
+        }
+        // Every declared suffix is walked, so a declaration cannot name a
+        // format the walker never emits and escape the comparison above.
+        for language in matrix.languages() {
+            for suffix in &language.suffixes {
+                assert!(
+                    crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                    "{suffix}"
+                );
+            }
+        }
+        for input in matrix.supporting_inputs() {
+            for suffix in &input.suffixes {
+                assert!(
+                    crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                    "{suffix}"
+                );
+                assert!(is_graph_source(&format!("a{suffix}")), "{suffix}");
+            }
+        }
+        // Walked and never a graph source: the two formats the matrix names as
+        // neither a language nor a supporting input.
+        for suffix in [".md", ".json"] {
+            assert!(crate::walk::SOURCE_EXT.contains(&suffix), "{suffix}");
+            assert!(!is_graph_source(&format!("a{suffix}")), "{suffix}");
+            assert!(matrix.language_for_suffix(suffix).is_none(), "{suffix}");
+            assert!(
+                matrix.supporting_input_for_suffix(suffix).is_none(),
+                "{suffix}"
+            );
+        }
     }
 
     #[test]

@@ -2,8 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::point::Point;
 use super::text::{named_children, text, truncate};
-use super::ts_file_scope::{file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl};
+use super::ts_file_scope::{
+    file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
+};
 use super::ts_fragment_forms;
 use super::ts_fragment_types::{
     TsBinding, TsDynamicImport, TsFragment, TsFragmentDef, TsImport, TsReexport, TsReexportName,
@@ -13,6 +16,7 @@ use super::ts_purpose::{
     common_js_export_target, compose_hybrid_ts_purpose, is_default_export_statement,
     ts_declared_name, ts_pattern_names, ts_purpose_segments, CjsTarget,
 };
+use super::ts_string_value::{name_value, string_value};
 
 // The dispatching call names, framework-specific BY NAME on purpose.
 // `dispatch(x)` covers redux
@@ -31,22 +35,11 @@ const TS_REFERENCE_NODES: &[&str] = &[
     "jsx_self_closing_element",
 ];
 
-// `None` for anything that is not a `string` node, and the empty string for
-// a string with no `string_fragment` child.
+// `None` for anything that is not a `string` node, and for a value the
+// decoder refuses. The value decodes, so a specifier with an escape records
+// the text TypeScript records.
 fn ts_string_literal(node: Option<Node>, src: &[u8]) -> Option<String> {
-    let node = node?;
-    if node.kind() != "string" {
-        return None;
-    }
-    Some(
-        match named_children(node)
-            .into_iter()
-            .find(|c| c.kind() == "string_fragment")
-        {
-            Some(frag) => text(frag, src),
-            None => String::new(),
-        },
-    )
+    string_value(node?, src)
 }
 
 fn ts_line(node: Node) -> usize {
@@ -95,10 +88,14 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
                         continue;
                     };
                     let alias = spec.child_by_field_name("alias");
-                    out.push(TsBinding {
-                        local: text(alias.unwrap_or(name), src),
-                        imported: text(name, src),
-                    });
+                    let Some(imported) = name_value(name, src) else {
+                        continue;
+                    };
+                    let Some(local) = alias.map_or(Some(imported.clone()), |a| name_value(a, src))
+                    else {
+                        continue;
+                    };
+                    out.push(TsBinding { local, imported });
                 }
             }
             _ => {}
@@ -107,7 +104,9 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
     out
 }
 
-// A bare `export * from 'm'` carries no names and is marked `star`.
+// A bare `export * from 'm'` carries no names and is marked `star`. A
+// namespace export whose name has no value keeps the specifier and spells the
+// `export {} from` shape, so it never becomes a bare `export *`.
 fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
     let spec = ts_string_literal(stmt.child_by_field_name("source"), src)?;
     let line = ts_line(stmt);
@@ -117,7 +116,7 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             line,
             star: false,
             names: Vec::new(),
-            namespace: Some(namespace),
+            namespace,
         });
     }
     let Some(clause) = named_children(stmt)
@@ -141,10 +140,13 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             continue;
         };
         let alias = s.child_by_field_name("alias");
-        names.push(TsReexportName {
-            exported: text(alias.unwrap_or(name), src),
-            imported: text(name, src),
-        });
+        let (Some(exported), Some(imported)) = (
+            name_value(alias.unwrap_or(name), src),
+            name_value(name, src),
+        ) else {
+            continue;
+        };
+        names.push(TsReexportName { exported, imported });
     }
     Some(TsReexport {
         spec,
@@ -333,6 +335,25 @@ fn ts_require_import(decl_node: Node, src: &[u8]) -> Vec<TsImport> {
     out
 }
 
+// What every reference route needs to decide whether a bare name may become a
+// `TsRef`: the definition and member names the file knows, and the IIFE
+// `require` bindings that hide a same-name declaration inside their own body.
+struct RefContext<'a> {
+    scope: &'a TsFileScope,
+    known: &'a HashSet<String>,
+    member_known: &'a HashSet<String>,
+}
+
+impl RefContext<'_> {
+    fn bare_known(&self, name: &str, at: Node) -> bool {
+        self.known.contains(name) && !self.scope.require_bindings.withholds(name, at)
+    }
+
+    fn member_known_name(&self, name: &str) -> bool {
+        self.member_known.contains(name)
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
@@ -341,10 +362,9 @@ fn ts_require_import(decl_node: Node, src: &[u8]) -> Vec<TsImport> {
 fn ts_record_ref(
     node: Node,
     src: &[u8],
+    ctx: &RefContext,
     refs: &mut Vec<TsRef>,
     consumed: &mut HashSet<usize>,
-    known: &HashSet<String>,
-    member_known: &HashSet<String>,
 ) {
     match node.kind() {
         "call_expression" => {
@@ -372,12 +392,13 @@ fn ts_record_ref(
                 for arg in args {
                     if arg.kind() == "identifier" {
                         let name = text(arg, src);
-                        if known.contains(&name) {
+                        if ctx.bare_known(&name, arg) {
                             refs.push(TsRef {
                                 kind: "dispatch".to_string(),
                                 name,
                                 member: None,
                                 line: ts_line(arg),
+                                at: Some(Point::start_of(arg)),
                             });
                         }
                         consumed.insert(arg.id());
@@ -385,12 +406,13 @@ fn ts_record_ref(
                         if let Some(inner) = arg.child_by_field_name("function") {
                             if inner.kind() == "identifier" {
                                 let name = text(inner, src);
-                                if known.contains(&name) {
+                                if ctx.bare_known(&name, inner) {
                                     refs.push(TsRef {
                                         kind: "dispatch".to_string(),
                                         name,
                                         member: None,
                                         line: ts_line(inner),
+                                        at: Some(Point::start_of(inner)),
                                     });
                                 }
                                 consumed.insert(arg.id());
@@ -402,12 +424,13 @@ fn ts_record_ref(
                 match fnode {
                     Some(f) if f.kind() == "identifier" => {
                         let name = text(f, src);
-                        if known.contains(&name) {
+                        if ctx.bare_known(&name, f) {
                             refs.push(TsRef {
                                 kind: "call".to_string(),
                                 name,
                                 member: None,
                                 line: ts_line(f),
+                                at: Some(Point::start_of(f)),
                             });
                         }
                     }
@@ -420,12 +443,13 @@ fn ts_record_ref(
                         // method def.
                         if let (Some(obj), Some(prop)) = (obj, prop) {
                             let name = text(obj, src);
-                            if obj.kind() == "identifier" && member_known.contains(&name) {
+                            if obj.kind() == "identifier" && ctx.member_known_name(&name) {
                                 refs.push(TsRef {
                                     kind: "call".to_string(),
                                     name,
                                     member: Some(text(prop, src)),
                                     line: ts_line(obj),
+                                    at: Some(Point::start_of(obj)),
                                 });
                             }
                         }
@@ -437,12 +461,13 @@ fn ts_record_ref(
         "new_expression" => {
             if let Some(ctor) = node.child_by_field_name("constructor") {
                 let name = text(ctor, src);
-                if ctor.kind() == "identifier" && known.contains(&name) {
+                if ctor.kind() == "identifier" && ctx.bare_known(&name, ctor) {
                     refs.push(TsRef {
                         kind: "call".to_string(),
                         name,
                         member: None,
                         line: ts_line(ctor),
+                        at: Some(Point::start_of(ctor)),
                     });
                 }
             }
@@ -452,12 +477,13 @@ fn ts_record_ref(
             match name_node {
                 Some(n) if n.kind() == "identifier" => {
                     let name = text(n, src);
-                    if is_component_tag_name(&name) && known.contains(&name) {
+                    if is_component_tag_name(&name) && ctx.bare_known(&name, n) {
                         refs.push(TsRef {
                             kind: "jsx-use".to_string(),
                             name,
                             member: None,
                             line: ts_line(n),
+                            at: Some(Point::start_of(n)),
                         });
                     }
                 }
@@ -468,13 +494,14 @@ fn ts_record_ref(
                         let name = text(obj, src);
                         if obj.kind() == "identifier"
                             && is_component_tag_name(&name)
-                            && member_known.contains(&name)
+                            && ctx.member_known_name(&name)
                         {
                             refs.push(TsRef {
                                 kind: "jsx-use".to_string(),
                                 name,
                                 member: Some(text(prop, src)),
                                 line: ts_line(obj),
+                                at: Some(Point::start_of(obj)),
                             });
                         }
                     }
@@ -493,9 +520,8 @@ fn ts_record_ref(
 fn ts_ref_walk(
     program_node: Node,
     src: &[u8],
+    ctx: &RefContext,
     refs: &mut Vec<TsRef>,
-    known: &HashSet<String>,
-    member_known: &HashSet<String>,
     dynamic_imports: &mut Vec<TsDynamicImport>,
     non_literal_dynamic_imports: &mut usize,
 ) {
@@ -503,7 +529,7 @@ fn ts_ref_walk(
     let mut cursor = program_node.walk();
     loop {
         if TS_REFERENCE_NODES.contains(&cursor.node().kind()) {
-            ts_record_ref(cursor.node(), src, refs, &mut consumed, known, member_known);
+            ts_record_ref(cursor.node(), src, ctx, refs, &mut consumed);
         }
         if cursor.node().kind() == "call_expression" {
             match ts_fragment_forms::dynamic_import(cursor.node(), src) {
@@ -534,7 +560,7 @@ fn ts_ref_walk(
 /// Extract the reference fragment (imports, exports, refs) from a parsed TS/JS
 /// program node.
 pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
-    let (decls, inside) = file_scope_decls(program_node, src);
+    let scope = file_scope_decls(program_node, src);
     let mut imports: Vec<TsImport> = Vec::new();
     let mut reexports: Vec<TsReexport> = Vec::new();
     let mut export_equals = None;
@@ -564,10 +590,10 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
             export_equals = ts_fragment_forms::export_equals(stmt, src);
         }
     }
-    let mut exported = ts_exported_names(program_node, &decls.by_name, src);
+    let mut exported = ts_exported_names(program_node, &scope.program.by_name, src);
     if let Some(name) = export_equals
         .as_ref()
-        .filter(|name| decls.by_name.contains_key(*name))
+        .filter(|name| scope.program.by_name.contains_key(*name))
     {
         if !exported.contains(name) {
             exported.push(name.clone());
@@ -577,13 +603,15 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         .iter()
         .cloned()
         .map(|name| {
-            let d = &decls.by_name[&name];
+            let d = &scope.program.by_name[&name];
             TsFragmentDef {
                 name,
                 kind: d.kind.to_string(),
                 line: d.line,
                 end_line: d.end_line,
                 local: false,
+                start_at: Some(d.extent.start),
+                end_at: Some(d.extent.end),
             }
         })
         .collect();
@@ -593,7 +621,7 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
             member_known.insert(b.local.clone());
         }
     }
-    defs.extend(local_defs(&decls, &inside, &exported, &member_known));
+    defs.extend(local_defs(&scope, &exported, &member_known));
     let known: HashSet<String> = defs
         .iter()
         .map(|d| d.name.clone())
@@ -602,19 +630,23 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
     let mut refs: Vec<TsRef> = Vec::new();
     let mut dynamic_imports = Vec::new();
     let mut non_literal_dynamic_imports = 0;
+    let ctx = RefContext {
+        scope: &scope,
+        known: &known,
+        member_known: &member_known,
+    };
     ts_ref_walk(
         program_node,
         src,
+        &ctx,
         &mut refs,
-        &known,
-        &member_known,
         &mut dynamic_imports,
         &mut non_literal_dynamic_imports,
     );
     // Appended LAST and only when the file has one, the house rule for every
     // added fact -- a file with no default export keeps the shorter shape.
     let default =
-        ts_default_export_name(program_node, src).filter(|d| decls.by_name.contains_key(d));
+        ts_default_export_name(program_node, src).filter(|d| scope.program.by_name.contains_key(d));
     TsFragment {
         ts: 1,
         defs,
@@ -622,7 +654,7 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         reexports,
         refs,
         default,
-        export_equals: export_equals.filter(|name| decls.by_name.contains_key(name)),
+        export_equals: export_equals.filter(|name| scope.program.by_name.contains_key(name)),
         dynamic_imports,
         non_literal_dynamic_imports,
         components: super::ts_component::components(program_node, src),

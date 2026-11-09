@@ -8,6 +8,9 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,10 +27,8 @@ pub const CALLER_FILE: &str = "src/Caller.cs";
 pub const COMPILATION_FINGERPRINT: &str = "1111111111111111111111111111111111111111";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("scout-lane-{prefix}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-lane-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -130,7 +131,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -140,8 +141,54 @@ impl Fixture {
             .expect("devscout must run")
     }
 
+    /// `run` with a `git` stand-in first on the started binary's PATH:
+    /// `git status` answers `answer` with exit 0, and every other Git call
+    /// reaches the real Git. The stand-in is never on the test's own PATH.
+    #[cfg(unix)]
+    pub fn run_with_status_answer(&self, answer: &[u8], args: &[&str]) -> Output {
+        use std::os::unix::fs::PermissionsExt;
+
+        let located = Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .expect("locate git");
+        let real = String::from_utf8(located.stdout)
+            .expect("git path is utf-8")
+            .trim()
+            .to_string();
+        let shim_dir = self.home.join("shim");
+        fs::create_dir_all(&shim_dir).expect("create shim dir");
+        let answer_file = self.home.join("status-answer");
+        fs::write(&answer_file, answer).expect("write status answer");
+        let shim = shim_dir.join("git");
+        fs::write(
+            &shim,
+            format!(
+                "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"status\" ]; then\n    cat '{}'\n    exit 0\n  fi\ndone\nexec '{real}' \"$@\"\n",
+                answer_file.display()
+            ),
+        )
+        .expect("write shim");
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
+            .expect("make the shim executable");
+        let path = format!(
+            "{}:{}",
+            shim_dir.display(),
+            env::var("PATH").unwrap_or_default()
+        );
+        test_process::devscout_command()
+            .args(args)
+            .current_dir(&self.repo)
+            .env("HOME", &self.home)
+            .env("SCOUT_REGISTRY", self.home.join("repos.json"))
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
+            .env("PATH", path)
+            .output()
+            .expect("devscout must run")
+    }
+
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.repo)
             .output()

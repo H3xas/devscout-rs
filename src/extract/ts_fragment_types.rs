@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::point::Point;
+
 // ---------------------------------------------------------------------------
 // TS/TSX reference facts (imports, calls, JSX uses, dispatches) and their
 // helpers.
@@ -34,6 +36,12 @@ pub struct TsFragmentDef {
     #[serde(default, skip_serializing_if = "is_false")]
     /// Whether this declaration is private to its file.
     pub local: bool,
+    /// The parser points that bound the declaration, from the v52 cache on.
+    #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<Point>,
+    /// See `start_at`.
+    #[serde(default, rename = "endAt", skip_serializing_if = "Option::is_none")]
+    pub end_at: Option<Point>,
 }
 
 /// One local name an import statement binds, and the export it names in the
@@ -112,6 +120,10 @@ pub struct TsRef {
     pub member: Option<String>,
     /// The line value.
     pub line: usize,
+    /// The parser start point of the node that gives `line`, from the v52
+    /// cache on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
 }
 
 /// The whole per-file fragment, in serialization order: `defs`, `imports`,
@@ -123,7 +135,7 @@ pub struct TsFragment {
     /// The routing tag, always `1` and always FIRST -- `resolve_graph`'s
     /// door-level split reads it to send this fragment to the TS resolver
     /// instead of the C# one, and `graph::AnyFragment` reads it to tell the
-    /// two cached shapes apart. Required on the read side too: a C#/markup
+    /// four cached shapes apart. Required on the read side too: a C#/markup
     /// fragment carries no `ts` key at all, which is what makes the untagged
     /// discrimination total.
     pub ts: u8,

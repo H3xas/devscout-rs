@@ -2,14 +2,13 @@
 //! wholesale re-import, native-row stability, the `--no-imports` escape
 //! hatch, and the `--json` answer-contract additions.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::Value;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -18,21 +17,13 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-import-edges-fixture-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-import-edges-fixture");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/import-edges/storefront");
         for name in ["CheckoutController.cs", "CheckoutControllerTests.cs"] {
             fs::copy(source.join(name), root.join(name)).unwrap();
         }
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-import-edges-fixture-registry-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let registry =
+            test_process::fresh_dir("devscout-import-edges-fixture-registry").join("registry.json");
         let fixture = Self { root, registry };
         let init = fixture.run(&["init", "--no-hooks"]);
         assert!(init.status.success(), "init failed: {init:?}");
@@ -40,7 +31,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -93,7 +84,7 @@ fn direct_and_composed_imported_edges_appear_in_text_compact_and_json() {
     fx.import("export.json");
 
     let json = fx.ok_json(&["impact", "CheckoutController.cs", "--json"]);
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
     assert_eq!(json["importedAffected"], 2);
     assert_eq!(json["provenance"]["id"], "a1b2c3d4e5f60718");
     let rows = json["importedRows"].as_array().unwrap();
@@ -190,7 +181,7 @@ fn no_imports_flag_matches_the_artifact_deleted_case() {
 }
 
 #[test]
-fn answer_contract_documents_imported_edge_and_the_schema_version_stays_one() {
+fn answer_contract_documents_imported_edges_at_the_shared_query_schema() {
     let contract = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/reference/json-output.md"),
     )
@@ -210,5 +201,5 @@ fn answer_contract_documents_imported_edge_and_the_schema_version_stays_one() {
     let fx = Fixture::new();
     fx.import("export.json");
     let json = fx.ok_json(&["impact", "CheckoutController.cs", "--json"]);
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
 }

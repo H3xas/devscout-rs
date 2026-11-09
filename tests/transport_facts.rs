@@ -2,6 +2,8 @@
 //! `fixtures/transport-masstransit` repository. Each test reads the facts
 //! `graph.json` records, or the `transport-address` lines the export writes.
 
+mod test_process;
+
 #[path = "fact_export_support/mod.rs"]
 mod support;
 
@@ -13,8 +15,10 @@ use std::sync::OnceLock;
 use serde_json::Value;
 use support::{family_lines, trailer_of, Fixture};
 
+const TRANSPORT_FIXTURE: &str = "fixtures/transport-masstransit";
+
 fn source() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/transport-masstransit")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(TRANSPORT_FIXTURE)
 }
 
 fn shared() -> &'static Fixture {
@@ -206,29 +210,250 @@ fn transport_facts_ac_2_each_refusal_gives_no_fact() {
 
 #[test]
 fn transport_facts_ac_2_the_readme_has_a_row_for_every_source_file() {
-    let readme = fs::read_to_string(source().join("README.md")).expect("read README");
-    let mut stack = vec![source()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).expect("read fixture").flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            let rel = path
-                .strip_prefix(source())
-                .expect("inside the fixture")
-                .to_string_lossy()
-                .replace('\\', "/");
-            if rel == "README.md" || rel.ends_with(".json") || rel.ends_with(".csproj") {
-                continue;
-            }
-            assert!(
-                readme.contains(&format!("`{rel}`")),
-                "README.md has no row naming {rel}"
-            );
-        }
+    let missing = undocumented_sources(&source()).expect("the fixture's tracked inventory");
+    assert!(
+        missing.is_empty(),
+        "README.md has no row naming {missing:#?}"
+    );
+}
+
+/// A fixture-relative path the README table never lists by design.
+fn readme_exempt(relative: &str) -> bool {
+    relative == "README.md" || relative.ends_with(".json") || relative.ends_with(".csproj")
+}
+
+/// The fixture-relative files Git records in the index.
+///
+/// The index is the authority: a build that leaves ignored or untracked files
+/// beside the sources cannot change the inventory, and a newly staged source
+/// still must be documented.
+fn tracked_sources(root: &Path) -> Result<Vec<String>, String> {
+    tracked_sources_with(root, Path::new("git"))
+}
+
+fn tracked_sources_with(root: &Path, program: &Path) -> Result<Vec<String>, String> {
+    let output = test_process::clean_command(program)
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "--cached", "-z", "--", "."])
+        .output()
+        .map_err(|error| format!("cannot run git ls-files in {}: {error}", root.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "git ls-files failed in {} (exit {:?}): {}",
+            root.display(),
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
     }
+    let listing = String::from_utf8(output.stdout).map_err(|error| {
+        format!(
+            "git ls-files returned a path the inventory cannot read in {}: {error}",
+            root.display()
+        )
+    })?;
+    let sources: Vec<String> = listing
+        .split('\0')
+        .filter(|relative| !relative.is_empty())
+        .filter(|relative| !readme_exempt(relative))
+        .map(str::to_string)
+        .collect();
+    if sources.is_empty() {
+        return Err(format!(
+            "git ls-files listed no tracked source under {}",
+            root.display()
+        ));
+    }
+    Ok(sources)
+}
+
+/// The tracked sources whose backtick-delimited README entry is absent.
+fn undocumented_sources(root: &Path) -> Result<Vec<String>, String> {
+    let readme_path = root.join("README.md");
+    let readme = fs::read_to_string(&readme_path)
+        .map_err(|error| format!("cannot read {}: {error}", readme_path.display()))?;
+    let mut missing: Vec<String> = tracked_sources(root)?
+        .into_iter()
+        .filter(|relative| !readme.contains(&format!("`{relative}`")))
+        .collect();
+    missing.sort();
+    Ok(missing)
+}
+
+/// A new empty directory under the temporary directory, never reopened.
+fn scratch_dir(name: &str) -> PathBuf {
+    test_process::fresh_dir(&format!("scout-transport-readme-{name}"))
+}
+
+fn write_file(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("create a source directory");
+    }
+    fs::write(&path, text).expect("write a source file");
+}
+
+fn git_run(root: &Path, args: &[&str]) {
+    let output = test_process::git_command()
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run git {args:?}: {error}"));
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn init_repository(root: &Path) {
+    git_run(root, &["init", "-q"]);
+    git_run(root, &["config", "user.email", "fixture@example.invalid"]);
+    git_run(root, &["config", "user.name", "fixture"]);
+}
+
+#[test]
+fn transport_readme_ac_1_a_staged_source_missing_a_row_fails_and_names_it() {
+    let root = scratch_dir("staged");
+    init_repository(&root);
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(
+        &fixture,
+        "README.md",
+        "# fixture\n\n| case | file |\n| --- | --- |\n| documented | `src/Documented.cs` |\n",
+    );
+    write_file(&fixture, "src/Documented.cs", "namespace Fixture;\n");
+    write_file(&root, "outside/src/Elsewhere.cs", "namespace Elsewhere;\n");
+    write_file(&fixture, "src/Undocumented.cs", "namespace Fixture;\n");
+    git_run(&root, &["add", "--all"]);
+    git_run(
+        &root,
+        &["ls-files", "--error-unmatch", "outside/src/Elsewhere.cs"],
+    );
+
+    let missing = undocumented_sources(&fixture).expect("the temporary inventory");
+    assert_eq!(missing, vec!["src/Undocumented.cs".to_string()]);
+
+    write_file(
+        &fixture,
+        "README.md",
+        "# fixture\n\n| case | file |\n| --- | --- |\n| documented | `src/Documented.cs` |\n| added | `src/Undocumented.cs` |\n",
+    );
+    let missing = undocumented_sources(&fixture).expect("the temporary inventory");
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn transport_readme_ac_1_an_unusual_path_keeps_its_whole_name() {
+    let root = scratch_dir("unusual-names");
+    init_repository(&root);
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(&fixture, "README.md", "# fixture\n");
+    write_file(&fixture, "src/With Space.cs", "namespace Fixture;\n");
+    write_file(&fixture, "src/-dash.cs", "namespace Fixture;\n");
+    #[cfg(unix)]
+    let unusual = "src/With\nNewline.cs";
+    #[cfg(not(unix))]
+    let unusual = "src/With-Ünicode.cs";
+    write_file(&fixture, unusual, "namespace Fixture;\n");
+    git_run(&root, &["add", "--all"]);
+
+    let missing = undocumented_sources(&fixture).expect("the temporary inventory");
+    assert_eq!(missing.len(), 3, "{missing:#?}");
+    for name in ["src/With Space.cs", "src/-dash.cs", unusual] {
+        assert!(missing.contains(&name.to_string()), "{name}: {missing:#?}");
+    }
+}
+
+#[test]
+fn transport_readme_ac_2_ignored_and_untracked_artifacts_change_nothing() {
+    let root = scratch_dir("artifacts");
+    init_repository(&root);
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(
+        &fixture,
+        "README.md",
+        "# fixture\n\n| `src/Documented.cs` |\n",
+    );
+    write_file(&fixture, "src/Documented.cs", "namespace Fixture;\n");
+    write_file(&fixture, "src/Service/Service.csproj", "<Project />\n");
+    write_file(&fixture, "src/Service/appsettings.json", "{}\n");
+    write_file(&root, ".gitignore", "fixtures/**/obj/\nfixtures/**/bin/\n");
+    git_run(&root, &["add", "--all"]);
+
+    write_file(
+        &fixture,
+        "src/Service/obj/Generated.cs",
+        "namespace Generated;\n",
+    );
+    write_file(&fixture, "src/Service/Stray.cs", "namespace Stray;\n");
+    let missing = undocumented_sources(&fixture).expect("the temporary inventory");
+    assert!(missing.is_empty(), "{missing:#?}");
+
+    write_file(&fixture, "src/Service/Ignored.cs", "namespace Ignored;\n");
+    write_file(
+        &root,
+        ".gitignore",
+        "fixtures/**/obj/\nfixtures/**/bin/\nfixtures/transport-masstransit/src/Service/Ignored.cs\n",
+    );
+    git_run(
+        &root,
+        &[
+            "add",
+            "--force",
+            "fixtures/transport-masstransit/src/Service/Ignored.cs",
+        ],
+    );
+    let missing = undocumented_sources(&fixture).expect("the temporary inventory");
+    assert_eq!(missing, vec!["src/Service/Ignored.cs".to_string()]);
+}
+
+#[test]
+fn transport_readme_ac_3_an_unusable_inventory_fails_loudly() {
+    let root = scratch_dir("unusable");
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(&fixture, "README.md", "# fixture\n");
+    write_file(&fixture, "src/Source.cs", "namespace Fixture;\n");
+
+    let outside = undocumented_sources(&fixture).expect_err("a directory outside a repository");
+    assert!(outside.contains("git ls-files failed"), "{outside}");
+
+    let absent = tracked_sources_with(&fixture, Path::new("/nonexistent/git"))
+        .expect_err("a git binary that is not installed");
+    assert!(absent.contains("cannot run git ls-files"), "{absent}");
+}
+
+#[cfg(unix)]
+#[test]
+fn transport_readme_ac_3_unreadable_inventory_output_fails_loudly() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = scratch_dir("unreadable");
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(&fixture, "README.md", "# fixture\n");
+    let shim = root.join("shim/git");
+    write_file(&root, "shim/git", "#!/bin/sh\nprintf '\\377\\376\\000'\n");
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
+        .expect("make the shim executable");
+
+    let unreadable =
+        tracked_sources_with(&fixture, &shim).expect_err("a listing that is not UTF-8");
+    assert!(unreadable.contains("cannot read"), "{unreadable}");
+}
+
+#[test]
+fn transport_readme_ac_3_an_empty_inventory_fails_loudly() {
+    let root = scratch_dir("empty");
+    init_repository(&root);
+    let fixture = root.join(TRANSPORT_FIXTURE);
+    write_file(&fixture, "README.md", "# fixture\n");
+    write_file(&fixture, "src/Service/Service.csproj", "<Project />\n");
+    write_file(&fixture, "src/Service/appsettings.json", "{}\n");
+    git_run(&root, &["add", "--all"]);
+
+    let empty = undocumented_sources(&fixture).expect_err("an inventory of exempt files only");
+    assert!(empty.contains("no tracked source"), "{empty}");
 }
 
 #[test]

@@ -16,6 +16,47 @@ fn is_type(name: &str) -> bool {
 }
 
 #[test]
+fn inherited_receivers_ac_4_sender_member_names_join_the_prefilter() {
+    let mut sent: Vec<&str> = members()
+        .filter(|m| m.overloads.iter().any(sent_on))
+        .map(|m| m.name)
+        .collect();
+    sent.sort_unstable();
+    sent.dedup();
+    assert_eq!(sent, vec!["GetSendEndpoint"]);
+    assert!(prefilter_words().contains(&"GetSendEndpoint"));
+}
+
+#[test]
+fn transport_prefilter_ac_2_short_attribute_names_come_from_the_catalogue() {
+    let short: Vec<&str> = ATTRIBUTES
+        .iter()
+        .filter_map(|(name, _, _)| simple(name).strip_suffix("Attribute"))
+        .collect();
+    assert_eq!(short, vec!["EntityName"]);
+    for word in short {
+        assert!(prefilter_words().contains(&word), "{word}");
+    }
+}
+
+#[test]
+fn inherited_receivers_ac_4_the_first_case_holds_only_the_sender_member_name() {
+    let first =
+        include_str!("../../fixtures/transport-inherited-receivers/src/Alpha/Relay.Bare.cs");
+    assert!(crate::transport::prefilter::admits(first));
+    assert!(!crate::transport::prefilter::admits(
+        &first.replace("GetSendEndpoint", "Endpoint")
+    ));
+    let outside = include_str!(
+        "../../fixtures/transport-inherited-receivers/src/Refusals/ConfiguratorOnly.cs"
+    );
+    assert!(
+        !crate::transport::prefilter::admits(outside),
+        "a configurator member alone is outside the envelope"
+    );
+}
+
+#[test]
 fn transport_facts_ac_1_no_entry_is_listed_twice() {
     let mut types = BTreeSet::new();
     for entry in TYPES {
