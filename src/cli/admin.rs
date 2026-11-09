@@ -51,11 +51,6 @@ pub(crate) fn cmd_map(cwd: &Path, args: &[String]) -> (i32, String) {
     }
 }
 
-// `stats`. The read-cache/bash-cache/session/top-stubbed queries are NOT wrapped
-// in error handling, so any error there aborts the whole command (an early
-// `return` with the same `"error: {msg}"` shape every other command in this file
-// uses); only the cross-repo content-store block IS fail-open, two chained `if
-// let Ok(..)`s that silently produce no lines on either failure.
 pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
     let root = match require_repo(cwd) {
         Ok(r) => r,
@@ -95,8 +90,13 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
         ));
     }
 
-    // Fail open on EITHER the content-store open or the stats query.
-    if let Ok(cs_conn) = store::open_content_store() {
+    let content = match store::open_content_store() {
+        Err(error) if error.is_admission_refusal() => {
+            return (EXIT_FAILURE, format!("error: {error}"));
+        }
+        result => result.ok(),
+    };
+    if let Some(cs_conn) = content {
         if let Ok(cs) = store::content_stats_for(&cs_conn) {
             if cs.total_stubs > 0 {
                 lines.push(format!(
