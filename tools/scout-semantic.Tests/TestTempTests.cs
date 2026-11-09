@@ -47,7 +47,7 @@ public sealed class TestTempTests
                 Directory.CreateDirectory(child);
                 TestTemp.Release(child);
                 Assert.True(Directory.Exists(child));
-                Assert.Throws<IOException>(() => throw new IOException("expected"));
+                Assert.Throws<IOException>((Action)(() => { throw new IOException("expected"); }));
             }, name => name == "DEVSCOUT_TEST_TMP_ROOT" ? parent : "1");
             Assert.False(Directory.Exists(path));
         });
