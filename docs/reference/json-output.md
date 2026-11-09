@@ -572,6 +572,10 @@ This key is additive under the forward-compatibility rule above: it is new, appe
 
 ## Angular template reads
 
+Local declarations follow Angular 18.2.x, pinned to 18.2.10. They produce no member edge
+and no `unknown-member` row. An uncertain scope region gives `unparsed-expression` and no
+speculative member rows; an unbounded region refuses the complete template.
+
 A `refs` or `read` member answer whose owner is a TypeScript class carries
 `"memberReads":"angular-templates-only"` in each member object, just before `next`. Its rows are
 Angular template reads only, because TypeScript member reads are not indexed. The text and
@@ -584,7 +588,7 @@ the line are absent from every other answer, C# member answers included.
 
 | `reason` | The site |
 |---|---|
-| `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
+| `control-flow-block` | a specifically unmodeled header whose surrounding scope is proven. Supported built-in blocks bind normally. |
 | `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
