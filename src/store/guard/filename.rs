@@ -39,9 +39,7 @@ pub(super) fn filesystem_path(path: &Path) -> Result<Option<PathBuf>, ()> {
         return Ok(None);
     }
     #[cfg(windows)]
-    if name.len() >= 4 && name[0] == b'/' && name[1].is_ascii_alphabetic() && &name[2..4] == b":/" {
-        name.remove(0);
-    }
+    let name = windows_filename(name);
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
@@ -51,6 +49,14 @@ pub(super) fn filesystem_path(path: &Path) -> Result<Option<PathBuf>, ()> {
     {
         Ok(Some(std::str::from_utf8(&name).map_err(|_| ())?.into()))
     }
+}
+
+#[cfg(any(windows, test))]
+fn windows_filename(mut name: Vec<u8>) -> Vec<u8> {
+    if name.len() >= 4 && name[0] == b'/' && name[1].is_ascii_alphabetic() && &name[2..4] == b":/" {
+        name.remove(0);
+    }
+    name
 }
 
 fn decode(bytes: &[u8]) -> Vec<u8> {
@@ -120,6 +126,23 @@ mod tests {
         assert_eq!(
             filesystem_path(Path::new("file:db?vfs=memdb&vfs=unix")).unwrap(),
             Some("db".into())
+        );
+    }
+
+    #[test]
+    fn tracked_sqlite_store_ac_2_windows_uri_drive() {
+        assert_eq!(
+            windows_filename(b"/C:/dir/content.db".to_vec()),
+            b"C:/dir/content.db"
+        );
+        assert_eq!(windows_filename(b"/c:/a%20b.db".to_vec()), b"c:/a%20b.db");
+        assert_eq!(
+            windows_filename(b"/directory/content.db".to_vec()),
+            b"/directory/content.db"
+        );
+        assert_eq!(
+            windows_filename(b"//host/share/db".to_vec()),
+            b"//host/share/db"
         );
     }
 }
