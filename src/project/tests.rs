@@ -1,10 +1,10 @@
 use super::*;
 
-fn scratch_dir(label: &str) -> crate::test_process::TestPath {
+pub(super) fn scratch_dir(label: &str) -> crate::test_process::TestPath {
     crate::test_process::fresh_dir(&format!("scout-project-rs-{label}"))
 }
 
-fn write_file(path: &Path, contents: &str) {
+pub(super) fn write_file(path: &Path, contents: &str) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent dirs");
     }
@@ -250,48 +250,6 @@ fn discover_returns_none_when_no_csproj_is_under_scope_or_above_it() {
 
         let result = discover(&root, &["src".to_string()]).unwrap();
         assert!(result.is_none());
-    })
-}
-
-#[test]
-fn discover_builds_units_closure_and_test_flags_for_a_referenced_project_chain() {
-    crate::test_process::run_test(None, || {
-        let root = scratch_dir("chain");
-        write_file(
-            &root.join("src/A/A.csproj"),
-            r#"<Project><ItemGroup><ProjectReference Include="../B/B.csproj" /></ItemGroup></Project>"#,
-        );
-        write_file(
-            &root.join("src/B/B.csproj"),
-            r#"<Project><ItemGroup><ProjectReference Include="../C/C.csproj" /></ItemGroup></Project>"#,
-        );
-        write_file(&root.join("src/C/C.csproj"), "<Project></Project>");
-        write_file(
-            &root.join("tests/T/T.csproj"),
-            r#"<Project>
-            <ItemGroup>
-              <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-              <ProjectReference Include="../../src/A/A.csproj" />
-            </ItemGroup>
-           </Project>"#,
-        );
-        write_file(&root.join("src/A/Sub/x.cs"), "class X {}\n");
-
-        let model = discover(&root, &["src".to_string(), "tests".to_string()])
-            .unwrap()
-            .expect("csproj files were written under scope");
-
-        let idx = |id: &str| model.units.iter().position(|u| u.id == id).unwrap();
-        let a = idx("src/A/A.csproj");
-        let b = idx("src/B/B.csproj");
-        let c = idx("src/C/C.csproj");
-        let t = idx("tests/T/T.csproj");
-
-        assert!(model.reachable(a, c), "A -> B -> C must be transitive");
-        assert!(!model.reachable(b, a), "B does not reference A");
-        assert_eq!(model.unit_of_file("src/A/Sub/x.cs"), Some(a));
-        assert!(model.units[t].test, "T carries the test SDK package");
-        assert!(model.reachable(t, a), "T directly references A");
     })
 }
 

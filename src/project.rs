@@ -675,3 +675,48 @@ fn find_attr(attrs: &str, name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn discover_builds_units_closure_and_test_flags_for_a_referenced_project_chain() {
+    use tests::{scratch_dir, write_file};
+
+    crate::test_process::run_test(None, || {
+        let root = scratch_dir("chain");
+        write_file(
+            &root.join("src/A/A.csproj"),
+            r#"<Project><ItemGroup><ProjectReference Include="../B/B.csproj" /></ItemGroup></Project>"#,
+        );
+        write_file(
+            &root.join("src/B/B.csproj"),
+            r#"<Project><ItemGroup><ProjectReference Include="../C/C.csproj" /></ItemGroup></Project>"#,
+        );
+        write_file(&root.join("src/C/C.csproj"), "<Project></Project>");
+        write_file(
+            &root.join("tests/T/T.csproj"),
+            r#"<Project>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+              <ProjectReference Include="../../src/A/A.csproj" />
+            </ItemGroup>
+           </Project>"#,
+        );
+        write_file(&root.join("src/A/Sub/x.cs"), "class X {}\n");
+
+        let model = discover(&root, &["src".to_string(), "tests".to_string()])
+            .unwrap()
+            .expect("csproj files were written under scope");
+
+        let idx = |id: &str| model.units.iter().position(|u| u.id == id).unwrap();
+        let a = idx("src/A/A.csproj");
+        let b = idx("src/B/B.csproj");
+        let c = idx("src/C/C.csproj");
+        let t = idx("tests/T/T.csproj");
+
+        assert!(model.reachable(a, c), "A -> B -> C must be transitive");
+        assert!(!model.reachable(b, a), "B does not reference A");
+        assert_eq!(model.unit_of_file("src/A/Sub/x.cs"), Some(a));
+        assert!(model.units[t].test, "T carries the test SDK package");
+        assert!(model.reachable(t, a), "T directly references A");
+    })
+}
