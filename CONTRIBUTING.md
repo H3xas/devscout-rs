@@ -50,7 +50,19 @@ sh tools/check-architecture.sh
 sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
 sh tools/check-support-matrix-since.sh
+sh tools/check-docs-hygiene.sh
+sh tools/check-docs-hygiene-selftest.sh
+python3 tools/check-markdown-links.py
+python3 -m unittest discover -s tools -p test_markdown_links.py
 ```
+
+The docs hygiene gate checks public prose for private tracker/acceptance labels and runs the
+relative Markdown link checker. It uses Git, POSIX shell and Python 3 offline. The checker scans
+tracked Markdown using working-tree content, resolves local file/directory destinations from the
+containing page, and requires tracked targets. External URLs and heading fragments are not
+validated. The checker exits 0 for a clean scan, 1 for broken destinations and 2 when it cannot
+complete the check; either failure also fails the hygiene gate. The two self-test commands use
+isolated temporary Git repositories.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
 integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and

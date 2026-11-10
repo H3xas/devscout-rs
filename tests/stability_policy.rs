@@ -1802,9 +1802,10 @@ fn stability_policy_ac_5_the_moved_page_stubs_are_gone() {
             row.status, "removed",
             "the row for {old} has the wrong status"
         );
+        let sibling = new_page.strip_prefix("reference/").unwrap();
         assert!(
-            row.note.contains(new_page),
-            "the note for {old} does not name {new_page}: {}",
+            row.note.contains(&format!("]({sibling})")),
+            "the note for {old} does not link to sibling {sibling}: {}",
             row.note
         );
     }

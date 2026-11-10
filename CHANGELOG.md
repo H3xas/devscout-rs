@@ -232,6 +232,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+- Links in the [stability ledger](docs/reference/stability.md) and historical changelog
+  resolve to the current documentation pages.
 
 ### Security
 
@@ -1117,7 +1119,7 @@ them that way, and every `--json` answer says what it is and why.
 - **`schema_version` and per-row `why` on every `--json` answer.** `schema_version` is the
   first key of the object; every hit row carries a `why` naming the rule or tier that
   produced it, drawn from a closed vocabulary and derived from the edge the row came from.
-  [`docs/answer-contract.md`](docs/answer-contract.md) documents the shape per verb with a
+  [`docs/answer-contract.md`](docs/reference/json-output.md) documents the shape per verb with a
   worked example, and says that consumers should ignore unknown keys.
 - **Query telemetry behind `SCOUT_TELEMETRY=1`.** Each answered `find`/`refs`/`read`/`impact`/
   `tests` invocation appends one JSON line to `scout/log/queries.jsonl` under the artifact
