@@ -78,10 +78,15 @@ pinned as a known false positive in `fixtures/csharp-direction`.
 whichever of `Foo` and `Foo<T>` the index met first; a name with no declaration at that count keeps
 the count-blind answer. A name whose exact count is declared only outside the site's imports now
 answers through the same global-uniqueness step a type reference already uses, so a few such sites
-resolve elsewhere or turn external instead of binding the wrong count. Two shapes still read as no
-type arguments: a receiver typed from a `foreach` variable or a lambda parameter, whose element type
-is recorded without its arguments, and the bare `IFoo` of `class X : IFoo, IFoo<int>`, whose base
-list keeps one entry per name and carries the generic one.
+resolve elsewhere or turn external instead of binding the wrong count. Explicitly declared generic
+`foreach` receivers retain their type arguments, including bounded recovery of a `Box<Item>` header
+the parser reads as a comparison. Within a member, same-name declarations share one fact: agreeing
+types retain it; conflicting types or a recognized but unrecovered header make it unknown regardless
+of loop order, including beside an ordinary typed sibling. This uses the existing flat member table
+and construct visibility.
+Element-type inference for a `foreach` variable or lambda parameter still records the element type
+without its arguments. The bare `IFoo` of `class X : IFoo, IFoo<int>` also reads as no type arguments:
+its base list keeps one entry per name and carries the generic one.
 
 **A bare name written with type arguments skips same-named using aliases.** `Box<int>` searches
 ordinary types and imports at each namespace level, passing over aliases named `Box` at the site,
