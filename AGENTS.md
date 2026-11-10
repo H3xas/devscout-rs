@@ -66,8 +66,11 @@ directory outside Git cannot answer, and the check exits 2 with one refusal line
 
 ## Architecture table
 
-`ARCHITECTURE.md` maps every module under `src/` to its responsibility. When you add, move or
-remove a module, update the table. Run `sh tools/check-architecture.sh`.
+`ARCHITECTURE.md` maps Rust files recursively under `src/`, top-level Rust integration tests
+under `tests/`, and immediate test support and fixture folders under `tests/` and `fixtures/`.
+When adding, moving or removing one, update its canonical path row with its responsibility
+and invariant in the same change; folder rows end in `/`. Run `sh tools/check-architecture.sh` and
+`sh tools/check-architecture-selftest.sh`.
 
 ## Documentation index
 

@@ -71,15 +71,52 @@ fn stem_match_reads_the_last_segment_so_a_matching_directory_is_not_enough() {
 }
 
 #[test]
-fn stem_match_lets_only_a_name_that_normalizes_to_nothing_match_a_bare_affix() {
-    // The rule's boundary. A name of separators alone normalizes to the empty
-    // string, which is the one input shape a bare `Tests.cs`/`Spec.cs` stem
-    // matches; no language admits a declared symbol of that name, so the
-    // boundary is unreachable from a resolved query and every name an
-    // extractor records leaves characters behind.
-    assert!(stem_matches("-", "Tests/Tests.cs"));
-    assert!(stem_matches("_", "Tests/Spec.cs"));
+fn name_hint_empty_name_ac_1_refuses_empty_normalized_names() {
+    for name in ["", "_", "-", ".", "_-.", "___", "---", "...", "._--__."] {
+        for file in [
+            "test/test.js",
+            "tests.ts",
+            "spec.js",
+            "Tests/Tests.cs",
+            "Tests/Spec.cs",
+            "Tests/FooTests.cs",
+        ] {
+            assert!(!stem_matches(name, file), "{name:?} must refuse {file}");
+        }
+    }
     assert!(!stem_matches("Foo", "Tests/Tests.cs"));
+}
+
+#[test]
+fn name_hint_empty_name_ac_2_javascript_underscore_has_no_bare_file_hint() {
+    let root = temp_repo_root("name-hint-underscore");
+    let production = def("src/util.js#_", "_", "", "function", "src/util.js", 1);
+    let mut test = def(
+        "test/test.js#runs",
+        "runs",
+        "",
+        "function",
+        "test/test.js",
+        1,
+    );
+    test.test_methods = vec!["runs".to_string()];
+    let g = make_graph(vec![production, test], Vec::new());
+    let index = index_over(&root, &g);
+
+    let TestsResult::Resolved(model) = build_tests_model(&index, "_") else {
+        panic!("the JavaScript underscore definition resolves");
+    };
+    assert_eq!(index.graph.defs[index.by_id["src/util.js#_"]].name, "_");
+    assert!(index.by_file.contains_key("test/test.js"));
+    assert_eq!(
+        super::super::test_path::test_via(&index, "test/test.js"),
+        Some(TestVia::Attribute)
+    );
+    assert!(!super::super::index::def_files(&index, "src/util.js#_")
+        .iter()
+        .any(|file| file == "test/test.js"));
+    assert!(name_hint_rows(&index, "src/util.js#_").is_empty());
+    assert!(model.name_hint.is_empty());
 }
 
 #[test]
