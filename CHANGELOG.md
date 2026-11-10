@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
+  flag's effect and states that no flag drops `ext` edges.
+
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
