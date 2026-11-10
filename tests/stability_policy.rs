@@ -11,6 +11,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
+#[path = "stability_policy/release_assets.rs"]
+mod release_assets;
+
 type Failures = Vec<String>;
 type Version = (u64, u64, u64);
 type ParsedHeading = Result<(String, Option<Version>), String>;
@@ -267,16 +270,29 @@ fn next_minor(value: &str) -> Option<String> {
     Some(format!("0.{}.0", minor + 1))
 }
 
+#[derive(Debug)]
 struct TierRow {
     surface: String,
     kind: String,
     tier: String,
+    note: String,
+    location: String,
 }
 
 fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
     let mut rows = Vec::new();
     let mut failures = Failures::new();
+    let visible = release_assets::visible_markdown(stability);
+    let stability = visible.as_str();
     for tier in TIERS {
+        if stability
+            .lines()
+            .filter(|line| line.trim_end() == format!("## {tier}"))
+            .count()
+            != 1
+        {
+            failures.push(format!("stability.md duplicate or missing {tier} heading"));
+        }
         let Some(body) = section(stability, &format!("## {tier}")) else {
             failures.push(format!("stability.md has no `## {tier}` section"));
             continue;
@@ -290,6 +306,7 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
             continue;
         }
         let Some(block) = blocks.first() else {
+            failures.push(format!("stability.md {tier} missing tier table"));
             continue;
         };
         if !cells(block[0])
@@ -301,6 +318,16 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
                 "the {tier} table header is `{}`; expected `| Surface | Kind | Note |`",
                 block[0]
             ));
+            continue;
+        }
+        if block.len() < 2
+            || cells(block[1]).len() != 3
+            || !cells(block[1]).iter().all(|cell| {
+                cell.trim_matches(':').len() >= 3
+                    && cell.trim_matches(':').chars().all(|c| c == '-')
+            })
+        {
+            failures.push(format!("stability.md {tier} malformed separator"));
             continue;
         }
         for (index, line) in block.iter().enumerate().skip(2) {
@@ -326,6 +353,8 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
                 surface: row[0].clone(),
                 kind: row[1].clone(),
                 tier: tier.to_string(),
+                note: row[2].clone(),
+                location: format!("stability.md {tier} row {number}"),
             });
         }
     }
@@ -1424,6 +1453,8 @@ fn tier(surface: &str, kind: &str, tier: &str) -> TierRow {
         surface: surface.to_string(),
         kind: kind.to_string(),
         tier: tier.to_string(),
+        note: String::new(),
+        location: "in-memory row".to_string(),
     }
 }
 
@@ -1700,6 +1731,8 @@ fn stability_policy_ac_3_trial_rows_and_the_experimental_tier_agree() {
         surface: "`trial-edge`".to_string(),
         kind: "edge".to_string(),
         tier: "Experimental".to_string(),
+        note: String::new(),
+        location: "in-memory row".to_string(),
     }];
     let failures = trial_agreement(&[], &tiers);
     assert!(
