@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
