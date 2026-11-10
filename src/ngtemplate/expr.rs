@@ -66,6 +66,10 @@ impl<'t> Parser<'t> {
         self.pos >= self.toks.len()
     }
 
+    pub(super) fn position(&self) -> usize {
+        self.pos
+    }
+
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.pos).map(|t| &t.tok)
     }
