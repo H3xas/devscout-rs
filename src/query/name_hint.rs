@@ -67,14 +67,18 @@ fn stem(file: &str) -> Option<String> {
 ///
 /// The stem is compared in lowercase with `-`, `_` and `.` removed. It must
 /// end in exactly one of `tests`, `test` or `spec`, and the rest of the stem
-/// must equal `name` under the same normalization. A stem carrying no affix
-/// never matches, so `Foo.cs` is not a hint for `Foo`.
+/// must equal `name` under the same normalization. The normalized name must
+/// be nonempty; an empty normalized name never matches. A stem carrying no
+/// affix never matches, so `Foo.cs` is not a hint for `Foo`.
 pub fn stem_matches(name: &str, file: &str) -> bool {
+    let wanted = normalize(name);
+    if wanted.is_empty() {
+        return false;
+    }
     let Some(stem) = stem(file) else {
         return false;
     };
     let normalized = normalize(&stem);
-    let wanted = normalize(name);
     AFFIXES
         .iter()
         .any(|affix| normalized.strip_suffix(affix) == Some(wanted.as_str()))
