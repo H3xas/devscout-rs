@@ -6,10 +6,10 @@ use std::collections::HashMap;
 
 pub(super) fn private_member_inaccessible(index: &DefIndex, idx: usize, r: &FragRef) -> bool {
     if r.arg_count.is_some()
-        || !r
-            .member
-            .as_ref()
-            .is_some_and(|name| index.member_lists[idx].private_members.contains(name))
+        || !r.member.as_ref().is_some_and(|name| {
+            index.member_lists[idx].private_members.contains(name)
+                && !index.member_lists[idx].accessible_members.contains(name)
+        })
     {
         return false;
     }

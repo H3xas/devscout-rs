@@ -83,6 +83,8 @@ pub struct MemberLists {
     pub fields: Vec<String>,
     /// Private property and field names, unioned across partial declarations.
     pub private_members: Vec<String>,
+    /// Names exposed by at least one declaration; private siblings cannot hide them.
+    pub accessible_members: HashSet<String>,
     /// Kept here for the same reason as `properties`/`fields`: a resolution
     /// input, never a serialized def field. Holds the (name, this_type,
     /// arity_min, arity_max) QUADRUPLES this def has already contributed, so a
@@ -350,6 +352,12 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
         for d in &frag.defs {
             let def_key = (d.id.clone(), d.type_params.len());
             let marks = effective_marks(d, &refused[&def_key]);
+            let accessible_members = d
+                .fields
+                .iter()
+                .chain(&d.properties)
+                .filter(|name| !d.private_members.contains(name))
+                .cloned();
             match qualified_name_and_arity_to_def.get(&def_key) {
                 None => {
                     let idx = defs.len();
@@ -371,6 +379,7 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         properties: d.properties.clone(),
                         fields: d.fields.clone(),
                         private_members: d.private_members.clone(),
+                        accessible_members: accessible_members.collect(),
                         extension_methods: Vec::new(),
                         bases: d.bases.clone(),
                         type_params: d.type_params.clone(),
@@ -411,6 +420,9 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                     }
                 }
                 Some(&idx) => {
+                    member_lists[idx]
+                        .accessible_members
+                        .extend(accessible_members);
                     // A partial class contributes its own members to the same
                     // record; first declaring file wins the order, later ones
                     // append what is new.

@@ -20,6 +20,7 @@ mod byte_identity;
 mod ctor_di;
 mod dispatch;
 mod dotted_suffix;
+mod duplicate_member_access;
 mod explicit_implementations;
 mod explicit_overload_readers;
 mod explicit_overloads;

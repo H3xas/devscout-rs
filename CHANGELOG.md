@@ -70,12 +70,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
+- A private field or property in one duplicate C# type no longer hides a public same-named member
+  in another declaration
+  ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
 
 - **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
   a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
   `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Transport namespaces follow supported props, imports, targets and static conditions,
   including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
+- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
+  on narrow screens, with a caption beside the node and a leader to its dashed edge.
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
@@ -96,6 +101,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
+- Angular structural keys without values preserve expression reads and local scope without false
+  template gaps or member reads at end of input or before `let`/`as`.
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
