@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Angular structural expressions and explicit-template host bindings use the enclosing scope;
+  new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
+
 - [Concepts](docs/concepts.md#edges) distinguishes language answer shape and content stability,
   with tested coverage highlights and links to the language support matrix.
 
@@ -242,6 +245,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
 
 ### Security
 

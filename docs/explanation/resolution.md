@@ -351,12 +351,23 @@ leaks to sibling views. A dotted `this.name` bypasses a let declaration but reta
 binder behavior for references and older variable kinds. A keyed `this['name']` is always a
 component read. `$event` is local only to its event binding.
 
-The existing structural-directive adapter supplies embedded views to the same resolver. Its
-initializer expressions use the containing view, while its host and children use its embedded
-view. A plain template's host bindings use the containing view and its `let-` variables belong to
-the child view. Completing the structural grammar and general lexical/span conformance remains
-outside the built-in block scope contract; unmodeled inputs remain explicit refusals in the
-[oracle corpus](../../bench/angular-scope/README.md).
+Structural-directive microsyntax uses the containing view for each expression, before the new
+`let` and `as` locals apply. Thus `*ngIf="title as title"` reads the component's `title`, and
+`*ngFor="let item of item.children; trackBy: item.id"` reads the containing `item` at both
+expression sites. Export names such as `index as i` and `let item = $implicit` declare locals;
+they are not component reads. A visible enclosing local or reference still hides a component
+read in these expressions.
+
+The shorthand element's ordinary bindings and children use its embedded view:
+`<li *ngFor="let item of items" [title]="item">` binds its title to the new local. Explicit
+`ng-template` property and event bindings use the containing view, independent of attribute
+order, while its `let-` locals apply only to the inner body. For example,
+`<ng-template let-title [ngIf]="title">{{title}}</ng-template>` reads the component's `title`
+on the input and the local inside. Event-only `$event` and keyed `this` retain the rules above.
+Nested names restore the enclosing binding on exit; following text uses its containing view.
+These rules use the same Angular 18.2.x baseline and [oracle corpus](../../bench/angular-scope/README.md)
+as built-in blocks. General lexical/span conformance and unmodeled syntax retain their explicit
+refusal boundary.
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,

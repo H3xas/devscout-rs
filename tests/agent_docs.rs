@@ -882,6 +882,457 @@ fn agent_docs_ac_6_guide_names_drop_flags_and_text_search() {
     );
 }
 
+fn routing_unreadable(source: &str, error: impl std::fmt::Display) -> String {
+    format!("routing-docs-unreadable: {source}: {error}")
+}
+
+fn routing_inventory() -> Result<Vec<u8>, String> {
+    let output = test_process::git_command()
+        .arg("-C")
+        .arg(root())
+        .args(["ls-files", "-z"])
+        .output()
+        .map_err(|error| routing_unreadable("git ls-files", error))?;
+    if !output.status.success() {
+        return Err(routing_unreadable(
+            "git ls-files",
+            format!(
+                "exit {:?}: {}",
+                output.status.code(),
+                String::from_utf8_lossy(&output.stderr)
+            ),
+        ));
+    }
+    Ok(output.stdout)
+}
+
+fn routing_corpus(
+    inventory: Result<Vec<u8>, String>,
+    mut read_bytes: impl FnMut(&str) -> Result<Vec<u8>, String>,
+) -> Result<BTreeMap<String, String>, String> {
+    let bytes = inventory.map_err(|error| routing_unreadable("git ls-files", error))?;
+    let listing = std::str::from_utf8(&bytes)
+        .map_err(|error| routing_unreadable("git ls-files paths", error))?;
+    let listing = listing
+        .strip_suffix('\0')
+        .ok_or_else(|| routing_unreadable("git ls-files paths", "missing NUL terminator"))?;
+    let mut paths = BTreeSet::new();
+    for path in listing.split('\0') {
+        if path.split('/').any(|part| matches!(part, "" | "." | "..")) || !paths.insert(path) {
+            return Err(routing_unreadable(
+                "git ls-files paths",
+                format!("invalid path {path:?}"),
+            ));
+        }
+    }
+    for required in [README, LLMS_TXT, AGENT_GUIDE] {
+        if !paths.contains(required) {
+            return Err(routing_unreadable(required, "required page is not tracked"));
+        }
+    }
+    paths
+        .into_iter()
+        .filter(|path| matches!(*path, README | LLMS_TXT) || path.starts_with("docs/"))
+        .map(|path| {
+            let bytes = read_bytes(path).map_err(|error| routing_unreadable(path, error))?;
+            let text = String::from_utf8(bytes).map_err(|error| routing_unreadable(path, error))?;
+            Ok((path.to_string(), text))
+        })
+        .collect()
+}
+
+fn repository_routing_corpus() -> BTreeMap<String, String> {
+    routing_corpus(routing_inventory(), |path| {
+        std::fs::read(root().join(path)).map_err(|error| error.to_string())
+    })
+    .unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn routing_tag_end(text: &str, start: usize) -> Option<usize> {
+    let suffix = text.get(start + 1..)?;
+    let name = suffix.strip_prefix('/').unwrap_or(suffix);
+    if !name.starts_with(|character: char| character.is_ascii_alphabetic()) {
+        return None;
+    }
+    let end = suffix.find('>')?;
+    if suffix[..end].contains("\n\n") || suffix[..end].contains("\r\n\r\n") {
+        return None;
+    }
+    Some(start + 1 + end)
+}
+
+fn routing_words(text: &str) -> Vec<String> {
+    let mut visible = String::new();
+    let mut tag_end = None;
+    for (offset, character) in text.char_indices() {
+        if character == '<' {
+            tag_end = routing_tag_end(text, offset);
+        }
+        if tag_end.is_some_and(|end| offset <= end) {
+            continue;
+        }
+        match character {
+            '`' | '*' | '_' => {}
+            _ => visible.push(character.to_ascii_lowercase()),
+        }
+    }
+    visible
+        .replace("&nbsp;", " ")
+        .split(|character: char| !character.is_alphanumeric() && character != '\'')
+        .filter(|word| !word.is_empty())
+        .map(|word| word.replace('\'', ""))
+        .collect()
+}
+
+fn routing_has(words: &[String], phrase: &[&str]) -> bool {
+    words.windows(phrase.len()).any(|window| window == phrase)
+}
+
+fn routing_empty(words: &[String]) -> bool {
+    words
+        .iter()
+        .any(|word| matches!(word.as_str(), "empty" | "nothing"))
+        || routing_has(words, &["zero", "hit"])
+        || routing_has(words, &["zero", "hits"])
+        || words.windows(2).any(|pair| {
+            pair[0] == "no"
+                && matches!(
+                    pair[1].as_str(),
+                    "answer" | "answers" | "result" | "results" | "hits" | "matches"
+                )
+        })
+}
+
+fn routing_repeated(words: &[String]) -> bool {
+    words.iter().any(|word| {
+        matches!(
+            word.as_str(),
+            "retry"
+                | "retries"
+                | "retried"
+                | "again"
+                | "second"
+                | "third"
+                | "fourth"
+                | "fifth"
+                | "sixth"
+                | "seventh"
+                | "eighth"
+                | "ninth"
+                | "tenth"
+                | "2nd"
+                | "two"
+                | "three"
+                | "four"
+                | "five"
+                | "six"
+                | "seven"
+                | "eight"
+                | "nine"
+                | "ten"
+                | "2"
+                | "twice"
+                | "still"
+                | "too"
+        ) || word.starts_with(|character: char| character.is_ascii_digit())
+    })
+}
+
+fn routing_actions(words: &[String], table: bool) -> bool {
+    words.iter().enumerate().any(|(index, word)| {
+        let search = matches!(word.as_str(), "rg" | "grep" | "ripgrep")
+            || (word == "text" && words.get(index + 1).is_some_and(|next| next == "search"));
+        if !search {
+            return false;
+        }
+        let before = &words[index.saturating_sub(6)..index];
+        let prohibited = before
+            .iter()
+            .any(|word| matches!(word.as_str(), "not" | "never" | "dont" | "cannot"))
+            || routing_has(words, &["does", "not", "justify"])
+            || routing_has(words, &["no", "reason", "to"]);
+        !prohibited
+            && (table
+                || before.iter().any(|word| {
+                    matches!(
+                        word.as_str(),
+                        "use"
+                            | "run"
+                            | "try"
+                            | "switch"
+                            | "fallback"
+                            | "back"
+                            | "choose"
+                            | "prefer"
+                            | "resort"
+                            | "turn"
+                            | "go"
+                            | "move"
+                            | "then"
+                    )
+                })
+                || routing_has(words, &["search", "with"])
+                || routing_has(&words[index..], &["is", "the", "next", "step"]))
+    })
+}
+
+fn check_routing_doc(source: &str, text: &str) -> Result<(), String> {
+    let mut previous = Vec::new();
+    let mut start = 0;
+    let mut tag_end = None;
+    for (end, character) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), '.')))
+    {
+        if character == '<' {
+            tag_end = routing_tag_end(text, end);
+        }
+        let next_line = text
+            .get(end + 1..)
+            .unwrap_or("")
+            .trim_start_matches([' ', '\t', '\r']);
+        let block_boundary = character == '\n'
+            && (next_line.starts_with(['\n', '|'])
+                || ["- ", "* ", "+ "]
+                    .iter()
+                    .any(|prefix| next_line.starts_with(prefix)));
+        let entity = character == ';'
+            && text[start..end].rsplit_once('&').is_some_and(|(_, name)| {
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '#')
+            });
+        if tag_end.is_some_and(|tag_end| end <= tag_end)
+            || entity
+            || (!block_boundary && !matches!(character, '.' | '!' | '?' | ';'))
+        {
+            continue;
+        }
+        let sentence = &text[start..end];
+        for clause in sentence
+            .split(" but ")
+            .flat_map(|part| part.split(" however "))
+        {
+            let words = routing_words(clause);
+            let own_trigger = routing_empty(&words) && routing_repeated(&words);
+            let linked_trigger = routing_empty(&words) && routing_repeated(&previous)
+                || (routing_empty(&previous)
+                    && routing_repeated(&previous)
+                    && words
+                        .first()
+                        .is_some_and(|word| matches!(word.as_str(), "then" | "if"))
+                    && !routing_has(&words, &["fallback", "advised"]));
+            if (own_trigger || linked_trigger) && routing_actions(&words, clause.contains('|')) {
+                let offset = start + sentence.find(clause).unwrap() + clause.len()
+                    - clause.trim_start().len();
+                let line = text[..offset].bytes().filter(|byte| *byte == b'\n').count() + 1;
+                return Err(format!(
+                    "{source}:{line}: retry-count text-search rule: {}",
+                    clause.trim()
+                ));
+            }
+            previous = words;
+        }
+        if block_boundary {
+            previous.clear();
+        }
+        start = end + character.len_utf8();
+    }
+    Ok(())
+}
+
+fn check_routing_corpus(corpus: &BTreeMap<String, String>) -> Result<(), String> {
+    for (source, text) in corpus {
+        check_routing_doc(source, text)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn zero_hit_routing_ac_1_corpus_routes_by_outcome_and_guide_preserves_zero_hit() {
+    let corpus = repository_routing_corpus();
+    check_routing_corpus(&corpus).unwrap_or_else(|error| panic!("{error}"));
+    let words = routing_words(&corpus[AGENT_GUIDE]);
+    for phrase in [
+        "resolved zero hit remains an answer before and after a retry",
+        "you may retry once with a qualified spelling",
+        "route the retry by its outcome",
+    ] {
+        assert!(
+            routing_has(&words, &phrase.split_whitespace().collect::<Vec<_>>()),
+            "{AGENT_GUIDE}: missing {phrase}"
+        );
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_2_injection_in_each_tracked_corpus_path_is_rejected() {
+    let corpus = repository_routing_corpus();
+    let inventory = routing_inventory().unwrap();
+    let expected: BTreeSet<_> = inventory
+        .split(|byte| *byte == 0)
+        .filter(|path| {
+            *path == README.as_bytes() || *path == LLMS_TXT.as_bytes() || path.starts_with(b"docs/")
+        })
+        .map(|path| String::from_utf8(path.to_vec()).unwrap())
+        .collect();
+    assert_eq!(corpus.keys().cloned().collect::<BTreeSet<_>>(), expected);
+    for path in corpus.keys() {
+        let injected = BTreeMap::from([(
+            path.clone(),
+            format!(
+                "{}\n\nIf two answers are empty, use text search.",
+                corpus[path]
+            ),
+        )]);
+        let error = check_routing_corpus(&injected).expect_err(path);
+        assert!(error.starts_with(&format!("{path}:")), "{error}");
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_2_nested_unlinked_and_non_markdown_sources_are_checked() {
+    let inventory = b"README.md\0llms.txt\0docs/agent-guide.md\0docs/unlinked/deep/page.html\0docs/sample/routing.ts\0outside.md\0";
+    let corpus = routing_corpus(Ok(inventory.to_vec()), |path| {
+        Ok(if path.ends_with(".html") || path.ends_with(".ts") {
+            b"If the second attempt is empty, use grep.".to_vec()
+        } else {
+            Vec::new()
+        })
+    })
+    .unwrap();
+    assert_eq!(corpus.len(), 5);
+    for path in ["docs/unlinked/deep/page.html", "docs/sample/routing.ts"] {
+        assert!(check_routing_doc(path, &corpus[path])
+            .unwrap_err()
+            .starts_with(path));
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_3_rejects_count_based_rules_despite_formatting_or_reassurance() {
+    let rules = [
+        "If a bare name returns no answer, retry once with a qualified spelling: `Type.Member` or `Namespace.Type.Member`. If that retry is empty too, use text search.",
+        "If the second attempt has no results, run rg.",
+        "After two empty answers, use grep.",
+        "When the retry is empty, switch to text search.",
+        "Retry with a qualified spelling. If it returns no matches, use rg.",
+        "Two answers are empty. Then use grep.",
+        "After **two** empty\nanswers, use `text` **search**.",
+        "- If the retry\n  is empty, run **rg**.",
+        "| two empty answers | grep |",
+        "<p>If the <em>second</em> attempt is empty, use <code>grep</code>.</p>",
+        "const guidance = 'If the retry is empty, use rg.';",
+        "A resolved zero-hit is an answer. If the retry is empty too, use text search.",
+        "Never use text search for zero-hit, but after two empty answers use rg.",
+        "After two empty answers, text search is the next step.",
+        "After two empty answers, use text&nbsp;search.",
+        "After three empty answers, use rg.",
+        "After two zero-hits, use grep.",
+        "After the 4th empty result, use grep.",
+        "Two empty answers mean you should use text search.",
+        "The sample compares x < 2\n\nIf the retry is empty, use rg.",
+    ];
+    for rule in rules {
+        let error = check_routing_doc("docs/example.md", rule).expect_err(rule);
+        assert!(error.starts_with("docs/example.md:"), "{error}");
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_3_accepts_outcomes_prohibitions_and_non_routing_mentions() {
+    for text in [
+        "If the outcome is fallback-advised, use text search.",
+        "Use rg for a distinctive string, an unindexed file or an unsupported capability.",
+        "A resolved zero-hit remains an answer before and after a retry.",
+        "Retry once with a qualified spelling. If its outcome is fallback-advised, use text search.",
+        "If two answers are empty, do not use text search.",
+        "Never use rg because two answers were empty.",
+        "Two empty answers do not justify text search.",
+        "Two empty answers are no reason to use grep.",
+        "Empty results and retries are recorded in the log.",
+        "The retry policy test uses two empty arrays.",
+        "Two empty answers were logged while testing rg.",
+        "Use text search for distinctive text. A retry can be empty.",
+        "If a retry is empty, do not use rg. Use text search for an unindexed file.",
+        "Two empty answers were recorded\n\nUse rg for a distinctive string",
+        "| two empty answers | do not use rg |\n| unindexed file | use text search |",
+        "- Two empty answers were recorded\n- Use rg for an unindexed file",
+    ] {
+        check_routing_doc("docs/example.md", text).unwrap_or_else(|error| panic!("{text}: {error}"));
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_3_diagnostic_locates_the_rule_after_blank_lines() {
+    let error =
+        check_routing_doc("docs/example.md", "\n\nIf the retry is empty, use rg.").unwrap_err();
+    assert!(error.starts_with("docs/example.md:3:"), "{error}");
+}
+
+#[test]
+fn zero_hit_routing_ac_4_unreadable_or_malformed_inventory_refuses() {
+    for inventory in [
+        Err("cannot execute git".to_string()),
+        Err("git exited 128".to_string()),
+        Ok(Vec::new()),
+        Ok(b"README.md\0llms.txt\0docs/agent-guide.md".to_vec()),
+        Ok(b"README.md\0llms.txt\0docs/agent-guide.md\0\xff\0".to_vec()),
+        Ok(b"README.md\0llms.txt\0docs/../outside.md\0".to_vec()),
+        Ok(b"README.md\0llms.txt\0/docs/absolute.md\0".to_vec()),
+        Ok(b"README.md\0llms.txt\0docs//bad.md\0".to_vec()),
+        Ok(b"README.md\0llms.txt\0README.md\0".to_vec()),
+        Ok(b"llms.txt\0docs/agent-guide.md\0".to_vec()),
+        Ok(b"README.md\0docs/agent-guide.md\0".to_vec()),
+        Ok(b"README.md\0llms.txt\0".to_vec()),
+    ] {
+        let error = routing_corpus(inventory, |_| {
+            panic!("must validate inventory before reading")
+        })
+        .unwrap_err();
+        assert!(error.starts_with("routing-docs-unreadable:"), "{error}");
+        assert!(
+            error.contains("git ls-files") || error.contains("required page"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn zero_hit_routing_ac_4_each_unreadable_or_non_utf8_page_refuses() {
+    let paths = [
+        README,
+        LLMS_TXT,
+        AGENT_GUIDE,
+        "docs/unlinked/deep/page.html",
+    ];
+    let inventory = paths
+        .iter()
+        .map(|path| format!("{path}\0"))
+        .collect::<String>()
+        .into_bytes();
+    for failed in paths {
+        for non_utf8 in [false, true] {
+            let error = routing_corpus(Ok(inventory.clone()), |path| {
+                if path != failed {
+                    return Ok(Vec::new());
+                }
+                if non_utf8 {
+                    Ok(vec![0xff])
+                } else {
+                    Err("permission denied".to_string())
+                }
+            })
+            .unwrap_err();
+            assert!(
+                error.starts_with(&format!("routing-docs-unreadable: {failed}:")),
+                "{error}"
+            );
+        }
+    }
+}
+
 #[test]
 fn agent_docs_ac_7_agents_md_replaces_claude_md() {
     let tracked = tracked();
