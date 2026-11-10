@@ -15,22 +15,16 @@ set -eu
 
 self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$self_dir/.."
-self="$self_dir/$(basename -- "$0")"
 
-inherited_git_variables=$(git rev-parse --local-env-vars) || {
-  printf 'check-support-matrix-since-selftest: cannot clear inherited Git variables: git rev-parse --local-env-vars failed\n' >&2
-  exit 1
-}
-unset $inherited_git_variables
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-support-matrix-since-selftest" git || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ] && [ "${1:-}" != --skip-inherited-git-variables ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-support-matrix-since-selftest.sh" "${BASH:-sh}" || exit 1
+fi
 
 GIT_CONFIG_NOSYSTEM=1
 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL
-
-skip_inherited_variables_case=0
-if [ "${1:-}" = "--skip-inherited-git-variables" ]; then
-  skip_inherited_variables_case=1
-fi
 
 live_gate="$PWD/tools/check-support-matrix-since.sh"
 sh_path=$(command -v sh)
@@ -395,17 +389,6 @@ new_fixture two-arguments
 base_history
 run_gate "$fixture" first.json second.json
 expect_refusal two-arguments "at most one data file is accepted"
-
-if [ "$skip_inherited_variables_case" -eq 0 ]; then
-  mkdir -p "$work/not-a-repository"
-  child_status=0
-  GIT_DIR="$work/not-a-repository" "$sh_path" "$self" --skip-inherited-git-variables > "$work/child.log" 2>&1 || child_status=$?
-  if [ "$child_status" -eq 0 ]; then
-    report_ok inherited-git-variables
-  else
-    report_fail inherited-git-variables "$child_status" "$(cat "$work/child.log")"
-  fi
-fi
 
 if [ "$fail" -eq 0 ]; then
   printf 'check-support-matrix-since-selftest: every case passed\n'
