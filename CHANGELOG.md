@@ -69,8 +69,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Angular structural expressions and explicit-template host bindings use the enclosing scope;
   new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
+- Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
+  for that method across its parts, including duplicate retention and bus helper detection
+  ([C# binding](docs/reference/support-matrix.md)).
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
 - A private field or property in one duplicate C# type no longer hides a public same-named member
   in another declaration
   ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
