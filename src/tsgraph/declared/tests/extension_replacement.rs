@@ -429,9 +429,15 @@ fn extension_replacement_ac_5_other_names_keep_their_candidates() {
         (&["src/comp.tsx"], "./comp.jsx", "src/comp.tsx"),
         (&["src/comp.mts"], "./comp.mjs", "src/comp.mts"),
         (&["src/comp.cts"], "./comp.cjs", "src/comp.cts"),
-        (&["src/a.custom"], "./a.custom", "src/a.custom"),
     ];
     for (mode, usage) in MODES {
+        assert!(misses(
+            mode,
+            "src/use.ts",
+            &["src/a.custom"],
+            "./a.custom",
+            usage
+        ));
         for (present, spec, hit) in cases {
             assert_eq!(
                 reach(mode, "src/use.ts", present, spec, usage).as_deref(),

@@ -7,8 +7,8 @@
 //!
 //! A function bound to a name is a row over its binding (a declarator, a class
 //! field or an object-literal pair), so the name's own line belongs to the
-//! row. An object literal bound the same way adds no row but qualifies every
-//! name inside it.
+//! row. Supported object bindings qualify names without adding a row.
+//! Decorated non-callable fields add a property row instead.
 
 use tree_sitter::Node;
 
@@ -38,7 +38,7 @@ fn walk(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) {
         return;
     }
     if let Some((kind, name)) = form(node, src) {
-        let start = tree::joined_start(node, &["decorator"]);
+        let start = decorator_start(node);
         let piece = out.add_node(parent, Some(kind), name, node, start);
         walk_list(node, Some(piece), src, out);
         return;
@@ -63,28 +63,58 @@ fn parenthesized_arrow(mut value: Node) -> Option<Node> {
     (value.kind() == "arrow_function").then_some(value)
 }
 
-// A binding whose value is a function is a row, and one whose value is an
-// object literal is a qualifier. Anything else -- a class expression, a call,
-// a plain value -- adds nothing, so the names below it keep the qualifiers
-// they already had.
+fn direct_decorator_start(node: Node) -> Option<usize> {
+    tree::named_children(node)
+        .into_iter()
+        .find(|child| child.kind() == "decorator")
+        .map(|child| child.start_position().row)
+}
+
+fn decorator_start(node: Node) -> Option<usize> {
+    let owned = direct_decorator_start(node);
+    let siblings = tree::joined_start(node, &["decorator"]);
+    let exported = node.parent().and_then(|parent| {
+        (parent.kind() == "export_statement"
+            && matches!(node.kind(), "class" | "class_declaration")
+            && (parent.child_by_field_name("declaration") == Some(node)
+                || parent.child_by_field_name("value") == Some(node)))
+        .then(|| direct_decorator_start(parent))
+        .flatten()
+    });
+    [owned, siblings, exported].into_iter().flatten().min()
+}
+
 fn bound(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) -> bool {
-    let Some(value) = node.child_by_field_name("value") else {
-        return false;
-    };
-    if value.kind() == "object" {
+    let start = decorator_start(node);
+    let decorated =
+        start.is_some() && matches!(node.kind(), "public_field_definition" | "field_definition");
+    let value = node
+        .child_by_field_name("value")
+        .map(|value| parenthesized_arrow(value).unwrap_or(value));
+    if decorated {
         let Some(name) = binding_name(node, src) else {
             return false;
         };
+        let kind = value.and_then(function_kind).unwrap_or("property");
+        let piece = out.add_node(parent, Some(kind), name, node, start);
+        if let Some(value) = value {
+            walk_list(value, Some(piece), src, out);
+        }
+        return true;
+    }
+    let Some(value) = value else {
+        return false;
+    };
+    let Some(name) = binding_name(node, src) else {
+        return false;
+    };
+    if value.kind() == "object" {
         let span = tree::span_of(node);
         let piece = out.add(parent, None, name, span, node.start_byte());
         walk_list(value, Some(piece), src, out);
         return true;
     }
-    let value = parenthesized_arrow(value).unwrap_or(value);
     let Some(kind) = function_kind(value) else {
-        return false;
-    };
-    let Some(name) = binding_name(node, src) else {
         return false;
     };
     let piece = out.add_node(parent, Some(kind), name, node, None);
@@ -114,7 +144,9 @@ fn default_export(node: Node, parent: Option<usize>, src: &[u8], out: &mut Build
         .map(|name| tree::text(name, src))
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "default".to_string());
-    let piece = out.add_node(parent, Some(kind), name, node, None);
+    let start = (kind == "class").then(|| decorator_start(value)).flatten();
+    let span_node = if start.is_some() { value } else { node };
+    let piece = out.add_node(parent, Some(kind), name, span_node, start);
     walk_list(value, Some(piece), src, out);
     true
 }

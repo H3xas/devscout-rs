@@ -1,8 +1,8 @@
 # Enclosing-declaration fixtures
 
-These files are parsed directly by `devscout at`. None of them is compiled or
-mapped. The expected rows for each case are written in
-`tests/enclosing_declaration.rs`, beside the test that asserts them.
+These files are parsed directly by `devscout at` and need no compilation or index.
+The expected rows for each case are written in
+`tests/enclosing_declaration.rs` and its `enclosing_declaration/decorator_spans.rs` module.
 
 ## Parenthesized arrows
 
@@ -66,3 +66,29 @@ row order, kinds and names in text and JSON.
 
 - `broken.cs` and `broken.ts`: files whose parse trees hold an error node. The
   answer comes from the recovered tree and says so.
+
+## Decorator matrix
+
+`decorator-classes`, `decorator-members` and `decorator-boundaries` appear as `.ts`, `.tsx`
+and `.js` sources in the matching language folders. TSX sources include JSX. The four targets
+(classes, methods, fields and explicit getters/setters) each cover single decorators with line
+and block comments, stacked decorators with line comments, and stacked decorators with mixed
+multiline block/line comments and blank lines. The comments are input syntax.
+
+Classes cover decorators before and after named/default export keywords, named declarations
+and anonymous default classes. Members include scalar, uninitialized, direct arrow, direct
+function and object-valued fields, with a nested method to pin qualification/depth. Getters
+and setters of the same name have separate expected rows.
+
+Boundary sources pin prefix/doc comments, undecorated rows and scalar-field absence, and
+following targets across fields, methods, semicolons and static blocks, including same-line
+siblings. Tests query both CLI formats across target spans and preceding/following lines,
+copy the matrix under the eight supported suffixes with LF/CRLF, and verify current-byte
+edits without changing an existing mapped store.
+
+## Decorated parenthesized arrows
+
+`decorated-parenthesized.ts` combines attached decorator/comment spans with a wrapped async
+class-field arrow and a nested named arrow. The integration test copies it under all eight
+TypeScript and JavaScript suffixes, with single/nested parentheses and LF/CRLF, and checks
+literal text/JSON chains on the decorator, binding, body and closing-parenthesis lines.

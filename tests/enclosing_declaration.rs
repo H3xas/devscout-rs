@@ -8,6 +8,9 @@
 
 mod test_process;
 
+#[path = "enclosing_declaration/decorator_spans.rs"]
+mod decorator_spans;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -1214,6 +1217,49 @@ fn class_field_bindings_ac_5_object_qualifiers_add_names_without_rows() {
                     {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
                 ]),
             );
+        }
+    }
+}
+
+#[test]
+fn parenthesized_arrows_ac_3_decorated_fields_keep_arrow_rows_and_attached_spans() {
+    let repo = Repo::build(&["decorated-parenthesized.ts"]);
+    let source = fs::read_to_string(repo.root.join("decorated-parenthesized.ts")).unwrap();
+    for ext in ["ts", "mts", "cts", "tsx", "js", "jsx", "mjs", "cjs"] {
+        let file = format!("decorated-parenthesized.{ext}");
+        for nested in [false, true] {
+            let source = if nested {
+                source
+                    .replace("handle = (", "handle = ((")
+                    .replace("    );", "    ));")
+            } else {
+                source.clone()
+            };
+            for crlf in [false, true] {
+                let source = if crlf {
+                    source.replace('\n', "\r\n")
+                } else {
+                    source.clone()
+                };
+                fs::write(repo.root.join(&file), source).unwrap();
+                let outer = serde_json::json!([
+                    {"kind":"arrow","name":"Widget.handle","startLine":2,"endLine":10,"depth":1},
+                    {"kind":"class","name":"Widget","startLine":1,"endLine":11,"depth":0}
+                ]);
+                for line in [2, 3, 4, 5, 6, 8, 9, 10] {
+                    expect_chain(&repo, &file, line, outer.clone());
+                }
+                expect_chain(
+                    &repo,
+                    &file,
+                    7,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"Widget.handle.inner","startLine":7,"endLine":7,"depth":2},
+                        {"kind":"arrow","name":"Widget.handle","startLine":2,"endLine":10,"depth":1},
+                        {"kind":"class","name":"Widget","startLine":1,"endLine":11,"depth":0}
+                    ]),
+                );
+            }
         }
     }
 }
