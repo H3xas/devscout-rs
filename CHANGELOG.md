@@ -67,6 +67,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
+  A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-coverage.md)).
 - **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
   a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
   `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
