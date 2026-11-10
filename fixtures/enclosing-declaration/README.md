@@ -1,8 +1,8 @@
 # Enclosing-declaration fixtures
 
-These files are parsed directly by `devscout at`. None of them is compiled or
-mapped. The expected rows for each case are written in
-`tests/enclosing_declaration.rs`, beside the test that asserts them.
+These files are parsed directly by `devscout at` and need no compilation or index.
+The expected rows for each case are written in
+`tests/enclosing_declaration.rs` and its `enclosing_declaration/decorator_spans.rs` module.
 
 ## `csharp/`
 
@@ -58,3 +58,22 @@ forms, TypeScript signatures and modifier controls. It covers both quote styles,
 escapes, direct literal computed keys, excluded expressions, all eight extensions and LF/CRLF.
 Additional cases pin empty segments, nested qualification, binding controls and current-byte
 binary output with isolated stores.
+
+## Decorator matrix
+
+`decorator-classes`, `decorator-members` and `decorator-boundaries` appear as `.ts`, `.tsx`
+and `.js` sources in the matching language folders. TSX sources include JSX. The four targets
+(classes, methods, fields and explicit getters/setters) each cover single decorators with line
+and block comments, stacked decorators with line comments, and stacked decorators with mixed
+multiline block/line comments and blank lines. The comments are input syntax.
+
+Classes cover decorators before and after named/default export keywords, named declarations
+and anonymous default classes. Members include scalar, uninitialized, direct arrow, direct
+function and object-valued fields, with a nested method to pin qualification/depth. Getters
+and setters of the same name have separate expected rows.
+
+Boundary sources pin prefix/doc comments, undecorated rows and scalar-field absence, and
+following targets across fields, methods, semicolons and static blocks, including same-line
+siblings. Tests query both CLI formats across target spans and preceding/following lines,
+copy the matrix under the eight supported suffixes with LF/CRLF, and verify current-byte
+edits without changing an existing mapped store.

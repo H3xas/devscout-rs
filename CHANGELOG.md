@@ -69,6 +69,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
   including nested names ([JSON reference](docs/reference/json-output.md#at)).
+- Experimental `at` includes decorators across comments for classes, methods, fields and accessors
+  in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
+  ([JSON contract](docs/reference/json-output.md#at)).
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
