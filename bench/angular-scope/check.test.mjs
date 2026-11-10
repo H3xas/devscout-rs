@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, cpSync, writeFileSync, readFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, cpSync, writeFileSync, readFileSync, rmSync, mkdirSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +12,46 @@ import {validateDeliberate} from './mutations.mjs';
 import {loadCurrentCorpus, validateStructural, structuralCases} from './structural.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
+test('projection launches the binary from default, absolute and repo-relative Cargo target directories', {skip: process.platform === 'win32'}, () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'angular-build-path-'));
+  try {
+    for (const target of [undefined, '', join(scratch, 'absolute target'), 'relative target']) {
+      const repo = join(scratch, 'repo');
+      mkdirSync(repo, {recursive: true});
+      const directory = target?.startsWith('/') ? target : join(repo, target || 'target');
+      const log = join(scratch, 'invocations.jsonl');
+      rmSync(log, {force: true});
+      mkdirSync(join(directory, 'debug'), {recursive: true});
+      writeFileSync(join(directory, 'debug/devscout'), `#!${process.execPath}
+import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+mkdirSync('.scout/graph', {recursive: true});
+writeFileSync('.scout/graph/graph.json', JSON.stringify({edges: [], template_unsupported: []}));
+writeFileSync('.scout/graph/fragments-v1.json', JSON.stringify({build_identity: 'fixture'}));
+`, {mode: 0o755});
+      const env = {...process.env};
+      delete env.CARGO_TARGET_DIR;
+      if (target !== undefined) env.CARGO_TARGET_DIR = target;
+      const program = `import {rmSync} from 'node:fs';
+import {checkProjection} from ${JSON.stringify(new URL('./projection.mjs', import.meta.url).href)};
+const result = checkProjection(${JSON.stringify(repo)}, [], []);
+rmSync(result.scratch, {recursive: true});
+if (result.buildIdentity !== 'fixture') throw new Error('wrong projection binary');`;
+      execFileSync(process.execPath, ['--input-type=module', '-e', program], {cwd: scratch, env});
+      assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [
+        ['init', '--no-hooks', '--no-map'], ['map', '.'], ['map', '.'],
+      ]);
+      if (target === undefined) {
+        assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', program], {
+          cwd: scratch, env: {...env, CARGO_TARGET_DIR: join(scratch, 'missing target')}, stdio: 'pipe',
+        }), /ENOENT/);
+        assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 3);
+      }
+      rmSync(repo, {recursive: true});
+    }
+  } finally { rmSync(scratch, {recursive: true}); }
+});
+
 function corpusFixture(edit) {
   const path = mkdtempSync(join(tmpdir(), 'angular-contract-'));
   cpSync(root + '/corpus', path + '/corpus', {recursive: true});
