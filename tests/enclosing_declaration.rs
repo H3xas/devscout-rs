@@ -1012,3 +1012,208 @@ fn parenthesized_arrows_ac_3_spans_shapes_and_non_arrow_controls_agree() {
         }
     }
 }
+
+const CLASS_FIELD_FILES: &[&str] = &[
+    "class-field-bindings.js",
+    "class-field-bindings.jsx",
+    "class-field-bindings.mjs",
+    "class-field-bindings.cjs",
+];
+
+fn expect_chain(repo: &Repo, file: &str, line: u32, chain: serde_json::Value) {
+    let position = format!("{file}:{line}");
+    let output = repo.run(&["at", &position, "--json"], Some("at"));
+    assert_eq!(output.status.code(), Some(0), "{position}: {output:?}");
+    assert_eq!(stderr(&output), "");
+    let answer: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("json answer");
+    assert_eq!(
+        answer,
+        serde_json::json!({
+            "schema_version": 1, "file": file, "line": line, "chain": chain,
+            "parseErrors": false, "outcome": "hit"
+        }),
+        "{position}"
+    );
+    let rows: Vec<String> = chain
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            format!(
+                "{file}:{}-{} {} {}",
+                row["startLine"],
+                row["endLine"],
+                row["kind"].as_str().unwrap(),
+                row["name"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    expect_rows(&repo.at(&position), &rows);
+}
+
+#[test]
+fn class_field_bindings_ac_5_plain_arrows_have_named_rows() {
+    let repo = Repo::build(CLASS_FIELD_FILES);
+    for file in CLASS_FIELD_FILES {
+        for line in [2, 3, 4] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.f","startLine":2,"endLine":4,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        expect_chain(
+            &repo,
+            file,
+            5,
+            serde_json::json!([
+                {"kind":"arrow","name":"C.plain","startLine":5,"endLine":5,"depth":1},
+                {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+            ]),
+        );
+    }
+}
+
+#[test]
+fn class_field_bindings_ac_5_parenthesized_arrows_have_named_rows() {
+    let repo = Repo::build(CLASS_FIELD_FILES);
+    for file in CLASS_FIELD_FILES {
+        let path = repo.root.join(file);
+        let source = fs::read_to_string(&path).expect("read fixture");
+        assert_eq!(source.matches("f = () => {").count(), 1);
+        fs::write(
+            &path,
+            source.replacen(
+                "f = () => {\n        return 1;\n    };",
+                "f = (() => {\n        return 1;\n    });",
+                1,
+            ),
+        )
+        .expect("parenthesize field arrow");
+        for line in [2, 3, 4] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.f","startLine":2,"endLine":4,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        for line in [6, 7, 8, 9, 10] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.wrapped","startLine":6,"endLine":10,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        for line in [11, 12, 13, 14, 15] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.nested","startLine":11,"endLine":15,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+    }
+}
+
+#[test]
+fn class_field_bindings_ac_5_function_values_have_named_rows() {
+    let repo = Repo::build(CLASS_FIELD_FILES);
+    for file in CLASS_FIELD_FILES {
+        for line in [16, 17, 18] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"function","name":"C.g","startLine":16,"endLine":18,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        for line in [19, 20, 21] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"function","name":"C.named","startLine":19,"endLine":21,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+    }
+}
+
+#[test]
+fn class_field_bindings_ac_5_object_qualifiers_add_names_without_rows() {
+    let repo = Repo::build(CLASS_FIELD_FILES);
+    for file in CLASS_FIELD_FILES {
+        for line in [22, 28, 29, 33] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        for line in [23, 25, 26] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.handlers.onCancel","startLine":23,"endLine":26,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+        expect_chain(
+            &repo,
+            file,
+            24,
+            serde_json::json!([
+                {"kind":"arrow","name":"C.handlers.onCancel.inner","startLine":24,"endLine":24,"depth":2},
+                {"kind":"arrow","name":"C.handlers.onCancel","startLine":23,"endLine":26,"depth":1},
+                {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+            ]),
+        );
+        expect_chain(
+            &repo,
+            file,
+            27,
+            serde_json::json!([
+                {"kind":"arrow","name":"C.handlers.onSave","startLine":27,"endLine":27,"depth":1},
+                {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+            ]),
+        );
+        for line in [30, 31, 32] {
+            expect_chain(
+                &repo,
+                file,
+                line,
+                serde_json::json!([
+                    {"kind":"function","name":"C.actions.onRun","startLine":30,"endLine":32,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+    }
+}

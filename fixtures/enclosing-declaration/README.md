@@ -14,6 +14,14 @@ A nested `outer.inner.leaf` chain checks qualification and row order. Multiline 
 check the binding, body and closing-parenthesis spans in text and JSON. Plain arrows,
 parenthesized calls with anonymous callbacks, a number and a function expression are controls.
 
+## JavaScript class-field bindings
+
+`class-field-bindings.js`, `.jsx`, `.mjs` and `.cjs` share plain and parenthesized
+arrows, direct function values and direct object-literal fields. Identifier and quoted
+field names keep their class qualifier. Object fields qualify their nested arrows and
+functions without adding a row or depth. Multiline queries pin binding spans, nested
+row order, kinds and names in text and JSON.
+
 ## `csharp/`
 
 - `BlockNamespace.cs`: a block namespace. Its class holds a nested class, a

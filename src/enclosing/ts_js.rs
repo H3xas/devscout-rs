@@ -120,7 +120,11 @@ fn default_export(node: Node, parent: Option<usize>, src: &[u8], out: &mut Build
 }
 
 fn binding_name(node: Node, src: &[u8]) -> Option<String> {
-    let field = if node.kind() == "pair" { "key" } else { "name" };
+    let field = match node.kind() {
+        "pair" => "key",
+        "field_definition" => "property",
+        _ => "name",
+    };
     let name = node.child_by_field_name(field)?;
     let text = match name.kind() {
         "property_identifier" | "identifier" | "type_identifier" => tree::text(name, src),
