@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
+  on narrow screens, with a caption beside the node and a leader to its dashed edge.
+
 - Transport namespaces follow supported props, imports, targets and static conditions,
   including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
