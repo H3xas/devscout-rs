@@ -31,8 +31,11 @@ jobs:
       - name: Comment hygiene (selfcheck)
         run: python3 .claude/hooks/comment-hygiene.py --selfcheck
 
-      - name: Architecture guide names every module
+      - name: Architecture guide covers source, integration tests and fixture/support folders
         run: sh tools/check-architecture.sh
+
+      - name: Architecture guide checker self-test
+        run: sh tools/check-architecture-selftest.sh
 
       - name: Docs hygiene (tracker ids and acceptance-check labels)
         run: sh tools/check-docs-hygiene.sh
