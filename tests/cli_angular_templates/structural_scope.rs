@@ -145,7 +145,7 @@ fn angular_expression_scope_ac_6_prior_build_cold_warm_and_source_edits() {
 #[test]
 #[ignore = "requires the provisioned pinned compiler and runs the live shared oracle"]
 fn angular_expression_scope_ac_4_live_shared_check() {
-    let status = std::process::Command::new("node")
+    let status = test_process::clean_command("node")
         .args(["bench/angular-scope/check.mjs", "--check"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .status()
