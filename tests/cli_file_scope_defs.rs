@@ -874,7 +874,7 @@ fn iife_require_shadow_ac_2_require_bound_calls_never_reach_the_definition() {
         let to = format!("{file}#helper");
         assert_eq!(edge_count(&graph, "call", file, line, &to), 1, "{file}");
     }
-    for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 5)] {
+    for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 4)] {
         let to = format!("{file}#helper");
         assert_eq!(edge_count(&graph, "call", file, line, &to), 0, "{file}");
     }
@@ -1059,7 +1059,7 @@ fn nested_iife_binding_ac_4_nested_concrete_definition_and_inbound_call() {
         0
     );
     assert_eq!(
-        edge_count(&graph, "call", "nested.js", 5, "nested.js#helper"),
+        edge_count(&graph, "call", "nested.js", 4, "nested.js#helper"),
         0
     );
     let refs = fixture.ok(&["refs", "nested-concrete.js#helper"]);
