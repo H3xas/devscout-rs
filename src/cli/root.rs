@@ -14,9 +14,7 @@ pub(crate) fn current_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-// The repo root for `cwd`: an initialized `.scout` ancestor wins; otherwise fall
-// back to the nearest `.git` ancestor. `Err` carries the message callers wrap as
-// `"error: {message}"`.
+// `Err` carries the message callers wrap as `"error: {message}"`.
 //
 // `pub(crate)`: `audit.rs`'s `cmd_audit` resolves its repo root the same way
 // every other command here does.
@@ -29,8 +27,7 @@ pub(crate) fn require_repo(cwd: &Path) -> Result<PathBuf, String> {
 // sitting in a repo never has its root decided by an argument pointing outside
 // it.
 pub(crate) fn require_repo_for_path(cwd: &Path, arg_path: Option<&str>) -> Result<PathBuf, String> {
-    crate::repo::find_scout_root(cwd)
-        .or_else(|| crate::repo::find_repo_root(cwd))
+    crate::repo::resolve_root(cwd)
         .or_else(|| root_from_arg(cwd, arg_path))
         .ok_or_else(|| {
             "no .scout or .git ancestor; run 'devscout init' from the repo or directory root"
@@ -51,7 +48,7 @@ fn root_from_arg(cwd: &Path, arg_path: Option<&str>) -> Option<PathBuf> {
     if !abs.exists() {
         return None;
     }
-    crate::repo::find_scout_root(&abs).or_else(|| crate::repo::find_repo_root(&abs))
+    crate::repo::resolve_root(&abs)
 }
 
 // The manifest and the graph key files by their exact repo-relative path, so an

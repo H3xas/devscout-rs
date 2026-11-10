@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Nested linked worktrees now map and read their own sources and stay outside the outer map;
+  the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
+
 - A private field or property in one duplicate C# type no longer hides a public same-named member
   in another declaration
   ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
