@@ -17,6 +17,12 @@ apart by their parsed ranges, never by their line.
 that nested wrapper is still inside the binding's scope and must not reach the
 sibling concrete declaration.
 
+`nested-concrete.js` puts a concrete `helper` declaration inside a nested
+collected wrapper beneath a literal-require binding. That declaration owns the
+file's retained definition at line 5, so its own call at line 6 references it;
+the enclosing require-bound call at line 3 stays withheld. `nested.js` keeps
+the control with no nearer declaration, whose nested call stays withheld.
+
 `program.js` declares `helper` at program level and then binds the same name
 to a `require` inside a wrapper. The program declaration keeps its definition.
 The wrapper's `helper()` call does not reference it. It names the require

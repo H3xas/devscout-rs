@@ -67,6 +67,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
 - A private field or property in one duplicate C# type no longer hides a public same-named member
   in another declaration
   ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
