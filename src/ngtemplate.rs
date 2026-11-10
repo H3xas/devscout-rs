@@ -37,6 +37,9 @@ mod this_tests;
 mod scope_tests;
 
 #[cfg(test)]
+mod structural_scope_tests;
+
+#[cfg(test)]
 mod oracle_tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json

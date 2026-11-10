@@ -8,6 +8,9 @@
 
 mod test_process;
 
+#[path = "enclosing_declaration/decorator_spans.rs"]
+mod decorator_spans;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
