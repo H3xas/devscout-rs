@@ -67,11 +67,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
-  on narrow screens, with a caption beside the node and a leader to its dashed edge.
-
 - Transport namespaces follow supported props, imports, targets and static conditions,
   including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
+- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
+  on narrow screens, with a caption beside the node and a leader to its dashed edge.
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
