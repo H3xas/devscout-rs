@@ -151,7 +151,7 @@ mkdir -p "$tree/tests/tests/deep" "$tree/fixtures/fixtures/deep"
 printf '| `tests/tests/` | Split tests. | Only the immediate folder has a row. |\n| `fixtures/fixtures/` | Fixture tree. | Nested folders need no row. |\n' >> "$tree/ARCHITECTURE.md"
 check 0 'exactly one row'
 
-fresh 'empty added inventories' 
+fresh 'empty added inventories'
 rm -rf "$tree/tests" "$tree/fixtures"
 mkdir "$tree/tests" "$tree/fixtures"
 printf '| `src/nested/item.rs` | Source module. | Source coverage stays required. |\n' > "$tree/ARCHITECTURE.md"
