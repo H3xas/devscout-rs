@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::extract::is_reserved_method_params_key;
-use crate::graph::{ExplicitMark, FragDef};
+use crate::graph::{ExplicitMark, FragDef, Fragment};
 
 use super::index::MethodOverloadParams;
 
@@ -42,6 +42,32 @@ pub(super) fn readable_marks(d: &FragDef) -> ReadableMarks {
         }
     }
     ReadableMarks { positions, unknown }
+}
+
+pub(super) fn refused_names(
+    fragments: &[(String, Fragment)],
+) -> HashMap<(String, usize), Vec<String>> {
+    let mut refused: HashMap<(String, usize), Vec<String>> = HashMap::new();
+    for (_, fragment) in fragments {
+        for d in &fragment.defs {
+            let names = refused
+                .entry((d.id.clone(), d.type_params.len()))
+                .or_default();
+            for name in readable_marks(d).unknown {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    refused
+}
+
+pub(super) fn effective_marks(d: &FragDef, unknown: &[String]) -> ReadableMarks {
+    let mut marks = readable_marks(d);
+    marks.positions.retain(|name, _| !unknown.contains(name));
+    marks.unknown = unknown.to_vec();
+    marks
 }
 
 /// The overloads C# member lookup finds on a receiver typed as the declaring
