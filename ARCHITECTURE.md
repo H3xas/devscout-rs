@@ -1,9 +1,12 @@
 # Architecture
 
 How `devscout` is put together: what each module owns, what it must keep true, and where a
-change goes. Read this file before the code. `tools/check-architecture.sh` fails CI when a
-module under `src/` has no row here or a row names a module that no longer exists, so the
-table below is complete by construction.
+change goes. Read this file before the code. `tools/check-architecture.sh` checks recursive
+Rust files under `src/`, top-level `tests/*.rs`, and immediate folders under `tests/` and
+`fixtures/`. Each has one canonical backticked first-column path with a responsibility and
+invariant; folder paths end in `/`. Add, move or remove the row with its path. Missing,
+stale, duplicate and malformed rows fail CI; prose references supply no coverage. Nested
+fixture and test-support files belong to their folder row.
 
 ## Pipeline
 
@@ -111,7 +114,7 @@ breaking one is a behaviour change even when every test still passes.
 | `src/extract/bus.rs` | Message-bus publish-site facts for three callee kinds (`publish_fact`), the nested base type-argument fact a generic consumer base needs (`nested_base_type_args`), and the array-marked subset of a def's own base names (`array_message_bases`, position 0 of a base's type-argument list an `array_type` node); also the call's own argument count (via `refs::invocation_arg_count`) and `enclosing_call_through_lambda`, which walks UP from the call to an enclosing lambda ancestor and one level further to that lambda's own parent invocation. | `publish_fact` accepts a member access (`a.M(…)`), a bare identifier or generic name (`M(…)`, `M<T>(…)`) and a conditional member binding (`a?.M(…)`); `callee_name_node` is the one place that tells those callee kinds apart, so the verb rule, the message readers and the pass-through rule apply once to all three. `publish_fact` resolves a message from a generic type argument, a constructed type (direct or nested in a lambda argument, `object_creation_expression` or `array_creation_expression` alike via `Construction::Typed`), an implicitly typed array creation whose elements all construct the same type (`Construction::ImplicitArray`, `implicit_array_message`), or a plain identifier's declared type read through the ordinary scope ladder -- appending `[]` when `Fact::is_array` says the identifier's own declared type was an array -- never from a bare name merely co-located on the same source line. A message the call writes keeps its written qualifier (`written_message`: `new Ns.M()` records `Ns.M`, `new Ns.M[n]` records `Ns.M[]`), the same segments the site's own type reference records, rebuilt through `text::path_text` -- the one token-path helper every extractor site that records a dotted name shares -- so whitespace, comments and other trivia between the qualifier's tokens are left out on every call shape (type argument, construction, explicit and implicit array), the resolver's last-dot split always sees `Ns.M`, and the message reads through the qualified steps; `type_descriptor` itself, shared with method parameters and consumer bases, still drops it, and an identifier argument's message keeps its receiver fact's bare name. A message the call NAMES itself is recorded whatever the method is called, since which verbs count is settled at resolve; the identifier shape alone stays gated on the shipped verbs, being far too common to record everywhere. A message that is the enclosing method's own type parameter records that method's name instead, which is what marks a forwarding wrapper. `nested_base_type_args` records an entry only for a base carrying a top-level type argument that is itself generic; a flat base contributes nothing new beyond `base_generic_args`, which is what `array_message_bases` exists to recover the array bit for, since `base_generic_args`/`generic_arg_descriptors` look through an `array_type` to its bare element. `enclosing_call_through_lambda` is a plain node-kind walk (`lambda_expression`/`anonymous_method_expression` ancestor, then that lambda's own enclosing `argument`/`argument_list`/`invocation_expression`) -- no new tree-sitter query -- feeding the resolver's two structural refusals (see `resolve/bus.rs`) without validating any receiver's own declared type. |
 | `src/extract/bus_vocab.rs` | Facts a repository declares about its own message vocabulary: one-type-argument handler registrations (`handler_registration_fact`) and the single type arguments a type's properties wrap (`property_message_args`). | A registration is recognized on an installation-shaped name carrying exactly one type argument, which is the whole discriminator against the two-argument DI registration. Both rules are deliberately permissive: neither decides anything, and the resolver keeps only a registration whose named type carries a generic base and only a property argument on a type it already holds to be a handler, so a loose match here costs fragment bytes rather than edges. |
 | `src/extract/receivers.rs` | The local/field fact tables (`FactTable`, `Fact`) a member-access qualifier resolves against: `collect_type_facts`, `collect_member_facts`, `visit_member_facts`, and `type_fact`, the single declared-fact producer that also records the type node's written path; `recovered_generic_fact` builds the one fact `type_fact` cannot, for a `foreach` header the grammar reads as a comparison. `as_expression_fact` types a `var` local from the type operand of an `as` initializer, exactly as the cast fact types it from a cast. | The member table keeps one fact per name and shadows the type table; a conflicting or untyped local, and every name a `var (…)` deconstruction designates, is stored as `None` rather than omitted, so it never falls through to a same-named field. Every entry is entered with its declaring node, so its declaring-construct scope is recorded (see `member_scope.rs`), and a second-pass hop (`var x = q.M()`, a `foreach` collection, a lambda's receiver or callee qualifier) reads nothing from a name its declaring constructs do not reach. |
-| `src/extract/member_scope.rs` | The scoped member table (`MemberTable`) and the declaring-construct rule: which construct declares each member-table name, and the names a declaration enters with no type (`untyped_declared_names`: every `var (…)` deconstruction name, a `var` or property/positional pattern's designation, and LINQ range variables). | A member's own parameter spans the member; a block local spans its block (a switch section's statement locals span the switch body, a `for`/`using`/`fixed` declaration its statement); a lambda, anonymous-method or local-function parameter spans that construct; a `foreach`, `catch` or query variable spans its statement, clause or query; a pattern or `out` designation spans its nearest enclosing block or switch section, or the whole member under an expression body. A lookup whose use lies outside every declaring construct answers taken-but-unknown, and a declaration whose construct cannot be placed takes its name for the whole member with no type. A `foreach (Box<Item> x in xs)` the grammar misreads as a comparison declares `x` with the type its header writes (`recovered_generic_type`), settled through the same flat-table merge exactly as an explicitly typed declaration of that name, so it agrees with an identical declaration and collapses against a different one or an existing unknown; a header this rule cannot read leaves `x` with the fallback: the member's other declaration still supplies the fact in the loop body, and with no other declaration `x` is taken-but-unknown. The check only withholds: it never makes a fact more specific than the table's. |
+| `src/extract/member_scope.rs` | The scoped member table (`MemberTable`) and the declaring-construct rule: which construct declares each member-table name, and the names a declaration enters with no type (`untyped_declared_names`: every `var (…)` deconstruction name, a `var` or property/positional pattern's designation, and LINQ range variables). | A member's own parameter spans the member; a block local spans its block (a switch section's statement locals span the switch body, a `for`/`using`/`fixed` declaration its statement); a lambda, anonymous-method or local-function parameter spans that construct; a `foreach`, `catch` or query variable spans its statement, clause or query; a pattern or `out` designation spans its nearest enclosing block or switch section, or the whole member under an expression body. A lookup whose use lies outside every declaring construct answers taken-but-unknown, and a declaration whose construct cannot be placed takes its name for the whole member with no type. A `foreach (Box<Item> x in xs)` the grammar misreads as a comparison declares `x` with the type its header writes (`recovered_generic_type`), settled through the same flat-table merge exactly as an explicitly typed declaration of that name, so it agrees with an identical declaration and collapses against a different one or an existing unknown; a recognized header this rule cannot recover contributes unknown, collapsing the name against recovered or ordinary typed siblings independently of loop order. The check only withholds: it never makes a fact more specific than the table's. |
 | `src/extract/lambdas.rs` | Untyped lambda-parameter slot typing: `lambda_argument_slot`, `lambda_slot_fact`, `lambda_receiver_element_fact`. | A lambda parameter's type is read positionally off its callee's delegate parameter, never off a fact table directly. |
 | `src/extract/delegate_args.rs` | A call argument's own delegate-shaped parameter count: `delegate_argument_param_count`, for a lambda literal (counted from its own parameter list) or a bare identifier naming an in-scope local function, passed as a method group. | A named argument and every other method group -- a type's member, an extension method, an ambiguous or shadowed name -- record nothing rather than a guess; a local function counts only when exactly one same-named declaration is in scope and no nearer lambda, local, or `foreach` variable rebinds the name first. |
 | `src/extract/lambda_shape.rs` | A call's per-position lambda-literal shape (`lambdaArgShape`): whether the body can only produce a value, and whether the parameters are implicitly typed. | Value-only is a positive reading: only expression kinds C# can never use as a statement expression, or a block with a `return <expr>;` of its own, count; every other body, including a kind the list does not know, reads as possibly void-compatible. A named argument, a method group and an anonymous method record nothing. |
@@ -230,8 +233,8 @@ breaking one is a behaviour change even when every test still passes.
 | `src/freshness/record.rs` | The on-disk freshness record: the published v3 shape, the in-progress marker, the content-digest table (`read_digests` and `read_digests_strict`, which names what stopped it), artifact identities and the owning worktree. The record, marker and digest table are written through the crate's exclusive writer. | Keeps the 0.9.0 file name but not its shape, so neither build can certify the other's index and both recover with one `map`. Artifacts are named by filesystem identity, never by a token written into them: every artifact write is an atomic rename through `src/atomic_file.rs`, so any later writer changes the identity without cooperating. Anything malformed, unrecognised or missing a required field certifies nothing. Strict digest reads close their identity bracket even after read or parse failure; an observed transition takes precedence. |
 | `src/freshness/record/tests.rs` | Freshness record, marker and exclusive-write tests. | Uses the shared fresh-directory claim; candidate collisions preserve existing entries and refused writes leave no temporary file. |
 | `src/freshness/record/cause_tests.rs` | Strict digest cause and transition tests. | A closure changes identity deterministically after a read, including failed parsing. |
-| `src/freshness/record/paths.rs` | Validates current record and digest source identities before reuse or export. |
-| `src/freshness/record/snapshot.rs` | Saves and restores the exact prior publication record before artifact writes. |
+| `src/freshness/record/paths.rs` | Validates current record and digest source identities before reuse or export. | Current-version path keys must use the supported encoding; configuration inputs cannot contain NUL. |
+| `src/freshness/record/snapshot.rs` | Saves and restores the exact prior publication record before artifact writes. | Restoration preserves original bytes or absence, never touches digests and refuses an unreadable prior file. |
 | `src/freshness/publish.rs` | The `map` side: the exclusive lock, the in-progress marker, and the record that certifies the run. | The order is the lock, one read of the prior record, the marker, and then the run: the HEAD and status reads, the walk, extraction and every artifact write. The record follows all of them, so a reader sees a run in flight for the whole run, and never a half-written pair. A run that fails before its first artifact write puts the prior record back under the lock. A later failure or a killed run keeps the marker: an uncertified index is honest. The lock file is never deleted, which would let a second process lock a different inode. |
 | `src/freshness/validate.rs` | The query side: the begin/finish bracket over a record snapshot, candidate selection, the three caps, parallel hashing and the reason precedence. | `begin` snapshots the record before the caller reads its artifacts and `finish` re-reads it and re-stats both afterward, so a `map` landing mid-query reads `index-changed` instead of certifying a graph the answer did not come from. Candidates are compared by digest; size and mtime are budget estimates only. Publication certificates are checked against starting graph/manifest identities; the closing check compares with those starting observations and the record identity/state. Observed movement overrides static metadata failure. Missing configuration lookups are rechecked without reading bytes or following symlinks, including ancestors Git reports instead of the input. |
 | `src/graph.rs` | Root of the persisted graph layer: the schema notes in its header, the `mod` list and the public re-exports. | Holds no code. Every public item keeps the path it had before the split; everything else is `pub(crate)` at most. |
@@ -649,6 +652,263 @@ binary against `fixtures/`. `tests/conformance.rs` runs the public conformance s
 committed oracle snapshots that CI also regenerates. `tests/cli_read_containment.rs` pins which
 inbound rows `read` hides as references inside the declaration it prints. Nothing in the suite
 reaches the network.
+
+## CLI and query contracts
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/audit_json_errors.rs` | Audit argument, input and assertion error streams. | JSON failures use stderr while a threshold failure preserves its report on stdout. |
+| `tests/batch_verb.rs` | Line-oriented query batches and single-call equivalence. | Each record preserves answer bytes and key order, flushes independently and shares one status read per root. |
+| `tests/call_site_evidence.rs` | Independently authored invocation witnesses across query surfaces. | Repeated and same-line calls retain the documented site identities without inventing control-flow facts. |
+| `tests/call_site_evidence_matrix.rs` | Pinned exports and the generated call-site capability table. | Committed snapshots and documentation regenerate from actual fixture answers; collisions remain distinguishable. |
+| `tests/cli_bare_member.rs` | Bare-member lookup and identifier boundaries. | Unique names resolve to their declaring type; shared names stay ambiguous and prefixes do not match. |
+| `tests/cli_candidate_sections.rs` | Candidate selection and all-candidate answer sections. | Each section equals its individually selected answer; malformed picks fail before graph reads. |
+| `tests/cli_find_ranking.rs` | Search ranking with and without a graph. | Inbound counts break token ties before the cap; absent graphs preserve manifest order. |
+| `tests/cli_json_ambiguous.rs` | Ambiguous type answers across query verbs. | JSON retains candidate rows while text keeps its existing list. |
+| `tests/cli_member_rows.rs` | Member reference row identity and disambiguation. | Same-line members and repeated reads retain distinct rows; unrelated locals add none. |
+| `tests/cli_member_seeds.rs` | Member seeds, outcomes and candidate picking. | Unique, ambiguous, empty and absent seeds keep distinct answers and usage codes. |
+| `tests/cli_next_hints.rs` | Answer totals, caps and runnable next-command hints. | Totals describe the complete answer and emitted suggestions execute against the same index. |
+| `tests/cli_read.rs` | Declaration spans, source rendering and inbound references. | JSON carries real span bounds; compact output omits snippets and bare members claim no declaration span. |
+| `tests/cli_read_containment.rs` | References inside and outside declarations in four languages. | Only contained references are hidden, including shared-line cases; old or malformed graph markers require rebuilding or refusal. |
+| `tests/cli_read_find_lossy.rs` | Undecodable source in read and find answers. | A damaged line preserves declaration spans and sibling text. |
+| `tests/cli_refs_lossy.rs` | Undecodable snippets across reference kinds and languages. | Reference rows survive even when their source snippet needs lossy display. |
+| `tests/cli_root.rs` | Global directory selection and path-derived repository roots. | Repeated directory flags compose consistently; symbol seeds never select a root. |
+| `tests/cli_subcommand_help.rs` | Verb help, usage ownership and argument refusals. | Help changes no state and undeclared flags fail before work; generated pages share the usage source. |
+| `tests/cli_tests_name_hint.rs` | Same-name file hints for otherwise empty test answers. | Hints do not become real reference rows and appear in deterministic path order. |
+| `tests/cli_zero_hit.rs` | Zero-hit codes, streams and nearest-name suggestions. | Usage and environment failures stay distinct; resolved empty members keep stderr empty. |
+| `tests/conformance.rs` | Public C# and TypeScript command conformance. | Map, find, refs, impact and tests agree with the invented fixture declarations and relationships. |
+| `tests/enclosing_declaration.rs` | Direct position-to-declaration answers across supported languages. | Chains stay innermost first with parser coordinates and current bytes; malformed positions and files refuse explicitly. |
+| `tests/query_telemetry.rs` | Opt-in query event logging. | Only literal opt-in enables logging; append failures leave query output and exit status unchanged. |
+
+## Language extraction and resolution
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/angular_scope_baseline.rs` | Optional original Angular scanner measurement for corpus comparison. | The ignored measurement records scanner projections only when explicit input and output paths are supplied. |
+| `tests/cli_all_mjs.rs` | Queries on a repository containing only JavaScript modules. | Declarations, imports, test paths and query answers work without TypeScript configuration and remain stable on remap. |
+| `tests/cli_angular_templates.rs` | Angular component members, inline/external templates and view scopes. | Member edges respect owner and local scope; unsupported forms and cache recovery remain explicit. |
+| `tests/cli_delegate_lambda.rs` | Delegate-guided lambda and method-group binding. | Parameter types follow the callee delegate, and mismatched delegate arity earns no binding. |
+| `tests/cli_dispatch.rs` | DI implementation and override relationships. | Dispatch follows registered implementations and overrides; no-dispatch removes those rows and arity ties stay unresolved. |
+| `tests/cli_dot_directories.rs` | Directory imports in declared TypeScript modes. | Bundler resolves the directory index while node16 ESM refuses it. |
+| `tests/cli_esm_package_entries.rs` | ESM workspace package entries and subpaths. | An extensionless module/main root may reach its index; extensionless ESM subpaths do not. |
+| `tests/cli_esm_refusal_reasons.rs` | Declared module-resolution refusal reporting. | Graph reasons distinguish refused inputs while unusable configuration preserves the mode-less fallback. |
+| `tests/cli_extension_replacement.rs` | Mode-specific extension replacement and missing targets. | Bundler and node16 bind their documented twins; map misses report target-not-indexed. |
+| `tests/cli_file_scope_defs.rs` | Local/exported declarations, IIFE recovery and CommonJS/default imports. | Local visibility, ambiguity, require shadowing and exported preference survive query and cache round trips. |
+| `tests/cli_module_extensions.rs` | Mixed JavaScript and TypeScript module suffixes. | Every supported suffix is discovered and resolved; test-path classification excludes near misses. |
+| `tests/cli_module_resolution.rs` | Declared TypeScript resolution against committed truth tables. | Modes, separators, package maps and decoded escapes preserve targets and stable refusal reasons after rebuilds. |
+| `tests/cli_module_test_paths.rs` | Path-based JavaScript and TypeScript test classification. | Exact suffix and directory rules count tests without discarding near-miss referrers. |
+| `tests/cli_nested_resolution.rs` | Nested C# type visibility and inheritance. | Unreachable nested names are excluded while inherited nesting remains resolvable. |
+| `tests/cli_no_guess.rs` | Resolution tiers, uncertainty rendering and shadowing. | Each tier keeps its evidence marker; a property receiver binds its declared type rather than a same-named type. |
+| `tests/cli_package_map_targets.rs` | Workspace exports with competing target spellings. | Bundler and node16 import/require modes select their real target and leave decoys unbound. |
+| `tests/cli_qualified_external.rs` | Qualified C# names outside indexed scope. | Foreign qualifiers never fall back to a globally unique bare name or emit precise member edges. |
+| `tests/cli_rust_definitions.rs` | Rust declaration kinds, spans, purposes and query identities. | Only supported item forms become rows; body-local functions stay absent and incremental maps preserve unaffected rows. |
+| `tests/cli_rust_edges.rs` | Rust module/use binding and query traversal. | Calls and type uses respect shadowing and glob ambiguity; target tests are counted without helper files. |
+| `tests/cli_rust_targets.rs` | Nested Cargo targets, cfg_attr tests and path modules. | Explicit module paths bypass default files and target additions update crate roots. |
+| `tests/cli_ts_query_edges.rs` | TypeScript import, call, JSX and dispatch answer tables. | Bound definitions, caps, text/compact/JSON forms and test-path evidence agree without namespace-import guesses. |
+| `tests/cli_ts_resolution.rs` | TypeScript aliases, chained barrels and JSX binding. | Each barrel hop remains an import edge; nullable value receivers do not bind an underlying value member. |
+| `tests/cli_type_arity.rs` | C# type and member qualifier arity. | References follow only the matching type arity, independent of declaration ordering. |
+| `tests/csharp_syntax_matrix.rs` | C# syntax catalogue parsing and extraction baseline. | Every catalogue file parses and every required row remains present; partial types merge declaration sites. |
+| `tests/negative_binding.rs` | C# positive bindings and deliberate abstentions against pinned truth. | The complete denominator retains refusals as well as recoveries; malformed inputs fail closed and private fields gain no precise edge. |
+| `tests/ts_config_inputs.rs` | TypeScript configuration/package inputs and freshness. | Relevant edits re-resolve even at unchanged size/mtime; unread or out-of-scope inputs do not fabricate dependencies. |
+
+## Message bus and dispatch coverage
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/bus_array_creation_identity.rs` | Explicit and implicit array-creation message identity. | Array constructions never reach the single-message consumer of their element type. |
+| `tests/bus_array_identity.rs` | Scalar/array message separation and wrapper binding. | Array publishes reach only array consumers; mixed constructions and type parameters do not invent messages. |
+| `tests/bus_byte_identity.rs` | Graph stability on C# fixtures with no bus sites. | Adding bus analysis preserves the semantic and direction fixture graph bytes. |
+| `tests/bus_call_shapes.rs` | Bare and conditional publish calls and wrapper boundaries. | Rooted supported forms reach handlers; guards, rootless calls and wrapper promotion refusals emit no hop. |
+| `tests/bus_extension_refusal.rs` | Test-double refusal through extension helpers. | Extension/static forms align the lambda parameter; ordinary delegate calls retain their hop. |
+| `tests/bus_non_public_overload.rs` | Private lookalike methods beside mocking setup calls. | An unrelated private overload cannot convert a test-double setup into a real publish hop. |
+| `tests/bus_optional_parameter_alignment.rs` | Test-double helper calls with optional parameters. | Supplied and omitted arguments align the lambda correctly while plain delegates remain admitted. |
+| `tests/bus_publish_verb_seed.rs` | Seed publish verbs across all supported argument shapes. | Each seed spelling reaches its handler in the generated message/handler matrix. |
+| `tests/bus_registration_morphology.rs` | Registration-name rules and handler vocabulary admission. | Only recognized registration forms with a received, sent message admit their generic base. |
+| `tests/bus_reserved_param_keys.rs` | Declared parameters versus reserved type metadata in handler admission. | Return/field/property metadata alone cannot count as a declared message parameter. |
+| `tests/bus_verb_morphology.rs` | House publish-verb roots, guards and word boundaries. | Rooted verbs reach handlers; embedded roots, guarded names and wrapper-only roots do not. |
+| `tests/bus_vocabulary.rs` | Repository-derived handler vocabulary, wrappers and cross-project hops. | Received message evidence admits bases; expansion limits, fan-out and unsupported scans stay disclosed. |
+| `tests/bus_vocabulary_admission.rs` | Negative and positive handler-base admission controls. | A registered generic base alone is insufficient; the carrier must receive a message actually sent. |
+| `tests/cli_bus.rs` | Native bus-hop query traversal and uncertainty rendering. | Possible routes retain verification targets; no-bus removes them and test counts exclude possible-route rows. |
+
+## Transport facts and namespace evaluation
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `fixtures/transport-inherited-receivers/` | Invented partial/enclosing-type and repository-base receivers with local twins and refusal controls. | Twin facts differ only by location; split bases, shadowing and configurator-only files stay negative, sender-only files test prefilter admission and remaps recover current facts. |
+| `fixtures/transport-masstransit/` | Invented transport catalogue configurations, namespaces and conservative refusals. | Project/usings evidence, address values and bus scopes come from the fixture's own declarations without building packages. |
+| `fixtures/transport-type-scope/` | Nested type lookalikes, inherited scopes and twin transport calls. | Written type names bind in their actual declaring/enclosing scope; a nested lookalike prevents false catalogue facts. |
+| `fixtures/transport-usings/` | Package-free static namespace evaluation cases with pinned SDK oracle rows. | Offline replay retains raw properties/items and refused outcomes; live regeneration uses isolated project and package roots. |
+| `tests/transport_facts.rs` | Transport configuration extraction, export, refusal and fixture documentation. | Typed receivers, bus scopes and address values follow declared evidence; unsupported forms remain refused and tracked fixture sources stay documented. |
+| `tests/transport_inherited_receivers.rs` | Partial/enclosing-type and repository-base receiver facts, twin comparisons and cache recovery. | Twins differ only in file/line; shadowing and split bases yield no fact, sender members admit the prefilter, configurator-only files do not, and stale caches cannot retain missing or refused facts. |
+| `tests/transport_type_scope.rs` | Nested and inherited type-scope transport binding. | Lookalike nested types suppress catalogue facts; constant/type owners respect scope and old caches cannot preserve false facts. |
+| `tests/transport_usings.rs` | Bounded static project/import evaluation for namespace evidence. | Unknown relevant inputs refuse conservatively; scope, conditions, XML and path rules cannot leak evidence across units. |
+| `tests/transport_usings_oracle.rs` | Recorded and optional live pinned-SDK namespace evaluation. | Offline replay agrees with oracle rows; the ignored live run refuses a missing pinned SDK. |
+
+## Storage, freshness and process isolation
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/fact_export_freshness_causes.rs` | Export refusal tokens for missing/unreadable publication inputs. | Each freshness cause preserves its own refusal instead of silently certifying the index. |
+| `tests/fact_export_refusals.rs` | Unmapped, stale, incomplete and foreign-worktree export refusals. | Refused exports distinguish missing publication evidence from changed indexes without emitting a fact stream. |
+| `tests/fact_export_scratch.rs` | Exclusive scratch-directory claims during export. | Taken files, links and committed copies are preserved; parallel claims use distinct directories. |
+| `tests/fixture_dir_claim.rs` | Exclusive temporary fixture directory ownership and policy scanning. | Preexisting entries and link targets remain untouched; fixture helpers use the approved temporary-root rule. |
+| `tests/fresh_binary_home.rs` | Per-process test homes, registries and content stores. | Each start strips inherited tool variables, gets its own home and preserves caller stores. |
+| `tests/freshness.rs` | Query freshness warnings, output forms and legacy indexes. | Fresh queries stay quiet; moved heads warn once and legacy publication state reports unknown. |
+| `tests/freshness_causes.rs` | Freshness cause precedence, input identity and path codecs. | Missing, unreadable, changed and statically uncertifiable inputs keep explicit reasons rather than false fresh answers. |
+| `tests/hook_read_offer.rs` | Hook symbol offers, repeat stubs and Rust identity disambiguation. | Offers match the read range and mapped declaration; repeated reads do not repeat full offers. |
+| `tests/ignored_output.rs` | Ignore policy across walking and freshness. | Built bundles and global excludes are omitted, tracked files remain included, and freshness uses the same walk. |
+| `tests/index_freshness.rs` | Content-based publication identity and worktree ownership. | A second dirty edit is stale and another worktree cannot reuse or certify the index. |
+| `tests/index_freshness_canary.rs` | End-to-end freshness transition sequence. | Unchanged controls remain fresh and no transition reports false freshness. |
+| `tests/index_freshness_hook.rs` | Freshness admission for hook read offers. | Only the owning current worktree gets an offer; the hook does not pay one Git status per read. |
+| `tests/index_freshness_map_in_progress.rs` | Queries, hooks and exports during publication. | Running maps remain visible; early errors restore prior bytes and interrupted maps retain the uncertified marker. |
+| `tests/index_freshness_validation.rs` | Concurrent maps, lock waits and bounded content validation. | Concurrent publication leaves one valid generation; validation compares bytes rather than timestamps. |
+| `tests/inherited_git_env.rs` | Subprocess Git environment cleanup and source-policy enforcement. | Inherited Git variables cannot redirect child commands; unlisted invocation forms are refused by the scan. |
+| `tests/init_full.rs` | Initialization, hook installation, workspace registration and supporting inputs. | Installation is idempotent with backups; no-hooks preserves settings and input discovery respects repository boundaries. |
+| `tests/non_utf8_paths.rs` | Native path identity, argv decoding and artifact publication. | Supported byte names round-trip exactly; undecodable arguments and unsupported encodings refuse without corrupting published state. |
+| `tests/private_status_index.rs` | Private Git status index refresh, fallback and concurrent reads. | Private copies preserve shared-index answers across rewrites, split-index boundaries and attribute changes. |
+| `tests/process_deadline.rs` | Deadline-aware child output collection. | Both streams drain beyond pipe capacity and open stdin cannot prevent the deadline from firing. |
+| `tests/release_fragment_cache_build.rs` | Complete source-content build identity and Cargo rerun inputs. | Framing and path identity are location independent; unsafe/unreadable inputs refuse and Gitless builds track source changes. |
+| `tests/sqlite_compatibility.rs` | Transactions across SQLite connections and reopen. | Committed rows persist while rolled-back rows remain absent across connections. |
+| `tests/sqlite_upgrade.rs` | Historical SQLite file read/write compatibility. | Committed historical files pass digest inventories and round-trip complete rows without fetching their old writer. |
+| `tests/tracked_sqlite_store.rs` | Repository-owned SQLite admission and native store paths. | Committed/staged stores and invalid paths are refused without unsafe mutation across cache, content and caller operations. |
+
+## Semantic and compiler-fact evidence
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/cli_import_edges.rs` | Cross-repository edge import argument and artifact admission. | Malformed inputs and invocations refuse loudly without partial writes or damage to existing artifacts. |
+| `tests/compiler_facts_cli.rs` | Compiler artifact import/run/status and engine failure handling. | Identity/malformed, timeout, crash and output-limit refusals preserve the prior artifact; map/query never spawn the engine implicitly. |
+| `tests/compiler_facts_lossless.rs` | Compiler artifact field preservation on admission. | Round trips preserve promised fact bytes rather than dropping producer fields. |
+| `tests/compiler_facts_partial.rs` | Qualified partial compiler-fact artifacts. | Diagnostics and incomplete compilation state survive admission. |
+| `tests/compiler_facts_shape.rs` | Compiler protocol identity, coordinates and occurrence shapes. | Same-line sites and generic identities remain distinct; failed bindings and incomplete coverage remain visible. |
+| `tests/context_envelope.rs` | Committed compiler context states, drop reasons and identities. | Loaded/dropped/generated accounting stays explicit; acquisition alone never proves complete semantic coverage. |
+| `tests/context_fingerprint_pairs.rs` | One-input mutation pairs for build-context fingerprints. | Consumer source stays fixed while each SDK, reference, configuration or dependency mutation moves the fingerprint. |
+| `tests/dotnet_target_qualification.rs` | Target/framework qualification snapshots, obligations and documentation. | Each row cites its own compilation/SDK evidence; acquisition or empty analyzer output cannot manufacture passing support. |
+| `tests/flowtrace_facts.rs` | Producer fact headers, required fields and semantic resolution. | Facts retain declared key order, source coordinates and cross-project identities beyond regex-only extraction. |
+| `tests/import_edges_byte_identity.rs` | Queries without an imported-edge artifact. | Map and impact retain their original bytes when no import evidence is present. |
+| `tests/import_edges_fixture.rs` | Imported-edge traversal, replacement and query output contracts. | Text, compact and JSON preserve foreign evidence while native rows remain unchanged; reimport replaces only its provenance set. |
+| `tests/semantic_audit.rs` | Semantic precision/recall and assertion thresholds on pinned oracle output. | Threshold failures are explicit; optional false-positive/provenance recording leaves existing report and graph bytes unchanged. |
+| `tests/semantic_audit_direction.rs` | Inherited-member declaration direction against pinned oracle output. | Scores match the direction fixture; false-positive rows preserve bound and expected targets and private shadowing binds the root. |
+| `tests/semantic_enrichment.rs` | Compiler-fact overrides, recovery, ambiguity and freshness. | Only fresh confirmed facts replace syntax guesses; partial, malformed, stale and ambiguous artifacts cannot claim clean confirmation. |
+| `tests/semantic_lane.rs` | Enriched/syntax lane output and stale artifact diagnostics. | Head/import/dirty-tree changes invalidate facts; no-semantic never reads the artifact and repeated stale maps are deterministic. |
+| `tests/semantic_lane_compilations.rs` | Lane rollup over complete and partial compilations. | Applied facts and partial reasons determine the lane; a graph without lane metadata keeps the old audit shape. |
+| `tests/semantic_truth_baseline.rs` | Committed semantic baseline and independently run counterexamples. | New mismatches are reported rather than absorbed; healthy harness status remains separate from a red score. |
+| `tests/semantic_truth_determinism.rs` | Pinned manifest inputs and deterministic lane reports. | Identical inputs yield byte-identical separate lane artifacts; fixture edits move the pin. |
+| `tests/semantic_truth_faults.rs` | Registered semantic-truth fault controls. | Every registered mutation is caught and reported under its own control identity. |
+| `tests/semantic_truth_freshness.rs` | Staleness, layout moves and rename transformation pairs. | Empty or partial observations cannot satisfy positive cases; identity-only changes are tested in both directions. |
+| `tests/semantic_truth_identity.rs` | Overload, arity and compilation-context identities. | Collapsing distinct identities fails the case and faithful observations round-trip unchanged. |
+| `tests/semantic_truth_manifest.rs` | Independent expectation-source and manifest validation. | Missing fields and self-graded expectations refuse; committed cases cover the required scenario families. |
+| `tests/semantic_truth_matrix.rs` | Regeneration and evidence strength of capability claims. | Zero executions cannot create a passing witness and demonstrated targets claim only their observed level. |
+
+## Contributor tooling and public documentation
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/agent_docs.rs` | Agent documentation shape, tracked links, index and command table. | Links resolve within the same tracked tree and command/outcome tables match the documented surface. |
+| `tests/cargo_publish_excludes_engine.rs` | Cargo package contents. | The published Rust package excludes the compiler engine and .NET artifacts. |
+| `tests/comment_hygiene.rs` | Comment/commit hook acceptance and refusal inputs. | Narrative labels and attribution refuse while ordinary technical comments remain allowed. |
+| `tests/docs_sync.rs` | Generated CLI, environment, exit-code and storage pages with link anchors. | Generated facts match committed pages; structural failures remain failures even when blessing and streams match the binary. |
+| `tests/documented_commands.rs` | Runnable public console examples on isolated sample copies. | Expected output and exit statuses match; every run removes inherited configuration and writes only inside its sandbox. |
+| `tests/fact_export.rs` | Canonical fact stream, schema pins and read-only export behavior. | Header/fact/trailer ordering and counts match the index; deterministic exports and refusals leave index bytes unchanged. |
+| `tests/fixture_packages.rs` | Offline fixture package builds on disposable copies. | Runnable fixture packages succeed without modifying their committed trees. |
+| `tests/json_output_examples.rs` | Documentation JSON examples executed against fixtures. | Ambiguous, candidate-section and batch examples match real answers without swallowing adjacent examples. |
+| `tests/stability_policy.rs` | Surface tiers, deprecation windows and changelog structure. | Each surface has its decided tier; due entries and malformed release headings, bullets or links fail. |
+| `tests/strict_decode_scan.rs` | Strict decode policy and refusal diagnostics. | Unlisted strict decoders and malformed policy entries fail with their file; lossy display remains a distinct reader. |
+| `tests/support_matrix.rs` | Language support evidence, levels and rendered public summaries. | Claims require real nonignored tests/fixtures and supported evidence; invalid data cannot be blessed into documentation. |
+| `tests/ts_parity_rerun.rs` | Shell quoting in the documented TypeScript parity rerun. | Every argument reaches the scorer whole and unreadable pages or unsafe expansions fail explicitly. |
+
+## Language fixture collections
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `fixtures/all-mjs/` | Configuration-free JavaScript module repository. | Only .mjs source files supply declarations, barrel imports and test paths without a package or TypeScript config. |
+| `fixtures/angular-scope/` | Equivalent inline/external Angular views with colliding locals and component members. | Child-view references remain scoped while real component roots and sibling reads stay visible. |
+| `fixtures/angular-templates/` | Angular component ownership and template expression forms. | External and inline templates preserve member coordinates, local shadowing and explicit unsupported cases. |
+| `fixtures/conformance/` | Invented C# and TypeScript repositories for public command conformance. | Both languages supply known declarations, dependencies and covering tests for the same command suite. |
+| `fixtures/csharp-arity/` | C# generic arity and qualifier collisions. | Same-named bare/generic types remain distinct even when their member names and ordering would permit a false match. |
+| `fixtures/csharp-delegate-lambda/` | Delegate parameter and local-function receiver types. | Correct delegate signatures bind receivers; mismatched lambda/method-group arities remain unbound. |
+| `fixtures/csharp-demo/` | Small C# source tree for purpose and command examples. | Invented service/controller declarations provide stable names for parser and query examples. |
+| `fixtures/csharp-nested-resolution/` | Nested-type visibility, collisions and inherited nesting. | Unreachable same-named nested types cannot win lookup over visible or inherited declarations. |
+| `fixtures/csharp-nullable-unwrap/` | Nullable value-type receiver control. | A nullable receiver does not acquire the underlying type's own value member. |
+| `fixtures/csharp-qualified-external/` | Foreign-qualified C# types and member lookalikes. | Unmapped qualifiers cannot be satisfied by unrelated short-name matches. |
+| `fixtures/csharp-syntax/` | C# construct catalogue, partial types and parser edge forms. | Catalogue membership and required extraction rows match the actual fixture files without syntax errors. |
+| `fixtures/dispatch-signals/` | Invented DI registrations, implementations and override chains. | Two-argument registrations and unambiguous overrides create edges; tied arity creates none. |
+| `fixtures/enclosing-declaration/` | Directly parsed C#, JavaScript, TypeScript and Rust declaration forms. | Expected chains are authored beside tests and require neither mapping nor compilation. |
+| `fixtures/file-scope-defs/` | Exported/local declarations, IIFEs, require bindings and component lookups. | Local scope and exported preference remain distinct across import boundaries and recovered wrappers. |
+| `fixtures/module-extensions/` | Mixed .mjs/.cjs/.mts/.cts/.js/.jsx repository. | Source/built twins and near-miss test paths select only the intended declarations and referrers. |
+| `fixtures/module-resolution-escapes/` | Decoded module specifiers with escape and capture decoys. | Resolution uses decoded strings rather than text cut at a backslash; invalid segments remain refused. |
+| `fixtures/module-resolution-no-exports/` | Workspace subpaths without package exports maps. | Ordinary path joins follow their recorded compiler targets; layout-dependent controls remain separately identified. |
+| `fixtures/module-resolution-segments/` | Package-map target/capture segment refusals. | Forbidden segments after a path root are rejected and refusal cannot silently select a decoy. |
+| `fixtures/module-resolution-separators/` | Backslash/forward-slash config paths and bundler conditions. | Targets match recorded compiler answers rather than literal replacement decoys. |
+| `fixtures/module-resolution-walk/` | Ordered conditional package-map alternatives. | The resolver follows the recorded target walk and retains stable reasons when nothing resolves. |
+| `fixtures/module-resolution/` | Mode-specific TypeScript module truth cases. | Each child is a repository root with committed compiler targets or unresolved reasons. |
+| `fixtures/module-test-paths/` | Exact and near-miss JavaScript test-path names. | Suffixes and exact __tests__ segments count; case variants and longer segments remain ordinary referrers. |
+| `fixtures/preproc/` | Synthetic C# preprocessor interruptions and inactive arms. | Blanking preserves real line coordinates and excludes inactive references without breaking active chains. |
+| `fixtures/rust-definitions/` | Rust item kinds and declaration spans in an intentionally uncompiled tree. | Only supported definitions are recorded; nonexistent module targets and body-local items do not fabricate rows. |
+| `fixtures/rust-edges/` | Dependency-free Cargo workshop with modules, uses and test targets. | Offline builds and query witnesses agree on calls, shadowing, glob ambiguity and covering test files. |
+| `fixtures/rust-targets/` | Nested Cargo targets, cfg_attr tests and explicit path modules. | Explicit module files replace default candidates; compiler test names identify which files are actually built. |
+| `fixtures/ts-grammar/` | TypeScript/JavaScript/TSX grammar and purpose inputs. | Functions, components, hooks, slices and barrels retain their expected declaration/purpose shapes. |
+| `fixtures/ts-query-edges/` | TypeScript/React imports, calls, JSX and dispatch tree. | Queries follow bound definitions and real call/import sites; namespace and side-effect imports invent no bound definition. |
+| `fixtures/ts-resolution/` | Nested TypeScript config aliases and chained barrels. | Imports reach the declared files through the proper config scope and retain each barrel hop. |
+
+## Message bus fixtures
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `fixtures/bus-array-creation-identity/` | Invented explicit and implicit array-creation negative controls. | Array-creation spellings cannot reach the scalar consumer of their element type. |
+| `fixtures/bus-array-identity/` | Invented scalar/array publish and consumer identities. | Scalar and array messages stay separate on both sides of a hop, including bound properties and mixed arrays. |
+| `fixtures/bus-call-shapes/` | Rooted bare/conditional publish forms and guarded controls. | Admitted calls reach registered handlers while rootless and guarded forms emit no hop. |
+| `fixtures/bus-extension-refusal/` | Extension/static test-double helper parameter alignment. | The extension receiver is not a call argument; expression and plain-delegate lambdas retain different admission behavior. |
+| `fixtures/bus-non-public-overload/` | Mocking setup beside an unrelated private lookalike. | An inaccessible method is not a callable overload that can bypass the test-double refusal. |
+| `fixtures/bus-optional-parameter-alignment/` | Helper overloads with supplied or omitted optional arguments. | Lambda alignment uses the accepted argument-count range without suppressing ordinary delegate publishes. |
+| `fixtures/bus-registration-morphology/` | Invented registration prefixes/suffixes and receiving carriers. | Only recognized registrations with real sent/received message evidence supply a handler vocabulary base. |
+| `fixtures/bus-reserved-param-keys/` | Reserved member-type metadata beside true message parameters. | Reserved methodParams keys never serve as declared-parameter evidence for admission. |
+| `fixtures/bus-signals/` | Invented native bus publish, handler, fan-out and refusal shapes. | Local stand-ins parse offline and unsupported shapes create no possible route. |
+| `fixtures/bus-verb-morphology/` | House verb roots, first-word guards and embedded-root controls. | Rooted spellings are admitted across argument forms while guards and longer-word roots remain excluded. |
+| `fixtures/bus-vocabulary-admission/` | Generic base admission with message/self-equality negative controls. | Sent-message receipt is required; registration or a message's own generic base alone grants no route. |
+| `fixtures/bus-vocabulary/` | Repository-defined bus vocabulary, wrappers and carriers. | Registration and actual receive evidence establish handler bases without built-in names or unlimited wrapper promotion. |
+
+## Semantic and export fixtures
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `fixtures/batch-verb/` | Additional ambiguous C# declarations layered over conformance inputs. | Batch answers include ambiguous types/members and resolved empty members without changing the base fixture. |
+| `fixtures/call-site-evidence/` | Independently authored same-line and repeated invocation witnesses. | Expected call sites come from source inspection; recorded capabilities expose rather than hide collapsed identities. |
+| `fixtures/candidate-sections/` | Invented member/type ambiguity and selected-candidate controls. | Each candidate supplies independently comparable answers for one-pick and all-section queries. |
+| `fixtures/compiler-facts/` | Hand-authored compiler artifact candidates. | Same-line overloads, unresolved sites and completion/identity controls remain representable without a producer run. |
+| `fixtures/csharp-compiler-facts/` | Package-free compiler-protocol producer solution and committed artifact. | CI regeneration preserves symbol, diagnostic and occurrence identity/coordinate snapshots byte for byte. |
+| `fixtures/csharp-context-fingerprint/` | Dedicated before/after fingerprint mutation pairs. | Consuming source remains byte-identical while exactly one build input changes per evidence pair. |
+| `fixtures/csharp-context-outside/` | Linked source outside the main context fixture root. | The context loader records its outside-root drop instead of silently treating it as an owned document. |
+| `fixtures/csharp-context/` | Build-context envelope states, missing documents and generated files. | Complete, partial, excluded and unsupported records retain their own diagnostics and compilation identities. |
+| `fixtures/csharp-direction/` | Base/interface member declaration direction and oracle snapshots. | Inherited, overridden and private-shadowed members bind to the documented declaring type. |
+| `fixtures/csharp-enrichment/` | Hand-authored compiler-consumer sites without producer execution. | Confirmed recovery, conflicting guesses and ambiguity can be tested independently of compiler artifact generation. |
+| `fixtures/csharp-flowtrace/` | Package-free two-project C# fact-producer solution. | Local framework stand-ins and project references preserve cross-project semantic identities in committed facts. |
+| `fixtures/csharp-negative-binding/` | Pinned member-reference recoveries and abstentions. | Every named site stays in the denominator so added guesses cannot silently trade precision for recall. |
+| `fixtures/csharp-next-hints/` | Wide inbound and traversal answers exceeding query caps. | Known referrers and depths make count lines and next-command suggestions independently checkable. |
+| `fixtures/csharp-semantic/` | C# semantic resolver scenarios with committed oracle output. | Member binding and deliberate refusals are scored against compiler-derived expectations. |
+| `fixtures/csharp-target-qualification/` | Pinned SDK/project/framework qualification matrix and snapshots. | Each target has separate identity and obligations; context acquisition alone does not prove semantic support. |
+| `fixtures/csharp-truth/` | Independent semantic-truth manifest, witnesses and lane reports. | Expectations are not generated by the graded analyzer; distinct overload/context identities and fault controls remain measurable. |
+| `fixtures/fact-export/` | Dedicated language/transport trees and pinned canonical fact streams. | Schema and byte-order pins are isolated from unrelated extractor-fixture changes. |
+| `fixtures/import-edges/` | Two invented repositories and a hand-authored cross-repository edge export. | Only the consumer is mapped; foreign evidence is explicit and native rows remain unchanged. |
+| `fixtures/member-seeds/` | Invented unique, ambiguous, empty and absent member-seed situations. | Each outcome has distinct source evidence across refs, read, impact and tests. |
+| `fixtures/sqlite-upgrade/` | Committed historical databases and separate writer tooling. | Tests use offline copies and verify digests; historical generation tooling stays outside the shipped dependency graph. |
+
+## Test support folders
+
+| Path | Responsibility | Invariant |
+| --- | --- | --- |
+| `tests/cli_angular_templates/` | Split Angular template regression modules. | Owner tests share the parent harness while scope, token/entity and cache cases remain independently asserted. |
+| `tests/data/` | Comment-hygiene hook input data. | Negative comment/commit inputs remain data rather than narrative comments in fixture sources. |
+| `tests/docs_sync/` | Documentation fact scanning, rendering, anchor and synchronization helpers. | Generators and checks consume the same source facts; structural failures survive blessing. |
+| `tests/fact_export_support/` | Shared real-binary fact-export/transport fixture harness. | Each copied repository has isolated state and deterministic setup; export helpers inspect actual graph/stream bytes. |
+| `tests/freshness_fixture/` | Shared real-binary freshness fixtures and paused-map coordination. | Each test owns its Git root; only the mapper receives the Git pause shim. |
+| `tests/non_utf8_paths/` | Split native path matrix, publication and argv tests. | Native byte names preserve identity and publication safety; platform skips state their reason. |
+| `tests/support/` | Shared hand-built compiler artifact admission harness. | Candidate facts are authored independently and admitted into isolated real Git fixture copies. |
+| `tests/support_matrix/` | Split support evidence, mutation, rendering and level helpers. | Mutations must change their seed and claims require test/fixture evidence rather than names alone. |
+| `tests/test_process/` | Shared isolated child-process start and deadline helpers. | Integration tests reuse the library's cleanup rule without sharing caller homes or inherited tool state. |
+| `tests/tracked_sqlite_store/` | Split SQLite ownership, cache, content and caller tests with fixtures. | Admission failures preserve repository-owned files and exercise each store caller through the shared harness. |
+| `tests/transport_usings_map/` | Split map-level namespace input/freshness tests. | Project/import changes update only the relevant evidence and excluded inputs cannot leak namespace facts. |
+| `tests/transport_usings_support/` | Shared bounded namespace-evaluation fixtures and captured reads. | Tests inspect actual evaluator inputs and refusals without requiring a build or live SDK. |
 
 ## Transport prefilter coverage
 
