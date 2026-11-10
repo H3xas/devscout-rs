@@ -295,6 +295,9 @@ fn read_json_value(path: &Path) -> Result<Value, ManifestError> {
     })
 }
 
+mod paths;
+pub use paths::{has_current_paths, PATH_ENCODING};
+
 /// Parses the shared-path manifest if present; else falls back to the legacy
 /// `<root>/.scout/manifest.json` if THAT is present; else `Ok(None)`. A read has
 /// no side effects (no migrate/copy/delete). Returns `Err` on a corrupt file.
@@ -355,6 +358,8 @@ pub enum FindError {
     /// produces, collapses to this same error rather than being silently scored
     /// as zero entries.
     EntriesNotObject,
+    /// The source identities require a rebuild or have invalid encodings.
+    InvalidPathEncoding,
 }
 
 impl From<ManifestError> for FindError {
@@ -366,6 +371,10 @@ impl From<ManifestError> for FindError {
 impl fmt::Display for FindError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            FindError::InvalidPathEncoding => write!(
+                f,
+                "invalid repository-relative path encoding; rebuild the index"
+            ),
             FindError::Manifest(e) => write!(f, "{e}"),
             FindError::EntriesNotObject => write!(f, "manifest has no \"entries\" object"),
         }
@@ -460,6 +469,10 @@ pub fn find_in_manifest_detailed(
         .and_then(Value::as_object)
         .ok_or(FindError::EntriesNotObject)?;
 
+    if !has_current_paths(&manifest) {
+        return Err(FindError::InvalidPathEncoding);
+    }
+
     let scored: Vec<Scored> = entries
         .iter()
         .map(|(path, e)| {
@@ -469,7 +482,12 @@ pub fn find_in_manifest_detailed(
                 .and_then(Value::as_str)
                 .map(String::from)
                 .unwrap_or_else(|| "heuristic".to_string());
-            let hay = format!("{path} {}", purpose.as_deref().unwrap_or("")).to_lowercase();
+            let hay = format!(
+                "{} {}",
+                crate::repo_path::human_path(path),
+                purpose.as_deref().unwrap_or("")
+            )
+            .to_lowercase();
             let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
             Scored {
                 path: path.clone(),
@@ -559,6 +577,9 @@ pub fn scope_for(
 
 #[cfg(test)]
 mod atomic_write_tests;
+
+#[cfg(test)]
+mod test_support;
 
 #[cfg(test)]
 mod tests {
@@ -694,6 +715,8 @@ mod tests {
 
     // -- find_in_manifest -------------------------------------------------
 
+    use super::test_support::write_current_manifest;
+
     fn sample_manifest() -> Value {
         Value::object(vec![
             ("built_at_head", Value::string("h")),
@@ -723,7 +746,7 @@ mod tests {
     #[test]
     fn find_matches_path_or_purpose_case_insensitively() {
         let root = unique_temp_dir("find-case");
-        write_manifest(&root, &sample_manifest()).unwrap();
+        write_current_manifest(&root, &sample_manifest()).unwrap();
         let hits = find_in_manifest(&root, "group").unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].path, "src/GroupRepository.cs");
@@ -733,7 +756,7 @@ mod tests {
     #[test]
     fn find_returns_empty_for_zero_hits_and_missing_manifest() {
         let root = unique_temp_dir("find-zero");
-        write_manifest(&root, &sample_manifest()).unwrap();
+        write_current_manifest(&root, &sample_manifest()).unwrap();
         assert!(find_in_manifest(&root, "nonexistentzzz")
             .unwrap()
             .is_empty());
@@ -753,7 +776,7 @@ mod tests {
                 Value::object(vec![("purpose", Value::string("does A"))]),
             )]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         let hits = find_in_manifest(&root, "does").unwrap();
         assert_eq!(hits[0].source, "heuristic");
     }
@@ -761,7 +784,8 @@ mod tests {
     #[test]
     fn find_errs_when_entries_is_missing() {
         let root = unique_temp_dir("find-no-entries");
-        write_manifest(&root, &Value::object(vec![("built_at_head", Value::Null)])).unwrap();
+        write_current_manifest(&root, &Value::object(vec![("built_at_head", Value::Null)]))
+            .unwrap();
         assert!(matches!(
             find_in_manifest(&root, "x"),
             Err(FindError::EntriesNotObject)
@@ -795,7 +819,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         let hits = find_in_manifest(&root, "alpha beta").unwrap();
         // full match (both tokens) wins outright: only "second.ts" hits both.
         assert_eq!(hits.len(), 1);
@@ -841,7 +865,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         let paths = find_ranked(&root, "widget ledger", &[("src/Hub.cs", 7)]);
         assert_eq!(paths, vec!["src/Hub.cs", "src/Island.cs"]);
 
@@ -872,7 +896,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         let r = find_in_manifest_detailed(
             &root,
             "alpha beta zeta",
@@ -900,7 +924,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m2).unwrap();
+        write_current_manifest(&root, &m2).unwrap();
         let paths2 = find_ranked(
             &root,
             "alpha zeta",
@@ -932,7 +956,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         let tied = [
             ("src/first.cs", 4usize),
             ("src/second.cs", 4),
@@ -970,7 +994,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m).unwrap();
+        write_current_manifest(&root, &m).unwrap();
         assert_eq!(
             find_ranked(&root, "alpha beta", &[]),
             vec!["src/second.cs", "src/first.cs"]
@@ -1002,7 +1026,7 @@ mod tests {
                 ),
             ]),
         )]);
-        write_manifest(&root, &m2).unwrap();
+        write_current_manifest(&root, &m2).unwrap();
         assert_eq!(
             find_ranked(&root, "alpha beta gamma", &[]),
             vec!["src/c.cs", "src/a.cs", "src/b.cs"]

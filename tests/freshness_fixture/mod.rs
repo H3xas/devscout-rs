@@ -13,7 +13,7 @@
 #![allow(dead_code)]
 
 #[path = "../test_process/mod.rs"]
-mod test_process;
+pub(crate) mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -246,9 +246,14 @@ impl Fixture {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             path,
-            format!(
-                "{{\n  \"format\": \"devscout-index-state\",\n  \"version\": 2,\n  \"state\": \"in-progress\",\n  \"owner\": \"{owner}\",\n  \"started_at\": \"2020-01-01T00:00:00Z\"\n}}\n"
-            ),
+            serde_json::to_vec(&serde_json::json!({
+                "format": "devscout-index-state",
+                "version": devscout_rs::freshness::record::RECORD_VERSION,
+                "state": "in-progress",
+                "owner": owner,
+                "started_at": "2020-01-01T00:00:00Z",
+            }))
+            .unwrap(),
         )
         .unwrap();
     }

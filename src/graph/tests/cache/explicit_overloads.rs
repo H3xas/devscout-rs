@@ -100,7 +100,7 @@ fn explicit_overloads_ac_7_a_previous_generation_cache_is_re_extracted_once() {
         "the previous-generation payload is not read, so this run re-parses and holds the mark"
     );
     assert!(!graph_dir(&warm).join("fragments-v55.json").exists());
-    assert!(graph_dir(&warm).join("fragments-v64.json").exists());
+    assert!(graph_dir(&warm).join("fragments-v65.json").exists());
 
     let cold = temp_dir("explicit-overloads-cold-cache");
     fs::create_dir_all(graph_dir(&cold)).unwrap();
@@ -114,7 +114,7 @@ fn explicit_overloads_ac_7_a_previous_generation_cache_is_re_extracted_once() {
     // mtime, so this half fails the moment the generation move is reverted.
     let reused = temp_dir("explicit-overloads-current-generation-cache");
     fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v64");
+    plant_cache_pair(&reused, &stale, index, "-v65");
     assert!(
         choose_targets(&rebuild(&reused)).is_empty(),
         "reusing the unmarked entry at the current generation loses the precise edge"

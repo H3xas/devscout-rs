@@ -21,7 +21,7 @@ impl Workspaces {
     pub fn nearest(&self, file: &str) -> Option<&Workspace> {
         self.roots
             .iter()
-            .find(|root| root.dir.is_empty() || file.starts_with(&format!("{}/", root.dir)))
+            .find(|root| crate::repo_path::relative_key(file, &root.dir).is_some())
     }
 }
 
@@ -73,7 +73,10 @@ fn collect_inputs(
     }
     let mut dirs = vec![String::new()];
     while let Some(dir) = dirs.pop() {
-        let Ok(entries) = fs::read_dir(reader.root().join(&dir)) else {
+        let Ok(full) = crate::repo_path::directory_path(reader.root(), &dir) else {
+            continue;
+        };
+        let Ok(entries) = fs::read_dir(&full) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -86,12 +89,19 @@ fn collect_inputs(
             let name = entry.file_name().to_string_lossy().into_owned();
             if kind.is_dir() {
                 if !PACKAGE_WALK_SKIP.contains(&name.as_str()) {
-                    if let Some(child) = join_rel(&dir, &name) {
-                        dirs.push(child)
+                    if let Ok(child) =
+                        crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                    {
+                        dirs.push(child.key())
                     }
                 }
             } else if kind.is_file() && name == "pnpm-workspace.yaml" {
-                let file = join_rel(&dir, &name).unwrap_or(name);
+                let Ok(path) =
+                    crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                else {
+                    continue;
+                };
+                let file = path.key();
                 let result = reader
                     .read_at(&file, &entry.path())
                     .ok_or("document")

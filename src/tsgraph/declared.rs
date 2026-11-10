@@ -6,8 +6,8 @@ use super::modes::{Mode, ModuleKind};
 use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
-    alias_targets, dir_of, extension_of, join_rel, join_written, resolve_specifier, scope_for,
-    TsAliasScopes,
+    alias_targets, dir_of, extension_of, join_rel, join_written, main_target, resolve_specifier,
+    scope_for, TsAliasScopes, TsPathAliases,
 };
 
 #[derive(Clone, Copy)]
@@ -35,7 +35,7 @@ pub(super) enum Resolution {
 /// sources and once for JavaScript output; a self-name or `imports` lookup
 /// keeps the manifest order of its targets.
 #[derive(Clone, Copy)]
-enum Passes {
+pub(super) enum Passes {
     One,
     Two,
 }
@@ -50,9 +50,19 @@ enum Pass {
 /// TypeScript never puts a sibling in its place. Every other lookup takes the
 /// replacement row of the name's JavaScript twin.
 #[derive(Clone, Copy)]
-enum Rows {
+pub(super) enum Rows {
     Stem,
     Written,
+}
+
+/// Whether a subpath is read as its source writes it, or after the
+/// `node_modules` join rewrote it. A landed path reads a directory by
+/// TypeScript's directory-entry rules, not by the file-first row of a written
+/// subpath.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Origin {
+    Written,
+    Landed,
 }
 
 enum Walk {
@@ -68,6 +78,13 @@ impl From<Walk> for Resolution {
             Walk::Stopped(reason) | Walk::Missing(reason) => Resolution::Unresolved(reason),
         }
     }
+}
+
+/// The `paths` and `baseUrl` lookup. Under ESM usage a miss also carries the
+/// refusal that a later bare-package answer must report.
+struct AliasLookup {
+    target: Option<String>,
+    refusal: Option<Reason>,
 }
 
 pub(super) struct Resolver<'a> {
@@ -176,29 +193,20 @@ impl Resolver<'_> {
             return self.relative(file, spec, scope.mode, usage);
         }
         let aliases = scope_for(file, self.alias);
-        let targets = alias_targets(spec, &aliases.aliases);
-        let matched = !targets.is_empty();
         let strict =
             matches!(scope.mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import);
-        for candidate in targets.into_iter().flatten() {
-            if let Some(target) = self.probe(&candidate, !strict, strict, Rows::Stem) {
-                return Resolution::Resolved(target);
-            }
+        let lookup = self.alias_lookup(spec, aliases, strict);
+        if let Some(target) = lookup.target {
+            return Resolution::Resolved(target);
         }
-        if !matched {
-            if let Some(base) = &aliases.base_url_dir {
-                if let Some(path) = join_rel(base, spec) {
-                    if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
-                        return Resolution::Resolved(target);
-                    }
-                }
-            }
-        }
+        let bare = lookup
+            .refusal
+            .unwrap_or(Reason::BarePackageOutsideWorkspace);
         if spec.starts_with('#') && scope.mode != Mode::Node10 {
             return self.package_import(file, spec, scope.mode, usage);
         }
         if spec.contains(':') {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         }
         let (name, subpath) = package_name(spec);
         if scope.mode != Mode::Node10 {
@@ -226,13 +234,13 @@ impl Resolver<'_> {
             .as_ref()
             .and_then(|workspaces| workspaces.nearest(file))
         else {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         };
         if workspace.refused {
             return Resolution::Unresolved(Reason::ConfigurationRefused);
         }
         let Some(members) = workspace.members.get(&name) else {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         };
         if members.len() > 1 {
             return Resolution::Unresolved(Reason::AmbiguousWorkspaceName);
@@ -245,18 +253,54 @@ impl Resolver<'_> {
         else {
             return Resolution::Unresolved(Reason::ConfigurationRefused);
         };
-        self.package_target(
+        self.member_target(
+            workspace,
             package,
-            &subpath,
+            spec,
             scope.mode,
             usage,
             &scope.custom_conditions,
-            Passes::Two,
         )
     }
 
+    // The `paths` targets are tried in order; `baseUrl` answers only when no
+    // pattern matched, as TypeScript does. Under ESM usage the first target
+    // that the CommonJS lookup reaches as a file or a directory keeps its
+    // refusal, because the bare-package answer that follows names no target.
+    fn alias_lookup(&self, spec: &str, aliases: &TsPathAliases, strict: bool) -> AliasLookup {
+        let targets = alias_targets(spec, &aliases.aliases);
+        let matched = !targets.is_empty();
+        let mut candidates: Vec<String> = targets.into_iter().flatten().collect();
+        if !matched {
+            if let Some(base) = &aliases.base_url_dir {
+                candidates.extend(join_written(base, spec));
+            }
+        }
+        let mut refusal = None;
+        for candidate in candidates {
+            if let Some(target) = self.probe(&candidate, !strict, strict, Rows::Stem) {
+                return AliasLookup {
+                    target: Some(target),
+                    refusal: None,
+                };
+            }
+            if strict && refusal.is_none() {
+                refusal = Some(self.esm_refusal(&candidate)).filter(|reason| {
+                    matches!(
+                        reason,
+                        Reason::EsmExtensionRequired | Reason::DirectoryImportNotAllowed
+                    )
+                });
+            }
+        }
+        AliasLookup {
+            target: None,
+            refusal,
+        }
+    }
+
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
-        let Some(path) = join_rel(dir_of(file), spec) else {
+        let Some(path) = join_written(&dir_of(file), spec) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         let strict =
@@ -281,6 +325,9 @@ impl Resolver<'_> {
         self.relative_path(&path, strict)
     }
 
+    // Every ESM miss takes the refusal rule of the joined path. An extension
+    // gate would hide a dotted last segment and a module-extension name whose
+    // directory the CommonJS lookup reaches.
     fn relative_path(&self, path: &str, strict: bool) -> Resolution {
         if !strict {
             return self.probe(path, true, false, Rows::Stem).map_or(
@@ -288,13 +335,10 @@ impl Resolver<'_> {
                 Resolution::Resolved,
             );
         }
-        if !extension_of(path).is_empty() {
-            return self.probe(path, false, true, Rows::Stem).map_or(
-                Resolution::Unresolved(Reason::TargetNotIndexed),
-                Resolution::Resolved,
-            );
-        }
-        Resolution::Unresolved(self.esm_refusal(path))
+        self.probe(path, false, true, Rows::Stem).map_or_else(
+            || Resolution::Unresolved(self.esm_refusal(path)),
+            Resolution::Resolved,
+        )
     }
 
     // The reason an ESM lookup refuses a target that the CommonJS lookup
@@ -335,7 +379,7 @@ impl Resolver<'_> {
         )
     }
 
-    fn package_target(
+    pub(super) fn package_target(
         &self,
         package: &Package,
         subpath: &str,
@@ -355,11 +399,27 @@ impl Resolver<'_> {
                 );
             }
         }
+        self.no_map_target(package, subpath, mode, usage, Origin::Written)
+    }
+
+    // A member without an `exports` map, in every mode, and any member in
+    // node10, joins the subpath to the member directory.
+    pub(super) fn no_map_target(
+        &self,
+        package: &Package,
+        subpath: &str,
+        mode: Mode,
+        usage: Usage,
+        origin: Origin,
+    ) -> Resolution {
         if matches!(mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import) {
             return if subpath == "." {
-                self.esm_root(package)
+                match origin {
+                    Origin::Written => self.esm_root(package),
+                    Origin::Landed => self.esm_landed_root(package),
+                }
             } else {
-                self.esm_subpath(package, subpath)
+                self.esm_subpath(package, subpath, origin)
             };
         }
         let path = if subpath == "." {
@@ -367,15 +427,14 @@ impl Resolver<'_> {
         } else {
             subpath.strip_prefix("./").unwrap_or(subpath)
         };
-        let joined = if subpath == "." {
-            join_written(&package.dir, path)
-        } else {
-            join_rel(&package.dir, path)
-        };
+        let joined = join_written(&package.dir, path);
         let Some(target) = joined else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
-        self.package_file(package, &target, true, false, Rows::Stem)
+        match origin {
+            Origin::Written => self.package_file(package, &target, true, false, Rows::Stem),
+            Origin::Landed => self.landed_file_target(package, &target),
+        }
     }
 
     // A `type: module` package reads its `main` by ESM rules and any other
@@ -408,8 +467,13 @@ impl Resolver<'_> {
         }
     }
 
-    fn esm_subpath(&self, package: &Package, subpath: &str) -> Resolution {
-        let Some(target) = join_rel(&package.dir, subpath) else {
+    pub(super) fn esm_subpath(
+        &self,
+        package: &Package,
+        subpath: &str,
+        origin: Origin,
+    ) -> Resolution {
+        let Some(target) = join_written(&package.dir, subpath) else {
             return Resolution::Unresolved(Reason::TargetNotIndexed);
         };
         // A subpath that ends in `/` writes no extension, so only a nested
@@ -422,19 +486,34 @@ impl Resolver<'_> {
                 refused => refused,
             }
         };
-        self.nested_main(&target)
+        self.nested_main(&target, origin)
             .map_or(refused, Resolution::Resolved)
     }
 
     // A directory under an ESM subpath answers only through the `main` of its
-    // own manifest, read by that manifest's `type`; it has no index.
-    fn nested_main(&self, dir: &str) -> Option<String> {
+    // own manifest, read by that manifest's `type`; it has no index. A landed
+    // path reads that `main` by directory rules, so a `main` that names a
+    // directory still answers with its own index.
+    fn nested_main(&self, dir: &str, origin: Origin) -> Option<String> {
         let nested = self.config.packages.as_ref()?.by_dir.get(dir)?;
-        let target = join_written(dir, entry_main(nested)?)?;
+        let (target, dir_mark) = main_target(nested, dir)?;
         if is_module(nested) {
+            // A normalized path keeps TypeScript's directory marker, and an ES
+            // module has no directory entry. A written path keeps its old
+            // answer.
+            if dir_mark && origin == Origin::Landed {
+                return None;
+            }
             match self.written_entry(nested, &target) {
                 Resolution::Resolved(hit) => Some(hit),
                 _ => None,
+            }
+        } else if origin == Origin::Landed {
+            if dir_mark {
+                join_rel(&target, "index")
+                    .and_then(|index| self.probe_file(&index, false, Rows::Stem))
+            } else {
+                self.probe(&target, true, false, Rows::Stem)
             }
         } else {
             self.probe_file(&target, false, Rows::Stem)
@@ -443,7 +522,7 @@ impl Resolver<'_> {
 
     // An ESM entry is the name its manifest or specifier writes. Without a
     // supported extension it gains none, and no `outDir` mapping supplies one.
-    fn written_entry(&self, package: &Package, target: &str) -> Resolution {
+    pub(super) fn written_entry(&self, package: &Package, target: &str) -> Resolution {
         if supported_target_extension(target) {
             self.package_file(package, target, false, true, Rows::Stem)
         } else {
@@ -551,18 +630,21 @@ impl Resolver<'_> {
         self.config
             .workspaces
             .as_ref()
-            .and_then(|workspaces| workspaces.nearest(&format!("{}/package.json", package.dir)))
+            .and_then(|workspaces| {
+                join_rel(&package.dir, "package.json").and_then(|file| workspaces.nearest(&file))
+            })
             .is_some_and(|workspace| workspace.members.contains_key(&name))
     }
 
     fn probe_typescript(&self, path: &str) -> Option<String> {
-        let extension = extension_of(path);
+        let extension_owned = extension_of(path);
+        let extension = extension_owned.as_str();
         if is_typescript_extension(extension) {
             return self.files.contains(path).then(|| path.to_string());
         }
         let stem = match extension {
-            "" => path,
-            ".js" | ".jsx" | ".mjs" | ".cjs" => &path[..path.len() - extension.len()],
+            "" => path.to_string(),
+            ".js" | ".jsx" | ".mjs" | ".cjs" => crate::repo_path::strip_suffix(path, extension)?,
             _ => return None,
         };
         let candidates: &[&str] = match extension {
@@ -574,12 +656,12 @@ impl Resolver<'_> {
             _ => return None,
         };
         candidates.iter().find_map(|suffix| {
-            let candidate = format!("{stem}{suffix}");
+            let candidate = crate::repo_path::append_suffix(&stem, suffix)?;
             self.files.contains(candidate.as_str()).then_some(candidate)
         })
     }
 
-    fn package_file(
+    pub(super) fn package_file(
         &self,
         package: &Package,
         target: &str,
@@ -623,7 +705,8 @@ impl Resolver<'_> {
         if is_declaration(path) {
             return None;
         }
-        let extension = extension_of(path);
+        let extension_owned = extension_of(path);
+        let extension = extension_owned.as_str();
         if is_typescript_extension(extension) {
             if matches!(rows, Rows::Written) {
                 return self.files.contains(path).then(|| path.to_string());
@@ -642,15 +725,15 @@ impl Resolver<'_> {
             _ => &[".ts", ".tsx", ".js", ".jsx", extension],
         };
         let stem = if extension.is_empty() || !is_javascript_extension(extension) {
-            path
+            path.to_string()
         } else {
-            &path[..path.len() - extension.len()]
+            crate::repo_path::strip_suffix(path, extension)?
         };
         for suffix in candidates {
             let candidate = if *suffix == extension && !extension.is_empty() && stem == path {
                 path.to_string()
             } else {
-                format!("{stem}{suffix}")
+                crate::repo_path::append_suffix(&stem, suffix)?
             };
             if !is_declaration(&candidate) && self.files.contains(candidate.as_str()) {
                 return Some(candidate);
@@ -662,7 +745,7 @@ impl Resolver<'_> {
     /// The replacement row TypeScript 5.9.3 applies to a TypeScript-extension
     /// name: the name's own extension, then the JavaScript twin's row.
     fn probe_stem(&self, path: &str, extension: &str) -> Option<String> {
-        let stem = &path[..path.len() - extension.len()];
+        let stem = crate::repo_path::strip_suffix(path, extension)?;
         let candidates: &[&str] = match extension {
             ".ts" => &[".ts", ".tsx", ".js", ".jsx"],
             ".tsx" => &[".tsx", ".ts", ".jsx", ".js"],
@@ -670,7 +753,7 @@ impl Resolver<'_> {
             _ => &[".cts", ".cjs"],
         };
         candidates.iter().find_map(|suffix| {
-            let candidate = format!("{stem}{suffix}");
+            let candidate = crate::repo_path::append_suffix(&stem, suffix)?;
             self.files.contains(candidate.as_str()).then_some(candidate)
         })
     }
@@ -694,67 +777,13 @@ impl Resolver<'_> {
     }
 }
 
-// TypeScript's `pathIsRelative` matches `.` and `..`, and a leading `.\` or
-// `..\`. An `imports` target in that form goes to a module lookup from the
-// package directory. A target that starts with `../`, `/` or a drive root does
-// not, so the walk leaves it alone.
-fn is_relative_import_target(target: &str) -> bool {
-    target == "." || target == ".." || target.starts_with(".\\") || target.starts_with("..\\")
-}
+mod names;
 
-fn is_typescript_extension(extension: &str) -> bool {
-    matches!(extension, ".ts" | ".tsx" | ".mts" | ".cts")
-}
-
-fn is_javascript_extension(extension: &str) -> bool {
-    matches!(extension, ".js" | ".jsx" | ".mjs" | ".cjs")
-}
-
-// TypeScript reads a relative name whose last segment is `.` or `..` as a
-// directory, so a same-named sibling file never answers it.
-fn names_directory(spec: &str) -> bool {
-    let relative = matches!(spec, "." | "..") || spec.starts_with("./") || spec.starts_with("../");
-    relative
-        && matches!(
-            spec.rsplit('/').find(|segment| !segment.is_empty()),
-            Some("." | "..")
-        )
-}
-
-fn entry_main(package: &Package) -> Option<&str> {
-    package.main.as_deref().filter(|main| !main.is_empty())
-}
-
-fn is_module(package: &Package) -> bool {
-    package.module_type.as_deref() == Some("module")
-}
-
-// TypeScript takes a package-map target as the exact name the manifest writes.
-// A target with no suffix, or with one it does not recognize, can only match
-// that indexed entry; it never gains a source or output extension.
-fn supported_target_extension(path: &str) -> bool {
-    let extension = extension_of(path);
-    is_typescript_extension(extension) || is_javascript_extension(extension)
-}
-
-fn is_declaration(path: &str) -> bool {
-    [".d.ts", ".d.mts", ".d.cts"]
-        .iter()
-        .any(|suffix| path.ends_with(suffix))
-}
-
-fn package_name(spec: &str) -> (String, String) {
-    let count = if spec.starts_with('@') { 2 } else { 1 };
-    let mut parts = spec.split('/');
-    let name = parts.by_ref().take(count).collect::<Vec<_>>().join("/");
-    let rest = parts.collect::<Vec<_>>().join("/");
-    let subpath = if rest.is_empty() {
-        ".".to_string()
-    } else {
-        format!("./{rest}")
-    };
-    (name, subpath)
-}
+pub(super) use names::{entry_main, is_declaration, is_module, package_name};
+use names::{
+    is_javascript_extension, is_relative_import_target, is_typescript_extension, names_directory,
+    supported_target_extension,
+};
 
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,13 @@
+{
+  "name": "angular-scope-oracle",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@angular/compiler": "18.2.10",
+    "typescript": "5.5.4"
+  }
+}

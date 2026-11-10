@@ -11,6 +11,7 @@
 // The parser answers the locals the directive declares and the reads of its
 // expressions; the caller decides what those locals hide.
 
+use super::entities::Context;
 use super::expr::{lex, Parser, Read};
 
 /// What one structural directive's value declares and reads.
@@ -21,8 +22,8 @@ pub(super) struct Micro {
 }
 
 /// Parses a structural directive's value, or refuses it whole.
-pub(super) fn parse_micro(text: &str, first_line: usize) -> Result<Micro, ()> {
-    let toks = lex(text, first_line)?;
+pub(super) fn parse_micro(text: &str, first_line: usize, context: Context) -> Result<Micro, ()> {
+    let toks = lex(text, first_line, context)?;
     let mut p = Parser::new(&toks, false);
     let mut locals = Vec::new();
     let mut first = true;
@@ -89,7 +90,7 @@ mod tests {
             ("cond as value", vec!["cond"], vec!["value"]),
             ("cond, extra: \n", vec!["cond"], vec![]),
         ] {
-            let micro = parse_micro(text, 7).expect(text);
+            let micro = parse_micro(text, 7, Context::AttributeExpression).expect(text);
             assert_eq!(micro.locals, locals, "{text}");
             assert_eq!(
                 micro
@@ -105,7 +106,7 @@ mod tests {
                 "{text}"
             );
         }
-        let micro = parse_micro("cond; extra:\n source", 7).unwrap();
+        let micro = parse_micro("cond; extra:\n source", 7, Context::AttributeExpression).unwrap();
         assert_eq!(
             micro
                 .reads
@@ -120,7 +121,7 @@ mod tests {
     fn angular_valueless_key_ac_3_a_following_let_declares_locals_without_reads() {
         for key in ["trackBy", "trackBy:"] {
             let value = format!("let a of xs; {key} let i = index");
-            let micro = parse_micro(&value, 1).unwrap();
+            let micro = parse_micro(&value, 1, Context::AttributeExpression).unwrap();
             assert_eq!(micro.locals, ["a", "i"]);
             assert_eq!(
                 micro
@@ -171,7 +172,11 @@ mod tests {
             "cond; extra:;",
             "cond; extra:,",
         ] {
-            assert_eq!(parse_micro(value, 5), Err(()), "{value}");
+            assert_eq!(
+                parse_micro(value, 5, Context::AttributeExpression),
+                Err(()),
+                "{value}"
+            );
             let text = format!("<p *ngIf=\"{value}\"></p>\n{{{{source}}}}");
             let scan = scan_template(&text, 5);
             assert_eq!(

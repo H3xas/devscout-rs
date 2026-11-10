@@ -1,6 +1,6 @@
 use super::*;
 
-// --- The cache holds two fragment shapes -------------------
+// --- The cache pins the TS and C# pair of the four fragment shapes ---
 
 // The untagged discrimination is what keeps one cache file able to hold
 // both shapes: read the wrong arm and a whole repo's fragments come back

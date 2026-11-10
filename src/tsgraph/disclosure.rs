@@ -13,6 +13,7 @@ pub(super) enum Reason {
     TargetNotIndexed,
     AmbiguousWorkspaceName,
     ConfigurationRefused,
+    SubpathAboveNodeModules,
 }
 
 impl Reason {
@@ -29,6 +30,7 @@ impl Reason {
             Self::TargetNotIndexed => "target-not-indexed",
             Self::AmbiguousWorkspaceName => "ambiguous-workspace-name",
             Self::ConfigurationRefused => "configuration-refused",
+            Self::SubpathAboveNodeModules => "subpath-above-node-modules",
         }
     }
 }
@@ -37,6 +39,7 @@ impl Reason {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UnresolvedImport {
     /// Repository-relative importing file.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub from_file: String,
     /// One-based line of the import form.
     pub from_line: usize,
@@ -76,4 +79,5 @@ pub(super) const REASONS: &[Reason] = &[
     Reason::TargetNotIndexed,
     Reason::AmbiguousWorkspaceName,
     Reason::ConfigurationRefused,
+    Reason::SubpathAboveNodeModules,
 ];

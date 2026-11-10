@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup Condition="&quot;a&quot; == &quot;a&quot;"><Using Include="Fixture.Wrong"/></ItemGroup></Project>

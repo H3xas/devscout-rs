@@ -49,7 +49,7 @@ fn assert_ambiguous_json(out: &Output) {
     let body = String::from_utf8(out.stdout.clone()).unwrap();
     let body = body.trim_end_matches('\n');
     assert!(
-        body.starts_with("{\"schema_version\":1,"),
+        body.starts_with("{\"schema_version\":2,"),
         "schema_version leads every answer this contract covers: {body}"
     );
     let value: serde_json::Value = serde_json::from_str(body).unwrap();

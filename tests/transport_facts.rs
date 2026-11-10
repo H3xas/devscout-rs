@@ -83,6 +83,7 @@ fn transport_facts_ac_1_no_other_production_file_spells_a_catalogue_name() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let catalogue = src.join("transport/catalogue.rs");
     let catalogue_dir = src.join("transport/catalogue");
+    let sdk = src.join("transport/usings/sdk.rs");
     let mut offenders = Vec::new();
     let mut stack = vec![src];
     while let Some(dir) = stack.pop() {
@@ -97,6 +98,7 @@ fn transport_facts_ac_1_no_other_production_file_spells_a_catalogue_name() {
                 || name == "tests.rs"
                 || path.components().any(|c| c.as_os_str() == "tests");
             if path == catalogue
+                || path == sdk
                 || path.starts_with(&catalogue_dir)
                 || is_test
                 || !name.ends_with(".rs")

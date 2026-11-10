@@ -18,12 +18,14 @@ Neither tier's edges become the premise of a further `impact` hop; `--no-guess` 
 tier from `refs`/`read`/`impact`/`tests` while keeping `ext`; compact output marks the two `x`/`h`.
 Precise edges carry neither `heuristic` nor `tier`.
 
-**A name an alias answers is settled, not unanswered.** A `using` alias names a namespace or a
+**A name an eligible alias answers is settled, not unanswered.** A `using` alias names a namespace or a
 type. When its target names nothing the graph holds, the name is something outside the graph. The
 `guess` tier draws an empty pool for that name, as it does for a narrowed-away qualifier. So no
 edge goes to a same-named member. The rule covers a bare name and a dotted name whose head the
 alias rewrote. It covers both consumers: a type qualifier and a recorded receiver type. It applies
 at every alias level, including a compilation unit and a `global using`.
+An alias skipped because its name carries type arguments does not settle the name; ordinary
+lookup, including global uniqueness, continues.
 
 ### Receiver typing
 
@@ -58,11 +60,15 @@ what the edge targets. An explicit interface implementation is a member only of 
 binds the base. A same-count overload whose parameter types reject a written argument's known type
 is skipped, and the walk continues to the base, sibling-interface or extension overload that accepts
 it; an argument of unknown type leaves every same-count overload available.
-Two shapes are decided by information the graph does not carry and bind the wrong side of an
+Without compiler facts, a read of a private property or field from outside its declaring type gets
+no precise edge to that type. This holds for a property or field that a class, struct or record
+declares. The lookup goes on to the in-graph bases, so a private `new` field or property hides no
+base member from outside. A read from inside the type, from a type nested in it, or from another
+part of a partial type keeps its precise edge.
+One shape is decided by information the graph does not carry and binds the wrong side of an
 `inherits` edge: an `internal new` member hiding a public base member (only `public` counts as
-visible to a receiver other than `this`, so an `internal override` is a silent miss instead); and a
-`private new` field shadowing a public base property when read from outside its type. Each is pinned
-as a known false positive in `fixtures/csharp-direction`.
+visible to a receiver other than `this`, so an `internal override` is a silent miss instead). It is
+pinned as a known false positive in `fixtures/csharp-direction`.
 
 ## Type-argument counts
 
@@ -75,6 +81,18 @@ resolve elsewhere or turn external instead of binding the wrong count. Two shape
 type arguments: a receiver typed from a `foreach` variable or a lambda parameter, whose element type
 is recorded without its arguments, and the bare `IFoo` of `class X : IFoo, IFoo<int>`, whose base
 list keeps one entry per name and carries the generic one.
+
+**A bare name written with type arguments skips same-named using aliases.** `Box<int>` searches
+ordinary types and imports at each namespace level, passing over aliases named `Box` at the site,
+outer namespaces, compilation unit and global-using level. Receiver and base probes keep this
+distinction even when an internal retry relaxes the type-argument count. Generic heads in argument
+compatibility follow the same rule, including nested descriptors and arrays, in each side's file
+context. A skipped alias leaves the existing ordinary fallback available: a sole eligible global
+type may answer, several remain ambiguous and none leaves the name external.
+
+A name with no written arguments keeps alias eligibility, including internal probes with an
+unknown or zero count and a bare alias of a closed generic type. In `Kit.Box<int>`, the plain
+namespace-alias head `Kit` is still eligible; in `Envelope<Alias>`, the argument `Alias` is too.
 
 ## Qualified names
 
@@ -221,6 +239,10 @@ after a configuration edit. It reads `stale` until the next `map` resolves the g
 
 ## Angular templates
 
+For devscout 0.11.0, Angular 18.2.x, pinned to 18.2.10, is the single template baseline.
+Binding follows the compiler binder's lexical declaration identities, rather than runtime
+evaluation order or TypeScript type checking.
+
 A component is a class in a `.ts` file with a `@Component({...})` decorator. The decorator is
 matched on the identifier `Component`, and its argument must be an object literal. Each field, get
 or set accessor, method and constructor parameter property of an exported component class is a
@@ -231,7 +253,10 @@ The template is the `templateUrl` file or the inline `template` string. A `templ
 relative to the component file's directory, with or without `./`, and `../` is allowed. Both
 values must be one plain string literal. An external template is its own graph source, so an edit
 to only the `.html` file is seen by the next `map`. An inline template counts its lines from the
-line where its string starts.
+line where its string starts. Unmodeled JavaScript escapes, including Unicode/hex escapes
+and line continuations, refuse the complete inline literal with `unparsed-expression`; their raw
+spelling cannot safely stand in for declarations or delimiters. Exact cooking/source-span
+conformance is outside this scope baseline.
 
 The scanner reads `*ngIf`, `*ngFor` and other structural directives, `[x]`, `[attr.x]`,
 `[class.x]`, `[style.x]`, `(x)`, `[(x)]`, and `{{ }}` in text and in plain attribute values. The
@@ -254,17 +279,34 @@ Each other use of `this` in an expression position refuses the whole expression.
 and `handle(this)`. A computed key, a key built with `+`, an empty key, a key that starts with `#`
 and a reserved key or step all refuse.
 
-A binding expression decodes HTML character references before it is tokenized, so
-`firstTerm &amp;&amp; ready` reads both `firstTerm` and `ready`. Five named references decode, with
-their case unchanged: `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. A numeric reference is
-decimal (`&#38;`) or hexadecimal (`&#x26;` or `&#X26;`). Every reference ends with a semicolon and
-names a nonzero Unicode scalar value.
+Angular 18.2.x is the template-expression baseline; quoted character-reference behavior is
+pinned to Angular 18.2.14. The lexer decodes characters as it reads them, with one quote and
+backslash state. Outside a quoted literal, five case-sensitive named references decode:
+`&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`. Decimal (`&#38;`) and hexadecimal
+(`&#x26;`, `&#X26;`) references must end in `;` and name a nonzero Unicode scalar.
+Thus `firstTerm &amp;&amp; ready` reads both operands.
 
-Decoding runs once, over the original expression text. `&amp;lt;` therefore becomes the text
-`&lt;` and not `<`. A reference that decodes to a newline is content, so the read keeps the line
-of the reference itself. A declaration the scanner cannot read refuses the whole expression. The
-expression then gives one `unparsed-expression` row and no reads. A bare `&` outside a quoted
-literal stays outside the grammar, and a literal `&&` is still the operator.
+Inside a quoted property, two-way, event or structural-directive expression, a name consisting
+of ASCII letters followed by `;` decodes using the pinned Angular vocabulary, including
+multi-scalar values such as `&NotEqualTilde;`. An unknown terminated name refuses the expression.
+A name with digits or without a terminator stays text: `'a&b'`, `'&amp'`, `'&page='`,
+`'Tom&Jerry'` and `'&frac12;'` are accepted unchanged. A numeric declaration still requires its
+terminator, so `'&#38'` refuses in these attribute expressions.
+
+Text and plain-attribute interpolation use a single replacement pass inside quoted literals.
+Known names, including digit-containing names such as `&frac12;`, decode; unknown matched
+spellings and unterminated references stay text. An unknown matched span is opaque, so its
+nested ampersand is not retried. `'&#38'` stays text here. The `&ngsp;` pseudo-entity produces
+U+E500 in an attribute expression and a space in interpolation. This does not extend general
+HTML parsing, numeric coercion, unquoted grammar or TypeScript string cooking.
+
+A decoded quote opens or closes the same string state as a raw quote; a backslash escapes the
+next decoded character. Decoding runs once: `'&amp;lt;'` becomes the literal `&lt;`.
+Only physical source newlines advance source lines. Decoded characters retain their reference's
+physical line, including encoded newlines and multi-scalar output. Raw markup boundaries are
+already fixed, so decoded quotes and angles cannot end attributes or open tags. A refused
+reference or malformed expression gives one `unparsed-expression` row and no partial reads;
+the following independent expression still scans.
 
 The number grammar is Angular's: digits, a `.` fraction (also a leading `.5`), a `_` between two
 digits and an exponent with an optional sign are read, while a bad separator, an exponent with no
@@ -273,22 +315,51 @@ digit, a number that an identifier follows and a number object key give one
 
 A raw `&&` is copied as one pair before a declaration can start at its second ampersand. `a&&b`,
 `a &&b` and `a&& b` therefore read both operands, in an action binding too. A complete reference
-at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Any other
-ampersand before a letter or `#` starts a declaration, and an unreadable declaration refuses the
-whole expression. The refusal applies inside a quoted literal as well: `'Tom&Jerry'` gives no
-reads.
+at that second ampersand still decodes, so `a&&amp;b` reads the same as `a&&b`. Outside quoted
+literals, any other ampersand before a letter or `#` starts a declaration;
+an unreadable declaration refuses the whole expression. Quoted literals use the context rules
+above.
 
-Template locals hide a member with the same name. A `#ref` covers the whole template. The locals
-of a structural directive and `let-x` on `ng-template` cover the host element and its children.
-`$event` covers its own event binding. A local never hides a keyed read: `this['title']` still
-reads `title` in the scope of `let-title`. A dotted `this.title` keeps the local rule.
+Declarations belong to views. Ordinary HTML elements share their containing view; loop,
+conditional branch, empty, switch-case, defer main/placeholder/loading/error, plain `ng-template`
+and `ng-content` fallback bodies have child views. The first declaration of a name in a view
+wins, and lookup uses the nearest view before its parents. Closing an HTML element cannot end a
+block view.
+
+`@for` declares its item, `$index`, `$first`, `$last`, `$even`, `$odd`, `$count` and comma-separated
+`let` aliases. Its iterable uses the containing view; tracking and body expressions use the loop
+view. A `track` expression is required. `@empty` is a sibling view, so it sees outer declarations
+but none of that loop's declarations. A primary `@if` alias belongs only to its branch and its
+descendants. The condition, sibling `@else if`/`@else` and following text do not acquire it.
+Angular 18.2.10 rejects an alias on `@else if`.
+
+`@let` and references (`#ref` or `ref-`) are collected before expressions are resolved. Reads
+before a declaration, and a let's own initializer, therefore bind to that declaration. This does
+not certify runtime use-before-initialization. References on a plain `ng-template` belong to the
+containing view; references inside its body belong to its child view. Neither kind of declaration
+leaks to sibling views. A dotted `this.name` bypasses a let declaration but retains the pinned
+binder behavior for references and older variable kinds. A keyed `this['name']` is always a
+component read. `$event` is local only to its event binding.
+
+The existing structural-directive adapter supplies embedded views to the same resolver. Its
+initializer expressions use the containing view, while its host and children use its embedded
+view. A plain template's host bindings use the containing view and its `let-` variables belong to
+the child view. Completing the structural grammar and general lexical/span conformance remains
+outside the built-in block scope contract; unmodeled inputs remain explicit refusals in the
+[oracle corpus](../../bench/angular-scope/README.md).
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,
 `template-url-non-literal`, `unknown-member` and `inline-template-substitution`
-([JSON output](../reference/json-output.md#angular-template-reads)). A built-in control flow block
-gives a row on the line that opens it, and its body is still scanned without the block's locals.
-A member inherited from a base class is an `unknown-member` row, because the base is not followed.
+([JSON output](../reference/json-output.md#angular-template-reads)). Supported block headers and
+bodies bind normally. Malformed or unmodeled declarations and uncertain scope boundaries give
+`unparsed-expression` and discard reads from the uncertain region; if its boundary cannot be
+proven, the whole template is refused. Missing tracking, invalid aliases, crossed HTML/block
+boundaries, ICU text and unmodeled defer triggers are examples. The comparison retains each
+refusal's input, region, concrete reason and production diagnostic. Syntax from newer Angular
+versions, including exponentiation and template literals, is not accepted as 18.2.10 syntax.
+A local produces neither a member edge nor an `unknown-member` row. An actual missing or inherited
+component member keeps `unknown-member`, because base members are not followed.
 
 TypeScript member reads are not indexed. A `refs` member answer whose owner is a TypeScript class
 prints a note that its rows are Angular template reads only, and `--json` carries

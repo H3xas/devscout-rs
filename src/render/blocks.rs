@@ -47,7 +47,11 @@ fn group_by_file<R>(
             j += 1;
         }
         let lines: Vec<String> = rows[i..j].iter().map(|r| line_fmt(r)).collect();
-        out.push(format!("{}:{}", file_of(&rows[i]), rle(&lines).join(",")));
+        out.push(format!(
+            "{}:{}",
+            crate::repo_path::human_path(file_of(&rows[i])),
+            rle(&lines).join(",")
+        ));
         i = j;
     }
     out

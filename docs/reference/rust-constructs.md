@@ -212,7 +212,7 @@ so it never changes a C# or TypeScript answer.
 
 Every Rust edge is precise: no `heuristic`, `tier`, `source` or `overload_signature` field. Rust
 edges follow every C# and TypeScript edge, in file order, then source order, then segment order.
-No edge kind or field is added and `GRAPH_SCHEMA_VERSION` stays 3.
+No edge kind or field is added and `GRAPH_SCHEMA_VERSION` does not change.
 
 ## Calls inside macro arguments
 

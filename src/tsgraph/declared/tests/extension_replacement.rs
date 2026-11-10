@@ -480,12 +480,15 @@ fn extension_replacement_ac_5_esm_keeps_its_extension_and_directory_rules() {
             answer(mode, "src/use.ts", &["src/comp.ts"], "./comp", usage),
             Resolution::Unresolved(Reason::EsmExtensionRequired)
         ));
-        assert!(misses(
-            mode,
-            "src/use.ts",
-            &["src/comp.ts/index.ts"],
-            "./comp.ts",
-            usage
+        assert!(matches!(
+            answer(
+                mode,
+                "src/use.ts",
+                &["src/comp.ts/index.ts"],
+                "./comp.ts",
+                usage
+            ),
+            Resolution::Unresolved(Reason::DirectoryImportNotAllowed)
         ));
     }
     for (mode, usage) in [

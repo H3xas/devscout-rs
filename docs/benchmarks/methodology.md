@@ -188,8 +188,8 @@ after the report. In text mode errors stay on stdout.
 
 Two fixture solutions carry an oracle snapshot and a thresholds file of their own:
 `fixtures/csharp-semantic/` holds the per-tier precision and recall numbers, and
-`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the three
-known false positives named in
+`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the one
+known false positive named in
 [How names resolve](../explanation/resolution.md#declaring-type-binding). CI regenerates each
 snapshot from the oracle, diffs it against the committed one, then indexes an isolated copy of the
 fixture and asserts its thresholds.

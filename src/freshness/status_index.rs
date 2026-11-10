@@ -666,3 +666,6 @@ mod input_change_tests;
 mod input_record_tests;
 #[cfg(all(test, unix))]
 mod removed_worktree_tests;
+
+#[cfg(all(test, unix))]
+mod ewah_tests;

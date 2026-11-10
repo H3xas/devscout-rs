@@ -9,10 +9,11 @@ use super::rs_facts_types::{RsBlock, RsImpl, RsModPath, RsSite, RsUse};
 // empty.
 //
 // A Rust fragment is tagged `rs: 1` so `graph::AnyFragment` can tell it apart
-// from the other two cached shapes: a TypeScript fragment requires `ts`, a
-// C#/markup fragment requires `usings`, and this one requires `rs` and
-// carries neither of the others' required keys. Reference sites are keyed
-// `sites` for the same reason: `refs` is a key the other two arms require.
+// from the other three cached shapes: a TypeScript fragment requires `ts`, a
+// C#/markup fragment requires `usings`, and a template fragment requires
+// `html`. This one requires `rs` and carries none of the required keys of the
+// others. Reference sites are keyed `sites` for the same reason: `refs` is a
+// key that the TypeScript and C# arms require.
 // ---------------------------------------------------------------------------
 
 /// One recorded Rust item, in serialization order: `name`, `kind`, `path`,

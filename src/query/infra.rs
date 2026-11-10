@@ -37,7 +37,11 @@ const COMPOSITION_ROOT: &str = "compositionroot";
 /// `0` on the threshold does not turn a composition root back into an ordinary
 /// file.
 pub fn is_infra_file(file: &str) -> bool {
-    let lower = file.to_lowercase();
+    let Ok(path) = crate::repo_path::RepoPath::from_key(file) else {
+        return false;
+    };
+    let lower_bytes = path.bytes().to_ascii_lowercase();
+    let lower = String::from_utf8_lossy(&lower_bytes);
     let base = match lower.rfind('/') {
         Some(i) => &lower[i + 1..],
         None => &lower[..],
