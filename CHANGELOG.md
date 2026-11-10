@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
+  class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
+
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
 - A private field or property in one duplicate C# type no longer hides a public same-named member

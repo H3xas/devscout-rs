@@ -867,3 +867,148 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
         }
     }
 }
+
+const PARENTHESIZED_FILES: &[&str] = &[
+    "parenthesized.ts",
+    "parenthesized.mts",
+    "parenthesized.cts",
+    "parenthesized.tsx",
+    "parenthesized.js",
+    "parenthesized.jsx",
+    "parenthesized.mjs",
+    "parenthesized.cjs",
+];
+
+#[test]
+fn parenthesized_arrows_ac_1_variable_bindings_keep_their_names() {
+    let repo = Repo::build(PARENTHESIZED_FILES);
+    for file in PARENTHESIZED_FILES {
+        for (line, rows) in [
+            (1, vec!["1-1 arrow single"]),
+            (2, vec!["2-2 arrow nested"]),
+            (8, vec!["4-11 arrow outer.inner", "3-12 function outer"]),
+            (
+                7,
+                vec![
+                    "7-7 arrow outer.inner.leaf",
+                    "4-11 arrow outer.inner",
+                    "3-12 function outer",
+                ],
+            ),
+        ] {
+            let expected: Vec<String> = rows.iter().map(|row| format!("{file}:{row}")).collect();
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            expect_rows(&repo.at(&format!("{file}:{line}")), &expected);
+        }
+    }
+}
+
+#[test]
+fn parenthesized_arrows_ac_2_member_bindings_keep_their_names() {
+    let repo = Repo::build(PARENTHESIZED_FILES);
+    for file in PARENTHESIZED_FILES {
+        for (line, rows) in [
+            (16, vec!["14-18 arrow Widget.handle", "13-20 class Widget"]),
+            (19, vec!["19-19 arrow Widget.cancel", "13-20 class Widget"]),
+            (22, vec!["22-22 arrow handlers.onSave"]),
+            (26, vec!["23-29 arrow handlers.onCancel"]),
+        ] {
+            let expected: Vec<String> = rows.iter().map(|row| format!("{file}:{row}")).collect();
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            expect_rows(&repo.at(&format!("{file}:{line}")), &expected);
+        }
+    }
+}
+
+#[test]
+fn parenthesized_arrows_ac_3_spans_shapes_and_non_arrow_controls_agree() {
+    let repo = Repo::build(PARENTHESIZED_FILES);
+    for file in PARENTHESIZED_FILES {
+        for (lines, chain) in [
+            (
+                vec![4, 5, 6, 8, 9, 10, 11],
+                serde_json::json!([
+                    {"kind":"arrow","name":"outer.inner","startLine":4,"endLine":11,"depth":1},
+                    {"kind":"function","name":"outer","startLine":3,"endLine":12,"depth":0}
+                ]),
+            ),
+            (
+                vec![7],
+                serde_json::json!([
+                    {"kind":"arrow","name":"outer.inner.leaf","startLine":7,"endLine":7,"depth":2},
+                    {"kind":"arrow","name":"outer.inner","startLine":4,"endLine":11,"depth":1},
+                    {"kind":"function","name":"outer","startLine":3,"endLine":12,"depth":0}
+                ]),
+            ),
+            (
+                vec![14, 15, 16, 17, 18],
+                serde_json::json!([
+                    {"kind":"arrow","name":"Widget.handle","startLine":14,"endLine":18,"depth":1},
+                    {"kind":"class","name":"Widget","startLine":13,"endLine":20,"depth":0}
+                ]),
+            ),
+            (
+                vec![23, 24, 25, 26, 27, 28, 29],
+                serde_json::json!([
+                    {"kind":"arrow","name":"handlers.onCancel","startLine":23,"endLine":29,"depth":0}
+                ]),
+            ),
+            (
+                vec![31],
+                serde_json::json!([
+                    {"kind":"arrow","name":"plain","startLine":31,"endLine":31,"depth":0}
+                ]),
+            ),
+            (
+                vec![35],
+                serde_json::json!([
+                    {"kind":"arrow","name":"controls.plain","startLine":35,"endLine":35,"depth":0}
+                ]),
+            ),
+            (vec![32, 33, 34], serde_json::json!([])),
+        ] {
+            for line in lines {
+                let position = format!("{file}:{line}");
+                let output = repo.run(&["at", &position, "--json"], Some("at"));
+                assert_eq!(
+                    output.status.code(),
+                    Some(if chain.as_array().unwrap().is_empty() {
+                        3
+                    } else {
+                        0
+                    })
+                );
+                assert_eq!(stderr(&output), "");
+                let answer: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+                assert_eq!(
+                    answer,
+                    serde_json::json!({
+                        "schema_version":1,"file":file,"line":line,"chain":chain,
+                        "parseErrors":false,"outcome":if chain.as_array().unwrap().is_empty() { "zero-hit" } else { "hit" }
+                    })
+                );
+                let text = repo.at(&position);
+                if chain.as_array().unwrap().is_empty() {
+                    expect_empty(&text, &position);
+                } else {
+                    let rows: Vec<String> = chain
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|row| {
+                            format!(
+                                "{file}:{}-{} {} {}",
+                                row["startLine"],
+                                row["endLine"],
+                                row["kind"].as_str().unwrap(),
+                                row["name"].as_str().unwrap()
+                            )
+                        })
+                        .collect();
+                    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+                    expect_rows(&text, &rows);
+                }
+            }
+        }
+    }
+}

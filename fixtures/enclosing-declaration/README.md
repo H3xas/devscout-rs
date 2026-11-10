@@ -4,6 +4,16 @@ These files are parsed directly by `devscout at`. None of them is compiled or
 mapped. The expected rows for each case are written in
 `tests/enclosing_declaration.rs`, beside the test that asserts them.
 
+## Parenthesized arrows
+
+`parenthesized.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.jsx`, `.mjs` and `.cjs`
+share the same source to check all three grammars and each supported extension.
+They hold single and nested parentheses around variable, class-field and object-property
+arrows, with expression bodies, block bodies, async arrows and comments around the value.
+A nested `outer.inner.leaf` chain checks qualification and row order. Multiline bindings
+check the binding, body and closing-parenthesis spans in text and JSON. Plain arrows,
+parenthesized calls with anonymous callbacks, a number and a function expression are controls.
+
 ## `csharp/`
 
 - `BlockNamespace.cs`: a block namespace. Its class holds a nested class, a

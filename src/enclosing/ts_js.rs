@@ -54,6 +54,15 @@ fn function_kind(node: Node) -> Option<&'static str> {
     }
 }
 
+fn parenthesized_arrow(mut value: Node) -> Option<Node> {
+    while value.kind() == "parenthesized_expression" {
+        value = tree::named_children(value)
+            .into_iter()
+            .find(|child| child.kind() != "comment")?;
+    }
+    (value.kind() == "arrow_function").then_some(value)
+}
+
 // A binding whose value is a function is a row, and one whose value is an
 // object literal is a qualifier. Anything else -- a class expression, a call,
 // a plain value -- adds nothing, so the names below it keep the qualifiers
@@ -71,6 +80,7 @@ fn bound(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) -> bo
         walk_list(value, Some(piece), src, out);
         return true;
     }
+    let value = parenthesized_arrow(value).unwrap_or(value);
     let Some(kind) = function_kind(value) else {
         return false;
     };
