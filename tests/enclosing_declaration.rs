@@ -6,6 +6,8 @@
 //! `SCOUT_EXPERIMENTAL` is set or removed explicitly, so the operator's
 //! settings and shell never reach the run.
 
+#[path = "enclosing_declaration/method_names.rs"]
+mod method_names;
 mod test_process;
 
 use std::fs;

@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
+  including nested names ([JSON reference](docs/reference/json-output.md#at)).
+
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
 - A private field or property in one duplicate C# type no longer hides a public same-named member
