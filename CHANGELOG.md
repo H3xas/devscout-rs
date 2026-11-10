@@ -67,6 +67,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
+  Self-reference and packages without exports keep their existing resolution rules
+  ([module resolution](docs/reference/typescript-modules.md)).
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
 - A private field or property in one duplicate C# type no longer hides a public same-named member

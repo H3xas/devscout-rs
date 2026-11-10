@@ -10,6 +10,7 @@ mod esm_refusal_reasons;
 mod extension_replacement;
 mod no_exports_subpaths;
 mod package_map_targets;
+mod workspace_member_exports;
 mod written_path_separators;
 
 struct Temp(PathBuf);
