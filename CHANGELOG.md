@@ -70,8 +70,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
   ([module resolution](docs/reference/typescript-modules.md)).
+- Experimental `at` includes decorators across comments for classes, methods, fields and accessors
+  in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
+  ([JSON contract](docs/reference/json-output.md#at)).
+
+- Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
+  for that method across its parts, including duplicate retention and bus helper detection
+  ([C# binding](docs/reference/support-matrix.md)).
 - Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
   A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
 - A private field or property in one duplicate C# type no longer hides a public same-named member
   in another declaration
   ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
@@ -217,9 +228,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
   sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
   stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
-- **A `foreach` loop variable whose generic type the parser reads as a comparison now carries
-  that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
-  C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
+- **Generic `foreach` headers misread as comparisons have bounded type recovery.** Conflicting
+  or unrecovered same-name declarations settle to unknown independently of loop order
+  ([How names resolve](docs/explanation/resolution.md#type-argument-counts)).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
   both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
