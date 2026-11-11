@@ -105,7 +105,9 @@ function Install-ReleaseBinary {
         Get-Download "$base/$Asset.sha256" $checksum
 
         # The checksum file is sha256sum output: "<hash> *<name>".
-        $expected = ((Get-Content $checksum -Raw).Trim() -split '\s+')[0]
+        $expected = ''
+        $checksumText = Get-Content $checksum -Raw
+        if ($checksumText) { $expected = ($checksumText.Trim() -split '\s+')[0] }
         $actual = (Get-FileHash $binary -Algorithm SHA256).Hash
         if ($actual -ne $expected) {
             throw "Checksum mismatch for ${Asset}: expected $expected, got $actual. Nothing was installed."
