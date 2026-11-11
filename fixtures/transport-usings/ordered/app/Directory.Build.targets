@@ -1,0 +1,1 @@
+<Project><ItemGroup><Using Remove="fixture.before"/><Using Include="Fixture.After"/></ItemGroup></Project>

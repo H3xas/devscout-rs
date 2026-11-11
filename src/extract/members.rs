@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
+use super::argument_member_types::{append_argument_member_types, append_declaration_marks};
 use super::receivers::type_fact;
 use super::refs::{
     base_type_identifier, generic_arg_descriptors, type_descriptor, type_parameter_names,
@@ -157,7 +158,11 @@ pub(super) fn raw_method_params(
         )];
     }
     let Some(body) = node.child_by_field_name("body") else {
-        return Vec::new();
+        // A positional record writes `;` where every other kind writes a body,
+        // and its own attributes still contribute their declaration marks.
+        let mut pairs: Vec<(String, Vec<Vec<String>>)> = Vec::new();
+        append_declaration_marks(node, src, &mut pairs);
+        return pairs;
     };
     let mut pairs: Vec<(String, Vec<Vec<String>>)> = Vec::new();
     for c in named_children(body) {
@@ -179,6 +184,7 @@ pub(super) fn raw_method_params(
             None => pairs.push((name, vec![descriptors])),
         }
     }
+    append_argument_member_types(node, body, src, type_params, &mut pairs);
     pairs
 }
 
@@ -271,7 +277,9 @@ pub(super) fn raw_property_types(
         if name.is_empty() || !seen.insert(name.clone()) {
             continue;
         }
-        if let Some(fact) = type_fact(c.child_by_field_name("type"), src, type_params) {
+        if let Some(fact) = type_fact(c.child_by_field_name("type"), src, type_params)
+            .filter(|_| base_type_identifier(c.child_by_field_name("type"), src, false).is_some())
+        {
             pairs.push((name, fact));
         }
     }
@@ -343,7 +351,9 @@ pub(super) fn raw_field_types(
         else {
             continue;
         };
-        let Some(fact) = type_fact(vd.child_by_field_name("type"), src, type_params) else {
+        let Some(fact) = type_fact(vd.child_by_field_name("type"), src, type_params)
+            .filter(|_| base_type_identifier(vd.child_by_field_name("type"), src, false).is_some())
+        else {
             continue;
         };
         for decl in named_children(vd) {
@@ -701,7 +711,7 @@ const ATTRIBUTE_SUFFIX: &str = "Attribute";
 // the last dot names the type, and C# lets a usage site drop the `Attribute`
 // suffix, so both spellings of the same name are offered and either one
 // matching is a match.
-fn attribute_names(node: Node, src: &[u8]) -> HashSet<String> {
+pub(super) fn attribute_names(node: Node, src: &[u8]) -> HashSet<String> {
     let mut names = HashSet::new();
     for list in named_children(node) {
         if list.kind() != "attribute_list" {

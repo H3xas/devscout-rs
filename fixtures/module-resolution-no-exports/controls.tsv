@@ -1,0 +1,66 @@
+case	file	line	specifier	typescript	expected
+forms-bundler	packages/app/src/dynamic_import.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-bundler	packages/app/src/export_from.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-bundler	packages/app/src/import_equals.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-bundler	packages/app/src/import_statement.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-bundler	packages/app/src/import_type.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-bundler	packages/app/src/require.ts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/dynamic_import.cts	3	@probe/lib/../../../secret		subpath-above-node-modules
+forms-node16	packages/app/src/dynamic_import.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/export_from.cts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/export_from.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_equals.cts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_equals.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_statement.cts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_statement.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_type.cts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/import_type.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/require.cts	3	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+forms-node16	packages/app/src/require.mts	3	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+nested-bundler	nested/src/use.ts	1	inner/../outer/o		bare-package-outside-workspace
+workspace-bundler	packages/app/src/backslash.ts	5	@probe/lib/..\..\..\secret	secret.ts	subpath-above-node-modules
+workspace-bundler	packages/app/src/backslash.ts	9	@probe/lib\..\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-bundler	packages/app/src/backslash.ts	10	plain\..\secret		bare-package-outside-workspace
+workspace-bundler	packages/app/src/backslash.ts	11	plain\..\@probe\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-bundler	packages/app/src/use.ts	15	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+workspace-bundler	packages/app/src/use.ts	16	@probe/lib/../../../packages/q/secret	packages/q/secret.ts	subpath-above-node-modules
+workspace-bundler	packages/app/src/use.ts	17	@probe/lib/../../../../secret		subpath-above-node-modules
+workspace-bundler	packages/app/src/use.ts	18	plain/../../secret	secret.ts	subpath-above-node-modules
+workspace-bundler	packages/app/src/use.ts	19	@probe/nope/../q/secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-bundler	packages/app/src/use.ts	20	nope/../plain/p	packages/plain/p.ts	bare-package-outside-workspace
+workspace-node10	packages/app/src/backslash.ts	5	@probe/lib/..\..\..\secret	secret.ts	subpath-above-node-modules
+workspace-node10	packages/app/src/backslash.ts	9	@probe/lib\..\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node10	packages/app/src/backslash.ts	10	plain\..\secret		bare-package-outside-workspace
+workspace-node10	packages/app/src/backslash.ts	11	plain\..\@probe\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node10	packages/app/src/use.ts	15	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+workspace-node10	packages/app/src/use.ts	16	@probe/lib/../../../packages/q/secret	packages/q/secret.ts	subpath-above-node-modules
+workspace-node10	packages/app/src/use.ts	17	@probe/lib/../../../../secret		subpath-above-node-modules
+workspace-node10	packages/app/src/use.ts	18	plain/../../secret	secret.ts	subpath-above-node-modules
+workspace-node10	packages/app/src/use.ts	19	@probe/nope/../q/secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node10	packages/app/src/use.ts	20	nope/../plain/p	packages/plain/p.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.cts	5	@probe/lib/..\..\..\secret	secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/backslash.cts	9	@probe/lib\..\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.cts	10	plain\..\secret		bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.cts	11	plain\..\@probe\q\secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.mts	5	@probe/lib/..\..\..\secret.js	secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/backslash.mts	9	@probe/lib\..\q\secret.js		bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.mts	10	plain\..\secret.js		bare-package-outside-workspace
+workspace-node16	packages/app/src/backslash.mts	11	plain\..\@probe\q\secret.js		bare-package-outside-workspace
+workspace-node16	packages/app/src/use.cts	15	@probe/lib/../../../secret	secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/use.cts	16	@probe/lib/../../../packages/q/secret	packages/q/secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/use.cts	17	@probe/lib/../../../../secret		subpath-above-node-modules
+workspace-node16	packages/app/src/use.cts	18	plain/../../secret	secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/use.cts	19	@probe/nope/../q/secret	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/use.cts	20	nope/../plain/p	packages/plain/p.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/use.mts	17	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/use.mts	18	@probe/lib/../../../packages/q/secret.js	packages/q/secret.ts	subpath-above-node-modules
+workspace-node16	packages/app/src/use.mts	19	@probe/nope/../q/secret.js	packages/q/secret.ts	bare-package-outside-workspace
+workspace-node16	packages/app/src/use.mts	20	nope/../plain/p.js	packages/plain/p.ts	bare-package-outside-workspace
+workspace-nodenext	packages/app/src/backslash.mts	5	@probe/lib/..\..\..\secret.js	secret.ts	subpath-above-node-modules
+workspace-nodenext	packages/app/src/backslash.mts	9	@probe/lib\..\q\secret.js		bare-package-outside-workspace
+workspace-nodenext	packages/app/src/backslash.mts	10	plain\..\secret.js		bare-package-outside-workspace
+workspace-nodenext	packages/app/src/backslash.mts	11	plain\..\@probe\q\secret.js		bare-package-outside-workspace
+workspace-nodenext	packages/app/src/use.mts	17	@probe/lib/../../../secret.js	secret.ts	subpath-above-node-modules
+workspace-nodenext	packages/app/src/use.mts	18	@probe/lib/../../../packages/q/secret.js	packages/q/secret.ts	subpath-above-node-modules
+workspace-nodenext	packages/app/src/use.mts	19	@probe/nope/../q/secret.js	packages/q/secret.ts	bare-package-outside-workspace
+workspace-nodenext	packages/app/src/use.mts	20	nope/../plain/p.js	packages/plain/p.ts	bare-package-outside-workspace

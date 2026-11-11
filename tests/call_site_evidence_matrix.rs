@@ -1,4 +1,4 @@
-//! Three things anchor `docs/call-site-evidence-matrix.md` to real command
+//! Three things anchor `docs/reference/call-site-evidence.md` to real command
 //! output rather than to memory:
 //!
 //! - `pinned_export_matches_the_committed_snapshot_or_is_regenerated_with_bless`
@@ -11,7 +11,7 @@
 //!   committed file instead of asserting against it -- the only sanctioned way
 //!   to change it, so a silent drift always fails `cargo test` first.
 //! - `docs_matrix_matches_the_committed_snapshot_or_is_regenerated_with_bless`
-//!   (bottom of this file) regenerates `docs/call-site-evidence-matrix.md`
+//!   (bottom of this file) regenerates `docs/reference/call-site-evidence.md`
 //!   itself the same way: `build_matrix_doc` runs every audited command fresh
 //!   and asserts the load-bearing fact behind each witness/gap cell against
 //!   that live output before writing the sentence naming it, so the document
@@ -23,13 +23,12 @@
 //!   fact-kind set), so a behavior change that would invalidate the matrix's
 //!   prose fails here too, not only silently in the document.
 
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 struct Fixture {
     root: PathBuf,
@@ -38,12 +37,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-call-site-evidence-matrix-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-call-site-evidence-matrix");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/call-site-evidence");
         fs::copy(source.join("Witness.cs"), root.join("Witness.cs")).unwrap();
         let registry = root.join("registry.json");
@@ -53,7 +47,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -154,19 +148,19 @@ fn pinned_export_matches_the_committed_snapshot_or_is_regenerated_with_bless() {
 }
 
 #[test]
-fn find_has_no_invocation_evidence_surface_for_a_bare_member_name() {
+fn find_refuses_a_json_flag_for_a_bare_member_name() {
     let fx = Fixture::new();
-    // `find` takes no `--json` flag at all -- confirmed by its own usage
-    // text carrying none, unlike refs/read/impact/tests.
-    let help = fx.run(&["find", "Record", "--json"]);
-    let stdout = String::from_utf8(help.stdout).unwrap();
-    // `--json` is swallowed as part of the query text on this verb (it has
-    // no flag parser for it), so it answers a literal miss -- proving `find`
-    // carries no call-site evidence for this seed either way.
-    assert!(
-        stdout.trim().is_empty() || !stdout.trim_start().starts_with('{'),
-        "find never answers a JSON object: {stdout}"
+    // `find` declares only `--resources`, so `--json` is refused before the
+    // query runs. The verb carries no JSON surface for this seed either way.
+    let out = fx.run(&["find", "Record", "--json"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        stdout.lines().next(),
+        Some("error: unrecognized argument '--json'"),
+        "{stdout}"
     );
+    assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
 }
 
 #[test]
@@ -224,12 +218,12 @@ fn no_optional_fact_kind_this_fixture_emits_carries_an_await_or_branch_field() {
 }
 
 // ============================================================================
-// docs/call-site-evidence-matrix.md -- the capability-matrix document itself,
+// docs/reference/call-site-evidence.md -- the capability-matrix document itself,
 // generated and byte-diffed the same way export.json is above.
 // ============================================================================
 
 fn matrix_doc_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/call-site-evidence-matrix.md")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/reference/call-site-evidence.md")
 }
 
 fn read_committed_facts() -> serde_json::Value {
@@ -331,7 +325,6 @@ fn assert_never_emitted(fx: &Fixture) {
 // written, so a behavior change that would silently invalidate a claim here
 // panics this generator (and so `cargo test`) instead of quietly producing a
 // document that still asserts it.
-#[allow(clippy::too_many_lines)]
 fn build_matrix_doc(fx: &Fixture) -> String {
     let refs_record = fx.json(&["refs", "Record", "--json"]);
     let refs_record_async = fx.json(&["refs", "RecordAsync", "--json"]);
@@ -414,22 +407,17 @@ fn build_matrix_doc(fx: &Fixture) -> String {
     assert_eq!(impact_ledger["outcome"], "zero-hit", "{impact_ledger}");
     assert_eq!(impact_ledger["rows"].as_array().map(Vec::len), Some(0));
 
-    // `find` space-joins every token after the verb into one query string
-    // (no `--json` flag parser), so what it resolves to depends on the
-    // fixture's own auto-generated manifest purposes -- captured live rather
-    // than assumed to be any one shape.
-    assert!(
-        find_stdout.trim().is_empty() || !find_stdout.trim_start().starts_with('{'),
-        "find never answers a JSON object: {find_stdout}"
+    // `find` declares only `--resources`, so it refuses `--json` before the
+    // query runs: no JSON object, and no call-site answer either way.
+    assert_eq!(
+        find_stdout.lines().next(),
+        Some("error: unrecognized argument '--json'"),
+        "{find_stdout}"
     );
-    let find_witness = if find_stdout.trim().is_empty() {
-        "prints nothing to stdout".to_string()
-    } else {
-        format!(
-            "prints non-JSON text to stdout (`{}`)",
-            find_stdout.trim().replace('\n', " / ")
-        )
-    };
+    assert!(
+        find_stdout.contains(devscout_rs::usage::FIND_USAGE),
+        "{find_stdout}"
+    );
 
     let edges = graph["edges"].as_array().expect("edges array");
     let edges_at_40: Vec<&serde_json::Value> = edges
@@ -531,9 +519,9 @@ fn build_matrix_doc(fx: &Fixture) -> String {
          are cited from its source rather than re-run here; both say so\nwhere they appear.\n\n",
     );
     doc.push_str(
-        "Audited native surfaces: the `--json` answers of `refs`, `read`, `impact`, `tests` and \
-         `find`, and\nthe persisted graph's own `edges` array (`.scout/graph/graph.json`). \
-         Audited optional surface:\nthe `flowtrace-facts` sidecar \
+        "Audited native surfaces: the `--json` answers of `refs`, `read`, `impact` and `tests` \
+         (and `find`'s refusal of `--json`), and\nthe persisted graph's own `edges` array \
+         (`.scout/graph/graph.json`). Audited optional surface:\nthe `flowtrace-facts` sidecar \
          (`fixtures/csharp-flowtrace/facts.json`), produced by\n`tools/scout-semantic` and \
          consumed by flowtrace-cli.\n\n",
     );
@@ -553,7 +541,7 @@ fn build_matrix_doc(fx: &Fixture) -> String {
     );
     doc.push_str(
         "| `impact --json` | Witness: a `hit` answer's `rows[*].file` names an affected file \
-         (see the repository's own worked example, `docs/answer-contract.md`). Gap: `impact` \
+         (see the repository's own worked example, `docs/reference/json-output.md`). Gap: `impact` \
          reports file-level blast radius, not a per-invocation caller; no `fromLines` entry \
          names which specific call inside that file. On this fixture, `impact Ledger --json` is \
          itself a real `zero-hit`: its only callers share `Ledger`'s own file, which `impact`'s \
@@ -565,13 +553,12 @@ fn build_matrix_doc(fx: &Fixture) -> String {
          {} rows -- `Witness.cs` declares no test attribute, a true negative, not a gap). |\n",
         tests_ledger["rows"].as_array().map_or(0, Vec::len)
     ));
-    doc.push_str(&format!(
-        "| `find --json` | Gap, structural: `find` has no `--json` flag parser, so `--json` \
-         joins the query text as a literal token (`src/cli/dispatch.rs`); it answers no \
-         structured, machine-readable invocation evidence either way. `find Record --json` on \
-         this fixture {find_witness} -- a fuzzy name/purpose match, never a JSON object, so it \
-         carries no call-site evidence in the vocabulary this matrix audits. |\n"
-    ));
+    doc.push_str(
+        "| `find --json` | Gap, structural: `find` declares only `--resources`, so it refuses \
+         `--json` with `error: unrecognized argument '--json'` and its usage line, exit 2. The \
+         refusal answers no structured, machine-readable invocation evidence, and `find Record \
+         --json` on this fixture is refused before the query runs. |\n",
+    );
     doc.push_str(
         "| persisted graph edges | Witness: every edge object's `from_file`/`from_line` name \
          the calling site. `.scout/graph/graph.json`'s `edges[*]` for this fixture. Same \
@@ -684,7 +671,7 @@ fn build_matrix_doc(fx: &Fixture) -> String {
          (`uses-member-precise`/`-ext`/`-guess`) and, on a heuristic row, `heuristic`/`tier`. \
          Every row in this fixture is `uses-member-precise` -- no guessed edge exists in a \
          package-free fixture with no ambiguity, so the guess/extension tiers are cited from \
-         `docs/answer-contract.md`'s own worked example, not re-demonstrated here. |\n",
+         `docs/reference/json-output.md`'s own worked example, not re-demonstrated here. |\n",
     );
     doc.push_str(
         "| `impact --json` | Witness: `rows[*].why`, `heuristicCount`/`heuristic`/`tier` when \
@@ -875,13 +862,13 @@ fn docs_matrix_matches_the_committed_snapshot_or_is_regenerated_with_bless() {
     let generated = build_matrix_doc(&fx);
 
     if std::env::var("BLESS").as_deref() == Ok("1") {
-        fs::write(matrix_doc_path(), &generated).expect("write call-site-evidence-matrix.md");
+        fs::write(matrix_doc_path(), &generated).expect("write call-site-evidence.md");
         return;
     }
 
     let committed = fs::read_to_string(matrix_doc_path()).unwrap_or_default();
     assert_eq!(
         generated, committed,
-        "docs/call-site-evidence-matrix.md is stale -- regenerate with `BLESS=1 cargo test --test call_site_evidence_matrix`"
+        "docs/reference/call-site-evidence.md is stale -- regenerate with `BLESS=1 cargo test --test call_site_evidence_matrix`"
     );
 }

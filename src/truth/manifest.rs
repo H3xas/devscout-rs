@@ -6,7 +6,7 @@
 //! present/absent/unresolved facts, expected diagnostics, and precise
 //! occurrence sites.
 //!
-//! [`validate_case`] is the schema gate: it rejects a case object missing
+//! [`crate::truth::manifest::validate_case`] is the schema gate: it rejects a case object missing
 //! any required field, naming the field, before any typed parse is
 //! attempted -- a case is never silently accepted with a hole in it. It
 //! also refuses a case whose expectation provenance names the producer

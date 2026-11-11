@@ -484,6 +484,9 @@ fn imports_edge_is_recorded_regardless_of_whether_the_target_is_known() {
                 lambda_arg_arity: None,
                 method_type_arg_count: None,
                 lambda_arg_shape: None,
+                receiver_type_qualified: None,
+                arg_types: None,
+                at: None,
             }],
         ),
     )];
@@ -540,6 +543,9 @@ fn ambiguous_pct_only_counts_type_ref_attempts_not_uses_member_or_imports() {
                         lambda_arg_arity: None,
                         method_type_arg_count: None,
                         lambda_arg_shape: None,
+                        receiver_type_qualified: None,
+                        arg_types: None,
+                        at: None,
                     },
                 ],
             ),
@@ -555,3 +561,31 @@ fn ambiguous_pct_only_counts_type_ref_attempts_not_uses_member_or_imports() {
 }
 
 // --- the enclosing-type step ---
+
+// A dropped guess may be the only one of the pair whose reference lies
+// outside its target's declaration, so the survivor keeps its point too.
+#[test]
+fn read_containment_ac_3_the_heuristic_dedup_keeps_every_reference_point() {
+    use crate::extract::Point;
+    let guess = |column: usize| {
+        Edge::uses_member(
+            "A.cs".to_string(),
+            1,
+            "App.Ext".to_string(),
+            "A.cs".to_string(),
+            Some("Tag".to_string()),
+            Some(HeuristicTier::Ext),
+        )
+        .at(Some(Point(0, column)))
+    };
+    let mut edges = vec![guess(4), guess(40)];
+    let mut count = 2;
+    let mut by_tier = HeuristicByTier { ext: 2, guess: 0 };
+    super::super::edges::dedupe_heuristic(&mut edges, &mut count, &mut by_tier);
+    assert_eq!(edges.len(), 1);
+    assert_eq!((count, by_tier.ext), (1, 1));
+    assert_eq!(
+        edges[0].inside().unwrap().points(),
+        &[Point(0, 4), Point(0, 40)]
+    );
+}

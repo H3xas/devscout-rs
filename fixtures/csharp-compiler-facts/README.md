@@ -10,8 +10,9 @@ a fixture solution with its own committed fact document.
 `Widgets.cs` is unchanged from before per-reference occurrence facts existed, and keeps exercising
 the declared-symbol/diagnostic facts the protocol document must be able to carry:
 
-- `Widget.Render()` and `Widget.Render(bool)` sit on the same source line -- two same-line
-  occurrences and two overloads of one name at once.
+- `Widget.Render()` and `Widget.Render(bool)` are declared on the same source line. `Callers.cs`
+  supplies the two same-line invocations, so one name has two declarations and two overloads at
+  once.
 - `Widget.Load()` calls a method that does not exist (`CS1061`) -- a failed binding, which demotes
   the whole unit's `coverage.state` to `incomplete` with the compiler's own reason.
 - `Widget.Reference()` references an undeclared identifier (`CS0103`) -- an unresolved site,
@@ -66,14 +67,19 @@ the real embedded `context.envelope` (replacing a frozen placeholder), and the t
 `artifactSchemaVersion`/`producer.engineRevision` this delta deliberately moves -- each checked
 field by field, not assumed clean by precedent.
 
-Regenerate with (from the repository root, after `dotnet build tools/scout-semantic -c Release`):
+Regenerate with, from the repository root, against the dedicated pinned SDK install
+(`tools/scout-semantic/README.md` documents obtaining and validating one, and what the pin covers):
 
 ```sh
-dotnet run --project tools/scout-semantic --no-build -c Release -- \
-  fixtures/csharp-compiler-facts/Fixture.csproj --root fixtures/csharp-compiler-facts \
-  --emit compiler-facts --compiler-facts fixtures/csharp-compiler-facts/compiler-facts.json \
-  --tfm net9.0 -p Configuration=Debug -p Platform=AnyCPU --no-git
+python3 tools/dotnet-snapshots.py --sdk-root "$SNAPSHOT_DOTNET_ROOT" --write
 ```
+
+That command regenerates this snapshot and `fixtures/csharp-context/context.json` together -- both
+are produced from one validated root in one transaction -- and `--check` in place of `--write`
+compares them without touching a tracked file. `compiler-facts.json` records the resolved SDK and
+MSBuild versions, the MVID of every reference assembly and the hash of every import, so it only
+reproduces from an install of the pinned patch laid out the same way; the command refuses any other
+root rather than writing bytes that would diff on another machine.
 
 A run restricted to the pre-existing capabilities (no `occurrences` key, otherwise byte-identical)
 is produced the same way, adding `--capabilities symbols,diagnostics`:

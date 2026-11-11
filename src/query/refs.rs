@@ -1,93 +1,22 @@
-use std::collections::HashMap;
 use std::path::Path;
 
 use crate::graph;
 
 use super::bus::{self, BusHopRow};
-use super::dispatch::{
-    self, outbound_foreign, push_ranked, RankedOutbound, K_IMPLEMENTS, K_IMPORTS, K_INHERITS,
-    K_OVERRIDES, K_USES_MEMBER, K_USES_TYPE,
-};
-use super::index::{def_sites, symbol_refs, DefSite, GraphIndex, SymbolRefs};
+use super::dispatch;
+use super::index::{def_sites, DefSite, GraphIndex};
+use super::inside::inside_declaration;
 use super::member::{self, MemberCandidate};
-use super::occurrence::{tag_inbound_rows, tag_outbound_rows};
+use super::occurrence::tag_inbound_rows;
+use super::refs_member::{enum_member_refs, MemberRefs};
+use super::refs_outbound::build_outbound_tables;
 use super::refs_tables::{
-    ambiguous_row, build_table, cap_rows, edge_loc, loc_cmp, row_tier, AmbiguousTables, ImportRow,
-    InboundRow, InboundTables, OutboundRow, OutboundTables, Table, SOURCE_MAX,
+    ambiguous_row, build_table, cap_rows, edge_loc, loc_cmp, row_tier, AmbiguousTables, InboundRow,
+    InboundTables, OutboundTables, Table, TsTables, SOURCE_MAX,
 };
-use super::symbol::{resolve_symbol, Resolution};
-
-/// One enum member that carries at least one inbound reference.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MemberRefEntry {
-    /// The name value.
-    pub name: String,
-    /// The count value.
-    pub count: usize,
-}
-
-/// How many of an ENUM's inbound member edges land on one of its members,
-/// split by member.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MemberRefs {
-    /// The total value.
-    pub total: usize,
-    /// The member count value.
-    pub member_count: usize,
-    /// The members value.
-    pub members: Vec<MemberRefEntry>,
-    /// The dropped value.
-    pub dropped: usize,
-}
-
-// Maximum number of per-member rows kept in a `MemberRefs`.
-const MEMBER_NAME_CAP: usize = 5;
-
-// The edges themselves are already there (a `Toggles.EnableX` access resolves
-// to the member def and `symbol_refs` unions every member's inbound into the
-// enum's), but a caller reading `refs Toggles` could not tell a use of the
-// TYPE from a use of a member, and the per-member split is the thing an enum
-// question is usually actually about.
-//
-// Member order is def-table order (declaration order), never by count: a
-// stable list is what makes two runs print the same line. Iterates
-// `graph.defs` directly for the same reason `symbol_refs`'s own enum union
-// does -- that array order is the order to preserve.
-fn enum_member_refs(index: &GraphIndex, def_id: &str) -> Option<MemberRefs> {
-    let prefix = format!("{def_id}.");
-    let mut members: Vec<MemberRefEntry> = Vec::new();
-    let mut total = 0usize;
-    for d in &index.graph.defs {
-        if d.kind != "enum-member" || !d.id.starts_with(&prefix) {
-            continue;
-        }
-        let count = index.inbound.get(&d.id).map_or(0, |e| e.uses_member.len())
-            + index
-                .heuristic_inbound
-                .get(&d.id)
-                .map_or(0, |e| e.uses_member.len());
-        if count == 0 {
-            continue;
-        }
-        members.push(MemberRefEntry {
-            name: d.name.clone(),
-            count,
-        });
-        total += count;
-    }
-    if total == 0 {
-        return None;
-    }
-    let member_count = members.len();
-    let dropped = member_count.saturating_sub(MEMBER_NAME_CAP);
-    members.truncate(MEMBER_NAME_CAP);
-    Some(MemberRefs {
-        total,
-        member_count,
-        members,
-        dropped,
-    })
-}
+use super::source::LineCache;
+use super::symbol::{resolve_local_symbol, resolve_symbol, Resolution};
+use super::symbol_refs::symbol_refs;
 
 /// The resolved `refs` result for one symbol.
 #[derive(Debug, Clone, PartialEq)]
@@ -155,32 +84,6 @@ pub(super) fn trim_source(text: &str) -> &str {
     text.trim_matches(|c| matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{0b}' | '\u{0c}'))
 }
 
-/// Per-file cache of source lines, so a widely used type does not re-read one
-/// consumer file once per hit. The value is `None` for a file that could not
-/// be read.
-pub type LineCache = HashMap<String, Option<Vec<String>>>;
-
-fn cached_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
-    let lines = cache.entry(file.to_string()).or_insert_with(|| {
-        std::fs::read_to_string(root.join(file))
-            .ok()
-            .map(|body| body.split('\n').map(str::to_string).collect())
-    });
-    let Some(lines) = lines else {
-        return String::new();
-    };
-    if line < 1 || line > lines.len() {
-        return String::new();
-    }
-    let mut raw = lines[line - 1].as_str();
-    // A UTF-8 BOM survives `read_to_string` and is not in the trim set, so line
-    // 1 of a BOM'd file would otherwise print it.
-    if line == 1 {
-        raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-    }
-    trim_source(raw).to_string()
-}
-
 // Interior tabs collapse to one space each and the result is cut to `SOURCE_MAX`.
 fn clip_source(text: &str) -> String {
     let text = text.replace('\t', " ");
@@ -197,8 +100,8 @@ fn clip_source(text: &str) -> String {
 
 // The one trimmed, clipped line of source a refs hit sits on, so a caller can
 // judge the hit without opening the file.
-fn hit_source(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
-    clip_source(&cached_line(root, file, line, cache))
+pub(super) fn hit_source(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
+    clip_source(trim_source(cache.line(root, file, line)))
 }
 
 // A `uses-member` edge records the member's declaring TYPE, the file and the
@@ -238,10 +141,10 @@ pub(super) fn line_has_token(line: &str, token: &str) -> bool {
     false
 }
 
-// The two non-empty outcomes of `build_member_refs_models`: a plain models
+// The two non-empty outcomes of `member_refs_from_owners`: a plain models
 // array, or an ambiguity -- more than one declaring type surviving edge-line
 // verification is reported, never turned into several models.
-enum MemberRefsOutcome {
+pub(super) enum MemberRefsOutcome {
     Models(Vec<RefsModel>),
     Ambiguous(Vec<MemberCandidate>),
 }
@@ -249,21 +152,22 @@ enum MemberRefsOutcome {
 // `refs <member seed>` (`Member`, `Type.Member`, `Namespace.Type.Member`): the
 // name index names the declaring type(s) the seed's own qualifier admits
 // (`member::qualified_member_owners`); each candidate type's inbound
-// `uses-member` edges survives only if the line it starts on carries the
-// member as a whole token. A type whose edges all fail verification is
-// dropped only while another type still answers, so a bare name still
-// disambiguates on evidence; when none answers, the declared owners stand and
-// a member nothing references resolves to an empty answer, not to nothing.
+// `uses-member` edges survives only if the edge records that member and the
+// line it starts on carries the member as a whole token. A type whose edges
+// all fail verification is dropped only while another type still answers, so
+// a bare name still disambiguates on evidence; when none answers, the declared
+// owners stand and a member nothing references resolves to an empty answer,
+// not to nothing.
 //
 // More than one declaring type surviving verification answers
 // `Ambiguous(candidates)`, in name-index order, rather than several models --
 // the house rule of never guessing between candidates. Overloads of one name
 // on ONE type are one group (one entry in `owners`, several sites), never an
 // ambiguity.
-// One owner's inbound `uses-member` edges, kept only if the line they start
-// on carries `name` as a whole token, ranked the same way a type's own
-// inbound table is: precise before guessed, the declaring type's own project
-// before every other, then file, then line.
+// One owner's inbound `uses-member` edges, kept only if the edge records
+// `name` and the line it starts on carries `name` as a whole token, ranked the
+// same way a type's own inbound table is: precise before guessed, the
+// declaring type's own project before every other, then file, then line.
 fn verified_member_edges(
     index: &GraphIndex,
     edges: &[graph::Edge],
@@ -284,9 +188,15 @@ fn verified_member_edges(
                 .map(|&e| (e, true)),
         )
         .collect();
+    // A line can hold a local named like another member of the same owner, so
+    // a row needs the member its own edge recorded as well as the token. The
+    // member test runs first because it reads no file.
     kept.retain(|&(e, _)| {
+        if edge_member(&edges[e]) != Some(name) {
+            return false;
+        }
         let (file, line) = edge_loc(&edges[e]);
-        line_has_token(&cached_line(&index.root, file, line, cache), name)
+        line_has_token(cache.line(&index.root, file, line), name)
     });
     let foreign = |e: usize| usize::from(project_of(edge_loc(&edges[e]).0) != owner_project);
     kept.sort_by(|a, b| {
@@ -295,6 +205,13 @@ fn verified_member_edges(
             .then_with(|| loc_cmp(&edges[a.0], &edges[b.0]))
     });
     kept
+}
+
+fn edge_member(edge: &graph::Edge) -> Option<&str> {
+    match edge {
+        graph::Edge::UsesMember { member, .. } => member.as_deref(),
+        _ => None,
+    }
 }
 
 fn empty_table<R>() -> Table<R> {
@@ -326,7 +243,7 @@ fn member_group_model(
     let mut rows = Vec::new();
     for &(e, heuristic) in &kept[..take] {
         let (file, line) = edge_loc(&edges[e]);
-        let source = clip_source(&cached_line(&index.root, file, line, cache));
+        let source = hit_source(&index.root, file, line, cache);
         rows.push(InboundRow {
             file: file.to_string(),
             line,
@@ -349,7 +266,7 @@ fn member_group_model(
                 line,
                 heuristic: false,
                 tier: None,
-                source: clip_source(&cached_line(&index.root, file, line, cache)),
+                source: hit_source(&index.root, file, line, cache),
                 occurrence_index: None,
             }
         });
@@ -370,6 +287,7 @@ fn member_group_model(
             },
             implements: dispatch::dispatch_table(implements_rows),
             overrides: dispatch::dispatch_table(overrides_rows),
+            ts: TsTables::default(),
         },
         outbound: None,
         ambiguous: AmbiguousTables {
@@ -386,18 +304,35 @@ fn build_member_refs_models(
     index: &GraphIndex,
     seed: &str,
     inbound_cap: usize,
+    cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     let (name, qualifier) = member::split_member_seed(seed);
     let owners = member::qualified_member_owners(index, name, qualifier);
+    member_refs_from_owners(index, seed, name, owners, inbound_cap, cache)
+}
+
+// The answer for an ALREADY RESOLVED owner set: `build_member_refs_models`
+// hands it the owners a typed seed's qualifier admits, and a caller holding
+// one chosen candidate hands it that one owner. Splitting the two apart here
+// is what lets a `--pick` candidate answer through the very same
+// verification, ranking, budget and grouping the typed seed runs -- the only
+// difference between the two callers is which owners they resolved.
+pub(super) fn member_refs_from_owners(
+    index: &GraphIndex,
+    seed: &str,
+    name: &str,
+    owners: Vec<(String, Vec<DefSite>)>,
+    inbound_cap: usize,
+    cache: &mut LineCache,
+) -> Option<MemberRefsOutcome> {
     if owners.is_empty() {
         return None;
     }
     let edges = &index.graph.edges;
-    let mut cache: LineCache = HashMap::new();
     let mut groups: Vec<(String, Vec<DefSite>, Vec<(usize, bool)>, Vec<usize>)> = owners
         .into_iter()
         .map(|(owner, sites)| {
-            let kept = verified_member_edges(index, edges, &owner, name, &mut cache);
+            let kept = verified_member_edges(index, edges, &owner, name, cache);
             let hits = dispatch::member_dispatch_edges(&symbol_refs(index, &owner), edges, name);
             (owner, sites, kept, hits)
         })
@@ -438,7 +373,7 @@ fn build_member_refs_models(
                 kept,
                 hits,
                 &mut budget,
-                &mut cache,
+                cache,
             )
         })
         .collect();
@@ -451,137 +386,6 @@ struct RankedInbound {
     kind: usize,
     edge: usize,
     heuristic: bool,
-}
-
-// The six outbound kinds share ONE cap and ONE ranking under `--out`,
-// mirroring `build_refs_model`'s own inbound block below: resolved before
-// heuristic, then the def's own project before every other (imports always
-// foreign, per `outbound_foreign` above), then file, then line. Each shown hit
-// carries the same trimmed source line an inbound hit does, read at the SAME
-// `from_line` an inbound row reads -- for an outbound edge that is a line in
-// the def's own file, the site actually making the reference, not the caller's.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one ordered ranking pass over all six outbound kinds, sharing the same cap and tie-break rule across them"
-)]
-fn build_outbound_tables(
-    refs: &SymbolRefs,
-    def_project: &str,
-    edges: &[graph::Edge],
-    root: &Path,
-    outbound_cap: usize,
-) -> OutboundTables {
-    const EMPTY: &[usize] = &[];
-    let mut ranked: Vec<RankedOutbound> = Vec::new();
-    push_ranked(
-        &mut ranked,
-        K_INHERITS,
-        &refs.outbound_inherits,
-        &refs.heuristic_outbound_inherits,
-    );
-    push_ranked(
-        &mut ranked,
-        K_USES_TYPE,
-        &refs.outbound_uses_type,
-        &refs.heuristic_outbound_uses_type,
-    );
-    push_ranked(
-        &mut ranked,
-        K_USES_MEMBER,
-        &refs.outbound_uses_member,
-        &refs.heuristic_outbound_uses_member,
-    );
-    push_ranked(&mut ranked, K_IMPLEMENTS, &refs.outbound_implements, EMPTY);
-    push_ranked(&mut ranked, K_OVERRIDES, &refs.outbound_overrides, EMPTY);
-    push_ranked(&mut ranked, K_IMPORTS, &refs.outbound_imports, EMPTY);
-
-    let mut totals = [0usize; 6];
-    for r in &ranked {
-        totals[r.kind] += 1;
-    }
-    ranked.sort_by(|a, b| {
-        a.heuristic
-            .cmp(&b.heuristic)
-            .then_with(|| {
-                outbound_foreign(def_project, edges, a).cmp(&outbound_foreign(
-                    def_project,
-                    edges,
-                    b,
-                ))
-            })
-            .then_with(|| loc_cmp(&edges[a.edge], &edges[b.edge]))
-    });
-    let (shown, _) = cap_rows(ranked, outbound_cap);
-
-    let mut source_cache: LineCache = HashMap::new();
-    let mut rows: [Vec<OutboundRow>; 5] = Default::default();
-    let mut imports = Vec::new();
-    for r in shown {
-        let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(root, file, line, &mut source_cache);
-        if r.kind == K_IMPORTS {
-            let graph::Edge::Imports { target, .. } = &edges[r.edge] else {
-                unreachable!("outbound kind K_IMPORTS only ever holds imports edge indices");
-            };
-            imports.push(ImportRow {
-                file: file.to_string(),
-                line,
-                target: target.clone(),
-                source,
-            });
-            continue;
-        }
-        let (to_file, to) = match &edges[r.edge] {
-            graph::Edge::Inherits { to_file, to, .. }
-            | graph::Edge::UsesType { to_file, to, .. }
-            | graph::Edge::UsesMember { to_file, to, .. }
-            | graph::Edge::Implements { to_file, to, .. }
-            | graph::Edge::Overrides { to_file, to, .. } => (to_file.clone(), to.clone()),
-            _ => unreachable!("outbound ranked kinds other than K_IMPORTS only ever hold inherits/uses-type/uses-member/implements/overrides edge indices"),
-        };
-        let row = OutboundRow {
-            file: file.to_string(),
-            line,
-            to_file,
-            to,
-            heuristic: r.heuristic,
-            tier: row_tier(
-                r.heuristic,
-                edges[r.edge].tier() == Some(graph::HeuristicTier::Ext),
-            ),
-            source,
-            occurrence_index: None,
-        };
-        rows[r.kind].push(row);
-    }
-    let [mut inherits, mut uses_type, mut uses_member, mut implements, mut overrides] = rows;
-    // Same per-kind, post-cap tagging rule `build_refs_model_inner`'s inbound
-    // side applies; `imports` is excluded -- an imports edge is never a
-    // guess and never shares a line with another imports edge the way a
-    // `uses-member` call site can, so `ImportRow` carries no such field.
-    tag_outbound_rows(&mut inherits);
-    tag_outbound_rows(&mut uses_type);
-    tag_outbound_rows(&mut uses_member);
-    tag_outbound_rows(&mut implements);
-    tag_outbound_rows(&mut overrides);
-
-    let table = |kind: usize, rows: Vec<OutboundRow>| Table {
-        total: totals[kind],
-        dropped: totals[kind] - rows.len(),
-        rows,
-    };
-    OutboundTables {
-        inherits: table(K_INHERITS, inherits),
-        uses_type: table(K_USES_TYPE, uses_type),
-        uses_member: table(K_USES_MEMBER, uses_member),
-        implements: table(K_IMPLEMENTS, implements),
-        overrides: table(K_OVERRIDES, overrides),
-        imports: Table {
-            total: totals[K_IMPORTS],
-            dropped: totals[K_IMPORTS] - imports.len(),
-            rows: imports,
-        },
-    }
 }
 
 /// Build the `refs` model for `query`. `out` includes the outbound tables;
@@ -605,6 +409,7 @@ pub fn build_refs_model(
         outbound_cap,
         all_out,
         false,
+        &mut LineCache::new(),
     )
 }
 
@@ -622,6 +427,7 @@ pub(super) fn build_refs_model_inner(
     outbound_cap: usize,
     all_out: bool,
     exclude_self_inbound: bool,
+    cache: &mut LineCache,
 ) -> RefsResult {
     let id = match resolve_symbol(index, query) {
         Resolution::Resolved(id) => id,
@@ -631,15 +437,17 @@ pub(super) fn build_refs_model_inner(
         // member still answers as the type. `out` has no member reading (a
         // type's outbound edges are the type's answer, not the member's) and is
         // ignored here.
-        Resolution::NotFound => {
-            return match build_member_refs_models(index, query, inbound_cap) {
-                Some(MemberRefsOutcome::Models(models)) => RefsResult::Members(models),
-                Some(MemberRefsOutcome::Ambiguous(candidates)) => {
-                    RefsResult::MemberAmbiguous(candidates)
-                }
-                None => RefsResult::NotFound,
-            };
-        }
+        Resolution::NotFound => match build_member_refs_models(index, query, inbound_cap, cache) {
+            Some(MemberRefsOutcome::Models(models)) => return RefsResult::Members(models),
+            Some(MemberRefsOutcome::Ambiguous(candidates)) => {
+                return RefsResult::MemberAmbiguous(candidates)
+            }
+            None => match resolve_local_symbol(index, query) {
+                Resolution::Resolved(id) => id,
+                Resolution::Ambiguous(ids) => return RefsResult::Ambiguous(ids),
+                Resolution::NotFound => return RefsResult::NotFound,
+            },
+        },
     };
     let def_idx = *index
         .by_id
@@ -649,7 +457,7 @@ pub(super) fn build_refs_model_inner(
     let refs = symbol_refs(index, &id);
     let edges = &index.graph.edges;
 
-    // The three inbound kinds share ONE cap and ONE ranking, so a widely used
+    // The inbound kinds share ONE cap and ONE ranking, so a widely used
     // type spends its whole budget on the most specific edges it has rather
     // than on whichever kind the walk reached first. Rank: precise before
     // heuristic, then the def's own project before every other, then file,
@@ -658,14 +466,10 @@ pub(super) fn build_refs_model_inner(
     // kinds at the same file:line keep their push order.
     let def_project = project_of(&def.file);
     let mut ranked: Vec<RankedInbound> = Vec::new();
-    let mut totals = [0usize; 5];
-    let is_self_inbound = |edge: usize| {
-        let (file, line) = edge_loc(&edges[edge]);
-        exclude_self_inbound
-            && def.end_line >= def.line
-            && file == def.file
-            && (def.line..=def.end_line).contains(&line)
-    };
+    let mut totals = [0usize; 9];
+    let marked = index.graph.schema_version >= graph::INSIDE_MARKER_SCHEMA_VERSION;
+    let is_self_inbound =
+        |edge: usize| exclude_self_inbound && inside_declaration(def, &edges[edge], marked);
     const EMPTY: &[usize] = &[];
     for (kind, (precise, heuristic)) in [
         (
@@ -682,6 +486,10 @@ pub(super) fn build_refs_model_inner(
         ),
         (&refs.inbound_implements[..], EMPTY),
         (&refs.inbound_overrides[..], EMPTY),
+        (&refs.inbound_ts.call[..], EMPTY),
+        (&refs.inbound_ts.jsx_use[..], EMPTY),
+        (&refs.inbound_ts.dispatch[..], EMPTY),
+        (&refs.inbound_ts.import[..], EMPTY),
     ]
     .into_iter()
     .enumerate()
@@ -721,11 +529,10 @@ pub(super) fn build_refs_model_inner(
     // `--all` on a truncated inbound table is asking for exactly this.
     let (shown_inbound, _) = cap_rows(ranked, if all_out { usize::MAX } else { inbound_cap });
 
-    let mut source_cache: LineCache = HashMap::new();
-    let mut rows: [Vec<InboundRow>; 5] = Default::default();
+    let mut rows: [Vec<InboundRow>; 9] = Default::default();
     for r in shown_inbound {
         let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(&index.root, file, line, &mut source_cache);
+        let source = hit_source(&index.root, file, line, cache);
         rows[r.kind].push(InboundRow {
             file: file.to_string(),
             line,
@@ -738,19 +545,17 @@ pub(super) fn build_refs_model_inner(
             occurrence_index: None,
         });
     }
-    let [mut inherits_rows, mut uses_type_rows, mut uses_member_rows, mut implements_rows, mut overrides_rows] =
-        rows;
     // Tagged per kind, AFTER capping and BEFORE the `Table` wrapper is built:
     // an occurrence collision is scoped to one table of one answer, never
     // across kinds (a `uses-type` row and a `uses-member` row at the same
     // file:line are already distinct by kind and need no ordinal), and a row
     // dropped by the cap above is never assigned one, per the same
     // truncation-is-not-a-collapse rule `dropped` already states.
-    tag_inbound_rows(&mut inherits_rows);
-    tag_inbound_rows(&mut uses_type_rows);
-    tag_inbound_rows(&mut uses_member_rows);
-    tag_inbound_rows(&mut implements_rows);
-    tag_inbound_rows(&mut overrides_rows);
+    for kind_rows in &mut rows {
+        tag_inbound_rows(kind_rows);
+    }
+    let [inherits_rows, uses_type_rows, uses_member_rows, implements_rows, overrides_rows, call_rows, jsx_use_rows, dispatch_rows, import_rows] =
+        rows;
     let inbound_table = |total: usize, rows: Vec<InboundRow>| Table {
         total,
         dropped: total - rows.len(),
@@ -762,6 +567,12 @@ pub(super) fn build_refs_model_inner(
         uses_member: inbound_table(totals[2], uses_member_rows),
         implements: inbound_table(totals[3], implements_rows),
         overrides: inbound_table(totals[4], overrides_rows),
+        ts: TsTables {
+            call: inbound_table(totals[5], call_rows),
+            jsx_use: inbound_table(totals[6], jsx_use_rows),
+            dispatch: inbound_table(totals[7], dispatch_rows),
+            import: inbound_table(totals[8], import_rows),
+        },
     };
 
     let outbound = out.then(|| {
@@ -771,6 +582,7 @@ pub(super) fn build_refs_model_inner(
             edges,
             &index.root,
             if all_out { usize::MAX } else { outbound_cap },
+            cache,
         )
     });
     let ambiguous = AmbiguousTables {

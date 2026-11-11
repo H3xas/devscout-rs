@@ -3,8 +3,7 @@ use super::*;
 // The expected strings below pin the find output caps; the integration suite
 // also exercises the same caps end to end.
 fn find_cap_root(prefix: &str, entry_count: usize) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     let scout = root.join(".scout");
     std::fs::create_dir_all(&scout).unwrap();
     let entries: Vec<String> = (0..entry_count)
@@ -12,7 +11,10 @@ fn find_cap_root(prefix: &str, entry_count: usize) -> PathBuf {
             format!(r#""src/widget-{i:02}.cs": {{ "purpose": "widget number {i}", "mtime": {i} }}"#)
         })
         .collect();
-    let json = format!(r#"{{ "entries": {{ {} }} }}"#, entries.join(", "));
+    let json = format!(
+        r#"{{ "path_encoding": "unix-hex-v1", "entries": {{ {} }} }}"#,
+        entries.join(", ")
+    );
     std::fs::write(scout.join("manifest.json"), json).unwrap();
     root
 }
@@ -72,8 +74,7 @@ const STRINGS_RESW: &str =
 // -- built through the real resolver, not hand-authored JSON, so the test
 // cannot drift from the index the map path actually produces.
 fn name_index_root(prefix: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("scout-cli-{prefix}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::test_process::fresh_dir(&format!("scout-cli-{prefix}"));
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src").join("WidgetLedger.cs"), LEDGER_CS).unwrap();
     std::fs::write(root.join("src").join("Panel.xaml"), PANEL_XAML).unwrap();
@@ -81,7 +82,7 @@ fn name_index_root(prefix: &str) -> PathBuf {
     std::fs::create_dir_all(root.join(".scout")).unwrap();
     std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "entries": {} }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": {} }"#,
     )
     .unwrap();
 
@@ -118,20 +119,22 @@ fn cmd_find_resolves_every_code_and_markup_category_to_its_declaration_line() {
     for (query, expected) in [
         (
             "PopulateSlots",
-            "src/WidgetLedger.cs:11  private void PopulateSlots() { }",
+            "src/WidgetLedger.cs:11  private void PopulateSlots() { }\nnext: devscout read Gadgets.WidgetLedger",
         ),
         (
             "Label",
-            "src/WidgetLedger.cs:7  public string Label { get; set; }",
+            "src/WidgetLedger.cs:7  public string Label { get; set; }\nnext: devscout read Gadgets.WidgetLedger",
         ),
         (
             "_entryCount",
-            "src/WidgetLedger.cs:5  private int _entryCount;",
+            "src/WidgetLedger.cs:5  private int _entryCount;\nnext: devscout read Gadgets.WidgetLedger",
         ),
         (
             "Retired",
-            "src/WidgetLedger.cs:9  public event EventHandler Retired;",
+            "src/WidgetLedger.cs:9  public event EventHandler Retired;\nnext: devscout read Gadgets.WidgetLedger",
         ),
+        // A markup name declares nothing to read, so this answer is the one in
+        // the table with no trailer.
         (
             "Gadgets.PanelView",
             "src/Panel.xaml:2  x:Class=\"Gadgets.PanelView\">",
@@ -200,14 +203,16 @@ fn cmd_find_puts_the_declaration_block_above_the_manifest_block() {
     let root = name_index_root("findnames-order");
     std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger", "mtime": 1 } } }"#,
     )
     .unwrap();
     let (code, out) = cmd_find(&root, "WidgetLedger", false);
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        "src/WidgetLedger.cs:3  public class WidgetLedger\nsrc/WidgetLedger.cs:3: class WidgetLedger"
+        "src/WidgetLedger.cs:3  public class WidgetLedger\n\
+         src/WidgetLedger.cs:3: class WidgetLedger\n\
+         next: devscout read Gadgets.WidgetLedger"
     );
 }
 
@@ -221,7 +226,7 @@ fn cmd_find_manifest_pool_row_carries_its_files_first_declaration_line() {
     let root = name_index_root("findnames-manifest-line");
     std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger; Ship", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger; Ship", "mtime": 1 } } }"#,
     )
     .unwrap();
     let (code, out) = cmd_find(&root, "WidgetLedger", false);
@@ -246,7 +251,7 @@ fn cmd_find_manifest_pool_row_for_a_file_with_no_declaration_falls_back_to_line_
     std::fs::write(root.join("src").join("Notes.md"), "# widget notes\n").unwrap();
     std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "entries": { "src/Notes.md": { "purpose": "widget notes doc", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/Notes.md": { "purpose": "widget notes doc", "mtime": 1 } } }"#,
     )
     .unwrap();
     let (code, out) = cmd_find(&root, "widget", false);

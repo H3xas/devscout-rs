@@ -6,12 +6,11 @@
 //! found there was found because the repository's own registrations said
 //! where to look.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 struct Fixture {
     root: PathBuf,
@@ -26,12 +25,7 @@ impl Fixture {
     // The same fixture with only the files `keep` accepts, so a case can be
     // measured against a corpus that is missing one of them.
     fn from_files(keep: impl Fn(&str) -> bool) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-vocab-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-vocab");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-vocabulary");
         for entry in fs::read_dir(&source).unwrap() {
             let entry = entry.unwrap();
@@ -49,7 +43,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -189,6 +183,19 @@ fn a_publish_wrapper_forwarding_to_a_recognized_verb_is_itself_a_publish_site() 
 }
 
 #[test]
+fn house_verb_enqueue_reaches_its_worker() {
+    let fx = Fixture::new();
+    let reached: Vec<_> = fx
+        .hops()
+        .into_iter()
+        .filter(|(file, _, _, _)| file == "HouseVerbOnly.cs")
+        .collect();
+    assert_eq!(reached.len(), 1, "{reached:?}");
+    assert_eq!(reached[0].1, "AisleWorker");
+    assert_eq!(reached[0].2, "AisleNotice");
+}
+
+#[test]
 fn wrapper_forwarding_stops_at_one_hop() {
     let fx = Fixture::new();
     let reached: Vec<String> = fx
@@ -287,11 +294,7 @@ fn a_shared_message_reports_its_fan_out_degree_and_where_expansion_stopped() {
 // fixture directory: the point of the case is the project layout, and the
 // fixture above is deliberately flat.
 fn two_project_tree() -> Fixture {
-    let root = std::env::temp_dir().join(format!(
-        "devscout-bus-projects-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let root = test_process::fresh_dir("devscout-bus-projects");
     fs::create_dir_all(root.join("Contracts")).unwrap();
     fs::create_dir_all(root.join("Workers")).unwrap();
     fs::create_dir_all(root.join("Api")).unwrap();

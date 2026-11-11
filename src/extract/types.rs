@@ -7,6 +7,8 @@
 // call-graph resolution.
 // ---------------------------------------------------------------------------
 
+use super::point::{Extent, Point};
+
 /// Represents `DefRecord`.
 pub struct DefRecord {
     /// The id value.
@@ -35,6 +37,8 @@ pub struct DefRecord {
     /// and is NOT a field for this purpose. Same no-accessibility-filter
     /// rule as `properties`.
     pub fields: Vec<String>,
+    /// Private property and field names in source order, retained for site-aware lookup.
+    pub private_members: Vec<String>,
     /// (method name, declared return type NAME) pairs in
     /// FIRST-declaration source order, parallel to `methods` (same
     /// `is_recorded_method` predicate, so the two can never drift). The
@@ -180,6 +184,13 @@ pub struct DefRecord {
     /// reason `method_returns` is one: the serialized key order is
     /// significant. Appended LAST of all, after `method_arities`.
     pub method_params: Vec<(String, Vec<Vec<String>>)>,
+    /// Per method name, the ascending positions of that name's explicit
+    /// interface implementations in its `methodParams` overload list -- see
+    /// `explicit_overloads::raw_explicit_overloads`. A name with no explicit
+    /// implementation keeps no entry, so a def that declares none keeps its
+    /// exact fragment bytes. Appended LAST of all at serialization, after
+    /// `privateMembers`, and omitted when empty.
+    pub explicit_overloads: Vec<(String, Vec<usize>)>,
     /// Declared method names carrying the literal `override` modifier,
     /// source order, deduped. Appended LAST of all, after `method_params`.
     /// Consulted only by the resolver's member-level `overrides` pass,
@@ -223,6 +234,8 @@ pub struct DefRecord {
     pub delegate_signature: Option<DelegateSignature>,
     /// 1-based last line of the complete declaration node.
     pub end_line: usize,
+    /// The parser points of the node that gives `line` and `end_line`.
+    pub extent: Extent,
 }
 
 /// One overload's own-type-parameter sites, one list per parameter.
@@ -363,6 +376,12 @@ pub struct RefRecord {
     /// guard, which is what makes the chain-tail hazard structurally
     /// impossible. Always `None` for every other ref kind.
     pub receiver_type: Option<String>,
+    /// The declared type's own written path, alongside the bare last
+    /// segment `receiver_type` carries -- `Outer.Type` for a declaration
+    /// written that way, `None` for a bare one. The resolver's
+    /// typed-receiver probe resolves this form when it is present, because
+    /// a tail alone cannot tell two same-named types apart.
+    pub receiver_type_qualified: Option<String>,
     /// The argument count of the call this
     /// member access is the CALLEE of (`argument_list` named-child count),
     /// recorded only when the access is the `function` field of an
@@ -479,6 +498,63 @@ pub struct RefRecord {
     /// every other position), or `None` entirely when no position holds
     /// one.
     pub lambda_arg_shape: Option<Vec<Option<LambdaShape>>>,
+    /// One type fact per written value argument, in source order. A missing
+    /// slot means its type cannot be established from the available facts.
+    pub arg_types: Option<Vec<Option<ArgTypeRecord>>>,
+    /// The parser start point of the node that gives `line`.
+    pub at: Option<Point>,
+}
+
+/// The descriptor an interpolated string argument records instead of `string`.
+///
+/// C# may bind `$"..."` to an `[InterpolatedStringHandler]` parameter, so the
+/// resolver must tell the two apart; every other comparison reads it as
+/// `string`. Reserved like the `@`-prefixed `methodParams` keys, and never a
+/// type descriptor `type_descriptor` produces from source.
+pub const INTERPOLATED_ARG_DESCRIPTOR: &str = "@interpolated-string";
+
+/// The reserved `methodParams` key marking a type declared with
+/// `[InterpolatedStringHandler]`, beside `@implicit-conversion`.
+///
+/// It carries one empty overload, so the merged type carries the mark however
+/// many partial declarations spell the attribute, and no member projection
+/// reads parameters from it.
+pub const INTERPOLATED_HANDLER_MARK: &str = "@interpolated-string-handler";
+
+/// Whether a `methodParams` key is a reserved entry rather than a declared
+/// method: a method result, property or field type, or a type mark.
+///
+/// This is the one list of reserved spellings; a new reserved key joins it
+/// here. A bare `@` test is wrong: a verbatim method name such as `@event`
+/// keeps its `@` in the key, and `@result` is itself a legal verbatim name,
+/// so each prefix carries its colon.
+pub fn is_reserved_method_params_key(key: &str) -> bool {
+    ["@result:", "@property:", "@field:"]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+        || matches!(
+            key,
+            "@variant" | "@implicit-conversion" | INTERPOLATED_HANDLER_MARK
+        )
+}
+
+/// A type known at extraction, or a member whose declared type needs the
+/// resolver's cross-file declaration index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArgTypeRecord {
+    /// A type descriptor already established from local syntax or symbols.
+    Known(String),
+    /// A member whose declared type will be read from the declaration index.
+    Member {
+        /// The receiver type name.
+        owner: String,
+        /// The member name.
+        member: String,
+        /// Explicit type arguments on the receiver, when available.
+        receiver_args: Option<Vec<String>>,
+        /// Whether the member is invoked as a method.
+        call: bool,
+    },
 }
 
 /// Represents `UsingRecord`.
@@ -491,6 +567,9 @@ pub enum UsingRecord {
         target: String,
         /// Whether the directive is global.
         global: bool,
+        /// The namespace the directive is declared in, with the value a plain
+        /// using at the same place records.
+        namespace: String,
     },
     /// The value value.
     Plain {
@@ -529,6 +608,9 @@ pub struct Extraction {
     /// record, appended LAST after `publishes`. See
     /// `HandlerRegistrationRecord`.
     pub handler_registrations: Vec<HandlerRegistrationRecord>,
+    /// Every provisional transport site the file states, appended LAST
+    /// after `handler_registrations`. See `transport::TransportSite`.
+    pub transport: Vec<crate::transport::TransportSite>,
 }
 
 /// One one-type-argument handler registration: an invocation whose name
@@ -630,6 +712,17 @@ pub struct LambdaSlot {
 pub struct Fact {
     /// The type name value.
     pub type_name: String,
+    /// The same declaration's written path, when it wrote one, so two
+    /// declarations of one name that differ only in their qualifier
+    /// (`A.Widget` and `B.Widget`) are two facts rather than one conflicted
+    /// entry. Part of the equality the table compares.
+    pub qualified_type: Option<String>,
+    /// Full declared type spelling for argument typing. Receiver inference
+    /// continues to use `type_name` and `args`.
+    pub descriptor: Option<String>,
+    /// Whether the fact may type a receiver. Argument-only facts preserve
+    /// the receiver inference boundary from before argument typing.
+    pub receiver_admissible: bool,
     /// The args value.
     pub args: Option<Vec<String>>,
     /// When set, the name's type is whatever the method of this name returns

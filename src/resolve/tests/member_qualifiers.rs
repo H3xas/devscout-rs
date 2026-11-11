@@ -160,6 +160,7 @@ fn namespace_alias_qualified_member_ref_resolves_through_the_alias_target() {
                     alias: "Ns".into(),
                     target: "Some.Namespace".into(),
                     global: false,
+                    namespace: String::new(),
                 }],
                 vec![member_ref(
                     "MyEnum",

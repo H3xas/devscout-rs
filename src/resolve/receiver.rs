@@ -90,8 +90,14 @@ fn declared_field_or_property_type<'a>(
 // FILE whose declaration wrote the type name down (its usings and aliases).
 pub(super) struct ReceiverFieldType {
     pub(super) type_name: String,
+    pub(super) qualified_type: Option<String>,
     pub(super) declaring_def: usize,
     pub(super) declaring_file: String,
+}
+
+pub(super) enum BareMemberLookup {
+    TypePriority,
+    ReceiverFallback,
 }
 
 // The enclosing-type chain a ref written INSIDE `def`'s own body carries
@@ -113,7 +119,7 @@ pub(super) fn def_outer_types(def: &Def) -> Vec<String> {
 }
 
 // The bare-identifier receiver lookup a ref with NO in-file fact at all
-// falls back to: the innermost `outer_types` def's OWN merged field_types,
+// checks the innermost `outer_types` def's OWN merged field_types,
 // then property_types (a partial class's sibling-file field/property, the
 // current file cannot see for itself), then the same two tables on each
 // in-graph base of that def, in DECLARATION order, each followed by its own
@@ -123,7 +129,10 @@ pub(super) fn def_outer_types(def: &Def) -> Vec<String> {
 // `None` when `outer_types` is empty (no enclosing type, so no field/
 // property table to consult), when the innermost entry does not resolve
 // in-graph, or when neither table on `start` nor on any in-graph base
-// answers for the name.
+// answers for the name. At type priority, an implementing class does not
+// inherit interface members into its bare-name scope; an interface does
+// inherit its base interfaces' members. The receiver fallback retains its
+// prior fact walk.
 //
 // The answer names the def and the file the fact came FROM, not the site
 // that read it: the type name is a bare identifier, and the caller has to
@@ -134,19 +143,23 @@ pub(super) fn bare_receiver_field_or_property_type(
     ns: &str,
     r: &FragRef,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
+    use_kind: BareMemberLookup,
 ) -> Option<ReceiverFieldType> {
     let innermost = r.outer_types.last()?;
     let probe = name_probe(innermost.clone(), ns, r.outer_types.clone());
-    let Resolution::Resolved(start, _) =
-        resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    let Resolution::Resolved(start, _) = resolve_ref(&probe, usings, ns, index, file_contexts)
     else {
         return None;
     };
+    // Implemented interfaces do not put their properties in a class's bare
+    // name scope; an interface's own base interfaces do put theirs in scope.
+    let skip_interfaces =
+        matches!(use_kind, BareMemberLookup::TypePriority) && index.defs[start].kind != "interface";
     if let Some((fact, declaring_file)) = declared_field_or_property_type(index, start, &r.name) {
         return Some(ReceiverFieldType {
             type_name: fact.type_name.clone(),
+            qualified_type: fact.qualified_type.clone(),
             declaring_def: start,
             declaring_file: declaring_file.to_string(),
         });
@@ -166,10 +179,14 @@ pub(super) fn bare_receiver_field_or_property_type(
         ) {
             let mut found: Option<ReceiverFieldType> = None;
             inheritance_walk_find(index, file_contexts, bidx, |idx| {
+                if skip_interfaces && index.defs[idx].kind == "interface" {
+                    return false;
+                }
                 match declared_field_or_property_type(index, idx, &r.name) {
                     Some((fact, declaring_file)) => {
                         found = Some(ReceiverFieldType {
                             type_name: fact.type_name.clone(),
+                            qualified_type: fact.qualified_type.clone(),
                             declaring_def: idx,
                             declaring_file: declaring_file.to_string(),
                         });
@@ -266,12 +283,11 @@ pub(super) fn lambda_slot_receiver_type(
     file_contexts: &HashMap<String, FileContext>,
     ns: &str,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     r: &FragRef,
     slot: &FragLambdaSlot,
 ) -> Option<ReceiverFieldType> {
     let probe = name_probe(slot.owner.clone(), ns, r.outer_types.clone());
-    let owner = match resolve_ref(&probe, usings, ns, index, aliases, file_contexts) {
+    let owner = match resolve_ref(&probe, usings, ns, index, file_contexts) {
         Resolution::Resolved(oidx, _) => Some(oidx),
         _ => None,
     };
@@ -291,7 +307,10 @@ pub(super) fn lambda_slot_receiver_type(
         };
         if let Some(didx) = declaring {
             if let Some(overloads) = index.member_lists[didx].method_params.get(&slot.member) {
-                for overload in overloads {
+                // An explicit interface implementation is not a candidate for
+                // a call on the declaring type, so it cannot disagree with the
+                // overloads that are.
+                for overload in super::explicit_overloads::lookup(overloads) {
                     candidates.push((overload, didx, slot.arg_index));
                 }
             }
@@ -384,6 +403,7 @@ pub(super) fn lambda_slot_receiver_type(
     agreed.map(
         |(_, type_name, declaring_def, declaring_file)| ReceiverFieldType {
             type_name,
+            qualified_type: None,
             declaring_def,
             declaring_file,
         },
@@ -414,7 +434,6 @@ fn descriptor_meaning(
             &ctx.usings,
             def.namespace.as_str(),
             index,
-            &ctx.aliases,
             file_contexts,
         ) {
             Resolution::Resolved(didx, _) => Some(index.defs[didx].id.clone()),

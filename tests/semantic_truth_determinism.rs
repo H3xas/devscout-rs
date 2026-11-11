@@ -3,6 +3,8 @@
 //! and enriched lanes are persisted as separate artifacts, never summed.
 //! No step in this file touches `dotnet` or the network.
 
+mod test_process;
+
 use std::path::Path;
 
 use devscout_rs::truth::manifest::parse_manifest;
@@ -251,12 +253,7 @@ fn the_enriched_stand_in_lane_is_persisted_and_regenerates_byte_identical() {
 
 #[test]
 fn a_report_can_be_written_to_and_read_back_from_its_lane_artifact_path() {
-    let tmp = std::env::temp_dir().join(format!(
-        "truth-lane-artifact-{}-{}",
-        std::process::id(),
-        line!()
-    ));
-    std::fs::create_dir_all(&tmp).unwrap();
+    let tmp = test_process::fresh_dir("truth-lane-artifact");
     let report = build_syntax_only_report();
     write_lane_artifact(&report, &tmp).unwrap();
     let path = tmp.join(lane_artifact_filename(Lane::SyntaxOnly));

@@ -2,27 +2,31 @@ use super::arity::{arity_accepts, call_arity, generic_args_unify, resolve_receiv
 use super::bus::append_bus_edges;
 use super::dispatch::append_dispatch_edges;
 use super::edges::{
-    build_graph_names, build_implementor_index, heuristic_edge_key, resolve_ctor_param, type_edge,
+    build_graph_names, build_implementor_index, dedupe_heuristic, resolve_ctor_param, type_edge,
 };
 use super::index::{build_def_index, name_probe, ExtCandidate};
 use super::ladder::{
     capped_candidates, narrow_by_reachability, narrow_tracked, resolve_ref, type_candidate,
     type_qualifier_arm_admits, Admission, Narrowed, Resolution, Via,
 };
+use super::levels::{extension_level_winner, namespace_prefixes};
 use super::members::{
-    base_member_declared, declares_here_for_ref, extension_closure_key, inherited_member_declared,
-    member_shape, member_vouched, typed_receiver_base_member, typed_receiver_precise_target,
+    base_member_declared, base_member_for_ref, declares_here_for_ref, extension_closure_key,
+    inherited_member_declared, member_shape, member_vouched, typed_receiver_base_member,
+    typed_receiver_precise_target,
 };
+use super::overload_abstention::abstains;
+use super::private_members::private_member_in_closure;
+use super::property_hop::property_hop_target;
 use super::provenance::{self, Step};
 use super::reach::attach_reach;
 use super::receiver::{
     bare_receiver_field_or_property_type, def_outer_types, extractor_vouches_instance,
     is_this_shaped_receiver, lambda_slot_receiver_type, receiver_admits_candidate,
-    receiver_type_and_nullable, AssignabilityCache, ReceiverFieldType,
+    receiver_type_and_nullable, AssignabilityCache, BareMemberLookup, ReceiverFieldType,
 };
 use super::scope::{
-    build_file_contexts, collect_global_usings_by_unit, namespace_encloses, score_candidate,
-    FileContext,
+    build_file_contexts, collect_global_usings_by_unit, score_candidate, FileContext,
 };
 use crate::graph::{
     Edge, EdgesByKind, Fragment, Graph, HeuristicByTier, HeuristicTier, Percent1, Stats,
@@ -70,23 +74,36 @@ pub fn resolve_graph_with_ts(
 /// The same resolve again, now with the repo's `.csproj` project model
 /// alongside.
 ///
-/// This is `devscout map`'s entry point, and the only one that can produce a
-/// graph carrying `units`. The other two wrap this one with `None`.
+/// This and `devscout map`'s own entry point are the only ones that can produce
+/// a graph carrying `units`. The other two wrap this one with `None`.
 ///
 /// `model` is `None` for a repo that declares no `.csproj`, and a `None`
 /// model must leave the resolve BYTE-IDENTICAL to what it was: `units` is
 /// omitted when empty, so the whole artifact is unchanged for such a tree.
+pub fn resolve_graph_with_model(
+    root: &Path,
+    fragments: &[(String, Fragment)],
+    ts_fragments: &[(String, crate::extract::TsFragment)],
+    model: Option<&crate::project::ProjectModel>,
+    semantic_layer: Option<&crate::semantic::SemanticLayer>,
+) -> Graph {
+    resolve_graph_with_read(root, fragments, ts_fragments, model, semantic_layer, None)
+}
+
+/// `devscout map`'s entry point: [`resolve_graph_with_model`] with the
+/// TypeScript resolution that `map` read before its rebuild decision.
 #[allow(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one ordered resolve pipeline whose stages share the same def index and file contexts; the None-model byte-identical guarantee only holds if every stage stays in this one place"
 )]
-pub fn resolve_graph_with_model(
+pub(crate) fn resolve_graph_with_read(
     root: &Path,
     fragments_by_file: &[(String, Fragment)],
     ts_fragments_by_file: &[(String, crate::extract::TsFragment)],
     model: Option<&crate::project::ProjectModel>,
     semantic_layer: Option<&crate::semantic::SemanticLayer>,
+    ts_read: Option<&crate::tsgraph::TsResolution>,
 ) -> Graph {
     let index = build_def_index(fragments_by_file);
     // Ownership, resolved once for every fragment file and then once for every
@@ -165,19 +182,9 @@ pub fn resolve_graph_with_model(
                 // ref, then only act when it lands on exactly one candidate
                 // that clears an emission tier. Enums emit unconditionally
                 // (the member def is the target when it exists). Non-enum types
-                // emit only on syntactic type-certainty, because a bare
-                // qualifier that resolves to a type can still be an instance
-                // property or local sharing the type's name:
-                //   (a) the member is in the def's recorded member lists --
-                //       methods, properties and fields
-                //       (`MessageUrn.ForType(...)`, `MessageUrn.Prefix` -- an
-                //       instance property named MessageUrn would not carry
-                //       either), or
-                //   (b) the qualifier carried a type-argument list (syntax no
-                //       local/field/property can carry), or
-                //   (c) the qualifier was dotted AND answered at the
-                //       exact-qualified ladder step, or by step 1.5's
-                //       segment-by-segment walk through nested types.
+                // emit on a recorded member, a generic type path, or an
+                // exact dotted type path. A bare name first checks the
+                // enclosing type's own/inherited field/property before a type.
                 // Everything else (ambiguous, external, or a non-enum
                 // resolution with no certainty signal) is dropped silently
                 // and deliberately NOT counted in ambiguous_count/
@@ -195,11 +202,12 @@ pub fn resolve_graph_with_model(
                     res: result,
                     narrowed_away: result_narrowed_away,
                 } = narrow_tracked(
-                    resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                    resolve_ref(r, usings, ns, &index, &file_contexts),
                     site_unit,
                     &admission,
                 );
                 let mut emitted = false;
+                let mut receiver_field: Option<ReceiverFieldType> = None;
                 // `base.M`: a receiver_base ref's `result` names the
                 // ENCLOSING type (the same resolution a plain `this.M` ref
                 // gets, from the same `receiver_type`/`name`), and this rule
@@ -225,29 +233,44 @@ pub fn resolve_graph_with_model(
                 // lookup at the bases for exactly the same reason.
                 if r.receiver_base && r.receiver_call_owner.is_none() {
                     if let Resolution::Resolved(start, _) = &result {
-                        if let Some(target) = base_member_declared(
-                            &index,
-                            &file_contexts,
-                            *start,
-                            r.member.as_deref(),
-                            call_arity(r),
-                        ) {
-                            edges.push(Edge::uses_member(
-                                file.clone(),
-                                r.line,
-                                index.defs[target].id.clone(),
-                                index.defs[target].file.clone(),
-                                r.member.clone(),
-                                None,
-                            ));
-                            provenance::note(&edges, Step::BaseMember);
-                            edges_by_kind.uses_member += 1;
+                        if let Some(target) =
+                            base_member_for_ref(&index, &file_contexts, *start, r, file)
+                        {
+                            if !abstains(&index, &file_contexts, target, r, file) {
+                                edges.push(Edge::uses_member(
+                                    file.clone(),
+                                    r.line,
+                                    index.defs[target].id.clone(),
+                                    index.defs[target].file.clone(),
+                                    r.member.clone(),
+                                    None,
+                                ));
+                                provenance::note(&edges, Step::BaseMember);
+                                edges_by_kind.uses_member += 1;
+                            }
                         }
                     }
                     emitted = true;
                 } else if let Resolution::Resolved(idx, via) = &result {
                     let (idx, via) = (*idx, *via);
-                    if type_qualifier_arm_admits(via, &index.defs[idx].id, r) {
+                    if r.qualified.is_none()
+                        && !r.generic
+                        && !extractor_vouches_instance(r)
+                        && r.receiver_lambda.is_none()
+                        && type_qualifier_arm_admits(via, &index.defs[idx].id, r)
+                    {
+                        receiver_field = bare_receiver_field_or_property_type(
+                            &index,
+                            ns,
+                            r,
+                            usings,
+                            &file_contexts,
+                            BareMemberLookup::TypePriority,
+                        );
+                    }
+                    if receiver_field.is_none()
+                        && type_qualifier_arm_admits(via, &index.defs[idx].id, r)
+                    {
                         if index.defs[idx].kind == "enum" {
                             let member_key = format!(
                                 "{}.{}",
@@ -310,8 +333,14 @@ pub fn resolve_graph_with_model(
                             // named through a derived type) keeps the
                             // public-only walk.
                             let this_shaped = is_this_shaped_receiver(r);
-                            let declares_here =
-                                declares_here_for_ref(&index, &file_contexts, idx, r, this_shaped);
+                            let declares_here = declares_here_for_ref(
+                                &index,
+                                &file_contexts,
+                                idx,
+                                r,
+                                this_shaped,
+                                file,
+                            );
                             // A qualifier that resolved as a TYPE binds the def
                             // that DECLARES the member, in this order: the named
                             // type itself; else the first in-graph base in its
@@ -339,27 +368,33 @@ pub fn resolve_graph_with_model(
                                 idx,
                                 r,
                                 this_shaped,
+                                file,
                             ) {
                                 Some(target)
-                            } else if (r.generic && r.qualified.is_none())
-                                || (r.qualified.is_some() && via == Via::Qualified)
+                            } else if ((r.generic && r.qualified.is_none())
+                                || (r.qualified.is_some() && via == Via::Qualified))
+                                && !private_member_in_closure(&index, &file_contexts, idx, r)
                             {
                                 Some(idx)
                             } else {
                                 None
                             };
                             if let Some(target) = target {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::QualifierType);
-                                edges_by_kind.uses_member += 1;
-                                emitted = true;
+                                if abstains(&index, &file_contexts, target, r, file) {
+                                    emitted = true;
+                                } else {
+                                    edges.push(Edge::uses_member(
+                                        file.clone(),
+                                        r.line,
+                                        index.defs[target].id.clone(),
+                                        index.defs[target].file.clone(),
+                                        r.member.clone(),
+                                        None,
+                                    ));
+                                    provenance::note(&edges, Step::QualifierType);
+                                    edges_by_kind.uses_member += 1;
+                                    emitted = true;
+                                }
                             }
                         }
                     }
@@ -405,20 +440,22 @@ pub fn resolve_graph_with_model(
                 // taken-but-unknown, which is the answer the extractor already
                 // gave.
                 let (mut receiver_type_name, receiver_nullable) = receiver_type_and_nullable(r);
-                // Set only by the bare-identifier field/property fallback
-                // below, and only so the resolution of the name it produced
+                if receiver_type_name.is_none() {
+                    receiver_type_name = receiver_field.as_ref().map(|f| f.type_name.clone());
+                }
+                // Set only by the bare-identifier field/property lookup,
+                // and only so the resolution of the name it produced
                 // can happen in the DECLARING file's context rather than
                 // this one's. Every other way `receiver_type_name` is
                 // filled reads a name off this file's own ref, so it stays
                 // `None` and the site's own context is used.
-                let mut receiver_field: Option<ReceiverFieldType> = None;
                 if receiver_type_name.is_none() {
                     if let (Some(owner), Some(member)) =
                         (&r.receiver_call_owner, &r.receiver_call_member)
                     {
                         let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
                         if let Resolution::Resolved(oidx, _) =
-                            resolve_ref(&probe, usings, ns, &index, aliases, &file_contexts)
+                            resolve_ref(&probe, usings, ns, &index, &file_contexts)
                         {
                             // `base.Make().Validate()`: the owner the
                             // extractor could name is the ENCLOSING type
@@ -496,15 +533,8 @@ pub fn resolve_graph_with_model(
                         // tier below -- precision, admission, narrowing --
                         // treats the site exactly like any other typed
                         // receiver.
-                        receiver_field = lambda_slot_receiver_type(
-                            &index,
-                            &file_contexts,
-                            ns,
-                            usings,
-                            aliases,
-                            r,
-                            slot,
-                        );
+                        receiver_field =
+                            lambda_slot_receiver_type(&index, &file_contexts, ns, usings, r, slot);
                         receiver_type_name = receiver_field.as_ref().map(|f| f.type_name.clone());
                     } else if r.qualified.is_none() && !r.generic && !r.receiver_local {
                         // `receiver_type` AND `receiver_call_owner` are both
@@ -536,8 +566,8 @@ pub fn resolve_graph_with_model(
                             ns,
                             r,
                             usings,
-                            aliases,
                             &file_contexts,
+                            BareMemberLookup::ReceiverFallback,
                         );
                         receiver_type_name = receiver_field.as_ref().map(|f| f.type_name.clone());
                     }
@@ -570,7 +600,12 @@ pub fn resolve_graph_with_model(
                             ),
                             None => (usings, ns, aliases, r.outer_types.clone()),
                         };
-                        let probe = name_probe(receiver_type.clone(), probe_ns, probe_outer);
+                        let qualified = receiver_field
+                            .as_ref()
+                            .and_then(|f| f.qualified_type.as_ref())
+                            .or(r.receiver_type_qualified.as_ref());
+                        let mut probe = name_probe(receiver_type.clone(), probe_ns, probe_outer);
+                        probe.qualified = qualified.cloned();
                         // A type the extractor read off a declaration carries
                         // its argument list (`receiver_args`, absent for a
                         // non-generic type); one the resolver derived (a call
@@ -624,23 +659,28 @@ pub fn resolve_graph_with_model(
                                 r,
                                 this_shaped,
                                 receiver_nullable,
+                                file,
                             );
                             if let Some(target) = target {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::TypedReceiver);
-                                edges_by_kind.uses_member += 1;
-                                // Tier (e) RECORDS its claim: the extension
-                                // tier below reads `emitted`, and that is
-                                // exactly what implements C#'s shadowing
-                                // rule (see that tier's note).
-                                emitted = true;
+                                if abstains(&index, &file_contexts, target, r, file) {
+                                    emitted = true;
+                                } else {
+                                    edges.push(Edge::uses_member(
+                                        file.clone(),
+                                        r.line,
+                                        index.defs[target].id.clone(),
+                                        index.defs[target].file.clone(),
+                                        r.member.clone(),
+                                        None,
+                                    ));
+                                    provenance::note(&edges, Step::TypedReceiver);
+                                    edges_by_kind.uses_member += 1;
+                                    // Tier (e) RECORDS its claim: the extension
+                                    // tier below reads `emitted`, and that is
+                                    // exactly what implements C#'s shadowing
+                                    // rule (see that tier's note).
+                                    emitted = true;
+                                }
                             } else if nullable_veto {
                                 emitted = true;
                             }
@@ -712,35 +752,20 @@ pub fn resolve_graph_with_model(
                 // DECLARATION, and a guess built on top of a second hop is a
                 // guess about a guess.
                 if !emitted {
-                    if let Some(owner) = &r.receiver_property_owner {
-                        let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
-                        if let Resolution::Resolved(oidx, _) =
-                            resolve_ref(&probe, usings, ns, &index, aliases, &file_contexts)
-                        {
-                            if let Some(fact) = index.member_lists[oidx].property_types.get(&r.name)
-                            {
-                                let hop =
-                                    name_probe(fact.type_name.clone(), ns, r.outer_types.clone());
-                                if let Resolution::Resolved(hidx, _) =
-                                    resolve_ref(&hop, usings, ns, &index, aliases, &file_contexts)
-                                {
-                                    if declares_here_for_ref(&index, &file_contexts, hidx, r, false)
-                                    {
-                                        edges.push(Edge::uses_member(
-                                            file.clone(),
-                                            r.line,
-                                            index.defs[hidx].id.clone(),
-                                            index.defs[hidx].file.clone(),
-                                            r.member.clone(),
-                                            None,
-                                        ));
-                                        provenance::note(&edges, Step::PropertyHop);
-                                        edges_by_kind.uses_member += 1;
-                                        emitted = true;
-                                    }
-                                }
-                            }
-                        }
+                    if let Some(hidx) =
+                        property_hop_target(r, usings, ns, &index, aliases, &file_contexts, file)
+                    {
+                        edges.push(Edge::uses_member(
+                            file.clone(),
+                            r.line,
+                            index.defs[hidx].id.clone(),
+                            index.defs[hidx].file.clone(),
+                            r.member.clone(),
+                            None,
+                        ));
+                        provenance::note(&edges, Step::PropertyHop);
+                        edges_by_kind.uses_member += 1;
+                        emitted = true;
                     }
                 }
                 // Tier (f): extension methods, by C#'s own lookup rule.
@@ -775,16 +800,23 @@ pub fn resolve_graph_with_model(
                 // this tier, and such a ref carries no receiver fact, so the
                 // lookup key cannot even be formed.
                 //
-                // Admission is the LANGUAGE's rule, not a proximity heuristic: a
-                // candidate counts only when its declaring static class's
-                // namespace is imported by this file (local or global using),
-                // IS this file's namespace, or encloses it -- and, when a
-                // project model exists, only when that class's project is one
-                // this site could reference. Exactly one admitted candidate
-                // emits. Zero or two-or-more emit nothing and are NOT counted as
-                // ambiguous -- the same silence every other uses-member miss
-                // keeps, since counting them would swamp the type-ref-quality
-                // stats (the scored tier may tag them instead).
+                // Admission is the LANGUAGE's rule, not a proximity heuristic: the
+                // candidates are read one namespace level at a time, innermost
+                // first (the site's namespace, each enclosing namespace, then
+                // the global namespace), and each level offers the classes its
+                // own namespace declares before the classes a plain using
+                // directive declared at exactly that level names. The first
+                // non-empty set decides. One class emits; two or more, no edge,
+                // and no farther set is read. Zero everywhere emits nothing and
+                // is NOT counted as ambiguous -- the same silence every other
+                // uses-member miss keeps, since counting them would swamp the
+                // type-ref-quality stats (the scored tier may tag them
+                // instead). The argument guard is the one exception: a call
+                // that passes a value argument and sees a distinct class in a later
+                // set gives no edge either, because the closer class can be
+                // inapplicable for that argument where the farther one is not.
+                // When the tier gives no edge the site goes on to the scored
+                // tier as it always has.
                 //
                 // The ref must also carry an `argCount`, which is both an arity
                 // test and a SHAPE test. A property read (`t.P`) records no
@@ -794,9 +826,9 @@ pub fn resolve_graph_with_model(
                 // to fall inside the candidate's declared [arityMin, arityMax]
                 // range.
                 //
-                // Five filters, in this order. Every one of them can only ever
+                // Four filters, in this order. Every one of them can only ever
                 // REMOVE a candidate, and the tier emits only on exactly one
-                // survivor:
+                // survivor of the level walk:
                 //   1. the bucket -- exact (member name, thisType) pair;
                 //   2. arity range -- arityMin <= argCount <= arityMax, where
                 //      an arityMax of -1 (a trailing `params` array) is
@@ -805,10 +837,7 @@ pub fn resolve_graph_with_model(
                 //      type arguments against the receiver's, with "*" (either
                 //      side's own type parameters) matching anything, and a
                 //      generic-vs-non-generic pairing never matching at all;
-                //   4. visibility -- the declaring static class's namespace is
-                //      imported by this file (local or global using), IS this
-                //      file's namespace, or ENCLOSES it;
-                //   5. project admission -- when a project model exists, the
+                //   4. project admission -- when a project model exists, the
                 //      declaring static class's project is one the ref site's
                 //      project can reference (see `Admission`).
                 // Candidates are counted as DISTINCT DECLARING CLASSES, not as
@@ -832,12 +861,15 @@ pub fn resolve_graph_with_model(
                 //     interface widening on the POSITIVE side: `this
                 //     IEnumerable<T>` does not claim a receiver typed List,
                 //     `this BaseWidget` does not claim one typed Widget.
-                //   - the namespace test admits an ENCLOSING namespace of the
-                //     ref site as well as an imported one (App.Ext is visible
-                //     from App.Ext.Deep with no using at all, which is the
-                //     language's own rule -- see `namespace_encloses`), but
-                //     nothing wider: a SIBLING namespace still needs the
-                //     import, and the global namespace does not enclose.
+                //   - the level walk admits an ENCLOSING namespace of the ref
+                //     site as well as one a using directive declared at the
+                //     site's own level names (App.Ext is visible from
+                //     App.Ext.Deep with no using at all, which is the
+                //     language's own rule), but nothing wider: a SIBLING
+                //     namespace still needs the import, a directive declared
+                //     in a namespace block that does not enclose the site is
+                //     never read for it, and a static class of the global
+                //     namespace admits nothing at a site in a named one.
                 //   - the veto can only see IN-GRAPH types. An external
                 //     receiver, or an external base of an in-graph receiver,
                 //     hides whatever members it declares, so no veto is
@@ -883,7 +915,7 @@ pub fn resolve_graph_with_model(
                             .get(&key)
                             .map(Vec::as_slice)
                             .unwrap_or(&[]);
-                        let mut distinct: Vec<usize> = Vec::new();
+                        let mut distinct: Vec<(usize, &str)> = Vec::new();
                         for c in candidates {
                             if !arity_accepts(&c.entry, arg_count) {
                                 continue;
@@ -892,25 +924,18 @@ pub fn resolve_graph_with_model(
                             {
                                 continue;
                             }
-                            let def_ns = &index.defs[c.def_idx].namespace;
-                            if !usings.contains(def_ns)
-                                && def_ns != ns
-                                && !namespace_encloses(def_ns, ns)
-                            {
-                                continue;
-                            }
                             // Filter 5, the project model's: a static class in
                             // an assembly this one cannot reference is not a
-                            // candidate at all. It runs BEFORE the distinct
-                            // count on purpose -- an unreachable duplicate that
-                            // merely counted would silence the tier on a
-                            // candidate that is otherwise the single right
-                            // answer.
+                            // candidate at all. It runs BEFORE the level walk
+                            // on purpose -- an unreachable duplicate that merely
+                            // counted would silence the tier on a candidate that
+                            // is otherwise the single right answer.
                             if !admission.admits(site_unit, c.def_idx) {
                                 continue;
                             }
-                            if !distinct.contains(&c.def_idx) {
-                                distinct.push(c.def_idx);
+                            if !distinct.iter().any(|(idx, _)| *idx == c.def_idx) {
+                                distinct
+                                    .push((c.def_idx, index.defs[c.def_idx].namespace.as_str()));
                             }
                         }
                         // Arity-gated exactly like the precise tier's own
@@ -921,12 +946,18 @@ pub fn resolve_graph_with_model(
                         // that name.
                         let vetoed = match receiver_def {
                             Some(ridx) => {
-                                inherited_member_declared(&index, &file_contexts, ridx, r)
+                                inherited_member_declared(&index, &file_contexts, ridx, r, file)
                             }
                             None => false,
                         };
-                        if distinct.len() == 1 && !vetoed {
-                            let didx = distinct[0];
+                        let winner = extension_level_winner(
+                            &namespace_prefixes(ns),
+                            ns,
+                            usings,
+                            &distinct,
+                            arg_count.values > 0,
+                        );
+                        if let (Some(didx), false) = (winner, vetoed) {
                             edges.push(Edge::uses_member(
                                 file.clone(),
                                 r.line,
@@ -1022,8 +1053,15 @@ pub fn resolve_graph_with_model(
                                 .filter(|&d| member_vouched(&index, d, r.member.as_deref(), shape))
                                 .collect(),
                         ),
-                        // Narrowed to nothing: answered, not unanswered.
-                        Resolution::External if source_narrowed_away => Some(Vec::new()),
+                        // Narrowed to nothing, or answered by an alias whose
+                        // target the graph cannot place: answered, not
+                        // unanswered.
+                        Resolution::External | Resolution::SettledExternal
+                            if source_narrowed_away =>
+                        {
+                            Some(Vec::new())
+                        }
+                        Resolution::SettledExternal => Some(Vec::new()),
                         Resolution::External => {
                             let named: Vec<usize> = match r
                                 .member
@@ -1142,6 +1180,9 @@ pub fn resolve_graph_with_model(
                     file,
                     r,
                 );
+                edges[semantic_pre_len..]
+                    .iter_mut()
+                    .for_each(|e| e.set_at(r.at));
                 continue;
             }
 
@@ -1157,7 +1198,6 @@ pub fn resolve_graph_with_model(
                     usings,
                     ns,
                     &index,
-                    aliases,
                     &file_contexts,
                     &implementors_by_base_name,
                 );
@@ -1176,12 +1216,12 @@ pub fn resolve_graph_with_model(
             }
 
             match narrow_by_reachability(
-                resolve_ref(r, usings, ns, &index, aliases, &file_contexts),
+                resolve_ref(r, usings, ns, &index, &file_contexts),
                 site_unit,
                 &admission,
             ) {
                 Resolution::Resolved(idx, _) => {
-                    edges.push(type_edge(&r.kind, file, r.line, &index.defs[idx]));
+                    edges.push(type_edge(&r.kind, file, r.line, &index.defs[idx]).at(r.at));
                     match r.kind.as_str() {
                         "inherits" => edges_by_kind.inherits += 1,
                         "uses-type" => edges_by_kind.uses_type += 1,
@@ -1200,7 +1240,7 @@ pub fn resolve_graph_with_model(
                     });
                     ambiguous_count += 1;
                 }
-                Resolution::External => {
+                Resolution::External | Resolution::SettledExternal => {
                     unresolved_external += 1;
                 }
             }
@@ -1235,32 +1275,11 @@ pub fn resolve_graph_with_model(
     // comment for the exact contract (build order, the markup exclusion).
     let names = build_graph_names(fragments_by_file);
 
-    // Heuristic-side dedup, single pass, first occurrence wins. Independent
-    // guess tiers (and repeated windows over one chain) can name the same
-    // (kind, from_file, from_line, to, to_file) more than once; a second
-    // byte-identical guess carries no information a reader can act on, so it
-    // is dropped and its count with it. PRECISE edges are untouched: a
-    // repeated precise edge is a repeated FACT about the source (two
-    // references on one line), and collapsing it would silently lose a real
-    // occurrence. `Vec::retain` keeps relative order, so the surviving first
-    // occurrence sits exactly where it did.
-    let mut seen_heuristic: HashSet<String> = HashSet::new();
-    edges.retain(|e| match heuristic_edge_key(e) {
-        None => true,
-        Some(key) => {
-            if seen_heuristic.insert(key) {
-                true
-            } else {
-                heuristic_edge_count -= 1;
-                match e.tier() {
-                    Some(HeuristicTier::Ext) => heuristic_by_tier.ext -= 1,
-                    Some(HeuristicTier::Guess) => heuristic_by_tier.guess -= 1,
-                    None => {}
-                }
-                false
-            }
-        }
-    });
+    dedupe_heuristic(
+        &mut edges,
+        &mut heuristic_edge_count,
+        &mut heuristic_by_tier,
+    );
 
     provenance::flush(&edges);
     let type_ref_attempts = edges_by_kind.inherits + edges_by_kind.uses_type + ambiguous_count;
@@ -1300,21 +1319,10 @@ pub fn resolve_graph_with_model(
         // Appended LAST and empty without a model, which is what keeps a
         // csproj-less repo's graph.json byte-identical to what it was.
         units: model.map(crate::project::graph_units).unwrap_or_default(),
+        unresolved_imports: Vec::new(),
+        transport: Vec::new(),
+        template_unsupported: Vec::new(),
     };
-    if !ts_fragments_by_file.is_empty() {
-        let alias = crate::tsgraph::read_ts_alias_scopes(
-            root,
-            ts_fragments_by_file.iter().map(|(f, _)| f.as_str()),
-        );
-        let ts = crate::tsgraph::resolve_ts_graph(ts_fragments_by_file, &alias);
-        graph.defs.extend(ts.defs);
-        graph.edges.extend(ts.edges);
-        graph.stats.def_count = graph.defs.len();
-        graph.stats.edges_by_kind.import = Some(ts.edges_by_kind.import);
-        graph.stats.edges_by_kind.call = Some(ts.edges_by_kind.call);
-        graph.stats.edges_by_kind.jsx_use = Some(ts.edges_by_kind.jsx_use);
-        graph.stats.edges_by_kind.dispatch = Some(ts.edges_by_kind.dispatch);
-        graph.stats.ts = Some(ts.stats);
-    }
+    crate::tsgraph::extend_graph(root, ts_fragments_by_file, ts_read, &mut graph);
     graph
 }

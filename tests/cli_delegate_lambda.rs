@@ -3,12 +3,11 @@
 //! `Register(Action<Options> configure)` is declared in the graph types `x`
 //! as `Options`, so `x.Configure()` resolves precisely.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 struct Fixture {
     root: PathBuf,
@@ -17,12 +16,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-delegate-lambda-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-delegate-lambda");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-delegate-lambda");
         for name in ["Options.cs", "Registrar.cs", "Host.cs", "Ledger.cs"] {
             fs::copy(source.join(name), root.join(name)).unwrap();
@@ -34,7 +28,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)

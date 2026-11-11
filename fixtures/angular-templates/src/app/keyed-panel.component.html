@@ -1,0 +1,5 @@
+<div [title]="this['title']"></div>
+<div [title]="this?.['my-prop']"></div>
+<div [title]="this['missing']"></div>
+<div [title]="this[key]"></div>
+<div [title]="$any(this)['title']"></div>

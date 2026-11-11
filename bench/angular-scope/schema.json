@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Angular scope measurement version 1",
+  "type": "object",
+  "required": ["schemaVersion"],
+  "properties": {"schemaVersion": {"const": 1}},
+  "$defs": {
+    "span": {"type": "object", "required": ["start", "end"], "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 0}}},
+    "entity": {"type": "object", "required": ["kind", "name", "span"], "properties": {"kind": {"enum": ["Variable", "Reference", "LetDeclaration"]}, "name": {"type": "string"}, "span": {"$ref": "#/$defs/span"}}},
+    "manifest": {"type": "object", "required": ["schemaVersion", "revision", "compiler", "compilerIntegrity", "options", "revisions", "sources", "generator", "nonliteral", "caseCount", "casesSha256"]},
+    "case": {"type": "object", "required": ["id", "template", "forms", "source", "group", "origin"]},
+    "occurrence": {"type": "object", "required": ["name", "start", "end", "kind", "receiver", "target", "classification"]},
+    "refusal": {"type": "object", "required": ["id", "templateSha256", "start", "end", "reason", "productionDiagnostic", "evidence", "assertion"]}
+  }
+}

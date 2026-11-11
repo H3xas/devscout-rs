@@ -1,3 +1,5 @@
+use super::explicit_overloads::raw_explicit_overloads;
+use super::private_members::raw_private_member_names;
 use std::collections::HashSet;
 
 use tree_sitter::Node;
@@ -8,8 +10,9 @@ use super::members::{
     raw_method_returns, raw_non_public_method_names, raw_override_method_names, raw_property_names,
     raw_property_types, raw_test_methods,
 };
+use super::point::{Extent, Point};
 use super::refs::{push_ref, type_parameter_names_ordered};
-use super::text::{declared_name, named_children, text};
+use super::text::{declared_name, named_children, path_text, text};
 use super::type_arity_facts::raw_method_type_arities;
 use super::type_param_sites::{delegate_signature, raw_method_type_param_sites};
 use super::types::{DefRecord, NameRecord, RefRecord, UsingRecord};
@@ -149,6 +152,7 @@ pub(super) fn record_type_def(
         methods: raw_method_names(node, src, kind),
         properties: raw_property_names(node, src),
         fields: raw_field_names(node, src),
+        private_members: raw_private_member_names(node, src, kind),
         method_returns: raw_method_returns(node, src, kind),
         extension_methods: raw_extension_methods(node, src),
         bases: raw_base_names(node, src),
@@ -163,6 +167,7 @@ pub(super) fn record_type_def(
         method_type_arities: raw_method_type_arities(node, src),
         method_type_param_sites: raw_method_type_param_sites(node, src),
         method_params: raw_method_params(node, src, type_params),
+        explicit_overloads: raw_explicit_overloads(node, src),
         override_methods: raw_override_method_names(node, src),
         // Set by the walk's own class/interface/struct/record arm right
         // after this def is pushed (see walk.rs) -- the nested base
@@ -175,6 +180,10 @@ pub(super) fn record_type_def(
         array_message_bases: Vec::new(),
         delegate_signature: delegate_signature(node, src),
         end_line: node.end_position().row + 1,
+        extent: Extent {
+            start: Point::start_of(node),
+            end: Point::end_of(node),
+        },
     });
 }
 
@@ -214,6 +223,7 @@ pub(super) fn record_enum_members(
             methods: Vec::new(),
             properties: Vec::new(),
             fields: Vec::new(),
+            private_members: Vec::new(),
             method_returns: Vec::new(),
             extension_methods: Vec::new(),
             bases: Vec::new(),
@@ -228,12 +238,17 @@ pub(super) fn record_enum_members(
             method_type_arities: Vec::new(),
             method_type_param_sites: Vec::new(),
             method_params: Vec::new(),
+            explicit_overloads: Vec::new(),
             override_methods: Vec::new(),
             base_type_args: Vec::new(),
             property_message_args: Vec::new(),
             array_message_bases: Vec::new(),
             delegate_signature: None,
             end_line: member.end_position().row + 1,
+            extent: Extent {
+                start: Point::start_of(member),
+                end: Point::end_of(member),
+            },
         });
     }
 }
@@ -250,45 +265,63 @@ pub(super) fn record_using(
     let is_global = node.child(0).map(|n| n.kind()) == Some("global");
     // Covers `using X.Y;`, `using static X.Y.Z;`, and `using Alias = X.Y.Z;`
     // -- in every case the last named child is the actual imported path.
-    // Alias directives (exactly 2 named children: [aliasName, target]) are
-    // kept distinct from plain/static imports because resolution
-    // short-circuits on them instead of treating the alias name as an
-    // ordinary using.
-    let kids = named_children(node);
+    // Alias directives are kept distinct from plain/static imports because
+    // resolution answers the alias name itself at the alias's own namespace
+    // level instead of treating it as an ordinary using.
+    //
+    // A comment can stand between any two tokens, so a cleanly parsed
+    // directive reads only its non-extra children, and only the alias branch
+    // of the grammar sets the `name` field. A directive with an ERROR or
+    // MISSING node keeps the reading over every named child, [aliasName,
+    // target] by count: the grammar reports an ERROR node as an extra, and
+    // skipping it would turn `using W = ;` into a plain using `W`.
+    let clean = !node.has_error();
+    let kids: Vec<Node> = named_children(node)
+        .into_iter()
+        .filter(|kid| !clean || !kid.is_extra())
+        .collect();
     let Some(target) = kids.last() else {
         return;
     };
-    let text_val = text(*target, src).trim().to_string();
+    let text_val = path_text(*target, src).trim().to_string();
     if text_val.is_empty() {
         return;
     }
-    if kids.len() == 2 {
-        let alias_name = text(kids[0], src).trim().to_string();
+    // A `global using` joins the compilation unit's level wherever it is
+    // written.
+    let namespace = if is_global {
+        String::new()
+    } else {
+        ns.to_string()
+    };
+    let alias_node = if clean {
+        node.child_by_field_name("name")
+            .filter(|name| name.kind() == "identifier")
+    } else {
+        (kids.len() == 2).then(|| kids[0])
+    };
+    if let Some(alias_node) = alias_node {
+        let alias_name = path_text(alias_node, src).trim().to_string();
         if !alias_name.is_empty() {
             usings.push(UsingRecord::Alias {
                 alias: alias_name,
                 target: text_val.clone(),
                 global: is_global,
+                namespace,
             });
         }
     } else {
-        // A `global using` joins the compilation unit's level wherever it is
-        // written.
         usings.push(UsingRecord::Plain {
             text: text_val.clone(),
             global: is_global,
-            namespace: if is_global {
-                String::new()
-            } else {
-                ns.to_string()
-            },
+            namespace,
         });
     }
     push_ref(
         refs,
         "imports",
         text_val,
-        node.start_position().row + 1,
+        Point::start_of(node),
         None,
         None,
         &[],

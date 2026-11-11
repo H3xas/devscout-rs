@@ -3,15 +3,18 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::delegate_args::delegate_argument_param_count;
-use super::text::{named_children, text};
+use super::point::Point;
+use super::text::{name_text, named_children, path_text, text};
 use super::types::{Fact, RefRecord, RegistrationRecord};
 
 // Unwraps nullable/array/alias-qualified wrappers,
 // pulls the base identifier out of a generic_name (discarding its type
 // arguments -- those are recorded separately when the walk reaches the
-// type_argument_list node), and takes qualified_name's full dotted text
-// verbatim. Anything else (predefined_type, implicit_type/`var`, ...) is
-// not a user-defined type reference.
+// type_argument_list node), and rebuilds a qualified_name's full dotted path
+// from its own tokens, so the trivia between its segments never reaches the
+// last-dot split that reads the reference's own name out of it. Anything else
+// (predefined_type, implicit_type/`var`, ...) is not a user-defined type
+// reference.
 fn outer_type_name(node: Node, src: &[u8]) -> Option<String> {
     match node.kind() {
         "nullable_type" | "array_type" => match node.child_by_field_name("type") {
@@ -24,10 +27,11 @@ fn outer_type_name(node: Node, src: &[u8]) -> Option<String> {
             .map(|id| text(id, src)),
         "qualified_name" => {
             let tail = node.child_by_field_name("name")?;
-            let full = text(node, src);
-            let tail_text = text(tail, src);
             let normalized_tail = outer_type_name(tail, src)?;
-            full.strip_suffix(&tail_text)
+            // Both sides of the split use the same reader, so the tail still
+            // divides off a name whose own type arguments carry trivia.
+            let full = name_text(node, src);
+            full.strip_suffix(&name_text(tail, src))
                 .map(|prefix| format!("{prefix}{normalized_tail}"))
         }
         "alias_qualified_name" => match node.child_by_field_name("name") {
@@ -313,7 +317,10 @@ pub(super) fn member_qualifier_info(
 ) -> Option<(String, bool)> {
     let node = node?;
     match node.kind() {
-        "identifier" | "qualified_name" => Some((text(node, src), false)),
+        "identifier" => Some((text(node, src), false)),
+        // A dotted qualifier is a name like any other: the walk's scope and
+        // ladder steps compare it whole, so its trivia never reaches them.
+        "qualified_name" => Some((path_text(node, src), false)),
         "generic_name" => named_children(node)
             .into_iter()
             .find(|c| c.kind() == "identifier")
@@ -404,7 +411,7 @@ pub(super) fn push_ref(
     refs: &mut Vec<RefRecord>,
     kind: &str,
     name: String,
-    line: usize,
+    at: Point,
     ns: Option<String>,
     qualified: Option<String>,
     type_stack: &[String],
@@ -414,11 +421,12 @@ pub(super) fn push_ref(
         name,
         qualified,
         member: None,
-        line,
+        line: at.line(),
         namespace: ns,
         type_arg_count: None,
         generic: false,
         receiver_type: None,
+        receiver_type_qualified: None,
         arg_count: None,
         receiver_args: None,
         outer_types: type_stack.to_vec(),
@@ -434,6 +442,8 @@ pub(super) fn push_ref(
         lambda_arg_arity: None,
         method_type_arg_count: None,
         lambda_arg_shape: None,
+        arg_types: None,
+        at: Some(at),
     });
 }
 
@@ -444,7 +454,7 @@ pub(super) fn push_ref(
 pub(super) fn push_ctor_param_ref(
     refs: &mut Vec<RefRecord>,
     name: String,
-    line: usize,
+    at: Option<Point>,
     ns: String,
     args: Option<Vec<String>>,
     type_stack: &[String],
@@ -454,11 +464,12 @@ pub(super) fn push_ctor_param_ref(
         name,
         qualified: None,
         member: None,
-        line,
+        line: at.map_or(0, Point::line),
         namespace: Some(ns),
         type_arg_count: Some(args.as_ref().map_or(0, Vec::len)),
         generic: false,
         receiver_type: None,
+        receiver_type_qualified: None,
         arg_count: None,
         receiver_args: None,
         outer_types: type_stack.to_vec(),
@@ -474,6 +485,8 @@ pub(super) fn push_ctor_param_ref(
         lambda_arg_arity: None,
         method_type_arg_count: None,
         lambda_arg_shape: None,
+        arg_types: None,
+        at,
     });
 }
 
@@ -540,7 +553,7 @@ pub(super) fn push_member_ref(
     refs: &mut Vec<RefRecord>,
     qualifier_text: &str,
     member: String,
-    line: usize,
+    at: Point,
     ns: String,
     generic: bool,
     receiver: Option<Fact>,
@@ -559,6 +572,7 @@ pub(super) fn push_member_ref(
     // tell a recorded type, a call lookup, and a lambda-slot lookup apart.
     let (
         receiver_type,
+        receiver_type_qualified,
         receiver_args,
         receiver_call_owner,
         receiver_call_member,
@@ -568,13 +582,14 @@ pub(super) fn push_member_ref(
     ) = match receiver {
         Some(Fact {
             lambda: Some(slot), ..
-        }) => (None, None, None, None, false, Some(slot), false),
+        }) => (None, None, None, None, None, false, Some(slot), false),
         Some(Fact {
             type_name,
             call: Some(member),
             awaited,
             ..
         }) => (
+            None,
             None,
             None,
             Some(type_name),
@@ -585,67 +600,62 @@ pub(super) fn push_member_ref(
         ),
         Some(Fact {
             type_name,
+            qualified_type,
             args,
             call: None,
             nullable,
             ..
-        }) => (Some(type_name), args, None, None, false, None, nullable),
-        None => (None, None, None, None, false, None, false),
+        }) => (
+            Some(type_name),
+            qualified_type,
+            args,
+            None,
+            None,
+            false,
+            None,
+            nullable,
+        ),
+        None => (None, None, None, None, None, false, None, false),
     };
-    match qualifier_text.rfind('.') {
-        Some(dot) => refs.push(RefRecord {
-            kind: "uses-member".to_string(),
-            name: qualifier_text[dot + 1..].to_string(),
-            qualified: Some(qualifier_text.to_string()),
-            member: Some(member),
-            line,
-            namespace: Some(ns),
-            type_arg_count: arity,
-            generic,
-            receiver_type,
-            arg_count,
-            receiver_args,
-            outer_types: type_stack.to_vec(),
-            args: None,
-            receiver_property_owner: property_owner.clone(),
-            receiver_call_owner: receiver_call_owner.clone(),
-            receiver_call_member: receiver_call_member.clone(),
-            receiver_base,
-            receiver_awaited,
-            receiver_local,
-            receiver_lambda: receiver_lambda.clone(),
-            receiver_nullable,
-            lambda_arg_arity: lambda_arg_arity.clone(),
-            method_type_arg_count: None,
-            lambda_arg_shape: None,
-        }),
-        None => refs.push(RefRecord {
-            kind: "uses-member".to_string(),
-            name: qualifier_text.to_string(),
-            qualified: None,
-            member: Some(member),
-            line,
-            namespace: Some(ns),
-            type_arg_count: arity,
-            generic,
-            receiver_type,
-            arg_count,
-            receiver_args,
-            outer_types: type_stack.to_vec(),
-            args: None,
-            receiver_property_owner: property_owner,
-            receiver_call_owner,
-            receiver_call_member,
-            receiver_base,
-            receiver_awaited,
-            receiver_local,
-            receiver_lambda,
-            receiver_nullable,
-            lambda_arg_arity,
-            method_type_arg_count: None,
-            lambda_arg_shape: None,
-        }),
-    }
+    // A dotted qualifier is written relative to some enclosing scope, so its
+    // own text is the path and its last segment is the name; a bare one has
+    // no path at all.
+    let (name, qualified) = match qualifier_text.rfind('.') {
+        Some(dot) => (
+            qualifier_text[dot + 1..].to_string(),
+            Some(qualifier_text.to_string()),
+        ),
+        None => (qualifier_text.to_string(), None),
+    };
+    refs.push(RefRecord {
+        kind: "uses-member".to_string(),
+        name,
+        qualified,
+        member: Some(member),
+        line: at.line(),
+        namespace: Some(ns),
+        type_arg_count: arity,
+        generic,
+        receiver_type,
+        receiver_type_qualified,
+        arg_count,
+        receiver_args,
+        outer_types: type_stack.to_vec(),
+        args: None,
+        receiver_property_owner: property_owner,
+        receiver_call_owner,
+        receiver_call_member,
+        receiver_base,
+        receiver_awaited,
+        receiver_local,
+        receiver_lambda,
+        receiver_nullable,
+        lambda_arg_arity,
+        method_type_arg_count: None,
+        lambda_arg_shape: None,
+        arg_types: None,
+        at: Some(at),
+    });
 }
 
 // Line comes from the type node itself, not the enclosing declaration -- a
@@ -682,14 +692,14 @@ pub(super) fn record_single_type(
     let Some(raw) = outer_type_name(node, src) else {
         return;
     };
-    let line = node.start_position().row + 1;
+    let at = Point::start_of(node);
     let arity = Some(type_argument_arity(Some(node), src).unwrap_or(0));
     match raw.rfind('.') {
         Some(dot) => push_ref(
             refs,
             kind,
             raw[dot + 1..].to_string(),
-            line,
+            at,
             Some(ns.to_string()),
             Some(raw.clone()),
             type_stack,
@@ -698,7 +708,7 @@ pub(super) fn record_single_type(
             refs,
             kind,
             raw.clone(),
-            line,
+            at,
             Some(ns.to_string()),
             None,
             type_stack,

@@ -1,10 +1,10 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
+use crate::layout;
 use crate::repo::{git_common_dir, scout_dir};
 
 // ---------------------------------------------------------------------------
@@ -16,14 +16,14 @@ use crate::repo::{git_common_dir, scout_dir};
 // back to `<root>/.scout/graph/`.
 pub(crate) fn graph_dir(root: &Path) -> PathBuf {
     match git_common_dir(root) {
-        Some(common) => common.join("scout").join("graph"),
-        None => scout_dir(root).join("graph"),
+        Some(common) => common.join(layout::SCOUT_DIR).join(layout::GRAPH_DIR),
+        None => scout_dir(root).join(layout::GRAPH_DIR),
     }
 }
 
 /// Path to the graph artifact (`graph.json`) for `root`.
 pub fn graph_json_path(root: &Path) -> PathBuf {
-    graph_dir(root).join("graph.json")
+    graph_dir(root).join(layout::GRAPH_FILE)
 }
 
 /// Path to the project-model staleness sidecar for `root`.
@@ -37,118 +37,60 @@ pub fn graph_json_path(root: &Path) -> PathBuf {
 /// so a repo that never had a `.csproj` never grows the file and one whose
 /// last `.csproj` was removed still sees a difference on the next run.
 pub fn project_units_path(root: &Path) -> PathBuf {
-    graph_dir(root).join("project-units.json")
+    graph_dir(root).join(layout::PROJECT_UNITS_FILE)
 }
 
-// The version in both cache filenames is the fragment SCHEMA version, bumped
-// whenever the extractor starts recording something old cached fragments
-// lack -- v10 added def `type_params`/`base_generic_args` and the new
-// `ctor-param` ref kind (with its `args` field), v11 added markup graph
-// facts (a `.xaml` file's fragment now carries the `x:Class` def and its
-// element/`x:Bind` refs, where every cached markup fragment before it carried
-// names only), v12 added the TS/JS reference fragment, v13 added def
-// `propertyTypes` and ref `receiverPropertyOwner` plus the ref
-// `receiverCallOwner`/`receiverCallMember` pair, plus the foreach
-// element-type fact -- no new field (it settles into the existing
-// `receiver_type`), but a cached fragment from before it can still disagree
-// with a fresh one for the same unchanged file, so it rides the same bump
-// rather than skipping it. v16 added the ref `receiverBase` flag, set only
-// for a `base.` qualifier -- a cached v15 fragment carries none, so every
-// `base.` receiver would silently resolve (or fail to resolve) as if it
-// were a plain `this.` receiver. v17 added no field: the extractor now
-// blanks the inactive arms of `#if`/`#else` groups before parsing, so a
-// cached v16 fragment of an unchanged file can carry twin defs and refs
-// from both arms that a fresh one no longer records -- the same
-// "disagrees for an unchanged file" case that moved v13, so it rides a
-// bump too. v18 added def `methodParams` and ref `receiverLambda`, the
-// untyped-lambda-parameter callee slot -- a cached v17 fragment carries
-// neither, so every per-overload parameter shape and every untyped-lambda
-// callee-slot lookup they back would silently see no candidates. v19
-// added def `overrideMethods` (the `override`-marked method names a type
-// declares) and the fragment-level `registrations` list (each two-type-argument
-// DI service registration a file's invocations record) -- a cached v18
-// fragment carries neither, so every override-chain lookup and every
-// registration-driven `implements` edge would silently see no facts. v20
-// added ref `receiverNullable` and `lambdaArgArity` -- a cached v19
-// fragment carries neither, so a `T?` receiver's own `Nullable<T>.Value`/
-// `HasValue`/`GetValueOrDefault` unwrap would silently keep resolving
-// against `T`'s own same-named member, and a delegate-shaped argument whose
-// own parameter count disagrees with a candidate's delegate parameter
-// shape would silently keep binding it. v21 fills ref `typeArgCount` on
-// every `uses-member` ref -- a cached v20 fragment carries `null` there, so
-// a member qualifier written with a type-argument list would silently keep
-// binding a same-named sibling of the WRONG arity, and a bare qualifier
-// would silently keep binding whichever same-named sibling the def index
-// happened to order first. v22 added def `baseTypeArgs` (a base's NESTED
-// generic-argument descriptors, alongside the already-flat
-// `baseGenericArgs`), the fragment-level `publishes` list (each
-// message-bus publish-site fact a file's invocations record), def
-// `propertyMessageArgs` (the single type arguments a type's own properties
-// wrap), publish `enclosingMethod` (set when a publish hands on its own
-// caller's message, which makes the enclosing method a forwarding
-// wrapper), the fragment-level `handlerRegistrations` list (each
-// one-type-argument handler registration a file's invocations record), and
-// publish sites whose message is named by the call itself under a verb
-// this engine does not ship -- a cached v21 fragment carries none of them,
-// so a nested base's inner type argument (`IConsumer<Batch<T>>`'s `T`),
-// every publish-site fact and every message vocabulary a repository
-// declares about itself would silently be missing from a reused cache.
-// v23 added def `arrayMessageBases` (the array-marked subset of a def's own
-// `bases`, for a base whose message-position argument is an array type) --
-// a cached v22 fragment carries none, so a single message and an array of
-// it would read as the same base-list argument. v22 never shipped in an
-// accepted or released build; every run that wrote one, including this
-// lane's own measurement runs, is superseded by the rename same as any
-// other generation.
-// v24 drops explicit interface implementations (`IFace.Member` declarations)
-// from a def's `methods`, `methodReturns`, `methodReturnArgs`,
-// `nonPublicMethods`, `properties` and `propertyTypes`, and from the
-// class-scope receiver facts a bare property name reads -- a cached v23
-// fragment of an unchanged file still lists them, so `this.M()`, a property
-// hop and a bare name inside the implementing type would keep binding a
-// member C# lookup never finds there.
-// v25 adds `namespace` to a plain `usings` entry: the namespace the directive
-// is declared in, which bare type-name resolution reads to consult a using
-// only at its own namespace level, after that level's types. A cached v24
-// fragment of an unchanged file carries no such key and reads every using as
-// declared at compilation-unit level, so a using written inside a namespace
-// block would lose to a type in a shallower namespace and one written in a
-// sibling block would still apply. The same generation keeps the written
-// qualifier on a publish `message` the call names itself (`new Ns.M()` is
-// `Ns.M`, no longer `M`), so the message resolves through that qualifier; a
-// cached v24 fragment of an unchanged file still carries the bare name, which
-// the call site's namespace can bind to a different same-named type.
-// v26 adds ref `methodTypeArgCount` (the length of a type-argument list
-// written on the invoked member itself), def `methodTypeArities` (each
-// overload's own type-parameter count, aligned with `methodArities`) and
-// extension-entry `typeParamCount`, and keeps two extension overloads that
-// differ only in their type-parameter count as separate entries. A cached v25
-// fragment of an unchanged file carries none of them, so `x.M<A, B>()` would
-// keep binding an `M<T>` overload C# refuses, where a fresh fragment of the
-// same file binds only an overload with two type parameters.
-// v27 adds ref `lambdaArgShape` (whether each positional lambda literal's body
-// can only produce a value, and whether its parameters are implicitly typed),
-// def `methodTypeParamSites` (where each overload's own type parameters occur
-// in its parameter types, aligned with `methodParams`) and def
-// `delegateSignature` (a delegate's return and where its type parameters
-// occur). A cached v26 fragment of an unchanged file carries none of them, so
-// `list.Any(m => true)` would keep binding an `Any(Action<F>)` or an
-// uninferable `Any<T>(FilterDelegate<IX<T>>)` overload C# refuses, where a
-// fresh fragment of the same file skips both.
-// v28 adds the Rust fragment arm (`rs: 1`). No fragment an earlier build
-// wrote changes shape; the bump exists so a build without that arm never
-// meets a Rust fragment, because one cache entry no arm accepts makes the
-// whole cache fail to parse and every file reparse on every run.
-// The rename IS the invalidation mechanism:
-// pre-bump caches stop being found, every file reparses
-// once, no reader carries version-compat logic. Writers delete every
-// superseded generation (see `remove_superseded_caches`).
+/// Path to the Rust crate-model sidecar for `root`.
+///
+/// Holds the serialized Cargo package model (`rsgraph::crates::RustCrates`)
+/// the last rebuild resolved Rust paths against. `map` compares it with a
+/// freshly discovered model to notice a `Cargo.toml` edit, which moves no
+/// walked mtime. Written only when a package is in scope and deleted
+/// otherwise, the same rule as `project_units_path`.
+pub fn rust_crates_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::RUST_CRATES_FILE)
+}
+
+/// Path to the transport-input sidecar for `root`.
+///
+/// Holds the serialized `transport::TransportInputs` the last rebuild read.
+/// `map` compares it with freshly discovered inputs to notice an edit of a
+/// settings file or of a project's implicit usings, which moves no graph
+/// source. Written only when a fragment holds a transport site and deleted
+/// otherwise.
+pub fn transport_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
+}
+
+/// Path to the TypeScript resolution-input sidecar for `root`.
+///
+/// Holds the inputs the last rebuild's TypeScript resolution read. `map`
+/// compares it with a fresh read to notice a configuration edit, which moves
+/// no graph source.
+pub fn ts_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TS_INPUTS_FILE)
+}
+
+// Release preparation advances the paired filename generation once. Source
+// changes within that release invalidate both headers through the build identity.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
-    graph_dir(root).join("fragments-v28.json")
+    graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
+}
+
+/// The fragment generation this build reads and writes.
+///
+/// Parsed from the release-named cache path. Build identities govern reuse within
+/// that release without changing this numeric provenance.
+pub fn fragment_generation() -> u32 {
+    layout::FRAGMENT_CACHE_FILE
+        .trim_start_matches("fragments-v")
+        .trim_end_matches(".json")
+        .parse()
+        .expect("the fragment cache file name carries its generation")
 }
 
 pub(crate) fn fragments_index_path(root: &Path) -> PathBuf {
-    graph_dir(root).join("fragments-index-v28.json")
+    graph_dir(root).join(layout::FRAGMENT_INDEX_FILE)
 }
 
 // Every generation below the current one, not just the immediately previous:
@@ -209,6 +151,80 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v26.json",
     "fragments-v27.json",
     "fragments-index-v27.json",
+    "fragments-v28.json",
+    "fragments-index-v28.json",
+    "fragments-v29.json",
+    "fragments-index-v29.json",
+    "fragments-v30.json",
+    "fragments-index-v30.json",
+    "fragments-v31.json",
+    "fragments-index-v31.json",
+    "fragments-v32.json",
+    "fragments-index-v32.json",
+    "fragments-v33.json",
+    "fragments-index-v33.json",
+    "fragments-v34.json",
+    "fragments-index-v34.json",
+    "fragments-v35.json",
+    "fragments-index-v35.json",
+    "fragments-v36.json",
+    "fragments-index-v36.json",
+    "fragments-v37.json",
+    "fragments-index-v37.json",
+    "fragments-v38.json",
+    "fragments-index-v38.json",
+    "fragments-v39.json",
+    "fragments-index-v39.json",
+    "fragments-v40.json",
+    "fragments-index-v40.json",
+    "fragments-v41.json",
+    "fragments-index-v41.json",
+    "fragments-v42.json",
+    "fragments-index-v42.json",
+    "fragments-v43.json",
+    "fragments-index-v43.json",
+    "fragments-v44.json",
+    "fragments-index-v44.json",
+    "fragments-v45.json",
+    "fragments-index-v45.json",
+    "fragments-v46.json",
+    "fragments-index-v46.json",
+    "fragments-v47.json",
+    "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
+    "fragments-v53.json",
+    "fragments-index-v53.json",
+    "fragments-v54.json",
+    "fragments-index-v54.json",
+    "fragments-v55.json",
+    "fragments-index-v55.json",
+    "fragments-v56.json",
+    "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
+    "fragments-v58.json",
+    "fragments-index-v58.json",
+    "fragments-v59.json",
+    "fragments-index-v59.json",
+    "fragments-v60.json",
+    "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
+    "fragments-v62.json",
+    "fragments-index-v62.json",
+    "fragments-v63.json",
+    "fragments-index-v63.json",
+    "fragments-v64.json",
+    "fragments-index-v64.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
@@ -218,33 +234,13 @@ pub(crate) fn remove_superseded_caches(root: &Path) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Atomic writes -- tmp file in the SAME directory as the target (so
-// the final `rename` is same-filesystem and therefore atomic), unique name
-// so concurrent writers (this process's own sequential graph/fragments/index
-// writes, or a genuinely concurrent process) never collide. Writing to a
-// tmp file and renaming is a deliberate upgrade over an in-place write --
-// output BYTES are unaffected, only the write's crash-safety.
-// ---------------------------------------------------------------------------
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+// Atomic writes go through the crate's one exclusive writer, which puts a
+// temporary file in the target's own directory and renames it into place.
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("artifact");
-    let counter = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = dir.join(format!(".{file_name}.tmp.{}.{counter}", std::process::id()));
-    let write_result = fs::write(&tmp_path, bytes);
-    if write_result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-        write_result?;
-    }
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    crate::atomic_file::replace(path, bytes)
 }
 
 pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {

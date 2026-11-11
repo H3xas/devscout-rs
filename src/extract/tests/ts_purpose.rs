@@ -153,16 +153,7 @@ fn ts_grammar_fixture_widget_panel_with_note_pure_extractor_stays_ast_only() {
 }
 
 fn scratch_root(label: &str) -> std::path::PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "scout-extract-hybrid-test-{label}-{}-{nanos}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    dir
+    crate::test_process::fresh_dir(&format!("scout-extract-hybrid-test-{label}"))
 }
 
 #[test]

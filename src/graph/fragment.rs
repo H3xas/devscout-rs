@@ -4,9 +4,11 @@ use std::path::Path;
 use crate::extract;
 
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape};
+use super::explicit_overloads::ExplicitMark;
 use super::fragment_types::{
-    FragDef, FragEnclosingCall, FragExtensionMethod, FragFact, FragHandlerRegistration,
-    FragLambdaSlot, FragName, FragPublish, FragRef, FragRegistration, FragUsing, Fragment,
+    FragArgType, FragDef, FragEnclosingCall, FragExtensionMethod, FragFact,
+    FragHandlerRegistration, FragLambdaSlot, FragName, FragPublish, FragRef, FragRegistration,
+    FragUsing, Fragment,
 };
 use super::ordered::OrderedMap;
 
@@ -31,6 +33,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 methods: d.methods.clone(),
                 properties: d.properties.clone(),
                 fields: d.fields.clone(),
+                private_members: d.private_members.clone(),
                 method_returns: {
                     let mut m = OrderedMap::new();
                     for (name, returns) in &d.method_returns {
@@ -68,6 +71,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                             FragFact {
                                 type_name: fact.type_name.clone(),
                                 args: fact.args.clone(),
+                                qualified_type: fact.qualified_type.clone(),
                             },
                         );
                     }
@@ -81,6 +85,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                             FragFact {
                                 type_name: fact.type_name.clone(),
                                 args: fact.args.clone(),
+                                qualified_type: fact.qualified_type.clone(),
                             },
                         );
                     }
@@ -140,6 +145,15 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                         type_params: s.type_params.clone(),
                     }),
                 end_line: d.end_line,
+                start_at: Some(d.extent.start),
+                end_at: Some(d.extent.end),
+                explicit_overloads: {
+                    let mut m = OrderedMap::new();
+                    for (name, positions) in &d.explicit_overloads {
+                        m.insert(name.clone(), ExplicitMark::Positions(positions.clone()));
+                    }
+                    m
+                },
             })
             .collect(),
         usings: e
@@ -150,10 +164,12 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                     alias,
                     target,
                     global,
+                    namespace,
                 } => FragUsing::Alias {
                     alias: alias.clone(),
                     target: target.clone(),
                     global: *global,
+                    namespace: namespace.clone(),
                 },
                 extract::UsingRecord::Plain {
                     text,
@@ -179,6 +195,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 type_arg_count: r.type_arg_count,
                 generic: r.generic,
                 receiver_type: r.receiver_type.clone(),
+                receiver_type_qualified: r.receiver_type_qualified.clone(),
                 arg_count: r.arg_count,
                 receiver_args: r.receiver_args.clone(),
                 outer_types: r.outer_types.clone(),
@@ -211,6 +228,30 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                         })
                         .collect()
                 }),
+                arg_types: r.arg_types.as_ref().map(|types| {
+                    types
+                        .iter()
+                        .map(|value| {
+                            value.as_ref().map(|value| match value {
+                                extract::ArgTypeRecord::Known(name) => {
+                                    FragArgType::Known(name.clone())
+                                }
+                                extract::ArgTypeRecord::Member {
+                                    owner,
+                                    member,
+                                    receiver_args,
+                                    call,
+                                } => FragArgType::Member {
+                                    owner: owner.clone(),
+                                    member: member.clone(),
+                                    receiver_args: receiver_args.clone(),
+                                    call: *call,
+                                },
+                            })
+                        })
+                        .collect()
+                }),
+                at: r.at,
             })
             .collect(),
         names: e
@@ -260,6 +301,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 line: r.line,
             })
             .collect(),
+        transport: e.transport.clone(),
     }
 }
 
@@ -273,9 +315,22 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
 pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
     // Lossy read: an invalid byte becomes U+FFFD rather than dropping the
     // file.
-    let text = String::from_utf8_lossy(&fs::read(root.join(rel)).ok()?).into_owned();
-    let facts = crate::markup::markup_facts(rel, &text);
-    Some(Fragment {
+    let text = String::from_utf8_lossy(
+        &crate::repo_path::source_path(root, rel)
+            .and_then(fs::read)
+            .ok()?,
+    )
+    .into_owned();
+    Some(markup_fragment_text(rel, &text))
+}
+
+/// [`markup_fragment`] over text the caller already read, so a `map` that
+/// hashes a file derives its markup fragment from the very bytes the digest
+/// describes rather than reading the file again.
+#[must_use]
+pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
+    let facts = crate::markup::markup_facts(rel, text);
+    Fragment {
         defs: facts
             .defs
             .into_iter()
@@ -288,6 +343,7 @@ pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
                 methods: Vec::new(),
                 properties: Vec::new(),
                 fields: Vec::new(),
+                private_members: Vec::new(),
                 method_returns: OrderedMap::new(),
                 extension_methods: Vec::new(),
                 bases: Vec::new(),
@@ -308,6 +364,9 @@ pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
                 array_message_bases: Vec::new(),
                 delegate_signature: None,
                 end_line: d.line,
+                start_at: None,
+                end_at: None,
+                explicit_overloads: OrderedMap::new(),
             })
             .collect(),
         usings: Vec::new(),
@@ -342,6 +401,9 @@ pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
                 lambda_arg_arity: None,
                 method_type_arg_count: None,
                 lambda_arg_shape: None,
+                receiver_type_qualified: None,
+                arg_types: None,
+                at: None,
             })
             .collect(),
         names: facts
@@ -357,5 +419,6 @@ pub fn markup_fragment(root: &Path, rel: &str) -> Option<Fragment> {
         registrations: Vec::new(),
         publishes: Vec::new(),
         handler_registrations: Vec::new(),
-    })
+        transport: Vec::new(),
+    }
 }

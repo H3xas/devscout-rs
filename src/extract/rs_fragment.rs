@@ -1,8 +1,15 @@
 use std::collections::HashMap;
 
+#[cfg(test)]
+use std::cell::Cell;
+
 use tree_sitter::Node;
 
+use super::point::{Extent, Point};
+use super::rs_attrs::{self, PathFact};
+use super::rs_facts_types::{RsImpl, RsModPath};
 use super::rs_fragment_types::{RsFileExtraction, RsFragment, RsItem};
+use super::rs_paths::{join, path_segments, type_path_node};
 use super::text::truncate;
 use crate::parse;
 
@@ -40,15 +47,61 @@ pub fn extract_rs_file(source: &str) -> RsFileExtraction {
     let src = parse::utf16_bytes(&units);
     let root = tree.root_node();
     let mut found = Vec::new();
-    walk_items(root, &src, &mut found);
+    let mut impls = Impls::default();
+    walk_items(root, &src, &mut found, &mut impls);
     let purpose = compose_purpose(root, &src, &found);
-    RsFileExtraction {
-        purpose,
-        fragment: RsFragment {
-            rs: 1,
-            items: dedupe(found),
-        },
+    let uses = super::rs_uses::collect_uses(root, &src);
+    let numbering = super::rs_sites::Numbering {
+        blocks: &uses.block_ids,
+        impls: &impls.ids,
+    };
+    let sites = super::rs_sites::collect_sites(root, &src, &numbering);
+    let mut fragment = assemble(found, impls.records);
+    fragment.uses = uses.uses;
+    fragment.blocks = uses.blocks;
+    fragment.sites = sites;
+    fragment.opaque_scopes = super::rs_scope::macro_scopes(root, &src);
+    RsFileExtraction { purpose, fragment }
+}
+
+// The fragment's items and the declaration facts marked on them, once
+// duplicate paths are suffixed.
+fn assemble(found: Vec<Found>, mut impls: Vec<RsImpl>) -> RsFragment {
+    let marks: Vec<(Mark, Option<usize>, PathFact)> = found
+        .iter()
+        .map(|f| (f.mark, f.impl_index, f.mod_path.clone()))
+        .collect();
+    let items = dedupe(found);
+    let mut fragment = RsFragment {
+        items,
+        ..RsFragment::default()
+    };
+    for (item, (mark, impl_index, mod_path)) in fragment.items.iter().zip(marks) {
+        if let Some(path) = mod_path {
+            fragment.mod_paths.push(RsModPath {
+                item: item.path.clone(),
+                path,
+            });
+        }
+        match mark {
+            Mark::ModFile => fragment.mod_files.push(item.path.clone()),
+            Mark::Ctor => fragment.ctors.push(item.path.clone()),
+            Mark::Test => fragment.tests.push(item.path.clone()),
+            Mark::None => {}
+        }
+        if let Some(i) = impl_index {
+            impls[i].items.push(item.path.clone());
+        }
     }
+    fragment.impls = impls;
+    fragment
+}
+
+// The `impl` records the item walk writes, and the node id of each.
+#[derive(Default)]
+struct Impls {
+    records: Vec<RsImpl>,
+    ids: HashMap<usize, usize>,
 }
 
 // One item as the walk finds it, before duplicate paths are suffixed.
@@ -59,7 +112,48 @@ struct Found {
     line: usize,
     name_line: usize,
     end_line: usize,
+    extent: Extent,
     file_level: bool,
+    mark: Mark,
+    impl_index: Option<usize>,
+    // A `mod x;` declaration's path fact; `None` keeps the default rule.
+    mod_path: PathFact,
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Default)]
+pub(super) struct ItemCost {
+    pub items: usize,
+    pub ancestry_work: usize,
+    pub parent_calls: usize,
+    pub path_bytes: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static ITEM_COST: Cell<ItemCost> = Cell::new(ItemCost::default());
+}
+
+#[cfg(test)]
+pub(super) fn reset_item_cost() {
+    ITEM_COST.with(|cost| cost.set(ItemCost::default()));
+}
+
+#[cfg(test)]
+pub(super) fn item_cost() -> ItemCost {
+    ITEM_COST.with(Cell::get)
+}
+
+// A declaration fact the resolver needs beyond the item itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    None,
+    // A `mod x;` declaration, whose body is another file.
+    ModFile,
+    // A tuple or unit struct, which is also a value.
+    Ctor,
+    // A function carrying `#[test]`, plainly or through `cfg_attr`.
+    Test,
 }
 
 // The recorded kind for a node kind, as the Rust keyword that declares it.
@@ -82,17 +176,35 @@ fn record_kind(node_kind: &str) -> Option<&'static str> {
 // A pre-order walk over the walked contexts, kept on an explicit stack
 // rather than the call stack: module nesting is unbounded in hostile input,
 // and extraction runs on worker threads with small stacks. Children are
-// pushed in reverse so they pop in source order.
-fn walk_items(root: Node, src: &[u8], out: &mut Vec<Found>) {
-    let mut pending: Vec<(Node, Vec<String>)> = Vec::new();
-    push_children(root, &[], &mut pending);
-    while let Some((node, segments)) = pending.pop() {
+// pushed in reverse so they pop in source order. Each pending node carries
+// its enclosing path and, inside an `impl` with a nameable self type, the
+// index of that impl's record.
+fn walk_items(root: Node, src: &[u8], out: &mut Vec<Found>, impls: &mut Impls) {
+    let mut pending: Vec<Pending> = Vec::new();
+    let top = Context {
+        segments: Vec::new(),
+        in_impl: None,
+        file_level: true,
+        under_path: false,
+    };
+    push_children(root, &top, &mut pending);
+    while let Some((node, ctx)) = pending.pop() {
+        let mut impl_index = None;
+        let mut under_path = ctx.under_path;
         let segment = if let Some(kind) = record_kind(node.kind()) {
-            match record_item(node, kind, src, &segments, out) {
+            let recorded = record_item(node, kind, src, &ctx, out);
+            if kind == "mod" && node.child_by_field_name("body").is_some() {
+                under_path |= rs_attrs::path_fact(node, src).is_some();
+            }
+            match recorded {
                 Some(name) if kind == "mod" || kind == "trait" => Some(name),
                 _ => continue,
             }
         } else if node.kind() == "impl_item" {
+            impl_index = record_impl(node, src, &ctx.segments, &mut impls.records);
+            if let Some(index) = impl_index {
+                impls.ids.insert(node.id(), index);
+            }
             Some(self_type_head(node.child_by_field_name("type"), src))
         } else if node.kind() == "foreign_mod_item" {
             None
@@ -101,23 +213,62 @@ fn walk_items(root: Node, src: &[u8], out: &mut Vec<Found>) {
         };
         // A `mod x;` declaration has no body and adds nothing.
         if let Some(body) = node.child_by_field_name("body") {
-            let mut inner = segments;
-            inner.extend(segment);
+            let mut segments = ctx.segments;
+            segments.extend(segment);
+            let inner = Context {
+                segments,
+                in_impl: impl_index,
+                file_level: false,
+                under_path,
+            };
             push_children(body, &inner, &mut pending);
         }
     }
 }
 
-fn push_children<'t>(
-    body: Node<'t>,
-    segments: &[String],
-    pending: &mut Vec<(Node<'t>, Vec<String>)>,
-) {
+// Where a pending node sits: its enclosing path, the impl record it is
+// inside, whether it is at file level, and whether an enclosing inline
+// module carries a `path` attribute, which makes every out-of-line child
+// below it unreadable.
+#[derive(Clone)]
+struct Context {
+    segments: Vec<String>,
+    in_impl: Option<usize>,
+    file_level: bool,
+    under_path: bool,
+}
+
+type Pending<'t> = (Node<'t>, Context);
+
+fn push_children<'t>(body: Node<'t>, ctx: &Context, pending: &mut Vec<Pending<'t>>) {
     let mut cursor = body.walk();
     let children: Vec<Node> = body.named_children(&mut cursor).collect();
     for child in children.into_iter().rev() {
-        pending.push((child, segments.to_vec()));
+        pending.push((child, ctx.clone()));
     }
+}
+
+// Records an `impl` block whose self type has a path; `None` otherwise.
+fn record_impl(
+    node: Node,
+    src: &[u8],
+    segments: &[String],
+    impls: &mut Vec<RsImpl>,
+) -> Option<usize> {
+    let ty = type_path_node(node.child_by_field_name("type")?)?;
+    let path = path_segments(ty, src)?;
+    impls.push(RsImpl {
+        scope: module_scope(segments),
+        self_type: join(&path),
+        items: Vec::new(),
+    });
+    Some(impls.len() - 1)
+}
+
+// The enclosing path is the scope itself for module-level items: an impl or
+// trait never encloses another impl.
+fn module_scope(segments: &[String]) -> String {
+    segments.join("::")
 }
 
 // Records one item under `segments` and returns its name, or `None` when it
@@ -126,23 +277,58 @@ fn record_item(
     node: Node,
     kind: &'static str,
     src: &[u8],
-    segments: &[String],
+    ctx: &Context,
     out: &mut Vec<Found>,
 ) -> Option<String> {
     let name_node = node.child_by_field_name("name")?;
     let name = item_name(name_node, src)?;
-    let mut path = segments.to_vec();
+    let mark = mark_of(node, kind, src);
+    let mod_path = match mark {
+        Mark::ModFile if ctx.under_path => Some(None),
+        Mark::ModFile => rs_attrs::path_fact(node, src),
+        _ => None,
+    };
+    let mut path = ctx.segments.to_vec();
     path.push(name.clone());
+    let path = path.join("::");
+    #[cfg(test)]
+    ITEM_COST.with(|cost| {
+        let mut value = cost.get();
+        value.items += 1;
+        value.path_bytes += path.len();
+        cost.set(value);
+    });
+    let start = span_start(node);
     out.push(Found {
         name: name.clone(),
         kind,
-        path: path.join("::"),
-        line: span_start_line(node),
+        path,
+        line: start.line(),
         name_line: name_node.start_position().row + 1,
         end_line: end_line(node),
-        file_level: node.parent().is_some_and(|p| p.kind() == "source_file"),
+        extent: Extent {
+            start,
+            end: Point::end_of(node),
+        },
+        file_level: ctx.file_level,
+        mark,
+        impl_index: ctx.in_impl,
+        mod_path,
     });
     Some(name)
+}
+
+fn mark_of(node: Node, kind: &str, src: &[u8]) -> Mark {
+    match kind {
+        "mod" if node.child_by_field_name("body").is_none() => Mark::ModFile,
+        "struct" => match node.child_by_field_name("body") {
+            None => Mark::Ctor,
+            Some(body) if body.kind() == "ordered_field_declaration_list" => Mark::Ctor,
+            Some(_) => Mark::None,
+        },
+        "fn" if rs_attrs::is_test(node, src) => Mark::Test,
+        _ => Mark::None,
+    }
 }
 
 // The name an item is recorded under, or `None` when it has no nameable
@@ -190,19 +376,19 @@ fn type_head(mut node: Node, src: &[u8]) -> String {
     }
 }
 
-// The first line of an item's span: the first outer doc comment or outer
+// The start of an item's span: the first outer doc comment or outer
 // attribute directly above it. A plain comment among them is passed over but
 // never starts the span; an inner doc comment, an inner attribute, any other
 // node or the start of the body ends the backward walk.
-fn span_start_line(node: Node) -> usize {
-    let mut start = node.start_position().row;
+fn span_start(node: Node) -> Point {
+    let mut start = Point::start_of(node);
     let mut current = node.prev_sibling();
     while let Some(prev) = current {
         match prev.kind() {
-            "attribute_item" => start = prev.start_position().row,
+            "attribute_item" => start = Point::start_of(prev),
             "line_comment" | "block_comment" => {
                 if prev.child_by_field_name("outer").is_some() {
-                    start = prev.start_position().row;
+                    start = Point::start_of(prev);
                 } else if prev.child_by_field_name("inner").is_some() {
                     break;
                 }
@@ -211,7 +397,7 @@ fn span_start_line(node: Node) -> usize {
         }
         current = prev.prev_sibling();
     }
-    start + 1
+    start
 }
 
 // The line of an item's last character: a node that ends right after a line
@@ -246,6 +432,8 @@ fn dedupe(found: Vec<Found>) -> Vec<RsItem> {
                 line: f.line,
                 name_line: f.name_line,
                 end_line: f.end_line,
+                start_at: Some(f.extent.start),
+                end_at: Some(f.extent.end),
             }
         })
         .collect()

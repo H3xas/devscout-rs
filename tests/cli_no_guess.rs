@@ -20,27 +20,19 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real settings and registry are
 // never read and never written.
+mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::process::{Output, Stdio};
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-no-guess-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-no-guess-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -52,7 +44,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -69,10 +61,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 /// `WidgetExtensions` and `Counter` share ONE file so a single `impact` seed
@@ -137,7 +125,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -325,15 +313,24 @@ fn no_guess_leaves_a_test_file_reached_by_an_extension_call_and_drops_one_reache
     assert!(ext.contains("Tests/CounterTests.cs (extension)"), "{ext}");
     assert_eq!(
         stdout_of(&fx.run(&["tests", "WidgetExtensions", "--no-guess", "--compact"])),
-        "tests App.Core.WidgetExtensions files=0 refs=0 heuristic=1\nTests/CounterTests.cs 17x\n"
+        "tests App.Core.WidgetExtensions files=0 refs=0 heuristic=1  1 files (showing 1)\nTests/CounterTests.cs 17x\nnext: devscout impact Core/Targets.cs\n"
     );
 
     let guess = stdout_of(&fx.run(&["tests", "Counter"]));
     assert!(guess.contains("Tests/CounterTests.cs (guess)"), "{guess}");
+    assert!(
+        !guess.contains("hint ("),
+        "a guessed row is still a row, so no file-name hint joins it: {guess}"
+    );
     assert_eq!(
         stdout_of(&fx.run(&["tests", "Counter", "--no-guess"])),
-        "tests for App.Core.Counter\nno test references found\n",
-        "nothing but a scored guess reached this symbol from a test file"
+        "tests for App.Core.Counter  0 files (showing 0)\nno test references found\n\
+         hint (file name only, not a test reference):\n\
+         \x20 Tests/CounterTests.cs  references App.Other.Widget\n\
+         next: devscout impact Core/Targets.cs\n",
+        "nothing but a scored guess reached this symbol from a test file, so the \
+         zero case stands -- and `Tests/CounterTests.cs` is named after `Counter`, \
+         so the hint names it and the one production symbol it really references"
     );
 }
 

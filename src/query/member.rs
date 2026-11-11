@@ -28,9 +28,12 @@ pub(crate) fn split_member_seed(seed: &str) -> (&str, Option<&str>) {
 // applies to a type id (see `symbol.rs`), so `Type.Member` and
 // `Namespace.Type.Member` both reach a def however deeply its own namespace
 // nests, without this module restating what "named by a dotted qualifier"
-// means.
+// means. A TypeScript owner id is `file#Class`, so `Class.member` names it by
+// the part after the `#`; a C# id never holds a `#`.
 fn owner_matches_qualifier(owner_id: &str, qualifier: &str) -> bool {
-    owner_id == qualifier || owner_id.ends_with(&format!(".{qualifier}"))
+    owner_id == qualifier
+        || owner_id.ends_with(&format!(".{qualifier}"))
+        || owner_id.ends_with(&format!("#{qualifier}"))
 }
 
 /// Every type declaring a member named `name`, in name-index order, each with
@@ -38,9 +41,9 @@ fn owner_matches_qualifier(owner_id: &str, qualifier: &str) -> bool {
 ///
 /// The same shape `refs.rs`'s own `member_owners` used to build by hand, now
 /// shared so `impact`/`tests` can resolve a member seed too. `qualifier`,
-/// when present, narrows the result to owners [`owner_matches_qualifier`]
+/// when present, narrows the result to owners `owner_matches_qualifier`
 /// admits; `None` (a bare seed) admits every owner, unchanged from the
-/// bare-member behavior this replaces. Restricted to [`MEMBER_KINDS`] and an
+/// bare-member behavior this replaces. Restricted to `MEMBER_KINDS` and an
 /// owner already in the index -- a markup or resource name carries no owner
 /// and never reaches here.
 pub fn qualified_member_owners(
@@ -76,6 +79,43 @@ pub fn qualified_member_owners(
         }
     }
     out
+}
+
+/// The sites `owner` declares a member named `name` at, or `None` when it
+/// declares none.
+///
+/// [`qualified_member_owners`] admits a dotted SUFFIX of an owner id, which
+/// is what a typed seed wants: `Type.Member` reaching an owner nested deeper
+/// than the caller spelled. A caller that already holds one exact owner --
+/// a chosen candidate -- must not admit a suffix, because the suffix rule
+/// names every owner of the same trailing segments again and answers the very
+/// ambiguity the candidate was picked out of. This matches the owner id
+/// exactly, through the same kind and index filters.
+pub fn exact_member_owner(
+    index: &GraphIndex,
+    name: &str,
+    owner: &str,
+) -> Option<(String, Vec<DefSite>)> {
+    let mut sites: Vec<DefSite> = Vec::new();
+    for n in &index.graph.names {
+        if n.name != name
+            || n.owner != owner
+            || n.owner.is_empty()
+            || !index.by_id.contains_key(&n.owner)
+            || !MEMBER_KINDS.contains(&n.kind.as_str())
+        {
+            continue;
+        }
+        sites.push(DefSite {
+            file: n.file.clone(),
+            line: n.line,
+        });
+    }
+    if sites.is_empty() {
+        None
+    } else {
+        Some((owner.to_string(), sites))
+    }
 }
 
 /// One row of an ambiguous member seed: the declaring type, the member name,
@@ -179,5 +219,16 @@ mod tests {
             !owner_matches_qualifier("Acme.Storage.Bin", "torage.Bin"),
             "a suffix match starts on a dot boundary, not mid-segment"
         );
+    }
+
+    #[test]
+    fn angular_templates_ac_1_a_typescript_owner_matches_its_class_name() {
+        let owner = "src/app/card.component.ts#ProfileCard";
+        assert!(owner_matches_qualifier(owner, "ProfileCard"));
+        assert!(owner_matches_qualifier(owner, owner));
+        assert!(!owner_matches_qualifier(owner, "Card"));
+        assert!(!owner_matches_qualifier(owner, "component.ts"));
+        assert!(!owner_matches_qualifier("Acme.ProfileCard", "#ProfileCard"));
+        assert!(owner_matches_qualifier("Acme.ProfileCard", "ProfileCard"));
     }
 }

@@ -1,4 +1,4 @@
-//! Pins the C# construct catalogue in `docs/csharp-coverage.md` to the fixture under
+//! Pins the C# construct catalogue in `docs/reference/csharp-constructs.md` to the fixture under
 //! `fixtures/csharp-syntax/`.
 //!
 //! Three layers, each its own test:
@@ -14,22 +14,21 @@
 //!    are deliberately not asserted here in either direction; the catalogue's follow-up
 //!    column is their only record.
 
+mod test_process;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use tree_sitter::{Node, Parser};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn fixture_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-syntax")
 }
 
 fn catalogue_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/csharp-coverage.md")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/reference/csharp-constructs.md")
 }
 
 /// Every `.cs` file of the fixture, sorted by file name.
@@ -125,7 +124,8 @@ fn every_fixture_file_parses_without_error_or_missing_nodes() {
 
 #[test]
 fn the_catalogue_names_every_fixture_file_and_every_named_fixture_exists() {
-    let catalogue = fs::read_to_string(catalogue_path()).expect("docs/csharp-coverage.md exists");
+    let catalogue =
+        fs::read_to_string(catalogue_path()).expect("docs/reference/csharp-constructs.md exists");
     let on_disk: BTreeSet<String> = fixture_files().iter().map(|p| file_name(p)).collect();
 
     let unlisted: Vec<&String> = on_disk
@@ -134,7 +134,7 @@ fn the_catalogue_names_every_fixture_file_and_every_named_fixture_exists() {
         .collect();
     assert!(
         unlisted.is_empty(),
-        "fixture files missing from docs/csharp-coverage.md: {unlisted:?}"
+        "fixture files missing from docs/reference/csharp-constructs.md: {unlisted:?}"
     );
 
     let named: BTreeSet<String> = catalogue
@@ -148,7 +148,7 @@ fn the_catalogue_names_every_fixture_file_and_every_named_fixture_exists() {
         .collect();
     assert!(
         missing.is_empty(),
-        "docs/csharp-coverage.md names fixture files that do not exist: {missing:?}"
+        "docs/reference/csharp-constructs.md names fixture files that do not exist: {missing:?}"
     );
 }
 
@@ -163,12 +163,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-csharp-syntax-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-csharp-syntax");
         for path in fixture_files() {
             fs::copy(&path, root.join(file_name(&path))).unwrap();
         }
@@ -179,7 +174,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .env("HOME", &self.root)
@@ -502,6 +497,8 @@ const EDGES: &[Edge] = &[
     Edge("TypeOperators.cs", 21, "uses-type", "Syntax.TypeOps.TypeOpGeneric", "", Tier::Precise),
     // R39: Cast typing a local `var x = (T)o`
     Edge("TypeOperators.cs", 52, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
+    // R40: `as` typing a local `var x = o as T`
+    Edge("TypeOperators.cs", 54, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Name", Tier::Precise),
     // R41: Declaration pattern `x is T t` typing `t`
     Edge("TypeOperators.cs", 38, "uses-member", "Syntax.TypeOps.TypeOpTarget", "Value", Tier::Precise),
     // R47: Switch expression arms (incl. `when`, `_`) walked

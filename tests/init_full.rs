@@ -16,32 +16,21 @@
 // `initcmd::cmd_init_full` is never called in-process here on purpose,
 // precisely because it is the one entry point that touches
 // `$HOME/.claude/settings.json`.
+mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::process::Stdio;
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-init-full-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    // macOS's `env::temp_dir()` is itself a symlink (`/var` ->
-    // `/private/var`), and `git` internally realpaths directories it manages
-    // -- canonicalizing once here keeps every path this file constructs
-    // already in the form git (and this crate's non-symlink-following path
-    // helpers) will agree on.
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-init-full-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -53,7 +42,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -70,10 +59,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 /// One isolated env triple per test -- registry + content-db + HOME, all
@@ -124,7 +109,7 @@ fn backup_files(env_vars: &Env) -> Vec<PathBuf> {
 }
 
 fn run_init(cwd: &Path, args: &[&str], env_vars: &Env) -> (String, String, i32) {
-    let output = Command::new(rust_bin())
+    let output = test_process::devscout_command()
         .arg("init")
         .args(args)
         .current_dir(cwd)
@@ -141,7 +126,7 @@ fn run_init(cwd: &Path, args: &[&str], env_vars: &Env) -> (String, String, i32) 
 }
 
 fn run_find(cwd: &Path, query: &str, env_vars: &Env) -> (String, i32) {
-    let output = Command::new(rust_bin())
+    let output = test_process::devscout_command()
         .args(["find", query])
         .current_dir(cwd)
         .env("SCOUT_REGISTRY", &env_vars.registry)
@@ -493,7 +478,10 @@ fn both_flags_together_skip_hooks_and_map_but_census_still_runs() {
     assert_eq!(code, 0, "stdout: {out}\nstderr: {err}");
     assert!(out.contains("hooks: skipped (--no-hooks)"), "got: {out}");
     assert!(out.contains("map: skipped (--no-map)"), "got: {out}");
-    assert!(out.contains("languages: 1 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 1 .md (present, not indexed)"), "got: {out}");
+    assert!(
+        out.contains("languages: 1 .cs (Stable); 1 .ts (Preview); 1 .md (present, not indexed)"),
+        "got: {out}"
+    );
 
     assert_eq!(
         fs::read(&path).unwrap(),
@@ -536,4 +524,104 @@ fn core_failure_short_circuits_before_any_follow_on_step_runs() {
         "a core failure must never touch settings.json"
     );
     assert!(backup_files(&env_vars).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Supporting inputs: the census states which non-language formats the walk
+// counted, on their own line, whatever the hooks and map flags skip.
+// ---------------------------------------------------------------------------
+
+/// The census lines of a run, in print order.
+fn census_lines(stdout: &str) -> Vec<&str> {
+    stdout
+        .lines()
+        .filter(|line| line.starts_with("languages:") || line.starts_with("supporting inputs:"))
+        .collect()
+}
+
+/// A Git root holding one file of every format the census distinguishes.
+fn mixed_source_repo(prefix: &str) -> PathBuf {
+    let root = temp_dir(prefix);
+    run_git(&root, &["init", "-q"]);
+    bootstrap_initial_commit(&root);
+    for (name, text) in [
+        ("Widget.cs", "namespace X { public class Widget {} }\n"),
+        ("component.ts", "export const component = true;\n"),
+        ("notes.md", "# notes\n"),
+        ("data.json", "{}\n"),
+        ("card.html", "<p>{{ title }}</p>\n"),
+        ("panel.xaml", "<UserControl x:Class=\"Demo.Panel\" />\n"),
+        ("Strings.resw", "<root><data name=\"Ship\" /></root>\n"),
+        ("Labels.resx", "<root><data name=\"Port\" /></root>\n"),
+    ] {
+        fs::write(root.join(name), text).unwrap();
+    }
+    root
+}
+
+#[test]
+fn supporting_inputs_ac_4_default_init_and_the_flagged_form_report_the_same_census() {
+    let plain = mixed_source_repo("supporting-plain");
+    let flagged = mixed_source_repo("supporting-flagged");
+    let plain_env = fresh_env("supporting-plain");
+    let flagged_env = fresh_env("supporting-flagged");
+    seed_settings(&plain_env, WELL_FORMED_SETTINGS);
+    seed_settings(&flagged_env, WELL_FORMED_SETTINGS);
+
+    let (plain_out, plain_err, plain_code) = run_init(&plain, &[], &plain_env);
+    let (flagged_out, flagged_err, flagged_code) =
+        run_init(&flagged, &["--no-hooks", "--no-map"], &flagged_env);
+    assert_eq!(plain_code, 0, "stdout: {plain_out}\nstderr: {plain_err}");
+    assert_eq!(
+        flagged_code, 0,
+        "stdout: {flagged_out}\nstderr: {flagged_err}"
+    );
+
+    let expected = [
+        "languages: 1 .cs (Stable); 1 .ts (Preview); 1 .json, 1 .md (present, not indexed)",
+        "supporting inputs: 1 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw, 1 .resx (Resources)",
+    ];
+    assert_eq!(census_lines(&plain_out), expected, "{plain_out}");
+    assert_eq!(census_lines(&flagged_out), expected, "{flagged_out}");
+}
+
+#[test]
+fn supporting_inputs_ac_4_a_git_ignored_supporting_file_is_not_counted() {
+    let root = temp_dir("supporting-ignored");
+    run_git(&root, &["init", "-q"]);
+    bootstrap_initial_commit(&root);
+    fs::write(root.join(".gitignore"), "*.xaml\n").unwrap();
+    fs::write(root.join("panel.xaml"), "<UserControl />\n").unwrap();
+    fs::write(root.join("card.html"), "<p>{{ title }}</p>\n").unwrap();
+    let env_vars = fresh_env("supporting-ignored");
+    seed_settings(&env_vars, WELL_FORMED_SETTINGS);
+
+    let (out, err, code) = run_init(&root, &["--no-hooks", "--no-map"], &env_vars);
+    assert_eq!(code, 0, "stdout: {out}\nstderr: {err}");
+    assert_eq!(
+        census_lines(&out),
+        ["supporting inputs: 1 .html (Angular templates)"],
+        "{out}"
+    );
+}
+
+#[test]
+fn supporting_inputs_ac_4_a_root_outside_a_git_repository_reports_its_inputs() {
+    let root = temp_dir("supporting-nogit");
+    fs::write(root.join("card.html"), "<p>{{ title }}</p>\n").unwrap();
+    fs::write(
+        root.join("Strings.resw"),
+        "<root><data name=\"Ship\" /></root>\n",
+    )
+    .unwrap();
+    let env_vars = fresh_env("supporting-nogit");
+    seed_settings(&env_vars, WELL_FORMED_SETTINGS);
+
+    let (out, err, code) = run_init(&root, &["--no-hooks", "--no-map"], &env_vars);
+    assert_eq!(code, 0, "stdout: {out}\nstderr: {err}");
+    assert_eq!(
+        census_lines(&out),
+        ["supporting inputs: 1 .html (Angular templates); 1 .resw (Resources)"],
+        "{out}"
+    );
 }

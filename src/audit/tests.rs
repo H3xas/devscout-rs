@@ -38,7 +38,7 @@ fn fragments_for(files: &[(&str, &str)]) -> Vec<(String, graph::Fragment)> {
 /// fails closed to `None` here, same as `resolve.rs`'s own helper of the
 /// same name.
 fn no_git_root() -> PathBuf {
-    std::env::temp_dir().join("scout-audit-test-not-a-repo")
+    crate::test_process::fresh_dir("scout-audit-test").join("not-a-repo")
 }
 
 fn graph_value_for(files: &[(&str, &str)]) -> serde_json::Value {

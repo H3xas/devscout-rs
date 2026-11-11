@@ -8,12 +8,11 @@
 //! or fixture is required. See CONTRIBUTING.md, "Reaching release-gate
 //! confidence locally".
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 struct Fixture {
     root: PathBuf,
@@ -23,12 +22,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-conformance-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-conformance");
 
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/conformance");
         let csharp = [
@@ -48,11 +42,8 @@ impl Fixture {
         // Kept OUTSIDE `root`: `map` scans the whole fixture root, and a
         // registry file written inside it would show up as an extra,
         // unrelated ".json (present, not indexed)" file in that scan.
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-conformance-registry-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let registry =
+            test_process::fresh_dir("devscout-conformance-registry").join("registry.json");
         let mut fx = Self {
             root,
             registry,
@@ -63,7 +54,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)

@@ -1,0 +1,71 @@
+# Angular scope oracle
+
+This development-only oracle pins Angular 18.2.10. It calls `parseTemplate` and
+`R3TargetBinder` without compiling, rendering or executing templates. The MIT-licensed
+compiler and TypeScript parser are locked npm development dependencies; neither ships
+with devscout. Use Node 22 or later and `npm ci --ignore-scripts` in this directory.
+
+The source snapshots retain their original bytes and license headers. Angular binder
+inputs come from angular/angular commit 48eac2320d66bca2b07d29f65b15636f4abadb50;
+Material select comes from angular/components commit
+809f927ad2837c71c62fea7c83dd4632a38c5f7f; the inline select template comes from
+NG-ZORRO/ng-zorro-antd commit 23eab984ce098ee995818fe9d78a58a3d4a7a5d1.
+The corresponding MIT licenses are in `corpus/LICENSES/`. Invented boundary inputs
+and the deterministic nested generator use the repository license.
+The frozen compiler options preserve whitespace uniformly; those options are recorded in
+the manifest rather than inferred from each upstream test's default options. Parser diagnostics
+are retained as measurements under that configuration, not claims that the upstream tests fail.
+
+`node register.mjs` extracts literal values with TypeScript 5.5.4, retains upstream
+test names, physical locations and selector-helper metadata, and records any
+nonliteral candidate. The unrelated nonliteral `template` property in the select
+implementation is inventoried but is not a component template. Acquisition and
+registration are explicit preparation steps. Comparison never fetches or rewrites
+the frozen manifest. New measurements retain the original manifest and denominator.
+
+From the repository root, `node bench/angular-scope/baseline.mjs` measures the exact
+original product base. `node bench/angular-scope/check.mjs --check-baseline` verifies
+that frozen measurement. Original declaration identity and occurrence spans are
+unrepresented; a suppressed read is never counted as an identity agreement.
+The separate name/line production projection records its observable differences.
+
+`node bench/angular-scope/check.mjs --check` runs the live pinned compiler, rebuilds the
+test-only Rust trace, compares declaration identities and occurrence multiplicity, then
+maps external, inline, member-present and member-absent wrappers through the production
+binary. Shared-template ownership, physical lines and a warm map are checked separately.
+The trace must carry the same build identity as the production fragment headers.
+Results are written under `out/angular-scope/`. After provisioning, this command needs
+no network. `--check-ci` validates the workflow, locked versions and dependency licenses,
+then runs the same live comparison;
+`--check-docs` checks the published baseline and scope rules. Contract rejection tests run
+with `node --test bench/angular-scope/check.test.mjs`.
+
+The structural-expression cohort is revision 2 in `corpus/structural-manifest.json` and
+`corpus/structural.json`. It extends the same live oracle with 20 positive shorthand and explicit
+`ng-template` cases, including same-name declarations, export identities, multiline reads,
+attribute ordering, enclosing declarations and scope exit. The original 151-template manifest,
+source hashes and baseline remain frozen. The combined digest binds both manifests; missing,
+modified or refused positive cases fail `--check` and `--check-ci`. The named Rust integration test
+`angular_expression_scope_ac_4_live_shared_check` invokes that same live check explicitly:
+
+```sh
+cargo test --test cli_angular_templates angular_expression_scope_ac_4_ -- --ignored
+```
+
+The refusal ledger lists individual inputs and regions by content digest, concrete internal
+reason and the existing `unparsed-expression` diagnostic. Refused regions emit no occurrences
+or member rows. Unmodeled defer triggers, ICU text and malformed/broader lexical forms stay
+in the original denominator. A positive example for every owned visibility rule must bind;
+refusing an entire supported rule is not successful comparison.
+
+`node bench/angular-scope/mutate.mjs` copies the exact template module bytes and tests into
+an isolated scratch crate under `out/`, verifies their hashes, and runs cargo-mutants without
+the unrelated graph modules. Generated outcomes and failing-test logs remain under
+`out/angular-scope-mutants/`. Focused deliberate mutations supplement any rule not broken by
+generated mutations. Timeouts, unviable mutants and equivalent changes are recorded separately
+and never counted as caught. `--check-mutations out/angular-scope-mutants` checks the rule proof.
+
+The locked historical compiler has npm advisories for generated application rendering
+sanitization. This process only parses and binds vendored text, produces JSON, runs
+without install scripts, and never generates or renders application code. Updating
+its version changes the oracle contract and requires a new measured baseline.

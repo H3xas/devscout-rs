@@ -1,5 +1,6 @@
 // `devscout hook read` and `devscout hook bash`: stdin JSON -> decision -> stdout,
-// fail-open, < 10 ms end-to-end.
+// fail-open; a first read is about 26.5 ms p95 on macOS arm64, mostly one git rev-parse spawn.
+// Published figures: docs/benchmarks/results/2026-10-14-hook-latency.md
 //
 // Components:
 //   - the read hook -- `handle_read` below
@@ -15,8 +16,7 @@
 // and would silently re-sort keys, changing the output bytes. So this module
 // parses and re-serializes through `crate::manifest::Value` instead -- a public,
 // order-preserving JSON tree with a correct-escaping Serialize impl (it delegates
-// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead
-// of a map).
+// to serde_json's string serializer, just keeps a `Vec<(String, Value)>` instead of a map).
 //
 // sha256: the `sha2` crate. The unit tests keep the standard NIST vectors as a
 // regression guard on the wrapper.
@@ -35,12 +35,18 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::manifest::{self, Value as JVal};
-use crate::repo;
 use crate::store;
+use crate::{layout, repo};
 
 type HookResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 const MIN_STDOUT_BYTES: usize = 256;
+
+mod diagnostics;
+
+// The `read` offer and the gate that admits it live in their own sibling file,
+// so the hook entry path keeps only the decision it is making.
+mod offer;
 
 // ---------------------------------------------------------------------------
 // CLI entry points (called from cli.rs's `hook read` / `hook bash` arms).
@@ -73,7 +79,10 @@ fn decode_and_handle(raw: &[u8], handler: fn(&JVal) -> HookResult<String>) -> St
         Ok(v) => v,
         Err(_) => return String::new(),
     };
-    handler(&input).unwrap_or_default()
+    handler(&input).unwrap_or_else(|error| {
+        diagnostics::report(error.as_ref());
+        String::new()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +105,7 @@ fn agent_scope(input: &JVal) -> &str {
     input.get("agent_id").and_then(JVal::as_str).unwrap_or("")
 }
 
-fn jval_i64(v: &JVal) -> Option<i64> {
+pub(super) fn jval_i64(v: &JVal) -> Option<i64> {
     match v {
         JVal::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)),
         _ => None,
@@ -227,7 +236,7 @@ fn debug_enabled(root: &Path) -> bool {
     if env::var("SCOUT_DEBUG").ok().as_deref() == Some("1") {
         return true;
     }
-    repo::scout_dir(root).join("debug").exists()
+    repo::scout_dir(root).join(layout::DEBUG_MARKER).exists()
 }
 
 // Appends one JSON line to the debug log. Must never throw or otherwise disturb
@@ -246,7 +255,7 @@ fn debug_log(root: &Path, event: &str, fields: Vec<(&str, JVal)>) {
         Ok(s) => s,
         Err(_) => return,
     };
-    let log_path = repo::scout_dir(root).join("debug.log");
+    let log_path = repo::scout_dir(root).join(layout::DEBUG_LOG_FILE);
     if let Ok(mut f) = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -414,7 +423,19 @@ fn content_dedup(
         )?;
         Ok(None)
     };
-    attempt().unwrap_or(None)
+    attempt().unwrap_or_else(|error| {
+        diagnostics::report(error.as_ref());
+        None
+    })
+}
+
+fn initialized_root(path: &Path) -> HookResult<Option<PathBuf>> {
+    let Some(root) = repo::find_scout_root(path).and_then(|_| repo::resolve_root(path)) else {
+        return Ok(None);
+    };
+    // An ancestor can activate a nested worktree before it has a local read cache.
+    fs::create_dir_all(repo::scout_dir(&root))?;
+    Ok(Some(root))
 }
 
 // The read hook's decision: stub, cross-repo stub, fresh record, or stale-manifest note.
@@ -433,7 +454,7 @@ fn handle_read(input: &JVal) -> HookResult<String> {
         _ => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(Path::new(file_path)) {
+    let root = match initialized_root(Path::new(file_path))? {
         Some(r) => r,
         None => return Ok(String::new()),
     };
@@ -464,10 +485,10 @@ fn handle_read(input: &JVal) -> HookResult<String> {
                 ("bytes", JVal::number(size)),
             ],
         );
+        let head = manifest::git_head(&root);
         if let Some(m) = manifest::read_manifest(&root)? {
             let built_at_head = m.get("built_at_head");
             if jval_truthy(built_at_head) {
-                let head = manifest::git_head(&root);
                 let equal = matches!((head.as_deref(), built_at_head), (Some(h), Some(JVal::String(s))) if h == s);
                 if !equal {
                     return Ok(String::new());
@@ -475,8 +496,12 @@ fn handle_read(input: &JVal) -> HookResult<String> {
             }
         }
         if !repo::scout_dir(&root).join("refresh-needed").exists() {
-            if let Some(offer) = first_read_offer(&root, &rel, input) {
-                return Ok(envelope("additionalContext", JVal::string(offer)));
+            if let Some(head) = head.as_deref() {
+                if offer::offer_permitted(&root, Path::new(file_path), &rel, head) {
+                    if let Some(offer) = offer::first_read_offer(&root, &rel, input) {
+                        return Ok(envelope("additionalContext", JVal::string(offer)));
+                    }
+                }
             }
         }
         return Ok(String::new());
@@ -574,10 +599,10 @@ fn handle_read(input: &JVal) -> HookResult<String> {
         ],
     );
 
+    let head = manifest::git_head(&root);
     if let Some(m) = manifest::read_manifest(&root)? {
         let built_at_head = m.get("built_at_head");
         if jval_truthy(built_at_head) {
-            let head = manifest::git_head(&root);
             let equal = matches!((head.as_deref(), built_at_head), (Some(h), Some(JVal::String(s))) if h == s);
             if !equal {
                 let flag = repo::scout_dir(&root).join("refresh-needed");
@@ -602,105 +627,16 @@ fn handle_read(input: &JVal) -> HookResult<String> {
     }
 
     if !repo::scout_dir(&root).join("refresh-needed").exists() {
-        if let Some(offer) = first_read_offer(&root, &rel, input) {
-            return Ok(envelope("additionalContext", JVal::string(offer)));
+        if let Some(head) = head.as_deref() {
+            if offer::offer_permitted(&root, Path::new(file_path), &rel, head) {
+                if let Some(offer) = offer::first_read_offer(&root, &rel, input) {
+                    return Ok(envelope("additionalContext", JVal::string(offer)));
+                }
+            }
         }
     }
 
     Ok(String::new())
-}
-
-// Builds the one-line `devscout read` offer for a freshly-delivered file:
-// `None` whenever there is nothing honest to offer -- no graph artifact for
-// this root, no defs mapped in this file -- so those reads keep today's
-// empty output exactly. The offered symbol is the def whose declaration span
-// sits nearest to the range this read returned; when the payload does not
-// say where the read sat (the legacy text-only response shape carries no
-// line bounds at all), the fallback is the file's FIRST mapped symbol --
-// noted here because it is a limitation of the payload shape, not a choice
-// about the code: a whole-file read would tie-break to that same first row
-// anyway.
-fn first_read_offer(root: &Path, rel: &str, input: &JVal) -> Option<String> {
-    let g = crate::graph::read_graph(root)?;
-    let defs: Vec<&crate::graph::Def> = g.defs.iter().filter(|d| d.file == rel).collect();
-    if defs.is_empty() {
-        return None;
-    }
-
-    // Requested range: what the tool_response reported about itself
-    // (`file.startLine`, `file.numLines`), falling back to tool_input's
-    // `offset` when the response carries no start of its own. A start with
-    // no length reads as "everything from here down" (`usize::MAX` end),
-    // which makes every span at-or-below the start overlap it; no bounds in
-    // the payload at all reads as a whole-file read, `(1, MAX)` -- whose
-    // tie-break is exactly the first-mapped-symbol fallback documented on
-    // this function.
-    let orig_file = input.get("tool_response").and_then(|r| r.get("file"));
-    let req_start = orig_file
-        .and_then(|f| f.get("startLine"))
-        .and_then(jval_i64)
-        .or_else(|| {
-            input
-                .get("tool_input")
-                .and_then(|t| t.get("offset"))
-                .and_then(jval_i64)
-        })
-        .map(|v| v.max(1) as usize);
-    let num_lines = orig_file.and_then(|f| f.get("numLines")).and_then(jval_i64);
-    let (rs, re) = match (req_start, num_lines) {
-        (Some(s), Some(n)) => (s, s.saturating_sub(1).saturating_add(n.max(0) as usize)),
-        (Some(s), None) => (s, usize::MAX),
-        (None, _) => (1, usize::MAX),
-    };
-    nearest_def(&defs, rs, re).map(|d| offer_text(&g, d))
-}
-
-// Gap between a def's declaration span and the requested range: zero on any
-// overlap, otherwise how many lines apart they sit. Ties break by earlier
-// start line, then by id -- deterministic, independent of map order.
-fn nearest_def<'a>(
-    defs: &[&'a crate::graph::Def],
-    req_start: usize,
-    req_end: usize,
-) -> Option<&'a crate::graph::Def> {
-    defs.iter().copied().min_by(|a, b| {
-        let key = |d: &crate::graph::Def| {
-            let ds = d.line.max(1);
-            // `0` is the "no end recorded" sentinel (TS defs); such a
-            // span measures as its start line alone rather than as a
-            // guessed range.
-            let de = if d.end_line >= ds { d.end_line } else { ds };
-            // Below the range: how far short it falls. Otherwise 0 on a true
-            // overlap, and for a span past the range's end saturating_sub
-            // yields the same positive gap the explicit branch did.
-            let gap = if de < req_start {
-                req_start - de
-            } else {
-                ds.saturating_sub(req_end)
-            };
-            (gap, ds)
-        };
-        key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id))
-    })
-}
-
-// The offer sentence itself. The symbol is named the way the verb can take
-// it: the simple name when no other def shares it (the resolver answers a
-// unique name directly), the full def id when the bare name would print an
-// ambiguity -- never a guess between the two.
-fn offer_text(g: &crate::graph::Graph, chosen: &crate::graph::Def) -> String {
-    let ambiguous = g
-        .defs
-        .iter()
-        .any(|d| d.id != chosen.id && d.name == chosen.name);
-    let subject = if ambiguous {
-        chosen.id.as_str()
-    } else {
-        chosen.name.as_str()
-    };
-    format!(
-        "[devscout: this file is indexed — 'devscout read {subject}' shows its declaration span and inbound references.]"
-    )
 }
 
 // ===========================================================================
@@ -921,7 +857,7 @@ fn handle_bash(input: &JVal) -> HookResult<String> {
         None => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(&target.anchor_path) {
+    let root = match initialized_root(&target.anchor_path)? {
         Some(r) => r,
         None => return Ok(String::new()),
     };
@@ -987,355 +923,4 @@ fn handle_bash(input: &JVal) -> HookResult<String> {
 // ===========================================================================
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    // Same convention as store.rs's own test module (unique_temp_dir/repo):
-    // a per-process, monotonically-increasing suffix keeps parallel `cargo
-    // test` threads from colliding on the same directory name.
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        env::temp_dir().join(format!(
-            "scout-hookio-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ))
-    }
-
-    fn bash_repo() -> PathBuf {
-        let root = unique_temp_dir("bash-repo");
-        fs::create_dir_all(root.join(".scout")).unwrap();
-        root
-    }
-
-    // `'line of output\n'.repeat(40)` -- > MIN_STDOUT_BYTES (256) so it clears
-    // the size gate.
-    fn big_stdout() -> String {
-        "line of output\n".repeat(40)
-    }
-
-    // Builds a harness-shaped bash payload (defaults `stderr: ""`,
-    // `interrupted: false`, `isImage: false`, `noOutputExpected: false`).
-    fn bash_payload(root: &Path, command: &str, stdout: &str, session: &str) -> String {
-        format!(
-            r#"{{"session_id":"{session}","cwd":{cwd},"tool_name":"Bash","tool_input":{{"command":{command},"description":"test"}},"tool_response":{{"stdout":{stdout},"stderr":"","interrupted":false,"isImage":false,"noOutputExpected":false}}}}"#,
-            cwd = serde_json::to_string(&root.to_string_lossy()).unwrap(),
-            command = serde_json::to_string(command).unwrap(),
-            stdout = serde_json::to_string(stdout).unwrap(),
-        )
-    }
-
-    fn run_bash_str(payload: &str) -> String {
-        String::from_utf8(run_bash(payload.as_bytes())).unwrap()
-    }
-
-    // rtk read dedupes; glob or pipe forms do not.
-    #[test]
-    fn rtk_read_dedupes_glob_or_pipe_forms_do_not() {
-        let root = bash_repo();
-        let big = big_stdout();
-        assert_eq!(
-            run_bash_str(&bash_payload(&root, "rtk read src/a.ts", &big, "b1")),
-            ""
-        );
-        assert!(
-            run_bash_str(&bash_payload(&root, "rtk read src/a.ts", &big, "b1"))
-                .contains("devscout: identical output")
-        );
-        assert_eq!(
-            run_bash_str(&bash_payload(&root, "rtk read src/*.ts", &big, "b1")),
-            ""
-        );
-        assert_eq!(
-            run_bash_str(&bash_payload(&root, "rtk read src/*.ts", &big, "b1")),
-            ""
-        );
-        assert_eq!(
-            run_bash_str(&bash_payload(&root, "rtk read a.ts | head", &big, "b1")),
-            ""
-        );
-    }
-
-    // rtk read --max-lines is a distinct cache key from the full read.
-    #[test]
-    fn rtk_read_max_lines_is_distinct_cache_key_from_full_read() {
-        let root = bash_repo();
-        let big = big_stdout();
-        assert_eq!(
-            run_bash_str(&bash_payload(
-                &root,
-                "rtk read src/a.ts --max-lines 50",
-                &big,
-                "b1"
-            )),
-            ""
-        );
-        assert_eq!(
-            run_bash_str(&bash_payload(&root, "rtk read src/a.ts", &big, "b1")),
-            ""
-        );
-        assert!(run_bash_str(&bash_payload(
-            &root,
-            "rtk read src/a.ts --max-lines 50",
-            &big,
-            "b1"
-        ))
-        .contains("devscout: identical output"));
-    }
-
-    // -- count_lines ------------------------------------------------------
-
-    #[test]
-    fn count_lines_matches_node_semantics() {
-        assert_eq!(count_lines(""), 0);
-        assert_eq!(count_lines("a"), 1);
-        assert_eq!(count_lines("a\n"), 1);
-        assert_eq!(count_lines("a\nb"), 2);
-        assert_eq!(count_lines("a\nb\n"), 2);
-        assert_eq!(count_lines("\n"), 1);
-    }
-
-    // -- short_sha ----------------------------------------------------------
-
-    #[test]
-    fn short_sha_takes_first_eight_hex_chars() {
-        let hex = sha256_hex(b"abc");
-        assert_eq!(short_sha(&hex), &hex[..8]);
-        assert_eq!(short_sha(&hex).len(), 8);
-    }
-
-    // -- normalize_command --------------------------------------------------
-
-    #[test]
-    fn normalize_command_strips_rtk_and_rtk_proxy_prefixes() {
-        assert_eq!(normalize_command("git status"), "git status");
-        assert_eq!(normalize_command("  git status  "), "git status");
-        assert_eq!(normalize_command("rtk git status"), "git status");
-        assert_eq!(normalize_command("rtk proxy git status"), "git status");
-        assert_eq!(normalize_command("rtkgit status"), "rtkgit status");
-    }
-
-    // -- match_git_show / classify_bash -------------------------------------
-
-    #[test]
-    fn git_show_matches_bare_form() {
-        let (c, r, p) = match_git_show("git show origin/main:src/a.ts").unwrap();
-        assert_eq!(c, None);
-        assert_eq!(r, "origin/main");
-        assert_eq!(p, "src/a.ts");
-    }
-
-    #[test]
-    fn git_show_matches_dash_c_form() {
-        let (c, r, p) = match_git_show("git -C /tmp/repo show HEAD:src/a.ts").unwrap();
-        assert_eq!(c, Some("/tmp/repo"));
-        assert_eq!(r, "HEAD");
-        assert_eq!(p, "src/a.ts");
-    }
-
-    #[test]
-    fn git_show_rejects_non_matching_shapes() {
-        assert!(match_git_show("git status").is_none());
-        assert!(match_git_show("git show x").is_none()); // no colon
-        assert!(match_git_show("git show :path").is_none()); // empty ref
-        assert!(match_git_show("git show ref:").is_none()); // empty path
-    }
-
-    #[test]
-    fn cat_matches_single_token_only() {
-        assert_eq!(match_cat("cat src/a.ts"), Some("src/a.ts"));
-        assert_eq!(match_cat("cat src/a.ts extra"), None);
-        assert_eq!(match_cat("cat"), None);
-    }
-
-    #[test]
-    fn cat_glob_and_pipe_are_excluded_by_classify() {
-        assert!(has_forbidden_chars("src/*.ts"));
-        assert!(classify_bash("cat src/*.ts", Some("/tmp")).is_none());
-        assert!(classify_bash("cat a.ts | head", Some("/tmp")).is_none()); // doesn't even match `cat` shape
-    }
-
-    #[test]
-    fn classify_git_c_anchors_to_dash_c_dir_ignoring_cwd() {
-        let target = classify_bash(
-            "git -C /repo-root show HEAD:src/a.ts",
-            Some("/somewhere/else"),
-        )
-        .unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
-    }
-
-    #[test]
-    fn classify_cat_resolves_relative_against_cwd() {
-        let target = classify_bash("cat src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
-    }
-
-    // -- match_rtk_read / classify_bash rtk-read branch ----------------------
-
-    #[test]
-    fn rtk_read_matches_bare_form() {
-        assert_eq!(match_rtk_read("read src/a.ts"), Some("src/a.ts"));
-    }
-
-    #[test]
-    fn rtk_read_matches_and_excludes_trailing_flags_from_capture() {
-        // The read pattern is not end-anchored -- flags after the first token
-        // are tolerated but not part of the captured path.
-        assert_eq!(
-            match_rtk_read("read src/a.ts --max-lines 50"),
-            Some("src/a.ts")
-        );
-    }
-
-    #[test]
-    fn rtk_read_rejects_non_matching_shapes() {
-        assert_eq!(match_rtk_read("cat src/a.ts"), None); // wrong verb
-        assert_eq!(match_rtk_read("read"), None); // no trailing space, no path
-        assert_eq!(match_rtk_read("read "), None); // trailing space, empty path (\S+ needs >=1 char)
-        assert_eq!(match_rtk_read("read  src/a.ts"), None); // double space -- \S+ can't start on whitespace
-        assert_eq!(match_rtk_read("aread src/a.ts"), None); // not a prefix match
-    }
-
-    #[test]
-    fn rtk_read_glob_is_excluded_by_classify() {
-        assert!(classify_bash("read src/*.ts", Some("/tmp")).is_none());
-    }
-
-    // Behavioral subtlety: unlike `match_cat` (end-anchored, so it rejects
-    // `cat a.ts | head` outright because the whole remainder must be the path),
-    // `match_rtk_read` is NOT end-anchored. It only ever captures the FIRST
-    // whitespace-delimited token, so "read a.ts | head" DOES classify -- anchor
-    // path "a.ts" -- and the pipe/trailing text never reaches the metacharacter
-    // guard (it isn't part of the captured token). The command still dedupes
-    // correctly (keyed on the FULL normalized string, pipe included, per
-    // `handle_bash`'s cache-key contract), so this is not a correctness bug --
-    // just a sharper trigger condition than `cat`'s for what counts as a
-    // "read-shaped" command.
-    #[test]
-    fn rtk_read_pipe_form_still_classifies_first_token_only() {
-        let target = classify_bash("read a.ts | head", Some("/tmp")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/tmp/a.ts"));
-    }
-
-    #[test]
-    fn classify_rtk_read_resolves_relative_against_cwd() {
-        let target = classify_bash("read src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
-    }
-
-    #[test]
-    fn classify_rtk_read_absolute_path_passes_through() {
-        let target = classify_bash("read /abs/src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/abs/src/a.ts"));
-    }
-
-    #[test]
-    fn classify_rtk_read_flags_stay_out_of_anchor_path_but_flagged_and_bare_forms_are_still_distinct_commands(
-    ) {
-        // classify() only ever sees the anchor path; the cache key distinction
-        // between `read FILE` and `read FILE --max-lines 50` lives one layer up
-        // (handle_bash keys on the full normalized string) -- covered by the
-        // full-pipeline test rtk_read_max_lines_is_distinct_cache_key below.
-        let bare = classify_bash("read src/a.ts", Some("/repo-root")).unwrap();
-        let flagged = classify_bash("read src/a.ts --max-lines 50", Some("/repo-root")).unwrap();
-        assert_eq!(bare.anchor_path, flagged.anchor_path);
-    }
-
-    // -- envelope / stub_envelope shape --------------------------------------
-
-    #[test]
-    fn envelope_field_order_matches_node() {
-        let out = envelope("additionalContext", JVal::string("hi"));
-        assert_eq!(
-            out,
-            r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"hi"}}"#
-        );
-    }
-
-    #[test]
-    fn stub_envelope_legacy_text_shape_when_no_orig_file() {
-        let out = stub_envelope("stub", None, "/a/b.ts", 3);
-        assert_eq!(
-            out,
-            r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"type":"text","text":"stub"}}}"#
-        );
-    }
-
-    #[test]
-    fn stub_envelope_file_shape_defaults_missing_fields() {
-        let orig = JVal::object(vec![("filePath", JVal::string("/a/b.ts"))]);
-        let out = stub_envelope("stub", Some(&orig), "/a/b.ts", 7);
-        assert_eq!(
-            out,
-            r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"type":"text","file":{"filePath":"/a/b.ts","content":"stub","numLines":1,"startLine":1,"totalLines":7}}}}"#
-        );
-    }
-
-    #[test]
-    fn stub_envelope_null_orig_file_falls_back_to_legacy_shape() {
-        let out = stub_envelope("stub", Some(&JVal::Null), "/a/b.ts", 3);
-        assert_eq!(
-            out,
-            r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"type":"text","text":"stub"}}}"#
-        );
-    }
-
-    // -- mirror_with_stdout ---------------------------------------------------
-
-    #[test]
-    fn mirror_with_stdout_preserves_original_key_order() {
-        let resp = JVal::object(vec![
-            ("stdout", JVal::string("orig")),
-            ("stderr", JVal::string("")),
-            ("interrupted", JVal::Bool(false)),
-        ]);
-        let mirrored = mirror_with_stdout(&resp, "stub");
-        let out = serde_json::to_string(&mirrored).unwrap();
-        assert_eq!(out, r#"{"stdout":"stub","stderr":"","interrupted":false}"#);
-    }
-
-    // -- run_read / run_bash fail-open boundary ------------------------------
-
-    #[test]
-    fn run_read_malformed_json_fails_open_empty_output() {
-        assert_eq!(run_read(b"{ not json"), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn run_read_non_utf8_fails_open_empty_output() {
-        assert_eq!(run_read(&[0xff, 0xfe, 0x00]), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn run_read_missing_fields_fails_open_empty_output() {
-        assert_eq!(run_read(b"{}"), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn run_bash_malformed_json_fails_open_empty_output() {
-        assert_eq!(run_bash(b"not json at all"), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn run_bash_missing_fields_fails_open_empty_output() {
-        assert_eq!(run_bash(b"{}"), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn run_read_no_scout_root_fails_open_empty_output() {
-        // A real file_path/tool_response but no `.scout` anywhere above it
-        // (temp dir root) -- must produce empty output, not an error exit.
-        let dir = std::env::temp_dir().join(format!("scout-hookio-noroot-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("a.ts");
-        std::fs::write(&file, "hello\n").unwrap();
-        let payload = format!(
-            r#"{{"session_id":"s1","tool_input":{{"file_path":"{}"}},"tool_response":{{"text":"hello\n"}}}}"#,
-            file.to_string_lossy().replace('\\', "\\\\")
-        );
-        assert_eq!(run_read(payload.as_bytes()), Vec::<u8>::new());
-    }
-}
+mod tests;

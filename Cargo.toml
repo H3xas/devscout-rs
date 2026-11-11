@@ -1,6 +1,6 @@
 [package]
 name = "devscout-rs"
-version = "0.8.0"
+version = "0.10.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/H3xas/devscout-rs"
@@ -15,9 +15,10 @@ name = "devscout"
 path = "src/main.rs"
 
 [dependencies]
+roxmltree = "=0.21.2"
 lexopt = "=0.3.2"
 rayon = "=1.12.0"
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rusqlite = { version = "=0.41.0", features = ["bundled"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"
 sha2 = "=0.11.0"
@@ -29,17 +30,17 @@ sha1 = "=0.11.0"
 # tree-sitter-c-sharp 0.23.5 depends on the lightweight `tree-sitter-language`
 # crate (^0.1) for its ABI, not on `tree-sitter` directly -- grammar crates
 # decoupled from the parser crate's version starting ~0.22. That means the
-# latest tree-sitter (0.26.12) and latest tree-sitter-c-sharp (0.23.5) are a
-# valid pair: both implement/consume the same tree-sitter-language ABI, so
-# there is no version lock between them to satisfy beyond "recent enough".
+# pinned tree-sitter runtime below and tree-sitter-c-sharp are a valid pair:
+# both implement/consume the same tree-sitter-language ABI, so there is no
+# version lock between them to satisfy beyond "recent enough".
 tree-sitter = "=0.27.0"
 tree-sitter-c-sharp = "=0.23.5"
 # The TypeScript/JavaScript grammars, a second grammar set behind the same
 # seam. Both crates declare `tree-sitter-language` (^0.1) as their only
 # *normal* dependency and `tree-sitter` itself only as a *dev* dependency --
 # the same decoupled-ABI pattern the tree-sitter-c-sharp pin above already
-# relies on -- so both compile cleanly against this crate's pinned
-# tree-sitter = "=0.26.12" runtime with zero version conflict.
+# relies on -- so both compile cleanly against the pinned tree-sitter
+# runtime above with zero version conflict.
 tree-sitter-typescript = "=0.23.2"
 tree-sitter-javascript = "=0.25.0"
 # The Rust grammar, a third grammar set behind the same seam. Its only
@@ -48,9 +49,21 @@ tree-sitter-javascript = "=0.25.0"
 # runtime above with no version conflict, like the two grammar pins above.
 tree-sitter-rust = "=0.24.2"
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+# The atomic writer's post-create failure case sets a file-size limit and the
+# SIGXFSZ disposition in a child process. Only Linux and macOS compile it, and
+# only test code calls these typed platform APIs.
+libc = "=0.2.189"
+
+[dev-dependencies]
+yaml-rust2 = { version = "=0.13.0", default-features = false }
+
 [profile.release]
 lto = true
 strip = true
+
+[build-dependencies]
+sha2 = "=0.11.0"
 
 [lints.rust]
 missing_docs = "warn"
@@ -63,5 +76,6 @@ bare_urls = "warn"
 doc_markdown = "warn"
 empty_docs = "warn"
 too_long_first_doc_paragraph = "warn"
-too_many_lines = "deny"
-cognitive_complexity = "deny"
+# `too_many_lines` and `cognitive_complexity` are denied by a crate attribute
+# on each shipped crate root, not here. A package lint table reaches every
+# target, test code included, and test code is exempt from both by design.

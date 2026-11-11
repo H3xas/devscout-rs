@@ -114,9 +114,19 @@
     },
     "kind": "class",
     "manifestGap": 0,
+    "next": [
+      [
+        "tests",
+        "Evidence.Ledger"
+      ],
+      [
+        "impact",
+        "Witness.cs"
+      ]
+    ],
     "outcome": "hit",
     "query": "Ledger",
-    "schema_version": 1,
+    "schema_version": 2,
     "sites": [
       {
         "file": "Witness.cs",
@@ -210,9 +220,19 @@
         },
         "kind": "member",
         "manifestGap": 0,
+        "next": [
+          [
+            "tests",
+            "Evidence.Ledger.Record"
+          ],
+          [
+            "impact",
+            "Witness.cs"
+          ]
+        ],
         "outcome": "hit",
         "query": "Record",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -226,9 +246,19 @@
         "status": "resolved"
       }
     ],
+    "next": [
+      [
+        "tests",
+        "Evidence.Ledger.Record"
+      ],
+      [
+        "impact",
+        "Witness.cs"
+      ]
+    ],
     "outcome": "hit",
     "query": "Record",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   },
   "refs_RecordAsync": {
@@ -295,9 +325,19 @@
         },
         "kind": "member",
         "manifestGap": 0,
+        "next": [
+          [
+            "tests",
+            "Evidence.Ledger.RecordAsync"
+          ],
+          [
+            "impact",
+            "Witness.cs"
+          ]
+        ],
         "outcome": "hit",
         "query": "RecordAsync",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -307,9 +347,19 @@
         "status": "resolved"
       }
     ],
+    "next": [
+      [
+        "tests",
+        "Evidence.Ledger.RecordAsync"
+      ],
+      [
+        "impact",
+        "Witness.cs"
+      ]
+    ],
     "outcome": "hit",
     "query": "RecordAsync",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   },
   "refs_Recurse": {
@@ -358,9 +408,19 @@
         },
         "kind": "member",
         "manifestGap": 0,
+        "next": [
+          [
+            "tests",
+            "Evidence.Caller.Recurse"
+          ],
+          [
+            "impact",
+            "Witness.cs"
+          ]
+        ],
         "outcome": "hit",
         "query": "Recurse",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -370,9 +430,19 @@
         "status": "resolved"
       }
     ],
+    "next": [
+      [
+        "tests",
+        "Evidence.Caller.Recurse"
+      ],
+      [
+        "impact",
+        "Witness.cs"
+      ]
+    ],
     "outcome": "hit",
     "query": "Recurse",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   }
 }

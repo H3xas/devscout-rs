@@ -17,7 +17,7 @@ fn impact_json_leads_with_schema_version_ahead_of_query() {
     };
     let json = impact_model_to_json("Widget", &model);
     assert!(
-        json.starts_with(r#"{"schema_version":1,"query":"Widget","status":"resolved""#),
+        json.starts_with(r#"{"schema_version":2,"query":"Widget","status":"resolved""#),
         "schema_version leads, ahead of the query key that used to be first: {json}"
     );
 }
@@ -31,6 +31,7 @@ fn impact_json_appends_heuristic_count_then_heuristic_after_score_and_heuristic_
         via_count: if heuristic { 0 } else { 1 },
         ambiguous_count: 0,
         top_symbols: vec!["Widget".to_string()],
+        top_symbol_id: None,
         top_symbols_more: 0,
         score: 0.5,
         heuristic_count: if heuristic { 2 } else { 0 },
@@ -89,6 +90,7 @@ fn impact_json_braked_array_carries_hub_file_entries_after_every_interface_entry
         via_count: 1,
         ambiguous_count: 0,
         top_symbols: vec!["Widget".to_string()],
+        top_symbol_id: None,
         top_symbols_more: 0,
         score: 0.5,
         heuristic_count: 0,
@@ -165,6 +167,7 @@ fn impact_json_tier_sits_between_heuristic_and_iface_via() {
         via_count: 0,
         ambiguous_count: 0,
         top_symbols: vec!["Widget".to_string()],
+        top_symbol_id: None,
         top_symbols_more: 0,
         score: 0.5,
         heuristic_count: 2,

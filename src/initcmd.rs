@@ -33,6 +33,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
+use crate::layout;
 use crate::manifest;
 use crate::mapcmd;
 use crate::repo;
@@ -119,11 +121,12 @@ fn nested_git_repos(root: &Path) -> io::Result<Vec<String>> {
 
 // ---------------------------------------------------------------------------
 // `.git/info/exclude` handling -- the body of `cmd_init`'s git-root branch. The
-// exclude file is read with LOSSY UTF-8 decoding (see mapcmd.rs's
-// `read_source_lossy` for the same convention and why `fs::read_to_string` --
-// strict -- is the wrong primitive to reach for by default in this codebase); a
-// git exclude file is effectively guaranteed plain ASCII/UTF-8 in practice, but
-// the lossy read costs nothing and keeps the convention uniform.
+// exclude file is read with LOSSY UTF-8 decoding, the same rule the query
+// side's `query::source::LineCache` applies: one undecodable sequence becomes
+// U+FFFD and no other byte moves, so a strict decode is the wrong primitive to
+// reach for by default in this codebase. A git exclude file is effectively
+// guaranteed plain ASCII/UTF-8 in practice, but the lossy read costs nothing
+// and keeps the convention uniform.
 // ---------------------------------------------------------------------------
 
 fn ensure_scout_excluded(info_dir: &Path) -> io::Result<()> {
@@ -214,40 +217,22 @@ fn read_registry_value() -> Result<manifest::Value, String> {
 // the trailing `\n`: unlike `manifest::write_manifest` (which does NOT append
 // one), the registry writer does.
 //
-// The write is atomic: tmp-file + rename -- the same rationale
+// The write goes through the crate's exclusive writer -- the same rationale
 // `manifest::write_manifest`'s doc comment states -- so a concurrent reader
 // never observes a truncated file. This closes that window without changing the
 // final bytes.
 fn write_registry_value(value: &manifest::Value) -> Result<(), String> {
-    let path = repo::registry_path();
+    write_registry_at(&repo::registry_path(), value)
+}
+
+fn write_registry_at(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
 
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("repos.json"),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, &path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn new_entry_value(
@@ -362,7 +347,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
         match nested_git_repos(&root) {
             Ok(nested) if !nested.is_empty() => {
                 return (
-                    2,
+                    EXIT_USAGE,
                     format!(
                         "refusing to init {}: it contains git repos ({}).\nA .scout above several repos has no single HEAD, so manifest staleness detection silently stops firing. Run devscout init inside each repo instead.",
                         root.display(),
@@ -371,7 +356,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
                 );
             }
             Ok(_) => {}
-            Err(e) => return (1, format!("error: {e}")),
+            Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
         }
     }
 
@@ -395,7 +380,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
             // This aborts with an error rather than panicking.
             None => {
                 return (
-                    1,
+                    EXIT_FAILURE,
                     format!(
                         "error: unable to resolve git common dir for {}",
                         git_root.display()
@@ -404,16 +389,16 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
             }
         };
         if let Err(e) = ensure_scout_excluded(&common.join("info")) {
-            return (1, format!("error: {e}"));
+            return (EXIT_FAILURE, format!("error: {e}"));
         }
         if let Err(e) = fs::create_dir_all(&scout_dir) {
-            return (1, format!("error: {e}"));
+            return (EXIT_FAILURE, format!("error: {e}"));
         }
         if let Err(e) = register_root(&root_abs, "git", label.as_deref(), &scope) {
-            return (1, format!("error: {e}"));
+            return (EXIT_FAILURE, format!("error: {e}"));
         }
         return (
-            0,
+            EXIT_OK,
             format!(
                 "devscout initialized at {}{scope_note}",
                 scout_dir.display()
@@ -422,13 +407,13 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
     }
 
     if let Err(e) = fs::create_dir_all(&scout_dir) {
-        return (1, format!("error: {e}"));
+        return (EXIT_FAILURE, format!("error: {e}"));
     }
     if let Err(e) = register_root(&root_abs, "plain", label.as_deref(), &scope) {
-        return (1, format!("error: {e}"));
+        return (EXIT_FAILURE, format!("error: {e}"));
     }
     (
-        0,
+        EXIT_OK,
         format!(
             "devscout initialized at {} (non-git root: {}){scope_note}",
             scout_dir.display(),
@@ -491,7 +476,7 @@ pub fn cmd_init_full(cwd: &Path, args: &[String]) -> (i32, String) {
         hooks_line(no_hooks),
         map_line(&root, no_map),
     ];
-    (0, lines.join("\n"))
+    (EXIT_OK, lines.join("\n"))
 }
 
 // ---------------------------------------------------------------------------
@@ -544,7 +529,9 @@ fn hooks_line(no_hooks: bool) -> String {
 // no `HOME`, there is no path to touch).
 fn settings_path() -> Result<PathBuf, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
-    Ok(PathBuf::from(home).join(".claude").join("settings.json"))
+    Ok(PathBuf::from(home)
+        .join(layout::AGENT_DIR)
+        .join("settings.json"))
 }
 
 // The absolute path to the CURRENTLY RUNNING binary -- what the installed hook
@@ -561,7 +548,10 @@ fn current_binary_path() -> Result<String, String> {
 fn install_hooks() -> Result<HookOutcome, String> {
     let bin = current_binary_path()?;
     let path = settings_path()?;
+    install_hooks_at(path, bin)
+}
 
+fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
     if !path.exists() {
         return Ok(HookOutcome::NeedsManualInsert {
             reason: format!("no settings file at {}", path.display()),
@@ -771,49 +761,24 @@ fn now_stamp() -> String {
 }
 
 // Copies the ORIGINAL bytes (pre-parse, pre-modification) next to the settings
-// file, timestamped. Never overwrites an existing backup (the
-// nanosecond-resolution stamp makes a same-name collision practically
-// impossible; on the vanishingly unlikely collision `fs::write` just overwrites
-// it, which is still strictly safer than skipping the backup).
+// file, timestamped. Every candidate name is created exclusively, so a backup
+// never overwrites an existing entry: a taken name is skipped and the clock is
+// read again for the next candidate.
 fn backup_settings(path: &Path, original_bytes: &[u8]) -> Result<PathBuf, String> {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.json");
-    let backup_path = path.with_file_name(format!("{name}.bak.{}", now_stamp()));
-    fs::write(&backup_path, original_bytes).map_err(|e| e.to_string())?;
-    Ok(backup_path)
+    crate::atomic_file::create_exclusive(
+        crate::atomic_file::backup_names(path, now_stamp),
+        original_bytes,
+    )
+    .map_err(|e| e.to_string())
 }
 
-// Same atomic tmp-file + rename convention as `write_registry_value` /
-// `manifest::write_manifest` -- never leaves a half-written `settings.json` for
-// Claude Code (or anything else reading it live) to observe mid-write.
+// The settings write goes through the crate's exclusive writer, so Claude Code
+// (or anything else reading it live) never observes a half-written
+// `settings.json`. The target's directory is never created.
 fn write_settings(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
-
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("settings.json"),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -852,20 +817,14 @@ fn map_line(root: &Path, no_map: bool) -> String {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+mod atomic_write_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-initcmd-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-initcmd-rs-{prefix}"))
     }
 
     // -- parse_init_args ----------------------------------------------------

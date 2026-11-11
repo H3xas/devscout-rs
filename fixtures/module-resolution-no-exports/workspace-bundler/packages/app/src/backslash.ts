@@ -1,0 +1,12 @@
+import { y0 } from "@probe/lib/..\\q\\secret";
+import { y1 } from "@probe/lib/..\\..\\q\\secret";
+import { y2 } from "@probe/lib/..\\..\\secret";
+import { y3 } from "@probe/lib/..\\..\\@probe\\q\\secret";
+import { y4 } from "@probe/lib/..\\..\\..\\secret";
+import { y5 } from "@probe/lib/../..\\secret";
+import { y6 } from "@probe/lib/sub\\..\\x";
+import { y7 } from "@probe/lib/..\\odd\\z";
+import { y8 } from "@probe/lib\\..\\q\\secret";
+import { y9 } from "plain\\..\\secret";
+import { y10 } from "plain\\..\\@probe\\q\\secret";
+import { y11 } from "@probe/qx/..\\q\\secret";

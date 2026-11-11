@@ -307,6 +307,31 @@ pub(super) fn def_to_json(d: &DefRecord) -> Json {
             ]),
         ));
     }
+    if !d.private_members.is_empty() {
+        fields.push((
+            "privateMembers",
+            Json::Arr(d.private_members.iter().cloned().map(Json::Str).collect()),
+        ));
+    }
+    // Appended LAST of all, after privateMembers, only when the def declares
+    // an explicit interface implementation. The name order is the extractor's
+    // first-declaration order and each position list is ascending.
+    if !d.explicit_overloads.is_empty() {
+        fields.push((
+            "explicitOverloads",
+            Json::Map(
+                d.explicit_overloads
+                    .iter()
+                    .map(|(name, positions)| {
+                        (
+                            name.clone(),
+                            Json::Arr(positions.iter().copied().map(Json::Num).collect()),
+                        )
+                    })
+                    .collect(),
+            ),
+        ));
+    }
     Json::Obj(fields)
 }
 
@@ -321,6 +346,9 @@ fn fact_to_json(fact: &Fact) -> Json {
             Json::Arr(args.iter().map(|a| Json::Str(a.clone())).collect()),
         ));
     }
+    if let Some(qualified) = &fact.qualified_type {
+        fields.push(("qualifiedType", Json::Str(qualified.clone())));
+    }
     Json::Obj(fields)
 }
 
@@ -330,26 +358,34 @@ fn using_to_json(u: &UsingRecord) -> Json {
             alias,
             target,
             global,
-        } => Json::Obj(vec![
-            ("alias", Json::Str(alias.clone())),
-            ("target", Json::Str(target.clone())),
-            ("global", Json::Bool(*global)),
-        ]),
+            namespace,
+        } => with_namespace(
+            vec![
+                ("alias", Json::Str(alias.clone())),
+                ("target", Json::Str(target.clone())),
+                ("global", Json::Bool(*global)),
+            ],
+            namespace,
+        ),
         UsingRecord::Plain {
             text,
             global,
             namespace,
-        } => {
-            let mut fields = vec![
+        } => with_namespace(
+            vec![
                 ("text", Json::Str(text.clone())),
                 ("global", Json::Bool(*global)),
-            ];
-            if !namespace.is_empty() {
-                fields.push(("namespace", Json::Str(namespace.clone())));
-            }
-            Json::Obj(fields)
-        }
+            ],
+            namespace,
+        ),
     }
+}
+
+fn with_namespace(mut fields: Vec<(&'static str, Json)>, namespace: &str) -> Json {
+    if !namespace.is_empty() {
+        fields.push(("namespace", Json::Str(namespace.to_string())));
+    }
+    Json::Obj(fields)
 }
 
 fn ref_to_json(r: &RefRecord) -> Json {
@@ -441,6 +477,9 @@ fn ref_to_json(r: &RefRecord) -> Json {
             .collect();
         fields.push(("lambdaArgShape", Json::Arr(entries)));
     }
+    if let Some(qualified) = &r.receiver_type_qualified {
+        fields.push(("receiverTypeQualified", Json::Str(qualified.clone())));
+    }
     Json::Obj(fields)
 }
 
@@ -495,7 +534,7 @@ pub fn extraction_to_json(e: &Extraction) -> String {
         Some(p) => Json::Str(p.clone()),
         None => Json::Null,
     };
-    let root = Json::Obj(vec![
+    let mut fields = vec![
         ("purpose", purpose_json),
         ("defs", Json::Arr(e.defs.iter().map(def_to_json).collect())),
         (
@@ -520,8 +559,32 @@ pub fn extraction_to_json(e: &Extraction) -> String {
                     .collect(),
             ),
         ),
-    ]);
-    root.to_pretty_string()
+    ];
+    // Omitted when empty, so a file that states no transport site dumps
+    // exactly as it did before the key existed.
+    if !e.transport.is_empty() {
+        let sites = serde_json::to_value(&e.transport).unwrap_or_default();
+        fields.push(("transport", from_serde(&sites)));
+    }
+    Json::Obj(fields).to_pretty_string()
+}
+
+fn from_serde(value: &serde_json::Value) -> Json {
+    match value {
+        serde_json::Value::Null => Json::Null,
+        serde_json::Value::Bool(b) => Json::Bool(*b),
+        serde_json::Value::Number(n) => match n.as_u64() {
+            Some(u) => Json::Num(usize::try_from(u).unwrap_or(usize::MAX)),
+            None => Json::Int(n.as_i64().unwrap_or_default()),
+        },
+        serde_json::Value::String(s) => Json::Str(s.clone()),
+        serde_json::Value::Array(items) => Json::Arr(items.iter().map(from_serde).collect()),
+        serde_json::Value::Object(map) => Json::Map(
+            map.iter()
+                .map(|(k, v)| (k.clone(), from_serde(v)))
+                .collect(),
+        ),
+    }
 }
 
 /// Render a TS/JS file's dump-extract JSON. The reader expects

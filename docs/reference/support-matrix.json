@@ -1,0 +1,718 @@
+{
+  "schema_version": 2,
+  "version": "0.10.0",
+  "levels": [
+    {
+      "id": "stable",
+      "name": "Stable",
+      "bar": "All five query commands answer from this language's own edges; a construct catalogue page exists at `docs/reference/<name>-constructs.md`; and a cited result shows precise-tier precision of at least 0.98 on a public pinned corpus.",
+      "promise": "A change to answer content is stated in the release notes, as the [stability policy](stability.md) requires."
+    },
+    {
+      "id": "preview",
+      "name": "Preview",
+      "bar": "The language is indexed and graphed, `find` is Supported, and every relationship cell that is Supported or Partial for it names a test.",
+      "promise": "Output may change in any minor release."
+    },
+    {
+      "id": "experimental",
+      "name": "Experimental",
+      "bar": "The language is behind a flag that the generated CLI reference documents.",
+      "promise": "The language may change or be removed in any release."
+    }
+  ],
+  "legend": {
+    "statuses": [
+      {
+        "id": "supported",
+        "mark": "●",
+        "name": "Supported",
+        "meaning": "On by default, and a test asserts it."
+      },
+      {
+        "id": "partial",
+        "mark": "◐",
+        "name": "Partial",
+        "meaning": "Works for the shapes the note names; the rest are listed gaps."
+      },
+      {
+        "id": "not-supported",
+        "mark": "○",
+        "name": "Not supported",
+        "meaning": "No output for this capability."
+      },
+      {
+        "id": "n/a",
+        "mark": "–",
+        "name": "N/A",
+        "meaning": "The concept does not exist in this language."
+      }
+    ],
+    "modifiers": [
+      {
+        "id": "candidate",
+        "meaning": "Rows are possible routes, not verified ones, and a flag removes them"
+      },
+      {
+        "id": "opt-in",
+        "meaning": "Needs an explicit step before it runs"
+      },
+      {
+        "id": "NEW",
+        "meaning": "The status changed after the previous release"
+      }
+    ]
+  },
+  "languages": [
+    {
+      "id": "csharp",
+      "name": "C#",
+      "suffixes": [".cs"],
+      "level": "stable",
+      "catalogue": "docs/reference/csharp-constructs.md",
+      "precision": {
+        "result": "docs/benchmarks/results/2026-10-12-release-0.9.0.md",
+        "corpus": "csharp",
+        "quote": "precise     31202  31103     99       0.997",
+        "value": "0.997"
+      }
+    },
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "suffixes": [".ts", ".tsx", ".mts", ".cts"],
+      "level": "preview"
+    },
+    {
+      "id": "javascript",
+      "name": "JavaScript",
+      "suffixes": [".js", ".jsx", ".mjs", ".cjs"],
+      "level": "preview"
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "suffixes": [".rs"],
+      "level": "preview",
+      "catalogue": "docs/reference/rust-constructs.md"
+    }
+  ],
+  "supporting_inputs": [
+    {
+      "id": "angular-templates",
+      "name": "Angular templates",
+      "suffixes": [".html"],
+      "language": "typescript",
+      "capabilities": ["angular-template-reads"]
+    },
+    {
+      "id": "xaml-markup",
+      "name": "XAML markup",
+      "suffixes": [".xaml"],
+      "language": "csharp",
+      "capabilities": ["xaml-markup"]
+    },
+    {
+      "id": "resources",
+      "name": "Resources",
+      "suffixes": [".resw", ".resx"],
+      "language": "csharp",
+      "capabilities": ["resource-names"]
+    }
+  ],
+  "groups": [
+    {
+      "id": "query",
+      "title": "Query commands",
+      "rows": [
+        {
+          "id": "find",
+          "capability": "`find`: symbol and file-purpose search",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/conformance.rs::find_locates_symbols_in_both_languages" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/conformance.rs::find_locates_symbols_in_both_languages" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_2_map_reports_the_tree_and_find_locates_its_declarations" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_definitions.rs::find_prints_a_declaration_row_for_every_kind" }]
+            }
+          }
+        },
+        {
+          "id": "refs",
+          "capability": "`refs`: who references a symbol",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/conformance.rs::refs_follow_interface_and_type_use" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::refs_on_a_hook_lists_its_call_and_import_rows" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_3_refs_and_read_agree_on_the_referrers" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::refs_lists_calls_type_uses_and_the_implementation" }]
+            }
+          }
+        },
+        {
+          "id": "read",
+          "capability": "`read`: the declaration, its source and its referrers",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/cli_read.rs::read_prints_the_declaration_span_with_verbatim_source_and_inbound" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::read_text_and_compact_render_the_ts_tables" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_3_refs_and_read_agree_on_the_referrers" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_definitions.rs::read_quotes_the_whole_span_by_name_id_and_path" }]
+            }
+          }
+        },
+        {
+          "id": "impact",
+          "capability": "`impact`: files a change can break",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/conformance.rs::impact_reaches_the_direct_consumer" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::impact_at_one_hop_reaches_every_ts_referrer_but_no_namespace_or_side_effect_importer" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_4_impact_reaches_the_importers_without_the_seed" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::impact_counts_the_test_files_it_reaches" }]
+            }
+          }
+        },
+        {
+          "id": "tests",
+          "capability": "`tests`: test files that reach a symbol",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/conformance.rs::tests_finds_the_covering_test_class" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::tests_counts_each_test_file_suffix_by_its_name" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_5_tests_vouches_the_paths_and_nothing_near_them" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::tests_lists_the_test_files_with_their_carriers_and_not_the_helper" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "relationships",
+      "title": "Graph relationships",
+      "rows": [
+        {
+          "id": "inherits",
+          "capability": "Inheritance (`inherits`)",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/csharp_syntax_matrix.rs::every_must_row_that_produces_at_base_keeps_producing" }]
+            },
+            "typescript": { "status": "not-supported" },
+            "javascript": { "status": "not-supported" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "uses-type",
+          "capability": "Type references (`uses-type`)",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/csharp_syntax_matrix.rs::every_must_row_that_produces_at_base_keeps_producing" }]
+            },
+            "typescript": { "status": "not-supported" },
+            "javascript": { "status": "not-supported" },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::refs_lists_calls_type_uses_and_the_implementation" }]
+            }
+          }
+        },
+        {
+          "id": "uses-member",
+          "capability": "Member references (`uses-member`)",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.1",
+              "note": "Precise edges, plus heuristic ext and guess edges; `--no-guess` drops only guess and keeps ext.",
+              "evidence": [
+                { "test": "tests/csharp_syntax_matrix.rs::every_must_row_that_produces_at_base_keeps_producing" },
+                { "test": "tests/cli_no_guess.rs::refs_names_each_tier_with_its_own_word_and_marks_it_with_its_own_compact_character" }
+              ]
+            },
+            "typescript": { "status": "not-supported" },
+            "javascript": { "status": "not-supported" },
+            "rust": { "status": "not-supported" }
+          }
+        },
+        {
+          "id": "implements",
+          "capability": "Implementation and override edges (`implements`)",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.6",
+              "evidence": [{ "test": "tests/cli_dispatch.rs::refs_on_the_service_interface_lists_both_of_its_implementations_by_default" }]
+            },
+            "typescript": { "status": "not-supported" },
+            "javascript": { "status": "not-supported" },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::refs_lists_calls_type_uses_and_the_implementation" }]
+            }
+          }
+        },
+        {
+          "id": "bus-hop",
+          "capability": "Message-bus publish to handler (`bus-hop`)",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "modifiers": ["candidate"],
+              "since": "0.8",
+              "note": "A possible route, not a verified one; `--no-bus` removes it.",
+              "evidence": [{ "test": "tests/cli_bus.rs::refs_on_a_handler_shows_its_publishers_with_message_and_direction" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "transport",
+          "capability": "Message-bus and transport configuration",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/transport_facts.rs::transport_facts_ac_3_every_kind_is_recorded" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "angular-template-reads",
+          "capability": "Angular template reads (`uses-member` from `.html`)",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/cli_angular_templates.rs::angular_templates_ac_2_each_external_form_gives_one_edge" }]
+            },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "import",
+          "capability": "Imports (`import`)",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/cli_ts_resolution.rs::every_barrel_hop_is_an_import_edge_and_nothing_falls_out_external" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.1",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_2_map_reports_the_tree_and_find_locates_its_declarations" }]
+            },
+            "rust": { "status": "not-supported" }
+          }
+        },
+        {
+          "id": "call",
+          "capability": "Calls (`call`)",
+          "cells": {
+            "csharp": { "status": "n/a", "note": "C# calls are recorded as member references." },
+            "typescript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::the_fixture_writes_every_ts_edge_kind_on_its_expected_lines" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_all_mjs.rs::all_mjs_ac_2_map_reports_the_tree_and_find_locates_its_declarations" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.9",
+              "evidence": [{ "test": "tests/cli_rust_edges.rs::refs_lists_calls_type_uses_and_the_implementation" }]
+            }
+          }
+        },
+        {
+          "id": "jsx-use",
+          "capability": "JSX component usage (`jsx-use`)",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_ts_resolution.rs::a_jsx_tag_bound_through_a_barrel_becomes_a_jsx_use_edge" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::the_fixture_writes_every_ts_edge_kind_on_its_expected_lines" }]
+            },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "dispatch",
+          "capability": "Store dispatch (`dispatch`, `ofType`)",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::the_fixture_writes_every_ts_edge_kind_on_its_expected_lines" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.2",
+              "evidence": [{ "test": "tests/cli_ts_query_edges.rs::the_fixture_writes_every_ts_edge_kind_on_its_expected_lines" }]
+            },
+            "rust": { "status": "n/a" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "inputs",
+      "title": "Project and build inputs",
+      "rows": [
+        {
+          "id": "csharp-project-model",
+          "capability": "C# project model",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.4",
+              "note": "`.csproj` ProjectReference, Directory.Build.props and test-project detection; no MSBuild evaluation and no `.sln`.",
+              "evidence": [{ "test": "src/project.rs::discover_builds_units_closure_and_test_flags_for_a_referenced_project_chain" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "conditional-compilation",
+          "capability": "C# conditional compilation",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.4",
+              "note": "The no-build symbol model; no symbol is predefined and DefineConstants is not read.",
+              "evidence": [{ "test": "src/preproc.rs::nested_if_inside_inactive_outer_stays_blanked" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "typescript-module-resolution",
+          "capability": "TypeScript module resolution",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": {
+              "status": "partial",
+              "since": "0.10",
+              "note": "tsconfig paths and baseUrl, package exports and imports, and workspace names; external dependencies stay outside the graph.",
+              "evidence": [{ "test": "tests/cli_module_resolution.rs::module_resolution_ac_5_module_forms_bind_calls_and_count_nonliteral_imports" }]
+            },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "javascript-module-resolution",
+          "capability": "JavaScript module resolution",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": { "status": "n/a" },
+            "javascript": {
+              "status": "partial",
+              "since": "0.9",
+              "note": "Relative imports resolve through every module suffix, and declared modes resolve workspace packages.",
+              "evidence": [{ "test": "tests/cli_module_extensions.rs::module_extensions_ac_2_resolves_relative_imports_to_the_new_suffixes" }]
+            },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "rust-cargo-targets",
+          "capability": "Rust module tree and Cargo targets",
+          "cells": {
+            "csharp": { "status": "n/a" },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": {
+              "status": "partial",
+              "since": "0.9",
+              "note": "Module tree, path modules and Cargo targets; no macro expansion and no cfg evaluation.",
+              "evidence": [{ "test": "tests/cli_rust_targets.rs::nested_targets_call_the_library_by_name_and_their_siblings_resolve" }]
+            }
+          }
+        },
+        {
+          "id": "xaml-markup",
+          "capability": "XAML markup names (`x:Class`, `x:Name`, `x:Bind`)",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.2",
+              "note": "`x:Class`, every `x:Name` and a prefixed element's type reference; `x:Bind` names a member of the markup file's own class, and a runtime binding names no member.",
+              "evidence": [
+                { "test": "src/markup.rs::xaml_records_class_and_every_element_name_in_source_order" },
+                { "test": "src/markup.rs::x_class_becomes_a_def_with_the_code_behind_id" },
+                { "test": "src/markup.rs::a_prefixed_element_becomes_a_uses_type_ref_at_the_mapped_namespace" },
+                { "test": "src/markup.rs::x_bind_earns_a_member_ref_against_the_files_own_class_and_binding_does_not" }
+              ]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "resource-names",
+          "capability": "Resource names from `.resw` and `.resx`",
+          "cells": {
+            "csharp": {
+              "status": "partial",
+              "since": "0.2",
+              "note": "The `name` attribute of each `data` element only; no value, comment or file reference is read.",
+              "evidence": [
+                { "test": "src/markup.rs::resw_keys_come_from_data_elements_only" },
+                { "test": "src/markup.rs::resx_keys_come_from_data_elements_only_same_as_resw" }
+              ]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "layers",
+      "title": "Optional layers",
+      "rows": [
+        {
+          "id": "compiler-facts",
+          "capability": "Compiler-verified facts",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.7",
+              "evidence": [{ "test": "tests/compiler_facts_cli.rs::run_and_import_reach_the_same_outcome_for_the_same_candidate_bytes" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        },
+        {
+          "id": "imported-edges",
+          "capability": "Cross-repository edges",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.6",
+              "evidence": [{ "test": "tests/import_edges_fixture.rs::direct_and_composed_imported_edges_appear_in_text_compact_and_json" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.6",
+              "evidence": [{ "test": "tests/import_edges_fixture.rs::direct_and_composed_imported_edges_appear_in_text_compact_and_json" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.6",
+              "evidence": [{ "test": "tests/import_edges_fixture.rs::direct_and_composed_imported_edges_appear_in_text_compact_and_json" }]
+            },
+            "rust": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.9",
+              "evidence": [{ "test": "tests/import_edges_fixture.rs::direct_and_composed_imported_edges_appear_in_text_compact_and_json" }]
+            }
+          }
+        },
+        {
+          "id": "fact-export",
+          "capability": "Whole-facts export",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/fact_export.rs::fact_export_ac_1_the_stream_is_a_header_fact_lines_and_a_trailer" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/fact_export.rs::fact_export_ac_1_the_stream_is_a_header_fact_lines_and_a_trailer" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/fact_export.rs::fact_export_ac_1_the_stream_is_a_header_fact_lines_and_a_trailer" }]
+            },
+            "rust": {
+              "status": "supported",
+              "since": "0.10",
+              "evidence": [{ "test": "tests/fact_export.rs::fact_export_ac_1_the_stream_is_a_header_fact_lines_and_a_trailer" }]
+            }
+          }
+        },
+        {
+          "id": "agent-hooks",
+          "capability": "Agent read hooks",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "evidence": [{ "test": "tests/hook_read_offer.rs::first_full_read_of_a_mapped_file_names_the_symbol_and_nothing_else" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "evidence": [{ "test": "tests/hook_read_offer.rs::first_full_read_of_a_mapped_file_names_the_symbol_and_nothing_else" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "evidence": [{ "test": "tests/hook_read_offer.rs::first_full_read_of_a_mapped_file_names_the_symbol_and_nothing_else" }]
+            },
+            "rust": {
+              "status": "supported",
+              "evidence": [{ "test": "tests/hook_read_offer.rs::first_full_read_of_a_mapped_file_names_the_symbol_and_nothing_else" }]
+            }
+          }
+        },
+        {
+          "id": "query-telemetry",
+          "capability": "Query telemetry",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.5",
+              "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
+            },
+            "typescript": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.5",
+              "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
+            },
+            "javascript": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.5",
+              "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
+            },
+            "rust": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.9",
+              "evidence": [{ "test": "tests/query_telemetry.rs::refs_read_impact_tests_and_find_each_append_one_correctly_shaped_line" }]
+            }
+          }
+        },
+        {
+          "id": "semantic-audit",
+          "capability": "Semantic audit",
+          "cells": {
+            "csharp": {
+              "status": "supported",
+              "modifiers": ["opt-in"],
+              "since": "0.4",
+              "evidence": [{ "test": "tests/semantic_audit.rs::audit_scores_the_fixture_against_the_committed_oracle_snapshot" }]
+            },
+            "typescript": { "status": "n/a" },
+            "javascript": { "status": "n/a" },
+            "rust": { "status": "n/a" }
+          }
+        }
+      ]
+    }
+  ]
+}

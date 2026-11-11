@@ -18,87 +18,14 @@ use crate::query;
 use crate::render;
 
 use super::why::{why_for_uses_member, Why};
+use next::j_next;
 
-// `pub(crate)`: `audit.rs`'s `--json` rendering builds its own `J` tree with
-// this same encoder rather than hand-rolling a second one.
-pub(crate) enum J {
-    Str(String),
-    UInt(u64),
-    RawNum(String),
-    // Only ever built as `true`: `heuristic: true` is written and the key is
-    // omitted entirely otherwise, so a `false` never reaches this encoder.
-    Bool(bool),
-    Arr(Vec<J>),
-    Obj(Vec<(&'static str, J)>),
-}
+mod value;
+pub(crate) use value::{js_float_string, J};
 
-impl J {
-    fn write(&self, out: &mut String) {
-        match self {
-            J::Str(s) => {
-                out.push_str(&serde_json::to_string(s).expect("string JSON encoding cannot fail"))
-            }
-            J::UInt(n) => out.push_str(&n.to_string()),
-            J::RawNum(s) => out.push_str(s),
-            J::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            J::Arr(items) => {
-                out.push('[');
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    item.write(out);
-                }
-                out.push(']');
-            }
-            J::Obj(entries) => {
-                out.push('{');
-                for (i, (k, v)) in entries.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    out.push_str(&serde_json::to_string(k).expect("key JSON encoding cannot fail"));
-                    out.push(':');
-                    v.write(out);
-                }
-                out.push('}');
-            }
-        }
-    }
-
-    pub(crate) fn to_json_string(&self) -> String {
-        let mut s = String::new();
-        self.write(&mut s);
-        s
-    }
-}
-
-// ECMA-262 `JSON.stringify` number formatting for a finite `f64`. Digit selection
-// is serde_json's shortest-round-trip float formatter, which agrees with the
-// ECMA-262 shortest-round-trip representation. Two adjustments bring it fully in
-// line: the decimal point is dropped for an integral value in plain notation
-// (`1`, not `1.0`), and zero is never signed (`-0` -> `"0"`); serde_json's
-// `Number` keeps a `.0` and would emit `-0`. Exponential notation already matches
-// (`1e+21`, `1e-7`) and passes through unchanged. `score` is always finite in
-// practice; the non-finite branch coerces `NaN`/`Infinity` to `null` (as
-// `JSON.stringify` does) as cheap insurance, not because personalized_page_rank
-// can produce one.
-pub(crate) fn js_float_string(v: f64) -> String {
-    if !v.is_finite() {
-        return "null".to_string();
-    }
-    if v == 0.0 {
-        return "0".to_string();
-    }
-    let s = serde_json::Number::from_f64(v)
-        .expect("finite, checked above")
-        .to_string();
-    if !s.contains('e') && s.ends_with(".0") {
-        s[..s.len() - 2].to_string()
-    } else {
-        s
-    }
-}
+mod paths;
+use paths::site_identifier_json;
+pub(crate) use paths::{identifier_json, path_json};
 
 pub(super) fn j_table<R>(t: &query::Table<R>, row: impl Fn(&R) -> J) -> J {
     J::Obj(vec![
@@ -150,6 +77,8 @@ enum RowKind {
     UsesMember,
     Implements,
     Overrides,
+    // A TS-family table, whose word is fixed by the table itself.
+    Ts(Why),
 }
 
 fn why_for_row(kind: RowKind, heuristic: bool, tier: Option<graph::HeuristicTier>) -> Why {
@@ -159,6 +88,7 @@ fn why_for_row(kind: RowKind, heuristic: bool, tier: Option<graph::HeuristicTier
         RowKind::UsesMember => why_for_uses_member(heuristic, tier),
         RowKind::Implements => Why::Implements,
         RowKind::Overrides => Why::Overrides,
+        RowKind::Ts(why) => why,
     }
 }
 
@@ -176,7 +106,7 @@ fn push_occurrence(fields: &mut Vec<(&'static str, J)>, occurrence_index: Option
 }
 fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
@@ -194,10 +124,10 @@ fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
 }
 fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("toFile", J::Str(r.to_file.clone())),
-        ("to", J::Str(r.to.clone())),
+        ("toFile", path_json(&r.to_file)),
+        ("to", identifier_json(&r.to)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
     // `source` is appended after `heuristic`, the same append-last/omit-when-empty
@@ -214,7 +144,7 @@ fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
 }
 fn j_import_row(r: &query::ImportRow) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
         ("target", J::Str(r.target.clone())),
     ];
@@ -258,11 +188,11 @@ fn j_possible_route(
             J::Obj(vec![
                 (
                     "publisher",
-                    J::Str(format!("{publisher_file}:{publisher_line}")),
+                    site_identifier_json(publisher_file, &publisher_line.to_string()),
                 ),
-                ("message", J::Str(message.to_string())),
-                ("handler", J::Str(handler.to_string())),
-                ("handlerFile", J::Str(handler_file.to_string())),
+                ("message", identifier_json(message)),
+                ("handler", identifier_json(handler)),
+                ("handlerFile", path_json(handler_file)),
             ]),
         ),
         (
@@ -279,11 +209,11 @@ fn j_possible_route(
 
 pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("message", J::Str(r.message.clone())),
-        ("to", J::Str(r.to.clone())),
-        ("toFile", J::Str(r.to_file.clone())),
+        ("message", identifier_json(&r.message)),
+        ("to", identifier_json(&r.to)),
+        ("toFile", path_json(&r.to_file)),
         ("evidence", J::Str(r.evidence.clone())),
         ("direction", J::Str(r.direction.as_str().to_string())),
         ("why", J::Str(Why::BusHop.as_str().to_string())),
@@ -297,9 +227,9 @@ pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
 
 fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("origin", J::Str(r.origin.clone())),
+        ("origin", identifier_json(&r.origin)),
         ("raw", J::Str(r.raw.clone())),
         ("candidateCount", J::UInt(r.candidate_count as u64)),
     ])
@@ -312,6 +242,7 @@ fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
 // key is either in that slot or absent entirely. `outcome` is always `"hit"`
 // here and always last: every path that reaches this builder already
 // resolved.
+#[cfg(test)]
 pub(crate) fn refs_model_to_json(model: &query::RefsModel) -> String {
     refs_model_j(model, query::Outcome::Hit).to_json_string()
 }
@@ -323,7 +254,15 @@ pub(crate) fn refs_model_to_json(model: &query::RefsModel) -> String {
 // `outbound` follows; a caller cannot mistake a start-only answer for a
 // span. `outcome` rides along inside `refs_model_fields`'s own tail and stays
 // last regardless of where `span` is spliced in.
+#[cfg(test)]
 pub(crate) fn read_model_to_json(model: &query::ReadModel) -> String {
+    J::Obj(read_model_fields(model)).to_json_string()
+}
+
+// The resolved `read` field list, `outcome` last. Shared with
+// `json/next.rs`, which splices `next` into the slot before `outcome`, so the
+// two builders cannot disagree about where `span` sits.
+pub(super) fn read_model_fields(model: &query::ReadModel) -> Vec<(&'static str, J)> {
     let mut fields = refs_model_fields(&model.refs, query::Outcome::Hit);
     // `split_off(5)` lifts everything after the first five keys
     // (schema_version/status/query/id/kind) so `span` can take their place in
@@ -333,7 +272,7 @@ pub(crate) fn read_model_to_json(model: &query::ReadModel) -> String {
         fields.push((
             "span",
             J::Obj(vec![
-                ("file", J::Str(sp.file.clone())),
+                ("file", path_json(&sp.file)),
                 ("startLine", J::UInt(sp.start_line as u64)),
                 ("endLine", J::UInt(sp.end_line as u64)),
                 ("source", J::Str(sp.source.clone())),
@@ -342,7 +281,7 @@ pub(crate) fn read_model_to_json(model: &query::ReadModel) -> String {
         ));
     }
     fields.extend(tail);
-    J::Obj(fields).to_json_string()
+    fields
 }
 
 // The bare-member `refs` JSON: `{status:'members', query, members, outcome}`,
@@ -351,25 +290,40 @@ pub(crate) fn read_model_to_json(model: &query::ReadModel) -> String {
 // wrapper's own `outcome` is appended last so a caller reading only the top
 // level still finds it there, and the SAME word is stamped on every member so
 // the two levels cannot disagree about whether the answer is empty.
+#[cfg(test)]
 pub(crate) fn member_refs_to_json(
     query_str: &str,
     models: &[query::RefsModel],
     outcome: query::Outcome,
 ) -> String {
-    J::Obj(vec![
-        ("schema_version", J::UInt(query::SCHEMA_VERSION)),
-        ("status", J::Str("members".to_string())),
-        ("query", J::Str(query_str.to_string())),
-        (
-            "members",
-            J::Arr(models.iter().map(|m| refs_model_j(m, outcome)).collect()),
-        ),
-        ("outcome", J::Str(outcome.as_str().to_string())),
-    ])
-    .to_json_string()
+    let members = models.iter().map(|m| refs_model_j(m, outcome)).collect();
+    J::Obj(member_refs_fields(query_str, members, None, outcome)).to_json_string()
 }
 
-fn refs_model_j(model: &query::RefsModel, outcome: query::Outcome) -> J {
+// The bare-member wrapper's field list, `outcome` last. Shared with
+// `json/next.rs`, whose wrapper carries the union of the members' own
+// suggestions in the same slot, so the two shapes stay one shape.
+pub(super) fn member_refs_fields(
+    query_str: &str,
+    members: Vec<J>,
+    next: Option<&[Vec<String>]>,
+    outcome: query::Outcome,
+) -> Vec<(&'static str, J)> {
+    let mut fields = vec![
+        ("schema_version", J::UInt(query::SCHEMA_VERSION)),
+        ("status", J::Str("members".to_string())),
+        ("query", identifier_json(query_str)),
+        ("members", J::Arr(members)),
+    ];
+    if let Some(next) = next {
+        fields.push(("next", j_next(next)));
+    }
+    fields.push(("outcome", J::Str(outcome.as_str().to_string())));
+    fields
+}
+
+#[cfg(test)]
+pub(super) fn refs_model_j(model: &query::RefsModel, outcome: query::Outcome) -> J {
     J::Obj(refs_model_fields(model, outcome))
 }
 
@@ -422,6 +376,7 @@ fn j_inbound_tables(t: &query::InboundTables) -> J {
             &t.overrides,
             j_inbound_row,
         ))
+        .chain(ts_tables::ts_table_fields(&t.ts, j_inbound_row))
         .collect::<Vec<_>>(),
     )
 }
@@ -455,16 +410,20 @@ fn j_outbound_tables(t: &query::OutboundTables) -> J {
             "imports",
             j_table(&t.imports, j_import_row),
         )))
+        .chain(ts_tables::ts_table_fields(&t.ts, j_outbound_row))
         .collect::<Vec<_>>(),
     )
 }
 
-fn refs_model_fields(model: &query::RefsModel, outcome: query::Outcome) -> Vec<(&'static str, J)> {
+pub(super) fn refs_model_fields(
+    model: &query::RefsModel,
+    outcome: query::Outcome,
+) -> Vec<(&'static str, J)> {
     let mut fields = vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("resolved".to_string())),
-        ("query", J::Str(model.query.clone())),
-        ("id", J::Str(model.id.clone())),
+        ("query", identifier_json(&model.query)),
+        ("id", identifier_json(&model.id)),
         ("kind", J::Str(model.kind.clone())),
         (
             "sites",
@@ -474,7 +433,7 @@ fn refs_model_fields(model: &query::RefsModel, outcome: query::Outcome) -> Vec<(
                     .iter()
                     .map(|s| {
                         J::Obj(vec![
-                            ("file", J::Str(s.file.clone())),
+                            ("file", path_json(&s.file)),
                             ("line", J::UInt(s.line as u64)),
                         ])
                     })
@@ -542,13 +501,13 @@ fn refs_model_fields(model: &query::RefsModel, outcome: query::Outcome) -> Vec<(
 
 fn j_impact_row(r: &query::ImpactRow) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("viaCount", J::UInt(r.via_count as u64)),
         ("ambiguousCount", J::UInt(r.ambiguous_count as u64)),
         (
             "topSymbols",
-            J::Arr(r.top_symbols.iter().map(|s| J::Str(s.clone())).collect()),
+            J::Arr(r.top_symbols.iter().map(|s| identifier_json(s)).collect()),
         ),
         ("topSymbolsMore", J::UInt(r.top_symbols_more as u64)),
         ("score", J::RawNum(js_float_string(r.score))),
@@ -567,7 +526,7 @@ fn j_impact_row(r: &query::ImpactRow) -> J {
     if !r.iface_via.is_empty() {
         fields.push((
             "ifaceVia",
-            J::Arr(r.iface_via.iter().map(|s| J::Str(s.clone())).collect()),
+            J::Arr(r.iface_via.iter().map(|s| identifier_json(s)).collect()),
         ));
     }
     // Appended after `ifaceVia`, present only when at least one edge kind could
@@ -621,10 +580,13 @@ fn j_impact_row(r: &query::ImpactRow) -> J {
 // heuristicAffected, testsAffected, [braked]}`, in that key order. Shared by
 // the plain and imports-aware builders below so the fields both answers
 // carry can never drift apart between the two.
-fn impact_model_fields(query_str: &str, model: &query::ImpactModel) -> Vec<(&'static str, J)> {
+pub(super) fn impact_model_fields(
+    query_str: &str,
+    model: &query::ImpactModel,
+) -> Vec<(&'static str, J)> {
     vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
-        ("query", J::Str(query_str.to_string())),
+        ("query", identifier_json(query_str)),
         ("status", J::Str("resolved".to_string())),
         (
             "kind",
@@ -632,7 +594,7 @@ fn impact_model_fields(query_str: &str, model: &query::ImpactModel) -> Vec<(&'st
         ),
         (
             "seedFiles",
-            J::Arr(model.seed_files.iter().map(|f| J::Str(f.clone())).collect()),
+            J::Arr(model.seed_files.iter().map(|f| path_json(f)).collect()),
         ),
         ("hops", J::UInt(model.hops as u64)),
         ("totalAffected", J::UInt(model.total_affected as u64)),
@@ -669,13 +631,13 @@ fn impact_model_fields(query_str: &str, model: &query::ImpactModel) -> Vec<(&'st
                         .iter()
                         .map(|b| {
                             J::Obj(vec![
-                                ("iface", J::Str(b.iface.clone())),
+                                ("iface", identifier_json(&b.iface)),
                                 ("fanin", J::UInt(b.fanin as u64)),
                             ])
                         })
                         .chain(model.braked_files.iter().map(|b| {
                             J::Obj(vec![
-                                ("file", J::Str(b.file.clone())),
+                                ("file", path_json(&b.file)),
                                 ("indegree", J::UInt(b.indegree as u64)),
                             ])
                         }))
@@ -701,6 +663,7 @@ fn impact_outcome(model: &query::ImpactModel, imported_hit: bool) -> query::Outc
 
 /// The resolved `impact` JSON shape, with the query key first, in
 /// [`impact_model_fields`]'s key order, `outcome` last.
+#[cfg(test)]
 pub(crate) fn impact_model_to_json(query_str: &str, model: &query::ImpactModel) -> String {
     let mut fields = impact_model_fields(query_str, model);
     let outcome = impact_outcome(model, false);
@@ -710,9 +673,9 @@ pub(crate) fn impact_model_to_json(query_str: &str, model: &query::ImpactModel) 
 
 // An imported row's JSON shape: `{file, hop, repo, importedKind, why}`, `why`
 // last like every other hit row this module builds.
-fn j_imported_row(r: &query::ImportedRow) -> J {
+pub(super) fn j_imported_row(r: &query::ImportedRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("repo", J::Str(r.repo.clone())),
         ("importedKind", J::Str(r.imported_kind.clone())),
@@ -720,40 +683,41 @@ fn j_imported_row(r: &query::ImportedRow) -> J {
     ])
 }
 
-/// The resolved `impact` JSON shape with an import configured: every key
-/// [`impact_model_to_json`] writes, then `importedAffected`, `importedDropped`,
-/// `importedRows` and the export's `provenance` block, all appended before
-/// `outcome` -- additive only, so a consumer already reading the plain shape
-/// sees exactly what it saw before, plus these four keys. `outcome` reports
-/// `"hit"` when either the native model or the imported section found
-/// something, so an import can turn an otherwise-empty answer into a hit.
-pub(crate) fn impact_model_to_json_with_imports(
-    query_str: &str,
-    model: &query::ImpactModel,
+// The four keys an imported cross-repo export adds to an `impact` answer,
+// in their fixed order and before `outcome`. Shared with `json/next.rs` so
+// the imports-aware shape is stated once.
+pub(super) fn imported_section_fields(
     imported: &query::ImportedSection,
     provenance: &graph::Provenance,
-) -> String {
-    let mut fields = impact_model_fields(query_str, model);
-    fields.push(("importedAffected", J::UInt(imported.affected as u64)));
-    fields.push(("importedDropped", J::UInt(imported.dropped as u64)));
-    fields.push((
-        "importedRows",
-        J::Arr(imported.rows.iter().map(j_imported_row).collect()),
-    ));
-    fields.push((
-        "provenance",
-        J::Obj(vec![
-            ("id", J::Str(provenance.id.clone())),
-            ("producer", J::Str(provenance.producer.clone())),
-            ("formatVersion", J::UInt(provenance.format_version)),
-        ]),
-    ));
-    let outcome = impact_outcome(model, !imported.rows.is_empty());
-    fields.push(("outcome", J::Str(outcome.as_str().to_string())));
-    J::Obj(fields).to_json_string()
+) -> Vec<(&'static str, J)> {
+    vec![
+        ("importedAffected", J::UInt(imported.affected as u64)),
+        ("importedDropped", J::UInt(imported.dropped as u64)),
+        (
+            "importedRows",
+            J::Arr(imported.rows.iter().map(j_imported_row).collect()),
+        ),
+        (
+            "provenance",
+            J::Obj(vec![
+                ("id", J::Str(provenance.id.clone())),
+                ("producer", J::Str(provenance.producer.clone())),
+                ("formatVersion", J::UInt(provenance.format_version)),
+            ]),
+        ),
+    ]
 }
 
-// Split into its own sibling module to keep this file under its flat line
+// Split into their own sibling modules to keep this file under its flat line
 // limit -- see `json/tests_model.rs`'s own doc comment.
+mod next;
+pub(crate) mod sections;
 mod tests_model;
+pub(crate) use next::{
+    impact_model_to_json_with_imports_and_next, impact_model_to_json_with_next,
+    member_refs_to_json_with_next, read_model_to_json_with_next, refs_model_to_json_with_next,
+    tests_model_to_json_with_next,
+};
+#[cfg(test)]
 pub(crate) use tests_model::tests_model_to_json;
+mod ts_tables;

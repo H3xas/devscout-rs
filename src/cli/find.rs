@@ -4,12 +4,15 @@
 use std::path::Path;
 use std::time::Instant;
 
+use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
 use crate::manifest;
 use crate::query;
+use crate::usage::FIND_USAGE;
 
-use super::answer::{finish_query, EXIT_NO_RESULT};
+use super::answer::finish_query;
 use super::root::require_repo;
+use super::session::{self, begin_validation};
 
 // Output caps: an uncapped find can dump the whole near-match pool (measured
 // 270-450KB on broad multi-token queries against a 5k-file manifest). The
@@ -34,10 +37,12 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     let start = Instant::now();
     let root = match require_repo(cwd) {
         Ok(r) => r,
-        Err(e) => return (1, format!("error: {e}")),
+        Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
     };
+    // One validation per invocation, opened before any index artifact is read.
+    begin_validation(&root, cwd);
     if query_str.is_empty() {
-        return (2, "usage: devscout find <query> [--resources]".to_string());
+        return (EXIT_USAGE, FIND_USAGE.to_string());
     }
     // The declaration block leads: a caller who named a member wants the site,
     // and the manifest block keeps its own tail line at the bottom where it
@@ -51,63 +56,73 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     // `decl_lines`, so it considers tiers 1-2 only: a query that matches nothing
     // but resource keys is a miss for it, correctly, even though `named` itself is
     // non-empty.
-    let graph = graph::read_graph(&root);
+    let graph = session::graph(&root);
     // One graph read per query: the ranking map folds off the SAME read the
     // declaration block uses. No graph file (never mapped) reads as an empty
     // map -- every entry ranks at 0 inbound and the manifest answers in its
     // on-disk order, exactly as it did before this existed.
     let inbound_counts = graph
-        .as_ref()
+        .as_deref()
         .map(query::file_inbound_counts)
         .unwrap_or_default();
-    let (decl_lines, resource_count): (Vec<String>, usize) = match graph.as_ref() {
-        None => (Vec::new(), 0),
-        Some(g) => {
-            let named = query::find_names(g, query_str);
-            let mut primary: Vec<&graph::GraphName> = Vec::new();
-            let mut resource_count = 0usize;
-            for n in named.iter() {
-                if query::name_tier(&n.kind) <= 2 {
-                    primary.push(n);
-                } else {
-                    resource_count += 1;
-                }
-            }
-            let pool: Vec<&graph::GraphName> = if resources { named } else { primary };
-            let mut out: Vec<String> = pool
-                .iter()
-                .take(FIND_NAMES_CAP)
-                .map(|n| {
-                    let text = query::source_line(&root, &n.file, n.line);
-                    if text.is_empty() {
-                        format!("{}:{}", n.file, n.line)
+    let (decl_lines, resource_count, trailer): (Vec<String>, usize, Option<String>) =
+        match graph.as_ref() {
+            None => (Vec::new(), 0, None),
+            Some(g) => {
+                let named = query::find_names(g, query_str);
+                let mut primary: Vec<&graph::GraphName> = Vec::new();
+                let mut resource_count = 0usize;
+                for n in named.iter() {
+                    if query::name_tier(&n.kind) <= 2 {
+                        primary.push(n);
                     } else {
-                        format!("{}:{}  {text}", n.file, n.line)
+                        resource_count += 1;
                     }
-                })
-                .collect();
-            if pool.len() > FIND_NAMES_CAP {
-                out.push(format!(
-                    "… +{} more declarations (refine query)",
-                    pool.len() - FIND_NAMES_CAP
-                ));
+                }
+                let pool: Vec<&graph::GraphName> = if resources { named } else { primary };
+                let mut source_cache = query::LineCache::new();
+                let mut out: Vec<String> = pool
+                    .iter()
+                    .take(FIND_NAMES_CAP)
+                    .map(|n| query::declaration_row(&root, &n.file, n.line, &mut source_cache))
+                    .collect();
+                if pool.len() > FIND_NAMES_CAP {
+                    out.push(format!(
+                        "… +{} more declarations (refine query)",
+                        pool.len() - FIND_NAMES_CAP
+                    ));
+                }
+                // The suggestion names the first DECLARATION the answer PRINTS,
+                // not the first row: a markup or resource row printed ahead of a
+                // code declaration names nothing `read` could open, so it is
+                // stepped over rather than standing in for the declaration
+                // behind it -- and a declaration the cap dropped is not in the
+                // answer at all, so naming it would point at a row the reader
+                // cannot see.
+                let mut printed = pool.iter().take(FIND_NAMES_CAP);
+                let trailer = if pool.is_empty() {
+                    None
+                } else {
+                    let index = session::index(&root, g, query::IndexOptions::default());
+                    printed.find_map(|n| crate::render::next_line(&query::find_next(&index, n)))
+                };
+                (out, resource_count, trailer)
             }
-            (out, resource_count)
-        }
-    };
+        };
     match manifest::find_in_manifest_detailed(&root, query_str, &inbound_counts) {
         Ok(r) => {
             let answer = find_result_out(
-                graph.as_ref(),
+                graph.as_deref(),
                 query_str,
                 resources,
                 resource_count,
                 decl_lines,
+                trailer,
                 r,
             );
             finish_query(&root, "find", query_str, start, false, answer)
         }
-        Err(e) => (1, format!("error: {e}")),
+        Err(e) => (EXIT_FAILURE, format!("error: {e}")),
     }
 }
 
@@ -120,6 +135,7 @@ fn find_result_out(
     resources: bool,
     resource_count: usize,
     decl_lines: Vec<String>,
+    trailer: Option<String>,
     r: manifest::FindResult,
 ) -> (i32, String, query::Outcome, usize) {
     if r.hits.is_empty() && decl_lines.is_empty() {
@@ -154,10 +170,23 @@ fn find_result_out(
         let purpose = h.purpose.as_deref().unwrap_or("undefined");
         let agent = if h.source == "agent" { " [agent]" } else { "" };
         let line = decl_line_by_file.get(&h.path).copied().unwrap_or(1);
-        format!("{}:{line}: {purpose}{agent}", h.path)
+        format!(
+            "{}:{line}: {purpose}{agent}",
+            crate::repo_path::human_path(&h.path)
+        )
     }));
     if r.hits.len() > cap {
         lines.push(format!("… +{} more (refine query)", r.hits.len() - cap));
     }
-    (0, lines.join("\n"), query::Outcome::Hit, candidate_count)
+    // Appended last, after every pool's own tail line, so the trailer stays the
+    // final stdout line under every combination of flags.
+    if let Some(line) = trailer {
+        lines.push(line);
+    }
+    (
+        EXIT_OK,
+        lines.join("\n"),
+        query::Outcome::Hit,
+        candidate_count,
+    )
 }

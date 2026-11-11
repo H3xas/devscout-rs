@@ -1,0 +1,1 @@
+<Project><Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)..', 'Shared.props'))/Shared.props"/></Project>

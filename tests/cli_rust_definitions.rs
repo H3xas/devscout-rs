@@ -6,25 +6,18 @@
 // HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB pointed at a scratch directory
 // outside the mapped root, so no real settings, registry or content store is
 // read or written. The fixture tree is copied, never mapped in place.
+mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Output, Stdio};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-const CENSUS_MIXED: &str = "languages: 1 .cs (fully supported); 1 .ts (indexed and graphed, narrower edge coverage); 2 .rs (definitions only: find and read); 1 .md (present, not indexed)";
+const CENSUS_MIXED: &str =
+    "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-cli-rust-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-rust-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_src() -> PathBuf {
@@ -74,7 +67,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -343,19 +336,35 @@ const UNRECORDED: &[&str] = &[
     "ShelfMap",
 ];
 
-// The header, the def line and exactly the span's source lines; the inbound
-// table follows at once, so a span one line too long or too short fails.
-fn expected_read_head(fx: &Fixture, item: &Item) -> String {
+// The first line names the item, its kind and the answer's own inbound count;
+// the count's VALUE is pinned by the count-line tests, so what this checks is
+// that the count sits on that line and that the def line and exactly the span's
+// source lines start on the next one -- a span one line too long or too short
+// still fails here.
+fn assert_read_opens_with(fx: &Fixture, item: &Item, text: &str) {
     let lines = fx.source_lines(item.file);
-    format!(
-        "{}  ({})\ndef: {}:{}-{}\n{}\ninbound:\n",
-        item.id,
-        item.kind,
+    let span = format!(
+        "def: {}:{}-{}\n{}\ninbound:\n",
         item.file,
         item.line,
         item.end_line,
         lines[item.line - 1..item.end_line].join("\n")
-    )
+    );
+    let mut rest = text.split('\n');
+    let first = rest.next().unwrap_or_default();
+    assert!(
+        first.starts_with(&format!("{}  ({})  ", item.id, item.kind)),
+        "read should lead with the item and its kind, then the count: {text}"
+    );
+    assert!(
+        first.contains(" inbound (showing "),
+        "the first line states the full inbound count: {text}"
+    );
+    let tail = rest.collect::<Vec<_>>().join("\n");
+    assert!(
+        tail.starts_with(&span),
+        "read should print the declaration span next: {text}"
+    );
 }
 
 #[test]
@@ -403,17 +412,13 @@ fn unrecorded_constructs_have_no_declaration_row() {
 fn read_quotes_the_whole_span_by_name_id_and_path() {
     let fx = Fixture::with_rust_fixture("read");
     for item in ITEMS {
-        let head = expected_read_head(&fx, item);
         let mut spellings = vec![item.name, item.id];
         spellings.extend(item.path);
         for query in spellings {
             let out = fx.run(&["read", query]);
             assert!(out.status.success(), "read {query}: {out:?}");
             let text = String::from_utf8(out.stdout).unwrap();
-            assert!(
-                text.starts_with(&head),
-                "read {query} should open with:\n{head}\ngot:\n{text}"
-            );
+            assert_read_opens_with(&fx, item, &text);
         }
     }
 }
@@ -442,10 +447,7 @@ fn shared_paths_are_ambiguous_and_the_suffixed_id_reads_the_second() {
     let read = fx.run(&["read", second.id]);
     assert!(read.status.success(), "{read:?}");
     let text = String::from_utf8(read.stdout).unwrap();
-    assert!(
-        text.starts_with(&expected_read_head(&fx, &second)),
-        "{text}"
-    );
+    assert_read_opens_with(&fx, &second, &text);
     assert!(
         text.contains("write!(f, \"Gadget\")"),
         "the Debug body: {text}"
@@ -459,9 +461,15 @@ fn shared_paths_are_ambiguous_and_the_suffixed_id_reads_the_second() {
     );
     let twin = fx.run(&["read", "src/shelf.rs#home_shelf-1"]);
     assert!(twin.status.success(), "{twin:?}");
-    assert!(String::from_utf8(twin.stdout).unwrap().starts_with(
-        "src/shelf.rs#home_shelf-1  (fn)\ndef: src/shelf.rs:115-118\n#[cfg(not(unix))]\n"
-    ));
+    let twin = String::from_utf8(twin.stdout).unwrap();
+    assert!(
+        twin.starts_with("src/shelf.rs#home_shelf-1  (fn)  "),
+        "the suffixed id names the second item: {twin}"
+    );
+    assert!(
+        twin.contains("\ndef: src/shelf.rs:115-118\n#[cfg(not(unix))]\n"),
+        "the second item's own span: {twin}"
+    );
 }
 
 #[test]
@@ -549,8 +557,8 @@ fn unchanged_remap_reuses_everything_and_one_edit_moves_only_its_rows() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v28.json",
-        "graph/fragments-index-v28.json",
+        "graph/fragments-v65.json",
+        "graph/fragments-index-v65.json",
     ];
     let before: Vec<Vec<u8>> = artifacts
         .iter()
@@ -634,7 +642,7 @@ fn rust_files_index_in_a_tree_with_no_cargo_manifest() {
     );
     let read = fx.stdout(&["read", "Ledger::close"]);
     assert!(
-        read.starts_with("crates/count/src/ledger.rs#Ledger::close  (fn)\n"),
+        read.starts_with("crates/count/src/ledger.rs#Ledger::close  (fn)  "),
         "{read}"
     );
 
@@ -648,7 +656,7 @@ fn rust_files_index_in_a_tree_with_no_cargo_manifest() {
 }
 
 #[test]
-fn rust_rows_are_a_suffix_and_move_only_two_stats() {
+fn rust_rows_are_a_suffix_and_move_only_their_own_stats() {
     let with = mixed_root("suffix-with", true);
     let without = mixed_root("suffix-without", false);
     for fx in [&with, &without] {
@@ -659,6 +667,8 @@ fn rust_rows_are_a_suffix_and_move_only_two_stats() {
     let g_without = without.json("graph/graph.json");
 
     let is_rust = |r: &serde_json::Value| r["file"].as_str().unwrap().ends_with(".rs");
+    let is_rust_edge =
+        |e: &serde_json::Value| e["from_file"].as_str().unwrap_or("").ends_with(".rs");
     for key in ["defs", "names"] {
         let rows = g_with[key].as_array().unwrap();
         let first_rust = rows.iter().position(is_rust).expect("rust rows present");
@@ -667,6 +677,12 @@ fn rust_rows_are_a_suffix_and_move_only_two_stats() {
             "{key}: rust rows are a suffix"
         );
     }
+    let edges = g_with["edges"].as_array().unwrap();
+    let first_rust_edge = edges.iter().position(is_rust_edge).unwrap_or(edges.len());
+    assert!(
+        edges[first_rust_edge..].iter().all(is_rust_edge),
+        "edges: rust edges are a suffix"
+    );
     let rust_defs = g_with["defs"]
         .as_array()
         .unwrap()
@@ -684,6 +700,31 @@ fn rust_rows_are_a_suffix_and_move_only_two_stats() {
             .cloned()
             .collect();
         g_with[key] = serde_json::Value::Array(kept);
+    }
+    let rust_edges: Vec<serde_json::Value> = g_with["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| is_rust_edge(e))
+        .cloned()
+        .collect();
+    let kept: Vec<serde_json::Value> = g_with["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| !is_rust_edge(e))
+        .cloned()
+        .collect();
+    g_with["edges"] = serde_json::Value::Array(kept);
+    assert_eq!(
+        rust_edges.len(),
+        1,
+        "the `impl Ledger` self type: {rust_edges:?}"
+    );
+    for edge in &rust_edges {
+        let kind = edge["kind"].as_str().unwrap();
+        let count = &mut g_with["stats"]["edges_by_kind"][kind];
+        *count = serde_json::Value::from(count.as_u64().unwrap() - 1);
     }
     let stats_with = g_with["stats"].clone();
     assert_eq!(

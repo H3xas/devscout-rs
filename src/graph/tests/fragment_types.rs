@@ -1,6 +1,10 @@
 use super::*;
 use crate::extract;
 
+mod argument_types;
+mod cache_shapes;
+mod html_fragment;
+
 // --- FragDef's new keys, appended last, omitted when empty ----------------------
 
 fn frag_def(
@@ -41,6 +45,7 @@ fn frag_def_with_bases(
         methods: methods.iter().map(|s| s.to_string()).collect(),
         properties: properties.iter().map(|s| s.to_string()).collect(),
         fields: fields.iter().map(|s| s.to_string()).collect(),
+        private_members: Vec::new(),
         method_returns: mr,
         extension_methods: extension_methods
             .iter()
@@ -71,6 +76,9 @@ fn frag_def_with_bases(
         delegate_signature: None,
         test_methods: Vec::new(),
         end_line: 0,
+        start_at: None,
+        end_at: None,
+        explicit_overloads: OrderedMap::new(),
     }
 }
 
@@ -252,6 +260,7 @@ fn frag_def_appends_property_types_last_after_test_methods() {
         FragFact {
             type_name: "Gauge".into(),
             args: None,
+            qualified_type: None,
         },
     );
     d.property_types.insert(
@@ -259,6 +268,7 @@ fn frag_def_appends_property_types_last_after_test_methods() {
         FragFact {
             type_name: "Toolbox".into(),
             args: Some(vec!["Gadget".into()]),
+            qualified_type: None,
         },
     );
     let json = serde_json::to_string(&d).unwrap();
@@ -303,6 +313,7 @@ fn frag_ref(generic: bool, receiver_type: Option<&str>, arg_count: Option<usize>
         type_arg_count: None,
         generic,
         receiver_type: receiver_type.map(String::from),
+        receiver_type_qualified: None,
         arg_count,
         receiver_args: None,
         outer_types: Vec::new(),
@@ -318,6 +329,8 @@ fn frag_ref(generic: bool, receiver_type: Option<&str>, arg_count: Option<usize>
         lambda_arg_arity: None,
         method_type_arg_count: None,
         lambda_arg_shape: None,
+        arg_types: None,
+        at: None,
     }
 }
 
@@ -380,129 +393,6 @@ fn frag_ref_without_a_fact_keeps_its_pre_stage_2_bytes() {
         reparsed.receiver_args, None,
         "and an absent receiverArgs reads back as \"not generic\""
     );
-}
-
-// --- The cache holds two fragment shapes -------------------
-
-// The untagged discrimination is what keeps one cache file able to hold
-// both shapes: read the wrong arm and a whole repo's fragments come back
-// silently empty. Both directions are pinned here, on the exact
-// serialized bytes.
-#[test]
-fn any_fragment_round_trips_both_shapes_and_never_reads_one_as_the_other() {
-    let cs = AnyFragment::Cs(Fragment {
-        defs: Vec::new(),
-        usings: Vec::new(),
-        refs: Vec::new(),
-        names: Vec::new(),
-        registrations: Vec::new(),
-        publishes: Vec::new(),
-        handler_registrations: Vec::new(),
-    });
-    let cs_json = serde_json::to_string(&cs).unwrap();
-    assert_eq!(cs_json, r#"{"defs":[],"usings":[],"refs":[],"names":[]}"#);
-    assert!(matches!(
-        serde_json::from_str::<AnyFragment>(&cs_json).unwrap(),
-        AnyFragment::Cs(_)
-    ));
-
-    let ts = AnyFragment::Ts(extract::TsFragment {
-        ts: 1,
-        defs: vec![extract::TsFragmentDef {
-            name: "x".into(),
-            kind: "const".into(),
-            line: 1,
-            end_line: 1,
-        }],
-        imports: Vec::new(),
-        reexports: Vec::new(),
-        refs: Vec::new(),
-        default: None,
-    });
-    let ts_json = serde_json::to_string(&ts).unwrap();
-    assert_eq!(
-        ts_json,
-        r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[]}"#
-    );
-    assert!(matches!(
-        serde_json::from_str::<AnyFragment>(&ts_json).unwrap(),
-        AnyFragment::Ts(_)
-    ));
-    assert_eq!(
-        serde_json::from_str::<AnyFragment>(&ts_json).unwrap(),
-        ts,
-        "and round-trips to the same value"
-    );
-}
-
-const CS_BYTES: &str = r#"{"defs":[],"usings":[],"refs":[],"names":[]}"#;
-const TS_BYTES: &str = r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[]}"#;
-
-#[test]
-fn a_rust_fragment_serializes_exactly_round_trips_and_reads_only_as_rs() {
-    let rs = AnyFragment::Rs(extract::RsFragment {
-        rs: 1,
-        items: vec![extract::RsItem {
-            name: "fmt".into(),
-            kind: "fn".into(),
-            path: "Gadget::fmt-1".into(),
-            line: 3,
-            name_line: 4,
-            end_line: 6,
-        }],
-    });
-    let rs_json = serde_json::to_string(&rs).unwrap();
-    assert_eq!(
-        rs_json,
-        r#"{"rs":1,"items":[{"name":"fmt","kind":"fn","path":"Gadget::fmt-1","line":3,"nameLine":4,"endLine":6}]}"#
-    );
-    assert_eq!(serde_json::from_str::<AnyFragment>(&rs_json).unwrap(), rs);
-    assert!(serde_json::from_str::<extract::TsFragment>(&rs_json).is_err());
-    assert!(serde_json::from_str::<Fragment>(&rs_json).is_err());
-
-    for other in [CS_BYTES, TS_BYTES] {
-        assert!(serde_json::from_str::<extract::RsFragment>(other).is_err());
-        assert!(!matches!(
-            serde_json::from_str::<AnyFragment>(other).unwrap(),
-            AnyFragment::Rs(_)
-        ));
-    }
-    assert!(matches!(
-        serde_json::from_str::<AnyFragment>(CS_BYTES).unwrap(),
-        AnyFragment::Cs(_)
-    ));
-    assert!(matches!(
-        serde_json::from_str::<AnyFragment>(TS_BYTES).unwrap(),
-        AnyFragment::Ts(_)
-    ));
-}
-
-#[test]
-fn an_empty_rust_fragment_is_the_tag_and_an_empty_list() {
-    let json = serde_json::to_string(&AnyFragment::from(extract::RsFragment::default())).unwrap();
-    assert_eq!(json, r#"{"rs":1,"items":[]}"#);
-    assert!(matches!(
-        serde_json::from_str::<AnyFragment>(&json).unwrap(),
-        AnyFragment::Rs(_)
-    ));
-}
-
-#[test]
-fn a_fragment_without_rs_never_reads_as_rs() {
-    let item = r#"{"name":"f","kind":"fn","path":"f","line":1,"nameLine":1,"endLine":1}"#;
-    for bytes in [
-        r#"{"items":[]}"#.to_string(),
-        format!(r#"{{"items":[{item}]}}"#),
-        format!(r#"{{"ts":1,"items":[{item}]}}"#),
-    ] {
-        assert!(
-            !matches!(
-                serde_json::from_str::<AnyFragment>(&bytes),
-                Ok(AnyFragment::Rs(_))
-            ),
-            "{bytes} must never read as a Rust fragment"
-        );
-    }
 }
 
 // --- v8: FragRef's outerTypes, appended last -----------------------------
@@ -642,4 +532,69 @@ fn fragment_round_trip_keeps_method_params_and_receiver_lambda() {
     assert!(!r_plain_json.contains("receiverLambda"), "{r_plain_json}");
     let r_plain_reparsed: FragRef = serde_json::from_str(&r_plain_json).unwrap();
     assert_eq!(r_plain_reparsed.receiver_lambda, None);
+}
+
+// --- FragFact's qualifiedType and FragRef's receiverTypeQualified, appended
+// after every field the previous generation wrote -----------------------
+
+#[test]
+fn frag_fact_appends_qualified_type_last_after_args() {
+    let qualified = FragFact {
+        type_name: "Gauge".into(),
+        args: Some(vec!["Gadget".into()]),
+        qualified_type: Some("Hosts.Gauge".into()),
+    };
+    let json = serde_json::to_string(&qualified).unwrap();
+    assert_eq!(
+        json,
+        r#"{"type":"Gauge","args":["Gadget"],"qualifiedType":"Hosts.Gauge"}"#
+    );
+    let reparsed: FragFact = serde_json::from_str(&json).unwrap();
+    assert_eq!(reparsed.qualified_type, Some("Hosts.Gauge".to_string()));
+
+    // A fact written by the previous generation carries no such key, and its
+    // bytes stay exactly as they were.
+    let bare: FragFact = serde_json::from_str(r#"{"type":"Gauge","args":["Gadget"]}"#).unwrap();
+    assert_eq!(bare.qualified_type, None);
+    assert_eq!(
+        serde_json::to_string(&FragFact {
+            type_name: "Gauge".into(),
+            args: Some(vec!["Gadget".into()]),
+            qualified_type: None,
+        })
+        .unwrap(),
+        r#"{"type":"Gauge","args":["Gadget"]}"#
+    );
+}
+
+#[test]
+fn frag_ref_appends_receiver_type_qualified_last_after_lambda_arg_shape() {
+    let r = FragRef {
+        receiver_type_qualified: Some("Hosts.Binder".into()),
+        ..frag_ref(false, Some("Binder"), Some(1))
+    };
+    let json = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        json,
+        r#"{"kind":"uses-member","name":"repo","member":"Save","line":7,"namespace":"App.Shape","receiverType":"Binder","argCount":1,"receiverTypeQualified":"Hosts.Binder"}"#
+    );
+    let reparsed: FragRef = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        reparsed.receiver_type_qualified,
+        Some("Hosts.Binder".to_string())
+    );
+}
+
+#[test]
+fn frag_ref_without_a_qualified_path_keeps_its_previous_bytes() {
+    let json = serde_json::to_string(&frag_ref(false, Some("Binder"), Some(1))).unwrap();
+    assert!(
+        !json.contains("receiverTypeQualified"),
+        "an unqualified receiver adds no key: {json}"
+    );
+    let reparsed: FragRef =
+        serde_json::from_str(r#"{"kind":"uses-member","name":"repo","member":"Save","line":7,"namespace":"App.Shape","receiverType":"Binder","argCount":1}"#)
+            .unwrap();
+    assert_eq!(reparsed.receiver_type_qualified, None);
+    assert_eq!(reparsed.receiver_type.as_deref(), Some("Binder"));
 }

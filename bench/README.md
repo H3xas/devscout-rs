@@ -7,6 +7,14 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 | --- | --- |
 | `corpus.lock` | the pinned public corpora — repository, SHA, licence, status |
 | `clone-corpus.sh` | shallow-clones one locked corpus at its pin and removes `origin` |
+| `ts_parity.py`, `ts-parity.sh` | the TypeScript reference parity run: seed rule, truth, arm runner and scorer ([pre-registration](truth/typescript/preregistration.md)) |
+| `ts_resolution_sites.cjs` | TypeScript 5.9.3 truth for the import sites the extractor records |
+| `ts_resolution_envelope.py` | configuration-only site classification and base/head scoring ([registration](truth/module-resolution-2/preregistration.md)) |
+| `ts_resolution_envelope_report.py` | deterministic results with excluded sites and synthetic cases |
+| `test_ts_resolution_envelope.py`, `test_ts_resolution_envelope_report.py` | classifier, scorer and renderer checks |
+| `freshness-latency.sh` | what a query pays for certifying a dirty index, against the previous release at the same state |
+| `hook-latency.sh` | first-read offer latency against an identical read with the offer suppressed |
+| `peers/code-review-graph/` | the peer arm's hash-pinned requirements and its guarded install |
 | `grid/` | the scripted peer grid: CLI and MCP arms, text and oracle grading, generated tables (`python3 -m grid`) |
 | `lanes/` | the agent-outcome lanes: admission, seal, driver, coverage, blind judge, headline (`python3 -m lanes`) |
 | `card/` | per-release progress cards, generated from `docs/benchmarks/progress/<version>.json` (`python3 -m card`) |
@@ -15,8 +23,10 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 
 ## Corpora
 
-`corpus.lock` is the only place a pin is written. The C# corpus is registered; the TypeScript
-one is a proposal and carries no SHA until the first run that measures against it records one.
+`corpus.lock` is the only place a pin is written. Both the C# corpus (MassTransit) and the
+TypeScript corpus (nx at tag 22.5.4) are registered with a SHA; a corpus with status
+`proposed` carries no SHA and no published number until the first run that measures against it
+records one.
 Agent-outcome ticket bases are commits of a registered corpus's own history and are pinned in
 their sealed manifest (`truth/agent-outcome/`), not here.
 
@@ -69,6 +79,46 @@ Cost without a model in the loop is payload bytes, reported as the proxy it is:
 `tokens = ceil(bytes / 4)`. Never place a byte-derived token figure in the same table as a
 harness per-agent counter figure from an agentic lane.
 
+## Freshness validation latency
+
+`freshness-latency.sh` measures the one cost a query pays that a `map` does not: certifying that
+the index still describes the working tree.
+
+```sh
+./bench/clone-corpus.sh typescript bench/clones/typescript
+sh bench/freshness-latency.sh bench/clones/typescript [baseline-binary]
+```
+
+Each arm gets its own state directory and its own copy of the clone. Two states are measured with
+`hyperfine --warmup 20 --runs 200` over `refs <seed> --json`: a clean tree, and a tree with the
+first 1,000 `.ts` files dirty at map time and 100 of them edited again afterwards. The script
+prints both arms' p95 for both states, the deltas, the dirty state's `freshness` object and the
+candidate byte total, and exits non-zero when a delta exceeds its budget or the dirty state does
+not answer `stale`.
+
+```sh
+sh bench/freshness-latency.sh --stale-index bench/clones/typescript [baseline-binary]
+```
+
+With `--stale-index`, the script measures a tree whose Git index is stale for every tracked file.
+It maps each arm and measures the branch's median query time with a refreshed index. Then it
+gives every tracked file a new modification time with the same bytes, and no Git command runs.
+It times the first query alone and takes the median of the 50 queries after it, in both arms. The
+baseline arm builds tag `v0.10.0` when no binary is given. The script exits non-zero when the
+branch's stale median is more than 1.25 times its refreshed median, when the stale state does not
+answer `fresh`, or when a run fails.
+
+## Read-hook offer latency
+
+Run `sh bench/hook-latency.sh [binary]` to measure a release build on an isolated two-file C#
+fixture. Without a binary argument the harness builds the current branch. Each invocation gets
+a fresh session; preparation and output assertions run outside the timed command. Both arms
+use the same payload, and the suppressed arm changes one identifier on disk to another of the
+same length. A settle pass precedes the recorded `hyperfine --warmup 20 --runs 200` pass.
+The harness prints the environment, binary digest, distributions and verdict, and fails when
+an output assertion or a latency bound fails. Off-reference absolute latency is unbounded.
+Dated figures live in [the results index](../docs/benchmarks/README.md#results).
+
 ## Resolver precision (semantic oracle)
 
 A second harness, independent of the cost/wall-time one above: it scores devscout's
@@ -109,6 +159,47 @@ for the metric definitions, the join rule, and the two-run protocol.
 
 **`refs.jsonl` for a private or unpublishable corpus is never committed** — the same rule as
 every other corpus artifact in this directory.
+
+## Rust edges (rust-analyzer oracle)
+
+A third harness scores devscout's Rust `uses-member`, `uses-type` and `implements` edges, and
+the test-to-function pairs they imply, against the references `rust-analyzer lsif` writes for
+this repository itself. `rust_edges.py` and `rust_sites.py` are standard-library Python;
+`rust-edges-sample/` holds a hand-written LSIF sample over two invented files, which the unit
+tests read.
+
+**Prerequisites**: the `rust-analyzer` component of the pinned toolchain (`rustup component
+add rust-analyzer`, which also needs `rust-src` so std macros expand), every dependency already
+in the local cargo cache, and a devscout release binary built from the commit being scored.
+
+```sh
+python3 -B -m unittest discover -s bench -p test_rust_edges.py
+
+git archive <commit> | tar -x -C /tmp/build-<commit>
+cargo build --release --offline --locked --manifest-path /tmp/build-<commit>/Cargo.toml
+
+python3 -B bench/rust_edges.py run --repo . --commit <commit> \
+  --devscout /tmp/build-<commit>/target/release/devscout \
+  --rust-analyzer "$(rustup which rust-analyzer)" \
+  --label <label> --scratch /tmp/rust-edges-<label>
+```
+
+`run` refuses a scratch directory inside a git work tree, because devscout climbs to the
+nearest `.git` and would map the enclosing repository instead of the export. Every cargo and
+rust-analyzer step runs with `CARGO_NET_OFFLINE=true` and a scratch `CARGO_TARGET_DIR`. The LSIF
+dump, the compiler's `cargo test -- --list` output, the mapped `graph.json`, the logs and the
+scored `report.json`, `edges.jsonl` (one verdict per Rust edge) and `references.jsonl` land in
+`bench/out/rust-edges/<label>/`, which is ignored. `score --out <dir> --source <export>`
+rescores saved files, and `confirm --out <dir> --source <export> <answer.json>...` checks each
+row of a saved `refs --json` or `tests --json` answer against the LSIF references.
+`report.json` lists under `calls.missed` every `[file, line, target]` population reference
+that devscout's `uses-member` edges do not fully recall.
+
+`--commit` takes any tree-ish `git archive` accepts, so a fixture package is judged on its own
+by naming its directory: `--commit <commit>:fixtures/rust-targets` exports only that package,
+and rust-analyzer, `cargo test -- --list` and devscout all run on it as a root of its own. See
+[`docs/benchmarks/methodology.md`](../docs/benchmarks/methodology.md#rust-edges) for the
+universe, the site classes and the thresholds.
 
 ## Harness tests
 

@@ -3,27 +3,36 @@ use std::collections::HashMap;
 use crate::graph;
 
 use super::bus::{self, BusDirection, BusHopRow};
-use super::index::{def_files, symbol_refs, GraphIndex};
+use super::index::{def_files, GraphIndex};
 use super::member::{self, MemberCandidate, MemberSeedResolution};
+use super::name_hint::{self, NameHintRow};
 use super::refs_tables::{cap_rows, edge_loc, row_tier, Table, DEFAULT_CAP};
-use super::symbol::{resolve_symbol, Resolution};
+use super::symbol::{resolve_local_symbol, resolve_symbol, Resolution};
+use super::symbol_refs::symbol_refs;
+use super::test_path;
 
 // ============================================================================
 // build_tests_model -- test coverage.
 // ============================================================================
 
-/// Which vouch earned a row in a tests model: an attribute-carrying def
-/// declared in the file (`Attribute`), or, absent that, the project model
-/// placing the file's unit inside a project marked `test` (`Project`).
+/// Which vouch earned a row in a tests model.
 ///
-/// The two are checked in that order -- a file's own attributed def is always
-/// the more specific vouch, so `Attribute` wins whenever both would apply.
+/// An attribute-carrying def declared in the file (`Attribute`); absent that,
+/// the project model placing the file's unit inside a project marked `test`
+/// (`Project`); absent both, a TypeScript or JavaScript file named as a test
+/// (`Path`).
+/// They are checked in that order -- the more specific vouch always wins
+/// whenever two would apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestVia {
     /// A def in the file carries a test-runner attribute.
     Attribute,
     /// No such def; the file's unit in the project model is a test project.
     Project,
+    /// Neither; the file is a TypeScript or JavaScript file named
+    /// `*.spec.*`/`*.test.*` or sits below a `__tests__` directory.
+    /// `is_test_path` owns the list of classified suffixes.
+    Path,
 }
 
 /// One row of a tests model: a test `file`, the test-carrying `test_defs` in
@@ -46,7 +55,7 @@ pub struct TestRow {
     pub heuristic: bool,
     /// Which heuristic tier stands behind this FILE's references. A row folds
     /// every reference the file makes, so one extension edge among them names
-    /// the whole row -- same rule as [`InboundRow::tier`], applied to a set.
+    /// the whole row -- same rule as [`crate::query::InboundRow::tier`], applied to a set.
     pub tier: Option<graph::HeuristicTier>,
     /// Which vouch (attribute or project) put this file in the model.
     pub via: TestVia,
@@ -80,6 +89,13 @@ pub struct TestsModel {
     /// field entirely, not a flag on an existing row -- so nothing has to
     /// remember to exclude it. `--json` omits the key entirely when empty.
     pub bus: Table<BusHopRow>,
+    /// Test files whose own NAME matches this symbol, with the production
+    /// symbols each references. A file name is an observation about a name,
+    /// never coverage evidence, so this field is filled on the zero case
+    /// alone -- where an empty answer gave the caller no way to see that a
+    /// same-named test file tests something else. It changes no row, no count
+    /// and no outcome, and `--json` omits the key entirely when empty.
+    pub name_hint: Vec<NameHintRow>,
 }
 
 /// The outcome of a `tests` query: resolved, ambiguous, or not found.
@@ -98,8 +114,9 @@ pub enum TestsResult {
 }
 
 // The inbound kinds of one adjacency, walked in `REF_KINDS` order (plus
-// `implements`/`overrides`, which never carry a heuristic tier).
-fn collect_test_rows(index: &GraphIndex, kinds: [&[usize]; 5], heuristic: bool) -> Vec<TestRow> {
+// `implements`/`overrides` and the four TS kinds, which never carry a
+// heuristic tier).
+fn collect_test_rows(index: &GraphIndex, kinds: [&[usize]; 9], heuristic: bool) -> Vec<TestRow> {
     let mut rows: Vec<TestRow> = Vec::new();
     let mut by_file: HashMap<String, usize> = HashMap::new();
     for idxs in kinds {
@@ -107,15 +124,10 @@ fn collect_test_rows(index: &GraphIndex, kinds: [&[usize]; 5], heuristic: bool) 
             let (from_file, from_line) = edge_loc(&index.graph.edges[i]);
             let test_defs = index.test_defs_by_file.get(from_file);
             // The attribute vouch wins when it is there. Absent it, the file
-            // still earns a row -- with an empty `test_defs` -- when
-            // `is_test_file` vouches for it through the project model alone;
-            // a file neither vouch reaches is not a test file and is skipped,
-            // same as before this vouch existed.
-            let via = if test_defs.is_some() {
-                TestVia::Attribute
-            } else if index.is_test_file(from_file) {
-                TestVia::Project
-            } else {
+            // still earns a row -- with an empty `test_defs` -- when the
+            // project model or its own TypeScript test name vouches for it; a
+            // file no vouch reaches is not a test file and is skipped.
+            let Some(via) = test_path::test_via(index, from_file) else {
                 continue;
             };
             let slot = match by_file.get(from_file) {
@@ -180,10 +192,25 @@ pub fn build_tests_model(index: &GraphIndex, query: &str) -> TestsResult {
             MemberSeedResolution::Ambiguous(candidates) => {
                 return TestsResult::MemberAmbiguous(candidates)
             }
-            MemberSeedResolution::NotFound => return TestsResult::NotFound,
+            MemberSeedResolution::NotFound => match resolve_local_symbol(index, query) {
+                Resolution::Resolved(id) => id,
+                Resolution::Ambiguous(ids) => return TestsResult::Ambiguous(ids),
+                Resolution::NotFound => return TestsResult::NotFound,
+            },
         },
     };
-    let refs = symbol_refs(index, &id);
+    tests_model_for_id(index, &id, query)
+}
+
+/// The `tests` answer for an ALREADY RESOLVED def id.
+///
+/// `query_echo` is what the answer reports as the seed it answered: the
+/// caller's own query string when the seed was typed, or the def id a
+/// `--pick` candidate selected. Split from the resolution above so a picked
+/// candidate reaches test coverage through the same collection, vouch filter
+/// and bus-hop lookup a typed seed does.
+pub(super) fn tests_model_for_id(index: &GraphIndex, id: &str, query_echo: &str) -> TestsResult {
+    let refs = symbol_refs(index, id);
 
     let precise = collect_test_rows(
         index,
@@ -193,6 +220,10 @@ pub fn build_tests_model(index: &GraphIndex, query: &str) -> TestsResult {
             &refs.inbound_uses_member,
             &refs.inbound_implements,
             &refs.inbound_overrides,
+            &refs.inbound_ts.call,
+            &refs.inbound_ts.jsx_use,
+            &refs.inbound_ts.dispatch,
+            &refs.inbound_ts.import,
         ],
         false,
     );
@@ -203,6 +234,10 @@ pub fn build_tests_model(index: &GraphIndex, query: &str) -> TestsResult {
             &refs.heuristic_inbound_inherits,
             &refs.heuristic_inbound_uses_type,
             &refs.heuristic_inbound_uses_member,
+            EMPTY,
+            EMPTY,
+            EMPTY,
+            EMPTY,
             EMPTY,
             EMPTY,
         ],
@@ -217,16 +252,28 @@ pub fn build_tests_model(index: &GraphIndex, query: &str) -> TestsResult {
     let mut rows = precise;
     rows.extend(heuristic);
 
+    let bus = test_bus_rows(index, &id);
+    // The hint is the answer to the zero case, not a second opinion on a
+    // populated one: any row, heuristic included, or any possible route is
+    // already a statement about what reaches this symbol, and a name
+    // observation beside it would read as weaker evidence of the same kind.
+    let name_hint = if rows.is_empty() && bus.total == 0 {
+        name_hint::name_hint_rows(index, &id)
+    } else {
+        Vec::new()
+    };
+
     TestsResult::Resolved(TestsModel {
-        query: query.to_string(),
-        symbol: id.clone(),
-        def_files: def_files(index, &id),
+        query: query_echo.to_string(),
+        symbol: id.to_string(),
+        def_files: def_files(index, id),
         rows,
         test_file_count,
         ref_count,
         heuristic_file_count,
         heuristic_ref_count,
-        bus: test_bus_rows(index, &id),
+        bus,
+        name_hint,
     })
 }
 
@@ -246,10 +293,7 @@ fn test_bus_rows(index: &GraphIndex, id: &str) -> Table<BusHopRow> {
     let filtered: Vec<BusHopRow> = all
         .rows
         .into_iter()
-        .filter(|r| {
-            r.direction == BusDirection::In
-                && (index.test_defs_by_file.contains_key(&r.file) || index.is_test_file(&r.file))
-        })
+        .filter(|r| r.direction == BusDirection::In && index.is_test_file(&r.file))
         .collect();
     let total = filtered.len();
     let (rows, dropped) = cap_rows(filtered, DEFAULT_CAP);

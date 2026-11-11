@@ -2,30 +2,6 @@ use crate::graph::{FragUsing, Fragment};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-// The half of C#'s namespace visibility a `using` directive does NOT account
-// for: a type declared in an ENCLOSING namespace of the reference site is in
-// scope there with no import at all -- `App.Ext.LogExt` is nameable from
-// inside `namespace App.Ext.Deep`, and no file has to say so.
-//
-// Tier (f) needs this because its admission test is the only place in this
-// module that asks "is this def visible here" WITHOUT going through the
-// ladder (which has walked enclosing namespaces since step 3). Until the
-// project model arrived, the repo-wide `global using` pool papered over the
-// gap -- one file anywhere in the repo importing the namespace made it
-// visible everywhere, its own enclosing-namespace children included. Scoping
-// global usings per project removed that accident and left the real rule
-// missing, so here it is, stated.
-//
-// The global namespace is deliberately NOT treated as enclosing: a static
-// class declared with no namespace at all would otherwise become a candidate
-// at every ref site in the repo at once, which is a far wider change than the
-// lexical rule this implements.
-pub(super) fn namespace_encloses(outer: &str, inner: &str) -> bool {
-    inner
-        .strip_prefix(outer)
-        .is_some_and(|rest| rest.starts_with('.'))
-}
-
 // The whole scoring function, deterministic by construction and with no tie
 // left to chance: same namespace as the ref site beats a namespace the file
 // merely imports, which beats anything else. The global namespace is `""` on
@@ -49,10 +25,14 @@ pub(super) fn score_candidate(
 /// One file's using/alias context.
 pub(super) struct FileContext {
     pub(super) usings: FileUsings,
+    /// Every alias in scope anywhere in the file, keyed by alias name. The
+    /// ladder reads the per-level map in `usings` instead; this flat map is
+    /// for readers that ask only what an alias name could stand for.
     pub(super) aliases: HashMap<String, String>,
 }
 
-/// One file's plain using directives, kept two ways.
+/// One file's plain using directives, kept two ways, and its alias
+/// directives by level.
 ///
 /// C# consults a using directive only while its bare-name lookup stands at
 /// the namespace level that declares it, after that level's own types, so the
@@ -60,6 +40,10 @@ pub(super) struct FileContext {
 /// Compilation-unit directives and every `global using` in scope sit at `""`.
 /// Every other reader asks only whether a namespace is imported anywhere in
 /// the file and keeps the flat set, which the type dereferences to.
+///
+/// An alias directive joins the same lookup at its own level, after the
+/// level's types and before its plain usings (`alias_at`). At `""` a
+/// compilation-unit alias replaces a same-named `global using` alias.
 ///
 /// The same lookup also needs to know which defs the file's project can
 /// name at all, since C# only finds a namespace member in a referenced
@@ -69,6 +53,7 @@ pub(super) struct FileContext {
 pub(super) struct FileUsings {
     all: HashSet<String>,
     by_level: HashMap<String, BTreeSet<String>>,
+    aliases_by_level: HashMap<String, HashMap<String, String>>,
     reach: Option<Arc<[bool]>>,
 }
 
@@ -87,6 +72,21 @@ impl FileUsings {
             .get(level)
             .into_iter()
             .flatten()
+            .map(String::as_str)
+    }
+
+    pub(super) fn insert_alias(&mut self, level: &str, alias: &str, target: &str) {
+        self.aliases_by_level
+            .entry(level.to_string())
+            .or_default()
+            .insert(alias.to_string(), target.to_string());
+    }
+
+    /// The target of the alias `name` declared at exactly `level`.
+    pub(super) fn alias_at(&self, level: &str, name: &str) -> Option<&str> {
+        self.aliases_by_level
+            .get(level)
+            .and_then(|aliases| aliases.get(name))
             .map(String::as_str)
     }
 
@@ -153,11 +153,20 @@ pub(super) fn build_file_contexts(
         for text in &seed.0 {
             usings.insert("", text);
         }
+        for (alias, target) in &seed.1 {
+            usings.insert_alias("", alias, target);
+        }
         let mut aliases = seed.1.clone();
         for u in &frag.usings {
             match u {
-                FragUsing::Alias { alias, target, .. } => {
+                FragUsing::Alias {
+                    alias,
+                    target,
+                    namespace,
+                    ..
+                } => {
                     aliases.insert(alias.clone(), target.clone());
+                    usings.insert_alias(namespace, alias, target);
                 }
                 FragUsing::Plain {
                     text, namespace, ..
@@ -209,6 +218,7 @@ pub(super) fn collect_global_usings_by_unit(
                     alias,
                     target,
                     global,
+                    ..
                 } => {
                     if *global {
                         // First global alias for a given name wins -- NOT

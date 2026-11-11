@@ -3,10 +3,12 @@
 //! build/CI-produced artifact), the full refusal matrix with its stable
 //! tokens, and the offline default path `map`/`status` always keep.
 
+mod test_process;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -20,17 +22,9 @@ struct Fixture {
 
 impl Fixture {
     fn uninitialized() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-compiler-facts-cli-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-compiler-facts-cli-registry-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = test_process::fresh_dir("devscout-compiler-facts-cli");
+        let registry =
+            test_process::fresh_dir("devscout-compiler-facts-cli-registry").join("registry.json");
         Self { root, registry }
     }
 
@@ -56,7 +50,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .env_remove("SCOUT_COMPILER_ENGINE")
@@ -66,7 +60,7 @@ impl Fixture {
     }
 
     fn run_with_engine(&self, args: &[&str], engine: &Path) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .env("SCOUT_COMPILER_ENGINE", engine)
@@ -121,7 +115,7 @@ fn base_candidate() -> Value {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = test_process::git_command()
         .current_dir(dir)
         .args(args)
         .output()
@@ -146,7 +140,7 @@ fn init_git_checkout(dir: &Path) -> String {
     fs::write(dir.join("README.md"), "fixture checkout\n").unwrap();
     git(dir, &["add", "README.md"]);
     git(dir, &["commit", "-q", "-m", "fixture commit"]);
-    let out = Command::new("git")
+    let out = test_process::git_command()
         .current_dir(dir)
         .args(["rev-parse", "HEAD"])
         .output()

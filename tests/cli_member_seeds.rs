@@ -11,26 +11,21 @@
 //! SCOUT_CONTENT_DB pointed at a fresh temp dir, so the operator's real
 //! settings and registry are never read and never written.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::process::{Output, Stdio};
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-member-seeds-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-member-seeds-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -42,7 +37,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -59,10 +54,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 const FIXTURE_FILES: &[&str] = &["Galley.cs", "Larder.cs", "Anchor.cs", "Quartermaster.cs"];
@@ -94,7 +85,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -167,12 +158,13 @@ fn a_member_name_carried_by_two_types_answers_ambiguous_with_candidate_rows() {
 
 // --- `zero-hit`: a `Type.Member` spelling naming an unreferenced member -----
 
-const WEIGH_TEXT: &str = "Nautical.Crew.Anchor.Weigh  (member)\n\
+const WEIGH_TEXT: &str = "Nautical.Crew.Anchor.Weigh  (member)  0 inbound (showing 0)\n\
                           def: Anchor.cs:5\n\
                           inbound:\n\
                           \x20 inherits (0):\n\
                           \x20 uses-type (0):\n\
-                          \x20 uses-member (0):\n";
+                          \x20 uses-member (0):\n\
+                          next: devscout tests Nautical.Crew.Anchor.Weigh | devscout impact Anchor.cs\n";
 
 #[test]
 fn a_type_dot_member_seed_resolves_but_reaches_nothing() {
@@ -203,7 +195,7 @@ fn refs_and_read_answer_the_same_seed_with_a_resolved_member_and_an_empty_inboun
         assert_eq!(json.status.code(), Some(3), "{verb}: {json:?}");
         let out = stdout_of(&json);
         assert!(
-            out.starts_with(r#"{"schema_version":1,"status":"members","query":"Anchor.Weigh""#),
+            out.starts_with(r#"{"schema_version":2,"status":"members","query":"Anchor.Weigh""#),
             "{verb}: {out}"
         );
         assert!(

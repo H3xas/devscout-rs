@@ -161,7 +161,7 @@ fn composed_rows(
 ///
 /// Reads the native model's already-finished result and the validated
 /// artifact. `cap` bounds `rows` the same way
-/// [`super::refs_tables::cap_rows`] bounds the native ones, but
+/// `super::refs_tables::cap_rows` bounds the native ones, but
 /// independently -- this count never competes with the native cap.
 pub fn build_imported_section(
     model: &ImpactModel,
