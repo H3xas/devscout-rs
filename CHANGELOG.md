@@ -78,6 +78,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
 - `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
   ([CLI reference](docs/reference/cli.md#at)).
+- Nested linked worktrees now map and read their own sources and stay outside the outer map;
+  the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
+
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
   ([module resolution](docs/reference/typescript-modules.md)).
@@ -262,6 +265,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+- Links in the [stability ledger](docs/reference/stability.md) and historical changelog
+  resolve to the current documentation pages.
 - Malformed fact-export edges report errors from their matching kind, naming undeclared keys
   in the [stream checker](docs/reference/fact-export.md#checking-a-stream).
 
@@ -1152,7 +1157,7 @@ them that way, and every `--json` answer says what it is and why.
 - **`schema_version` and per-row `why` on every `--json` answer.** `schema_version` is the
   first key of the object; every hit row carries a `why` naming the rule or tier that
   produced it, drawn from a closed vocabulary and derived from the edge the row came from.
-  [`docs/answer-contract.md`](docs/answer-contract.md) documents the shape per verb with a
+  [`docs/answer-contract.md`](docs/reference/json-output.md) documents the shape per verb with a
   worked example, and says that consumers should ignore unknown keys.
 - **Query telemetry behind `SCOUT_TELEMETRY=1`.** Each answered `find`/`refs`/`read`/`impact`/
   `tests` invocation appends one JSON line to `scout/log/queries.jsonl` under the artifact

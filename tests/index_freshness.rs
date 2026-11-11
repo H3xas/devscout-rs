@@ -661,3 +661,207 @@ fn index_freshness_ac_5_a_second_worktree_reuses_nothing_and_carries_nothing() {
         );
     }
 }
+
+fn nested_worktree(fx: &Fixture, branch: bool) -> std::path::PathBuf {
+    let nested = fx.root.join("worktrees/nested");
+    let mut args = vec!["worktree", "add"];
+    if branch {
+        args.extend(["-b", "nested"]);
+    } else {
+        args.push("--detach");
+    }
+    args.extend([nested.to_str().unwrap(), "HEAD"]);
+    fixture::git(&fx.root, &args);
+    nested
+}
+
+#[test]
+fn nested_worktree_root_ac_2_outer_maps_and_scopes_exclude_linked_sources() {
+    for branch in [false, true] {
+        let (fx, _) = Fixture::mapped("nested-walk", BASELINE);
+        let nested = nested_worktree(&fx, branch);
+        fs::write(
+            nested.join("src/NestedOnly.cs"),
+            "public class NestedOnly {}\n",
+        )
+        .unwrap();
+        for scope in [".", "worktrees", "worktrees/nested", "worktrees/nested/src"] {
+            let ignored = devscout_rs::walk::Ignored::default();
+            let files =
+                devscout_rs::walk::list_source_files(&fx.root, &[scope.into()], &ignored).unwrap();
+            assert!(
+                !files.iter().any(|p| p.starts_with("worktrees/nested/")),
+                "{scope}: {files:?}"
+            );
+            let out = fx.run(&["map", scope]);
+            assert!(out.status.success(), "{scope}: {out:?}");
+            for path in [
+                fx.root.join(".git/scout/manifest.json"),
+                fx.graph_path(),
+                fx.digests_path(),
+            ] {
+                let text = fx.read_abs(&path);
+                assert!(!text.contains("NestedOnly"), "{}: {text}", path.display());
+                if scope == "." {
+                    assert!(
+                        text.contains("src/IWidget.cs"),
+                        "{}: {text}",
+                        path.display()
+                    );
+                }
+            }
+        }
+        let files = devscout_rs::walk::list_source_files(
+            &nested,
+            &[".".into()],
+            &devscout_rs::walk::Ignored::default(),
+        )
+        .unwrap();
+        assert!(files.contains(&"src/NestedOnly.cs".into()));
+    }
+}
+
+#[test]
+fn nested_worktree_root_ac_3_nested_mapping_takes_ownership_and_stays_fresh() {
+    let (fx, _) = Fixture::mapped("nested-owner", BASELINE);
+    let nested = nested_worktree(&fx, false);
+    fs::write(
+        nested.join("src/NestedOnly.cs"),
+        "public class NestedOnly {}\n",
+    )
+    .unwrap();
+    assert!(!nested.join(".scout").exists());
+    let before = fx.run_in(&nested, &["refs", "IWidget", "--json"]);
+    assert_eq!(fixture::freshness_of(&before)["reason"], "other-worktree");
+    assert!(stderr_of(&before).contains("another worktree"));
+    let map = fx.run_in(&nested, &["map", "."]);
+    assert!(map.status.success(), "{map:?}");
+    assert!(fx
+        .read_abs(&fx.digests_path())
+        .contains("src/NestedOnly.cs"));
+    for args in [
+        vec!["read", "NestedOnly", "--json"],
+        vec!["refs", "IWidget", "--json"],
+        vec!["impact", "src/NestedOnly.cs", "--json"],
+        vec!["tests", "NestedOnly", "--json"],
+    ] {
+        let out = fx.run_in(&nested, &args);
+        assert_eq!(state_of(&out), "fresh", "{out:?}");
+        assert!(!stderr_of(&out).contains("devscout: index"));
+    }
+    let plain = fx.run_in(&nested, &["read", "NestedOnly"]);
+    assert!(fixture::stdout_of(&plain).contains("public class NestedOnly"));
+    assert_eq!(stderr_of(&plain), "");
+    let outer = fx.run(&["refs", "IWidget", "--json"]);
+    assert_eq!(fixture::freshness_of(&outer)["reason"], "other-worktree");
+    assert!(stderr_of(&outer).contains("another worktree"));
+}
+
+#[test]
+fn nested_worktree_root_ac_1_cli_entry_paths_choose_the_nested_root() {
+    let (fx, _) = Fixture::mapped("nested-cli", BASELINE);
+    let nested = nested_worktree(&fx, true);
+    assert!(fx.run_in(&nested, &["map", "."]).status.success());
+    let source = nested.join("src/IWidget.cs");
+    let expected = fx.run_in(&nested, &["impact", "src/IWidget.cs", "--json"]);
+    assert_eq!(state_of(&expected), "fresh");
+    for (cwd, args) in [
+        (nested.join("src"), vec!["impact", "IWidget.cs", "--json"]),
+        (
+            fx.base.clone(),
+            vec![
+                "-C",
+                nested.to_str().unwrap(),
+                "impact",
+                "src/IWidget.cs",
+                "--json",
+            ],
+        ),
+    ] {
+        let actual = fx.run_in(&cwd, &args);
+        assert_eq!(
+            fixture::stdout_of(&actual),
+            fixture::stdout_of(&expected),
+            "{args:?}"
+        );
+        assert_eq!(stderr_of(&actual), "");
+    }
+    let outside = fx.run_in(&fx.base, &["impact", source.to_str().unwrap(), "--json"]);
+    let mut outside_answer: serde_json::Value = serde_json::from_slice(&outside.stdout).unwrap();
+    let mut expected_answer: serde_json::Value = serde_json::from_slice(&expected.stdout).unwrap();
+    assert_eq!(outside_answer["freshness"]["reason"], "other-worktree");
+    outside_answer.as_object_mut().unwrap().remove("freshness");
+    expected_answer.as_object_mut().unwrap().remove("freshness");
+    assert_eq!(outside_answer, expected_answer);
+    assert_eq!(stderr_of(&outside), "");
+    let cwd_wins = fx.run(&["impact", source.to_str().unwrap(), "--json"]);
+    assert_eq!(fixture::freshness_of(&cwd_wins)["reason"], "other-worktree");
+    for arg in ["IWidget", "missing/IWidget.cs"] {
+        assert_eq!(fx.run_in(&fx.base, &["impact", arg]).status.code(), Some(1));
+    }
+}
+
+#[test]
+fn nested_worktree_root_ac_1_resolver_preserves_nearer_initialization_and_fallback() {
+    use devscout_rs::repo::resolve_root;
+    let (fx, _) = Fixture::mapped("nested-resolver", BASELINE);
+    let nested = nested_worktree(&fx, false);
+    assert_eq!(
+        resolve_root(&nested.join("src/IWidget.cs")),
+        Some(nested.clone())
+    );
+    fs::create_dir_all(nested.join("src/.scout")).unwrap();
+    assert_eq!(
+        resolve_root(&nested.join("src/IWidget.cs")),
+        Some(nested.join("src"))
+    );
+    fs::write(nested.join(".git"), "gitdir: /missing/git/metadata\n").unwrap();
+    assert_eq!(resolve_root(&nested), Some(fx.root.clone()));
+    let plain = fx.base.join("plain");
+    fs::create_dir_all(plain.join(".scout")).unwrap();
+    fs::write(plain.join("File.ts"), "export class Plain {}\n").unwrap();
+    assert_eq!(resolve_root(&plain.join("File.ts")), Some(plain));
+}
+
+#[test]
+fn nested_worktree_root_ac_5_submodule_retains_outer_selection_and_traversal() {
+    use devscout_rs::repo::{git_common_dir, resolve_root};
+    let (fx, _) = Fixture::mapped("nested-submodule", BASELINE);
+    let source = Fixture::empty("submodule-source");
+    source.write("src/SubmoduleOnly.cs", "public class SubmoduleOnly {}\n");
+    source.commit_all("initial source");
+    fixture::git(
+        &fx.root,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            source.root.to_str().unwrap(),
+            "modules/sub",
+        ],
+    );
+    fx.commit_all("add submodule");
+    let sub = fx.root.join("modules/sub");
+    assert_ne!(git_common_dir(&fx.root), git_common_dir(&sub));
+    assert_eq!(
+        resolve_root(&sub.join("src/SubmoduleOnly.cs")),
+        Some(fx.root.clone())
+    );
+    assert!(fx.run(&["map", "."]).status.success());
+    assert!(fx
+        .read_abs(&fx.digests_path())
+        .contains("modules/sub/src/SubmoduleOnly.cs"));
+    let out = fx.run_in(&sub, &["read", "SubmoduleOnly", "--json"]);
+    assert_eq!(fixture::freshness_of(&out)["reason"], "other-worktree");
+    assert!(fixture::stdout_of(&out).contains("modules/sub/src/SubmoduleOnly.cs"));
+    fs::create_dir_all(sub.join(".scout")).unwrap();
+    assert_eq!(
+        resolve_root(&sub.join("src/SubmoduleOnly.cs")),
+        Some(sub.clone())
+    );
+    assert!(fx.run_in(&sub, &["map", "."]).status.success());
+    let out = fx.run_in(&sub, &["read", "SubmoduleOnly", "--json"]);
+    assert_eq!(state_of(&out), "fresh", "{out:?}");
+    assert!(!fixture::stdout_of(&out).contains("modules/sub/src/"));
+}

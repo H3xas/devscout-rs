@@ -36,9 +36,49 @@ directory's own `README.md`.
 **Documented commands.** `cargo test --test documented_commands` runs every `console` block of
 `README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
 `docs/sample/`. If a command prints other output than its example, the test fails and names the
-page, the line, the expected lines and the actual output. When a command exits with another status
-than the page declares, the test also fails. A change to a documented output updates its example
-in the same change.
+page, the original physical command line, the expected lines and the actual output. When a
+command exits with another status than the page declares, the test also fails. A change to a
+documented output updates its example in the same change.
+
+Console fences can stand at the top level, inside explicit blockquotes, or in one-level list
+items. Nested quotes can use spaced (`> > `) or compact (`>> `) prefixes; each nonblank body line
+and the closing fence must use the opening quote prefix consistently. For example:
+
+> ```console
+> $ devscout init --no-hooks
+> ...
+> $ devscout refs IOrderRepository
+> Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
+> ...
+> ```
+
+Lists accept decimal markers ending in `.` or `)` and unordered `-`, `+` or `*` markers followed
+by ASCII spaces. A fence can be the item's first content or follow its paragraph and a blank
+line. Body and closing lines start at the item's content column, including three spaces after
+`1. `. For example:
+
+1. Run the sample commands.
+
+   ```console
+   $ devscout init --no-hooks
+   ...
+   $ devscout refs IOrderRepository
+   Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
+   ...
+   ```
+
+Backtick and tilde fences need at least three markers. A close uses the same container and marker
+kind, at least the opening length, and only trailing whitespace. Non-console fences use the same
+closing rule, so scanning reaches later console examples. Empty structural lines are allowed.
+Only the container prefix is removed: relative output indentation, internal blank lines, literal
+leading `>`, command arguments, `? <status>` and `...` elision retain their meaning. Diagnostics
+keep original page line numbers, including after paragraphs or preceding non-console fences.
+
+Detected console declarations with inconsistent prefixes, ambiguous indentation or no matching
+close fail with `unreadable console declaration`. Existing command, status and extra info-word
+refusals still apply. Standalone indented fences have no inferred list context. Nested lists,
+combined list/quote containers, lazy quote continuation, tab-based structure, HTML/table wrappers
+and indented code blocks are outside this grammar.
 
 Before opening a pull request, run:
 
@@ -51,7 +91,19 @@ sh tools/check-architecture.sh
 sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
 sh tools/check-support-matrix-since.sh
+sh tools/check-docs-hygiene.sh
+sh tools/check-docs-hygiene-selftest.sh
+python3 tools/check-markdown-links.py
+python3 -m unittest discover -s tools -p test_markdown_links.py
 ```
+
+The docs hygiene gate checks public prose for private tracker/acceptance labels and runs the
+relative Markdown link checker. It uses Git, POSIX shell and Python 3 offline. The checker scans
+tracked Markdown using working-tree content, resolves local file/directory destinations from the
+containing page, and requires tracked targets. External URLs and heading fragments are not
+validated. The checker exits 0 for a clean scan, 1 for broken destinations and 2 when it cannot
+complete the check; either failure also fails the hygiene gate. The two self-test commands use
+isolated temporary Git repositories.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
 integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and

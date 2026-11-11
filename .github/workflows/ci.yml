@@ -37,11 +37,14 @@ jobs:
       - name: Architecture guide checker self-test
         run: sh tools/check-architecture-selftest.sh
 
-      - name: Docs hygiene (tracker ids and acceptance-check labels)
+      - name: Docs hygiene (privacy and relative Markdown links)
         run: sh tools/check-docs-hygiene.sh
 
       - name: Docs hygiene self-test
         run: sh tools/check-docs-hygiene-selftest.sh
+
+      - name: Relative Markdown link checker self-tests
+        run: python3 -m unittest discover -s tools -p test_markdown_links.py
 
       - name: Size and complexity ratchet
         run: sh tools/check-size-and-complexity.sh
