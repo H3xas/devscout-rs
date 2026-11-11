@@ -22,6 +22,11 @@ class SourceTests(unittest.TestCase):
         after = "\n\nfn first() {\nlet x = 42;\n}"
         self.assertEqual(self.anchor(before, "42").key, self.anchor(after, "42").key)
 
+    def test_reflow_around_numeric_range_tokens_preserves_anchor(self):
+        before = "fn first() { let values = 0..42; }"
+        after = "fn first() { let values = 0\n .. \n42; }"
+        self.assertEqual(self.anchor(before, "42").key, self.anchor(after, "42").key)
+
     def test_same_file_same_lint_substitution_changes_owner(self):
         self.assertNotEqual(self.anchor("fn first() { let x = 42; }", "42").key,
                             self.anchor("fn second() { let x = 42; }", "42").key)

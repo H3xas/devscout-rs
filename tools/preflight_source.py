@@ -64,11 +64,16 @@ def lex(data, path):
             i += 1
         else:
             char = re.match(r"b?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])'", text[i:])
-            word = re.match(r"(?:r#)?[^\W\d]\w*|[0-9][\w.]*", text[i:], re.UNICODE)
+            word = re.match(r"(?:r#)?[^\W\d]\w*", text[i:], re.UNICODE)
+            number = re.match(r"(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|"
+                              r"[0-9][0-9_]*(?:\.(?!\.|[A-Za-z_])[0-9_]*)?(?:[eE][+-]?[0-9_]+)?)"
+                              r"(?:[A-Za-z_]\w*)?", text[i:])
             if char:
                 i += len(char[0])
             elif word:
                 i += len(word[0])
+            elif number:
+                i += len(number[0])
             else:
                 i += 1
         tokens.append(Token(text[start:i].replace("\r\n", "\n"), offsets[start], offsets[i]))
