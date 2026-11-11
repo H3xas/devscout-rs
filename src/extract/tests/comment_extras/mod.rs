@@ -97,3 +97,67 @@ fn extractor_comment_extras_ac_10_csharp_spacing() {
         );
     }
 }
+
+#[test]
+fn extractor_comment_extras_ac_10_nested_text_and_protected_tokens() {
+    for (suffix, source, kind, prefix, expected) in [
+        (
+            "cs",
+            "class C : Outer<Inner<A,B>,C> {}",
+            "generic_name",
+            "Outer",
+            "Outer<Inner<A, B>, C>",
+        ),
+        (
+            "ts",
+            "type T = Outer<Inner<A,B>,C>;",
+            "generic_type",
+            "Outer",
+            "Outer<Inner<A, B>, C>",
+        ),
+        (
+            "rs",
+            "type T = Outer<Inner<A,B>,C>;",
+            "generic_type",
+            "Outer",
+            "Outer<Inner<A, B>, C>",
+        ),
+        (
+            "cs",
+            r#"class C { void M() { f("a  b /* , */"); } }"#,
+            "invocation_expression",
+            "f",
+            r#"f("a  b /* , */")"#,
+        ),
+        (
+            "ts",
+            "f(`a  b ${x}`);",
+            "call_expression",
+            "f",
+            "f(`a  b ${x}`)",
+        ),
+        (
+            "rs",
+            r##"fn main() { f(r#"a  b /* , */"#); }"##,
+            "call_expression",
+            "f",
+            r##"f(r#"a  b /* , */"#)"##,
+        ),
+    ] {
+        let tree = insertion::parsed(source, suffix);
+        assert!(!tree.root_node().has_error(), "{source}");
+        let bytes = crate::parse::utf16_bytes(&crate::parse::utf16_units(source));
+        let mut pending = vec![tree.root_node()];
+        let mut found = false;
+        while let Some(node) = pending.pop() {
+            if node.kind() == kind && crate::parse::node_text(node, &bytes).starts_with(prefix) {
+                assert_eq!(semantic_text::canonical_display(node, &bytes), expected);
+                found = true;
+                break;
+            }
+            let mut cursor = node.walk();
+            pending.extend(node.children(&mut cursor));
+        }
+        assert!(found, "{suffix}: {source}");
+    }
+}

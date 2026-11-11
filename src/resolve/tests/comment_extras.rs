@@ -80,6 +80,64 @@ fn extractor_comment_extras_ac_10_call_surrogate_failed_hops_stay_silent() {
 }
 
 #[test]
+fn extractor_comment_extras_ac_10_call_surrogate_normal_hop() {
+    let mut baseline = None;
+    for qualifier in [
+        "this.MakeRoot()",
+        "this . MakeRoot ( )",
+        "this./* x.y , */MakeRoot()",
+    ] {
+        let graph = resolve_graph(&no_git_root(), &chain_inputs(qualifier, "Root"));
+        assert_eq!(
+            member_edges_named(&graph, "Host.cs", "Touch"),
+            [("App.Other", 1)]
+        );
+        assert!(heuristic_member_edges_from(&graph, "Host.cs").is_empty());
+        let value = serde_json::to_value(graph).unwrap();
+        if let Some(expected) = &baseline {
+            assert_eq!(&value, expected);
+        } else {
+            baseline = Some(value);
+        }
+    }
+}
+
+#[test]
+fn extractor_comment_extras_ac_10_call_surrogate_ambiguous_hops_stay_silent() {
+    for owner in ["Factory", "Missing"] {
+        let mut baseline = None;
+        for qualifier in ["factory.MakeRoot()", "factory . /* x.y */ MakeRoot ( )"] {
+            let host = format!("using A; using B; namespace App {{ public class Host {{ {owner} factory; void Run() {{ {qualifier}.Touch(); }} }} }}");
+            let files = fragments_for(&[
+                ("A.cs", "namespace A { public class Factory { public Root MakeRoot() => null; } public class Root { public void Touch() {} } }"),
+                ("B.cs", "namespace B { public class Factory { public Root MakeRoot() => null; } public class Root { public void Touch() {} } }"),
+                ("Host.cs", &host),
+            ]);
+            let graph = resolve_graph(&no_git_root(), &files);
+            assert_silent_tail(&graph);
+            let value = serde_json::to_value(graph).unwrap();
+            if let Some(expected) = &baseline {
+                assert_eq!(&value, expected);
+            } else {
+                baseline = Some(value);
+            }
+        }
+    }
+}
+
+fn assert_silent_tail(graph: &Graph) {
+    assert!(
+        !graph.edges.iter().any(|edge| matches!(
+            edge,
+            Edge::UsesMember { from_file, member, .. }
+                if from_file == "Host.cs" && member.as_deref() == Some("Touch")
+        )),
+        "{:?}",
+        graph.edges
+    );
+}
+
+#[test]
 fn extractor_comment_extras_ac_10_extension_parameter_marker_keeps_static_call() {
     let files = fragments_for(&[
         ("Extensions.cs", "namespace App { public static class Extensions { public static string Shout(this string value) => value; } }"),
@@ -125,9 +183,9 @@ fn extractor_comment_extras_ac_10_both_descriptor_spellings_preserve_answers() {
     );
     let tight_graph = resolve_graph(&no_git_root(), &tight);
     let spaced_graph = resolve_graph(&no_git_root(), &spaced);
-    for member in ["Configure", "Bind"] {
+    for (member, target) in [("Configure", "App.Options"), ("Bind", "App.Endpoint")] {
         let base = member_edges_named(&tight_graph, "Host.cs", member);
-        assert_eq!(base.len(), 1, "{member}");
+        assert_eq!(base, [(target, 1)], "{member}");
         assert_eq!(
             member_edges_named(&spaced_graph, "Host.cs", member),
             base,
