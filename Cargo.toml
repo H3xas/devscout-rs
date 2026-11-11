@@ -55,6 +55,9 @@ tree-sitter-rust = "=0.24.2"
 # only test code calls these typed platform APIs.
 libc = "=0.2.189"
 
+[dev-dependencies]
+yaml-rust2 = { version = "=0.13.0", default-features = false }
+
 [profile.release]
 lto = true
 strip = true
