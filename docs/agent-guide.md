@@ -24,7 +24,7 @@ is incremental, so only changed files are parsed again.
 | Which files or symbols match a name or a purpose? | `devscout find <query>` | `--resources` |
 | How do I answer a name with several candidates? | `devscout refs <symbol> --pick N` and `devscout refs <symbol> --pick all` | `--pick N`, `--pick all`, `--json` |
 | Does the index describe the working tree, and how do I refresh it? | `devscout refs <symbol>` then `devscout map .` | `--json` |
-| How do I keep only the rows that the resolver bound? | `devscout refs <symbol>` | `--no-guess`, `--no-dispatch`, `--no-bus` |
+| How do I drop guessed members, DI-recorded edges and possible bus routes while keeping ext? | `devscout refs <symbol>` | `--no-guess`, `--no-dispatch`, `--no-bus` |
 | How do I find a distinctive string, a comment, a configuration key, or text in a file that devscout does not index? | Use text search | None |
 | What do I do with a seed that the graph does not hold? (`fallback-advised`) | Use text search | None |
 | How do I get the whole fact set for another tool? | `devscout export` | `--out FILE` |

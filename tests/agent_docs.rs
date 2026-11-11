@@ -11,6 +11,9 @@ mod test_process;
 #[allow(dead_code)]
 mod anchors;
 
+#[path = "docs_sync/heuristic_filters.rs"]
+mod heuristic_filters;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -1367,4 +1370,29 @@ fn agent_docs_ac_7_agents_md_replaces_claude_md() {
             "{AGENTS_MD} names `{token}`, which is no tracked file or directory"
         );
     }
+}
+
+#[test]
+fn heuristic_filter_docs_ac_1_readme_states_each_limit_and_keeps_guide_link() {
+    heuristic_filters::check_readme(&read(README), &read(CLI_REFERENCE)).unwrap();
+}
+
+#[test]
+fn heuristic_filter_docs_ac_2_tracked_corpus_agrees_with_reference() {
+    heuristic_filters::check_corpus(&heuristic_filters::documents().unwrap()).unwrap();
+}
+
+#[test]
+fn heuristic_filter_docs_ac_3_positive_wrapping_tables_and_notes() {
+    heuristic_filters::positive_cases();
+}
+
+#[test]
+fn heuristic_filter_docs_ac_3_rejects_wrong_effects_and_unclassified_passages() {
+    heuristic_filters::negative_cases();
+}
+
+#[test]
+fn heuristic_filter_docs_ac_3_refuses_malformed_or_unreadable_inputs() {
+    heuristic_filters::unreadable_cases();
 }
