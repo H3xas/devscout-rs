@@ -5,6 +5,9 @@
 > committed JSON and checked byte for byte (`python3 -m grid check`, `python3 -m lanes headline
 > --check`); none is edited by hand. No earlier results document is edited.
 
+> **Model sessions pending.** The scripted grid below is assembled from the September captures.
+> The 44-lane agent-outcome batch and its blind judge have not run; the headline is pending.
+
 One measurement of the shipped `v0.8.0` tag against the pinned MassTransit corpus, in two parts
 that never share a table:
 
@@ -24,11 +27,60 @@ that never share a table:
 ## Environment
 
 <!-- generated:grid-environment -->
+```
+Date            Grid captured 2026-09-28; assembled 2026-11-11
+Corpus          MassTransit/MassTransit @ 855cf1752c94ca9498e0c45ce8d09fdc9e957dd6 (bench/corpus.lock, registered)
+Tool version    devscout 0.8.0, tag v0.8.0 (e340fed508dc), built from a `git archive` export
+Build           cargo build --release --locked -j 4 --offline, rustc 1.97.1 (8bab26f4f 2026-07-14), aarch64-apple-darwin
+Oracle          tools/scout-semantic from the same export, SDK 9.0.305; refs.jsonl sha256 f9b579f0…c3a6
+Host            macOS (Darwin 25.2.0), Apple M2 Max, arm64; 12 cores, 64 GiB RAM
+Baseline        ripgrep 15.2.0; peers as the arm table below
+Bench root      outside the repository, throwaway; one clone per arm, origin never added
+Isolation       HOME and TMPDIR per arm; SCOUT_REGISTRY and SCOUT_CONTENT_DB for devscout; SERENA_HOME, TIKTOKEN_CACHE_DIR in the bench root; every proxy variable points at a closed local port
+Network         setup only, under one named unlock (listed below); offline for every measured invocation
+Reps            cold 1 + warm median of 5 per cell
+Deviations      The six completed arms retain their original captures; vector has no capture. MCP/library timing and payload use their documented shapes.
+```
+
+| Arm | Project | Version | State |
+| --- | --- | --- | --- |
+| `devscout` | https://github.com/H3xas/devscout-rs | 0.8.0 (tag v0.8.0, e340fed508dc) | run |
+| `rg` | https://github.com/BurntSushi/ripgrep | 15.2.0 | run |
+| `astgrep` | https://github.com/ast-grep/ast-grep | 0.45.1 | run |
+| `serena` | https://github.com/oraios/serena | 1.7.0 (C# language server roslyn-language-server 5.5.0-2.26078.4) | run |
+| `codeindex` | https://github.com/johnhuang316/code-index-mcp | 2.17.1 | run |
+| `repomap` | https://github.com/Aider-AI/aider | 0.86.2 (aider.repomap.RepoMap) | run |
+| `vector` | https://github.com/zilliztech/claude-context | @zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. |
+
+Network: one setup-only unlock: MassTransit history, the public issue and fix records of candidate agent-outcome tickets, and the pinned peers and their assets. Setup-only fetches, each before the measured invocations that needed it:
+
+- dotnet-install.sh (dot.net), then the .NET runtime 10.0.12 into the bench root; serena's C# language server requires a 10.0 runtime and the host had 8.0 and 9.0 (2026-09-27T22:28:54Z to 2026-09-27T22:29:08Z)
+- 15 public MassTransit issue records (api.github.com), to draft the agent-outcome tickets (2026-09-27T22:36:34Z to 2026-09-27T22:37:14Z)
+- .NET SDK 10.0.401 installed into the bench root and corpus restore into a bench NuGet cache, to let the semantic peer load all 59 projects without restore failures (2026-09-27T23:03:13Z to 2026-09-27T23:04:31Z)
+- Not fetched: MassTransit history (a local clone holds it); serena's language server, code-index-mcp, claude-context-mcp, aider and its tokenizer, the Milvus images and the Ollama model were already present and run offline.
+
+Deviations:
+
+- The first three-CLI-arm capture overwrote streams because suffix replacement dropped the arm name. It was set aside, the storage path fixed and unit-tested, and all three arms captured again; only the second capture is graded.
+- The semantic peer first loaded a workspace with 26 of 59 projects failing restore because SDK 9 could not target net10.0. That partial capture was set aside. After the setup-only SDK install and restore, all 59 projects loaded without restore failures.
+- The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.
+- The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.
+- Host one-minute load was 10 to 28 during the original captures. Wall times compare only within this run; no new capture was made during assembly.
+- The vector arm is not run because its required local services were unavailable at completion. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.
+- CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable.
 <!-- /generated -->
 
 Setup cost, separate from every per-task figure and never amortised into one:
 
 <!-- generated:grid-setup -->
+| Arm | Setup step | Wall time | On-disk bytes | Break-even |
+| --- | --- | --- | --- | --- |
+| `devscout` | index build, median of 5 cold rebuilds | 3.072 s | 118,751,395 | never here (slower than rg per task) |
+| `rg` | none | — | — | n/a |
+| `astgrep` | none | — | — | n/a |
+| `serena` | server start and readiness calls | 32.853 s | — | never here (slower than rg per task) |
+| `codeindex` | server start and readiness calls | 9.343 s | — | never here (slower than rg per task) |
+| `repomap` | first map (tag cache build) | 77.793 s | 9,927,087 | never here (slower than rg per task) |
 <!-- /generated -->
 
 ## Registered predictions (2026-09-28, before any measurement)
@@ -142,11 +194,78 @@ band against the oracle set, with hop-1 and hop-2 recall printed apart for impac
 Neither counts as a miss or enters an arm's denominators.
 
 <!-- generated:grid-cells -->
+| Task | Arm | Text grade rec/prec | Oracle grade rec/prec | Files | Payload bytes (tokens) | Cold / warm ms | Calls | Reach |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| L1 | `devscout` | correct | — | 10 | 2692 (673) | 217.0 / 183.8 | 1 | yes |
+| L1 | `rg` | correct | — | 8 | 3340 (835) | 152.6 / 103.0 | 1 | yes |
+| L1 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| L1 | `serena` | correct | — | 8 | 3171 (793) | 1427.4 / 1023.0 | 1 | no |
+| L1 | `codeindex` | correct | — | 8 | 4337 (1085) | 109.2 / 102.4 | 1 | yes |
+| L1 | `repomap` | wrong | — | 594 | 120236 (30059) | 3745.2 / 3660.6 | 1 | no |
+| L1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| L2 | `devscout` | correct | — | 7 | 1393 (349) | 177.7 / 174.7 | 1 | yes |
+| L2 | `rg` | correct | — | 4 | 623 (156) | 106.0 / 101.5 | 1 | yes |
+| L2 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| L2 | `serena` | correct | — | 4 | 591 (148) | 1163.6 / 1019.3 | 1 | no |
+| L2 | `codeindex` | correct | — | 4 | 942 (236) | 107.6 / 100.3 | 1 | yes |
+| L2 | `repomap` | wrong | — | 591 | 120079 (30020) | 3665.7 / 3679.9 | 1 | no |
+| L2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| R1 | `devscout` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 10172 (2543) | 279.9 / 279.1 | 1 | yes |
+| R1 | `rg` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 9827 (2457) | 103.1 / 107.7 | 1 | yes |
+| R1 | `astgrep` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 16574 (4144) | 456.9 / 350.4 | 1 | yes |
+| R1 | `serena` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 20408 (5102) | 6793.5 / 2511.1 | 2 | no |
+| R1 | `codeindex` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 12780 (3195) | 104.1 / 111.8 | 1 | yes |
+| R1 | `repomap` | wrong 0.056/0.003 | wrong 0.056/0.003 | 358 | 92502 (23126) | 3660.2 / 3737.9 | 1 | no |
+| R1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| R2 | `devscout` | partial 1.000/0.667 | correct 1.000/0.917 | 12 | 5189 (1298) | 280.4 / 280.1 | 1 | yes |
+| R2 | `rg` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 1859 (465) | 109.9 / 91.7 | 1 | yes |
+| R2 | `astgrep` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 3065 (767) | 345.7 / 340.3 | 1 | yes |
+| R2 | `serena` | correct 1.000/1.000 | partial 0.571/1.000 | 8 | 4601 (1151) | 2503.6 / 2516.7 | 2 | no |
+| R2 | `codeindex` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 2559 (640) | 100.4 / 97.0 | 1 | yes |
+| R2 | `repomap` | wrong 0.000/0.000 | wrong 0.000/0.000 | 692 | 134562 (33641) | 3257.0 / 3282.5 | 1 | no |
+| R2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| I1 | `devscout` | partial 1.000/0.157 | partial 0.875/0.216; hop 1 1.000, hop 2 0.000 | 51 | 15719 (3930) | 282.0 / 282.4 | 1 | no |
+| I1 | `rg` | partial 1.000/0.051 | partial 1.000/0.077; hop 1 1.000, hop 2 1.000 | 156 | 16294 (4074) | 196.3 / 206.7 | 4 | no |
+| I1 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| I1 | `serena` | partial 1.000/0.348 | partial 1.000/0.522; hop 1 1.000, hop 2 1.000 | 23 | 28963 (7241) | 11438.9 / 10517.9 | 18 | no |
+| I1 | `codeindex` | not attempted: "search_code_advanced: Smart search with literal-by-default matching ...; find_files: Locate files using glob patterns; get_file_summary: Analyze file structure, functions, imports, and complexity" (its README, Available Tools) | — | — | — | — | — | — |
+| I1 | `repomap` | wrong 0.000/0.000 | wrong 0.000/0.000; hop 1 0.000, hop 2 0.000 | 87 | 16442 (4111) | 2931.8 / 2848.4 | 1 | no |
+| I1 | `vector` | not attempted: "Search the indexed codebase using natural language queries within a specified absolute path." (search_code, its only query tool, tools/list) | — | — | — | — | — | — |
+| I2 | `devscout` | partial 1.000/0.098 | partial 1.000/0.098; hop 1 1.000, hop 2 — | 51 | 15959 (3990) | 281.8 / 283.7 | 1 | no |
+| I2 | `rg` | partial 1.000/0.060 | partial 1.000/0.060; hop 1 1.000, hop 2 — | 84 | 9561 (2391) | 189.9 / 226.6 | 4 | no |
+| I2 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| I2 | `serena` | partial 1.000/0.250 | partial 1.000/0.250; hop 1 1.000, hop 2 — | 20 | 13180 (3295) | 5873.6 / 6017.4 | 12 | no |
+| I2 | `codeindex` | not attempted: "search_code_advanced: Smart search with literal-by-default matching ...; find_files: Locate files using glob patterns; get_file_summary: Analyze file structure, functions, imports, and complexity" (its README, Available Tools) | — | — | — | — | — | — |
+| I2 | `repomap` | wrong 0.000/0.000 | wrong 0.000/0.000; hop 1 0.000, hop 2 — | 70 | 15851 (3963) | 2987.5 / 2909.5 | 1 | no |
+| I2 | `vector` | not attempted: "Search the indexed codebase using natural language queries within a specified absolute path." (search_code, its only query tool, tools/list) | — | — | — | — | — | — |
+| E1 | `devscout` | partial (carried) | — | 36 | 8341 (2086) | 176.6 / 174.1 | 1 | yes |
+| E1 | `rg` | correct | — | 80 | 7368 (1842) | 107.1 / 89.7 | 1 | no |
+| E1 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| E1 | `serena` | correct | — | 80 | 28226 (7057) | 1083.8 / 1184.5 | 1 | no |
+| E1 | `codeindex` | correct | — | 80 | 52923 (13231) | 147.8 / 137.4 | 1 | yes |
+| E1 | `repomap` | wrong | — | 599 | 120124 (30031) | 3839.0 / 3708.8 | 1 | no |
+| E1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| E2 | `devscout` | correct | — | 22 | 6392 (1598) | 173.9 / 177.4 | 1 | yes |
+| E2 | `rg` | correct | — | 16 | 1431 (358) | 83.7 / 88.6 | 1 | no |
+| E2 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
+| E2 | `serena` | correct | — | 16 | 11049 (2763) | 1124.9 / 1080.5 | 1 | no |
+| E2 | `codeindex` | correct | — | 16 | 19048 (4762) | 111.9 / 117.3 | 1 | yes |
+| E2 | `repomap` | wrong | — | 600 | 120250 (30063) | 3699.8 / 3703.7 | 1 | no |
+| E2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
 <!-- /generated -->
 
 ### Totals
 
 <!-- generated:grid-totals -->
+| Arm | Text: correct / partial / wrong | Oracle (references, impact): correct / partial / wrong | Not attempted | Not run |
+| --- | --- | --- | --- | --- |
+| `devscout` | 4 / 4 / 0 | 2 / 2 / 0 | 0 | 0 |
+| `rg` | 6 / 2 / 0 | 1 / 3 / 0 | 0 | 0 |
+| `astgrep` | 2 / 0 / 0 | 1 / 1 / 0 | 6 | 0 |
+| `serena` | 6 / 2 / 0 | 1 / 3 / 0 | 0 | 0 |
+| `codeindex` | 6 / 0 / 0 | 1 / 1 / 0 | 2 | 0 |
+| `repomap` | 0 / 0 / 8 | 0 / 0 / 4 | 0 | 0 |
+| `vector` | 0 / 0 / 0 | 0 / 0 / 0 | 2 | 6 |
 <!-- /generated -->
 
 ### Bands
@@ -155,6 +274,36 @@ Band figures are the mean of the band's two tasks. Payload bytes are the byte pr
 (`tokens = ceil(bytes / 4)`), never compared with the agent-outcome counter figures.
 
 <!-- generated:grid-bands -->
+| Band | Arm | Mean warm ms | Mean payload bytes | Mean tool calls | Reach |
+| --- | --- | --- | --- | --- | --- |
+| locate | `devscout` | 179.2 | 2042 | 1.0 | 100% |
+| locate | `rg` | 102.2 | 1982 | 1.0 | 100% |
+| locate | `astgrep` | not attempted | — | — | — |
+| locate | `serena` | 1021.1 | 1881 | 1.0 | 0% |
+| locate | `codeindex` | 101.3 | 2640 | 1.0 | 100% |
+| locate | `repomap` | 3670.2 | 120158 | 1.0 | 0% |
+| locate | `vector` | not run | — | — | — |
+| references | `devscout` | 279.6 | 7680 | 1.0 | 100% |
+| references | `rg` | 99.7 | 5843 | 1.0 | 100% |
+| references | `astgrep` | 345.4 | 9820 | 1.0 | 100% |
+| references | `serena` | 2513.9 | 12504 | 2.0 | 0% |
+| references | `codeindex` | 104.4 | 7670 | 1.0 | 100% |
+| references | `repomap` | 3510.2 | 113532 | 1.0 | 0% |
+| references | `vector` | not run | — | — | — |
+| impact | `devscout` | 283.0 | 15839 | 1.0 | 0% |
+| impact | `rg` | 216.6 | 12928 | 4.0 | 0% |
+| impact | `astgrep` | not attempted | — | — | — |
+| impact | `serena` | 8267.6 | 21072 | 15.0 | 0% |
+| impact | `codeindex` | not attempted | — | — | — |
+| impact | `repomap` | 2878.9 | 16146 | 1.0 | 0% |
+| impact | `vector` | not attempted | — | — | — |
+| e2e-retrieval | `devscout` | 175.8 | 7366 | 1.0 | 100% |
+| e2e-retrieval | `rg` | 89.2 | 4400 | 1.0 | 0% |
+| e2e-retrieval | `astgrep` | not attempted | — | — | — |
+| e2e-retrieval | `serena` | 1132.5 | 19638 | 1.0 | 0% |
+| e2e-retrieval | `codeindex` | 127.3 | 35986 | 1.0 | 100% |
+| e2e-retrieval | `repomap` | 3706.2 | 120187 | 1.0 | 0% |
+| e2e-retrieval | `vector` | not run | — | — | — |
 <!-- /generated -->
 
 ### Where peers win
@@ -162,9 +311,73 @@ Band figures are the mean of the band's two tasks. Payload bytes are the byte pr
 Generated from the grid: one line per band naming the arm that leads each metric.
 
 <!-- generated:where-peers-win -->
+- **locate** — correctness by text grade codeindex, devscout, rg, serena (tie); payload bytes serena; warm wall time codeindex; tool calls tie, every graded arm (codeindex, devscout, repomap, rg, serena); reach codeindex, devscout, rg (tie); not attempted: astgrep; not run: vector.
+- **references** — correctness by text grade astgrep, codeindex, rg, serena (tie); correctness by oracle grade devscout; precision serena; payload bytes rg; warm wall time rg; tool calls astgrep, codeindex, devscout, repomap, rg (tie); reach astgrep, codeindex, devscout, rg (tie); not run: vector.
+- **impact** — correctness by text grade devscout, rg, serena (tie); correctness by oracle grade devscout, rg, serena (tie); precision serena; payload bytes rg; warm wall time rg; tool calls devscout, repomap (tie); reach tie, every graded arm (devscout, repomap, rg, serena); not attempted: astgrep, codeindex, vector.
+- **e2e-retrieval** — correctness by text grade codeindex, rg, serena (tie); payload bytes rg; warm wall time rg; tool calls tie, every graded arm (codeindex, devscout, repomap, rg, serena); reach codeindex, devscout (tie); not attempted: astgrep; not run: vector.
 <!-- /generated -->
 
 ### Grid predictions vs. actual
 
 <!-- generated:grid-predictions -->
+| Cell | Predicted text / oracle | Actual text / oracle | Verdict |
+| --- | --- | --- | --- |
+| L1.devscout | correct | correct | **HOLD** |
+| L1.rg | correct | correct | **HOLD** |
+| L1.astgrep | not_attempted | not_attempted | **HOLD** |
+| L1.serena | correct | correct | **HOLD** |
+| L1.codeindex | correct | correct | **HOLD** |
+| L1.repomap | correct | wrong | **MISS** |
+| L1.vector | correct | not_run | **MISS** |
+| L2.devscout | correct | correct | **HOLD** |
+| L2.rg | correct | correct | **HOLD** |
+| L2.astgrep | not_attempted | not_attempted | **HOLD** |
+| L2.serena | correct | correct | **HOLD** |
+| L2.codeindex | correct | correct | **HOLD** |
+| L2.repomap | correct | wrong | **MISS** |
+| L2.vector | correct | not_run | **MISS** |
+| R1.devscout | correct / correct | correct / correct | **HOLD** |
+| R1.rg | correct / correct | correct / correct | **HOLD** |
+| R1.astgrep | correct / correct | correct / correct | **HOLD** |
+| R1.serena | correct / correct | correct / correct | **HOLD** |
+| R1.codeindex | correct / correct | correct / correct | **HOLD** |
+| R1.repomap | partial / partial | wrong / wrong | **MISS** |
+| R1.vector | partial / partial | not_run / not_run | **MISS** |
+| R2.devscout | partial / correct | partial / correct | **HOLD** |
+| R2.rg | correct / partial | correct / partial | **HOLD** |
+| R2.astgrep | correct / partial | correct / partial | **HOLD** |
+| R2.serena | correct / partial | correct / partial | **HOLD** |
+| R2.codeindex | correct / partial | correct / partial | **HOLD** |
+| R2.repomap | partial / partial | wrong / wrong | **MISS** |
+| R2.vector | partial / partial | not_run / not_run | **MISS** |
+| I1.devscout | partial / partial | partial / partial | **HOLD** |
+| I1.rg | partial / partial | partial / partial | **HOLD** |
+| I1.astgrep | not_attempted | not_attempted | **HOLD** |
+| I1.serena | partial / partial | partial / partial | **HOLD** |
+| I1.codeindex | not_attempted | not_attempted | **HOLD** |
+| I1.repomap | partial / partial | wrong / wrong | **MISS** |
+| I1.vector | not_attempted | not_attempted | **HOLD** |
+| I2.devscout | partial / partial | partial / partial | **HOLD** |
+| I2.rg | partial / partial | partial / partial | **HOLD** |
+| I2.astgrep | not_attempted | not_attempted | **HOLD** |
+| I2.serena | partial / partial | partial / partial | **HOLD** |
+| I2.codeindex | not_attempted | not_attempted | **HOLD** |
+| I2.repomap | partial / partial | wrong / wrong | **MISS** |
+| I2.vector | not_attempted | not_attempted | **HOLD** |
+| E1.devscout | partial | partial | **HOLD** |
+| E1.rg | correct | correct | **HOLD** |
+| E1.astgrep | not_attempted | not_attempted | **HOLD** |
+| E1.serena | correct | correct | **HOLD** |
+| E1.codeindex | correct | correct | **HOLD** |
+| E1.repomap | wrong | wrong | **HOLD** |
+| E1.vector | correct | not_run | **MISS** |
+| E2.devscout | correct | correct | **HOLD** |
+| E2.rg | correct | correct | **HOLD** |
+| E2.astgrep | not_attempted | not_attempted | **HOLD** |
+| E2.serena | correct | correct | **HOLD** |
+| E2.codeindex | correct | correct | **HOLD** |
+| E2.repomap | wrong | wrong | **HOLD** |
+| E2.vector | correct | not_run | **MISS** |
+
+44 HOLD, 12 MISS.
 <!-- /generated -->

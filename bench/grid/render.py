@@ -60,7 +60,7 @@ def environment(grid):
     net = env.get("network") or {}
     if net:
         lines.append("")
-        lines.append(f"Network: {net.get('unlock', '')}. Fetched under it, all before any measured invocation:")
+        lines.append(f"Network: {net.get('unlock', '')}. Setup-only fetches, each before the measured invocations that needed it:")
         lines.append("")
         for f in net.get("fetched", []):
             lines.append(f"- {f['what']} ({f['utc']})")

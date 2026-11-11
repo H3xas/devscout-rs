@@ -1,0 +1,325 @@
+{
+  "date": "2026-11-11",
+  "lines": [
+    {
+      "id": "graph.precise_precision",
+      "prediction": {
+        "source": "release080",
+        "text": "P3: same precise row as 0.7.0 (precision 0.993).",
+        "verdict": "HOLD"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 0.993
+    },
+    {
+      "id": "graph.precise_fp_wrong",
+      "prediction": {
+        "source": "release080",
+        "text": "P3/P7: 170 precise wrong-target rows, unchanged.",
+        "verdict": "HOLD"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 170
+    },
+    {
+      "id": "graph.precise_fp_external",
+      "prediction": {
+        "source": "release080",
+        "text": "P3: no precise external-target false positives.",
+        "verdict": "HOLD"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 0
+    },
+    {
+      "id": "graph.precise_structural",
+      "prediction": {
+        "source": "release080",
+        "text": "P3: no structurally impossible precise-tier edges; all-tier structural count is a separate metric.",
+        "verdict": "HOLD"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 0
+    },
+    {
+      "id": "reach.default_precise_ext_recall",
+      "prediction": {
+        "source": "release080",
+        "text": "P4: default precise+ext recall 0.571, unchanged.",
+        "verdict": "HOLD"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 0.571
+    },
+    {
+      "id": "reach.enriched_precise_ext_recall",
+      "prediction": {
+        "source": "release080",
+        "text": "N7: enriched precise+ext recall 0.854 within 0.001. Actual 0.921; the release run discloses the changed compiler-facts input.",
+        "verdict": "MISS"
+      },
+      "source": "release080",
+      "status": "carried",
+      "value": 0.921
+    },
+    {
+      "id": "answers.text_grading",
+      "prediction": {
+        "source": "registration",
+        "text": "per-arm text-grade totals as the cell predictions sum",
+        "verdict": "MISS"
+      },
+      "source": "grid",
+      "status": "measured",
+      "value": {
+        "astgrep": {
+          "correct": 2,
+          "not_attempted": 6,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 0
+        },
+        "codeindex": {
+          "correct": 6,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 0
+        },
+        "devscout": {
+          "correct": 4,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 4,
+          "wrong": 0
+        },
+        "repomap": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 8
+        },
+        "rg": {
+          "correct": 6,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        },
+        "serena": {
+          "correct": 6,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        },
+        "vector": {
+          "correct": 0,
+          "not_attempted": 2,
+          "not_run": 6,
+          "partial": 0,
+          "wrong": 0
+        }
+      }
+    },
+    {
+      "id": "answers.oracle_grading",
+      "prediction": {
+        "source": "registration",
+        "text": "per-arm oracle-grade totals over R1, R2, I1, I2",
+        "verdict": "MISS"
+      },
+      "source": "grid",
+      "status": "measured",
+      "value": {
+        "astgrep": {
+          "correct": 1,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 1,
+          "wrong": 0
+        },
+        "codeindex": {
+          "correct": 1,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 1,
+          "wrong": 0
+        },
+        "devscout": {
+          "correct": 2,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        },
+        "repomap": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 4
+        },
+        "rg": {
+          "correct": 1,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 3,
+          "wrong": 0
+        },
+        "serena": {
+          "correct": 1,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 3,
+          "wrong": 0
+        },
+        "vector": {
+          "correct": 0,
+          "not_attempted": 2,
+          "not_run": 2,
+          "partial": 0,
+          "wrong": 0
+        }
+      }
+    },
+    {
+      "id": "outcome.coverage",
+      "reason": "The smoke check, sealed 44-lane batch and blind judge batch have not run. No agent-outcome number is available.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "outcome.cost",
+      "reason": "The smoke check, sealed 44-lane batch and blind judge batch have not run. No agent-outcome number is available.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "breadth.dotnet_target_rows",
+      "prediction": {
+        "source": "registration",
+        "text": "25 passing rows of 34 in docs/dotnet-target-coverage.md at v0.8.0, as at v0.7.0",
+        "verdict": "HOLD"
+      },
+      "source": "targets",
+      "status": "measured",
+      "value": 25
+    },
+    {
+      "id": "breadth.languages",
+      "prediction": {
+        "source": "registration",
+        "text": "unchanged from v0.7.0",
+        "verdict": "HOLD"
+      },
+      "source": "languages",
+      "status": "measured",
+      "value": "C#; TypeScript, TSX, JavaScript (narrower edge coverage)"
+    }
+  ],
+  "prior": [
+    {
+      "source": "release070",
+      "values": {
+        "answers.text_grading": {
+          "astgrep": {
+            "correct": 2,
+            "not_attempted": 6,
+            "not_run": 0,
+            "partial": 0,
+            "wrong": 0
+          },
+          "devscout": {
+            "correct": 4,
+            "not_attempted": 0,
+            "not_run": 0,
+            "partial": 4,
+            "wrong": 0
+          },
+          "rg": {
+            "correct": 6,
+            "not_attempted": 0,
+            "not_run": 0,
+            "partial": 2,
+            "wrong": 0
+          }
+        },
+        "graph.precise_fp_external": 0,
+        "graph.precise_fp_wrong": 170,
+        "graph.precise_precision": 0.993,
+        "graph.precise_structural": 0,
+        "reach.default_precise_ext_recall": 0.571
+      },
+      "version": "0.7.0"
+    },
+    {
+      "source": "breadth070",
+      "values": {
+        "breadth.dotnet_target_rows": 25
+      },
+      "version": "0.7.0"
+    },
+    {
+      "source": "languages070",
+      "values": {
+        "breadth.languages": "C#; TypeScript, TSX, JavaScript (narrower edge coverage)"
+      },
+      "version": "0.7.0"
+    }
+  ],
+  "schema": "progress-card/1",
+  "sources": [
+    {
+      "id": "release080",
+      "path": "../results/2026-09-25-release-0.8.0.md",
+      "title": "0.8.0 release run and its registered predictions"
+    },
+    {
+      "id": "release070",
+      "path": "../results/2026-09-25-release-0.7.0.md",
+      "title": "0.7.0 release run"
+    },
+    {
+      "id": "grid",
+      "path": "../results/2026-09-28-agent-outcome-0.8.0.md",
+      "title": "0.8.0 peer grid"
+    },
+    {
+      "id": "registration",
+      "path": "../../../bench/results/2026-09-28-0.8.0/registration.json",
+      "title": "Peer-grid and card predictions"
+    },
+    {
+      "id": "targets",
+      "path": "https://github.com/H3xas/devscout-rs/blob/e340fed508dc31b922d30e27f4cf11613af37f67/docs/dotnet-target-coverage.md",
+      "title": "Target qualification at the measured tree"
+    },
+    {
+      "id": "languages",
+      "path": "https://github.com/H3xas/devscout-rs/blob/e340fed508dc31b922d30e27f4cf11613af37f67/README.md",
+      "title": "Language coverage at the measured tree"
+    },
+    {
+      "id": "breadth070",
+      "path": "https://github.com/H3xas/devscout-rs/blob/952847d7e5c51b371d65b7efae8240a86cbaf465/docs/dotnet-target-coverage.md",
+      "title": "Target qualification at 0.7.0"
+    },
+    {
+      "id": "languages070",
+      "path": "https://github.com/H3xas/devscout-rs/blob/952847d7e5c51b371d65b7efae8240a86cbaf465/README.md",
+      "title": "Language coverage at 0.7.0"
+    }
+  ],
+  "tree": {
+    "commit": "e340fed508dc31b922d30e27f4cf11613af37f67",
+    "ref": "v0.8.0"
+  },
+  "version": "0.8.0"
+}

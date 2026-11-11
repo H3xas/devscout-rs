@@ -53,3 +53,12 @@ the values) of its environment, and the exact batch and judge commands. For exam
 - Results are a new dated document; no earlier results document or sealed set is edited.
 - A lane setting (model, effort, toolsets, caps, prompts) cannot change after the first lane of a
   round; a change is a new round.
+
+## Progress cards
+
+After the grid and model sessions are graded, write `progress/<version>.json` with the graph,
+reach, task-answer, agent-outcome and breadth lines. Cite each source and its registered
+prediction; an unmeasured line says so. Run `python3 -m card render` and `python3 -m card check`
+from `bench/`; both read the version from each JSON file in the progress directory. A delta
+names the most recent earlier release that measured the line; a release that skipped it does
+not become the baseline.

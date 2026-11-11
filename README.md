@@ -116,6 +116,23 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 
+## Benchmarks
+
+**Scripted peer grid, devscout 0.8.0.** The shipped `v0.8.0` tag on the pinned MassTransit
+corpus, with each arm driven through its own documented interface. These are text-truth grades;
+the [dated results](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md) also give compiler-oracle
+grades for references and impact, raw precision and recall, exclusions and setup cost.
+
+| Kind | devscout | rg | ast-grep | Serena | code-index-mcp | aider repo-map | claude-context |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Locate | 2 correct | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 not run |
+| References | 1 correct; 1 partial | 2 correct | 2 correct | 2 correct | 2 correct | 2 wrong | 2 not run |
+| Impact | 2 partial | 2 partial | 2 not attempted | 2 partial | 2 not attempted | 2 wrong | 2 not attempted |
+| End-to-end retrieval | 1 correct; 1 partial | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 not run |
+
+The model-in-the-loop agent-outcome headline is pending its 44 lanes and blind judging. The
+[0.8.0 progress card](docs/benchmarks/progress/0.8.0.md) lists those two lines as unmeasured.
+
 ## Agent hooks
 
 Optional. `devscout init` without `--no-hooks` backs up the agent settings file

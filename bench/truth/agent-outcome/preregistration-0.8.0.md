@@ -1,7 +1,7 @@
 # Agent-outcome pre-registration — devscout 0.8.0
 
-**Sealed** with [`manifest.json`](manifest.json) before any lane ran. Nothing here is adjusted after
-a lane result is seen; a rerun is a new document. The machine-read twin is
+**Draft, not yet sealed.** The manifest will hash these inputs before any lane runs. Nothing
+here is adjusted after a lane result is seen; a rerun is a new document. The machine-read twin is
 [`preregistration-0.8.0.json`](preregistration-0.8.0.json); where the two differ, the JSON governs,
 because the driver and the headline read it.
 
@@ -20,7 +20,7 @@ ticket and no sourcing waiver.
 
 ## Lane settings
 
-- Model `claude-opus-5-5` at effort `xhigh`, Claude Code CLI `2.1.283`, for every lane and the judge.
+- Model `claude-opus-5-5` at effort `xhigh`, Claude Code CLI `2.1.322`, for every lane and the judge.
 - Arms: `index` (the devscout CLI, read, `ls`, edit, write) and `none` (the Grep and Glob tools,
   `rg`, read, `ls`, edit, write). No build, no tests, no web or network tool, no MCP server.
 - 5 runs per ticket per arm plus one void run per ticket: 44 lanes, at most 5 in flight, in the
