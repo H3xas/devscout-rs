@@ -11,22 +11,32 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
+#[path = "cli_angular_templates/control_flow_scope.rs"]
+mod control_flow_scope;
 #[path = "cli_angular_templates/entity_cache.rs"]
 mod entity_cache;
 #[path = "cli_angular_templates/entity_decoding.rs"]
 mod entity_decoding;
+#[path = "cli_angular_templates/numeric_tokens.rs"]
+mod numeric_tokens;
+#[path = "cli_angular_templates/this_keyed.rs"]
+mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
+#[path = "cli_angular_templates/valueless_keys.rs"]
+mod valueless_keys;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+#[path = "cli_angular_templates/structural_scope.rs"]
+mod structural_scope;
+
+#[path = "cli_angular_templates/quoted_literals.rs"]
+mod quoted_literals;
 
 const CARD_TS: &str = "src/app/profile-card.component.ts";
 const CARD_HTML: &str = "src/app/profile-card.component.html";
@@ -46,14 +56,10 @@ const SOURCES_TS: &str = "src/app/template-sources.component.ts";
 const ORPHAN_HTML: &str = "src/app/orphan-view.html";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-angular-templates-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-angular-templates-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn copy_tree(src: &Path, dst: &Path) {
@@ -532,17 +538,74 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             )
         })
         .collect();
-    let expected = [
-        (GAP_HTML, 1, "control-flow-block"),
-        (GAP_HTML, 5, "unknown-member"),
-        (KINDS_TS, 11, "unknown-member"),
-        (SOURCES_TS, 8, "template-url-unresolved"),
-        (SOURCES_TS, 16, "template-url-non-literal"),
-        (SOURCES_TS, 24, "inline-template-substitution"),
-    ]
-    .map(|(f, l, r)| (f.to_string(), l, r.to_string()));
+    let expected = {
+        let numeric_html = "src/app/numeric-forms.component.html";
+        let numeric_ts = "src/app/numeric-forms.component.ts";
+        let keyed_html = "src/app/keyed-panel.component.html";
+        let keyed_ts = "src/app/keyed-panel.component.ts";
+        let refused_lines = (10u64..=25).chain([27]);
+        let mut rows: Vec<(String, u64, String)> = vec![
+            (GAP_HTML.to_string(), 5, "unknown-member".to_string()),
+            (keyed_html.to_string(), 3, "unknown-member".to_string()),
+            (keyed_html.to_string(), 4, "unparsed-expression".to_string()),
+            (keyed_html.to_string(), 5, "unparsed-expression".to_string()),
+            (keyed_ts.to_string(), 17, "unknown-member".to_string()),
+            (keyed_ts.to_string(), 18, "unparsed-expression".to_string()),
+            (keyed_ts.to_string(), 19, "unparsed-expression".to_string()),
+            (KINDS_TS.to_string(), 11, "unknown-member".to_string()),
+        ];
+        for line in refused_lines.clone() {
+            rows.push((
+                numeric_html.to_string(),
+                line,
+                "unparsed-expression".to_string(),
+            ));
+        }
+        for line in refused_lines.map(|line| line + 18) {
+            rows.push((
+                numeric_ts.to_string(),
+                line,
+                "unparsed-expression".to_string(),
+            ));
+        }
+        rows.extend(
+            [
+                (SOURCES_TS, 8, "template-url-unresolved"),
+                (SOURCES_TS, 16, "template-url-non-literal"),
+                (SOURCES_TS, 24, "inline-template-substitution"),
+            ]
+            .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
+        );
+        for (file, offset) in [
+            ("src/app/valueless-keys.component.html", 0),
+            ("src/app/valueless-keys.component.ts", 26),
+        ] {
+            rows.extend((15..=28).map(|line| {
+                (
+                    file.to_string(),
+                    line + offset,
+                    "unparsed-expression".to_string(),
+                )
+            }));
+        }
+        for (file, offset) in [
+            (quoted_literals::QUOTED_HTML, 0),
+            (quoted_literals::QUOTED_TS, 14),
+        ] {
+            for (line, reason) in [
+                (9, "unknown-member"),
+                (10, "unparsed-expression"),
+                (11, "unparsed-expression"),
+                (12, "unparsed-expression"),
+            ] {
+                rows.push((file.to_string(), line + offset, reason.to_string()));
+            }
+        }
+        rows.sort();
+        rows
+    };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 6);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 81);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),
@@ -551,7 +614,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
     );
     assert_eq!(
         edges_of(&graph, &gap_showcase, "ready"),
-        [site(GAP_HTML, 4)]
+        [site(GAP_HTML, 1), site(GAP_HTML, 4)]
     );
     let keys: Vec<&String> = graph.as_object().unwrap().keys().collect();
     assert_eq!(keys.last().unwrap().as_str(), "template_unsupported");

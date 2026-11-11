@@ -1,0 +1,723 @@
+{
+  "sdk": "8.0.121",
+  "cases": [
+    {
+      "name": "base",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "web",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks",
+        "System.Net.Http.Json",
+        "Microsoft.AspNetCore.Builder",
+        "Microsoft.AspNetCore.Hosting",
+        "Microsoft.AspNetCore.Http",
+        "Microsoft.AspNetCore.Routing",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging"
+      ],
+      "namespaces": [
+        "Microsoft.AspNetCore.Builder",
+        "Microsoft.AspNetCore.Hosting",
+        "Microsoft.AspNetCore.Http",
+        "Microsoft.AspNetCore.Routing",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging",
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Net.Http.Json",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "worker",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging"
+      ],
+      "namespaces": [
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging",
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "props-silent",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "project-disable",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "disable",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "late-property",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Late"
+      ],
+      "namespaces": [
+        "Fixture.Late"
+      ]
+    },
+    {
+      "name": "ordered",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks",
+        "Fixture.Repeat",
+        "Fixture.Repeat",
+        "Fixture.After"
+      ],
+      "namespaces": [
+        "Fixture.After",
+        "Fixture.Repeat",
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "comments",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": " false ",
+      "items": [
+        "Fixture.Entity"
+      ],
+      "namespaces": [
+        "Fixture.Entity"
+      ]
+    },
+    {
+      "name": "absent",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "empty",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "net40",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "true",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "mask",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "import-relative",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Relative"
+      ],
+      "namespaces": [
+        "Fixture.Relative"
+      ]
+    },
+    {
+      "name": "import-thisdir",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.This"
+      ],
+      "namespaces": [
+        "Fixture.This"
+      ]
+    },
+    {
+      "name": "getpath",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Above"
+      ],
+      "namespaces": [
+        "Fixture.Above"
+      ]
+    },
+    {
+      "name": "getdir",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Above"
+      ],
+      "namespaces": [
+        "Fixture.Above"
+      ]
+    },
+    {
+      "name": "repeated-import",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [
+        "MSB4011"
+      ],
+      "implicit": "",
+      "items": [
+        "Fixture.Once"
+      ],
+      "namespaces": [
+        "Fixture.Once"
+      ]
+    },
+    {
+      "name": "exists-context",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Project"
+      ],
+      "namespaces": [
+        "Fixture.Project"
+      ]
+    },
+    {
+      "name": "unknown-remove",
+      "refused": true,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Known"
+      ],
+      "namespaces": [
+        "Fixture.Known"
+      ]
+    },
+    {
+      "name": "missing-import",
+      "refused": true,
+      "exit": 82,
+      "diagnostics": [
+        "MSB1025",
+        "MSB4019"
+      ],
+      "error": true
+    },
+    {
+      "name": "malformed",
+      "refused": true,
+      "exit": 82,
+      "diagnostics": [
+        "MSB1025",
+        "MSB4025"
+      ],
+      "error": true
+    },
+    {
+      "name": "group-entry",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "import-late-guard",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "bool-conditions",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.True"
+      ],
+      "namespaces": [
+        "Fixture.True"
+      ]
+    },
+    {
+      "name": "unknown-include",
+      "refused": true,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "unknown-override",
+      "refused": true,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "unknown-import",
+      "refused": true,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "unrelated-unknown",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Known"
+      ],
+      "namespaces": [
+        "Fixture.Known"
+      ]
+    },
+    {
+      "name": "alias-static",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Plain"
+      ],
+      "namespaces": [
+        "Fixture.Plain"
+      ]
+    },
+    {
+      "name": "getpath-default",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Default"
+      ],
+      "namespaces": [
+        "Fixture.Default"
+      ]
+    },
+    {
+      "name": "nested-props-import",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Root"
+      ],
+      "namespaces": [
+        "Fixture.Root"
+      ]
+    },
+    {
+      "name": "false-missing-import",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "net10",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "cycle",
+      "refused": true,
+      "exit": 0,
+      "diagnostics": [
+        "MSB4011"
+      ],
+      "implicit": "",
+      "items": [],
+      "namespaces": []
+    },
+    {
+      "name": "web-language",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks",
+        "System.Net.Http.Json",
+        "Microsoft.AspNetCore.Builder",
+        "Microsoft.AspNetCore.Hosting",
+        "Microsoft.AspNetCore.Http",
+        "Microsoft.AspNetCore.Routing",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging"
+      ],
+      "namespaces": [
+        "Microsoft.AspNetCore.Builder",
+        "Microsoft.AspNetCore.Hosting",
+        "Microsoft.AspNetCore.Http",
+        "Microsoft.AspNetCore.Routing",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging",
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Net.Http.Json",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "worker-language",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks",
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging"
+      ],
+      "namespaces": [
+        "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Hosting",
+        "Microsoft.Extensions.Logging",
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "framework-case",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "enable",
+      "items": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ],
+      "namespaces": [
+        "System",
+        "System.Collections.Generic",
+        "System.IO",
+        "System.Linq",
+        "System.Net.Http",
+        "System.Threading",
+        "System.Threading.Tasks"
+      ]
+    },
+    {
+      "name": "unicode-condition",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Unicode"
+      ],
+      "namespaces": [
+        "Fixture.Unicode"
+      ]
+    },
+    {
+      "name": "malformed-quote",
+      "refused": true,
+      "exit": 82,
+      "diagnostics": [
+        "MSB1025",
+        "MSB4090"
+      ],
+      "error": true
+    },
+    {
+      "name": "item-metadata",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Plain"
+      ],
+      "namespaces": [
+        "Fixture.Plain"
+      ]
+    },
+    {
+      "name": "unicode-ordinal",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Case4"
+      ],
+      "namespaces": [
+        "Fixture.Case4"
+      ]
+    },
+    {
+      "name": "literal-sigils",
+      "refused": false,
+      "exit": 0,
+      "diagnostics": [],
+      "implicit": "",
+      "items": [
+        "Fixture.Literal"
+      ],
+      "namespaces": [
+        "Fixture.Literal"
+      ]
+    }
+  ]
+}

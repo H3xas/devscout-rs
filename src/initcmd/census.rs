@@ -67,10 +67,7 @@ pub(super) fn census_line_with(root: &Path, matrix: Result<SupportMatrix, Refusa
 fn count_suffixes(files: &[String]) -> Vec<(String, usize)> {
     let mut counts: Vec<(String, usize)> = Vec::new();
     for f in files {
-        let ext = match f.rfind('.') {
-            Some(i) => f[i..].to_string(),
-            None => String::new(),
-        };
+        let ext = format!(".{}", crate::repo_path::extension(f));
         match counts.iter_mut().find(|(e, _)| *e == ext) {
             Some(entry) => entry.1 += 1,
             None => counts.push((ext, 1)),
@@ -145,18 +142,9 @@ mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-initcmd-census-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-initcmd-census-{prefix}"))
     }
 
     fn matrix() -> SupportMatrix {

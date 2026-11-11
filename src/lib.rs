@@ -69,6 +69,8 @@ pub mod query;
 pub mod render;
 /// Repository discovery and registry access.
 pub mod repo;
+/// Exact repository-relative source paths.
+pub mod repo_path;
 /// Resolution of extracted C# fragments into a graph.
 pub mod resolve;
 /// Projection of Rust fragments into graph definitions and names.
@@ -86,9 +88,13 @@ pub mod support_matrix;
 /// Query-verb telemetry: one JSON line per invocation under `SCOUT_TELEMETRY=1`.
 pub mod telemetry;
 /// The one environment-clean start a test uses for a Git process or the
-/// devscout binary. Test builds only, because no shipped path starts either.
+/// devscout binary, and the one rule that claims a fresh test directory.
+/// Test builds only, because no shipped path starts either.
 #[cfg(test)]
 mod test_process;
+/// Unit cases of the shared directory claim rule.
+#[cfg(test)]
+mod test_process_tests;
 /// MassTransit transport configuration facts, recognized through a closed
 /// catalogue of package types.
 pub mod transport;

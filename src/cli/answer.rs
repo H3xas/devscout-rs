@@ -3,20 +3,18 @@
 // renderers, the not-found fallback, and the one telemetry call every
 // resolved query makes.
 
-use std::cell::RefCell;
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT};
-use crate::freshness::{validate, FreshnessState};
-use crate::graph;
+use crate::freshness::FreshnessState;
 use crate::query;
 use crate::query::json::J;
 use crate::suggest;
 use crate::telemetry;
 
 use super::root::require_repo;
+use super::session;
 
 // These four notes go to STDERR, never stdout, so a zero hit leaves stdout
 // exactly as empty as it was -- a caller parsing stdout sees no difference, and
@@ -32,9 +30,15 @@ pub(crate) const ZERO_HIT_TESTS: &str = "devscout tests: zero hits — the graph
 // caller asked for on the two verbs that offer them and is `None` on the two that
 // do not. A `None` note is a verb declining the advice: its answer resolved and
 // is merely empty, so pointing at a text search would send the caller after
-// something the graph has already answered. Broken-pipe errors are swallowed for
-// the same reason `print_out` swallows them.
-pub(crate) fn emit_zero_hit_note(code: i32, note: Option<&str>, cwd: &Path, query: Option<&str>) {
+// something the graph has already answered. The line goes into `stderr`, the
+// call's own stderr bytes.
+pub(crate) fn emit_zero_hit_note(
+    stderr: &mut String,
+    code: i32,
+    note: Option<&str>,
+    cwd: &Path,
+    query: Option<&str>,
+) {
     let Some(note) = note else { return };
     if code != EXIT_NO_RESULT {
         return;
@@ -48,61 +52,8 @@ pub(crate) fn emit_zero_hit_note(code: i32, note: Option<&str>, cwd: &Path, quer
             text.push_str(&row);
         }
     }
-    let stderr = std::io::stderr();
-    let mut lock = stderr.lock();
-    let _ = lock
-        .write_all(text.as_bytes())
-        .and_then(|()| lock.write_all(b"\n"));
-}
-
-// This invocation's one freshness validation, opened by the verb BEFORE it
-// reads `graph.json` or `manifest.json` and finished once, by `finish_query` or
-// by the stderr path. `--json` and stderr therefore describe one reading of one
-// moment, and a query pays for exactly one `git status`.
-//
-// The slot is per-thread and per-invocation: a `begin_validation` replaces
-// whatever the previous call in this process left, so an in-process test that
-// runs two queries in a row can never inherit the first one's verdict.
-thread_local! {
-    static SLOT: RefCell<Option<Slot>> = const { RefCell::new(None) };
-}
-
-struct Slot {
-    root: PathBuf,
-    begin: validate::Begin,
-    finished: Option<validate::Validation>,
-}
-
-// Opens the invocation's validation. Every query verb calls this as soon as it
-// has a root, before any index artifact is read, so the snapshot it takes is
-// genuinely earlier than the answer.
-pub(crate) fn begin_validation(root: &Path, invocation_dir: &Path) {
-    let begin = validate::begin(root, invocation_dir);
-    SLOT.with(|slot| {
-        *slot.borrow_mut() = Some(Slot {
-            root: root.to_path_buf(),
-            begin,
-            finished: None,
-        });
-    });
-}
-
-// The finished validation for `root`, running it on first use. `None` when the
-// slot belongs to another root -- a verb whose root came from its own path
-// argument rather than the invocation directory -- so the caller falls back to
-// a fresh validation of its own.
-fn validation_for(root: &Path) -> Option<validate::Validation> {
-    SLOT.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let entry = slot.as_mut()?;
-        if entry.root != root {
-            return None;
-        }
-        if entry.finished.is_none() {
-            entry.finished = Some(entry.begin.finish());
-        }
-        entry.finished.clone()
-    })
+    stderr.push_str(&text);
+    stderr.push('\n');
 }
 
 // Query-time index freshness, `find`/`refs`/`read`/`impact`/`tests` only: `map`
@@ -110,35 +61,34 @@ fn validation_for(root: &Path) -> Option<validate::Validation> {
 // itself. Root resolution mirrors `require_repo`'s plain climb, never
 // `require_repo_for_path`'s argument-named-file fallback. Called BEFORE
 // `emit_zero_hit_note` so the two lines land on stderr in a fixed order when
-// both fire for the same query. Never touches stdout, never changes the exit
-// code.
-pub(crate) fn emit_freshness_warning(cwd: &Path) {
+// both fire for the same query. Writes only into `stderr`, the call's own
+// stderr bytes, and never changes the exit code.
+pub(crate) fn emit_freshness_warning(stderr: &mut String, cwd: &Path) {
     let Some(root) = crate::repo::find_scout_root(cwd).or_else(|| crate::repo::find_repo_root(cwd))
     else {
         return;
     };
     // The verb's own validation when it opened one at this root; otherwise this
     // invocation never reached a verb, and the check runs here, once.
-    let validation = validation_for(&root).unwrap_or_else(|| validate::begin(&root, cwd).finish());
+    let validation =
+        session::validation_for(&root).unwrap_or_else(|| session::fallback_validation(&root, cwd));
     let Some(warning) = validation.warning else {
         return;
     };
-    let stderr = std::io::stderr();
-    let mut lock = stderr.lock();
-    let _ = lock
-        .write_all(warning.as_bytes())
-        .and_then(|()| lock.write_all(b"\n"));
+    stderr.push_str(&warning);
+    stderr.push('\n');
 }
 
 // The nearest names a zero-hit `find`/`refs` offers, never substituted for the
-// query and never run. The graph is read here rather than carried out of the
-// command that just ran: this path is reached only once that command has decided
-// it has nothing to print.
+// query and never run. The graph is asked for here rather than carried out of
+// the command that just ran: this path is reached only once that command has
+// decided it has nothing to print. Inside a batch, the session answers from the
+// graph that command already read.
 fn nearest_names(cwd: &Path, query: &str) -> Vec<String> {
     let Ok(root) = require_repo(cwd) else {
         return Vec::new();
     };
-    let Some(g) = graph::read_graph(&root) else {
+    let Some(g) = session::graph(&root) else {
         return Vec::new();
     };
     suggest::suggestion_lines(&g.names, query)
@@ -166,8 +116,8 @@ fn ambiguous_json(q: &str, candidates: Vec<J>) -> String {
 pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
     let d = query::candidate_def(index, id);
     J::Obj(vec![
-        ("id", J::Str(id.to_string())),
-        ("file", J::Str(d.file.clone())),
+        ("id", crate::query::json::identifier_json(id)),
+        ("file", crate::query::json::path_json(&d.file)),
         ("line", J::UInt(d.line as u64)),
         ("kind", J::Str(d.kind.clone())),
     ])
@@ -176,9 +126,9 @@ pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
 // One member candidate as the refusal's own JSON object.
 pub(crate) fn member_candidate_object(c: &query::MemberCandidate) -> J {
     J::Obj(vec![
-        ("owner", J::Str(c.owner.clone())),
+        ("owner", crate::query::json::identifier_json(&c.owner)),
         ("name", J::Str(c.name.clone())),
-        ("file", J::Str(c.file.clone())),
+        ("file", crate::query::json::path_json(&c.file)),
         ("line", J::UInt(c.line as u64)),
     ])
 }
@@ -334,9 +284,9 @@ pub(crate) fn finish_query(
 ) -> (i32, String) {
     let (code, mut out, outcome, candidate_count) = answer;
     if json {
-        let state = validation_for(root)
+        let state = session::validation_for(root)
             .map(|v| v.state)
-            .unwrap_or_else(|| validate::begin(root, root).finish().state);
+            .unwrap_or_else(|| session::fallback_validation(root, root).state);
         out = append_freshness(&out, &state);
     }
     telemetry::record(

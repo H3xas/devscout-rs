@@ -6,15 +6,16 @@
 //! `SCOUT_EXPERIMENTAL` is set or removed explicitly, so the operator's
 //! settings and shell never reach the run.
 
+#[path = "enclosing_declaration/method_names.rs"]
+mod method_names;
 mod test_process;
 
-use std::env;
+#[path = "enclosing_declaration/decorator_spans.rs"]
+mod decorator_spans;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const FIXTURES: &str = "fixtures/enclosing-declaration";
 const AT_USAGE: &str = "usage: devscout at <file>:<line> [--json]";
@@ -28,13 +29,10 @@ struct Repo {
 }
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-enclosing-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-enclosing-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {

@@ -131,7 +131,8 @@ them against different things.
 
 `analysis` — the inputs the analysis depended on: `devscoutVersion`,
 `graphSchemaVersion`, `fragmentGeneration`, `indexStateVersion`, `configInputs`
-(each configuration input's recorded digest), `compilerFacts` (the digest of the
+(each configuration input's recorded digest, or `null` for an input that the map
+looked for and did not find, or found and could not read), `compilerFacts` (the digest of the
 admitted compiler-fact artifact as it was read, or `none`), and `semanticLane`
 (the run's lane state, or `none`).
 
@@ -186,12 +187,13 @@ lines themselves rather than over a table of them.
 The header's `freshness` is the query vocabulary observed at export time:
 `fresh`, `stale` (with `indexedHead`, `currentHead` and `changedFiles`), or
 `unknown` with a reason (`no-index-state`, `git-unavailable`, `other-worktree`,
-`validation-budget`, `index-changed`). A stale index, or one published by another
-worktree, still exports and is labelled — the consumer decides what to do with
+`validation-budget`, `digest-table-unavailable`, `index-changed`). A stale index, or one
+published by another worktree, still exports and is labelled — the consumer decides what to do with
 it.
 
 An export refuses when it cannot state what it read, or when the index moves
-under it. One stderr line, exit status 1, no stream on stdout, no `--out` file:
+under it. One stderr line, exit status 1, no stream on stdout, and no creation or
+replacement of the requested `--out` file:
 
 ```text
 devscout export: refused (<reason>): <detail>; run `devscout map`, then export again
@@ -201,14 +203,27 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | --- | --- |
 | `no-index` | No repository, or a repository with neither a record nor a graph |
 | `no-index-state` | A graph with no published record: an index from before provenance was recorded, or a tree outside Git |
-| `legacy-index` | A record or digest table this build cannot certify |
+| `legacy-index` | An uncertifiable record, a missing digest table, or a pre-existing graph/manifest certification mismatch |
 | `artifact-missing` | A private artifact the export reads is absent |
-| `artifact-unreadable` | A private artifact is present but does not parse |
-| `unknown-generation` | A private artifact is of a generation this build does not know |
-| `index-changed` | A `map` is running, a `map` ran while the export read, or an artifact is not the one the record certifies |
+| `artifact-unreadable` | A private artifact, including the digest table, is present but cannot be read or parsed |
+| `unknown-generation` | An unsupported artifact format/version, or a readable digest table already belonging to another publication generation |
+| `unsupported-path-encoding` | Indexed source coverage contains a non-UTF-8 native path; choose a UTF-8-only scope or rename the source, then remap |
+| `index-changed` | A running/interrupted `map`, or a record/generation or artifact transition observed during export (including a digest table changing during its strict read) |
 
 The export reads one published generation or refuses: it brackets its reads with
-the artifact identities the record certifies and compares them again at the end.
+start and end observations, separately checking the publication certificates. A usable matching
+digest table is required even for a clean tree. Static missing, unreadable, unsupported or
+foreign-generation tables retain the refusal causes above; copied graph/manifest identities
+remain uncertifiable even when their bytes match. These failures do not imply that the index
+moved during export. An observed closing transition takes precedence over a static refusal.
+
+A valid non-UTF-8 source identity anywhere in indexed coverage refuses before stdout or an output
+destination is written, including a source indexed only by the manifest and digest table. An
+existing destination is unchanged. An ignored filename that contributes no indexed source does not
+trigger the refusal. Malformed encoded identities report `artifact-unreadable`. The fact-stream
+schema is unchanged and requires UTF-8-only source coverage; repeating `map` alone cannot remove
+this restriction.
+
 `legacy-index`, `no-index` and `no-index-state` are the compatibility story for
 older indexes — the recovery is always one `devscout map`.
 
@@ -257,14 +272,50 @@ receiver is one of these:
 - for a chain start (`AddMassTransit`, `AddMassTransitTestHarness`,
   `AddOptions<T>`, `Configure<T>`), any receiver, also a dotted or untyped one
 
-A written name qualifies through the enclosing namespaces, the file's `using`
-directives, the project's `global using` directives, the SDK's implicit usings
-when `ImplicitUsings` is `enable` or `true`, and the project's `<Using Include>`
-items. The name must qualify to exactly one candidate, and that candidate must
-be the catalogue type. A repository type in scope with the same name makes the
-name ambiguous, and the call gives no fact. A chain start gives no fact when a
-repository extension method of the same name is in a namespace that the file
-imports, or when its declared receiver is a repository type.
+A written name qualifies through the type that holds it. It also qualifies
+through the nested types that this type inherits through its repository
+class-base chain. The same applies to each enclosing type. A base list sees
+only the enclosing types and their inherited nested types. The nested types of
+a base outside the repository stay unknown. A name also qualifies through the
+enclosing namespaces and the file's `using` directives. The project's `global
+using` directives also count. So do the SDK's implicit usings when
+`ImplicitUsings` is `enable` or `true`, and plain `<Using Include>` items,
+with ordered `<Using Remove>` operations. Project namespace evidence is evaluated
+statically from the nearest `Directory.Build.props`, the project and the independently
+nearest `Directory.Build.targets`. Explicit imports stay at their evaluation position;
+a nested props file masks an outer one unless it imports it.
+
+The supported import paths are repository-contained literal paths (including backslashes),
+`$(MSBuildThisFileDirectory)`, `GetPathOfFileAbove` and `GetDirectoryNameOfFileAbove`.
+Literal properties and references to known properties control conditions: booleans,
+ordinal case-insensitive string equality/inequality, `!`, `And`, `Or`, parentheses and file `Exists`.
+Import/property conditions use their evaluation position; item conditions use final properties.
+Relative imports start beside the importing file; relative `Exists` paths start beside the project.
+
+The SDK namespace model is pinned to .NET SDK 8.0.121 for `Microsoft.NET.Sdk`,
+`Microsoft.NET.Sdk.Web` and `Microsoft.NET.Sdk.Worker`. Directory props items precede
+SDK items, so a props removal cannot remove a namespace the SDK adds later. Map never runs
+MSBuild or dotnet, reads the installed SDK, or expands ambient environment properties.
+Malformed XML, unknown relevant conditions/properties, unsupported declarations or imports,
+missing/unreadable required inputs, cycles, traversal limits and unsafe paths withhold the
+unit's evaluated namespace evidence. Unrelated settings do not affect it; source-level
+usings remain independent. External repository paths, symlinks, ignored/skipped inputs,
+custom SDKs, arbitrary property functions, transforms, wildcard items/imports, generated
+imports and alias/static namespace evidence are outside this static model. Changed imports,
+search candidates and `Exists` files participate in map/query freshness, including outside
+the indexed source scope. An ignored/skipped or symlinked dependency withholds only
+its unit's evaluated namespaces; ignored paths refuse whether present or absent and
+do not become freshness dependencies. Other units and source-level usings remain
+available. A changed or uncertifiable included input aborts map publication and leaves
+freshness unknown until a successful map. The [fixture oracle](../../fixtures/transport-usings/README.md)
+records the pinned evaluation and its explicit live test command.
+
+The name must qualify to exactly one candidate, and that candidate must
+be the catalogue type. A
+repository type in scope with the same name makes the name ambiguous, and the
+call gives no fact. A chain start gives no fact when a repository extension
+method of the same name is in a namespace that the file imports, or when its
+declared receiver is a repository type.
 
 The keys follow `family` and `evidence` in this order. A kind omits every key it
 does not state.

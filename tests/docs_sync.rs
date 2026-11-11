@@ -68,15 +68,21 @@ fn scan_sources(root: &Path) -> Vec<Scanned> {
     }
 }
 
-fn run_binary(args: &[&str]) -> std::process::Output {
-    test_process::devscout_command()
+/// A start that uses `home` for `HOME` when one is given, so the starts of one
+/// check can share a store.
+fn run_binary(home: Option<&Path>, args: &[&str]) -> std::process::Output {
+    let mut command = test_process::devscout_command();
+    if let Some(home) = home {
+        command.env("HOME", home);
+    }
+    command
         .args(args)
         .output()
         .expect("the test-built binary runs")
 }
 
-fn stdout_of(args: &[&str]) -> String {
-    let output = run_binary(args);
+fn stdout_of(home: Option<&Path>, args: &[&str]) -> String {
+    let output = run_binary(home, args);
     assert!(
         output.status.success(),
         "{args:?} exited {:?}: {}",
@@ -367,14 +373,14 @@ fn flag_spellings_outside_fences(page: &str) -> Vec<String> {
 #[test]
 fn docs_sync_ac_1_cli_page_is_generated() {
     require_structure();
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let content = pages::cli_page(&help);
     compare_page(&reference_dir().join("cli.md"), &content);
 }
 
 #[test]
 fn docs_sync_ac_1_help_block_is_the_binary_stdout() {
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let page = pages::cli_page(&help);
     assert!(
         page.contains(&format!("```text\n{help}```")),
@@ -384,7 +390,7 @@ fn docs_sync_ac_1_help_block_is_the_binary_stdout() {
 
 #[test]
 fn docs_sync_ac_1_usage_blocks_sit_under_their_verbs() {
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let page = pages::cli_page(&help);
     for (section, constant) in pages::USAGE_SECTIONS {
         let value = pages::usage_value(constant).expect("the section names a declared constant");
@@ -405,7 +411,7 @@ fn docs_sync_ac_1_usage_blocks_sit_under_their_verbs() {
 
 #[test]
 fn docs_sync_ac_1_flag_spellings_only_in_verbatim_blocks() {
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let page = pages::cli_page(&help);
     let offenders = flag_spellings_outside_fences(&page);
     assert!(
@@ -416,7 +422,7 @@ fn docs_sync_ac_1_flag_spellings_only_in_verbatim_blocks() {
 
 #[test]
 fn docs_sync_ac_1_the_embedded_text_carries_no_fence_marker() {
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let markers = pages::fence_markers(&help);
     assert!(
         markers.is_empty(),
@@ -458,8 +464,9 @@ fn docs_sync_ac_2_help_spellings_end_with_the_docs_url() {
         env!("CARGO_PKG_VERSION")
     );
     let mut printed = Vec::new();
+    let home = temp_dir("home");
     for args in [vec!["help"], vec!["--help"], vec!["-h"]] {
-        let output = run_binary(&args);
+        let output = run_binary(Some(&home), &args);
         assert!(
             output.status.success(),
             "{args:?} exited {:?}",
@@ -494,8 +501,9 @@ fn docs_sync_ac_2_help_spellings_end_with_the_docs_url() {
 
 #[test]
 fn docs_sync_ac_2_version_line_is_unchanged() {
+    let home = temp_dir("home");
     for args in [vec!["--version"], vec!["-V"]] {
-        let output = run_binary(&args);
+        let output = run_binary(Some(&home), &args);
         assert!(output.status.success(), "{args:?} exited nonzero");
         assert_eq!(
             String::from_utf8(output.stdout).expect("stdout is UTF-8"),
@@ -508,6 +516,7 @@ fn docs_sync_ac_2_version_line_is_unchanged() {
 
 #[test]
 fn docs_sync_ac_2_usage_paths_print_their_constant() {
+    let home = temp_dir("home");
     // (arguments, the constant the run prints, its exit status, which stream)
     let query_verbs: [(&[&str], &str); 6] = [
         (&["refs"], "REFS_USAGE"),
@@ -518,7 +527,7 @@ fn docs_sync_ac_2_usage_paths_print_their_constant() {
         (&["clear", "--older-than", "x"], "CLEAR_OLDER_THAN_USAGE"),
     ];
     for (args, constant) in query_verbs {
-        let output = run_binary(args);
+        let output = run_binary(Some(&home), args);
         let value = pages::usage_value(constant).expect("a declared constant");
         assert_eq!(
             output.status.code(),
@@ -539,7 +548,7 @@ fn docs_sync_ac_2_usage_paths_print_their_constant() {
         (&["hook"], "HOOK_USAGE"),
     ];
     for (args, constant) in plumbing {
-        let output = run_binary(args);
+        let output = run_binary(Some(&home), args);
         let value = pages::usage_value(constant).expect("a declared constant");
         assert_eq!(
             output.status.code(),
@@ -552,13 +561,13 @@ fn docs_sync_ac_2_usage_paths_print_their_constant() {
             "{args:?} does not print {constant}"
         );
     }
-    let unknown = run_binary(&["frobnicate"]);
+    let unknown = run_binary(Some(&home), &["frobnicate"]);
     assert_eq!(
         String::from_utf8(unknown.stderr).expect("stderr is UTF-8"),
         format!("{}\n", pages::usage_value("COMMANDS_USAGE").unwrap()),
         "an unknown command does not print the command list"
     );
-    let group = run_binary(&["compiler-facts", "sideways"]);
+    let group = run_binary(Some(&home), &["compiler-facts", "sideways"]);
     let expected = [
         "COMPILER_FACTS_USAGE",
         "COMPILER_FACTS_RUN_USAGE",
@@ -880,7 +889,7 @@ fn docs_sync_ac_6_duplicate_name_literal_fails() {
 #[test]
 fn docs_sync_ac_7_bless_creates_missing_pages() {
     let directory = temp_dir("bless");
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let mut written = Vec::new();
     for (name, content) in pages::pages(&help) {
         let path = directory.join(name);
@@ -934,7 +943,7 @@ fn docs_sync_ac_7_structural_failure_survives_bless() {
 #[test]
 fn docs_sync_ac_8_inbound_anchors_resolve() {
     require_structure();
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     let rendered = pages::pages(&help);
     let names: Vec<&str> = PAGES.iter().map(|(name, _)| *name).collect();
     let links = anchors::inbound_links(&manifest_dir(), &names)
@@ -1116,7 +1125,7 @@ fn inbound_anchors_ac_4_footnotes_absolute_urls_and_other_pages_stay_out() {
 
 #[test]
 fn docs_sync_pages_open_with_their_title_and_the_notice() {
-    let help = stdout_of(&["--help"]);
+    let help = stdout_of(None, &["--help"]);
     for (name, title) in PAGES {
         let content = pages::pages(&help)
             .into_iter()
@@ -1242,12 +1251,13 @@ fn docs_sync_refusal_streams_ac_3_two_refusals_of_one_verb_are_refused() {
 fn docs_sync_refusal_streams_ac_4_the_audit_streams_match_the_binary() {
     let rule = &pages::AUDIT_REFUSAL;
     let usage_line = pages::usage_value("AUDIT_USAGE").expect("the audit usage is a constant");
+    let home = temp_dir("home");
     for arguments in [
         vec!["audit", "--bogus"],
         vec!["audit", "--json", "--bogus"],
         vec!["audit", "--bogus", "--json"],
     ] {
-        let output = run_binary(&arguments);
+        let output = run_binary(Some(&home), &arguments);
         assert_eq!(
             output.status.code(),
             Some(rule.code),
@@ -1279,7 +1289,7 @@ fn docs_sync_refusal_streams_ac_4_the_audit_streams_match_the_binary() {
             "{arguments:?} does not print the audit usage line: {message:?}"
         );
     }
-    let page = pages::cli_page(&stdout_of(&["--help"]));
+    let page = pages::cli_page(&stdout_of(Some(&home), &["--help"]));
     assert_eq!(
         page.matches(&pages::own_refusal_streams(rule)).count(),
         2,
@@ -1296,14 +1306,7 @@ fn docs_sync_refusal_streams_ac_4_the_audit_streams_match_the_binary() {
 /// A temporary directory no other check shares: the process id and a counter
 /// of this process's own, so two checks running at once cannot collide.
 fn temp_dir(purpose: &str) -> PathBuf {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let base = std::env::temp_dir().join(format!(
-        "devscout-docs-sync-{purpose}-{}-{serial}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&base).expect("a temporary directory is writable");
-    base
+    test_process::fresh_dir(&format!("devscout-docs-sync-{purpose}"))
 }
 
 /// A source tree holding exactly the files given, for a case that has to fail.

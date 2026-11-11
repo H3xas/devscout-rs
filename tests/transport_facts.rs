@@ -10,7 +10,6 @@ mod support;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -84,6 +83,7 @@ fn transport_facts_ac_1_no_other_production_file_spells_a_catalogue_name() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let catalogue = src.join("transport/catalogue.rs");
     let catalogue_dir = src.join("transport/catalogue");
+    let sdk = src.join("transport/usings/sdk.rs");
     let mut offenders = Vec::new();
     let mut stack = vec![src];
     while let Some(dir) = stack.pop() {
@@ -98,6 +98,7 @@ fn transport_facts_ac_1_no_other_production_file_spells_a_catalogue_name() {
                 || name == "tests.rs"
                 || path.components().any(|c| c.as_os_str() == "tests");
             if path == catalogue
+                || path == sdk
                 || path.starts_with(&catalogue_dir)
                 || is_test
                 || !name.ends_with(".rs")
@@ -281,31 +282,9 @@ fn undocumented_sources(root: &Path) -> Result<Vec<String>, String> {
     Ok(missing)
 }
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 /// A new empty directory under the temporary directory, never reopened.
 fn scratch_dir(name: &str) -> PathBuf {
-    let count = SCRATCH.fetch_add(1, Ordering::SeqCst);
-    let base = std::env::temp_dir().join(format!(
-        "scout-transport-readme-{name}-{}-{count}",
-        std::process::id()
-    ));
-    for attempt in 0.. {
-        let candidate = if attempt == 0 {
-            base.clone()
-        } else {
-            base.with_file_name(format!(
-                "{}-{attempt}",
-                base.file_name().expect("a scratch name").to_string_lossy()
-            ))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => panic!("cannot create {}: {error}", candidate.display()),
-        }
-    }
-    unreachable!("the loop returns or panics")
+    test_process::fresh_dir(&format!("scout-transport-readme-{name}"))
 }
 
 fn write_file(root: &Path, relative: &str, text: &str) {

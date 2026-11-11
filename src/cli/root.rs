@@ -107,8 +107,10 @@ pub(crate) fn apply_global_options(
 // The mapped graph the four graph-reading verbs need, or the single refusal all
 // four print when the repo was never mapped -- one `(code, message)` the caller
 // returns unchanged, so those refusals cannot drift apart.
-pub(crate) fn require_graph(root: &Path) -> Result<graph::Graph, (i32, String)> {
-    graph::read_graph(root).ok_or_else(|| {
+pub(crate) fn require_graph(
+    root: &Path,
+) -> Result<super::session::Held<'static, graph::Graph>, (i32, String)> {
+    super::session::graph(root).ok_or_else(|| {
         (
             EXIT_FAILURE,
             format!(

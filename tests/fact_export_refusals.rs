@@ -58,9 +58,7 @@ fn fact_export_ac_6_an_unmapped_repository_refuses_with_no_index() {
 
 #[test]
 fn fact_export_ac_6_a_directory_outside_any_repository_refuses_with_no_index() {
-    let dir = support::fresh_dir(
-        std::env::temp_dir().join(format!("scout-fact-export-outside-{}", std::process::id())),
-    );
+    let dir = test_process::fresh_dir("scout-fact-export-outside");
     let out = test_process::devscout_command()
         .args(["export"])
         .current_dir(&dir)
@@ -152,14 +150,21 @@ fn fact_export_ac_6_a_map_in_progress_refuses_with_index_changed() {
     let fixture = Fixture::build("csharp");
     fs::write(
         fixture.state_path().join("index-state.json"),
-        r#"{"format":"devscout-index-state","version":2,"state":"in-progress","owner":"/tmp/git","started_at":"2026-01-01T00:00:00Z"}"#,
+        serde_json::to_vec(&serde_json::json!({
+            "format": "devscout-index-state",
+            "version": devscout_rs::freshness::record::RECORD_VERSION,
+            "state": "in-progress",
+            "owner": "/tmp/git",
+            "started_at": "2026-01-01T00:00:00Z",
+        }))
+        .unwrap(),
     )
     .expect("write the marker");
     assert_refused(&fixture, "index-changed", None);
 }
 
 #[test]
-fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_index_changed() {
+fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_unknown_generation() {
     let fixture = Fixture::build("csharp");
     let digests = fixture.state_path().join("index-digests.json");
     let mut value = read_json(&digests);
@@ -169,7 +174,7 @@ fn fact_export_ac_6_a_digest_table_from_another_run_refuses_with_index_changed()
         serde_json::to_vec(&value).expect("serialize the digests"),
     )
     .expect("write the other generation");
-    assert_refused(&fixture, "index-changed", None);
+    assert_refused(&fixture, "unknown-generation", None);
 }
 
 #[test]

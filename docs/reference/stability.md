@@ -9,6 +9,10 @@ A surface is a command, option, flag, variable, exit code, output, file format,
 language, edge kind or artifact. A deprecation or a trial is recorded in the
 [deprecation ledger](#deprecation-ledger).
 
+Release filename templates use the workflow include-matrix values: `<os_name>` and
+`<arch>` identify the platform, and `<ext>` is empty or `.exe`. Sidecar suffixes
+follow the complete binary name. The SBOM has its own literal filename.
+
 ## Stable
 
 A Stable surface changes only after a deprecation: a CHANGELOG "Deprecated"
@@ -40,6 +44,10 @@ and the content is Preview.
 | `SCOUT_CONTENT_DB` | variable | Path to the shared content-dedup database. |
 | `SCOUT_TELEMETRY` | variable | Opt-in query telemetry. |
 | C# answers | language | The answer shape and the content are Stable. |
+| Release binaries: `devscout-<os_name>-<arch><ext>` | artifact | Published executables, with the platform name and Windows suffix shown by the template. |
+| Release checksums: `devscout-<os_name>-<arch><ext>.sha256` | format | SHA256 checksum files for the release binaries. |
+| Release signatures: `devscout-<os_name>-<arch><ext>.sigstore.json` | format | Signature bundles for the release binaries. |
+| Release support matrix: `support-matrix.json` | format | The [data-file contract](support-matrix.md#the-data-file): keys may be added without a schema bump; renaming, removing or changing the meaning of an existing key requires a `schema_version` bump. Its shape version is independent of release `version` and the query-answer schema version. |
 
 ## Preview
 
@@ -65,6 +73,8 @@ its "Deprecated" entry.
 | Rust answers | language | The answer shape is Stable and the content is Preview. |
 | Candidate and heuristic-tier edges | edge | Rows whose tier is not precise. |
 | `bus-hop` rows | edge | Possible routes, with runtime routing unverified. |
+| Release SBOM: `devscout-sbom.cdx.json` | format | The CycloneDX software bill of materials attached to a release. |
+| `init` census label text | output | The language and supporting-input census labels are for people to read; scripts should not parse them. This shares the Human text output promise; `init` and its flags retain their Stable tier. |
 
 ## Experimental
 
@@ -77,11 +87,12 @@ entry and no window.
 A new edge kind or capability ships as Experimental first. Surfaces on by
 default in 0.11.0 or earlier keep the tier this page gives them.
 
-`at` is the only Experimental surface in 0.11.0.
+`at` and `batch` are the only Experimental surfaces in 0.11.0.
 
 | Surface | Kind | Note |
 | --- | --- | --- |
 | `at` | verb | Reports the declarations that hold one file line. Switch `SCOUT_EXPERIMENTAL=at`. |
+| `batch` | verb | Answers `find`, `refs`, `read`, `impact` and `tests` lines from stdin with one index load for each root. Switch `SCOUT_EXPERIMENTAL=batch`. |
 
 `SCOUT_EXPERIMENTAL` turns on the Experimental surfaces that its value names.
 The value is a comma-separated list of names, and each name is written
@@ -134,3 +145,4 @@ two.
 | docs/dotnet-target-coverage.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [.NET targets](reference/dotnet-targets.md). |
 | docs/call-site-evidence-matrix.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [Call-site evidence](reference/call-site-evidence.md). |
 | at | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=at`. |
+| batch | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=batch`. |

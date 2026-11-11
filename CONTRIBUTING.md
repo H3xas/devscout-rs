@@ -19,9 +19,16 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. The suite has one test-only
-dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
-process on Linux and macOS. Nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite uses `libc` to
+set a file-size limit and the `SIGXFSZ` disposition in a child process on Linux and macOS,
+and `yaml-rust2` to check the release workflow offline against the stability policy. Both
+are test-only dependencies. Nothing in the test suite reaches the network.
+
+**Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
+matrix and requires every expected filesystem case to pass, with no missing or ignored cases.
+Fixture creation failure fails the test. On macOS, native filename cases are explicitly ignored
+with a reason; byte/codec/parser and native argv tests still run. macOS skips do not provide Linux
+execution evidence.
 
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
@@ -29,7 +36,9 @@ directory's own `README.md`.
 **Documented commands.** `cargo test --test documented_commands` runs every `console` block of
 `README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
 `docs/sample/`. If a command prints other output than its example, the test fails and names the
-page and the line. A change to a documented output updates its example in the same change.
+page, the line, the expected lines and the actual output. When a command exits with another status
+than the page declares, the test also fails. A change to a documented output updates its example
+in the same change.
 
 Before opening a pull request, run:
 
@@ -37,14 +46,20 @@ Before opening a pull request, run:
 cargo fmt --all -- --check
 cargo clippy --lib --bins
 cargo clippy --all-targets
+sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
+sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
+sh tools/check-support-matrix-since.sh
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
-invariants and says where a change goes; read it before editing code, and keep its table
-current when you add, move, or remove a module. The check script fails when a module has no
-row or a row names a module that no longer exists, and CI runs it on every push.
+[ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
+integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and
+immediate fixture folders under `fixtures/` to their responsibilities and invariants. Read it
+before editing code. Add, move or remove each canonical backticked first-column path row in
+the same change as its path; folder rows end in `/`, and nested support/fixture files belong
+to their folder row. CI runs the checker and its isolated shell self-test on every push.
+Missing, stale, duplicate and malformed rows fail the check; prose references do not count.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 
@@ -58,7 +73,9 @@ of those attributes the tree may hold. That same ratchet caps every file under `
 800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption.
+check rejects an oversized file and an extra exemption. CI also runs
+`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
+all targets, including tests, while allowing the existing baseline.
 
 `cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
 `too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing
@@ -77,6 +94,50 @@ cargo deny check
 ```
 
 Its policy lives in `deny.toml` at the repo root.
+
+## Compile gate for release targets
+
+CI also compiles the shipped library and binaries on the three native targets
+that `release.yml` builds. The gate runs on a push to `main` or to a branch
+that matches `release/**`, and on a pull request whose base branch matches
+either pattern. No tag and no manual dispatch is necessary.
+
+| Runner | Target |
+| --- | --- |
+| `ubuntu-latest` | `x86_64-unknown-linux-gnu` |
+| `macos-latest` | `aarch64-apple-darwin` |
+| `windows-latest` | `x86_64-pc-windows-msvc` |
+
+Each row installs stable Rust with its target and runs one command:
+
+```sh
+cargo build --locked --lib --bins --target <target>
+```
+
+The gate compiles the library and the binaries only. It does not compile test
+targets and it does not run the test suite on macOS or Windows. `--all-targets`
+is not used, because the integration suite under `tests/` uses Unix-only APIs:
+`tests/private_status_index.rs` imports `std::os::unix::fs::PermissionsExt`.
+The gate proves that the shipped code, including the non-Unix status-reader
+fallback, builds on each platform. `cargo test` still runs in the Ubuntu
+`build-and-test` job.
+
+A failed target installation, compile or link fails its matrix row and the
+workflow conclusion. No row continues on error, and one row's failure does not
+cancel the remaining rows.
+
+## Fragment cache policy
+
+Release preparation changes the numeric fragment cache/index generation once when opening or
+preparing a release and records one cache-rebuild Upgrade bullet. Feature changes take no number:
+the build hashes the complete `src/` tree and `Cargo.lock`, including source-package builds without
+Git. Both persisted headers must match that build identity, payload form and owner before reuse.
+
+An in-flight branch merging the release target keeps its established generation. Drop the branch's
+local numeric bump, new version-history comment and duplicate upgrade notice; retain the feature
+change, adapt its tests and regenerate storage documentation if needed. A moved target alone does
+not call for another number. Within a release, a changed build replaces the same cache/index paths
+on the next `map`; the identical build stays warm on unchanged input.
 
 ## Developer Certificate of Origin
 

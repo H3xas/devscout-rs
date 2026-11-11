@@ -5,8 +5,8 @@ upgrade can need.
 
 ## Artifact layout before 1.0
 
-While the version is `0.x`, minor bumps may change artifact layout — delete the artifact directory
-and re-run `devscout map` after upgrading. Where the artifact directory is depends on whether the
+While the version is `0.x`, minor bumps may change derived artifact layouts. Follow the release
+Upgrade entry and run `devscout map` to rebuild when required. Where the artifact directory is depends on whether the
 root is a git repository; see [Storage](../reference/storage.md). The artifact names and layout
 are in the Internal tier of the [stability policy](../reference/stability.md).
 
@@ -14,6 +14,46 @@ The per-file extraction cache and the compiler-fact artifact carry a generation 
 names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the artifact directory,
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
+
+The current fragment pair is `fragments-v65.json` and `fragments-index-v65.json`. The first
+`map` after upgrading extracts each file again once. Both headers require the current build's
+source-content identity, payload form and owner. A different build within the same release also
+re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.
+Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
+fact export refuses an unusable pair until `map` replaces it.
+
+A written transport type name reads in the scope of its declaring type. It also reads in the
+nested types of the repository class bases of that type.
+
+The native source-path storage transition establishes generation 65. Subsequent source changes
+within this release use the automatic build identity. Release preparation advances the numeric
+generation when opening or preparing a new release; feature work keeps that established number.
+
+## Native source names
+
+Unix source filenames and descendant directories may contain non-UTF-8 bytes under a UTF-8 root.
+Record version 3, digest version 2, graph version 5 and manifest `path_encoding: "unix-hex-v1"`
+keep those identities separate. UTF-8 stored keys remain literal; other Unix keys use a leading
+NUL, `unix:` and lowercase hex for the complete path. These are private storage keys, never CLI
+input. Query schema 2 uses the public [byte-path objects](../reference/json-output.md#source-paths-and-identifiers).
+
+After upgrading, run `devscout map` in each worktree that will answer queries. An incompatible
+publication is rebuilt from source across the requested and registered scopes; old lossy identities
+are not translated or carried forward. Missing or corrupt scope metadata refuses before writes.
+A failed or interrupted publication cannot certify fresh; run a successful map to recover.
+
+For a downgrade, stop active maps, select the old binary and rebuild the entire registered scope
+set with it. Do not restore an old freshness record over newer artifacts or translate encoded keys
+backward. If its old reader cannot begin, quarantine only the derived index artifacts described in
+[Storage](../reference/storage.md), then rebuild. Preserve source files, registry and configuration.
+Check an ordinary UTF-8 symbol query and freshness afterward; native filename support returns to the
+older binary's unsupported behavior.
+
+Repository roots, configured scopes and required project/configuration input paths remain UTF-8.
+No escaped CLI/batch input grammar or compiler-fact exchange for native names is added. Fact export
+refuses indexed native names. Linux tests must execute on a filesystem that accepts the fixture
+bytes. macOS explicitly skips native filename cases with a reason; pure codec/parser tests still
+run there, and those results cannot replace Linux execution evidence.
 
 ## Freshness and the index owner
 
@@ -44,9 +84,9 @@ Two consequences follow for an upgrade, and one for a downgrade:
   v2 graph.json is rebuilt the same way a v1 one is.
 - **Schema 4 adds the optional `inside` edge key.** It marks an inbound edge whose reference lies
   inside the declaration of its target ([JSON output](../reference/json-output.md)). The next
-  `map` rebuilds a schema-3 graph.json and extracts each file again at fragment generation 55,
-  also when no source file changed. Until then, `read` keeps the line rule: it hides each row
-  whose line is inside the line span of the declaration it prints.
+  `map` rebuilds a schema-3 graph.json and extracts each file again at the release fragment generation,
+  also when no source file changed. Current binaries require a rebuild of older graph schemas
+  before queries can read them.
 
 The `--json` answers carry their own `schema_version`, described in
 [JSON output](../reference/json-output.md#schema_version).

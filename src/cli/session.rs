@@ -1,0 +1,260 @@
+// The per-process state the query verbs share: the freshness validation, and,
+// inside `batch`, the graphs and indexes already loaded.
+//
+// A single call runs in one-shot mode. Each read and each build happens where
+// the verb asks for it, and a new validation replaces the one before it, so an
+// in-process test that runs two queries in a row never inherits the first
+// one's verdict. A batch switches to batch mode for its whole run. Then each
+// root reads its graph once, each root and option set builds its index once,
+// and each root and asking worktree opens one validation. Every later line
+// reads the same moment the first line of its root read.
+//
+// A cached graph and index live until the process ends: `GraphIndex` borrows
+// its graph, so both are leaked to give them one lifetime. The number of roots
+// and option sets in one batch bounds the leak, and the process exits when the
+// batch does.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+
+use crate::freshness::validate;
+use crate::graph::{self, Graph};
+use crate::query::{self, GraphIndex, IndexOptions};
+
+/// A value a verb reads: its own when the session keeps no cache, the
+/// session's shared one inside a batch.
+pub(crate) enum Held<'a, T> {
+    Owned(T),
+    Shared(&'a T),
+}
+
+impl<T> Deref for Held<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        match self {
+            Held::Owned(value) => value,
+            Held::Shared(value) => value,
+        }
+    }
+}
+
+// A validation belongs to the root it checks and to the worktree that asked,
+// because `validate::begin` reads the asking worktree from the directory the
+// query started in.
+type ValidationKey = (PathBuf, Option<PathBuf>);
+
+struct Entry {
+    begin: validate::Begin,
+    finished: Option<validate::Validation>,
+}
+
+impl Entry {
+    fn open(root: &Path, invocation_dir: &Path) -> Entry {
+        count(Load::Validation);
+        Entry {
+            begin: validate::begin(root, invocation_dir),
+            finished: None,
+        }
+    }
+
+    fn finish(&mut self) -> validate::Validation {
+        self.finished
+            .get_or_insert_with(|| self.begin.finish())
+            .clone()
+    }
+}
+
+#[derive(Default)]
+struct State {
+    batch: bool,
+    // The validation the current call opened, by its key in `validations`.
+    current: Option<ValidationKey>,
+    validations: HashMap<ValidationKey, Entry>,
+    graphs: HashMap<PathBuf, Option<&'static Graph>>,
+    indexes: HashMap<(PathBuf, IndexOptions), &'static GraphIndex<'static>>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+fn validation_key(root: &Path, invocation_dir: &Path) -> ValidationKey {
+    (
+        root.to_path_buf(),
+        crate::repo::find_repo_root(invocation_dir),
+    )
+}
+
+/// Batch mode for the life of the guard. Dropping the guard drops every cache
+/// and returns to one-shot mode.
+pub(crate) struct BatchMode(());
+
+pub(crate) fn enter_batch() -> BatchMode {
+    STATE.with(|state| {
+        *state.borrow_mut() = State {
+            batch: true,
+            ..State::default()
+        };
+    });
+    BatchMode(())
+}
+
+impl Drop for BatchMode {
+    fn drop(&mut self) {
+        STATE.with(|state| *state.borrow_mut() = State::default());
+    }
+}
+
+fn in_batch() -> bool {
+    STATE.with(|state| state.borrow().batch)
+}
+
+/// Starts a new call: the validation of the call before it is no longer the
+/// current one.
+pub(crate) fn start_call() {
+    STATE.with(|state| state.borrow_mut().current = None);
+}
+
+/// Opens the call's validation. Every query verb calls this as soon as it has
+/// a root, before any index artifact is read, so the snapshot it takes is
+/// earlier than the answer.
+pub(crate) fn begin_validation(root: &Path, invocation_dir: &Path) {
+    let key = validation_key(root, invocation_dir);
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if !state.batch {
+            state.validations.clear();
+        }
+        if !state.validations.contains_key(&key) {
+            let entry = Entry::open(root, invocation_dir);
+            state.validations.insert(key.clone(), entry);
+        }
+        state.current = Some(key);
+    });
+}
+
+/// The finished validation of the current call for `root`, run on first use.
+/// `None` when the call opened none, or opened it for another root: a verb
+/// whose root came from its own path argument rather than from the starting
+/// directory.
+pub(crate) fn validation_for(root: &Path) -> Option<validate::Validation> {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let key = state.current.clone()?;
+        if key.0 != root {
+            return None;
+        }
+        state.validations.get_mut(&key).map(Entry::finish)
+    })
+}
+
+/// A validation for a root the call did not open one for. A single call runs
+/// it fresh; a batch runs it once for each root and asking worktree.
+pub(crate) fn fallback_validation(root: &Path, invocation_dir: &Path) -> validate::Validation {
+    if !in_batch() {
+        return Entry::open(root, invocation_dir).finish();
+    }
+    let key = validation_key(root, invocation_dir);
+    STATE.with(|state| {
+        state
+            .borrow_mut()
+            .validations
+            .entry(key)
+            .or_insert_with(|| Entry::open(root, invocation_dir))
+            .finish()
+    })
+}
+
+/// The mapped graph of `root`, or `None` when it has none.
+pub(crate) fn graph(root: &Path) -> Option<Held<'static, Graph>> {
+    if !in_batch() {
+        count(Load::Graph);
+        return graph::read_graph(root).map(Held::Owned);
+    }
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if let Some(cached) = state.graphs.get(root) {
+            return cached.map(Held::Shared);
+        }
+        count(Load::Graph);
+        let read: Option<&'static Graph> =
+            graph::read_graph(root).map(|g| &*Box::leak(Box::new(g)));
+        state.graphs.insert(root.to_path_buf(), read);
+        read.map(Held::Shared)
+    })
+}
+
+/// The query index of `root` under `opts`, built over `graph`, which the
+/// caller took from [`graph`] for the same root.
+pub(crate) fn index<'g>(
+    root: &Path,
+    graph: &'g Held<'static, Graph>,
+    opts: IndexOptions,
+) -> Held<'g, GraphIndex<'g>> {
+    let Held::Shared(shared) = graph else {
+        count(Load::Index);
+        return Held::Owned(query::load_graph_index_with(graph, root, opts));
+    };
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let key = (root.to_path_buf(), opts);
+        if let Some(cached) = state.indexes.get(&key) {
+            return Held::Shared(*cached);
+        }
+        count(Load::Index);
+        let built: &'static GraphIndex<'static> =
+            Box::leak(Box::new(query::load_graph_index_with(shared, root, opts)));
+        state.indexes.insert(key, built);
+        Held::Shared(built)
+    })
+}
+
+enum Load {
+    Graph,
+    Index,
+    Validation,
+}
+
+/// How many graph reads, index builds and validations this thread made since
+/// its last [`reset_loads`].
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Loads {
+    pub(crate) graph_reads: usize,
+    pub(crate) index_builds: usize,
+    pub(crate) validations: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static LOADS: std::cell::Cell<Loads> = std::cell::Cell::new(Loads::default());
+}
+
+#[cfg(test)]
+fn count(load: Load) {
+    LOADS.with(|loads| {
+        let mut now = loads.get();
+        match load {
+            Load::Graph => now.graph_reads += 1,
+            Load::Index => now.index_builds += 1,
+            Load::Validation => now.validations += 1,
+        }
+        loads.set(now);
+    });
+}
+
+#[cfg(not(test))]
+fn count(_load: Load) {}
+
+#[cfg(test)]
+pub(crate) fn loads() -> Loads {
+    LOADS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_loads() {
+    LOADS.with(|loads| loads.set(Loads::default()));
+}

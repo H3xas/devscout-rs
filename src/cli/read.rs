@@ -11,13 +11,14 @@ use crate::render;
 use crate::usage::READ_USAGE;
 
 use super::answer::{
-    ambiguous_candidates_out, begin_validation, fallback_advised_out, finish_query,
-    member_ambiguous_out, with_next_trailer, ZERO_HIT_READ,
+    ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
+    with_next_trailer, ZERO_HIT_READ,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::refs::{member_models_out, refs_model_row_count};
 use super::root::{require_graph, require_repo};
 use super::sections::{self, SectionAnswer};
+use super::session::{self, begin_validation};
 
 // `read`. Check order is `refs`' own: flag conflict, missing query,
 // `require_repo`, graph-present. The resolution IS refs' --
@@ -48,7 +49,7 @@ pub(crate) fn cmd_read(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         Ok(g) => g,
         Err((code, out)) => return (code, out, None),
     };
-    let index = query::load_graph_index_with(&g, &root, index_options(args));
+    let index = session::index(&root, &g, index_options(args));
 
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer
     // narrows one candidate of an ambiguous seed, and `--pick all` answers

@@ -14,6 +14,8 @@ mod escaping;
 mod evidence;
 #[path = "support_matrix/levels.rs"]
 mod levels;
+#[path = "support_matrix/mutations.rs"]
+mod mutations;
 #[path = "support_matrix/render.rs"]
 mod render;
 #[path = "support_matrix/supporting_inputs.rs"]
@@ -25,7 +27,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use devscout_rs::support_matrix::{self, Cell, Language, SupportMatrix};
 
@@ -554,7 +555,7 @@ fn support_matrix_ac_5_init_prints_levels() {
 
 #[test]
 fn support_matrix_ac_6_unknown_status_is_refused() {
-    let text = data_text().replacen("\"status\": \"supported\"", "\"status\": \"maybe\"", 1);
+    let text = mutations::Defect::UnknownStatus.apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.to_string().contains("support-matrix.json"));
     assert!(refusal.detail().contains("maybe"), "{refusal}");
@@ -562,36 +563,28 @@ fn support_matrix_ac_6_unknown_status_is_refused() {
 
 #[test]
 fn support_matrix_ac_6_unknown_level_is_refused() {
-    let text = data_text().replacen("\"level\": \"stable\"", "\"level\": \"beta\"", 1);
+    let text = mutations::Defect::UnknownLevel.apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.detail().contains("beta"), "{refusal}");
 }
 
 #[test]
 fn support_matrix_ac_6_unknown_modifier_is_refused() {
-    let text = data_text().replacen(
-        "\"modifiers\": [\"candidate\"]",
-        "\"modifiers\": [\"beta\"]",
-        1,
-    );
+    let text = mutations::Defect::UnknownModifier.apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.detail().contains("beta"), "{refusal}");
 }
 
 #[test]
 fn support_matrix_ac_6_unknown_key_is_refused() {
-    let text = data_text().replacen(
-        "\"version\": \"0.10.0\"",
-        "\"version\": \"0.10.0\", \"extra\": 1",
-        1,
-    );
+    let text = mutations::Defect::UnknownKey("extra").apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.detail().contains("extra"), "{refusal}");
 }
 
 #[test]
 fn support_matrix_ac_6_missing_field_is_refused() {
-    let text = data_text().replacen("\"version\": \"0.10.0\",", "", 1);
+    let text = mutations::Defect::MissingVersion.apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.detail().contains("version"), "{refusal}");
 }
@@ -604,11 +597,7 @@ fn support_matrix_ac_6_unreadable_json_is_refused() {
 
 #[test]
 fn support_matrix_ac_6_duplicate_key_is_refused() {
-    let text = data_text().replacen(
-        "\"version\": \"0.10.0\"",
-        "\"version\": \"0.0.0\", \"version\": \"0.10.0\"",
-        1,
-    );
+    let text = mutations::Defect::DuplicateVersion.apply(&data_text());
     let refusal = support_matrix::parse("support-matrix.json", &text).expect_err("refused");
     assert!(refusal.detail().contains("duplicate key"), "{refusal}");
 }
@@ -616,6 +605,32 @@ fn support_matrix_ac_6_duplicate_key_is_refused() {
 #[test]
 fn support_matrix_ac_6_the_committed_file_parses() {
     support_matrix::load(&data_path()).expect("the committed file parses");
+}
+
+fn parse_mutation(text: &str) -> Result<String, String> {
+    support_matrix::parse("support-matrix.json", text)
+        .map(|matrix| matrix.version)
+        .map_err(|refusal| refusal.to_string())
+}
+
+#[test]
+fn support_matrix_mutation_ac_1_disk_layouts() {
+    mutations::verify_layouts(
+        &data_text(),
+        "disk",
+        &mutations::disk_defects(),
+        parse_mutation,
+    );
+}
+
+#[test]
+fn support_matrix_mutation_ac_2_disk_versions() {
+    mutations::verify_versions(
+        &data_text(),
+        "disk",
+        &mutations::disk_defects(),
+        parse_mutation,
+    );
 }
 
 fn cells_value() -> serde_json::Value {
@@ -677,14 +692,10 @@ struct Env {
 }
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = env::temp_dir().join(format!(
-        "devscout-support-matrix-{prefix}-{}-{serial}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("a temporary directory is writable");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "devscout-support-matrix-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fresh_env(prefix: &str) -> Env {

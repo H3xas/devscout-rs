@@ -1,0 +1,1332 @@
+{
+  "schemaVersion": 1,
+  "angularVersion": "18.2.14",
+  "source": {
+    "package": "@angular/compiler",
+    "tarball": "https://registry.npmjs.org/@angular/compiler/-/compiler-18.2.14.tgz",
+    "tarballSha256": "febd99f2cbddba7563822e396b6e22d5567058e70c6642e0d7e366e3642c1b36",
+    "compilerSha256": "32f42c775c15e3e99f63800c89c7ed3f72cac58019e7925625d32f0dc0fd756d"
+  },
+  "cases": [
+    {
+      "id": "plain-ampersand-property",
+      "context": "property",
+      "input": {
+        "literalSource": "a&b",
+        "expression": "'a&b' + caption",
+        "template": "<p [x]=\"'a&b' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "a&b"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "a&b",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain-ampersand-event",
+      "context": "event",
+      "input": {
+        "literalSource": "a&b",
+        "expression": "save('a&b', caption)",
+        "template": "<p (click)=\"save('a&b', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "a&b"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "a&b",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain-ampersand-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "a&b",
+        "expression": "'a&b' + caption",
+        "template": "{{ 'a&b' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "a&b"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "a&b",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain-ampersand-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "a&b",
+        "expression": "'a&b' + caption",
+        "template": "<p title=\"{{ 'a&b' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "a&b"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "a&b",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain-ampersand-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "a&b",
+        "expression": "caption === 'a&b'",
+        "template": "<p *ngIf=\"caption === 'a&b'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "a&b"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "a&b",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-name-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&nosuchentity;",
+        "expression": "'&nosuchentity;' + caption",
+        "template": "<p [x]=\"'&nosuchentity;' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "unknown-name-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&nosuchentity;",
+        "expression": "save('&nosuchentity;', caption)",
+        "template": "<p (click)=\"save('&nosuchentity;', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "unknown-name-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&nosuchentity;",
+        "expression": "'&nosuchentity;' + caption",
+        "template": "{{ '&nosuchentity;' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&nosuchentity;"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&nosuchentity;",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-name-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&nosuchentity;",
+        "expression": "'&nosuchentity;' + caption",
+        "template": "<p title=\"{{ '&nosuchentity;' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&nosuchentity;"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&nosuchentity;",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-name-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&nosuchentity;",
+        "expression": "caption === '&nosuchentity;'",
+        "template": "<p *ngIf=\"caption === '&nosuchentity;'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "unterminated-amp-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&amp",
+        "expression": "'&amp' + caption",
+        "template": "<p [x]=\"'&amp' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&amp"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&amp",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-amp-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&amp",
+        "expression": "save('&amp', caption)",
+        "template": "<p (click)=\"save('&amp', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&amp"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&amp",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-amp-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&amp",
+        "expression": "'&amp' + caption",
+        "template": "{{ '&amp' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&amp"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&amp",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-amp-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&amp",
+        "expression": "'&amp' + caption",
+        "template": "<p title=\"{{ '&amp' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&amp"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&amp",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-amp-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&amp",
+        "expression": "caption === '&amp'",
+        "template": "<p *ngIf=\"caption === '&amp'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&amp"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&amp",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "nbsp-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&nbsp;",
+        "expression": "'&nbsp;' + caption",
+        "template": "<p [x]=\"'&nbsp;' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          " "
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": " ",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "nbsp-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&nbsp;",
+        "expression": "save('&nbsp;', caption)",
+        "template": "<p (click)=\"save('&nbsp;', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          " "
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": " ",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "nbsp-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&nbsp;",
+        "expression": "'&nbsp;' + caption",
+        "template": "{{ '&nbsp;' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          " "
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": " ",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "nbsp-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&nbsp;",
+        "expression": "'&nbsp;' + caption",
+        "template": "<p title=\"{{ '&nbsp;' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          " "
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": " ",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "nbsp-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&nbsp;",
+        "expression": "caption === '&nbsp;'",
+        "template": "<p *ngIf=\"caption === '&nbsp;'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          " "
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": " ",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "digit-name-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&frac12;",
+        "expression": "'&frac12;' + caption",
+        "template": "<p [x]=\"'&frac12;' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&frac12;"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&frac12;",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "digit-name-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&frac12;",
+        "expression": "save('&frac12;', caption)",
+        "template": "<p (click)=\"save('&frac12;', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&frac12;"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&frac12;",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "digit-name-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&frac12;",
+        "expression": "'&frac12;' + caption",
+        "template": "{{ '&frac12;' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "½"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "½",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "digit-name-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&frac12;",
+        "expression": "'&frac12;' + caption",
+        "template": "<p title=\"{{ '&frac12;' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "½"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "½",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "digit-name-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&frac12;",
+        "expression": "caption === '&frac12;'",
+        "template": "<p *ngIf=\"caption === '&frac12;'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&frac12;"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&frac12;",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-scalar-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&NotEqualTilde;",
+        "expression": "'&NotEqualTilde;' + caption",
+        "template": "<p [x]=\"'&NotEqualTilde;' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "≂̸"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "≂̸",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-scalar-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&NotEqualTilde;",
+        "expression": "save('&NotEqualTilde;', caption)",
+        "template": "<p (click)=\"save('&NotEqualTilde;', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "≂̸"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "≂̸",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-scalar-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&NotEqualTilde;",
+        "expression": "'&NotEqualTilde;' + caption",
+        "template": "{{ '&NotEqualTilde;' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "≂̸"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "≂̸",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-scalar-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&NotEqualTilde;",
+        "expression": "'&NotEqualTilde;' + caption",
+        "template": "<p title=\"{{ '&NotEqualTilde;' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "≂̸"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "≂̸",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-scalar-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&NotEqualTilde;",
+        "expression": "caption === '&NotEqualTilde;'",
+        "template": "<p *ngIf=\"caption === '&NotEqualTilde;'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "≂̸"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "≂̸",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-numeric-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&#38",
+        "expression": "'&#38' + caption",
+        "template": "<p [x]=\"'&#38' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "unterminated-numeric-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&#38",
+        "expression": "save('&#38', caption)",
+        "template": "<p (click)=\"save('&#38', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "unterminated-numeric-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&#38",
+        "expression": "'&#38' + caption",
+        "template": "{{ '&#38' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&#38"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&#38",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-numeric-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&#38",
+        "expression": "'&#38' + caption",
+        "template": "<p title=\"{{ '&#38' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&#38"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&#38",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "unterminated-numeric-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&#38",
+        "expression": "caption === '&#38'",
+        "template": "<p *ngIf=\"caption === '&#38'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "error",
+        "literals": [],
+        "errors": [
+          "Opening tag \"p\" not terminated.",
+          "Unexpected closing tag \"p\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags"
+        ]
+      },
+      "devscout": {
+        "status": "refused",
+        "reads": [],
+        "gaps": [
+          {
+            "line": 1,
+            "reason": "unparsed-expression"
+          }
+        ],
+        "literalTokens": []
+      }
+    },
+    {
+      "id": "numeric-property",
+      "context": "property",
+      "input": {
+        "literalSource": "&#38;",
+        "expression": "'&#38;' + caption",
+        "template": "<p [x]=\"'&#38;' + caption\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "numeric-event",
+      "context": "event",
+      "input": {
+        "literalSource": "&#38;",
+        "expression": "save('&#38;', caption)",
+        "template": "<p (click)=\"save('&#38;', caption)\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "save",
+            "line": 1
+          },
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "numeric-text_interpolation",
+      "context": "text_interpolation",
+      "input": {
+        "literalSource": "&#38;",
+        "expression": "'&#38;' + caption",
+        "template": "{{ '&#38;' + caption }}",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "numeric-attribute_interpolation",
+      "context": "attribute_interpolation",
+      "input": {
+        "literalSource": "&#38;",
+        "expression": "'&#38;' + caption",
+        "template": "<p title=\"{{ '&#38;' + caption }}\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "numeric-microsyntax",
+      "context": "microsyntax",
+      "input": {
+        "literalSource": "&#38;",
+        "expression": "caption === '&#38;'",
+        "template": "<p *ngIf=\"caption === '&#38;'\"></p>",
+        "firstLine": 1
+      },
+      "angular": {
+        "status": "accepted",
+        "literals": [
+          "&"
+        ],
+        "errors": []
+      },
+      "devscout": {
+        "status": "accepted",
+        "reads": [
+          {
+            "name": "caption",
+            "line": 1
+          }
+        ],
+        "gaps": [],
+        "literalTokens": [
+          {
+            "content": "&",
+            "line": 1
+          }
+        ]
+      }
+    }
+  ]
+}

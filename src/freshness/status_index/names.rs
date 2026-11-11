@@ -6,6 +6,26 @@ pub(super) fn kept_name(worktree: &str, identity: &str) -> String {
     format!("{worktree}.{identity}.pair")
 }
 
+/// `<worktree>.readers`, the file a read of that worktree locks.
+pub(super) fn readers_name(worktree: &str) -> String {
+    format!("{worktree}.readers")
+}
+
+/// The worktree key a status directory name belongs to, or `None` for a name
+/// that [`classify`] accepts for no key and that is no reader lock.
+pub(super) fn key_of(name: &str) -> Option<&str> {
+    let offsets = if name.starts_with('.') {
+        [1, 0]
+    } else {
+        [0, 1]
+    };
+    offsets.into_iter().find_map(|skip| {
+        let key = name.get(skip..)?.get(..KEY_LEN)?;
+        let accepted = classify(name, key).is_some() || name == readers_name(key);
+        accepted.then_some(key)
+    })
+}
+
 /// The names a cleanup may remove, for one worktree key.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Entry<'a> {

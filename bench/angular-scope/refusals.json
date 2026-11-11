@@ -1,0 +1,442 @@
+[
+  {
+    "id": "upstream-674",
+    "templateSha256": "6b03116756db4cef89729f9a0b2e5dfb90b2d1899ab24f0a2d87384febb4a4ca",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 98,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-690",
+    "templateSha256": "923863949764c51d4765203de7a0388d44ab7e8e74a4b333fab36aac468c6e48",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 217,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-712",
+    "templateSha256": "6b1cc68bc4b6a38bc920c7ffdab1ace3e20f06e3aae14f2cf21ccaaa796f7b4b",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 332,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-734",
+    "templateSha256": "43b42299885eb060c29ab11855f521a7066bbf25dfb431a1bce652ff13370d54",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 158,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-752",
+    "templateSha256": "93186853dcd21937c40277761304bc1b39348f844b16a0365f12dd5c5175fde3",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 82,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-766",
+    "templateSha256": "09abd72cb0f8003cdd4b564ca92b39c5f7bf4441b3414a5b84469c9f96328ded",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 86,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-782",
+    "templateSha256": "01927d57817ed172ae0894de993f7e471fc81b0fc3decd69499138ca750e3ccd",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 106,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-798",
+    "templateSha256": "eb59e4f3d6d86037ec11d585dfef187381b94503c35f9bd64b4881b5dbe3771d",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 122,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-814",
+    "templateSha256": "43723282ea3c43dd215a5743117bdfda169ead7d9220ca8fb7db3b45deabdde2",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 208,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-834",
+    "templateSha256": "89d89c15a6db6b68351d34fad1bbcf5a48e277bb7f325ce9961367d6c9f92f61",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 141,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-850",
+    "templateSha256": "5e3578527dc7f29b4d17f704a1a122cd5c5d4e30ee67c43747ddc1b4e20d7ae1",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 119,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-867",
+    "templateSha256": "c26547990bb2bfffff9839c7a73e2c46215436471aa82847eddbaf0020bf477f",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 126,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-883",
+    "templateSha256": "9998478b9f2270986fd9c6d3160c8519b13ff2582092ec33525f2e2cf7369315",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 148,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-901",
+    "templateSha256": "ca786bef32bfb32a69e7bd6703ae4cb93a4a24fb03d7d0bb74636533814599dc",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 182,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-919",
+    "templateSha256": "08cee92a7e42ba6299e0d1ce67e2f2dcc8027ba981f7382063f27977238c9a8c",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 231,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-939",
+    "templateSha256": "1f06840d28d2b1fedb333f41f4f6f0fad741a554f646bd72cc40ce4dd149c7b3",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 106,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "upstream-978",
+    "templateSha256": "18c84a1c2443dbe88697958f28a85c35c39ddc36de5be2c2f11137ca78c565a2",
+    "reason": "unmodeled-text-boundary",
+    "start": 0,
+    "end": 86,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "no-track",
+    "templateSha256": "0f795901f985d9009cc6f8dc4f2f2255089439790444e9f65f65fe47d8548772",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 33,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "crossing",
+    "templateSha256": "bc9f01de692f81ae8b54f215e56f506914439bac890dbc5d977406d7a74bd231",
+    "reason": "crossed-or-unmatched-html-boundary",
+    "start": 0,
+    "end": 42,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "else-alias",
+    "templateSha256": "b4213bcc7bf593ad2a5619bce8e57f5c94ba4c81f8fbc0228f523322eece19fd",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 56,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "bad-alias",
+    "templateSha256": "053f21b1186916599b97e717c2e91ca52df4b002a365c3266ebdaba6a72e544a",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 50,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "duplicate-alias",
+    "templateSha256": "7c980487aaf58af975ccad428d7a25d67e236c4394193b5fd0e0dc598872a539",
+    "reason": "invalid-block-header",
+    "start": 0,
+    "end": 61,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "encoded-delimiters",
+    "templateSha256": "582e8c52d6f620695571aa90ec1c095be2621d5d46d46a2e95ddac2d1203818d",
+    "reason": "encoded-text-brace",
+    "start": 0,
+    "end": 38,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "unclosed-let",
+    "templateSha256": "0a6b147e1aeb2211fa40314c43e2fb583d60f0c946b345129955c2fa9f42e8d0",
+    "reason": "invalid-let-declaration",
+    "start": 0,
+    "end": 21,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "unclosed-block",
+    "templateSha256": "ef242cd6ae41ce523e1b61c91b748dfde930a0a7da25372f95ae71c5f6a875f4",
+    "reason": "unclosed-block-view",
+    "start": 0,
+    "end": 18,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-compare-tight",
+    "templateSha256": "118cfd1e44262dcb611d7a1217e6b67101cc422ea45012dc92e0df4bcbbadaab",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 19,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-compare-multiline",
+    "templateSha256": "37b2e89b28a69299ad21da7107fc40e5c7015d62dd1751b43387bdbe1f8dfd8f",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 20,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-object-tight",
+    "templateSha256": "d713821b787944da3672c8c64762dc57e1c138a157c79961e0278d5d03b302de",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 28,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-attr-object-tight",
+    "templateSha256": "55cb1219fb2896560e544dc95f1ce58d2ebd84a44f029c1a647bdf4316db5151",
+    "reason": "ambiguous-attribute-interpolation",
+    "start": 0,
+    "end": 44,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-object-nested",
+    "templateSha256": "7358a78b7006d24c4832e20b4e721b00903223a63add156dac1fc96041660ea4",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 37,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-attr-object-nested",
+    "templateSha256": "ad327ee457178034d9c50632f46a8af74c98838f1102f9772fd7406f9f2ebec3",
+    "reason": "ambiguous-attribute-interpolation",
+    "start": 0,
+    "end": 53,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-markup-single",
+    "templateSha256": "7631296514763a8523ea543159b9093b1dde0519410e26a3948570d62ed002ec",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 25,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-markup-close",
+    "templateSha256": "9e8e3537781d2ad9adfb3b7aa48029ccd4d81057d958e36128fa24b8eb2e8ac9",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 26,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-markup-comment",
+    "templateSha256": "08be0f5d57213630f1f116a6954bea35410838319ecb2de4f73bc19fab92b856",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 36,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-text-markup-double",
+    "templateSha256": "e6dcb79371624d0234898df91945d8346961a5f69aee00e5a9ced2730ba3aca5",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 25,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-unterminated-quote",
+    "templateSha256": "88f9b3607c03d5a88172aeb5a41383c9e52002b24fe1a059f399efd918aa82ac",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 20,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-unterminated-quote-newline",
+    "templateSha256": "6d8c5547580da17d528564cc2d18b00b5326d2d5cae604dae819b8cb907ec22f",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 20,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-unterminated-interpolation",
+    "templateSha256": "dcfe8f41c95c3bbb16392f5126f7b084578f1e6fc7cd52731d5f00467e8fd065",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 8,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-bad-expression-then-valid",
+    "templateSha256": "539c5e73914dc3c94b6454de3564dc5a8604b16b69dd354177158f21937bd420",
+    "reason": "malformed-expression-tail",
+    "start": 0,
+    "end": 21,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-mismatched-nesting",
+    "templateSha256": "86825e888179438eb6d890f3129782c725083d50de413b7aafb8a461066831f8",
+    "reason": "unclosed-or-ambiguous-interpolation",
+    "start": 0,
+    "end": 21,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-stray-close",
+    "templateSha256": "c78cb48472a91d30c30be17c64d3730f9bda702469450052f27aa37cf0f34aa4",
+    "reason": "crossed-or-unmatched-block-boundary",
+    "start": 0,
+    "end": 14,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-feature-template-literal",
+    "templateSha256": "70340986062f5378fb81bcb94a03a67a34c9f964887c120bc6fd5694a6b843aa",
+    "reason": "expression-grammar",
+    "start": 2,
+    "end": 20,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-feature-power",
+    "templateSha256": "45fddf0ae217c32135d6566bfc4ade1a6f80c38dd03cf465da2266c99296b390",
+    "reason": "expression-grammar",
+    "start": 2,
+    "end": 10,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  },
+  {
+    "id": "boundary-feature-in",
+    "templateSha256": "94f0551027da70e7cbf94fce6e7d5b318ad14161909051be4294de69a85ef346",
+    "reason": "expression-grammar",
+    "start": 2,
+    "end": 16,
+    "productionDiagnostic": "unparsed-expression",
+    "evidence": "out/angular-scope/trace.json",
+    "assertion": "no occurrences or member rows in the refused region"
+  }
+]

@@ -263,7 +263,8 @@ fn unknown(reason: &str, key: &str) -> ValueObj {
 pub(crate) fn configured_value(root: &Path, files: &[String], key: &str, val: Val) -> ValueObj {
     let mut values = Vec::new();
     for file in files {
-        let Some(json) = fs::read_to_string(root.join(file))
+        let Some(json) = crate::repo_path::source_path(root, file)
+            .and_then(fs::read_to_string)
             .ok()
             .as_deref()
             .and_then(parse)

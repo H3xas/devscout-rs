@@ -11,6 +11,11 @@ use std::ffi::OsStr;
 /// The switch variable's name.
 pub const VARIABLE: &str = "SCOUT_EXPERIMENTAL";
 
+/// The one refusal a malformed value gets, from every Experimental surface.
+/// It never repeats the value, so a control character inside it cannot reach
+/// the output.
+pub const MALFORMED: &str = "error: SCOUT_EXPERIMENTAL must be a comma-separated list of lowercase names, for example SCOUT_EXPERIMENTAL=at";
+
 /// What a `SCOUT_EXPERIMENTAL` value says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Switch {

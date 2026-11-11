@@ -14,33 +14,44 @@ Inside a git repository, artifacts live under the git common directory, so they 
 <git-common-dir>/scout/index-state.json                the freshness record: owner, generation, indexed HEAD, content digests, and the identities of the two artifacts
 <git-common-dir>/scout/index-digests.json              per-file content digest for every indexed file, for this generation
 <git-common-dir>/scout/map.lock                        the lock a `map` holds while it publishes
-<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, and `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index (devscout recreates them, so you can delete them)
+<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a read of that worktree holds. A read also removes the files of a worktree that is gone. devscout remakes them, so you can delete them, but only while no devscout process runs
 <git-common-dir>/scout/graph/graph.json                definitions, edges, and project units
-<git-common-dir>/scout/graph/fragments-v57.json        per-file extraction cache (incremental map), stamped with its owning worktree
-<git-common-dir>/scout/graph/fragments-index-v57.json  the fragment cache's own index of what it holds
+<git-common-dir>/scout/graph/fragments-v65.json        per-file extraction cache (incremental map), stamped with its owning worktree
+<git-common-dir>/scout/graph/fragments-index-v65.json  the fragment cache's own index of what it holds
 <git-common-dir>/scout/graph/project-units.json        csproj staleness sidecar (present only with a project model)
 <git-common-dir>/scout/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
 <git-common-dir>/scout/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
+<git-common-dir>/scout/graph/ts-inputs.json            TypeScript configuration-input staleness sidecar (present only when TypeScript resolution read a configuration file)
 <git-common-dir>/scout/graph/imported-edges.json       the imported cross-repo edge set `import-edges` writes
 <git-common-dir>/scout/graph/compiler-facts-v1.json    optional versioned compiler-fact artifact; absent unless `compiler-facts run|import` has admitted one
 <git-common-dir>/scout/log/queries.jsonl               query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)
 ```
 
-Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v57.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
+Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v65.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
 
 ## Schema versions
 
 | Artifact | Version |
 | --- | --- |
-| `graph.json` | 4 |
-| `index-state.json` | 2 |
-| `index-digests.json` | 1 |
+| `graph.json` | 5 |
+| `index-state.json` | 3 |
+| `index-digests.json` | 2 |
 | `imported-edges.json` | 1 |
 | `compiler-facts-v1.json` | artifact 2, contract 1 |
-| `fragments-v57.json` | generation 57 in the name |
+| `fragments-v65.json` | generation 65 in the name |
 | `queries.jsonl` | 1 |
 
 The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema.
+
+## Source path identities
+
+A current manifest declares `path_encoding: "unix-hex-v1"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.
+
+## Fragment release generation and build identity
+
+After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. Feature changes take no new number. A build embeds a SHA256 identity over the complete `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, independent of Git, timestamps or checkout location. Source packages build without Git. Missing or unreadable required inputs fail the build.
+
+Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), the current `payload` form and the owning worktree. Reuse admits the entire pair and its matching entry keys before extraction planning. Missing, malformed, incompatible or disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. The next `map` extracts again and atomically replaces the same release-named files, including recovery from an interruption between their writes. No digest-named files accumulate. An identical build with unchanged input and configuration stays warm without extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.
 
 ## One owner per index
 
@@ -48,7 +59,7 @@ The paths above are shared by every linked worktree of a repository, but the ind
 
 The freshness record is written by atomic rename and before that is preceded by an in-progress marker, so a query racing a `map` — or reading after a crash — sees the previous generation intact or a run in flight, never a half-written pair. A `map` holds the lock above for the whole run, so two maps of one repository serialize instead of interleaving. The record is local to the repository; nothing about it is transmitted anywhere.
 
-Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location cannot be committed by accident.
+Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location is ignored when it is not already tracked.
 
 The compiler-fact artifact is described in [Compiler facts](../guides/compiler-facts.md), and the imported cross-repo edge set that `import-edges` writes beside the graph in [Cross-repo impact](../guides/cross-repo-impact.md).
 
@@ -61,6 +72,16 @@ Three stores live outside the repo:
 - **Hook debug output** — `<root>/.scout/debug.log`, appended to only while `SCOUT_DEBUG=1` or a `<root>/.scout/debug` entry turns it on.
 
 [Environment variables](environment.md) move the registry and the content database.
+
+## SQLite store admission and recovery
+
+Before opening `<root>/.scout/cache.db` or the resolved content database, devscout checks the owning Git worktree's index for the database and its `-wal` and `-shm` sidecars. A tracked path or tracked symlink component refuses that store before SQLite runs, including staged entries and files missing from disk. Symlink targets and linked worktrees use their own indexes. Ignoring an already tracked file does not untrack it.
+
+The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or relative `SCOUT_CONTENT_DB` may put it inside a repository; when both `HOME` and `SCOUT_CONTENT_DB` are unset it is `content.db` relative to the current directory. Those repository locations receive the same protection. An explicitly empty override keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely non-Git locations, keep their usual behavior. Git is required only for Git worktrees.
+
+`stats` and the age/session forms of `clear` return exit 1 with an actionable error on stdout. Hooks keep exit 0 and report refusal on stderr: a cache refusal leaves the tool result untouched; a content refusal skips cross-repository dedup only. If tracking cannot be established, `store tracking check failed` refuses the store too; check Git availability and repository metadata before retrying.
+
+Recovery is manual: stop processes using the store, remove the database and its named sidecars from the owning index (for example, `git rm --cached --ignore-unmatch -- .scout/cache.db .scout/cache.db-wal .scout/cache.db-shm`), then discard the untrusted copies and let devscout regenerate them. Use the resolved content database's paths for that store, and add an ignore rule to prevent tracking it again. Review and commit the index changes as appropriate. Devscout performs none of these recovery steps. Admission does not validate untracked bytes or defend against concurrent local path/index replacement.
 
 ## Ordering
 

@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::Path;
 
 use serde_json::Value;
 
 use super::modes::RefusedConfig;
 use super::packages::Packages;
-use super::{dir_of, join_rel, strip_jsonc, TSCONFIG_CHAIN_LIMIT};
+use super::{dir_of, join_rel, join_written, strip_jsonc, InputReader, TSCONFIG_CHAIN_LIMIT};
 
 pub(super) struct BuildOutputs {
     mappings: HashMap<String, Mapping>,
@@ -27,16 +25,22 @@ impl BuildOutputs {
     ) -> Option<String> {
         let mapping = self.mappings.get(package_dir)?;
         let root_dir = mapping.root_dir.as_ref()?;
-        let relative = target.strip_prefix(&format!("{}/", mapping.out_dir))?;
-        let stem = relative.rsplit_once('.').map_or(relative, |(stem, _)| stem);
-        let suffix = relative.strip_prefix(stem).unwrap_or("");
+        let relative = crate::repo_path::relative_key(target, &mapping.out_dir)?;
+        let extension = super::extension_of(&relative);
+        let stem = if extension.is_empty() {
+            relative.clone()
+        } else {
+            crate::repo_path::strip_suffix(&relative, &extension)?
+        };
+        let suffix = extension.as_str();
         let extensions: &[&str] = match suffix {
             ".mjs" => &[".mts", ".mjs"],
             ".cjs" => &[".cts", ".cjs"],
             _ => &[".ts", ".tsx", ".js", ".jsx"],
         };
         for extension in extensions {
-            let candidate = join_rel(root_dir, &format!("{stem}{extension}"))?;
+            let relative = crate::repo_path::append_suffix(&stem, extension)?;
+            let candidate = crate::repo_path::join_path_keys(root_dir, &relative)?;
             if file_set.contains(candidate.as_str()) {
                 return Some(candidate);
             }
@@ -45,21 +49,21 @@ impl BuildOutputs {
     }
 
     pub fn covers(&self, package_dir: &str, target: &str) -> bool {
-        self.mappings
-            .get(package_dir)
-            .is_some_and(|mapping| target.starts_with(&format!("{}/", mapping.out_dir)))
+        self.mappings.get(package_dir).is_some_and(|mapping| {
+            crate::repo_path::relative_key(target, &mapping.out_dir).is_some()
+        })
     }
 }
 
-pub(super) fn read_build_outputs(root: &Path, packages: &Packages) -> BuildOutputs {
+pub(super) fn read_build_outputs(reader: &InputReader, packages: &Packages) -> BuildOutputs {
     let mut mappings = HashMap::new();
     let mut refused = Vec::new();
     for package in packages.by_dir.values() {
-        let mut dir = package.dir.as_str();
+        let mut dir = package.dir.clone();
         loop {
-            let config = join_rel(dir, "tsconfig.json").unwrap_or_default();
-            if root.join(&config).is_file() {
-                if let Some(mapping) = read_mapping(root, &config, &mut refused) {
+            let config = join_rel(&dir, "tsconfig.json").unwrap_or_default();
+            if reader.is_file(&config) {
+                if let Some(mapping) = read_mapping(reader, &config, &mut refused) {
                     mappings.insert(package.dir.clone(), mapping);
                 }
                 break;
@@ -67,7 +71,7 @@ pub(super) fn read_build_outputs(root: &Path, packages: &Packages) -> BuildOutpu
             if dir.is_empty() {
                 break;
             }
-            dir = dir_of(dir);
+            dir = dir_of(&dir);
         }
     }
     refused.sort_by(|a, b| a.file.cmp(&b.file));
@@ -75,7 +79,11 @@ pub(super) fn read_build_outputs(root: &Path, packages: &Packages) -> BuildOutpu
     BuildOutputs { mappings, refused }
 }
 
-fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> Option<Mapping> {
+fn read_mapping(
+    reader: &InputReader,
+    start: &str,
+    refused: &mut Vec<RefusedConfig>,
+) -> Option<Mapping> {
     let mut rel = start.to_string();
     let mut seen = HashSet::new();
     let mut out_dir = None;
@@ -85,7 +93,10 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
         if !seen.insert(rel.clone()) {
             break;
         }
-        let Ok(text) = fs::read_to_string(root.join(&rel)) else {
+        if !reader.link_found(&rel, start) {
+            break;
+        }
+        let Some(text) = reader.read_text(&rel) else {
             break;
         };
         let Ok(value) = serde_json::from_str::<Value>(&strip_jsonc(&text)) else {
@@ -102,7 +113,7 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
                             });
                             return None;
                         };
-                        *value = join_rel(dir_of(&rel), path);
+                        *value = join_written(&dir_of(&rel), path);
                     }
                 }
             }
@@ -122,7 +133,7 @@ fn read_mapping(root: &Path, start: &str, refused: &mut Vec<RefusedConfig>) -> O
         } else {
             format!("{next}.json")
         };
-        let Some(joined) = join_rel(dir_of(&rel), &spelled) else {
+        let Some(joined) = join_written(&dir_of(&rel), &spelled) else {
             break;
         };
         rel = joined;

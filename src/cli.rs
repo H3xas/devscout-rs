@@ -15,6 +15,8 @@ mod answer;
 pub mod arg_scan;
 mod args;
 mod at;
+mod batch;
+mod call;
 mod compiler_facts;
 mod coverage;
 mod dispatch;
@@ -26,6 +28,7 @@ mod read;
 mod refs;
 mod root;
 mod sections;
+mod session;
 
 pub(crate) use answer::freshness_json;
 pub use dispatch::dispatch;

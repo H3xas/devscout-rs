@@ -15,9 +15,10 @@ name = "devscout"
 path = "src/main.rs"
 
 [dependencies]
+roxmltree = "=0.21.2"
 lexopt = "=0.3.2"
 rayon = "=1.12.0"
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rusqlite = { version = "=0.41.0", features = ["bundled"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"
 sha2 = "=0.11.0"
@@ -54,9 +55,15 @@ tree-sitter-rust = "=0.24.2"
 # only test code calls these typed platform APIs.
 libc = "=0.2.189"
 
+[dev-dependencies]
+yaml-rust2 = { version = "=0.13.0", default-features = false }
+
 [profile.release]
 lto = true
 strip = true
+
+[build-dependencies]
+sha2 = "=0.11.0"
 
 [lints.rust]
 missing_docs = "warn"

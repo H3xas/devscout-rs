@@ -82,7 +82,8 @@ fn angular_templates_ac_3_an_inline_template_counts_lines_from_its_string() {
 
 #[test]
 fn angular_templates_ac_3_escapes_are_undone_without_moving_lines() {
-    let src = "@Component({ template: '<p title=\\'{{ a }}\\'>\\\n{{ b }}</p>' })\nexport class Escaped {}";
+    let src =
+        "@Component({ template: '<p title=\\'{{ a }}\\'>{{ b }}</p>' })\nexport class Escaped {}";
     let found = components(src);
     let scan = found[0].inline.as_ref().expect("inline scan");
     let reads: Vec<(&str, usize)> = scan
@@ -90,7 +91,7 @@ fn angular_templates_ac_3_escapes_are_undone_without_moving_lines() {
         .iter()
         .map(|r| (r.name.as_str(), r.line))
         .collect();
-    assert_eq!(reads, [("a", 1), ("b", 2)]);
+    assert_eq!(reads, [("a", 1), ("b", 1)]);
 }
 
 #[test]

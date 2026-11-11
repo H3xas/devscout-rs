@@ -13,22 +13,15 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-member-seeds-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-member-seeds-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -202,7 +195,7 @@ fn refs_and_read_answer_the_same_seed_with_a_resolved_member_and_an_empty_inboun
         assert_eq!(json.status.code(), Some(3), "{verb}: {json:?}");
         let out = stdout_of(&json);
         assert!(
-            out.starts_with(r#"{"schema_version":1,"status":"members","query":"Anchor.Weigh""#),
+            out.starts_with(r#"{"schema_version":2,"status":"members","query":"Anchor.Weigh""#),
             "{verb}: {out}"
         );
         assert!(

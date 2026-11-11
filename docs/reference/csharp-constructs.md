@@ -280,16 +280,26 @@ the missing shape; a `silent` or `leaks` row is not asserted in either direction
   member reference inside a dead body.
 - **Transport shapes with no fact**: receivers typed only by a `var` from a package call, a
   `using` alias, a `using static` import or a framework property chain the catalogue does not
-  list; a receiver declared only in a base type outside the repository, in an interface, or as a
-  type parameter; a member name whose fitting overloads have more than one receiver type; and a
-  file that the prefilter does not admit, which holds no catalogue type simple name, no bus root
-  member name and no address sender member name; values written as `nameof`, an interpolated
-  string, a `static readonly` field, a configuration indexer, an argument at or after a call's
+  list; a receiver declared only in a base type outside the repository, in an interface, as a
+  type parameter, or in a type whose partial parts name two different class bases; a member name
+  whose fitting overloads have more than one receiver type; and a
+  file that the prefilter does not admit. The prefilter reads each catalogue type simple name,
+  short attribute name (including `EntityName`), bus root member name and address sender member
+  name as a whole identifier, admitting uncertain non-ASCII or escaped runs conservatively. Other
+  shapes with no fact include values written as `nameof`, an interpolated string, a `static readonly`
+  field, a configuration indexer, an argument at or after a call's
   first named argument or an `amqp://`,
   `amqps://`, `http(s)://` or other URI scheme (each reads `unknown`); configuration from sources other than `appsettings.json` and
   `appsettings.*.json` in the project directory (environment variables, compose files, user
-  secrets, the command line, vaults, infrastructure as code), from `Directory.Build.props`
-  `ImplicitUsings` or `Using` items, and the Amazon SQS `Scope` and RabbitMQ `Port` options
+  secrets, the command line, vaults, infrastructure as code), and the Amazon SQS `Scope`
+  and RabbitMQ `Port` options
   properties; queue names derived from an endpoint name formatter and the output of a custom
   formatter; AWS SDK SNS and SQS calls, Lambda event handlers, Azure Service Bus and raw
   RabbitMQ.Client. See [Transport address](fact-export.md#transport-address).
+
+Project-wide transport namespace evidence follows supported props, project, targets and
+explicit imports, with ordered Using Include/Remove and static conditions. Its SDK model
+is pinned to 8.0.121; unknown relevant evaluation withholds the unit's evaluated evidence,
+while unrelated settings and source usings remain independent. Mapping executes no build tool.
+See the [static evaluation boundary](fact-export.md#transport-address) and
+[fixture oracle](../../fixtures/transport-usings/README.md).

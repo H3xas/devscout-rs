@@ -14,27 +14,13 @@
 // ~/.claude/settings.json and repos.json are never read and never written.
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-cli-root-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    // macOS's `env::temp_dir()` is itself a symlink (`/var` -> `/private/var`)
-    // and a child process reports the canonical form as its cwd, so a `-C`
-    // argument spelled the other way would resolve the same root under a
-    // different NAME. Canonicalizing once here keeps the two spellings equal,
-    // which is what makes the byte-identity assertions below meaningful.
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-cli-root-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {

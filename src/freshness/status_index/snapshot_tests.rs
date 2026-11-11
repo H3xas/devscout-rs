@@ -10,7 +10,7 @@ use super::fixtures::{
     all, copies, copy_name, diff_files, entries, git, git_dir_listing, leftovers, private,
     real_index_state, scratch, settle, status_dir, the_copy, touch, touch_ago, write,
 };
-use super::unix::test_support::{force, force_verdict, mutate_with, take_record, Step};
+use super::test_support::{force, force_verdict, mutate_with, take_record, Step};
 use super::verdict::Verdict;
 use super::{Cause, Outcome};
 use crate::freshness::status::{shared_status_paths, StatusPaths};
@@ -196,6 +196,7 @@ fn stat_only_refresh_ac_2_a_forced_stat_only_verdict_loses_the_shared_answer() {
     assert_eq!(
         private_removed,
         Outcome::Private(Ok(StatusPaths {
+            native: Default::default(),
             utf8: ["outside/b.ts".to_string()].into_iter().collect(),
             lossy: Default::default(),
         })),

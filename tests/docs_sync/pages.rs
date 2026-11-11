@@ -31,6 +31,7 @@ const NOTICE: &str =
 pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
     ("AT_USAGE", usage::AT_USAGE),
     ("AUDIT_USAGE", usage::AUDIT_USAGE),
+    ("BATCH_USAGE", usage::BATCH_USAGE),
     ("CLEAR_ALL_USAGE", usage::CLEAR_ALL_USAGE),
     ("CLEAR_OLDER_THAN_USAGE", usage::CLEAR_OLDER_THAN_USAGE),
     ("CLEAR_SESSION_USAGE", usage::CLEAR_SESSION_USAGE),
@@ -169,8 +170,9 @@ pub const EXIT_CODES: &[ExitRow] = &[
         value: devscout_rs::exit::EXIT_OK as i64,
         meaning: "The command completed and answered.",
         produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
-                      `noop`; `hook <read|bash>`; and any `init`, `map`, `stats`, `clear`, \
-                      `import-edges`, `compiler-facts` or `export` run that finished its work.",
+                      `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
+                      any `init`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
+                      `export` run that finished its work.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
@@ -180,7 +182,8 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; an `at` switch refusal or file refusal; the usage \
+                      `map` before it writes; an `at` switch refusal or file refusal; a `batch` \
+                      switch refusal, or a `batch` stdin that cannot be read; the usage \
                       paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
                       `audit` argument error, and the unknown-command line; and an unknown-flag \
@@ -196,8 +199,8 @@ pub const EXIT_CODES: &[ExitRow] = &[
                       `all`; `init` refusing a directory that itself contains git \
                       repositories; a malformed `clear` form -- bare `clear`, a positional \
                       argument, two forms or an unknown flag; an ambiguous `clear --session` \
-                      prefix; a malformed `export` invocation; and an unknown-flag refusal on \
-                      any verb other than a plumbing verb.",
+                      prefix; a malformed `export` invocation; a `batch` with an argument; and an \
+                      unknown-flag refusal on any verb other than a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_NO_RESULT",
@@ -355,6 +358,7 @@ pub fn cli_page(help: &str) -> String {
          repository that contains the current directory, or the one `-C <dir>` names.\n\n",
     );
 
+    page.push_str("User arguments must be valid UTF-8. A native non-UTF-8 user argument exits 2 before dispatch with `devscout: arguments must be valid UTF-8; use symbol queries for non-UTF-8 source paths`. Unix source filenames may use native bytes; select them by UTF-8 symbol queries and candidate picks. Encoded output keys and byte-path objects are not CLI or batch input syntax. Repository roots, configured scopes and required configuration paths remain UTF-8. `find` remains text-only.\n\n");
     page.push_str("## Commands\n\n| Command | What you get |\n| --- | --- |\n");
     page.push_str(
         "| `devscout init [scope ...]` | Register the repo, create the artifact directory, \
@@ -371,6 +375,11 @@ pub fn cli_page(help: &str) -> String {
     page.push_str(
         "| `devscout at <file>:<line>` | Experimental: the declarations whose span holds one \
          line, innermost first. It answers only when `SCOUT_EXPERIMENTAL` names `at` |\n",
+    );
+    page.push_str(
+        "| `devscout batch < lines.jsonl` | Experimental: answers `find`, `refs`, `read`, \
+         `impact` and `tests` lines from stdin, one JSON record per line. It answers only when \
+         `SCOUT_EXPERIMENTAL` names `batch` |\n",
     );
     page.push_str(
         "| `devscout refs <symbol>` | Inbound references to a symbol, grouped by edge kind \
@@ -516,6 +525,19 @@ pub fn cli_page(help: &str) -> String {
          one row per declaration that holds the line, as `<file>:<startLine>-<endLine> <kind> \
          <name>`, innermost first, and it exits 3 when no declaration holds the line. \
          `--json` gives the same answer as one object; see [JSON output](json-output.md#at).\n\n",
+    );
+    page.push_str("### batch\n\n");
+    page.push_str(&usage_block("BATCH_USAGE"));
+    page.push_str(
+        "`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each \
+         stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or \
+         `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON \
+         record on stdout, in input order, written before the next line is read. The record \
+         holds the exit status, stdout and stderr of the single call with the same arguments, \
+         from the directory the batch started in. A batch reads the graph of each root once \
+         and builds each index once. A line that is not an array of strings, or that names \
+         another verb, gets a usage record and runs nothing. The batch exits 0 after its last \
+         line; see [JSON output](json-output.md#batch).\n\n",
     );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
@@ -872,10 +894,11 @@ pub fn storage_page() -> String {
         (
             format!("{common}{}/", layout::STATUS_INDEX_DIR),
             "the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree \
-             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, and \
+             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, \
              `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
-             `git status` refreshes in place of the real index (devscout recreates them, so you \
-             can delete them)",
+             `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a \
+             read of that worktree holds. A read also removes the files of a worktree that is gone. \
+             devscout remakes them, so you can delete them, but only while no devscout process runs",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
@@ -900,6 +923,11 @@ pub fn storage_page() -> String {
         (
             format!("{graph_dir}{}", layout::TRANSPORT_INPUTS_FILE),
             "transport-input staleness sidecar (present only with a transport site)",
+        ),
+        (
+            format!("{graph_dir}{}", layout::TS_INPUTS_FILE),
+            "TypeScript configuration-input staleness sidecar (present only when TypeScript \
+             resolution read a configuration file)",
         ),
         (
             format!("{graph_dir}{}", layout::IMPORTED_EDGES_FILE),
@@ -981,6 +1009,24 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
 
+    page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
+    page.push_str("## Fragment release generation and build identity\n\n");
+    page.push_str(
+        "After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. \
+         Feature changes take no new number. A build embeds a SHA256 identity over the complete \
+         `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, \
+         independent of Git, timestamps or checkout location. Source packages build without Git. \
+         Missing or unreadable required inputs fail the build.\n\n\
+         Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), \
+         the current `payload` form and the owning worktree. Reuse admits the entire pair and its \
+         matching entry keys before extraction planning. Missing, malformed, incompatible or \
+         disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
+         The next `map` extracts again and atomically replaces the same release-named files, \
+         including recovery from an interruption between their writes. No digest-named files \
+         accumulate. An identical build with unchanged input and configuration stays warm without \
+         extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.\n\n",
+    );
+
     page.push_str("## One owner per index\n\n");
     page.push_str(
         "The paths above are shared by every linked worktree of a repository, but the index is \
@@ -1001,7 +1047,7 @@ pub fn storage_page() -> String {
     page.push_str(&format!(
         "Outside a git repository the same tree is written to `<root>/{}/` instead. `devscout \
          init` also adds that directory to the repository's local exclude file so the legacy \
-         location cannot be committed by accident.\n\n",
+         location is ignored when it is not already tracked.\n\n",
         layout::FALLBACK_DIR
     ));
     page.push_str(
@@ -1036,6 +1082,34 @@ pub fn storage_page() -> String {
     ));
     page.push_str(
         "[Environment variables](environment.md) move the registry and the content database.\n\n",
+    );
+
+    page.push_str("## SQLite store admission and recovery\n\n");
+    page.push_str(
+        "Before opening `<root>/.scout/cache.db` or the resolved content database, devscout \
+         checks the owning Git worktree's index for the database and its `-wal` and `-shm` \
+         sidecars. A tracked path or tracked symlink component refuses that store before SQLite \
+         runs, including staged entries and files missing from disk. Symlink targets and linked \
+         worktrees use their own indexes. Ignoring an already tracked file does not untrack it.\n\n\
+         The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or \
+         relative `SCOUT_CONTENT_DB` may put it inside a repository; when both `HOME` and \
+         `SCOUT_CONTENT_DB` are unset it is `content.db` relative to the current directory. \
+         Those repository locations receive the same protection. An explicitly empty override \
+         keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely \
+         non-Git locations, keep their usual behavior. Git is required only for Git worktrees.\n\n\
+         `stats` and the age/session forms of `clear` return exit 1 with an actionable error on \
+         stdout. Hooks keep exit 0 and report refusal on stderr: a cache refusal leaves the tool \
+         result untouched; a content refusal skips cross-repository dedup only. If tracking \
+         cannot be established, `store tracking check failed` refuses the store too; check Git \
+         availability and repository metadata before retrying.\n\n\
+         Recovery is manual: stop processes using the store, remove the database and its named \
+         sidecars from the owning index (for example, `git rm --cached --ignore-unmatch -- \
+         .scout/cache.db .scout/cache.db-wal .scout/cache.db-shm`), then discard the untrusted \
+         copies and let devscout regenerate them. Use the resolved content database's paths for \
+         that store, and add an ignore rule to prevent tracking it again. Review and commit the \
+         index changes as appropriate. Devscout performs none of these recovery steps. Admission \
+         does not validate untracked bytes or defend against concurrent local path/index \
+         replacement.\n\n",
     );
 
     page.push_str("## Ordering\n\n");
@@ -1087,6 +1161,7 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::PROJECT_UNITS_FILE.to_string(),
         layout::RUST_CRATES_FILE.to_string(),
         layout::TRANSPORT_INPUTS_FILE.to_string(),
+        layout::TS_INPUTS_FILE.to_string(),
         layout::IMPORTED_EDGES_FILE.to_string(),
         layout::QUERIES_LOG_FILE.to_string(),
         layout::DEBUG_LOG_FILE.to_string(),
@@ -1105,6 +1180,7 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("stats", "STATS_USAGE"),
     ("find", "FIND_USAGE"),
     ("at", "AT_USAGE"),
+    ("batch", "BATCH_USAGE"),
     ("refs, read, impact and tests", "REFS_USAGE"),
     ("refs, read, impact and tests", "READ_USAGE"),
     ("refs, read, impact and tests", "IMPACT_USAGE"),

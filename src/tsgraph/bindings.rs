@@ -326,7 +326,7 @@ fn append_dynamic_imports(
     out: &mut FileImports,
 ) {
     for imp in &frag.dynamic_imports {
-        match resolver.resolve(file, &imp.spec, Usage::Import) {
+        match resolver.resolve(file, &imp.spec, resolver.dynamic_usage(file)) {
             Resolution::Resolved(to) => out.edges.push(Edge::Import {
                 from_file: file.to_string(),
                 from_line: imp.line,

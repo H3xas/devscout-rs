@@ -130,6 +130,7 @@ pub(super) fn structural_non_dispatch(
 // it merges a partial class's declarations by removing duplicates from each
 // list SEPARATELY, so the merged lists are no longer paired by position,
 // which is why `verb_overloads` reads the unmerged fragment def records.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct VerbOverload {
     /// The parameter count with no default value and no `params` tail,
     /// the `this` receiver included when the overload declares one.
@@ -176,7 +177,10 @@ pub(super) fn verb_overloads(
     for (verb, candidate_defs) in &index.member_name_to_defs {
         for &def_idx in candidate_defs {
             for d in &records[def_idx] {
-                let marks = super::explicit_overloads::readable_marks(d);
+                let marks = super::explicit_overloads::effective_marks(
+                    d,
+                    &index.member_lists[def_idx].unknown_explicit_names,
+                );
                 let Some(overload_params) = d.method_params.get(verb) else {
                     continue;
                 };

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::point::Point;
+use super::point::{Extent, Point};
 use super::text::{named_children, text, truncate};
 use super::ts_file_scope::{
     file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
@@ -16,6 +16,7 @@ use super::ts_purpose::{
     common_js_export_target, compose_hybrid_ts_purpose, is_default_export_statement,
     ts_declared_name, ts_pattern_names, ts_purpose_segments, CjsTarget,
 };
+use super::ts_string_value::{name_value, string_value};
 
 // The dispatching call names, framework-specific BY NAME on purpose.
 // `dispatch(x)` covers redux
@@ -34,22 +35,11 @@ const TS_REFERENCE_NODES: &[&str] = &[
     "jsx_self_closing_element",
 ];
 
-// `None` for anything that is not a `string` node, and the empty string for
-// a string with no `string_fragment` child.
+// `None` for anything that is not a `string` node, and for a value the
+// decoder refuses. The value decodes, so a specifier with an escape records
+// the text TypeScript records.
 fn ts_string_literal(node: Option<Node>, src: &[u8]) -> Option<String> {
-    let node = node?;
-    if node.kind() != "string" {
-        return None;
-    }
-    Some(
-        match named_children(node)
-            .into_iter()
-            .find(|c| c.kind() == "string_fragment")
-        {
-            Some(frag) => text(frag, src),
-            None => String::new(),
-        },
-    )
+    string_value(node?, src)
 }
 
 fn ts_line(node: Node) -> usize {
@@ -98,10 +88,14 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
                         continue;
                     };
                     let alias = spec.child_by_field_name("alias");
-                    out.push(TsBinding {
-                        local: text(alias.unwrap_or(name), src),
-                        imported: text(name, src),
-                    });
+                    let Some(imported) = name_value(name, src) else {
+                        continue;
+                    };
+                    let Some(local) = alias.map_or(Some(imported.clone()), |a| name_value(a, src))
+                    else {
+                        continue;
+                    };
+                    out.push(TsBinding { local, imported });
                 }
             }
             _ => {}
@@ -110,7 +104,9 @@ fn ts_import_bindings(stmt: Node, src: &[u8]) -> Vec<TsBinding> {
     out
 }
 
-// A bare `export * from 'm'` carries no names and is marked `star`.
+// A bare `export * from 'm'` carries no names and is marked `star`. A
+// namespace export whose name has no value keeps the specifier and spells the
+// `export {} from` shape, so it never becomes a bare `export *`.
 fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
     let spec = ts_string_literal(stmt.child_by_field_name("source"), src)?;
     let line = ts_line(stmt);
@@ -120,7 +116,7 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             line,
             star: false,
             names: Vec::new(),
-            namespace: Some(namespace),
+            namespace,
         });
     }
     let Some(clause) = named_children(stmt)
@@ -144,10 +140,13 @@ fn ts_reexport_entry(stmt: Node, src: &[u8]) -> Option<TsReexport> {
             continue;
         };
         let alias = s.child_by_field_name("alias");
-        names.push(TsReexportName {
-            exported: text(alias.unwrap_or(name), src),
-            imported: text(name, src),
-        });
+        let (Some(exported), Some(imported)) = (
+            name_value(alias.unwrap_or(name), src),
+            name_value(name, src),
+        ) else {
+            continue;
+        };
+        names.push(TsReexportName { exported, imported });
     }
     Some(TsReexport {
         spec,
@@ -336,18 +335,17 @@ fn ts_require_import(decl_node: Node, src: &[u8]) -> Vec<TsImport> {
     out
 }
 
-// What every reference route needs to decide whether a bare name may become a
-// `TsRef`: the definition and member names the file knows, and the IIFE
-// `require` bindings that hide a same-name declaration inside their own body.
 struct RefContext<'a> {
     scope: &'a TsFileScope,
-    known: &'a HashSet<String>,
+    known: &'a HashMap<String, Option<Extent>>,
     member_known: &'a HashSet<String>,
 }
 
 impl RefContext<'_> {
     fn bare_known(&self, name: &str, at: Node) -> bool {
-        self.known.contains(name) && !self.scope.require_bindings.withholds(name, at)
+        self.known
+            .get(name)
+            .is_some_and(|&retained| self.scope.iife_bindings.admits(name, at, retained))
     }
 
     fn member_known_name(&self, name: &str) -> bool {
@@ -623,11 +621,14 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         }
     }
     defs.extend(local_defs(&scope, &exported, &member_known));
-    let known: HashSet<String> = defs
+    let mut known: HashMap<String, Option<Extent>> = member_known
         .iter()
-        .map(|d| d.name.clone())
-        .chain(member_known.iter().cloned())
+        .map(|name| (name.clone(), None))
         .collect();
+    known.extend(
+        defs.iter()
+            .map(|d| (d.name.clone(), Extent::from_points(d.start_at, d.end_at))),
+    );
     let mut refs: Vec<TsRef> = Vec::new();
     let mut dynamic_imports = Vec::new();
     let mut non_literal_dynamic_imports = 0;

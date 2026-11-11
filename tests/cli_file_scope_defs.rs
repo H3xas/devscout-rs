@@ -2,15 +2,11 @@
 
 mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     base: PathBuf,
@@ -41,8 +37,7 @@ fn copy_tree(source: &Path, target: &Path) {
 
 impl Fixture {
     fn build(source: &str) -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let base = env::temp_dir().join(format!("scout-file-scope-{}-{n}", std::process::id()));
+        let base = test_process::fresh_dir("scout-file-scope");
         let repo = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -544,21 +539,21 @@ fn default_import_local_ac_6_unchanged_index_gains_the_binding_on_its_next_map()
     let fixture = fresh("default-imports");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v57.json"),
+        dir.join("fragments-v65.json"),
         dir.join("fragments-v43.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v57.json"),
+        dir.join("fragments-index-v65.json"),
         dir.join("fragments-index-v43.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v57.json").exists());
-    assert!(dir.join("fragments-index-v57.json").exists());
+    assert!(dir.join("fragments-v65.json").exists());
+    assert!(dir.join("fragments-index-v65.json").exists());
     assert!(!dir.join("fragments-v43.json").exists());
     assert!(!dir.join("fragments-index-v43.json").exists());
-    let cache = fs::read_to_string(dir.join("fragments-v57.json")).unwrap();
+    let cache = fs::read_to_string(dir.join("fragments-v65.json")).unwrap();
     assert!(cache.contains("\"default\":\"dialReading\""), "{cache}");
     let graph = fixture.graph();
     assert_eq!(
@@ -654,18 +649,18 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
     let fixture = fresh("mixed");
     let dir = fixture.repo.join(".scout/graph");
     fs::rename(
-        dir.join("fragments-v57.json"),
+        dir.join("fragments-v65.json"),
         dir.join("fragments-v33.json"),
     )
     .unwrap();
     fs::rename(
-        dir.join("fragments-index-v57.json"),
+        dir.join("fragments-index-v65.json"),
         dir.join("fragments-index-v33.json"),
     )
     .unwrap();
     fixture.ok(&["map", "."]);
-    assert!(dir.join("fragments-v57.json").exists());
-    assert!(dir.join("fragments-index-v57.json").exists());
+    assert!(dir.join("fragments-v65.json").exists());
+    assert!(dir.join("fragments-index-v65.json").exists());
     assert!(!dir.join("fragments-v33.json").exists());
     assert!(!dir.join("fragments-index-v33.json").exists());
     assert_eq!(def(&fixture.graph(), "main.js#localFn")["local"], true);
@@ -674,7 +669,7 @@ fn file_scope_defs_ac_8_prior_cache_generation_reextracts() {
 #[test]
 fn file_scope_defs_ac_8_invalid_local_cache_value_reextracts() {
     let fixture = fresh("mixed");
-    let cache = fixture.repo.join(".scout/graph/fragments-v57.json");
+    let cache = fixture.repo.join(".scout/graph/fragments-v65.json");
     let text = fs::read_to_string(&cache).unwrap();
     assert!(text.contains("\"local\":true"));
     fs::write(
@@ -848,6 +843,7 @@ fn iife_require_shadow_ac_1_recovered_definition_has_its_own_span() {
         ("concrete-first.js#helper", 2),
         ("same-line.js#helper", 1),
         ("nested.js#helper", 9),
+        ("nested-concrete.js#helper", 5),
         ("program.js#helper", 1),
     ] {
         let d = def(&graph, id);
@@ -862,7 +858,7 @@ fn iife_require_shadow_ac_1_recovered_definition_has_its_own_span() {
         .iter()
         .filter(|d| d["name"] == "helper")
         .count();
-    assert_eq!(helpers, 5, "one concrete definition per file");
+    assert_eq!(helpers, 6, "one concrete definition per file");
 }
 
 #[test]
@@ -878,7 +874,7 @@ fn iife_require_shadow_ac_2_require_bound_calls_never_reach_the_definition() {
         let to = format!("{file}#helper");
         assert_eq!(edge_count(&graph, "call", file, line, &to), 1, "{file}");
     }
-    for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 5)] {
+    for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 4)] {
         let to = format!("{file}#helper");
         assert_eq!(edge_count(&graph, "call", file, line, &to), 0, "{file}");
     }
@@ -980,8 +976,8 @@ fn iife_require_shadow_ac_4_queries_expose_the_recovered_local() {
 fn iife_require_shadow_ac_5_pre_fix_cache_of_unchanged_source_is_not_reused() {
     let fixture = fresh("iife-require-shadow");
     let dir = fixture.repo.join(".scout/graph");
-    let payload_path = dir.join("fragments-v57.json");
-    let index_path = dir.join("fragments-index-v57.json");
+    let payload_path = dir.join("fragments-v65.json");
+    let index_path = dir.join("fragments-index-v65.json");
     let cold = fresh("iife-require-shadow");
 
     let pre_fix: Value = serde_json::from_str(include_str!(
@@ -1031,4 +1027,43 @@ fn iife_require_shadow_ac_5_pre_fix_cache_of_unchanged_source_is_not_reused() {
         graph_projection(&cold.graph()),
         "a further warm map keeps the corrected result"
     );
+}
+
+#[test]
+fn nested_iife_binding_ac_4_nested_concrete_definition_and_inbound_call() {
+    let fixture = fresh("iife-require-shadow");
+    let graph = fixture.graph();
+    let d = def(&graph, "nested-concrete.js#helper");
+    assert_eq!(d["kind"], "function");
+    assert_eq!(d["line"], 5);
+    assert_eq!(d["endLine"], 5);
+    assert_eq!(d["local"], true);
+    assert_eq!(
+        edge_count(
+            &graph,
+            "call",
+            "nested-concrete.js",
+            6,
+            "nested-concrete.js#helper"
+        ),
+        1
+    );
+    assert_eq!(
+        edge_count(
+            &graph,
+            "call",
+            "nested-concrete.js",
+            3,
+            "nested-concrete.js#helper"
+        ),
+        0
+    );
+    assert_eq!(
+        edge_count(&graph, "call", "nested.js", 4, "nested.js#helper"),
+        0
+    );
+    let refs = fixture.ok(&["refs", "nested-concrete.js#helper"]);
+    assert!(refs.contains("1 inbound"), "{refs}");
+    assert!(refs.contains("nested-concrete.js:6"), "{refs}");
+    assert!(!refs.contains("nested-concrete.js:3"), "{refs}");
 }

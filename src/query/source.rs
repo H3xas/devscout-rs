@@ -45,13 +45,16 @@ impl LineCache {
     pub fn lines(&mut self, root: &Path, file: &str) -> Option<&[String]> {
         if !self.files.contains_key(file) {
             self.disk_reads += 1;
-            let lines = std::fs::read(root.join(file)).ok().map(|bytes| {
-                let text = String::from_utf8_lossy(&bytes);
-                let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-                text.split('\n')
-                    .map(str::to_string)
-                    .collect::<Vec<String>>()
-            });
+            let lines = crate::repo_path::source_path(root, file)
+                .and_then(std::fs::read)
+                .ok()
+                .map(|bytes| {
+                    let text = String::from_utf8_lossy(&bytes);
+                    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+                    text.split('\n')
+                        .map(str::to_string)
+                        .collect::<Vec<String>>()
+                });
             self.files.insert(file.to_string(), lines);
         }
         self.files.get(file).and_then(|lines| lines.as_deref())

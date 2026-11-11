@@ -2,23 +2,22 @@ use super::*;
 use crate::tsgraph::read_ts_resolution;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
+mod dot_directories;
+mod escaped_specifiers;
+mod esm_package_entries;
+mod esm_refusal_reasons;
 mod extension_replacement;
+mod no_exports_subpaths;
 mod package_map_targets;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+mod workspace_member_exports;
+mod written_path_separators;
 
 struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "devscout-declared-resolution-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
+        let path = crate::test_process::fresh_dir("devscout-declared-resolution");
         Self(path)
     }
     fn write(&self, name: &str, content: &str) {
@@ -43,6 +42,30 @@ fn resolve(root: &Temp, files: &[&str], spec: &str, usage: Usage) -> Resolution 
         config: &config,
     }
     .resolve(files[0], spec, usage)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Form {
+    Static,
+    Require,
+    Dynamic,
+}
+
+// A static import and an export-from both take the importing file's format.
+fn resolve_as(root: &Temp, files: &[&str], from: &str, spec: &str, form: Form) -> Resolution {
+    let (alias, config) = read_ts_resolution(&root.0, files.iter().copied());
+    let file_set: HashSet<&str> = files.iter().copied().collect();
+    let resolver = Resolver {
+        files: &file_set,
+        alias: &alias,
+        config: &config,
+    };
+    let usage = match form {
+        Form::Static => resolver.static_usage(from),
+        Form::Require => Usage::Require,
+        Form::Dynamic => Usage::Import,
+    };
+    resolver.resolve(from, spec, usage)
 }
 
 fn target(answer: Resolution) -> Option<String> {
@@ -203,28 +226,6 @@ fn module_resolution_ac_3_esm_maps_do_not_append_extensions_to_dotted_targets() 
     ];
     assert!(target(resolve(&root, &files, "#own", Usage::Import)).is_none());
     assert!(target(resolve(&root, &files, "pkg", Usage::Import)).is_none());
-}
-
-#[test]
-fn module_resolution_ac_3_esm_package_main_can_probe_dotted_targets() {
-    let root = Temp::new();
-    root.write(
-        "tsconfig.json",
-        r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
-    );
-    root.write(
-        "package.json",
-        r#"{"type":"module","workspaces":["packages/*"]}"#,
-    );
-    root.write(
-        "packages/pkg/package.json",
-        r#"{"name":"pkg","type":"module","main":"./src/user.service"}"#,
-    );
-    let files = ["src/use.ts", "packages/pkg/src/user.service.ts"];
-    assert_eq!(
-        target(resolve(&root, &files, "pkg", Usage::Import)).as_deref(),
-        Some("packages/pkg/src/user.service.ts")
-    );
 }
 
 #[test]
@@ -726,4 +727,68 @@ fn package_map_segments_ac_2_capture_root_keeps_the_edge_for_each_lookup() {
         resolve(&root, &own, "#a///x/../../x", Usage::Import),
         Resolution::Unresolved(Reason::TargetNotIndexed)
     ));
+}
+
+fn with_unsupported_exact_entry(mode: &str, check: impl FnOnce(Resolver<'_>)) {
+    let root = Temp::new();
+    root.write(
+        "tsconfig.json",
+        &format!(r#"{{"compilerOptions":{{"moduleResolution":"{mode}"}}}}"#),
+    );
+    root.write(
+        "package.json",
+        r#"{"name":"self","type":"module","exports":"./pkg/x.json"}"#,
+    );
+    let files = ["pkg/use.ts", "pkg/x.json"];
+    let (alias, config) = read_ts_resolution(&root.0, files.iter().copied());
+    let file_set = files.into_iter().collect();
+    check(Resolver {
+        files: &file_set,
+        alias: &alias,
+        config: &config,
+    });
+}
+
+#[test]
+fn unsupported_exact_name_ac_1_walk_rejects_unsupported_entry() {
+    with_unsupported_exact_entry("bundler", |resolver| {
+        let answer = resolver.resolve("pkg/use.ts", "self", Usage::Import);
+        assert!(matches!(
+            &answer,
+            Resolution::Unresolved(Reason::TargetNotIndexed)
+        ));
+        assert_eq!(target(answer), None);
+    });
+}
+
+#[test]
+fn unsupported_exact_name_ac_2_strict_probe_rejects_unsupported_entry() {
+    with_unsupported_exact_entry("node16", |resolver| {
+        assert_eq!(resolver.probe_file("pkg/x.json", true, Rows::Stem), None);
+        let answer = resolver.resolve("pkg/use.ts", "./x.json", Usage::Import);
+        assert!(matches!(
+            &answer,
+            Resolution::Unresolved(Reason::TargetNotIndexed)
+        ));
+        assert_eq!(target(answer), None);
+        let files = HashSet::from(["pkg/x.json", "pkg/x.json.ts"]);
+        let resolver = Resolver {
+            files: &files,
+            ..resolver
+        };
+        assert_eq!(resolver.probe_file("pkg/x.json", true, Rows::Stem), None);
+    });
+}
+
+#[test]
+fn unsupported_exact_name_ac_3_fallback_probe_rejects_unsupported_entry() {
+    with_unsupported_exact_entry("bundler", |resolver| {
+        assert_eq!(resolver.probe_file("pkg/x.json", false, Rows::Stem), None);
+        let answer = resolver.resolve("pkg/use.ts", "./x.json", Usage::Import);
+        assert!(matches!(
+            &answer,
+            Resolution::Unresolved(Reason::TargetNotIndexed)
+        ));
+        assert_eq!(target(answer), None);
+    });
 }
