@@ -50,7 +50,7 @@ Deviations      The six completed arms retain their original captures; vector ha
 | `serena` | https://github.com/oraios/serena | 1.7.0 (C# language server roslyn-language-server 5.5.0-2.26078.4) | run |
 | `codeindex` | https://github.com/johnhuang316/code-index-mcp | 2.17.1 | run |
 | `repomap` | https://github.com/Aider-AI/aider | 0.86.2 (aider.repomap.RepoMap) | run |
-| `vector` | https://github.com/zilliztech/claude-context | @zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. |
+| `vector` | https://github.com/zilliztech/claude-context | @zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. |
 
 Network: one setup-only unlock: MassTransit history, the public issue and fix records of candidate agent-outcome tickets, and the pinned peers and their assets. Setup-only fetches, each before the measured invocations that needed it:
 
@@ -66,7 +66,7 @@ Deviations:
 - The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.
 - The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.
 - Host one-minute load was 10 to 28 during the original captures. Wall times compare only within this run; no new capture was made during assembly.
-- The vector arm is not run because its required local services were unavailable at completion. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.
+- The vector arm awaits its required local services and is not run at this checkpoint. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.
 - CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable.
 <!-- /generated -->
 
@@ -202,28 +202,28 @@ Neither counts as a miss or enters an arm's denominators.
 | L1 | `serena` | correct | — | 8 | 3171 (793) | 1427.4 / 1023.0 | 1 | no |
 | L1 | `codeindex` | correct | — | 8 | 4337 (1085) | 109.2 / 102.4 | 1 | yes |
 | L1 | `repomap` | wrong | — | 594 | 120236 (30059) | 3745.2 / 3660.6 | 1 | no |
-| L1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| L1 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 | L2 | `devscout` | correct | — | 7 | 1393 (349) | 177.7 / 174.7 | 1 | yes |
 | L2 | `rg` | correct | — | 4 | 623 (156) | 106.0 / 101.5 | 1 | yes |
 | L2 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
 | L2 | `serena` | correct | — | 4 | 591 (148) | 1163.6 / 1019.3 | 1 | no |
 | L2 | `codeindex` | correct | — | 4 | 942 (236) | 107.6 / 100.3 | 1 | yes |
 | L2 | `repomap` | wrong | — | 591 | 120079 (30020) | 3665.7 / 3679.9 | 1 | no |
-| L2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| L2 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 | R1 | `devscout` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 10172 (2543) | 279.9 / 279.1 | 1 | yes |
 | R1 | `rg` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 9827 (2457) | 103.1 / 107.7 | 1 | yes |
 | R1 | `astgrep` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 16574 (4144) | 456.9 / 350.4 | 1 | yes |
 | R1 | `serena` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 20408 (5102) | 6793.5 / 2511.1 | 2 | no |
 | R1 | `codeindex` | correct 1.000/0.947 | correct 1.000/0.947 | 19 | 12780 (3195) | 104.1 / 111.8 | 1 | yes |
 | R1 | `repomap` | wrong 0.056/0.003 | wrong 0.056/0.003 | 358 | 92502 (23126) | 3660.2 / 3737.9 | 1 | no |
-| R1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| R1 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 | R2 | `devscout` | partial 1.000/0.667 | correct 1.000/0.917 | 12 | 5189 (1298) | 280.4 / 280.1 | 1 | yes |
 | R2 | `rg` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 1859 (465) | 109.9 / 91.7 | 1 | yes |
 | R2 | `astgrep` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 3065 (767) | 345.7 / 340.3 | 1 | yes |
 | R2 | `serena` | correct 1.000/1.000 | partial 0.571/1.000 | 8 | 4601 (1151) | 2503.6 / 2516.7 | 2 | no |
 | R2 | `codeindex` | correct 1.000/0.889 | partial 0.571/0.889 | 9 | 2559 (640) | 100.4 / 97.0 | 1 | yes |
 | R2 | `repomap` | wrong 0.000/0.000 | wrong 0.000/0.000 | 692 | 134562 (33641) | 3257.0 / 3282.5 | 1 | no |
-| R2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| R2 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 | I1 | `devscout` | partial 1.000/0.157 | partial 0.875/0.216; hop 1 1.000, hop 2 0.000 | 51 | 15719 (3930) | 282.0 / 282.4 | 1 | no |
 | I1 | `rg` | partial 1.000/0.051 | partial 1.000/0.077; hop 1 1.000, hop 2 1.000 | 156 | 16294 (4074) | 196.3 / 206.7 | 4 | no |
 | I1 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
@@ -244,14 +244,14 @@ Neither counts as a miss or enters an arm's denominators.
 | E1 | `serena` | correct | — | 80 | 28226 (7057) | 1083.8 / 1184.5 | 1 | no |
 | E1 | `codeindex` | correct | — | 80 | 52923 (13231) | 147.8 / 137.4 | 1 | yes |
 | E1 | `repomap` | wrong | — | 599 | 120124 (30031) | 3839.0 / 3708.8 | 1 | no |
-| E1 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| E1 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 | E2 | `devscout` | correct | — | 22 | 6392 (1598) | 173.9 / 177.4 | 1 | yes |
 | E2 | `rg` | correct | — | 16 | 1431 (358) | 83.7 / 88.6 | 1 | no |
 | E2 | `astgrep` | not attempted: "Search and Rewrite code at large scale using AST pattern." (ast-grep --help) | — | — | — | — | — | — |
 | E2 | `serena` | correct | — | 16 | 11049 (2763) | 1124.9 / 1080.5 | 1 | no |
 | E2 | `codeindex` | correct | — | 16 | 19048 (4762) | 111.9 / 117.3 | 1 | yes |
 | E2 | `repomap` | wrong | — | 600 | 120250 (30063) | 3699.8 / 3703.7 | 1 | no |
-| E2 | `vector` | not run: Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made. | — | — | — | — | — | — |
+| E2 | `vector` | not run: Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet. | — | — | — | — | — | — |
 <!-- /generated -->
 
 ### Totals

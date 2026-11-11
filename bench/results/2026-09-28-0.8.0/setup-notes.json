@@ -9,7 +9,7 @@
     "The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.",
     "The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.",
     "Host one-minute load was 10 to 28 during the original captures. Wall times compare only within this run; no new capture was made during assembly.",
-    "The vector arm is not run because its required local services were unavailable at completion. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.",
+    "The vector arm awaits its required local services and is not run at this checkpoint. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.",
     "CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable."
   ],
   "network_fetched": [
@@ -19,6 +19,6 @@
     }
   ],
   "not_run": {
-    "vector": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made."
+    "vector": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet."
   }
 }

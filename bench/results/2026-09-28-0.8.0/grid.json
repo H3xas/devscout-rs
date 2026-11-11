@@ -882,7 +882,7 @@
         }
       ],
       "kind": "locate",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "L1"
     },
@@ -1742,7 +1742,7 @@
         }
       ],
       "kind": "locate",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "L2"
     },
@@ -3235,7 +3235,7 @@
         }
       ],
       "kind": "references",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "R1"
     },
@@ -5687,7 +5687,7 @@
         }
       ],
       "kind": "references",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "R2"
     },
@@ -7829,7 +7829,7 @@
         }
       ],
       "kind": "e2e-retrieval",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "E1"
     },
@@ -8749,7 +8749,7 @@
         }
       ],
       "kind": "e2e-retrieval",
-      "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
       "state": "not_run",
       "task": "E2"
     }
@@ -8787,7 +8787,7 @@
         "version": "1.7.0 (C# language server roslyn-language-server 5.5.0-2.26078.4)"
       },
       "vector": {
-        "reason": "Service unavailable: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out at completion on 2026-11-11. No vector capture was made.",
+        "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
         "state": "not_run",
         "url": "https://github.com/zilliztech/claude-context",
         "version": "@zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text"
@@ -8849,7 +8849,7 @@
       "The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.",
       "The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.",
       "Host one-minute load was 10 to 28 during the original captures. Wall times compare only within this run; no new capture was made during assembly.",
-      "The vector arm is not run because its required local services were unavailable at completion. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.",
+      "The vector arm awaits its required local services and is not run at this checkpoint. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.",
       "CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable."
     ],
     "network": {
@@ -8984,13 +8984,13 @@
       ]
     }
   ],
-  "graded_at": "2026-11-11T22:32:07Z",
+  "graded_at": "2026-11-11T22:51:25Z",
   "oracle": {
     "input_sha256": "f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6",
     "path": "bench/results/2026-09-28-0.8.0/oracle.json"
   },
   "registration": {
-    "commit": "95118e4aba057261fe8b4fabf23f1d6bcb72d06c",
+    "commit": "ca76edb801ae81c14170018563da59bc3d280981",
     "path": "bench/results/2026-09-28-0.8.0/registration.json",
     "sha256": "7be02864cdf7b3a22751905b1f2c2964b92b64433dba5c8caff68816552ba380"
   },
