@@ -1,0 +1,1 @@
+class C { handlers = { m() {} }; }

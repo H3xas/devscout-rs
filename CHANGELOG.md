@@ -71,6 +71,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`at` labels TypeScript and JavaScript class constructors as `constructor` in text and JSON.**
+  Static, computed and object methods keep `method` ([CLI reference](docs/reference/cli.md#at)).
+
 - `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
   class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
 - `at` restores JavaScript class-field arrow and function rows and object-field qualifiers

@@ -207,7 +207,35 @@ fn form(node: Node, src: &[u8]) -> Option<(&'static str, String)> {
     } else {
         raw
     };
+    let kind = if kind == "method" && is_class_constructor(node, name, &text, src) {
+        "constructor"
+    } else {
+        kind
+    };
     Some((kind, text))
+}
+
+fn is_class_constructor(node: Node, name: Node, text: &str, src: &[u8]) -> bool {
+    let constructor = match name.kind() {
+        "property_identifier" if text.contains('\\') => {
+            crate::extract::ts_string_value::identifier_value(name, src).as_deref()
+                == Some("constructor")
+        }
+        "property_identifier" | "string" => text == "constructor",
+        _ => false,
+    };
+    if !constructor
+        || node
+            .parent()
+            .is_none_or(|parent| parent.kind() != "class_body")
+    {
+        return false;
+    }
+    let mut cursor = node.walk();
+    let modified = node
+        .children(&mut cursor)
+        .any(|child| matches!(child.kind(), "static" | "get" | "set" | "async" | "*"));
+    !modified
 }
 
 fn normalized_method_name(name: Node, src: &[u8]) -> Option<String> {
