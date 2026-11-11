@@ -66,7 +66,7 @@ devscout reads these formats beside the language columns. A counted file states 
 | --- | --- | --- | --- | --- |
 | <a id="row-inherits"></a>Inheritance (`inherits`) | ● Supported since 0.1 | ○ Not supported | ○ Not supported | – N/A |
 | <a id="row-uses-type"></a>Type references (`uses-type`) | ● Supported since 0.1 | ○ Not supported | ○ Not supported | ● Supported since 0.9 |
-| <a id="row-uses-member"></a>Member references (`uses-member`) | ● Supported since 0.1 (Precise edges, plus heuristic ext and guess edges that `--no-guess` removes.) | ○ Not supported | ○ Not supported | ○ Not supported |
+| <a id="row-uses-member"></a>Member references (`uses-member`) | ● Supported since 0.1 (Precise edges, plus heuristic ext and guess edges; `--no-guess` drops only guess and keeps ext.) | ○ Not supported | ○ Not supported | ○ Not supported |
 | <a id="row-implements"></a>Implementation and override edges (`implements`) | ● Supported since 0.6 | ○ Not supported | ○ Not supported | ● Supported since 0.9 |
 | <a id="row-bus-hop"></a>Message-bus publish to handler (`bus-hop`) | ● Supported `candidate` since 0.8 (A possible route, not a verified one; `--no-bus` removes it.) | – N/A | – N/A | – N/A |
 | <a id="row-transport"></a>Message-bus and transport configuration | ● Supported since 0.10 | – N/A | – N/A | – N/A |

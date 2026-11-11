@@ -1,6 +1,6 @@
 import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {requireThat} from './schema.mjs';
 
@@ -11,7 +11,7 @@ export function checkProjection(repo, cases, trace) {
   const work = join(scratch, 'repo');
   mkdirSync(home); mkdirSync(work);
   const env = {...process.env, HOME: home, SCOUT_REGISTRY: join(home, 'registry.json'), SCOUT_CONTENT_DB: join(home, 'content.db')};
-  const binary = join(repo, 'target/debug/devscout');
+  const binary = resolve(repo, process.env.CARGO_TARGET_DIR || 'target', 'debug/devscout');
   const run = args => execFileSync(binary, args, {cwd: work, env, encoding: 'utf8'});
   const expectedEdges = [];
   const expectedRows = [];
