@@ -21,14 +21,29 @@ and `overrides`, plus `bus-hop` rows for a handler or for a type whose file publ
 possible routes from a recognized publish or dispatch call to a matching handler, runtime routing
 unverified.
 
-C# (`.cs`) is the complete story: declarations, inheritance, type and member usage, and
-preprocessor-aware extraction. TypeScript / TSX / JavaScript (`.ts`, `.tsx`, `.mts`, `.cts`,
-`.js`, `.jsx`, `.mjs`, `.cjs`) are indexed for `find` and file purposes, and are resolved into
-`import`, `call`, `jsx-use` and `dispatch` edges, which `refs`, `read`, `impact` and `tests` read as
-their own tables; `tests` also counts a `.ts`/`.tsx`/`.mts`/`.cts`/`.js`/`.jsx`/`.mjs`/`.cjs`
-file named `*.spec.*`, `*.test.*` or placed below `__tests__/` as a test file.
-JavaScript files answer through the same edges but that surface is not measured. Rust edges come
-from path resolution. How each
+C# (`.cs`) answers have Stable shape and Stable content under the
+[stability policy](reference/stability.md). Tested coverage includes declaration and relationship
+queries for inheritance, type and member usage, and implementation and override edges.
+Preprocessing uses a bounded no-build symbol model: no symbol is predefined and `DefineConstants`
+is not read. The [C# support matrix](reference/support-matrix.md) lists capabilities and gaps.
+
+TypeScript / TSX (`.ts`, `.tsx`, `.mts`, `.cts`) answers have Stable shape and Preview content.
+Tested graph coverage includes `import`, `call`, `jsx-use` and `dispatch` edges, which `refs`,
+`read`, `impact` and `tests` query. The
+[TypeScript support matrix](reference/support-matrix.md) lists capabilities and gaps.
+
+JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) answers also have Stable shape and Preview content.
+Tested graph coverage includes the same import, call, JSX and dispatch edge kinds; JavaScript
+query quality is not separately measured. The
+[JavaScript support matrix](reference/support-matrix.md) lists capabilities and gaps.
+
+Rust (`.rs`) answers have Stable shape and Preview content. Tested coverage includes declarations
+and path-resolved type, call and implementation edges, with module-tree and Cargo-target support.
+It does not include receiver-typed method or trait dispatch, macro expansion or `cfg` evaluation.
+The [Rust support matrix](reference/support-matrix.md) lists capabilities and gaps.
+
+These language answer tiers do not change the policy's separate Preview tiers for human text
+output, candidate and heuristic-tier edges, `bus-hop` rows or other Preview surfaces. How each
 language's references become edges is in [How names resolve](explanation/resolution.md).
 
 An Angular component's members are name rows too. A member read in the component's template is a

@@ -47,14 +47,18 @@ cargo clippy --lib --bins
 cargo clippy --all-targets
 sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
+sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
 sh tools/check-support-matrix-since.sh
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
-invariants and says where a change goes; read it before editing code, and keep its table
-current when you add, move, or remove a module. The check script fails when a module has no
-row or a row names a module that no longer exists, and CI runs it on every push.
+[ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
+integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and
+immediate fixture folders under `fixtures/` to their responsibilities and invariants. Read it
+before editing code. Add, move or remove each canonical backticked first-column path row in
+the same change as its path; folder rows end in `/`, and nested support/fixture files belong
+to their folder row. CI runs the checker and its isolated shell self-test on every push.
+Missing, stale, duplicate and malformed rows fail the check; prose references do not count.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 
@@ -89,6 +93,37 @@ cargo deny check
 ```
 
 Its policy lives in `deny.toml` at the repo root.
+
+## Compile gate for release targets
+
+CI also compiles the shipped library and binaries on the three native targets
+that `release.yml` builds. The gate runs on a push to `main` or to a branch
+that matches `release/**`, and on a pull request whose base branch matches
+either pattern. No tag and no manual dispatch is necessary.
+
+| Runner | Target |
+| --- | --- |
+| `ubuntu-latest` | `x86_64-unknown-linux-gnu` |
+| `macos-latest` | `aarch64-apple-darwin` |
+| `windows-latest` | `x86_64-pc-windows-msvc` |
+
+Each row installs stable Rust with its target and runs one command:
+
+```sh
+cargo build --locked --lib --bins --target <target>
+```
+
+The gate compiles the library and the binaries only. It does not compile test
+targets and it does not run the test suite on macOS or Windows. `--all-targets`
+is not used, because the integration suite under `tests/` uses Unix-only APIs:
+`tests/private_status_index.rs` imports `std::os::unix::fs::PermissionsExt`.
+The gate proves that the shipped code, including the non-Unix status-reader
+fallback, builds on each platform. `cargo test` still runs in the Ubuntu
+`build-and-test` job.
+
+A failed target installation, compile or link fails its matrix row and the
+workflow conclusion. No row continues on error, and one row's failure does not
+cancel the remaining rows.
 
 ## Fragment cache policy
 
