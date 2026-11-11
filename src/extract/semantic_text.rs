@@ -87,7 +87,7 @@ pub(super) fn protected(node: Node) -> bool {
 fn operator(token: &str, parent: &str) -> bool {
     let expression = parent.contains("binary")
         || parent.contains("assignment")
-        || parent.contains("conditional")
+        || matches!(parent, "conditional_expression" | "ternary_expression")
         || parent.contains("lambda")
         || parent.contains("arrow");
     expression

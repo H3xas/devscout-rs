@@ -103,6 +103,14 @@ fn extractor_comment_extras_ac_10_nested_text_and_protected_tokens() {
     for (suffix, source, kind, prefix, expected) in [
         (
             "cs",
+            "class C { void M() { f(a?.b); } }",
+            "invocation_expression",
+            "f",
+            "f(a?.b)",
+        ),
+        ("ts", "f(a?b:c);", "call_expression", "f", "f(a ? b : c)"),
+        (
+            "cs",
             "class C : Outer<Inner<A,B>,C> {}",
             "generic_name",
             "Outer",
