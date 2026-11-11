@@ -14,25 +14,11 @@ set -eu
 
 self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$self_dir/.."
-self="$self_dir/$(basename -- "$0")"
 
-# An exported GIT_DIR, GIT_INDEX_FILE or GIT_WORK_TREE makes every fixture
-# command act on the caller's repository instead of on its fixture. Git lists
-# the variables it treats as local to a repository, so clearing that list
-# follows the installed version, not a fixed set of three. The read is an
-# assignment: an unset of a failed substitution clears nothing and lets every
-# case run against the caller's repository, so a failed read stops here.
-inherited_git_variables=$(git rev-parse --local-env-vars) || {
-  printf 'check-docs-hygiene-selftest: cannot clear inherited Git variables: git rev-parse --local-env-vars failed\n' >&2
-  exit 1
-}
-unset $inherited_git_variables
-
-# The last case starts the whole self-test again as a child; this argument
-# keeps that child from starting a third run.
-skip_inherited_variables_case=0
-if [ "${1:-}" = "--skip-inherited-git-variables" ]; then
-  skip_inherited_variables_case=1
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-docs-hygiene-selftest" git || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ] && [ "${1:-}" != --skip-inherited-git-variables ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-docs-hygiene-selftest.sh" "${BASH:-sh}" || exit 1
 fi
 
 live_gate="$PWD/tools/check-docs-hygiene.sh"
@@ -277,65 +263,6 @@ git -C "$fixture" add notes.txt
 run_gate "$fixture/tools/check-docs-hygiene.sh"
 assert "text file outside the scan set" pass
 assert_absent "text file outside the scan set" 'notes.txt'
-
-# A checksum of every file under a Git directory, so a run can show that the
-# directory came out byte-identical.
-snapshot_git_dir() {
-  (
-    cd "$1"
-    find . -type f -print | LC_ALL=C sort | while IFS= read -r file; do
-      printf '%s %s\n' "$(cksum < "$file")" "$file"
-    done
-  )
-}
-
-# An exported repository variable reaches every fixture command. The whole
-# self-test runs again as a child under a decoy caller that exports absolute
-# paths into itself. The child must pass, print its all-cases line, leave the
-# decoy untouched, and not start this case again.
-if [ "$skip_inherited_variables_case" -eq 0 ]; then
-  new_fixture inherited-git-variables
-  decoy="$fixture"
-  cp "$self" "$decoy/tools/check-docs-hygiene-selftest.sh"
-  snapshot_git_dir "$decoy/.git" > "$work/inherited-git-variables-before"
-
-  child_status=0
-  child_output=$(GIT_DIR="$decoy/.git" \
-    GIT_INDEX_FILE="$decoy/.git/index" \
-    GIT_WORK_TREE="$decoy" \
-    GIT_OBJECT_DIRECTORY="$decoy/.git/objects" \
-    "$sh_path" "$decoy/tools/check-docs-hygiene-selftest.sh" --skip-inherited-git-variables 2>&1) || child_status=$?
-
-  snapshot_git_dir "$decoy/.git" > "$work/inherited-git-variables-after"
-
-  inherited_case_fail=0
-  if [ "$child_status" -ne 0 ]; then
-    printf 'check-docs-hygiene-selftest: inherited Git repository variables: expected a clean child run, got exit %s\n%s\n' "$child_status" "$child_output"
-    inherited_case_fail=1
-  fi
-  case "$child_output" in
-    *'all cases behaved as expected'*) ;;
-    *)
-      printf 'check-docs-hygiene-selftest: inherited Git repository variables: the child printed no all-cases line\n%s\n' "$child_output"
-      inherited_case_fail=1
-      ;;
-  esac
-  case "$child_output" in
-    *'check-docs-hygiene-selftest: inherited Git repository variables ok'*)
-      printf 'check-docs-hygiene-selftest: inherited Git repository variables: the child ran this case again\n'
-      inherited_case_fail=1
-      ;;
-  esac
-  if ! cmp -s "$work/inherited-git-variables-before" "$work/inherited-git-variables-after"; then
-    printf 'check-docs-hygiene-selftest: inherited Git repository variables: the decoy repository changed\n'
-    inherited_case_fail=1
-  fi
-  if [ "$inherited_case_fail" -eq 0 ]; then
-    printf 'check-docs-hygiene-selftest: inherited Git repository variables ok\n'
-  else
-    fail=1
-  fi
-fi
 
 if [ "$fail" -eq 0 ]; then
   printf 'check-docs-hygiene-selftest: all cases behaved as expected\n'
