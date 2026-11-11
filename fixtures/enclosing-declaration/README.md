@@ -4,6 +4,24 @@ These files are parsed directly by `devscout at` and need no compilation or inde
 The expected rows for each case are written in
 `tests/enclosing_declaration.rs` and its `enclosing_declaration/decorator_spans.rs` module.
 
+## Parenthesized arrows
+
+`parenthesized.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.jsx`, `.mjs` and `.cjs`
+share the same source to check all three grammars and each supported extension.
+They hold single and nested parentheses around variable, class-field and object-property
+arrows, with expression bodies, block bodies, async arrows and comments around the value.
+A nested `outer.inner.leaf` chain checks qualification and row order. Multiline bindings
+check the binding, body and closing-parenthesis spans in text and JSON. Plain arrows,
+parenthesized calls with anonymous callbacks, a number and a function expression are controls.
+
+## JavaScript class-field bindings
+
+`class-field-bindings.js`, `.jsx`, `.mjs` and `.cjs` share plain and parenthesized
+arrows, direct function values and direct object-literal fields. Identifier and quoted
+field names keep their class qualifier. Object fields qualify their nested arrows and
+functions without adding a row or depth. Multiline queries pin binding spans, nested
+row order, kinds and names in text and JSON.
+
 ## `csharp/`
 
 - `BlockNamespace.cs`: a block namespace. Its class holds a nested class, a
@@ -77,3 +95,10 @@ following targets across fields, methods, semicolons and static blocks, includin
 siblings. Tests query both CLI formats across target spans and preceding/following lines,
 copy the matrix under the eight supported suffixes with LF/CRLF, and verify current-byte
 edits without changing an existing mapped store.
+
+## Decorated parenthesized arrows
+
+`decorated-parenthesized.ts` combines attached decorator/comment spans with a wrapped async
+class-field arrow and a nested named arrow. The integration test copies it under all eight
+TypeScript and JavaScript suffixes, with single/nested parentheses and LF/CRLF, and checks
+literal text/JSON chains on the decorator, binding, body and closing-parenthesis lines.

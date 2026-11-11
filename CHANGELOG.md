@@ -71,6 +71,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
+  class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
+- `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
+  ([CLI reference](docs/reference/cli.md#at)).
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
   ([module resolution](docs/reference/typescript-modules.md)).

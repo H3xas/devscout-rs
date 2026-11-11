@@ -8,6 +8,8 @@
 
 mod test_process;
 
+#[path = "support_matrix/escaping.rs"]
+mod escaping;
 #[path = "support_matrix/evidence.rs"]
 mod evidence;
 #[path = "support_matrix/levels.rs"]
