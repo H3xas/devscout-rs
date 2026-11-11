@@ -345,10 +345,14 @@ class MarkdownLinks(unittest.TestCase):
         self.assertIn('absent', result.stderr)
 
     def test_ac_5_ci_registration(self):
+        from preflight import GATES
         workflow = (TOOLS.parent / '.github/workflows/ci.yml').read_text()
-        self.assertIn('python3 -m unittest discover -s tools -p test_markdown_links.py', workflow)
+        self.assertIn('sh tools/preflight.sh --base "$BASE"', workflow)
         self.assertEqual(2, workflow.count("branches: [main, 'release/**']"))
-        self.assertIn('sh tools/check-docs-hygiene-selftest.sh', workflow)
+        commands = {gate.name: gate.argv for gate in GATES}
+        self.assertEqual(('python3', '-m', 'unittest', 'discover', '-s', 'tools', '-p',
+                          'test_markdown_links.py'), commands['links-selftest'])
+        self.assertEqual(('sh', 'tools/check-docs-hygiene-selftest.sh'), commands['docs-selftest'])
 
 
 if __name__ == '__main__':
