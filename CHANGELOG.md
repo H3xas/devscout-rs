@@ -33,6 +33,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Displayed source composites and type descriptors use stable token spacing across comments.
+  Tight and spaced descriptors retain the same graph answers
+  ([C# constructs](docs/reference/csharp-constructs.md#directives-and-trivia)).
+- C# chained invocation references retain stable spelling across comments and source spacing.
+  TypeScript class purposes include each extends value with its own type arguments and separators.
+
 - The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
   signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.
   An offline policy check requires each workflow-published file to have a tier row.

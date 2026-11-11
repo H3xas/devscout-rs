@@ -190,7 +190,7 @@ impl Level<'_, '_> {
                 self.add(names, text, false);
             }
             if node.kind() == "token_tree" {
-                stack.extend(semantic_children(node, ChildMode::All).into_iter());
+                stack.extend(semantic_children(node, ChildMode::All));
             }
         }
     }

@@ -1,5 +1,6 @@
 use super::super::*;
 
+mod call_surrogates;
 mod children;
 mod coordinates;
 mod insertion;
@@ -50,6 +51,32 @@ fn extractor_comment_extras_ac_10_typescript_heritage() {
                 Some(expected),
                 "{source}"
             );
+            let local = format!(
+                "{}; exports.C = {};",
+                source.trim_start_matches("export "),
+                if source.contains("interface K") {
+                    "K"
+                } else {
+                    "C"
+                }
+            );
+            if !source.contains("interface K") {
+                assert_eq!(
+                    extract_ts_purpose(&local, grammar).as_deref(),
+                    Some(expected),
+                    "{local}"
+                );
+            }
+            let suffix = if grammar == crate::parse::TsGrammar::Tsx {
+                "tsx"
+            } else {
+                "ts"
+            };
+            let mut coverage = std::collections::BTreeMap::new();
+            insertion::compare(source, suffix, "heritage exact values", &mut coverage);
+            if !source.contains("interface K") {
+                insertion::compare(&local, suffix, "local heritage exact values", &mut coverage);
+            }
         }
     }
 }

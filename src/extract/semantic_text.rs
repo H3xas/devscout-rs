@@ -67,6 +67,10 @@ pub(super) fn canonical_display(node: Node, src: &[u8]) -> String {
     output
 }
 
+pub(super) fn canonical_call_surrogate(node: Node, src: &[u8]) -> String {
+    canonical_display(node, src)
+}
+
 fn word(ch: char) -> bool {
     ch.is_alphanumeric() || matches!(ch, '_' | '@' | '$')
 }

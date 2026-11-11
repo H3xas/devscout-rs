@@ -92,7 +92,7 @@ impl Coordinates {
                     fields.insert("column".into(), col.into());
                     return;
                 }
-                for (key, field) in fields {
+                for (key, field) in fields.iter_mut() {
                     match key.as_str() {
                         "line" | "name_line" | "end_line" | "nameLine" | "endLine" => {
                             self.line(field)
@@ -113,6 +113,19 @@ impl Coordinates {
                             .iter_mut()
                             .for_each(|p| self.array_point(p)),
                         _ => self.facts(field),
+                    }
+                }
+                // Rust stores per-segment positions only for multiline paths;
+                // removing inserted newlines restores that coordinate layout.
+                if fields.contains_key("role") && fields.contains_key("path") {
+                    if let (Some(line), Some(lines)) = (
+                        fields.get("line"),
+                        fields.get("lines").and_then(Value::as_array),
+                    ) {
+                        if lines.iter().all(|value| value == line) {
+                            fields.remove("lines");
+                            fields.remove("ats");
+                        }
                     }
                 }
             }
@@ -147,4 +160,14 @@ fn extractor_comment_extras_ac_7_utf16_coordinates() {
         facts,
         serde_json::json!({"at":[0,6],"extent":{"start":[1,2],"end":[2,2]},"line":3,"arg_count":4,"index":2})
     );
+}
+
+#[test]
+fn extractor_comment_extras_ac_7_multiline_path_coordinates() {
+    let source = "fn f(){ helpers::empty(); }";
+    let (written, map) = Coordinates::insert(source, &[(source.find("empty").unwrap(), "// ,\n")]);
+    let mut actual = super::insertion::facts(&written, "rs");
+    assert!(actual["fragment"]["sites"][0].get("ats").is_some());
+    map.facts(&mut actual);
+    assert_eq!(actual, super::insertion::facts(source, "rs"));
 }

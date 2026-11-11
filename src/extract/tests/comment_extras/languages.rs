@@ -53,6 +53,19 @@ fn extractor_comment_extras_ac_2_registration_lambda_publish() {
 }
 
 #[test]
+fn extractor_comment_extras_ac_2_local_function_delegate_argument() {
+    let source = "class C { void M() { void Local(int x) {} this.Use(Local); } }";
+    let facts = extract(source);
+    let call = facts
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Use"))
+        .unwrap();
+    assert_eq!(call.lambda_arg_arity, Some(vec![Some(1)]));
+    invariant(source, "cs");
+}
+
+#[test]
 fn extractor_comment_extras_ac_3_member_types_and_field_indices() {
     let source="static class Extensions { public static void Use<T>(this Box<T> b, params T[] rest) {} } class C { void M(Expression<Func<T,bool>> e, Widget w) { this.Use((1)); (w as Gadget).Touch(); } }";
     let facts = extract(source);
@@ -86,6 +99,16 @@ fn extractor_comment_extras_ac_4_open_generic_comment_commas() {
         let reference = facts.refs.iter().find(|r| r.name == "Dictionary").unwrap();
         assert_eq!(reference.type_arg_count, Some(2), "{generic}");
     }
+}
+
+#[test]
+fn extractor_comment_extras_ac_10_qualified_message_descriptor() {
+    let source = "class C { Bus bus; void M() { bus.Publish(new Outer<Left,Right>.Message()); } }";
+    assert_eq!(
+        extract(source).publishes[0].message,
+        "Outer<Left, Right>.Message"
+    );
+    invariant(source, "cs");
 }
 
 #[test]

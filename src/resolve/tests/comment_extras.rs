@@ -1,5 +1,84 @@
 use super::*;
 
+fn chain_inputs(qualifier: &str, returns: &str) -> Vec<(String, Fragment)> {
+    let host = format!("using MakeRoot = App.Collision; namespace App {{ public class Host : Parent {{ public Other MakeRoot() => null; public void Run() {{ {qualifier}.Touch(); }} }} }}");
+    let parent = format!(
+        "namespace App {{ public class Parent {{ public {returns} MakeRoot() => null; }} }}"
+    );
+    fragments_for(&[
+        ("Root.cs", "namespace App { public class Root { public void Touch() {} } }"),
+        ("Other.cs", "namespace App { public class Other { public void Touch() {} } }"),
+        ("Collision.cs", "namespace App { public class Collision { public void Touch() {} } public class MakeRoot { public void Touch() {} } }"),
+        ("Parent.cs", &parent),
+        ("Host.cs", &host),
+    ])
+}
+
+#[test]
+fn extractor_comment_extras_ac_10_call_surrogate_nonbinding_and_base_hop() {
+    use super::super::ladder::{resolve_ref, Resolution};
+    use super::super::scope::build_file_contexts;
+    let mut baseline = None;
+    for qualifier in [
+        "base.MakeRoot()",
+        "base . MakeRoot ( )",
+        "base./* x.y , */MakeRoot()",
+    ] {
+        let files = chain_inputs(qualifier, "Root");
+        let contexts = build_file_contexts(&files, &Default::default(), None);
+        let index = build_def_index(&files);
+        let reference = files[4]
+            .1
+            .refs
+            .iter()
+            .find(|r| r.member.as_deref() == Some("Touch"))
+            .unwrap();
+        assert!(matches!(
+            resolve_ref(
+                reference,
+                &contexts["Host.cs"].usings,
+                "App",
+                &index,
+                &contexts
+            ),
+            Resolution::External
+        ));
+        let graph = resolve_graph(&no_git_root(), &files);
+        assert_eq!(
+            member_edges_named(&graph, "Host.cs", "Touch"),
+            [("App.Root", 1)]
+        );
+        assert!(heuristic_member_edges_from(&graph, "Host.cs").is_empty());
+        let value = serde_json::to_value(graph).unwrap();
+        if let Some(expected) = &baseline {
+            assert_eq!(&value, expected);
+        } else {
+            baseline = Some(value);
+        }
+    }
+    let clean = resolve_graph(&no_git_root(), &chain_inputs("base.\nMakeRoot()", "Root"));
+    let commented = resolve_graph(
+        &no_git_root(),
+        &chain_inputs("base.// ,\nMakeRoot()", "Root"),
+    );
+    assert_eq!(
+        serde_json::to_value(clean).unwrap(),
+        serde_json::to_value(commented).unwrap()
+    );
+}
+
+#[test]
+fn extractor_comment_extras_ac_10_call_surrogate_failed_hops_stay_silent() {
+    for returns in ["Missing", "void"] {
+        for qualifier in ["base.MakeRoot()", "base . /* x.y , */ MakeRoot ( )"] {
+            let files = chain_inputs(qualifier, returns);
+            let graph = resolve_graph(&no_git_root(), &files);
+            assert!(member_edges_named(&graph, "Host.cs", "Touch").is_empty());
+            assert!(heuristic_member_edges_from(&graph, "Host.cs").is_empty());
+        }
+    }
+}
+
 fn inputs(spaced: bool) -> Vec<(String, Fragment)> {
     [
         ("Options.cs", "namespace App { public class Options { public void Configure() {} } }"),
