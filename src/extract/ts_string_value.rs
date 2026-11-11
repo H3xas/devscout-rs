@@ -23,7 +23,7 @@ use super::text::text;
 /// The value of a `string` node, or of a `template_string` node with no
 /// `${}` substitution. `None` for any other node, for a damaged node, and for
 /// one of the three refused escape classes.
-pub(super) fn string_value(node: Node, src: &[u8]) -> Option<String> {
+pub(crate) fn string_value(node: Node, src: &[u8]) -> Option<String> {
     let template = match node.kind() {
         "string" => false,
         "template_string" if is_plain_template(node) => true,

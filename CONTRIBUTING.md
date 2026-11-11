@@ -19,9 +19,10 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. The suite has one test-only
-dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
-process on Linux and macOS. Nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite uses `libc` to
+set a file-size limit and the `SIGXFSZ` disposition in a child process on Linux and macOS,
+and `yaml-rust2` to check the release workflow offline against the stability policy. Both
+are test-only dependencies. Nothing in the test suite reaches the network.
 
 **Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
 matrix and requires every expected filesystem case to pass, with no missing or ignored cases.
@@ -87,14 +88,18 @@ cargo clippy --lib --bins
 cargo clippy --all-targets
 sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
+sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
 sh tools/check-support-matrix-since.sh
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
-invariants and says where a change goes; read it before editing code, and keep its table
-current when you add, move, or remove a module. The check script fails when a module has no
-row or a row names a module that no longer exists, and CI runs it on every push.
+[ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
+integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and
+immediate fixture folders under `fixtures/` to their responsibilities and invariants. Read it
+before editing code. Add, move or remove each canonical backticked first-column path row in
+the same change as its path; folder rows end in `/`, and nested support/fixture files belong
+to their folder row. CI runs the checker and its isolated shell self-test on every push.
+Missing, stale, duplicate and malformed rows fail the check; prose references do not count.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 

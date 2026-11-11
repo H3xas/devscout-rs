@@ -1,0 +1,282 @@
+[
+  {
+    "id": "structural-alias-self",
+    "template": "<div *ngIf=\"title as title\">{{title}}</div>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "alias-self",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-iterable-track",
+    "template": "<li *ngFor=\"let item of item.children; trackBy: item.id\">{{item}}</li>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "iterable-track",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-multiline-track",
+    "template": "<li *ngFor=\"let item of item.children;\n trackBy: item.id\">\n{{item}}\n</li>{{item}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "multiline-track",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-context-exports",
+    "template": "<li *ngFor=\"let item of items; index as i; count as n\">{{item}}{{i}}{{n}}</li>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "context-exports",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-let-export",
+    "template": "<li *ngFor=\"let item = $implicit; of: items; let i = index\">{{item}}{{i}}</li>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "let-export",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-whitespace-let",
+    "template": "<li *ngFor=\"let\titem = $implicit; of: items\">{{item}}</li>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "whitespace-let",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-multiple-exports",
+    "template": "<div *ngIf=\"title as local; else: other as alt\">{{local}}{{alt}}</div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "multiple-exports",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-alias-prefix",
+    "template": "<div *ngIf=\"title as x; else: other as xx\">{{x}}{{xx}}</div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "alias-prefix",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-input",
+    "template": "<ng-template let-title [ngIf]=\"title\">{{title}}</ng-template>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-input",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-event",
+    "template": "<ng-template let-title (click)=\"save(title, $event)\" [title]=\"title\">{{title}}</ng-template>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-event",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-reordered",
+    "template": "<ng-template [ngIf]=\"title\" (click)=\"save(title, $event)\" let-title>{{title}}</ng-template>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-reordered",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-export",
+    "template": "<ng-template let-title=\"value\" [title]=\"title\">{{title}}</ng-template>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-export",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-shorthand-host",
+    "template": "<li *ngFor=\"let item of items\" [title]=\"item\" (click)=\"save(item, $event)\">{{item}}</li>{{item}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "shorthand-host",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-visible-reference",
+    "template": "<b #title></b><div *ngIf=\"title as title\">{{title}}</div>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "visible-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-reference",
+    "template": "<b #title></b><ng-template let-title [title]=\"title\">{{title}}</ng-template>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-outer-local",
+    "template": "@let item = source; <li *ngFor=\"let item of item.children; trackBy: item.id\">{{item}}</li>{{item}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "outer-local",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-nested-restoration",
+    "template": "<div *ngIf=\"title as title\"><div *ngIf=\"title as title\">{{title}}</div>{{title}}</div>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "nested-restoration",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-nested",
+    "template": "<ng-template let-title [title]=\"title\"><ng-template let-title [title]=\"title\">{{title}}</ng-template>{{title}}</ng-template>{{title}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-nested",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-event-and-keyed-this",
+    "template": "<div *ngIf=\"title as title\" (click)=\"save(title, $event)\" [title]=\"this['title']\">{{title}}</div>{{ $event }}",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "event-and-keyed-this",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "structural-template-event-local",
+    "template": "<ng-template let-title (click)=\"save(title, $event)\" [title]=\"$event\">{{title}}{{$event}}</ng-template>",
+    "forms": [
+      "structural"
+    ],
+    "source": "structural",
+    "group": "scope",
+    "origin": {
+      "path": "structural.json",
+      "case": "template-event-local",
+      "transform": "identity"
+    }
+  }
+]

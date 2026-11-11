@@ -9,6 +9,10 @@ A surface is a command, option, flag, variable, exit code, output, file format,
 language, edge kind or artifact. A deprecation or a trial is recorded in the
 [deprecation ledger](#deprecation-ledger).
 
+Release filename templates use the workflow include-matrix values: `<os_name>` and
+`<arch>` identify the platform, and `<ext>` is empty or `.exe`. Sidecar suffixes
+follow the complete binary name. The SBOM has its own literal filename.
+
 ## Stable
 
 A Stable surface changes only after a deprecation: a CHANGELOG "Deprecated"
@@ -24,22 +28,27 @@ and the content is Preview.
 | `init` | verb | Each flag its `--help` documents is Stable too. |
 | `map` | verb | Each flag its `--help` documents is Stable too. |
 | `find` | verb | Each flag its `--help` documents is Stable too. |
-| `refs` | verb | Each flag its `--help` documents is Stable too. |
-| `read` | verb | Each flag its `--help` documents is Stable too. |
-| `impact` | verb | Each flag its `--help` documents is Stable too. |
-| `tests` | verb | Each flag its `--help` documents is Stable too. |
+| `refs` | verb | Each documented flag is Stable except the Preview `--compact` flag. |
+| `read` | verb | Each documented flag is Stable except the Preview `--compact` flag. |
+| `impact` | verb | Each documented flag is Stable except the Preview `--compact` flag. |
+| `tests` | verb | Each documented flag is Stable except the Preview `--compact` flag. |
 | `clear` | verb | Each flag its `--help` documents is Stable too. |
 | `-C` | option | Use another directory as the starting directory. |
 | `-h`, `--help` | option | Shows the command list. |
 | `-V`, `--version` | option | Shows the version. |
 | `0` | exit code | The command completed and answered. |
-| `1` | exit code | The command ran and did not answer. |
+| `1` | exit code | The command ran and could not answer: a refusal, an ambiguous seed or an unreadable environment. |
 | `2` | exit code | The invocation was malformed. |
 | `3` | exit code | A query resolved and reached nothing. |
 | `SCOUT_REGISTRY` | variable | Path to the registry JSON. |
-| `SCOUT_CONTENT_DB` | variable | Path to the shared content-dedup database. |
+| `SCOUT_CONTENT_DB` | variable | Path to the shared content-dedup database written by the agent hooks. |
 | `SCOUT_TELEMETRY` | variable | Opt-in query telemetry. |
 | C# answers | language | The answer shape and the content are Stable. |
+| Shared-query `--json` answer shape | output | [JSON output](json-output.md) uses `schema_version` 2 for `refs`, `read`, `impact` and `tests`. Shape is Stable; content follows the language's tier. The Experimental `at` and `batch` shapes are separate contracts. |
+| Release binaries: `devscout-<os_name>-<arch><ext>` | artifact | Published executables, with the platform name and Windows suffix shown by the template. |
+| Release checksums: `devscout-<os_name>-<arch><ext>.sha256` | format | SHA256 checksum files for the release binaries. |
+| Release signatures: `devscout-<os_name>-<arch><ext>.sigstore.json` | format | Signature bundles for the release binaries. |
+| Release support matrix: `support-matrix.json` | format | The [data-file contract](support-matrix.md#the-data-file): keys may be added without a schema bump; renaming, removing or changing the meaning of an existing key requires a `schema_version` bump. Its shape version is independent of release `version` and the query-answer schema version. |
 
 ## Preview
 
@@ -65,6 +74,8 @@ its "Deprecated" entry.
 | Rust answers | language | The answer shape is Stable and the content is Preview. |
 | Candidate and heuristic-tier edges | edge | Rows whose tier is not precise. |
 | `bus-hop` rows | edge | Possible routes, with runtime routing unverified. |
+| Release SBOM: `devscout-sbom.cdx.json` | format | The CycloneDX software bill of materials attached to a release. |
+| `init` census label text | output | The language and supporting-input census labels are for people to read; scripts should not parse them. This shares the Human text output promise; `init` and its flags retain their Stable tier. |
 
 ## Experimental
 
