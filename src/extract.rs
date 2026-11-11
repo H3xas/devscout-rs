@@ -78,7 +78,7 @@ mod ts_fragment;
 mod ts_fragment_forms;
 mod ts_fragment_types;
 mod ts_purpose;
-mod ts_string_value;
+pub(crate) mod ts_string_value;
 mod type_arity_facts;
 mod type_defs;
 mod type_param_sites;

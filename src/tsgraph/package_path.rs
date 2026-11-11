@@ -99,6 +99,15 @@ impl Resolver<'_> {
     ) -> Resolution {
         let (raw_name, subpath) = package_name(spec);
         if mode != Mode::Node10 && package.exports.is_some() {
+            // Workspace exports use combinePaths, while self-name lookup keeps its ./ prefix.
+            let rest = subpath.strip_prefix("./").unwrap_or("").replace('\\', "/");
+            let subpath = if rest.is_empty() {
+                ".".to_string()
+            } else if rest.starts_with('/') {
+                rest
+            } else {
+                format!("./{rest}")
+            };
             return self.package_target(package, &subpath, mode, usage, conditions, Passes::Two);
         }
         let rest = subpath.strip_prefix("./").unwrap_or("");

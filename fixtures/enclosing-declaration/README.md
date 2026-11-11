@@ -66,6 +66,16 @@ row order, kinds and names in text and JSON.
 
 - `broken.cs` and `broken.ts`: files whose parse trees hold an error node. The
   answer comes from the recovered tree and says so.
+- `method-names.json`: source strings and the binary's text/JSON baseline for malformed,
+  unrepresentable and excluded computed method keys, through TypeScript, TSX and JavaScript.
+  The regression compares the complete output, exit and recovered-tree diagnostic.
+
+The generated method-name matrix in `tests/enclosing_declaration/method_names.rs` labels
+object, instance and static ordinary, async, generator, async-generator, getter and setter
+forms, TypeScript signatures and modifier controls. It covers both quote styles, decoded
+escapes, direct literal computed keys, excluded expressions, all eight extensions and LF/CRLF.
+Additional cases pin empty segments, nested qualification, binding controls and current-byte
+binary output with isolated stores.
 
 ## Decorator matrix
 

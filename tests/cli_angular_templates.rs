@@ -32,6 +32,9 @@ mod trailing_separator;
 #[path = "cli_angular_templates/valueless_keys.rs"]
 mod valueless_keys;
 
+#[path = "cli_angular_templates/structural_scope.rs"]
+mod structural_scope;
+
 #[path = "cli_angular_templates/quoted_literals.rs"]
 mod quoted_literals;
 

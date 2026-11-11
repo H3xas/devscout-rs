@@ -32,4 +32,8 @@ jobs:
       - name: Compare live compiler targets and production projections offline
         run: node bench/angular-scope/check.mjs --check
       - name: Check component cache replacement and template edits
-        run: cargo test --offline --locked --test cli_angular_templates angular_scope_ac_6_
+        run: |
+          cargo test --offline --locked --test cli_angular_templates angular_scope_ac_6_
+          cargo test --offline --locked --test cli_angular_templates angular_expression_scope_ac_6_
+      - name: Check structural expressions through the live shared oracle
+        run: cargo test --offline --locked --test cli_angular_templates angular_expression_scope_ac_4_ -- --ignored
