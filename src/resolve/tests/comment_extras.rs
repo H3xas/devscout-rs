@@ -79,6 +79,19 @@ fn extractor_comment_extras_ac_10_call_surrogate_failed_hops_stay_silent() {
     }
 }
 
+#[test]
+fn extractor_comment_extras_ac_10_extension_parameter_marker_keeps_static_call() {
+    let files = fragments_for(&[
+        ("Extensions.cs", "namespace App { public static class Extensions { public static string Shout(this string value) => value; } }"),
+        ("Host.cs", "namespace App { public class Host { public void Run() { Extensions.Shout(\"x\"); } } }"),
+    ]);
+    let graph = resolve_graph(&no_git_root(), &files);
+    assert_eq!(
+        member_edges_named(&graph, "Host.cs", "Shout"),
+        [("App.Extensions", 1)]
+    );
+}
+
 fn inputs(spaced: bool) -> Vec<(String, Fragment)> {
     [
         ("Options.cs", "namespace App { public class Options { public void Configure() {} } }"),

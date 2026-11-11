@@ -189,7 +189,8 @@ impl<'a> CompareContext<'a> {
 
 fn can_accept(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     if super::descriptor_input::parse_descriptor(arg).is_none()
-        || super::descriptor_input::parse_descriptor(param).is_none()
+        || super::descriptor_input::parse_descriptor(param.strip_prefix("this ").unwrap_or(param))
+            .is_none()
     {
         return arg == param;
     }
