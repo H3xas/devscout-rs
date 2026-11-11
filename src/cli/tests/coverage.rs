@@ -71,7 +71,7 @@ fn tests_json_leads_with_schema_version_ahead_of_status() {
     };
     let json = tests_model_to_json(&model);
     assert!(
-        json.starts_with(r#"{"schema_version":1,"status":"resolved","query":"Order""#),
+        json.starts_with(r#"{"schema_version":2,"status":"resolved","query":"Order""#),
         "schema_version leads, ahead of the status key that used to be first: {json}"
     );
 }
@@ -117,7 +117,7 @@ fn tests_json_puts_name_hint_between_the_heuristic_pair_and_next() {
         "{json}"
     );
     assert!(
-        json.starts_with(r#"{"schema_version":1,"#),
+        json.starts_with(r#"{"schema_version":2,"#),
         "the key is additive and bumps no schema version: {json}"
     );
 }

@@ -812,7 +812,7 @@ pub(crate) fn resolve_graph_with_read(
                 // uses-member miss keeps, since counting them would swamp the
                 // type-ref-quality stats (the scored tier may tag them
                 // instead). The argument guard is the one exception: a call
-                // that passes a value argument and sees a candidate in a later
+                // that passes a value argument and sees a distinct class in a later
                 // set gives no edge either, because the closer class can be
                 // inapplicable for that argument where the farther one is not.
                 // When the tier gives no edge the site goes on to the scored

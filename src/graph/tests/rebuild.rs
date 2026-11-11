@@ -8,7 +8,7 @@ use std::fs;
 fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
     let dir = temp_dir("rebuild-unchanged");
     fs::create_dir_all(graph_dir(&dir)).unwrap();
-    fs::write(graph_json_path(&dir), b"{\"schema_version\":4,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
+    fs::write(graph_json_path(&dir), b"{\"schema_version\":5,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
     super::super::cache::write_fragments_cache(&dir, &OrderedMap::new()).unwrap();
     super::super::cache::write_fragments_index(&dir, &OrderedMap::new()).unwrap();
     let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
@@ -33,7 +33,7 @@ fn rebuild_graph_rebuilds_when_the_existing_graph_carries_an_older_schema_versio
     assert!(
         fs::read_to_string(graph_json_path(&dir))
             .unwrap()
-            .starts_with(r#"{"schema_version":4,"#),
+            .starts_with(r#"{"schema_version":5,"#),
         "and the rebuilt artifact carries the current version on disk"
     );
 }
@@ -149,4 +149,126 @@ fn rebuild_graph_writes_a_due_lane_record_as_the_last_stats_key() {
         text.contains(r#""heuristic_by_tier":{"ext":0,"guess":0},"lane":{"state":"not-applied","reason":"no-semantic"}}"#),
         "{text}"
     );
+}
+
+fn rebuild_artifacts(root: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    [
+        graph_json_path(root),
+        fragments_cache_path(root),
+        fragments_index_path(root),
+        project_units_path(root),
+        rust_crates_path(root),
+        transport_inputs_path(root),
+        ts_inputs_path(root),
+        graph_dir(root).join("fragments-v1.json"),
+    ]
+    .into_iter()
+    .map(|path| {
+        let bytes = fs::read(&path).ok();
+        (path, bytes)
+    })
+    .collect()
+}
+
+#[test]
+fn fragment_recovery_ac_6_incomplete_builds_preserve_artifacts() {
+    for with_crates in [false, true] {
+        for seeded in [false, true] {
+            for late_missing in [false, true] {
+                let dir = temp_dir("incomplete-fragments");
+                let empty = AnyFragment::Ts(crate::extract::TsFragment::default());
+                if seeded {
+                    let seed = HashMap::from([("missing.ts".into(), empty.clone())]);
+                    rebuild_graph(
+                        &dir,
+                        &[GraphFile {
+                            rel: "missing.ts".into(),
+                            mtime: 1,
+                        }],
+                        &seed,
+                        true,
+                        None,
+                        None,
+                    )
+                    .unwrap();
+                    for path in [
+                        project_units_path(&dir),
+                        rust_crates_path(&dir),
+                        transport_inputs_path(&dir),
+                        ts_inputs_path(&dir),
+                        graph_dir(&dir).join("fragments-v1.json"),
+                    ] {
+                        fs::write(path, b"retained sidecar").unwrap();
+                    }
+                }
+                let before = rebuild_artifacts(&dir);
+                let mut files = Vec::new();
+                if late_missing {
+                    files.push(GraphFile {
+                        rel: "complete.ts".into(),
+                        mtime: 2,
+                    });
+                }
+                files.push(GraphFile {
+                    rel: "missing.ts".into(),
+                    mtime: 2,
+                });
+                let fresh = HashMap::from([("complete.ts".into(), empty)]);
+                let result = if with_crates {
+                    rebuild_graph_with_crates(
+                        &dir, &files, &fresh, seeded, None, None, None, None, None,
+                    )
+                } else {
+                    rebuild_graph(&dir, &files, &fresh, seeded, None, None)
+                };
+                let error = result.unwrap_err();
+                assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+                assert!(error.to_string().contains("missing.ts"));
+                assert_eq!(rebuild_artifacts(&dir), before);
+                fs::remove_dir_all(dir).ok();
+            }
+        }
+    }
+}
+
+#[test]
+fn fragment_recovery_ac_6_empty_fragments_and_empty_file_sets_are_valid() {
+    for with_crates in [false, true] {
+        for with_file in [false, true] {
+            let dir = temp_dir("empty-fragments");
+            let files = if with_file {
+                vec![GraphFile {
+                    rel: "empty.ts".into(),
+                    mtime: 1,
+                }]
+            } else {
+                Vec::new()
+            };
+            let fresh = HashMap::from([(
+                "empty.ts".into(),
+                AnyFragment::Ts(
+                    crate::extract::extract_ts_file(
+                        "// empty\n",
+                        crate::parse::TsGrammar::Typescript,
+                    )
+                    .unwrap()
+                    .fragment,
+                ),
+            )]);
+            let result = if with_crates {
+                rebuild_graph_with_crates(&dir, &files, &fresh, true, None, None, None, None, None)
+            } else {
+                rebuild_graph(&dir, &files, &fresh, true, None, None)
+            }
+            .unwrap();
+            let RebuildOutcome::Rebuilt(graph) = result else {
+                panic!("expected a rebuild");
+            };
+            assert!(graph.defs.is_empty());
+            let pair = super::super::cache::read_fragment_pair(&dir);
+            assert!(pair.usable);
+            assert_eq!(pair.index.len(), usize::from(with_file));
+            fs::remove_dir_all(dir).ok();
+        }
+    }
 }

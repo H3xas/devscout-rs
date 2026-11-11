@@ -17,11 +17,11 @@ use crate::extract::NameRecord;
 // scan function, same resource-key kind, same tier.
 /// Returns whether a repository-relative path has a supported markup extension.
 pub fn is_markup(rel: &str) -> bool {
-    rel.ends_with(".xaml") || is_resource(rel)
+    crate::repo_path::has_suffix(rel, ".xaml") || is_resource(rel)
 }
 
 fn is_resource(rel: &str) -> bool {
-    rel.ends_with(".resw") || rel.ends_with(".resx")
+    crate::repo_path::has_suffix(rel, ".resw") || crate::repo_path::has_suffix(rel, ".resx")
 }
 
 const RESW_KEY_ATTR: &str = "name=\"";

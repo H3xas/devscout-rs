@@ -47,6 +47,14 @@ directory, such as `utils.ts` beside `utils/`, does not answer it. An ESM import
 nodenext gets no edge for it. If the directory has a target in the index, the reason is
 `directory-import-not-allowed`. Otherwise, the reason is `target-not-indexed`.
 
+A node16 or nodenext ESM import that reaches no target takes the reason of the ESM refusal rule.
+The rule probes the joined name as a CommonJS lookup does. A name that reaches an indexed file
+gives `esm-extension-required`. A name that reaches an indexed directory gives
+`directory-import-not-allowed`. Otherwise the reason is `target-not-indexed`. A dotted last
+segment counts as an extension, so `./user.service` beside `user.service.ts` needs its extension.
+A name with a module extension follows the same rule, so `./lib.js` beside a `lib.js` directory
+gives `directory-import-not-allowed`.
+
 An ESM import under node16 or nodenext reads a workspace package without `exports` by the ESM
 rules. A `type: module` package reads its `main` by the extension that the manifest writes. A
 `main` with a supported extension takes the candidates of the rules above, and it can use a
@@ -103,6 +111,12 @@ shape of its own text. The targets are tried in order, and the first target that
 file wins. `\` becomes `/` after the substitution and before the join. So a target
 `packages\x\*` with a capture `y` reads as `packages/x/y`.
 
+A `paths` or `baseUrl` target that reaches no file follows the same refusal rule under node16 or
+nodenext ESM usage. The lookup keeps the first target whose CommonJS probe reaches an indexed
+file or directory, in target order. That reason replaces a later `bare-package-outside-workspace`
+answer. A later package step that resolves the specifier, or that gives another reason, keeps its
+answer.
+
 In a bundler scope whose module kind is CommonJS, an import declaration and an `export … from`
 take the `require` condition. The module kind comes from the nearest `module` of the tsconfig
 chain. When the chain sets no `module`, the nearest file that writes `target` decides: `es6`,
@@ -144,6 +158,44 @@ does not index `node_modules` contents. A package target under its declared `out
 only when its tsconfig also declares `rootDir` or `composite`. The corresponding source wins over
 a built output file. No sibling `src/` path is guessed when that mapping is absent.
 
+A member that has no `exports` map, and any member in node10, reads its subpath as one path under
+`node_modules`. The path starts at the package name and continues with the written subpath. Both
+`/` and `\` separate segments. An empty segment and a `.` segment drop. A `..` segment removes the
+segment before it, so the path can name a different member. A trailing `/` or `\` stays as a
+directory mark. This join gives one of five answers:
+
+- The path stays under the package name. The subpath is looked up in that member's directory.
+- The path names another member. The resolver looks the remaining path up in that member's
+  directory by the rules of a subpath. It does not read that member's `exports` map.
+- The path names no member, or the name is empty. The import gives no edge, with
+  `bare-package-outside-workspace`.
+- Two or more members declare the name. The import gives no edge, with
+  `ambiguous-workspace-name`.
+- The path climbs above `node_modules`. The import gives no edge, with
+  `subpath-above-node-modules`.
+
+The lookup uses the nearest workspace of the importing file, so a `..` never reaches a member of
+another workspace. A subpath with no `..` segment and no `\` keeps the written lookup.
+
+A landed path that ends in a separator is a directory lookup. Outside ESM usage it reads the
+directory's manifest `main`, then its `index`. An ESM import reads that `main` by ESM rules, with
+no index. A `main` is read as an entry: its file first, then a directory of that name with its own
+`main` or `index`. A manifest `main` that ends in a separator names a directory, so only that
+directory's `index` answers it, and a same-named sibling file does not. A `main` that names a
+declaration file in the index gives no edge, with `declaration-only-target`. When that declaration
+is absent from the index, the lookup falls through to the `index`. A nested manifest in a
+`type: module` package keeps the separator as a directory mark. An ES module has no directory
+entry, so that lookup gives no edge.
+
+A landed path with an empty remainder is the member root. Outside ESM usage it reads the `main` as
+a file, then the `index` of the directory that `main` names. A `main` that ends in a separator
+names a directory, so it reads that directory's `index` and no same-named sibling file answers it.
+A manifest inside that directory is not read again. If that index is absent, it reads the member's
+own `index`. An ESM import reads the `main` and that directory `index` only. It has no member
+`index` fallback, so a member with no `main` gives no edge, with `target-not-indexed`. In a
+`type: module` member, a `main` that ends in a separator names a directory, and an ES module has
+no directory entry. The import gives no edge, with `directory-import-not-allowed`.
+
 The extractor records an import statement, export-from statement, import-equals, a literal dynamic
 `import()`, and `require('name')` only when that call directly initializes a variable in a top-level,
 non-exported declaration. It records `export =` and namespace re-exports so their bindings can reach
@@ -151,6 +203,63 @@ the named module. `import * as ns` and `export * as ns` allow member lookup. A n
 import contributes a count but no edge. A bare or nested `require()`, `require.resolve`, a binding
 through dynamic import, an ambient module name, and an anonymous default export have no module
 binding here.
+
+## Escaped string specifiers
+
+A TypeScript or JavaScript string literal can hold an escape sequence. The extractor decodes the
+text between the quotes of each string that it reads as a specifier, a path or a name. The value
+is the one that TypeScript 5.9.3 gives.
+
+These escapes decode:
+
+- `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, `\'`, `\"` and `\\`.
+- `\xHH`, with exactly two hexadecimal digits.
+- `\uHHHH`, with exactly four hexadecimal digits.
+- `\u{…}`, for a code point up to U+10FFFF. A surrogate pair written as two `\uHHHH` escapes
+  gives one character.
+- A line continuation. A `\` before LF, CR, CR LF, U+2028 or U+2029 gives nothing.
+- `\0`, which gives U+0000.
+- A legacy octal escape, which gives its code unit. `\101` gives `A`.
+- `\8` and `\9`, which give their digit.
+- Any other character after a `\`, which gives itself. `\q` gives `q`.
+
+In a template literal without `${}`, a raw CR LF or a raw CR becomes LF.
+
+Three escape classes give no value, because TypeScript reports a syntax error for each one:
+
+- A short hex escape such as `\x4`.
+- A code point above U+10FFFF such as `\u{110000}`.
+- A lone surrogate such as `\uD800`.
+
+A string node that the grammar marks with a parse error gives no value too.
+
+A refused value takes the answer that the reader gives today for a value that is not a literal. A
+static import, a re-export, a `require` and an `import x = require` record no entry. An
+`import(…)` counts as a non-literal dynamic import. A refused `templateUrl` records the
+`TemplateUrlNonLiteral` gap. A name reader records no name. An import binding or a re-export name
+with a refused name is left out. Its entry keeps its specifier and its other names. A refused
+namespace name of `export * as "…" from` keeps the entry with no star, no names and no namespace.
+
+These readers take the decoded value:
+
+- `import … from` and `export … from`.
+- `export * as … from`, and each re-export name.
+- `require(…)` and `import x = require(…)`.
+- A literal `import(…)`, and a template `import(…)` without `${}`.
+- A `@Component` key, a component-class member name and a `templateUrl`.
+- A CommonJS export object key.
+- An import binding, and the default export clause.
+
+The resolver reads a `\` in a decoded specifier as `/`, as TypeScript does. The rule holds at five
+joins, in bundler, node10, node16 and nodenext scope:
+
+- The declared relative join, the declared `baseUrl` join, and the declared no-exports subpath
+  join.
+- The relative and `baseUrl` joins of the legacy resolver.
+
+So `require("./g\\h")` records `./g\h` and resolves to `g/h.ts`. A specifier without a `\` gives
+the same path as before. A `paths` match follows the `paths` rule above, and this page adds no
+other `paths` rule.
 
 ## Unresolved imports
 
@@ -161,8 +270,8 @@ are omitted when empty.
 
 | Reason | Meaning |
 | --- | --- |
-| `bare-package-outside-workspace` | No workspace member or local alias names the package. |
-| `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a package `main` or a package subpath. |
+| `bare-package-outside-workspace` | No workspace member or local alias names the package. This includes the name that a normalized subpath gives. |
+| `esm-extension-required` | A node16/nodenext ESM import omits the required extension in a relative name, a `paths` or `baseUrl` target, a package `main` or a package subpath. |
 | `directory-import-not-allowed` | A node16/nodenext ESM import names a directory. |
 | `exports-subpath-not-matched` | A present `exports` map has no matching subpath. |
 | `imports-specifier-not-matched` | The package's `imports` map has no matching `#` name. |
@@ -172,6 +281,7 @@ are omitted when empty.
 | `target-not-indexed` | The selected implementation target is absent from the graph's indexed files. |
 | `ambiguous-workspace-name` | More than one selected member declares the same package name. |
 | `configuration-refused` | A configuration input needed for this import is malformed or uses an unsupported shape. |
+| `subpath-above-node-modules` | A package subpath climbs above `node_modules`. Its target depends on the installed `node_modules` layout, which devscout does not read. |
 
 `stats.ts` also appends `unsupported_mode_scopes`, `refused_config` (file and failing field), and
 `non_literal_dynamic_import_count` when present. A refused manifest or workspace file contributes

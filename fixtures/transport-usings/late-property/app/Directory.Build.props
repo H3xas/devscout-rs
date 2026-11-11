@@ -1,0 +1,1 @@
+<Project><ItemGroup Condition="'$(Flag)' == 'true'"><Using Include="Fixture.Late" /></ItemGroup></Project>

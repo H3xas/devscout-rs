@@ -29,6 +29,19 @@ const REFUSED_FORMS: &[&str] = &["1__0", "1_", "1_.5", "1._5", "1e", "1e+", "1ex
 const NUMBER_THEN_IDENT: &[&str] = &["123title", "0xFF", "10n", "1.foo"];
 
 #[test]
+fn angular_valueless_key_ac_2_numbers_leave_a_valueless_structural_key() {
+    for form in NUMBER_THEN_IDENT {
+        let structural = format!("<p *ngIf=\"{form}\"></p>");
+        assert_eq!(names(&structural), Vec::<String>::new(), "{form}");
+        assert_eq!(gaps(&structural), [], "{form}");
+        one_gap(&format!("<a [title]=\"{form}\"></a>"));
+        one_gap(&format!("<a (click)=\"count = {form}\"></a>"));
+    }
+    assert_eq!(names("<p *ngIf=\"1title cond\"></p>"), ["cond"]);
+    assert_eq!(gaps("<p *ngIf=\"1title cond\"></p>"), []);
+}
+
+#[test]
 fn angular_numeric_tokens_ac_1_each_form_reads_the_other_operand() {
     for form in READ_FORMS {
         let binding = format!("<a [title]=\"{form} + count\"></a>");
@@ -46,12 +59,18 @@ fn angular_numeric_tokens_ac_1_each_form_reads_the_other_operand() {
 #[test]
 fn angular_numeric_tokens_ac_1_a_repeated_separator_stays_one_token() {
     for form in READ_FORMS {
-        let toks = lex(form, 1).expect(form);
+        let toks = lex(form, 1, super::entities::Context::AttributeExpression).expect(form);
         assert_eq!(toks.len(), 1, "{form}");
         assert_eq!(toks[0].tok, Tok::Number, "{form}");
     }
-    assert_eq!(lex("1.2.3", 1).unwrap()[0].tok, Tok::Number);
-    assert_eq!(lex("1e5e3", 1).unwrap()[0].tok, Tok::Number);
+    assert_eq!(
+        lex("1.2.3", 1, super::entities::Context::AttributeExpression).unwrap()[0].tok,
+        Tok::Number
+    );
+    assert_eq!(
+        lex("1e5e3", 1, super::entities::Context::AttributeExpression).unwrap()[0].tok,
+        Tok::Number
+    );
 }
 
 #[test]
@@ -113,7 +132,8 @@ fn angular_numeric_tokens_ac_5_numbers_and_strings_stay_operands() {
         assert_eq!(names(text), ["count"], "{text}");
         assert_eq!(gaps(text), [], "{text}");
     }
-    let toks = lex("1 'a'", 1).expect("number and string");
+    let toks =
+        lex("1 'a'", 1, super::entities::Context::AttributeExpression).expect("number and string");
     assert_eq!(toks.len(), 2);
     assert_eq!(toks[0].tok, Tok::Number);
     assert_eq!(toks[1].tok, Tok::Str(Some("a".to_string())));

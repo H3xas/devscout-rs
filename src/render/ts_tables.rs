@@ -11,7 +11,12 @@ use super::markers::source_suffix;
 pub(super) fn inbound_blocks(out: &mut Vec<String>, tables: &query::TsTables<query::InboundRow>) {
     for (kind, table) in tables.named() {
         ref_kind_block_if_any(out, kind, table, |r: &query::InboundRow| {
-            format!("{}:{}  {kind}{}", r.file, r.line, source_suffix(&r.source))
+            format!(
+                "{}:{}  {kind}{}",
+                crate::repo_path::human_path(&r.file),
+                r.line,
+                source_suffix(&r.source)
+            )
         });
     }
 }
@@ -24,9 +29,9 @@ pub(super) fn outbound_blocks(out: &mut Vec<String>, tables: &query::TsTables<qu
         ref_kind_block_if_any(out, kind, table, |r: &query::OutboundRow| {
             format!(
                 "{}:{}  {kind}  -> {}{}",
-                r.file,
+                crate::repo_path::human_path(&r.file),
                 r.line,
-                r.to,
+                crate::repo_path::human_identifier(&r.to),
                 source_suffix(&r.source)
             )
         });

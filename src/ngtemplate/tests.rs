@@ -132,24 +132,19 @@ fn angular_templates_ac_4_structural_locals_end_with_their_element() {
 }
 
 #[test]
-fn angular_templates_ac_4_a_stray_end_tag_keeps_the_open_scopes() {
+fn angular_templates_ac_4_invalid_element_structure_refuses() {
     let t = "<div *ngFor=\"let row of rows\"></span>{{ row }}</div>{{ row }}";
-    assert_eq!(names(t), ["rows", "row"]);
+    assert!(names(t).is_empty());
+    assert!(!gaps(t).is_empty());
     let unclosed = "<section *ngIf=\"a as v\"><p>{{ v }}";
     assert_eq!(names(unclosed), ["a"]);
 }
 
 #[test]
-fn angular_templates_ac_7_a_control_flow_line_is_a_gap_and_its_markup_is_scanned() {
+fn angular_templates_ac_7_control_flow_headers_and_bodies_are_bound() {
     let t = "@if (ready) {\n<b>{{ shown }}</b>\n} @else {\n<i>{{ other }}</i>\n}\nmail@if.example";
-    assert_eq!(
-        gaps(t),
-        [
-            (1, GapReason::ControlFlowBlock),
-            (3, GapReason::ControlFlowBlock)
-        ]
-    );
-    assert_eq!(names(t), ["shown", "other"]);
+    assert!(gaps(t).is_empty());
+    assert_eq!(names(t), ["ready", "shown", "other"]);
 }
 
 #[test]

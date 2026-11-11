@@ -17,6 +17,8 @@ use std::process::Output;
 
 use serde_json::Value;
 
+#[path = "cli_angular_templates/control_flow_scope.rs"]
+mod control_flow_scope;
 #[path = "cli_angular_templates/entity_cache.rs"]
 mod entity_cache;
 #[path = "cli_angular_templates/entity_decoding.rs"]
@@ -27,6 +29,14 @@ mod numeric_tokens;
 mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
+#[path = "cli_angular_templates/valueless_keys.rs"]
+mod valueless_keys;
+
+#[path = "cli_angular_templates/structural_scope.rs"]
+mod structural_scope;
+
+#[path = "cli_angular_templates/quoted_literals.rs"]
+mod quoted_literals;
 
 const CARD_TS: &str = "src/app/profile-card.component.ts";
 const CARD_HTML: &str = "src/app/profile-card.component.html";
@@ -535,7 +545,6 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
         let keyed_ts = "src/app/keyed-panel.component.ts";
         let refused_lines = (10u64..=25).chain([27]);
         let mut rows: Vec<(String, u64, String)> = vec![
-            (GAP_HTML.to_string(), 1, "control-flow-block".to_string()),
             (GAP_HTML.to_string(), 5, "unknown-member".to_string()),
             (keyed_html.to_string(), 3, "unknown-member".to_string()),
             (keyed_html.to_string(), 4, "unparsed-expression".to_string()),
@@ -567,10 +576,36 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             ]
             .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
         );
+        for (file, offset) in [
+            ("src/app/valueless-keys.component.html", 0),
+            ("src/app/valueless-keys.component.ts", 26),
+        ] {
+            rows.extend((15..=28).map(|line| {
+                (
+                    file.to_string(),
+                    line + offset,
+                    "unparsed-expression".to_string(),
+                )
+            }));
+        }
+        for (file, offset) in [
+            (quoted_literals::QUOTED_HTML, 0),
+            (quoted_literals::QUOTED_TS, 14),
+        ] {
+            for (line, reason) in [
+                (9, "unknown-member"),
+                (10, "unparsed-expression"),
+                (11, "unparsed-expression"),
+                (12, "unparsed-expression"),
+            ] {
+                rows.push((file.to_string(), line + offset, reason.to_string()));
+            }
+        }
+        rows.sort();
         rows
     };
     assert_eq!(found, expected);
-    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 46);
+    assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 81);
     let gap_showcase = owner(GAP_TS, "GapShowcase");
     assert_eq!(
         edges_of(&graph, &gap_showcase, "firstTerm"),
@@ -579,7 +614,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
     );
     assert_eq!(
         edges_of(&graph, &gap_showcase, "ready"),
-        [site(GAP_HTML, 4)]
+        [site(GAP_HTML, 1), site(GAP_HTML, 4)]
     );
     let keys: Vec<&String> = graph.as_object().unwrap().keys().collect();
     assert_eq!(keys.last().unwrap().as_str(), "template_unsupported");

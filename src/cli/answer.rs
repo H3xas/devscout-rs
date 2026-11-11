@@ -64,8 +64,7 @@ pub(crate) fn emit_zero_hit_note(
 // both fire for the same query. Writes only into `stderr`, the call's own
 // stderr bytes, and never changes the exit code.
 pub(crate) fn emit_freshness_warning(stderr: &mut String, cwd: &Path) {
-    let Some(root) = crate::repo::find_scout_root(cwd).or_else(|| crate::repo::find_repo_root(cwd))
-    else {
+    let Some(root) = crate::repo::resolve_root(cwd) else {
         return;
     };
     // The verb's own validation when it opened one at this root; otherwise this
@@ -116,8 +115,8 @@ fn ambiguous_json(q: &str, candidates: Vec<J>) -> String {
 pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
     let d = query::candidate_def(index, id);
     J::Obj(vec![
-        ("id", J::Str(id.to_string())),
-        ("file", J::Str(d.file.clone())),
+        ("id", crate::query::json::identifier_json(id)),
+        ("file", crate::query::json::path_json(&d.file)),
         ("line", J::UInt(d.line as u64)),
         ("kind", J::Str(d.kind.clone())),
     ])
@@ -126,9 +125,9 @@ pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
 // One member candidate as the refusal's own JSON object.
 pub(crate) fn member_candidate_object(c: &query::MemberCandidate) -> J {
     J::Obj(vec![
-        ("owner", J::Str(c.owner.clone())),
+        ("owner", crate::query::json::identifier_json(&c.owner)),
         ("name", J::Str(c.name.clone())),
-        ("file", J::Str(c.file.clone())),
+        ("file", crate::query::json::path_json(&c.file)),
         ("line", J::UInt(c.line as u64)),
     ])
 }

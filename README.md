@@ -108,10 +108,11 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
   interface, callers of a member through a base type, the blast radius of a file.
 - **Use `rg`** to find a distinctive string. It is as correct and faster there; the
   [benchmarks](docs/benchmarks/README.md) publish where each tool wins.
-- **Heuristic rows are labelled.** A `uses-member` row carries a `tier`: `ext` or `guess`.
-  Message-bus rows are possible routes (`bus-hop`), not verified ones. `--no-guess`, `--no-dispatch`
-  and `--no-bus` remove them. The [agent guide](docs/agent-guide.md) maps each question to a
-  command.
+- **Heuristic rows are labelled.** A heuristic `uses-member` row carries a `tier`: `ext` or
+  `guess`. Message-bus rows are possible routes (`bus-hop`), not verified ones. `--no-guess`
+  drops `guess` while keeping `ext`; `--no-dispatch` drops DI-recorded `implements`/`overrides`
+  edges; `--no-bus` skips `bus-hop` edges. No flag drops `ext`. The
+  [agent guide](docs/agent-guide.md) maps each question to a command.
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 

@@ -463,6 +463,13 @@ struct AllowedStart {
 
 const ALLOWED_STARTS: &[AllowedStart] = &[
     AllowedStart {
+        file: "src/store/guard/git.rs",
+        program: "\"git\"",
+        count: 1,
+        kind: StartKind::Product,
+        reason: "product admission query removes inherited repository and index redirection",
+    },
+    AllowedStart {
         file: "src/manifest.rs",
         program: "\"git\"",
         count: 1,
@@ -472,9 +479,9 @@ const ALLOWED_STARTS: &[AllowedStart] = &[
     AllowedStart {
         file: "src/walk/ignored.rs",
         program: "\"git\"",
-        count: 1,
+        count: 2,
         kind: StartKind::Product,
-        reason: "product read of the ignored set",
+        reason: "product reads of the ignored set and dependency ignore policy",
     },
     AllowedStart {
         file: "src/freshness/status.rs",

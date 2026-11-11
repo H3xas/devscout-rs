@@ -1,0 +1,2498 @@
+[
+  {
+    "file": "keys.ts",
+    "key": "'\\x1'",
+    "source": "const handlers = { '\\x1'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\x1'\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\x1'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\xZZ'",
+    "source": "const handlers = { '\\xZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.ZZ\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\u12'",
+    "source": "const handlers = { '\\u12'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\u12'\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u12'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\uZZZZ'",
+    "source": "const handlers = { '\\uZZZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.ZZZZ\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\u{}'",
+    "source": "const handlers = { '\\u{}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\u{}'\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\u{110000}'",
+    "source": "const handlers = { '\\u{110000}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\u{110000}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{110000}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\uD800'",
+    "source": "const handlers = { '\\uD800'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\uD800'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\uD800'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'\\u{D800}'",
+    "source": "const handlers = { '\\u{D800}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.'\\u{D800}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{D800}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'broken",
+    "source": "const handlers = { 'broken() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.ts:1\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['foo'",
+    "source": "const handlers = { ['foo'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.ts:1\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[1 +]",
+    "source": "const handlers = { [1 +]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[1 +]\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 +]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[]",
+    "source": "const handlers = { []() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.ts:1\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "",
+    "source": "const handlers = { () {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.ts:1\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "'good'() { broken( }",
+    "source": "const handlers = { 'good'() { broken( }() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.ts:1\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[key]",
+    "source": "const handlers = { [key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[obj.key]",
+    "source": "const handlers = { [obj.key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[obj.key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[obj.key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[makeKey()]",
+    "source": "const handlers = { [makeKey()]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[makeKey()]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[makeKey()]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['f' + 'oo']",
+    "source": "const handlers = { ['f' + 'oo']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['f' + 'oo']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['f' + 'oo']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[1 + 1]",
+    "source": "const handlers = { [1 + 1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[1 + 1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 + 1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[-1]",
+    "source": "const handlers = { [-1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[-1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[-1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[('foo')]",
+    "source": "const handlers = { [('foo')]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[('foo')]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[('foo')]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[`foo`]",
+    "source": "const handlers = { [`foo`]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[`foo`]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[`foo`]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[true]",
+    "source": "const handlers = { [true]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[true]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[true]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "[1n]",
+    "source": "const handlers = { [1n]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.[1n]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1n]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\x1']",
+    "source": "const handlers = { ['\\x1']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\x1']\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\x1']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\xZZ']",
+    "source": "const handlers = { ['\\xZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\xZZ']\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\xZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\u12']",
+    "source": "const handlers = { ['\\u12']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\u12']\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u12']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\uZZZZ']",
+    "source": "const handlers = { ['\\uZZZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\uZZZZ']\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uZZZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\u{}']",
+    "source": "const handlers = { ['\\u{}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\u{}']\n",
+        "stderr": "note: keys.ts has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\u{110000}']",
+    "source": "const handlers = { ['\\u{110000}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\u{110000}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{110000}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\uD800']",
+    "source": "const handlers = { ['\\uD800']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\uD800']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uD800']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.ts",
+    "key": "['\\u{D800}']",
+    "source": "const handlers = { ['\\u{D800}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.ts:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.ts:1-1 method handlers.['\\u{D800}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.ts:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.ts\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{D800}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\x1'",
+    "source": "const handlers = { '\\x1'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\x1'\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\x1'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\xZZ'",
+    "source": "const handlers = { '\\xZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.ZZ\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\u12'",
+    "source": "const handlers = { '\\u12'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\u12'\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u12'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\uZZZZ'",
+    "source": "const handlers = { '\\uZZZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.ZZZZ\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\u{}'",
+    "source": "const handlers = { '\\u{}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\u{}'\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\u{110000}'",
+    "source": "const handlers = { '\\u{110000}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\u{110000}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{110000}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\uD800'",
+    "source": "const handlers = { '\\uD800'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\uD800'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\uD800'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'\\u{D800}'",
+    "source": "const handlers = { '\\u{D800}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.'\\u{D800}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{D800}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'broken",
+    "source": "const handlers = { 'broken() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.tsx:1\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['foo'",
+    "source": "const handlers = { ['foo'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.tsx:1\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[1 +]",
+    "source": "const handlers = { [1 +]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[1 +]\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 +]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[]",
+    "source": "const handlers = { []() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.tsx:1\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "",
+    "source": "const handlers = { () {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.tsx:1\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "'good'() { broken( }",
+    "source": "const handlers = { 'good'() { broken( }() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.tsx:1\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[key]",
+    "source": "const handlers = { [key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[obj.key]",
+    "source": "const handlers = { [obj.key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[obj.key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[obj.key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[makeKey()]",
+    "source": "const handlers = { [makeKey()]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[makeKey()]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[makeKey()]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['f' + 'oo']",
+    "source": "const handlers = { ['f' + 'oo']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['f' + 'oo']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['f' + 'oo']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[1 + 1]",
+    "source": "const handlers = { [1 + 1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[1 + 1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 + 1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[-1]",
+    "source": "const handlers = { [-1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[-1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[-1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[('foo')]",
+    "source": "const handlers = { [('foo')]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[('foo')]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[('foo')]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[`foo`]",
+    "source": "const handlers = { [`foo`]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[`foo`]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[`foo`]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[true]",
+    "source": "const handlers = { [true]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[true]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[true]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "[1n]",
+    "source": "const handlers = { [1n]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.[1n]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1n]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\x1']",
+    "source": "const handlers = { ['\\x1']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\x1']\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\x1']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\xZZ']",
+    "source": "const handlers = { ['\\xZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\xZZ']\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\xZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\u12']",
+    "source": "const handlers = { ['\\u12']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\u12']\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u12']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\uZZZZ']",
+    "source": "const handlers = { ['\\uZZZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\uZZZZ']\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uZZZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\u{}']",
+    "source": "const handlers = { ['\\u{}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\u{}']\n",
+        "stderr": "note: keys.tsx has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\u{110000}']",
+    "source": "const handlers = { ['\\u{110000}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\u{110000}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{110000}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\uD800']",
+    "source": "const handlers = { ['\\uD800']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\uD800']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uD800']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.tsx",
+    "key": "['\\u{D800}']",
+    "source": "const handlers = { ['\\u{D800}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.tsx:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.tsx:1-1 method handlers.['\\u{D800}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.tsx:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.tsx\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{D800}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\x1'",
+    "source": "const handlers = { '\\x1'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\x1'\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\x1'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\xZZ'",
+    "source": "const handlers = { '\\xZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.ZZ\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\u12'",
+    "source": "const handlers = { '\\u12'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\u12'\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u12'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\uZZZZ'",
+    "source": "const handlers = { '\\uZZZZ'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.ZZZZ\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.ZZZZ\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\u{}'",
+    "source": "const handlers = { '\\u{}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\u{}'\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\u{110000}'",
+    "source": "const handlers = { '\\u{110000}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\u{110000}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{110000}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\uD800'",
+    "source": "const handlers = { '\\uD800'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\uD800'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\uD800'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'\\u{D800}'",
+    "source": "const handlers = { '\\u{D800}'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.'\\u{D800}'\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.'\\\\u{D800}'\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'broken",
+    "source": "const handlers = { 'broken() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.js:1\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['foo'",
+    "source": "const handlers = { ['foo'() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.js:1\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[1 +]",
+    "source": "const handlers = { [1 +]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[1 +]\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 +]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[]",
+    "source": "const handlers = { []() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.js:1\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "",
+    "source": "const handlers = { () {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.js:1\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "'good'() { broken( }",
+    "source": "const handlers = { 'good'() { broken( }() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 3,
+        "stdout": "no declaration encloses keys.js:1\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 3,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[],\"parseErrors\":true,\"outcome\":\"zero-hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[key]",
+    "source": "const handlers = { [key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[obj.key]",
+    "source": "const handlers = { [obj.key]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[obj.key]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[obj.key]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[makeKey()]",
+    "source": "const handlers = { [makeKey()]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[makeKey()]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[makeKey()]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['f' + 'oo']",
+    "source": "const handlers = { ['f' + 'oo']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['f' + 'oo']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['f' + 'oo']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[1 + 1]",
+    "source": "const handlers = { [1 + 1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[1 + 1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1 + 1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[-1]",
+    "source": "const handlers = { [-1]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[-1]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[-1]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[('foo')]",
+    "source": "const handlers = { [('foo')]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[('foo')]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[('foo')]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[`foo`]",
+    "source": "const handlers = { [`foo`]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[`foo`]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[`foo`]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[true]",
+    "source": "const handlers = { [true]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[true]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[true]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "[1n]",
+    "source": "const handlers = { [1n]() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.[1n]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.[1n]\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\x1']",
+    "source": "const handlers = { ['\\x1']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\x1']\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\x1']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\xZZ']",
+    "source": "const handlers = { ['\\xZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\xZZ']\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\xZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\u12']",
+    "source": "const handlers = { ['\\u12']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\u12']\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u12']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\uZZZZ']",
+    "source": "const handlers = { ['\\uZZZZ']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\uZZZZ']\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uZZZZ']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\u{}']",
+    "source": "const handlers = { ['\\u{}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\u{}']\n",
+        "stderr": "note: keys.js has a syntax error, and the spans come from the recovered parse tree\n"
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":true,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\u{110000}']",
+    "source": "const handlers = { ['\\u{110000}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\u{110000}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{110000}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\uD800']",
+    "source": "const handlers = { ['\\uD800']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\uD800']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\uD800']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "file": "keys.js",
+    "key": "['\\u{D800}']",
+    "source": "const handlers = { ['\\u{D800}']() {} };",
+    "outputs": [
+      {
+        "args": [
+          "at",
+          "keys.js:1"
+        ],
+        "exit": 0,
+        "stdout": "keys.js:1-1 method handlers.['\\u{D800}']\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "at",
+          "keys.js:1",
+          "--json"
+        ],
+        "exit": 0,
+        "stdout": "{\"schema_version\":1,\"file\":\"keys.js\",\"line\":1,\"chain\":[{\"kind\":\"method\",\"name\":\"handlers.['\\\\u{D800}']\",\"startLine\":1,\"endLine\":1,\"depth\":0}],\"parseErrors\":false,\"outcome\":\"hit\"}\n",
+        "stderr": ""
+      }
+    ]
+  }
+]

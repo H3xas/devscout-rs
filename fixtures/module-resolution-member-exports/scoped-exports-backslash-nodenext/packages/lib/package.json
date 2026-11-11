@@ -1,0 +1,8 @@
+{
+  "name": "@probe/lib",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "type": "module"
+}

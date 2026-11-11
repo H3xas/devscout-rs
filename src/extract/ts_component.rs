@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
 use super::text::{named_children, text};
+use super::ts_string_value::string_value;
 use crate::ngtemplate::{scan_template, GapReason, TemplateGap, TemplateScan};
 
 /// One instance member a component class declares.
@@ -132,12 +133,7 @@ fn component_config<'t>(decorator: Node<'t>, src: &[u8]) -> Option<Node<'t>> {
 fn key_name(key: Node, src: &[u8]) -> Option<String> {
     match key.kind() {
         "property_identifier" | "private_property_identifier" => Some(text(key, src)),
-        "string" => Some(
-            named_children(key)
-                .into_iter()
-                .find(|c| c.kind() == "string_fragment")
-                .map_or_else(String::new, |f| text(f, src)),
-        ),
+        "string" => string_value(key, src),
         _ => None,
     }
 }
@@ -161,21 +157,24 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
             line: value.map_or(line_of(entry), line_of),
             reason,
         };
-        let raw = value.and_then(|v| plain_literal(v, src));
-        match (key.as_str(), raw) {
-            ("templateUrl", Some((spec, line))) => {
-                component.template_url = Some(TsTemplateUrl {
-                    spec: cook(&spec),
-                    line,
-                });
+        match key.as_str() {
+            "templateUrl" => {
+                match value.and_then(|v| string_value(v, src).map(|spec| (spec, line_of(v)))) {
+                    Some((spec, line)) => {
+                        component.template_url = Some(TsTemplateUrl { spec, line });
+                    }
+                    None => component.gaps.push(gap(GapReason::TemplateUrlNonLiteral)),
+                }
             }
-            ("templateUrl", None) => component.gaps.push(gap(GapReason::TemplateUrlNonLiteral)),
-            ("template", Some((raw, line))) => {
-                component.inline = Some(scan_template(&cook(&raw), line));
-            }
-            ("template", None) => component
-                .gaps
-                .push(gap(GapReason::InlineTemplateSubstitution)),
+            "template" => match value.and_then(|v| plain_literal(v, src)) {
+                Some((raw, line)) if supported_inline(&raw) => {
+                    component.inline = Some(scan_template(&cook(&raw), line));
+                }
+                Some(_) => component.gaps.push(gap(GapReason::UnparsedExpression)),
+                None => component
+                    .gaps
+                    .push(gap(GapReason::InlineTemplateSubstitution)),
+            },
             _ => {}
         }
     }
@@ -219,6 +218,23 @@ fn cook(raw: &str) -> String {
         }
     }
     out
+}
+
+// An unmodeled JavaScript escape can manufacture a declaration or delimiter;
+// scanning its raw spelling would invent component reads.
+fn supported_inline(raw: &str) -> bool {
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\'
+            && !matches!(
+                chars.next(),
+                Some('n' | 'r' | 't' | '\\' | '\'' | '"' | '`' | '$' | '/')
+            )
+        {
+            return false;
+        }
+    }
+    true
 }
 
 // The instance members of a class body, one row per name at its first

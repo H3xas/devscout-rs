@@ -358,6 +358,7 @@ pub fn cli_page(help: &str) -> String {
          repository that contains the current directory, or the one `-C <dir>` names.\n\n",
     );
 
+    page.push_str("User arguments must be valid UTF-8. A native non-UTF-8 user argument exits 2 before dispatch with `devscout: arguments must be valid UTF-8; use symbol queries for non-UTF-8 source paths`. Unix source filenames may use native bytes; select them by UTF-8 symbol queries and candidate picks. Encoded output keys and byte-path objects are not CLI or batch input syntax. Repository roots, configured scopes and required configuration paths remain UTF-8. `find` remains text-only.\n\n");
     page.push_str("## Commands\n\n| Command | What you get |\n| --- | --- |\n");
     page.push_str(
         "| `devscout init [scope ...]` | Register the repo, create the artifact directory, \
@@ -1008,9 +1009,10 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
 
+    page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
     page.push_str("## Fragment release generation and build identity\n\n");
     page.push_str(
-        "Release preparation advances the numeric fragment cache/index generation once per release. \
+        "After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. \
          Feature changes take no new number. A build embeds a SHA256 identity over the complete \
          `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, \
          independent of Git, timestamps or checkout location. Source packages build without Git. \
@@ -1032,7 +1034,8 @@ pub fn storage_page() -> String {
          worktree reports `unknown` with reason `other-worktree` rather than an answer labelled \
          `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one \
          worktree also reuses no extracted fragment another worktree wrote: the fragment cache \
-         carries its owner too.\n\n",
+         carries its owner too. Nested worktrees resolve to themselves and are excluded from the \
+         outer map, while sharing the index owned by the last mapper.\n\n",
     );
     page.push_str(
         "The freshness record is written by atomic rename and before that is preceded by an \
@@ -1045,7 +1048,7 @@ pub fn storage_page() -> String {
     page.push_str(&format!(
         "Outside a git repository the same tree is written to `<root>/{}/` instead. `devscout \
          init` also adds that directory to the repository's local exclude file so the legacy \
-         location cannot be committed by accident.\n\n",
+         location is ignored when it is not already tracked.\n\n",
         layout::FALLBACK_DIR
     ));
     page.push_str(
@@ -1080,6 +1083,34 @@ pub fn storage_page() -> String {
     ));
     page.push_str(
         "[Environment variables](environment.md) move the registry and the content database.\n\n",
+    );
+
+    page.push_str("## SQLite store admission and recovery\n\n");
+    page.push_str(
+        "Before opening `<root>/.scout/cache.db` or the resolved content database, devscout \
+         checks the owning Git worktree's index for the database and its `-wal` and `-shm` \
+         sidecars. A tracked path or tracked symlink component refuses that store before SQLite \
+         runs, including staged entries and files missing from disk. Symlink targets and linked \
+         worktrees use their own indexes. Ignoring an already tracked file does not untrack it.\n\n\
+         The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or \
+         relative `SCOUT_CONTENT_DB` may put it inside a repository; when both `HOME` and \
+         `SCOUT_CONTENT_DB` are unset it is `content.db` relative to the current directory. \
+         Those repository locations receive the same protection. An explicitly empty override \
+         keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely \
+         non-Git locations, keep their usual behavior. Git is required only for Git worktrees.\n\n\
+         `stats` and the age/session forms of `clear` return exit 1 with an actionable error on \
+         stdout. Hooks keep exit 0 and report refusal on stderr: a cache refusal leaves the tool \
+         result untouched; a content refusal skips cross-repository dedup only. If tracking \
+         cannot be established, `store tracking check failed` refuses the store too; check Git \
+         availability and repository metadata before retrying.\n\n\
+         Recovery is manual: stop processes using the store, remove the database and its named \
+         sidecars from the owning index (for example, `git rm --cached --ignore-unmatch -- \
+         .scout/cache.db .scout/cache.db-wal .scout/cache.db-shm`), then discard the untrusted \
+         copies and let devscout regenerate them. Use the resolved content database's paths for \
+         that store, and add an ignore rule to prevent tracking it again. Review and commit the \
+         index changes as appropriate. Devscout performs none of these recovery steps. Admission \
+         does not validate untracked bytes or defend against concurrent local path/index \
+         replacement.\n\n",
     );
 
     page.push_str("## Ordering\n\n");
