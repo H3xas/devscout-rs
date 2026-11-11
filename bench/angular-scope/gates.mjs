@@ -10,7 +10,7 @@ export function checkDocs(repo) {
 }
 export function checkCI(repo) {
   const workflow = readFileSync(repo + '/.github/workflows/angular-scope.yml', 'utf8');
-  for (const text of ['npm ci --ignore-scripts', 'cargo fetch --locked', 'node --test bench/angular-scope/check.test.mjs', 'node bench/angular-scope/check.mjs --check', 'angular_scope_ac_6_', "'release/**'"]) requireThat(workflow.includes(text), 'missing CI gate: ' + text);
+  for (const text of ['npm ci --ignore-scripts', 'cargo fetch --locked', 'node --test bench/angular-scope/check.test.mjs', 'node bench/angular-scope/check.mjs --check', 'angular_scope_ac_6_', 'angular_expression_scope_ac_6_', 'angular_expression_scope_ac_4_ -- --ignored', "'release/**'"]) requireThat(workflow.includes(text), 'missing CI gate: ' + text);
   requireThat(!workflow.includes('continue-on-error'), 'oracle CI may not skip failure');
   for (const [name, version, license] of [['@angular/compiler', '18.2.10', 'MIT'], ['typescript', '5.5.4', 'Apache-2.0'], ['tslib', '2.9.1', '0BSD']]) {
     const pkg = JSON.parse(readFileSync(repo + '/bench/angular-scope/node_modules/' + name + '/package.json', 'utf8'));

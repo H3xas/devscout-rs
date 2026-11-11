@@ -70,6 +70,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
   ([module resolution](docs/reference/typescript-modules.md)).
+- [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
+  flag's effect and states that no flag drops `ext` edges.
+- Angular structural expressions and explicit-template host bindings use the enclosing scope;
+  new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
 - Experimental `at` includes decorators across comments for classes, methods, fields and accessors
   in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
   ([JSON contract](docs/reference/json-output.md#at)).
@@ -242,6 +246,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
 
 ### Security
 
