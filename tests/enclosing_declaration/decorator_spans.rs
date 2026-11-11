@@ -243,39 +243,22 @@ fn decorator_spans_ac_13_attachment_boundaries() {
                 (32, 34, "method", "last"),
             ] {
                 for line in start..=end {
-                    if ext == "js" && kind == "arrow" {
-                        check(&repo, &file, line, std::slice::from_ref(&class));
-                    } else {
-                        check(
-                            &repo,
-                            &file,
-                            line,
-                            &[
-                                row(kind, &format!("Plain.{name}"), start, end, 1),
-                                class.clone(),
-                            ],
-                        );
-                    }
+                    check(
+                        &repo,
+                        &file,
+                        line,
+                        &[
+                            row(kind, &format!("Plain.{name}"), start, end, 1),
+                            class.clone(),
+                        ],
+                    );
                 }
             }
             check(
                 &repo,
                 &file,
                 14,
-                &[
-                    row(
-                        "method",
-                        if ext == "js" {
-                            "Plain.leaf"
-                        } else {
-                            "Plain.object.leaf"
-                        },
-                        14,
-                        14,
-                        1,
-                    ),
-                    class.clone(),
-                ],
+                &[row("method", "Plain.object.leaf", 14, 14, 1), class.clone()],
             );
             check(
                 &repo,

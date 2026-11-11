@@ -71,6 +71,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
+  class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
+- `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
+  ([CLI reference](docs/reference/cli.md#at)).
 - Nested linked worktrees now map and read their own sources and stay outside the outer map;
   the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
 

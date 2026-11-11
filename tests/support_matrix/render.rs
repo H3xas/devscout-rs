@@ -26,18 +26,22 @@ pub fn page(matrix: &SupportMatrix) -> String {
     for level in matrix.levels() {
         out.push_str(&format!(
             "| **{}** | {} | {} |\n",
-            level.name, level.bar, level.promise
+            table_cell(&level.name),
+            table_cell(&level.bar),
+            table_cell(&level.promise)
         ));
     }
     out.push_str("\n## Legend\n\n| Mark | Status | Meaning |\n| --- | --- | --- |\n");
     for status in &matrix.legend.statuses {
         out.push_str(&format!(
             "| {} | {} | {} |\n",
-            status.mark, status.name, status.meaning
+            table_cell(&status.mark),
+            table_cell(&status.name),
+            table_cell(&status.meaning)
         ));
     }
     out.push_str("\nModifiers: ");
-    out.push_str(
+    out.push_str(&one_line(
         &matrix
             .legend
             .modifiers
@@ -45,7 +49,7 @@ pub fn page(matrix: &SupportMatrix) -> String {
             .map(|modifier| format!("`{}`: {}", modifier.id, modifier.meaning))
             .collect::<Vec<_>>()
             .join("; "),
-    );
+    ));
     out.push_str(".\n\n## Languages\n\n| Language | Suffixes | Level |\n| --- | --- | --- |\n");
     for language in matrix.languages() {
         let level = matrix
@@ -60,15 +64,17 @@ pub fn page(matrix: &SupportMatrix) -> String {
             .join(" ");
         out.push_str(&format!(
             "| {} | {} | {} |\n",
-            language.name, suffixes, level
+            table_cell(&language.name),
+            table_cell(&suffixes),
+            table_cell(level)
         ));
     }
     out.push_str(&supporting_section(matrix));
     for group in &matrix.groups {
-        out.push_str(&format!("\n## {}\n\n", group.title));
+        out.push_str(&format!("\n## {}\n\n", one_line(&group.title)));
         out.push_str("| Capability |");
         for language in matrix.languages() {
-            out.push_str(&format!(" {} |", language.name));
+            out.push_str(&format!(" {} |", table_cell(&language.name)));
         }
         out.push_str("\n| --- |");
         for _ in matrix.languages() {
@@ -77,9 +83,12 @@ pub fn page(matrix: &SupportMatrix) -> String {
         out.push('\n');
         for row in &group.rows {
             out.push_str(&format!(
-                "| <a id=\"{}\"></a>{} |",
-                row_anchor(&row.id),
-                row.capability
+                "| {} |",
+                table_cell(&format!(
+                    "<a id=\"{}\"></a>{}",
+                    row_anchor(&row.id),
+                    row.capability
+                ))
             ));
             for language in matrix.languages() {
                 let text = row
@@ -87,7 +96,7 @@ pub fn page(matrix: &SupportMatrix) -> String {
                     .get(&language.id)
                     .map(|cell| cell_text(matrix, cell))
                     .unwrap_or_default();
-                out.push_str(&format!(" {text} |"));
+                out.push_str(&format!(" {} |", table_cell(&text)));
             }
             out.push('\n');
         }
@@ -156,7 +165,12 @@ fn supporting_section(matrix: &SupportMatrix) -> String {
 /// One rendered value inside a table row: a pipe or a line break in the data
 /// cannot split the row.
 fn table_cell(text: &str) -> String {
-    text.replace('|', "\\|").replace(['\n', '\r'], " ")
+    one_line(&text.replace('|', "\\|"))
+}
+
+/// A line break in the data cannot start a new line outside a table.
+fn one_line(text: &str) -> String {
+    text.replace(['\n', '\r'], " ")
 }
 
 /// One capability row linked by its anchor, with the linked cell's own status,
@@ -219,7 +233,9 @@ pub fn readme_block(matrix: &SupportMatrix) -> String {
             .join(" ");
         out.push_str(&format!(
             "| {} | {} | {} |\n",
-            language.name, suffixes, level
+            table_cell(&language.name),
+            table_cell(&suffixes),
+            table_cell(level)
         ));
     }
     out.push_str("\nJavaScript query quality is not measured.\n\n");
@@ -262,11 +278,12 @@ fn supporting_summary(matrix: &SupportMatrix) -> String {
 }
 
 fn name_list(names: &[&str]) -> String {
-    match names {
+    let joined = match names {
         [] => String::new(),
         [one] => (*one).to_string(),
         [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
-    }
+    };
+    one_line(&joined)
 }
 
 /// Replace the lines between the two markers with `block`. A missing marker is
