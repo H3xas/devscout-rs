@@ -16,15 +16,21 @@ function matcher(caseRecord, root) {
 export function oracle(caseRecord, root) {
   const parsed = ng.parseTemplate(caseRecord.template, caseRecord.id + '.html', options);
   const diagnostics = (parsed.errors ?? []).map(e => ({message: e.msg, start: e.span.start.offset, end: e.span.end.offset}));
-  if (diagnostics.length) return {id: caseRecord.id, diagnostics, occurrences: []};
+  if (diagnostics.length) return {id: caseRecord.id, diagnostics, occurrences: [], interpolations: []};
   const bound = new ng.R3TargetBinder(matcher(caseRecord, root)).bind({template: parsed.nodes});
   const occurrences = [];
+  const interpolations = [];
   const seen = new Set();
   function visit(value, event = false) {
     if (!value || typeof value !== 'object' || seen.has(value)) return;
     seen.add(value);
     if (Array.isArray(value)) { for (const v of value) visit(v, event); return; }
     const kind = value.constructor.name;
+    if (kind.replace(/\$\d+$/, '') === 'Interpolation') {
+      for (const expression of value.expressions) {
+        interpolations.push({start: expression.sourceSpan.start, end: expression.sourceSpan.end});
+      }
+    }
     if (['PropertyRead', 'SafePropertyRead', 'PropertyWrite'].includes(kind)) {
       const receiver = value.receiver.constructor.name;
       const target = bound.getExpressionTarget(value);
@@ -46,5 +52,6 @@ export function oracle(caseRecord, root) {
   }
   visit(parsed.nodes);
   occurrences.sort((a, b) => a.start - b.start || a.occurrenceId.localeCompare(b.occurrenceId));
-  return {id: caseRecord.id, diagnostics, occurrences};
+  interpolations.sort((a, b) => a.start - b.start || a.end - b.end);
+  return {id: caseRecord.id, diagnostics, occurrences, interpolations};
 }

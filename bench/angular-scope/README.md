@@ -69,3 +69,27 @@ The locked historical compiler has npm advisories for generated application rend
 sanitization. This process only parses and binds vendored text, produces JSON, runs
 without install scripts, and never generates or renders application code. Updating
 its version changes the oracle contract and requires a new measured baseline.
+
+## Boundary evaluation
+
+`node boundaries.mjs <candidate-binary>` measures exact UTF-8 interpolation expression spans and
+accepted/refused outcomes over the complete registered union, preserving the frozen cohort.
+The candidate binary accepts JSON lines with `id` and `source`, and returns `id` and a recursive
+`grammar` node (`kind`, `start`, `end`, `error`, `missing`, `hasError`, `children`). Use
+tree-sitter-angular-html 1.0.0 with tree-sitter 0.27.0. The report retains raw compiler property
+targets, scanner analysis, diagnostics, source provenance and candidate ERROR/missing spans under
+`out/angular-boundaries/`. Run `node --test boundaries.test.mjs` for the measurement contracts.
+
+This is an evaluation entry point, not a conformance gate. It reports disagreements without
+changing the refusal ledger. Whole-template candidate refusal is measured conservatively;
+candidate binding identities and baseline-version filtering remain unrepresented. It cannot
+authorize a parser switch or claim original TypeScript literal offsets from cooked-template
+coordinates. Recovery and version groups stay separate from ordinary conformance counts.
+
+Build `candidate.rs` as `src/main.rs` in an isolated Cargo package with `serde_json = "1"`,
+`tree-sitter = "=0.27.0"` and `tree-sitter-angular-html = "=1.0.0"`. Retain its Cargo lock,
+source hashes and build output with the report. A local archive extraction may replace the grammar
+dependency path after verifying the published crate SHA256
+`80484c7fc5254573baba43acf0a0f6e7b4b57db0facefa8deacfc20829c72c7a`.
+The evaluator hashes the supplied executable; its version labels describe the required build,
+and do not independently authenticate an arbitrary executable.

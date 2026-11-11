@@ -27,7 +27,7 @@ jobs:
           cargo fetch --locked
       - name: Check refusal and comparison contracts
         run: |
-          node --test bench/angular-scope/check.test.mjs
+          node --test bench/angular-scope/check.test.mjs bench/angular-scope/boundaries.test.mjs
           node bench/angular-scope/check.mjs --check-ci
       - name: Compare live compiler targets and production projections offline
         run: node bench/angular-scope/check.mjs --check
