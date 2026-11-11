@@ -103,6 +103,35 @@ fn extractor_comment_extras_ac_10_nested_text_and_protected_tokens() {
     for (suffix, source, kind, prefix, expected) in [
         (
             "cs",
+            "class C { void M() { f(g() as T); } }",
+            "invocation_expression",
+            "f",
+            "f(g() as T)",
+        ),
+        (
+            "cs",
+            "class C { void M() { f(g() is T); } }",
+            "invocation_expression",
+            "f",
+            "f(g() is T)",
+        ),
+        (
+            "rs",
+            "fn main() { f(g() as T); }",
+            "call_expression",
+            "f",
+            "f(g() as T)",
+        ),
+        ("ts", "f(g() as T);", "call_expression", "f", "f(g() as T)"),
+        (
+            "cs",
+            "class C { void M() { f(g() is (A or B) and C); } }",
+            "invocation_expression",
+            "f",
+            "f(g() is (A or B) and C)",
+        ),
+        (
+            "cs",
             "class C { void M() { f(a?.b); } }",
             "invocation_expression",
             "f",

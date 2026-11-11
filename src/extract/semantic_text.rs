@@ -85,7 +85,18 @@ pub(super) fn protected(node: Node) -> bool {
 }
 
 fn operator(node: Node, token: &str, parent: &str) -> bool {
-    if (parent.contains("binary") || parent.contains("assignment"))
+    let infix = parent.contains("binary")
+        || parent.contains("assignment")
+        || matches!(
+            parent,
+            "as_expression"
+                | "is_expression"
+                | "is_pattern_expression"
+                | "type_cast_expression"
+                | "and_pattern"
+                | "or_pattern"
+        );
+    if infix
         && node
             .parent()
             .and_then(|p| p.child_by_field_name("operator"))
@@ -93,8 +104,7 @@ fn operator(node: Node, token: &str, parent: &str) -> bool {
     {
         return true;
     }
-    let expression = parent.contains("binary")
-        || parent.contains("assignment")
+    let expression = infix
         || matches!(parent, "conditional_expression" | "ternary_expression")
         || parent.contains("lambda")
         || parent.contains("arrow");
