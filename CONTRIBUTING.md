@@ -19,9 +19,10 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. The suite has one test-only
-dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
-process on Linux and macOS. Nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite uses `libc` to
+set a file-size limit and the `SIGXFSZ` disposition in a child process on Linux and macOS,
+and `yaml-rust2` to check the release workflow offline against the stability policy. Both
+are test-only dependencies. Nothing in the test suite reaches the network.
 
 **Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
 matrix and requires every expected filesystem case to pass, with no missing or ignored cases.

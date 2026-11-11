@@ -1,0 +1,4 @@
+{
+  "name": "@probe/lib",
+  "main": "./src/index.ts"
+}
