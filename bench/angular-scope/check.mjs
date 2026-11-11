@@ -39,9 +39,15 @@ export function checkBaseline() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const flag = process.argv[2];
-    requireThat(['--check-baseline', '--check', '--check-ci', '--check-docs', '--check-mutations'].includes(flag), 'unknown check');
+    requireThat(['--check-baseline', '--check', '--check-ci', '--check-docs', '--check-mutations', '--check-boundaries', '--check-parser-selection', '--check-versions'].includes(flag), 'unknown check');
     const repo = fileURLToPath(new URL('../..', import.meta.url));
-    if (flag === '--check-docs') checkDocs(repo);
+    if (['--check-boundaries', '--check-parser-selection', '--check-versions'].includes(flag)) {
+      const delivery = await import('./boundary-delivery.mjs');
+      if (flag === '--check-boundaries') delivery.checkBoundaries(root);
+      else if (flag === '--check-versions') delivery.checkVersions(root);
+      else delivery.checkParserSelection(root);
+    }
+    else if (flag === '--check-docs') checkDocs(repo);
     else if (flag === '--check-ci') {
       checkCI(repo);
       checkBaseline();

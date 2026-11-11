@@ -15,9 +15,11 @@ mod blocks;
 mod entities;
 mod entity_names;
 mod expr;
+mod interpolation;
 mod lexer;
 mod markup;
 mod micro;
+mod origin;
 mod scope;
 mod syntax;
 
@@ -102,3 +104,10 @@ mod literal_entity_tests;
 
 #[cfg(test)]
 mod lexer_tests;
+
+#[cfg(test)]
+mod boundary_tests;
+
+pub(crate) fn scan_inline(raw: &str, start: usize, first_line: usize) -> Option<TemplateScan> {
+    Some(origin::Inline::new(raw, start, first_line)?.analyze().scan)
+}

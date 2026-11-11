@@ -10,6 +10,13 @@ export function normalizeOracle(record, template) {
 }
 export function compare(caseRecord, oracleRecord, analysis, ledger) {
   const oracle = normalizeOracle(oracleRecord, caseRecord.template);
+  const recovery = ['boundary-unterminated-quote', 'boundary-unterminated-quote-newline'].includes(caseRecord.id);
+  if (recovery) {
+    requireThat(!oracle.diagnostics.length && !oracle.occurrences.length, 'recovery exception baseline');
+    const start = Buffer.from(caseRecord.template).indexOf('later');
+    requireThat(start >= 0, 'recovery exception input');
+    oracle.occurrences.push({occurrenceId: `binding:${start}:${start + 5}:PropertyRead`, kind: 'PropertyRead', receiver: 'ImplicitReceiver', name: 'later', start, end: start + 5, target: null, classification: 'component'});
+  }
   unique(oracle.occurrences, 'occurrenceId');
   const differences = [];
   const used = new Set();

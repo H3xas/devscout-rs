@@ -1,7 +1,7 @@
 use super::scope::analyze;
 use std::fs;
 
-fn boundaries(text: &str) -> Vec<serde_json::Value> {
+pub(super) fn boundaries(text: &str) -> Vec<serde_json::Value> {
     let mut spans = Vec::new();
     let mut record = |expr: &str, start: usize| {
         let start = start + expr.len() - expr.trim_start().len();
@@ -53,7 +53,19 @@ fn angular_scope_current_trace() {
             .unwrap();
     let rows: Vec<_> = cases.iter().map(|case| {
         let text = case["template"].as_str().unwrap();
-        serde_json::json!({"id": case["id"], "buildIdentity": option_env!("FRAGMENT_BUILD_IDENTITY").unwrap_or("mutation-harness"), "analysis": analyze(text, 1), "interpolations": boundaries(text)})
+        let literal = serde_json::to_string(text).unwrap();
+        let raw = &literal[1..literal.len() - 1];
+        let origin = super::origin::Inline::new(raw, 18, 1).expect("supported corpus literal");
+        let inline_spans: Vec<_> = boundaries(&origin.text).into_iter().map(|s| {
+            serde_json::json!({"start": origin.offset(s["start"].as_u64().unwrap() as usize), "end": origin.offset(s["end"].as_u64().unwrap() as usize)})
+        }).collect();
+        let source_inline = case.get("sourceOrigin").filter(|v| !v.is_null()).map(|source| {
+            let origin = super::origin::Inline::new(source["raw"].as_str().unwrap(), source["start"].as_u64().unwrap() as usize, source["firstLine"].as_u64().unwrap() as usize).expect("supported source literal");
+            assert_eq!(origin.text, text);
+            let spans: Vec<_> = boundaries(text).into_iter().map(|s| serde_json::json!({"start": origin.offset(s["start"].as_u64().unwrap() as usize), "end": origin.offset(s["end"].as_u64().unwrap() as usize)})).collect();
+            serde_json::json!({"origin": source, "analysis": origin.analyze(), "interpolations": spans})
+        });
+        serde_json::json!({"sourceInline": source_inline, "inline": {"source": format!("const template = {literal};"), "analysis": origin.analyze(), "interpolations": inline_spans}, "id": case["id"], "buildIdentity": option_env!("FRAGMENT_BUILD_IDENTITY").unwrap_or("mutation-harness"), "analysis": analyze(text, 1), "interpolations": boundaries(text)})
     }).collect();
     fs::write(
         std::env::var("ANGULAR_SCOPE_OUTPUT").unwrap(),

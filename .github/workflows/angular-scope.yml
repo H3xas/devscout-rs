@@ -27,10 +27,17 @@ jobs:
           cargo fetch --locked
       - name: Check refusal and comparison contracts
         run: |
-          node --test bench/angular-scope/check.test.mjs bench/angular-scope/boundaries.test.mjs
+          node --test bench/angular-scope/check.test.mjs bench/angular-scope/boundaries.test.mjs bench/angular-scope/boundary-delivery.test.mjs
           node bench/angular-scope/check.mjs --check-ci
       - name: Compare live compiler targets and production projections offline
         run: node bench/angular-scope/check.mjs --check
+      - name: Check interpolation spans, parser selection and baseline syntax
+        run: |
+          node bench/angular-scope/check.mjs --check-boundaries
+          node bench/angular-scope/check.mjs --check-parser-selection
+          node bench/angular-scope/check.mjs --check-versions
+          cargo test --offline --locked --lib angular_boundaries_
+          cargo test --offline --locked --test cli_angular_templates angular_boundaries_ac_5_
       - name: Check component cache replacement and template edits
         run: |
           cargo test --offline --locked --test cli_angular_templates angular_scope_ac_6_

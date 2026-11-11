@@ -93,3 +93,29 @@ dependency path after verifying the published crate SHA256
 `80484c7fc5254573baba43acf0a0f6e7b4b57db0facefa8deacfc20829c72c7a`.
 The evaluator hashes the supplied executable; its version labels describe the required build,
 and do not independently authenticate an arbitrary executable.
+
+## Boundary delivery gates
+
+`node bench/angular-scope/check.mjs --check-parser-selection` validates the frozen pre-correction
+171-template observation at its recorded source/tree, recomputes every difference and count,
+and reproduces the pinned live compiler results. Conformance disagrees on 13/161 scanner cases
+and 19/161 candidate cases; mixed, recovery and version groups remain separate. The selected
+current-scanner correction follows both the failed strict-improvement predicate and missing
+candidate recovery/filter/binding evidence. `boundary-selection.json` retains the raw observations;
+its content hash is pinned by the checker. Missing or malformed observations fail closed.
+
+`--check-boundaries` runs the live shared binding/projection check, validates exact interpolation
+UTF-8 spans, and maps occurrences, declaration targets and refusals into original escaped inline
+source bytes and physical lines. It also verifies original literal coordinates against the
+vendored TypeScript source snapshots and records their source hashes. Existing individually
+listed scope refusals remain visible, rather than being counted as boundary agreements. The two
+named damaged-quote cases are explicit recovery exceptions to Angular's whole-run Text result;
+they retain one independently parsed `later` read and one bounded refusal. The frozen historical
+baseline is unchanged; the current refusal ledger records the narrower recovered ranges.
+
+`--check-versions` reports recognition/refusal for both parsers and checks the live scanner against
+the single 18.2.10 baseline. The syntax milestones are @if/@for 17.0, @let 18.1, untagged template
+literals 19.2, and exponentiation/`in` 20.0. These six probes do not claim whole-version support.
+Multiple-version support requires evidence that one template form has different meanings or
+binding targets in two versions. Run boundary contract tests with
+`node --test bench/angular-scope/boundary-delivery.test.mjs`.
