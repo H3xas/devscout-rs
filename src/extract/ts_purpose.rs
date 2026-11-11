@@ -3,7 +3,7 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
-use super::text::{named_children, text, truncate};
+use super::text::{semantic_named_children as named_children, text, truncate};
 use super::ts_string_value::name_value;
 
 // ---------------------------------------------------------------------------
@@ -72,7 +72,23 @@ fn class_bases(node: Node, src: &[u8]) -> String {
         .into_iter()
         .find(|c| c.kind() == "extends_clause")
     {
-        if let Some(value) = extends_clause.child_by_field_name("value") {
+        if super::semantic_text::renderable(extends_clause) {
+            let children = named_children(extends_clause);
+            let mut at = 0;
+            while at < children.len() {
+                let value = children[at];
+                let mut rendered = super::semantic_text::canonical_display(value, src);
+                if children
+                    .get(at + 1)
+                    .is_some_and(|n| n.kind() == "type_arguments")
+                {
+                    at += 1;
+                    rendered.push_str(&super::semantic_text::canonical_display(children[at], src));
+                }
+                parts.push(rendered);
+                at += 1;
+            }
+        } else if let Some(value) = extends_clause.child_by_field_name("value") {
             parts.push(text(value, src));
         }
     }
@@ -81,7 +97,7 @@ fn class_bases(node: Node, src: &[u8]) -> String {
         .find(|c| c.kind() == "implements_clause")
     {
         for t in named_children(implements_clause) {
-            parts.push(text(t, src));
+            parts.push(super::semantic_text::canonical_display(t, src));
         }
     }
     parts.join(", ")
@@ -108,7 +124,7 @@ fn interface_bases(node: Node, src: &[u8]) -> String {
     };
     named_children(ext)
         .into_iter()
-        .map(|c| text(c, src))
+        .map(|c| super::semantic_text::canonical_display(c, src))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -279,8 +295,9 @@ fn ts_entries_for_declaration(decl_node: Node, is_default: bool, src: &[u8]) -> 
 // field name), so it has to be found by scanning ALL raw children (not just
 // named ones) rather than `child_by_field_name`.
 pub(super) fn is_default_export_statement(node: Node) -> bool {
-    let mut cursor = node.walk();
-    let found = node.children(&mut cursor).any(|c| c.kind() == "default");
+    let found = super::text::semantic_children(node, super::text::ChildMode::All)
+        .into_iter()
+        .any(|c| c.kind() == "default");
     found
 }
 

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::receivers::{qualifier_type_name, FactTable};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::types::{Fact, LambdaSlot};
 
 // One untyped lambda parameter awaiting the second pass: the parameter's own

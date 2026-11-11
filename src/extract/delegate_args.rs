@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 
 // The parameter count of one call argument whose delegate parameter list
 // the syntax alone settles: a lambda literal (`x => ...`, `(a, b) => ...`,

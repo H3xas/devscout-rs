@@ -16,8 +16,9 @@ use super::refs::{
     record_base_list, record_single_type, registration_fact, type_parameter_names,
 };
 use super::text::{
-    declared_name, format_segments, named_children, namespace_level_types, new_parser, path_text,
-    text, type_kind_label, type_segment_parts, SegmentParts,
+    declared_name, format_segments, namespace_level_types, new_parser, path_text,
+    semantic_named_children as named_children, text, type_kind_label, type_segment_parts,
+    SegmentParts,
 };
 use super::type_arity_facts::stamp_written_type_args;
 use super::type_defs::{record_enum_members, record_type_def, record_using};
@@ -64,9 +65,8 @@ fn strip_null_forgiving(receiver: Node) -> Node {
         return receiver;
     }
     let has_bang = {
-        let mut cursor = receiver.walk();
-        let found = receiver
-            .children(&mut cursor)
+        let found = super::text::semantic_children(receiver, super::text::ChildMode::All)
+            .into_iter()
             .any(|c| !c.is_named() && c.kind() == "!");
         found
     };

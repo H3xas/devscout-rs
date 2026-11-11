@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::refs::{type_descriptor, type_parameter_names_ordered};
-use super::text::{declared_name, named_children, text};
+use super::text::{declared_name, semantic_named_children as named_children, text};
 use super::types::{DelegateSignature, OverloadTypeParamSites};
 
 // Per method name, per overload, where the method's own type parameters occur

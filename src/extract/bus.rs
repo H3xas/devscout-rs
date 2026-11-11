@@ -14,7 +14,7 @@ use super::qualifiers::{member_name_text, resolve_member_qualifier, Scope};
 use super::refs::{
     base_type_identifier, invocation_arg_count, type_descriptor, type_parameter_names,
 };
-use super::text::{named_children, path_text};
+use super::text::{path_text, semantic_named_children as named_children};
 use super::types::{EnclosingCallFact, Fact, PublishRecord};
 use crate::bus_seed::{has_dispatch_root, is_publish_verb};
 
@@ -412,7 +412,7 @@ fn written_message(node: Option<Node>, src: &[u8], type_params: &HashSet<String>
 // top-level type arguments.
 fn fact_descriptor(fact: &Fact) -> String {
     match &fact.args {
-        Some(args) if !args.is_empty() => format!("{}<{}>", fact.type_name, args.join(",")),
+        Some(args) if !args.is_empty() => format!("{}<{}>", fact.type_name, args.join(", ")),
         _ => fact.type_name.clone(),
     }
 }

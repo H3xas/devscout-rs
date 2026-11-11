@@ -1,3 +1,4 @@
+use super::text::{semantic_children, ChildMode};
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -241,8 +242,9 @@ struct Context {
 type Pending<'t> = (Node<'t>, Context);
 
 fn push_children<'t>(body: Node<'t>, ctx: &Context, pending: &mut Vec<Pending<'t>>) {
-    let mut cursor = body.walk();
-    let children: Vec<Node> = body.named_children(&mut cursor).collect();
+    let children: Vec<Node> = semantic_children(body, ChildMode::Named)
+        .into_iter()
+        .collect();
     for child in children.into_iter().rev() {
         pending.push((child, ctx.clone()));
     }

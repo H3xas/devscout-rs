@@ -188,6 +188,11 @@ impl<'a> CompareContext<'a> {
 }
 
 fn can_accept(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
+    if super::descriptor_input::parse_descriptor(arg).is_none()
+        || super::descriptor_input::parse_descriptor(param).is_none()
+    {
+        return arg == param;
+    }
     if accepts(cx, &canonical_primitives(arg), &canonical_primitives(param)) {
         return true;
     }
@@ -446,55 +451,12 @@ fn bcl_name(head: &str) -> Option<&str> {
 // head that is not a name, an unbalanced argument list, an empty argument and
 // text after the list that is not an array suffix.
 fn split_descriptor(descriptor: &str) -> Option<(&str, Vec<&str>, &str)> {
-    let open = match descriptor.find('<') {
-        Some(at) => at,
-        None => descriptor.find('[').unwrap_or(descriptor.len()),
-    };
-    let (head, rest) = descriptor.split_at(open);
-    if head.is_empty() || !head.chars().all(is_name_char) {
-        return None;
-    }
-    if !rest.starts_with('<') {
-        return is_array_suffix(rest).then_some((head, Vec::new(), rest));
-    }
-    let mut depth = 0usize;
-    let mut arguments = Vec::new();
-    let mut start = 1;
-    for (at, ch) in rest.char_indices() {
-        match ch {
-            '<' => depth += 1,
-            '>' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    let last = &rest[start..at];
-                    if last.is_empty() {
-                        return None;
-                    }
-                    arguments.push(last);
-                    let suffix = &rest[at + ch.len_utf8()..];
-                    return is_array_suffix(suffix).then_some((head, arguments, suffix));
-                }
-            }
-            ',' if depth == 1 => {
-                let argument = &rest[start..at];
-                if argument.is_empty() {
-                    return None;
-                }
-                arguments.push(argument);
-                start = at + ch.len_utf8();
-            }
-            _ => {}
-        }
-    }
-    None
+    let parsed = super::descriptor_input::parse_descriptor(descriptor)?;
+    (!matches!(parsed.head, "?" | "*")).then_some((parsed.head, parsed.args, parsed.suffix))
 }
 
 fn is_name_char(ch: char) -> bool {
     ch.is_alphanumeric() || matches!(ch, '_' | '.')
-}
-
-fn is_array_suffix(text: &str) -> bool {
-    text.chars().all(|ch| matches!(ch, '[' | ']'))
 }
 
 // An alias target as text `canonical` can compare: an alias qualifier
@@ -605,10 +567,7 @@ fn resolve_type(
 }
 
 fn descriptor_head(descriptor: &str) -> &str {
-    descriptor
-        .split(['<', '[', '?'])
-        .next()
-        .unwrap_or(descriptor)
+    super::receiver::descriptor_head(descriptor)
 }
 
 fn numeric(name: &str) -> bool {
@@ -680,7 +639,8 @@ fn graph_declares_primitive_name(index: &DefIndex) -> bool {
 }
 
 pub(super) fn canonical_primitives(descriptor: &str) -> String {
-    rewrite_names(descriptor, |token| {
+    let input = super::descriptor_input::tight_input(descriptor);
+    rewrite_names(input.as_deref().unwrap_or(descriptor), |token| {
         primitive_keyword(token).unwrap_or(token)
     })
 }
@@ -695,7 +655,8 @@ fn in_graph_primitives(cx: &CompareContext<'_>, descriptor: &str, side: Side) ->
         return None;
     }
     let (file, ns, outer) = cx.scope(side);
-    Some(rewrite_names(descriptor, |token| {
+    let input = super::descriptor_input::tight_input(descriptor)?;
+    Some(rewrite_names(&input, |token| {
         match primitive_keyword(token) {
             Some(keyword)
                 if token.starts_with("System.")
@@ -709,33 +670,7 @@ fn in_graph_primitives(cx: &CompareContext<'_>, descriptor: &str, side: Side) ->
 }
 
 fn balanced_arguments(descriptor: &str) -> bool {
-    let mut depth = 0usize;
-    let mut empty = false;
-    for ch in descriptor.chars().filter(|ch| !ch.is_whitespace()) {
-        match ch {
-            '<' => {
-                depth += 1;
-                empty = true;
-            }
-            ',' if depth > 0 => {
-                if empty {
-                    return false;
-                }
-                empty = true;
-            }
-            '>' => {
-                if empty {
-                    return false;
-                }
-                let Some(outer) = depth.checked_sub(1) else {
-                    return false;
-                };
-                depth = outer;
-            }
-            _ => empty = false,
-        }
-    }
-    depth == 0
+    super::descriptor_input::parse_descriptor(descriptor).is_some()
 }
 
 fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t str) -> String {
