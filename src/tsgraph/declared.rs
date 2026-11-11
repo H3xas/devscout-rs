@@ -616,9 +616,6 @@ impl Resolver<'_> {
                         Resolution::LegacyExternal => {}
                     }
                 }
-                Pass::Javascript if self.files.contains(path.as_str()) => {
-                    return Walk::Resolved(path);
-                }
                 Pass::Javascript => last = Reason::TargetNotIndexed,
             }
         }
@@ -714,7 +711,7 @@ impl Resolver<'_> {
             return self.probe_stem(path, extension);
         }
         if strict && !is_javascript_extension(extension) {
-            return self.files.contains(path).then(|| path.to_string());
+            return None;
         }
         let candidates: &[&str] = match extension {
             ".js" => &[".ts", ".tsx", ".js", ".jsx"],
@@ -722,7 +719,7 @@ impl Resolver<'_> {
             ".mjs" => &[".mts", ".mjs"],
             ".cjs" => &[".cts", ".cjs"],
             "" => &[".ts", ".tsx", ".js", ".jsx"],
-            _ => &[".ts", ".tsx", ".js", ".jsx", extension],
+            _ => &[".ts", ".tsx", ".js", ".jsx"],
         };
         let stem = if extension.is_empty() || !is_javascript_extension(extension) {
             path.to_string()

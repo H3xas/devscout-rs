@@ -1,0 +1,8 @@
+{
+  "name": "lib",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "type": "module"
+}
