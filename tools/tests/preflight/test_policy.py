@@ -67,6 +67,10 @@ class PolicyTests(RepositoryTest):
                     'cfg_attr(test, allow(clippy::type_complexity))')
         self.check()
 
+    def test_enclosing_cfg_narrowing_passes(self):
+        self.mutate('#[allow(clippy::type_complexity', '#[cfg(test)]\n#[allow(clippy::type_complexity')
+        self.check()
+
     def test_known_group_narrowing_and_widening(self):
         vocabulary = {"clippy::all": frozenset(("clippy::first", "clippy::second")),
                       "clippy::first": frozenset(("clippy::first",))}

@@ -8,11 +8,22 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 
 from support import TOOLS
+from preflight_input import Runner
 
 
 class ProcessTests(unittest.TestCase):
+    def test_child_exit_between_timeout_and_kill_preserves_signal_status(self):
+        runner = Runner()
+        runner.child = Mock(pid=12345)
+        runner.child.wait.side_effect = [subprocess.TimeoutExpired("fixture", 5), 0]
+        with patch("preflight_input.signal.signal"), patch("preflight_input.os.killpg", side_effect=[None, ProcessLookupError(), ProcessLookupError()]):
+            with self.assertRaises(SystemExit) as stopped:
+                runner.interrupt(signal.SIGTERM, None)
+        self.assertEqual(stopped.exception.code, 143)
+
     def test_descendant_is_stopped_when_its_parent_exits_on_term(self):
         with tempfile.TemporaryDirectory() as temp:
             ready = Path(temp) / "ready"

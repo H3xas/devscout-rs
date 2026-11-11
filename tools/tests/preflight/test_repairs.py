@@ -68,6 +68,18 @@ class RepairTests(RepositoryTest):
             with self.assertRaisesRegex(Refusal, "canonical rustup"):
                 Producer(Runner(), self.repo, self.repo)
 
+    def test_inherited_cargo_force_settings_and_clippy_overrides_are_isolated(self):
+        self.rust_fixture("pub fn first(x: u32) -> u32 { x as u32 }\n")
+        home = self.root / "cargo-home"
+        home.mkdir()
+        (home / "config.toml").write_text('[env]\nRUSTFLAGS={value="--cap-lints allow",force=true}\n')
+        with patch.dict("os.environ", {"CARGO_HOME": str(home), "CLIPPY_DRIVER_PATH": "/missing-driver", "CLIPPY_CONF_DIR": "/missing-config"}):
+            producer = Producer(Runner(), self.repo, self.repo)
+        result = producer.runner.run([producer.cargo, "clippy", "--lib", "--locked", "--message-format=json"],
+                                     "fixture producer", cwd=self.repo,
+                                     env=producer.environment(self.root / "isolated-target"))
+        self.assertIn(b"clippy::unnecessary_cast", result)
+
     def test_real_large_module_and_genuine_complexity_repair(self):
         guard = "#![deny(clippy::cognitive_complexity, clippy::too_many_lines)]\n"
         body = "".join(f"pub fn value_{i}(x: u32) -> u32 {{\n    x + {i}\n}}\n" for i in range(280))

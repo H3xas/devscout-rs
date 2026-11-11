@@ -39,10 +39,7 @@ tracker ids, tool/model names, plan labels (\"Unit A3 item 4\", bare
 and commit messages.
 
 Bad:  `// Case a: Widget shares a name with Gadget -- probes bare-name lookup`
-Good: `// Bare-name lookup must skip nested types to avoid Widget/Gadget collisions`
-Scan: `python3 .claude/hooks/comment-hygiene.py --scan`
-Scan commits: `python3 .claude/hooks/comment-hygiene.py --scan-commits origin/main..HEAD`
-Selfcheck: `python3 .claude/hooks/comment-hygiene.py --selfcheck`";
+Good: `// Bare-name lookup must skip nested types to avoid Widget/Gadget collisions`";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1355,6 +1352,11 @@ fn agent_docs_ac_7_agents_md_replaces_claude_md() {
     assert!(
         agents.contains(CARRIED_COMMENT_RULES),
         "{AGENTS_MD} changed the carried comment rules"
+    );
+    assert!(
+        agents.contains("python3 tools/check-comment-hygiene.py")
+            && agents.contains("sh tools/preflight.sh --base"),
+        "{AGENTS_MD} must name the authoritative policy entry points"
     );
     for span in code_spans(&agents) {
         let trimmed = span.trim();

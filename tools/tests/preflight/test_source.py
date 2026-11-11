@@ -51,6 +51,16 @@ class SourceTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(Refusal):
                 self.source(text)
 
+    def test_braced_imports_have_distinct_condition_owners(self):
+        source = self.source("#[cfg(test)] use super::{first};\n#[cfg(unix)] use super::{second};")
+        owners = [source.owner_at(a, b).key for a, b, _ in source.attributes]
+        self.assertEqual(len(set(owners)), 2)
+
+    def test_mutually_exclusive_named_items_have_condition_qualified_owners(self):
+        source = self.source("#[cfg(unix)] fn count() {}\n#[cfg(not(unix))] fn count() {}")
+        owners = [source.owner_at(a, b).key for a, b, _ in source.attributes]
+        self.assertEqual(len(set(owners)), 2)
+
     def test_doc_text_is_an_anchor(self):
         a = self.anchor("/// Existing docs.\nfn first() {}", "Existing")
         b = self.anchor("\n/// Existing docs.\nfn first() {}", "Existing")

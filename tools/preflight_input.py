@@ -51,7 +51,10 @@ class Runner:
             try:
                 self.child.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                os.killpg(self.child.pid, signal.SIGKILL)
+                try:
+                    os.killpg(self.child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
                 self.child.wait()
             # Cargo can exit before a compiler that is still handling termination.
             try:

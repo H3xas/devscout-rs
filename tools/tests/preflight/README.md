@@ -4,6 +4,15 @@ The suite creates private temporary Git repositories and dependency-free Cargo p
 never runs the parent preflight inventory recursively. Each compiler side owns its target
 directory. Real compiler cases use the same qualified toolchain as the policy command.
 
+Run `sh tools/check-preflight-selftest.sh <selector>` with one of:
+
+- `same-local-and-ci-contract`
+- `inspection-error-fails`
+- `diagnostic-substitution-rejected`
+- `exception-policy-reviewed`
+- `repair-is-valid`
+- `no-forced-line-shuffling`
+
 The six selectors cover inventory parity, checked input failures, source-owned diagnostic
 matching, base-owned lint policy, permitted repairs, and advisory module length. Synthetic Cargo
 records cover malformed streams, target separation, multiplicity and multi-primary spans. Real

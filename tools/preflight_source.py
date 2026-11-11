@@ -1,6 +1,7 @@
 """Conservative ordinary Rust source ownership and unchanged-anchor matching."""
 
 from dataclasses import dataclass
+from collections import Counter
 import re
 
 from preflight_input import Refusal, display
@@ -122,6 +123,18 @@ class Source:
                     self.attributes.append((i, self.pairs[start] + 1, inner))
         self.owners = [Owner(("crate",), 0, len(self.tokens), 0)]
         self._declarations(0, len(self.tokens), ("crate",))
+        self._unique_names()
+
+    def _unique_names(self):
+        def ordinary(identity):
+            if isinstance(identity, tuple) and isinstance(identity[-1], tuple) and identity[-1][0] == "conditions":
+                return identity[:-1]
+            return identity
+        siblings = Counter((o.key[:-1], ordinary(o.key[-1])) for o in self.owners[1:])
+        for owner in self.owners[1:]:
+            original = owner.key
+            owner.key = ("crate",) + tuple(ordinary(part) if siblings[(original[:i], ordinary(part))] == 1 else part
+                                           for i, part in enumerate(original[1:], 1))
 
     def _declarations(self, start, end, parent):
         i, attached = start, start
@@ -151,10 +164,10 @@ class Source:
                 continue
             j, body = i + 1, None
             while j < end:
-                if self.values[j] in (";", "{"):
+                if self.values[j] == ";" or self.values[j] == "{" and kind != "use":
                     body = j
                     break
-                if self.values[j] in ("(", "["):
+                if self.values[j] in ("(", "[") or self.values[j] == "{" and kind == "use":
                     j = self.pairs[j] + 1
                 else:
                     j += 1
@@ -168,6 +181,15 @@ class Source:
                     i, attached = keyword + 1, keyword + 1
                     continue
                 identity = (kind, self.values[keyword + 1])
+            conditions = []
+            for a, b, inner in self.attributes:
+                if inner or not attached <= a < b <= keyword:
+                    continue
+                values = self.values[a + 2:b - 1]
+                if values and (values[0] == "cfg" or values[0] == "cfg_attr" and "cfg" in values[2:]):
+                    conditions.append(tuple(values))
+            if conditions:
+                identity += (("conditions", tuple(conditions)),)
             key = parent + (identity,)
             self.owners.append(Owner(key, attached, finish, body))
             if self.values[body] == "{" and kind in ("mod", "impl", "trait", "fn"):
