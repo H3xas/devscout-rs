@@ -14,7 +14,7 @@ import time
 
 DEPENDENCIES = {
     "check-dco-selftest.sh": ["tools/check-dco.sh", ".claude/hooks/comment-hygiene.py"],
-    "check-docs-hygiene-selftest.sh": ["tools/check-docs-hygiene.sh"],
+    "check-docs-hygiene-selftest.sh": ["tools/check-docs-hygiene.sh", "tools/check-markdown-links.py"],
     "check-support-matrix-since-selftest.sh": ["tools/check-support-matrix-since.sh"],
     "check-clippy-baseline-selftest.sh": ["tools/check-clippy-baseline.sh", "tools/clippy-baseline-compare.py"],
 }
