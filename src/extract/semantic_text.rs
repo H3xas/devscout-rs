@@ -39,7 +39,7 @@ pub(super) fn canonical_display(node: Node, src: &[u8]) -> String {
             let piece = text(node, src);
             let parent = node.parent().map(|p| p.kind()).unwrap_or_default();
             tokens.push(Token {
-                operator: operator(&piece, parent),
+                operator: operator(node, &piece, parent),
                 text: piece,
             });
             continue;
@@ -84,7 +84,15 @@ pub(super) fn protected(node: Node) -> bool {
         || matches!(kind, "lifetime" | "escape_sequence")
 }
 
-fn operator(token: &str, parent: &str) -> bool {
+fn operator(node: Node, token: &str, parent: &str) -> bool {
+    if (parent.contains("binary") || parent.contains("assignment"))
+        && node
+            .parent()
+            .and_then(|p| p.child_by_field_name("operator"))
+            == Some(node)
+    {
+        return true;
+    }
     let expression = parent.contains("binary")
         || parent.contains("assignment")
         || matches!(parent, "conditional_expression" | "ternary_expression")
