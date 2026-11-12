@@ -18,22 +18,17 @@
 //! then `audit --semantic`, every command through the COMPILED BINARY with
 //! HOME/SCOUT_REGISTRY/SCOUT_CONTENT_DB pointed at a fresh temp dir.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-semantic-direction-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-semantic-direction-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -84,7 +79,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -128,14 +123,8 @@ fn audit_scores_the_direction_fixture_against_the_committed_oracle_snapshot() {
     let stdout = stdout_of(&out);
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON");
 
-    // 60 precise edges. The two false positives are the documented shapes
-    // the resolver cannot decide from names and arity alone, each pinned by
-    // its own `// case` comment in the fixture:
-    //   - an `internal new` member hiding a public base member (only
-    //     `public` counts as visible to a receiver other than `this`);
-    //   - a `private new` field shadowing a public base property, read from
-    //     outside the type (fields and properties carry every
-    //     accessibility);
+    // The remaining wrong-target shape is an internal new method hiding
+    // a public base method, which the public-only receiver walk skips.
     // The same-arity overload split across base and derived by parameter
     // type now selects the base's int overload for Same(1).
     // Everything else the compiler decides along an `inherits` edge --
@@ -148,8 +137,8 @@ fn audit_scores_the_direction_fixture_against_the_committed_oracle_snapshot() {
     // the explicit implementation is no member of the class itself, so the
     // call reaches the base's public Stamp.
     assert_eq!(v["tiers"]["precise"]["edges"], 60, "{stdout}");
-    assert_eq!(v["tiers"]["precise"]["tp"], 58, "{stdout}");
-    assert_eq!(v["tiers"]["precise"]["fp"], 2, "{stdout}");
+    assert_eq!(v["tiers"]["precise"]["tp"], 59, "{stdout}");
+    assert_eq!(v["tiers"]["precise"]["fp"], 1, "{stdout}");
     assert!(
         v["tiers"]["ext"].is_null() && v["tiers"]["guess"].is_null(),
         "the fixture has no extension methods and every receiver resolves in-graph, so no \
@@ -160,8 +149,8 @@ fn audit_scores_the_direction_fixture_against_the_committed_oracle_snapshot() {
     // excluded from recall's denominator, which counts `access` records
     // only), one cast receiver `((IContract)x).Fulfil()` (untyped), and one
     // `internal override` (invisible to a non-`this` receiver). Recall's own
-    // four misses over its 62 sites are the two no-edge access records plus
-    // the two false-positive sites above, whose edge names the wrong type.
+    // three misses over its 62 sites are the two no-edge access records plus
+    // the false-positive site above, whose edge names the wrong type.
     let recall_all = v["recall"]["all"].as_f64().expect("recall.all is a number");
     assert!(recall_all >= 0.9, "recall.all = {recall_all}: {stdout}");
     assert_eq!(v["structural"]["impossible"], 0, "{stdout}");
@@ -195,13 +184,9 @@ fn audit_assert_passes_the_direction_fixture_thresholds() {
     );
 }
 
-/// End-to-end proof that `--fp-sites` reaches the CLI wiring: the two
-/// remaining wrong-target shapes on this fixture (an `internal new` hide and
-/// a `private new` shadow) must still show up once `cmd_audit`
-/// turns it into `inputs.collect_fp_sites`, not just when a test builds
-/// `Inputs` by hand.
+/// The remaining internal new hide must reach the CLI's wrong-target output.
 #[test]
-fn fp_sites_writes_the_two_precise_wrong_target_rows_with_bound_and_expected() {
+fn fp_sites_writes_the_one_precise_wrong_target_row_with_bound_and_expected() {
     let fx = Fixture::build("fpsites");
     let refs = refs_path();
     let units = units_path();
@@ -228,8 +213,8 @@ fn fp_sites_writes_the_two_precise_wrong_target_rows_with_bound_and_expected() {
         .collect();
     assert_eq!(
         wrong_target.len(),
-        2,
-        "the fixture's precise tier scores exactly 2 wrong-target false \
+        1,
+        "the fixture's precise tier scores exactly 1 wrong-target false \
          positives (fp_wrong_target in the report above): {written}"
     );
     for row in &wrong_target {
@@ -251,4 +236,26 @@ fn fp_sites_writes_the_two_precise_wrong_target_rows_with_bound_and_expected() {
             "a wrong-target row's bound and expected targets must differ: {row}"
         );
     }
+}
+
+#[test]
+fn private_member_access_ac_4_direction_private_shadow_binds_root() {
+    let fx = Fixture::build("private-shadow");
+    let graph: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(fx.repo.join(".scout/graph/graph.json")).unwrap())
+            .unwrap();
+    let edges: Vec<_> = graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["kind"] == "uses-member"
+                && e["from_file"] == "src/Shapes/Driver2.cs"
+                && e["from_line"] == 35
+                && e["member"] == "InheritedProp"
+        })
+        .collect();
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0]["to"], "Fixture.Shapes.Root");
+    assert!(edges[0].get("tier").is_none());
 }

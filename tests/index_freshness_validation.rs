@@ -2,6 +2,8 @@
 //! is being replaced, when the change set is larger than the check reads, and
 //! when the record on disk is one an earlier release wrote.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -13,7 +15,7 @@ use std::time::Duration;
 use fixture::{state_of, stderr_of, stdout_of, Fixture, BASELINE};
 
 fn spawn_map(fx: &Fixture) -> std::process::Child {
-    Command::new(fixture::rust_bin())
+    test_process::devscout_command()
         .args(["map", "."])
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -47,7 +49,7 @@ fn a_fixture_directory_left_by_an_earlier_run_is_never_reopened() {
     )
     .unwrap();
 
-    let claimed = fixture::fresh_dir(stale.clone());
+    let claimed = test_process::claim_dir(stale.clone());
 
     assert_ne!(
         claimed, stale,
@@ -81,7 +83,7 @@ fn index_freshness_ac_6_two_maps_started_together_leave_one_valid_generation() {
 }
 
 #[test]
-fn index_freshness_ac_6_a_query_racing_a_locked_map_reports_index_changed() {
+fn index_freshness_ac_6_a_map_waits_for_a_held_lock_then_completes() {
     let (fx, _sha) = Fixture::mapped("ac6-lock", BASELINE);
 
     let held = fs::OpenOptions::new()
@@ -142,7 +144,7 @@ fn index_freshness_ac_6_an_artifact_rewritten_in_place_uncertifies_until_a_map()
     assert_eq!(state_of(&out), "unknown", "{out:?}");
     assert_eq!(
         fixture::freshness_of(&out)["reason"].as_str().unwrap(),
-        "index-changed"
+        "no-index-state"
     );
 
     assert!(fx.run(&["map", "."]).status.success());
@@ -190,7 +192,7 @@ fn index_freshness_ac_6_a_map_that_cannot_read_status_publishes_nothing_certifia
     .unwrap();
     fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let map = Command::new(fixture::rust_bin())
+    let map = test_process::devscout_command()
         .args(["map", "."])
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -350,7 +352,7 @@ fn index_freshness_ac_11_one_status_read_per_query() {
     .unwrap();
     fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let out = Command::new(fixture::rust_bin())
+    let out = test_process::devscout_command()
         .args(["refs", "IWidget", "--json"])
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
@@ -393,7 +395,7 @@ fn index_freshness_ac_11_a_non_git_root_is_silent_and_unknown() {
     .unwrap();
 
     let run = |args: &[&str]| {
-        Command::new(fixture::rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&root)
             .env("HOME", &home)

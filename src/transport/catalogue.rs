@@ -523,57 +523,6 @@ pub(crate) fn members() -> impl Iterator<Item = &'static Member> {
         .chain(registrations::CONFIG_MEMBERS.iter())
 }
 
-/// The namespaces an SDK adds as global usings when `ImplicitUsings` is
-/// `enable` or `true`, from the SDK's own targets files.
-pub(crate) static IMPLICIT_USINGS: &[(&str, &[&str])] = &[
-    ("Microsoft.NET.Sdk", BASE_USINGS),
-    ("Microsoft.NET.Sdk.Web", WEB_USINGS),
-    ("Microsoft.NET.Sdk.Worker", WORKER_USINGS),
-];
-
-const BASE_USINGS: &[&str] = &[
-    "System",
-    "System.Collections.Generic",
-    "System.IO",
-    "System.Linq",
-    "System.Net.Http",
-    "System.Threading",
-    "System.Threading.Tasks",
-];
-
-const WEB_USINGS: &[&str] = &[
-    "System",
-    "System.Collections.Generic",
-    "System.IO",
-    "System.Linq",
-    "System.Net.Http",
-    "System.Net.Http.Json",
-    "System.Threading",
-    "System.Threading.Tasks",
-    "Microsoft.AspNetCore.Builder",
-    "Microsoft.AspNetCore.Hosting",
-    "Microsoft.AspNetCore.Http",
-    "Microsoft.AspNetCore.Routing",
-    "Microsoft.Extensions.Configuration",
-    "Microsoft.Extensions.DependencyInjection",
-    "Microsoft.Extensions.Hosting",
-    "Microsoft.Extensions.Logging",
-];
-
-const WORKER_USINGS: &[&str] = &[
-    "System",
-    "System.Collections.Generic",
-    "System.IO",
-    "System.Linq",
-    "System.Net.Http",
-    "System.Threading",
-    "System.Threading.Tasks",
-    "Microsoft.Extensions.Configuration",
-    "Microsoft.Extensions.DependencyInjection",
-    "Microsoft.Extensions.Hosting",
-    "Microsoft.Extensions.Logging",
-];
-
 /// The simple name of a catalogue name: the last segment, without arity.
 pub(crate) fn simple(name: &str) -> &str {
     let last = name.rsplit('.').next().unwrap_or(name);
@@ -639,9 +588,9 @@ pub(crate) fn is_member_name(name: &str) -> bool {
 }
 
 /// The words a file must contain for any site to be possible: every
-/// catalogue type simple name, every bus root member name, and the name of
-/// every member an address sender declares. The service collection, the
-/// options builder and the address wrapper are left out, because no chain
+/// catalogue type simple name and short attribute name, every bus root member
+/// name, and the name of every member an address sender declares. The service
+/// collection, the options builder and the address wrapper are left out, because no chain
 /// starts at them alone. A sender member is admitted because its receiver
 /// may be declared in another file, so its call site need not spell the
 /// sender type anywhere.
@@ -651,6 +600,11 @@ pub(crate) fn prefilter_words() -> Vec<&'static str> {
         .filter(|t| !UNFILTERED.contains(&t.name))
         .map(|t| simple(t.name))
         .collect();
+    words.extend(
+        ATTRIBUTES
+            .iter()
+            .filter_map(|(name, _, _)| simple(name).strip_suffix("Attribute")),
+    );
     words.extend(
         members()
             .filter(|m| m.start && m.act == Act::Bus)

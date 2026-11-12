@@ -1,12 +1,10 @@
 //! Publish verb word matching through extraction and resolution.
 
+mod test_process;
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -16,12 +14,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-morphology-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-morphology");
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-verb-morphology");
@@ -43,7 +36,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) {
-        let output = Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let output = test_process::devscout_command()
             .current_dir(&self.root)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", &self.registry)
@@ -75,6 +68,42 @@ impl Fixture {
                 )
             })
             .collect()
+    }
+
+    fn publishes(&self, file: &str) -> Vec<(String, String, usize)> {
+        let dir = self.root.join(".scout/graph");
+        let mut caches: Vec<PathBuf> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("fragments-v") && name.ends_with(".json"))
+            })
+            .collect();
+        caches.sort();
+        assert_eq!(caches.len(), 1, "one fragment cache: {caches:?}");
+        let cache: serde_json::Value =
+            serde_json::from_slice(&fs::read(&caches[0]).unwrap()).unwrap();
+        let fragment = &cache["entries"][file]["fragment"];
+        assert!(fragment.is_object(), "{file}: no fragment entry");
+        fragment["publishes"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row["verb"].as_str().expect("publish verb").to_string(),
+                            row["message"]
+                                .as_str()
+                                .expect("publish message")
+                                .to_string(),
+                            row["line"].as_u64().expect("publish line") as usize,
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -217,5 +246,17 @@ fn rootless_generic_call_emits_no_hop() {
 #[test]
 fn wrapper_around_a_rooted_house_verb_is_not_promoted() {
     let fixture = Fixture::new();
-    assert!(from_file(&fixture.hops(), "Wrapper.cs").is_empty());
+    let publishes = fixture.publishes("Wrapper.cs");
+    let forwards: Vec<_> = publishes
+        .iter()
+        .filter(|(verb, _, _)| verb == "Forward")
+        .collect();
+    assert_eq!(
+        forwards,
+        [&("Forward".to_string(), "QuietNotice".to_string(), 11)],
+        "the wrapper call must be a recorded publish site: {publishes:?}"
+    );
+    let hops = fixture.hops();
+    let wrapper = from_file(&hops, "Wrapper.cs");
+    assert!(wrapper.is_empty(), "Wrapper.cs hops: {wrapper:?}");
 }

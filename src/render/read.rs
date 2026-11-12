@@ -16,8 +16,13 @@ fn read_def_line(model: &query::ReadModel) -> String {
         .iter()
         .enumerate()
         .map(|(i, s)| match (i, &model.span) {
-            (0, Some(sp)) => format!("{}:{}-{}", sp.file, sp.start_line, sp.end_line),
-            _ => format!("{}:{}", s.file, s.line),
+            (0, Some(sp)) => format!(
+                "{}:{}-{}",
+                crate::repo_path::human_path(&sp.file),
+                sp.start_line,
+                sp.end_line
+            ),
+            _ => format!("{}:{}", crate::repo_path::human_path(&s.file), s.line),
         })
         .collect();
     format!("def: {}", rendered.join("  "))

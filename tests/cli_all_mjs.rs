@@ -10,22 +10,17 @@
 //! a fresh temp dir, so every verb after the first reads the persisted graph
 //! from a new process rather than a warm one.
 
+mod test_process;
+
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::Value;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn temp_dir() -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("scout-all-mjs-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir("scout-all-mjs")).expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -137,7 +132,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)

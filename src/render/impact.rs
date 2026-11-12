@@ -27,27 +27,38 @@ fn bus_origin_suffix(bus_only: bool, origin: Option<&query::BusOrigin>) -> Strin
     match origin {
         Some(o) => format!(
             " ({BUS_HOP_UNVERIFIED}: message={} handler={} handlerFile={})",
-            o.message, o.to, o.to_file
+            o.message,
+            crate::repo_path::human_identifier(&o.to),
+            crate::repo_path::human_path(&o.to_file)
         ),
         None => format!(" ({BUS_HOP_UNVERIFIED})"),
     }
 }
 
-/// Default (non-compact) `impact` rendering.
-pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let joined = model.seed_files.join(", ");
+fn impact_head(query: &str, model: &query::ImpactModel, label: &str) -> String {
+    let query = crate::repo_path::human_identifier(query);
+    let joined = model
+        .seed_files
+        .iter()
+        .map(|file| crate::repo_path::human_path(file))
+        .collect::<Vec<_>>()
+        .join(", ");
     let seeds = if joined.is_empty() {
         "-".to_string()
     } else {
         joined
     };
-    out.push(format!(
-        "impact: {query}  ({}, seed files: {seeds})  hops<={}{}",
+    format!(
+        "impact: {query}  ({}, {label}: {seeds})  hops<={}{}",
         seed_kind_str(model.kind),
         model.hops,
         impact_count_suffix(model)
-    ));
+    )
+}
+
+/// Default (non-compact) `impact` rendering.
+pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
+    let mut out = vec![impact_head(query, model, "seed files")];
     // The affected count stays the count of files reached by real edges, and
     // the guesses are declared beside it rather than folded into it. The
     // parenthetical appears ONLY when there is something to declare, so a
@@ -75,7 +86,12 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
     ));
     out.push("file  hops  via  top-symbols".to_string());
     for r in &model.rows {
-        let mut syms = r.top_symbols.join(", ");
+        let mut syms = r
+            .top_symbols
+            .iter()
+            .map(|id| crate::repo_path::human_identifier(id))
+            .collect::<Vec<_>>()
+            .join(", ");
         if r.top_symbols_more != 0 {
             syms.push_str(&format!(" +{}", r.top_symbols_more));
         }
@@ -96,7 +112,14 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
         let iface_via = if r.iface_via.is_empty() {
             String::new()
         } else {
-            format!("  via {}", r.iface_via.join(", "))
+            format!(
+                "  via {}",
+                r.iface_via
+                    .iter()
+                    .map(|id| crate::repo_path::human_identifier(id))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
         };
         // The same conditional-suffix rule again: a hub file says so on its own
         // row, so the reader never has to join the trailer to the table to learn
@@ -105,7 +128,7 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
         let bus_only_suffix = bus_origin_suffix(r.bus_only, r.bus_origin.as_ref());
         out.push(format!(
             "{}  {}  {via}  {syms}{iface_via}{}{class_suffix}{bus_only_suffix}",
-            r.file,
+            crate::repo_path::human_path(&r.file),
             r.hop,
             heuristic_suffix(r.heuristic, r.tier)
         ));
@@ -118,7 +141,13 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
         let list = model
             .braked
             .iter()
-            .map(|b| format!("{} (fan-in {})", b.iface, b.fanin))
+            .map(|b| {
+                format!(
+                    "{} (fan-in {})",
+                    crate::repo_path::human_identifier(&b.iface),
+                    b.fanin
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         out.push(format!("braked: {list} — raise --iface-max-fanin to widen"));
@@ -130,7 +159,13 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
         let list = model
             .braked_files
             .iter()
-            .map(|b| format!("{} (in-degree {})", b.file, b.indegree))
+            .map(|b| {
+                format!(
+                    "{} (in-degree {})",
+                    crate::repo_path::human_path(&b.file),
+                    b.indegree
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         out.push(format!(
@@ -148,19 +183,7 @@ pub fn render_impact_text(query: &str, model: &query::ImpactModel) -> String {
 
 /// `--compact` `impact` rendering.
 pub fn render_impact_compact(query: &str, model: &query::ImpactModel) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let joined = model.seed_files.join(", ");
-    let seeds = if joined.is_empty() {
-        "-".to_string()
-    } else {
-        joined
-    };
-    out.push(format!(
-        "impact: {query}  ({}, seed: {seeds})  hops<={}{}",
-        seed_kind_str(model.kind),
-        model.hops,
-        impact_count_suffix(model)
-    ));
+    let mut out = vec![impact_head(query, model, "seed")];
 
     // The hop grouping preserves nothing order-relevant (the hop keys are
     // explicitly re-sorted right after), so a plain HashMap is fine. Row order
@@ -187,7 +210,7 @@ pub fn render_impact_compact(query: &str, model: &query::ImpactModel) -> String 
                 if r.heuristic {
                     return format!(
                         "{} via={}{}",
-                        r.file,
+                        crate::repo_path::human_path(&r.file),
                         r.heuristic_count,
                         compact_marker(r.heuristic, r.tier)
                     );
@@ -201,7 +224,14 @@ pub fn render_impact_compact(query: &str, model: &query::ImpactModel) -> String 
                 let iface_suffix = if r.iface_via.is_empty() {
                     String::new()
                 } else {
-                    format!(" iface={}", r.iface_via.join(","))
+                    format!(
+                        " iface={}",
+                        r.iface_via
+                            .iter()
+                            .map(|id| crate::repo_path::human_identifier(id))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
                 };
                 // Same conditional-suffix rule as the default renderer's class.
                 let class_suffix = if r.infra { " class=infra" } else { "" };
@@ -216,7 +246,7 @@ pub fn render_impact_compact(query: &str, model: &query::ImpactModel) -> String 
                 };
                 format!(
                     "{} via={via}{iface_suffix}{class_suffix}{bus_only_suffix}",
-                    r.file
+                    crate::repo_path::human_path(&r.file)
                 )
             })
             .collect();
@@ -248,22 +278,27 @@ pub fn render_impact_compact(query: &str, model: &query::ImpactModel) -> String 
     // LAST so every summary line the brake never touched is unchanged. One
     // `braked=` term still, file entries after interface ones, each spelled
     // `name:number` exactly as an interface entry.
-    let braked = if model.braked.is_empty() && model.braked_files.is_empty() {
-        String::new()
-    } else {
-        let terms: Vec<String> = model
-            .braked
-            .iter()
-            .map(|b| format!("{}:{}", b.iface, b.fanin))
-            .chain(
+    let braked =
+        if model.braked.is_empty() && model.braked_files.is_empty() {
+            String::new()
+        } else {
+            let terms: Vec<String> =
                 model
-                    .braked_files
+                    .braked
                     .iter()
-                    .map(|b| format!("{}:{}", b.file, b.indegree)),
-            )
-            .collect();
-        format!(" braked={}", terms.join(","))
-    };
+                    .map(|b| {
+                        format!(
+                            "{}:{}",
+                            crate::repo_path::human_identifier(&b.iface),
+                            b.fanin
+                        )
+                    })
+                    .chain(model.braked_files.iter().map(|b| {
+                        format!("{}:{}", crate::repo_path::human_path(&b.file), b.indegree)
+                    }))
+                    .collect();
+            format!(" braked={}", terms.join(","))
+        };
     out.push(format!(
         "summary: affected={} shown={} dropped={} ambiguous={ambiguous}{heur}{tests}{gap}{braked}",
         model.total_affected,
@@ -291,7 +326,10 @@ fn render_imported_block(
     for r in &imported.rows {
         out.push(format!(
             "{}  {}  {}  {}",
-            r.file, r.hop, r.repo, r.imported_kind
+            crate::repo_path::human_path(&r.file),
+            r.hop,
+            r.repo,
+            r.imported_kind
         ));
     }
     out.join("\n")

@@ -11,15 +11,13 @@
 //! pointed at a fresh temp dir, so the operator's real settings and registry
 //! are never read and never written.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Output, Stdio};
 
 use serde_json::Value;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const PAGE: &str = "docs/reference/json-output.md";
 
@@ -59,17 +57,14 @@ struct Fixture {
 }
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-json-output-examples-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-json-output-examples-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -81,7 +76,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -128,18 +123,30 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        let mut command = test_process::devscout_command();
+        command
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
             .env("SCOUT_REGISTRY", self.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
-            .output()
-            .expect("devscout must run")
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        // The one Experimental verb on the page answers only while the switch
+        // names it, so its own run sets the switch and every other run leaves
+        // it unset.
+        if args.first() == Some(&"at") {
+            command.env("SCOUT_EXPERIMENTAL", "at");
+        } else {
+            command.env_remove("SCOUT_EXPERIMENTAL");
+        }
+        command.output().expect("devscout must run")
     }
 }
 
 const EXAMPLES: &[(&str, FixtureKind)] = &[
+    (
+        "devscout at InMemoryCatalogStore.cs:11 --json",
+        FixtureKind::Conformance,
+    ),
     (
         "devscout refs Manifest --json",
         FixtureKind::CandidateSections,
@@ -174,6 +181,7 @@ const WORKED_EXAMPLES: &[&str] = &[
 #[derive(Debug)]
 struct PageExample {
     line: usize,
+    json_close: usize,
     command: String,
     json: String,
 }
@@ -187,6 +195,15 @@ fn is_command_block(body: &[&str]) -> bool {
     body.len() == 1 && body[0].starts_with("devscout ") && body[0].ends_with(" --json")
 }
 
+#[test]
+fn json_output_examples_ac_6_a_standalone_fragment_keeps_the_next_example() {
+    let page = "```json\n{}\n```\n\n```\ndevscout read Thing --json\n```\n\n```json\n{}\n```\n";
+    let examples = parse_page(page).unwrap();
+    assert_eq!(examples.len(), 1);
+    assert_eq!(examples[0].command, "devscout read Thing --json");
+    assert_eq!(examples[0].json, "{}");
+}
+
 /// Collect every fenced block whose only line is a `devscout ... --json`
 /// command, paired with the `json` block that follows it. A `json` block with
 /// no command block before it is a fragment, not an example, and is skipped.
@@ -195,6 +212,14 @@ fn parse_page(page: &str) -> Result<Vec<PageExample>, String> {
     let mut examples = Vec::new();
     let mut i = 0;
     while i < lines.len() {
+        if lines[i].trim().starts_with("```") && lines[i].trim() != "```" {
+            i += 1;
+            while i < lines.len() && lines[i].trim() != "```" {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
         if lines[i].trim() != "```" {
             i += 1;
             continue;
@@ -238,6 +263,7 @@ fn parse_page(page: &str) -> Result<Vec<PageExample>, String> {
         })?;
         examples.push(PageExample {
             line: open + 1,
+            json_close: end + 1,
             command,
             json,
         });
@@ -246,34 +272,85 @@ fn parse_page(page: &str) -> Result<Vec<PageExample>, String> {
     Ok(examples)
 }
 
-/// The page and the table must name the same commands. A page command the
-/// table does not list is as much a failure as a table command the page no
-/// longer holds.
-fn check_table(examples: &[PageExample]) -> Result<(), String> {
+fn table_position(command: &str) -> Option<usize> {
+    EXAMPLES.iter().position(|(listed, _)| *listed == command)
+}
+
+/// The page must hold the table examples in table order. The first example
+/// whose table position is lower than the one before it on the page is
+/// refused, so a page that repeats a command is not refused on its order.
+fn check_order(examples: &[PageExample]) -> Result<(), String> {
+    let mut previous: Option<(&PageExample, usize)> = None;
     for example in examples {
-        if !EXAMPLES
+        let position = table_position(&example.command)
+            .expect("the table lists every page command that reached this check");
+        if let Some((earlier, earlier_position)) = previous {
+            if position < earlier_position {
+                return Err(format!(
+                    "page line {}: command `{}` must come before `{}`",
+                    example.line, example.command, earlier.command
+                ));
+            }
+        }
+        previous = Some((example, position));
+    }
+    Ok(())
+}
+
+/// A table command the page does not hold is refused at the slot the table
+/// gives it: after the nearest earlier table example the page holds, else
+/// before the nearest later one, else at the last line of a page that holds
+/// no table example.
+fn check_missing(examples: &[PageExample], last_line: usize) -> Result<(), String> {
+    for (position, (command, _)) in EXAMPLES.iter().enumerate() {
+        if examples.iter().any(|example| example.command == *command) {
+            continue;
+        }
+        let earlier = EXAMPLES[..position]
             .iter()
-            .any(|(command, _)| *command == example.command)
-        {
+            .rev()
+            .find_map(|(earlier, _)| examples.iter().find(|example| example.command == *earlier));
+        if let Some(earlier) = earlier {
+            return Err(format!(
+                "page line {}: command `{command}` is in the example table but the page no longer holds it; it comes after `{}`",
+                earlier.json_close, earlier.command
+            ));
+        }
+        let later = EXAMPLES[position + 1..]
+            .iter()
+            .find_map(|(later, _)| examples.iter().find(|example| example.command == *later));
+        if let Some(later) = later {
+            return Err(format!(
+                "page line {}: command `{command}` is in the example table but the page no longer holds it; it comes before `{}`",
+                later.line, later.command
+            ));
+        }
+        return Err(format!(
+            "page line {last_line}: command `{command}` is in the example table but the page no longer holds it"
+        ));
+    }
+    Ok(())
+}
+
+/// The page and the table must name the same commands in the same order. A
+/// page command the table does not list is as much a failure as a table
+/// command the page no longer holds.
+fn check_table(examples: &[PageExample], last_line: usize) -> Result<(), String> {
+    for example in examples {
+        if table_position(&example.command).is_none() {
             return Err(format!(
                 "page line {}: command `{}` is not in the example table",
                 example.line, example.command
             ));
         }
     }
-    for (command, _) in EXAMPLES {
-        if !examples.iter().any(|example| example.command == *command) {
-            return Err(format!(
-                "command `{command}` is in the example table but the page no longer holds it"
-            ));
-        }
-    }
-    Ok(())
+    check_order(examples)?;
+    check_missing(examples, last_line)
 }
 
 fn check_page(page: &str) -> Result<Vec<PageExample>, String> {
     let examples = parse_page(page)?;
-    check_table(&examples)?;
+    check_table(&examples, page.lines().count())?;
     Ok(examples)
 }
 
@@ -282,6 +359,51 @@ fn example<'a>(examples: &'a [PageExample], command: &str) -> &'a PageExample {
         .iter()
         .find(|example| example.command == command)
         .unwrap_or_else(|| panic!("the page must hold `{command}`"))
+}
+
+/// Remove one example's command block and JSON block from the page text.
+fn without(page: &str, example: &PageExample) -> String {
+    page.replace(&format!("```\n{}\n```", example.command), "")
+        .replace(&format!("```json\n{}\n```", example.json), "")
+}
+
+/// One example's command block and JSON block, as page lines.
+fn block_lines(example: &PageExample) -> Vec<String> {
+    let mut block = vec![
+        "```".to_string(),
+        example.command.clone(),
+        "```".to_string(),
+        String::new(),
+        "```json".to_string(),
+    ];
+    block.extend(example.json.split('\n').map(str::to_string));
+    block.push("```".to_string());
+    block.push(String::new());
+    block
+}
+
+fn insert_lines(page: &str, at: usize, blocks: &[String]) -> String {
+    let mut lines: Vec<String> = page.split('\n').map(str::to_string).collect();
+    lines.splice(at..at, blocks.iter().cloned());
+    lines.join("\n")
+}
+
+/// The page line and the side of it that a dropped-example refusal names.
+fn slot_of(error: &str) -> (usize, bool) {
+    let rest = error
+        .strip_prefix("page line ")
+        .expect("a dropped-example refusal names a page line");
+    let (line, rest) = rest
+        .split_once(':')
+        .expect("a dropped-example refusal names a page line");
+    let line = line.parse().expect("the page line is a number");
+    if rest.contains(" comes after ") {
+        (line, true)
+    } else if rest.contains(" comes before ") {
+        (line, false)
+    } else {
+        panic!("a dropped-example refusal names a slot: {error}")
+    }
 }
 
 fn answer_of(fx: &Fixture, command: &str) -> (Output, Value) {
@@ -458,6 +580,28 @@ fn json_output_examples_ac_3_the_worked_examples_are_pinned() {
 }
 
 #[test]
+fn enclosing_declaration_ac_6_the_page_example_is_a_fixture_run() {
+    let page = page_text();
+    let examples = check_page(&page).expect("the page holds its examples");
+    let command = "devscout at InMemoryCatalogStore.cs:11 --json";
+    let example = example(&examples, command);
+    let fx = Fixture::build(FixtureKind::Conformance);
+
+    let (output, real) = answer_of(&fx, command);
+    assert_eq!(output.status.code(), Some(0), "{command}: {output:?}");
+    compare(example, &page_value(example), &real).unwrap();
+
+    let block = page_value(example);
+    assert_eq!(block["outcome"], "hit");
+    assert_eq!(block["parseErrors"], false);
+    assert_eq!(
+        block["chain"][0]["name"],
+        "Widgetworks.Catalog.InMemoryCatalogStore.CountItems"
+    );
+    assert_eq!(block["chain"][1]["depth"], 0);
+}
+
+#[test]
 fn json_output_examples_ac_4_one_refusal_for_a_malformed_page() {
     let page = page_text();
     let examples = check_page(&page).expect("the page holds its examples");
@@ -474,7 +618,10 @@ fn json_output_examples_ac_4_one_refusal_for_a_malformed_page() {
     let without_example = page
         .replace(&format!("```\n{}\n```", dropped.command), "")
         .replace(&format!("```json\n{}\n```", dropped.json), "");
+    let stripped = parse_page(&without_example).expect("the page without the example still parses");
+    let slot = example(&stripped, "devscout impact ICatalogStore --json").json_close;
     let error = check_page(&without_example).unwrap_err();
+    assert!(error.starts_with(&format!("page line {slot}: ")), "{error}");
     assert!(
         error.contains("devscout tests InMemoryCatalogStore --json"),
         "{error}"
@@ -534,4 +681,168 @@ fn json_output_examples_ac_5_a_drifted_example_fails() {
     );
     assert!(error.contains(command), "{error}");
     assert!(error.contains("$.sections[0].answer."), "{error}");
+}
+
+#[test]
+fn json_example_location_ac_1_a_dropped_example_names_the_line_after_the_one_before_it() {
+    let page = page_text();
+    let held = check_page(&page).expect("the page holds its examples");
+    let dropped = example(&held, "devscout tests InMemoryCatalogStore --json");
+    let stripped = without(&page, dropped);
+    let stripped_held = parse_page(&stripped).expect("the page without the example still parses");
+    let earlier = example(&stripped_held, "devscout impact ICatalogStore --json");
+
+    let error = check_page(&stripped).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "page line {}: command `{}` is in the example table but the page no longer holds it; it comes after `{}`",
+            earlier.json_close, dropped.command, earlier.command
+        )
+    );
+}
+
+#[test]
+fn json_example_location_ac_2_a_dropped_first_example_names_the_line_before_the_next_one() {
+    let page = page_text();
+    let held = check_page(&page).expect("the page holds its examples");
+    let dropped = example(&held, "devscout at InMemoryCatalogStore.cs:11 --json");
+    let stripped = without(&page, dropped);
+    let stripped_held = parse_page(&stripped).expect("the page without the example still parses");
+    let later = example(&stripped_held, "devscout refs Manifest --json");
+
+    let error = check_page(&stripped).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "page line {}: command `{}` is in the example table but the page no longer holds it; it comes before `{}`",
+            later.line, dropped.command, later.command
+        )
+    );
+}
+
+#[test]
+fn json_example_location_ac_3_a_page_with_no_table_example_names_its_last_line() {
+    let page = page_text();
+    let held = check_page(&page).expect("the page holds its examples");
+    let mut stripped = page.clone();
+    for (command, _) in EXAMPLES {
+        stripped = without(&stripped, example(&held, command));
+    }
+
+    let error = check_page(&stripped).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "page line {}: command `{}` is in the example table but the page no longer holds it",
+            stripped.lines().count(),
+            EXAMPLES[0].0
+        )
+    );
+}
+
+#[test]
+fn json_example_location_ac_4_each_dropped_example_restores_at_its_named_slot() {
+    let page = page_text();
+    let held = check_page(&page).expect("the page holds its examples");
+    for (command, _) in EXAMPLES {
+        let dropped = example(&held, command);
+        let stripped = without(&page, dropped);
+        let (line, after) = slot_of(&check_page(&stripped).unwrap_err());
+        let at = if after { line } else { line - 1 };
+        let restored = insert_lines(&stripped, at, &block_lines(dropped));
+        check_page(&restored).expect("the examples restored at the named slot pass the check");
+    }
+}
+
+#[test]
+fn json_example_location_ac_5_a_page_out_of_table_order_names_the_first_moved_example() {
+    let page = page_text();
+    let held = check_page(&page).expect("the page holds its examples");
+    let moved = example(&held, "devscout refs CountItems --json");
+    let first = example(&held, "devscout refs Manifest --json");
+
+    let stripped = without(&page, moved);
+    let reordered = insert_lines(&stripped, first.line - 1, &block_lines(moved));
+    let manifest_at = reordered
+        .split('\n')
+        .position(|line| line.trim() == first.command)
+        .expect("the page holds the first table command");
+    let expected = format!(
+        "page line {}: command `{}` must come before `{}`",
+        manifest_at, first.command, moved.command
+    );
+    assert_eq!(check_page(&reordered).unwrap_err(), expected);
+
+    let also_missing = without(
+        &reordered,
+        example(&held, "devscout read InMemoryCatalogStore --json"),
+    );
+    assert_eq!(check_page(&also_missing).unwrap_err(), expected);
+
+    let also_unlisted =
+        also_missing.replace("devscout refs Stow --json", "devscout refs Nobody --json");
+    let error = check_page(&also_unlisted).unwrap_err();
+    assert!(error.contains("is not in the example table"), "{error}");
+    assert!(error.contains("devscout refs Nobody --json"), "{error}");
+}
+
+// The two `jsonl` blocks after the batch command block: the input lines and
+// the records the page says they get.
+fn batch_example(page: &str) -> (String, String) {
+    let after = page
+        .split_once("```\nSCOUT_EXPERIMENTAL=batch devscout batch < lines.jsonl\n```")
+        .expect("the page holds the batch command block")
+        .1;
+    let mut blocks = after.split("```jsonl\n").skip(1).map(|block| {
+        block
+            .split_once("```")
+            .expect("each jsonl block closes")
+            .0
+            .to_string()
+    });
+    let input = blocks.next().expect("the input block");
+    let records = blocks.next().expect("the record block");
+    (input, records)
+}
+
+#[test]
+fn batch_verb_ac_3_the_page_example_is_a_fixture_run() {
+    let (input, page_records) = batch_example(&page_text());
+    let fx = Fixture::build(FixtureKind::Conformance);
+    let mut command = test_process::devscout_command();
+    command
+        .arg("batch")
+        .current_dir(&fx.root)
+        .env("HOME", &fx.home)
+        .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
+        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+        .env("SCOUT_EXPERIMENTAL", "batch")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().expect("devscout must start");
+    {
+        use std::io::Write as _;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        stdin
+            .write_all(input.as_bytes())
+            .expect("write the input lines");
+    }
+    let output = child.wait_with_output().expect("devscout must finish");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let real = String::from_utf8(output.stdout).expect("stdout is utf-8");
+    assert_eq!(
+        page_records, real,
+        "the page records drifted from the binary"
+    );
+    let exits: Vec<i64> = real
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<Value>(line).unwrap()["exit"]
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(exits, [0, 3, 2]);
 }

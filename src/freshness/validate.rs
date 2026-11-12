@@ -58,16 +58,29 @@ pub struct Begin {
     // directory. `None` when the invocation directory has no `.git` ancestor.
     asking: Option<String>,
     snapshot: RecordState,
+    record_identity: Option<ArtifactIdentity>,
+    graph_identity: Option<ArtifactIdentity>,
+    manifest_identity: Option<ArtifactIdentity>,
+    opening_changed: bool,
 }
 
 /// Snapshots the record and resolves the asking worktree. Does no Git work.
 #[must_use]
 pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
     let asking = crate::repo::find_repo_root(invocation_dir).and_then(|r| record::owner_of(&r));
+    let record_identity = ArtifactIdentity::of(&record::record_path(root));
+    let snapshot = record::read_record(root);
+    let graph_identity = ArtifactIdentity::of(&graph_json_path(root));
+    let manifest_identity = ArtifactIdentity::of(&manifest_artifact_path(root));
+    let opening_changed = record_identity != ArtifactIdentity::of(&record::record_path(root));
     Begin {
         root: root.to_path_buf(),
         asking,
-        snapshot: record::read_record(root),
+        snapshot,
+        record_identity,
+        graph_identity,
+        manifest_identity,
+        opening_changed,
     }
 }
 
@@ -101,37 +114,64 @@ impl Begin {
             Err(validation) => return validation,
         };
 
+        let result = self.validate_published(&published, &id);
+        if self.observed_change() {
+            return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id)));
+        }
+        result
+    }
+
+    /// Whether the record or answer artifacts moved across this observation bracket.
+    pub(crate) fn observed_change(&self) -> bool {
+        self.opening_changed
+            || self.record_identity != ArtifactIdentity::of(&record::record_path(&self.root))
+            || self.snapshot != record::read_record(&self.root)
+            || self.graph_identity != ArtifactIdentity::of(&graph_json_path(&self.root))
+            || self.manifest_identity != ArtifactIdentity::of(&manifest_artifact_path(&self.root))
+    }
+
+    fn validate_published(&self, published: &Record, id: &str) -> Validation {
+        let root = self.root.as_path();
+        if self.graph_identity != published.artifacts.graph
+            || self.manifest_identity != published.artifacts.manifest
+        {
+            return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
+        }
         let Some(head) = crate::manifest::git_head(root) else {
             return unknown(UnknownReason::GitUnavailable, None);
         };
 
-        let candidates = match self.candidates(root, &published, &id) {
+        let candidates = match self.candidates(root, published, id) {
             Ok(candidates) => candidates,
             Err(validation) => return validation,
         };
 
-        // A clean tree opens no digest table at all: there is nothing to
-        // compare, and the common case pays nothing for the check.
-        let digests: Option<DigestTable> = if candidates.is_empty() {
-            None
-        } else {
-            match record::read_digests(root) {
-                Some(table) if table.generation == published.generation => Some(table),
-                // A table from another run, or none at all, describes bytes that
-                // are not the ones this record certifies.
-                _ => return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id))),
+        let digests = match record::read_digests_strict(root) {
+            Ok(table) if table.generation == published.generation => table,
+            Err(record::DigestReadError::Changed) => {
+                return unknown(UnknownReason::IndexChanged, Some(index_changed_line(id)));
+            }
+            _ => {
+                return unknown(
+                    UnknownReason::DigestTableUnavailable,
+                    Some(uncertifiable_line(id)),
+                );
             }
         };
-
-        let changed_files =
-            match changed_candidates(root, &published, &candidates, digests.as_ref()) {
-                Ok(count) => count,
-                Err(validation) => return validation,
-            };
-
-        if let Some(validation) = end_changed(root, &published, &id) {
-            return validation;
+        if crate::graph::read_graph(root).is_none()
+            || !crate::manifest::read_manifest(root)
+                .ok()
+                .flatten()
+                .as_ref()
+                .is_some_and(crate::manifest::has_current_paths)
+        {
+            return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
         }
+
+        let changed_files = match changed_candidates(root, published, &candidates, &digests) {
+            Ok(count) => count,
+            Err(validation) => return validation,
+        };
 
         let indexed_head = published.indexed_head.clone().unwrap_or_default();
         if published.indexed_head.as_deref() == Some(head.as_str()) && changed_files == 0 {
@@ -141,7 +181,7 @@ impl Begin {
             }
         } else {
             Validation {
-                warning: Some(stale_line(&id, &indexed_head, &head, changed_files)),
+                warning: Some(stale_line(id, &indexed_head, &head, changed_files)),
                 state: FreshnessState::Stale {
                     indexed_head,
                     current_head: head,
@@ -220,7 +260,7 @@ impl Begin {
         if status
             .lossy
             .iter()
-            .any(|p| relevance::is_relevant_non_utf8(p, &published.scope))
+            .any(|p| relevance::is_watched_non_utf8(p, &published.scope, &published.config_inputs))
         {
             return Err(unknown(UnknownReason::GitUnavailable, None));
         }
@@ -228,10 +268,19 @@ impl Begin {
         let mut candidates: BTreeSet<String> = status
             .utf8
             .iter()
-            .filter(|p| relevance::is_relevant(p, &published.scope))
+            .chain(status.native.iter())
+            .filter(|p| relevance::is_watched(p, &published.scope, &published.config_inputs))
             .cloned()
             .collect();
         candidates.extend(published.dirty_at_map.clone().unwrap_or_default());
+        // Git can report a new symlink ancestor instead of the missing lookup beneath it.
+        candidates.extend(
+            published
+                .config_inputs
+                .iter()
+                .filter(|(_, digest)| digest.as_str() == record::MISSING_INPUT)
+                .map(|(path, _)| path.clone()),
+        );
         if candidates.len() > CANDIDATE_PATH_CAP {
             return Err(unknown(
                 UnknownReason::ValidationBudget,
@@ -248,11 +297,18 @@ fn changed_candidates(
     root: &Path,
     published: &Record,
     candidates: &BTreeSet<String>,
-    digests: Option<&DigestTable>,
+    digests: &DigestTable,
 ) -> Result<usize, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
-        if let Ok(meta) = fs::symlink_metadata(root.join(candidate)) {
+        if recorded_digest(published, digests, candidate)
+            .is_some_and(|digest| digest == record::MISSING_INPUT)
+        {
+            continue;
+        }
+        if let Ok(meta) =
+            crate::repo_path::source_path(root, candidate).and_then(fs::symlink_metadata)
+        {
             if meta.is_file() {
                 estimated_bytes = estimated_bytes.saturating_add(meta.len());
             }
@@ -264,7 +320,11 @@ fn changed_candidates(
 
     let reads: Vec<CandidateRead> = candidates
         .par_iter()
-        .map(|candidate| read_candidate(root, candidate))
+        .map(|candidate| {
+            let missing = recorded_digest(published, digests, candidate)
+                .is_some_and(|digest| digest == record::MISSING_INPUT);
+            read_candidate(root, candidate, missing)
+        })
         .collect();
 
     let read_bytes: u64 = reads
@@ -277,18 +337,27 @@ fn changed_candidates(
 
     Ok(reads
         .iter()
-        .filter(|read| {
-            match recorded_digest(published, digests, &read.path) {
-                Some(expected) => match (&read.digest, read.regular) {
-                    (Some(digest), true) => digest != expected,
-                    // Recorded, but no longer a regular file.
-                    _ => true,
-                },
-                // Never recorded: a file that is there now was added.
-                None => read.regular,
-            }
-        })
+        .filter(|read| differs(recorded_digest(published, digests, &read.path), read))
         .count())
+}
+
+// Whether a candidate's bytes now differ from what the record holds for it.
+fn differs(recorded: Option<&String>, read: &CandidateRead) -> bool {
+    match recorded {
+        // An absent lookup is invalidated by any present or unsafe path component.
+        Some(expected) if expected == record::MISSING_INPUT => !read.absent,
+        // Not readable at map time: it changed once it reads or is gone.
+        Some(expected) if expected == record::UNREADABLE_INPUT => {
+            read.digest.is_some() || !read.regular
+        }
+        Some(expected) => match (&read.digest, read.regular) {
+            (Some(digest), true) => digest != expected,
+            // Recorded, but no longer a regular file.
+            _ => true,
+        },
+        // Never recorded: a file that is there now was added.
+        None => read.regular,
+    }
 }
 
 fn budget(published: &Record, root: &Path) -> Validation {
@@ -297,29 +366,6 @@ fn budget(published: &Record, root: &Path) -> Validation {
         UnknownReason::ValidationBudget,
         Some(validation_budget_line(&repo_id(root))),
     )
-}
-
-// The bracket's closing half: a `map` that landed while this query ran changed
-// the record or one of the two artifacts the answer came from.
-fn end_changed(root: &Path, published: &Record, id: &str) -> Option<Validation> {
-    match record::read_record(root) {
-        RecordState::Published(end) if end.generation == published.generation => {}
-        _ => {
-            return Some(unknown(
-                UnknownReason::IndexChanged,
-                Some(index_changed_line(id)),
-            ))
-        }
-    }
-    if ArtifactIdentity::of(&graph_json_path(root)) != published.artifacts.graph
-        || ArtifactIdentity::of(&manifest_artifact_path(root)) != published.artifacts.manifest
-    {
-        return Some(unknown(
-            UnknownReason::IndexChanged,
-            Some(index_changed_line(id)),
-        ));
-    }
-    None
 }
 
 /// The manifest artifact's path, matching `manifest.json`'s own resolution
@@ -336,21 +382,25 @@ pub fn manifest_artifact_path(root: &Path) -> PathBuf {
 fn status_pathspecs(published: &Record) -> Vec<String> {
     let mut specs = scope_pathspecs(&published.scope);
     specs.extend(relevance::config_pathspecs(&published.scope));
-    for rel in published.config_inputs.keys() {
-        specs.push(format!(":(literal){rel}"));
-    }
+    specs.extend(relevance::input_pathspecs(
+        &published.scope,
+        published.config_inputs.keys(),
+    ));
     specs
 }
 
+// A configuration input's digest is of the bytes its reader parsed, so it wins
+// over the indexed digest of the same file. An input shape the run did not read
+// falls back to the indexed digest, which an in-scope `tsconfig.json` has.
 fn recorded_digest<'a>(
     published: &'a Record,
-    digests: Option<&'a DigestTable>,
+    digests: &'a DigestTable,
     rel: &str,
 ) -> Option<&'a String> {
-    if relevance::is_config_input(rel, &published.scope) {
-        return published.config_inputs.get(rel);
-    }
-    digests.and_then(|t| t.files.get(rel))
+    published
+        .config_inputs
+        .get(rel)
+        .or_else(|| digests.files.get(rel))
 }
 
 struct CandidateRead {
@@ -358,10 +408,28 @@ struct CandidateRead {
     digest: Option<String>,
     bytes: Option<u64>,
     regular: bool,
+    absent: bool,
 }
 
-fn read_candidate(root: &Path, rel: &str) -> CandidateRead {
-    let path = root.join(rel);
+fn read_candidate(root: &Path, rel: &str, missing: bool) -> CandidateRead {
+    if missing {
+        return CandidateRead {
+            path: rel.to_string(),
+            digest: None,
+            bytes: None,
+            regular: false,
+            absent: lookup_is_absent(root, rel),
+        };
+    }
+    let Ok(path) = crate::repo_path::source_path(root, rel) else {
+        return CandidateRead {
+            path: rel.to_string(),
+            digest: None,
+            bytes: None,
+            regular: false,
+            absent: false,
+        };
+    };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
     match fs::read(&path) {
         Ok(bytes) => CandidateRead {
@@ -369,14 +437,33 @@ fn read_candidate(root: &Path, rel: &str) -> CandidateRead {
             bytes: Some(bytes.len() as u64),
             digest: Some(record::sha256_hex(&bytes)),
             regular,
+            absent: false,
         },
         Err(_) => CandidateRead {
             path: rel.to_string(),
             digest: None,
             bytes: None,
             regular,
+            absent: false,
         },
     }
+}
+
+fn lookup_is_absent(root: &Path, rel: &str) -> bool {
+    let mut path = root.to_path_buf();
+    let mut parts = Path::new(rel).components().peekable();
+    while let Some(part) = parts.next() {
+        let std::path::Component::Normal(name) = part else {
+            return false;
+        };
+        path.push(name);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() && parts.peek().is_some() => {}
+            Ok(_) => return false,
+            Err(error) => return error.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+    false
 }
 
 /// Whether a record parses as this build's published shape, used by tests and
@@ -408,8 +495,7 @@ mod tests {
 
     #[test]
     fn a_missing_record_opens_and_finishes_silently() {
-        let dir = std::env::temp_dir().join(format!("scout-validate-empty-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-validate-empty");
         let begin = begin(&dir, &dir);
         let validation = begin.finish();
         assert_eq!(
@@ -423,14 +509,9 @@ mod tests {
 
     #[test]
     fn a_map_between_begin_and_finish_reports_index_changed() {
-        let dir = std::env::temp_dir().join(format!(
-            "scout-validate-bracket-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-validate-bracket");
         let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::test_process::git_command()
                 .args(args)
                 .env("GIT_AUTHOR_NAME", "devscout-test")
                 .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -466,13 +547,48 @@ mod tests {
                 reason: UnknownReason::IndexChanged
             }
         );
-        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn read(digest: Option<&str>, regular: bool) -> CandidateRead {
+        CandidateRead {
+            path: "config/base.json".to_string(),
+            digest: digest.map(str::to_string),
+            bytes: None,
+            regular,
+            absent: !regular,
+        }
+    }
+
+    #[test]
+    fn ts_config_inputs_ac_4_a_marker_reads_as_changed_only_when_the_file_changes() {
+        let missing = record::MISSING_INPUT.to_string();
+        let unreadable = record::UNREADABLE_INPUT.to_string();
+        let recorded = "ab".to_string();
+        assert!(differs(Some(&missing), &read(Some("cd"), true)), "created");
+        assert!(
+            !differs(Some(&missing), &read(None, false)),
+            "still missing"
+        );
+        assert!(
+            differs(Some(&unreadable), &read(Some("cd"), true)),
+            "readable now"
+        );
+        assert!(differs(Some(&unreadable), &read(None, false)), "gone");
+        assert!(
+            !differs(Some(&unreadable), &read(None, true)),
+            "still unreadable"
+        );
+        assert!(!differs(Some(&recorded), &read(Some("ab"), true)));
+        assert!(differs(Some(&recorded), &read(Some("cd"), true)));
+        assert!(differs(Some(&recorded), &read(None, false)), "removed");
+        assert!(differs(None, &read(Some("cd"), true)), "added");
+        assert!(!differs(None, &read(None, false)));
     }
 
     #[test]
     fn the_published_format_probe_rejects_the_legacy_shape() {
         assert!(is_published_format(
-            r#"{"format":"devscout-index-state","version":2,"state":"published"}"#
+            r#"{"format":"devscout-index-state","version":3,"state":"published"}"#
         ));
         assert!(!is_published_format(r#"{"head":"abc"}"#));
     }

@@ -13,14 +13,13 @@
 //! shape that stops being recordable for it -- leaves a hole in this walk
 //! rather than quietly shrinking the vocabulary.
 
+mod test_process;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use devscout_rs::bus_seed::PUBLISH_VERBS;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // One publisher file per shape, so a hop's own `from_file` says which shape
 // produced it; the message says which verb.
@@ -33,12 +32,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-seed-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-seed");
         for (name, source) in generated_sources() {
             fs::write(root.join(name), source).unwrap();
         }
@@ -50,7 +44,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)

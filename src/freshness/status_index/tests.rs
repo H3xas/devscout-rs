@@ -1,264 +1,17 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::path::PathBuf;
 
-use super::unix::test_support::{force, Step};
-use super::unix::{classify, ensure_copy, identity_key, key, Entry};
+use super::fixtures::*;
+use super::test_support::{force, Step};
+use super::unix::{classify, key, Entry};
 use super::{read, Cause, Outcome};
 use crate::freshness::record::owner_of;
 use crate::freshness::status::{
-    git_status_paths, is_working_tree_dirty, shared_status_paths, StatusError, StatusPaths,
-    STATUS_ENTRY_CAP,
+    git_status_paths, is_working_tree_dirty, shared_status_paths, StatusError, STATUS_ENTRY_CAP,
 };
 use crate::layout;
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let wanted = std::env::temp_dir().join(format!(
-        "scout-status-index-{label}-{}-{n}",
-        std::process::id()
-    ));
-    fs::canonicalize(claim(wanted)).unwrap()
-}
-
-// A repeated process id and counter must not reopen an earlier run's
-// directory, whose copies and locks the test would then count as its own.
-fn claim(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => panic!("create scratch dir {}: {e}", candidate.display()),
-        }
-    }
-    panic!("no free scratch directory name for {}", wanted.display());
-}
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_AUTHOR_NAME", "devscout-test")
-        .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
-        .env("GIT_COMMITTER_NAME", "devscout-test")
-        .env("GIT_COMMITTER_EMAIL", "devscout-test@example.com")
-        .stdin(Stdio::null())
-        .output()
-        .expect("git must be installed");
-    assert!(out.status.success(), "git {args:?}: {out:?}");
-    String::from_utf8(out.stdout).unwrap().trim().to_string()
-}
-
-fn git_with_index(dir: &Path, index: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_INDEX_FILE", index)
-        .stdin(Stdio::null())
-        .output()
-        .expect("git must be installed");
-    assert!(out.status.success(), "git {args:?}: {out:?}");
-    String::from_utf8(out.stdout).unwrap().trim().to_string()
-}
-
-const FILES: [&str; 3] = ["a.txt", "src/b.txt", "src/c.txt"];
-
-/// A committed repository with an artifact directory, as `map` leaves one.
-fn repo(label: &str) -> PathBuf {
-    let dir = scratch(label);
-    git(&dir, &["init", "-q", "-b", "main", "."]);
-    for name in FILES {
-        write(&dir, name, &format!("{name} v1\n"));
-    }
-    git(&dir, &["add", "-A"]);
-    git(&dir, &["commit", "-q", "-m", "init"]);
-    fs::create_dir(dir.join(".git").join(layout::SCOUT_DIR)).unwrap();
-    dir
-}
-
-fn write(root: &Path, rel: &str, body: &str) {
-    let path = root.join(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, body).unwrap();
-}
-
-/// Gives every file in `names` a new modification time and the same bytes.
-///
-/// The time lies seconds in the past, so a copy Git writes now is newer than
-/// every touched file and Git's racy-timestamp rule never smudges them.
-fn touch(root: &Path, names: &[&str]) {
-    touch_ago(root, names, 30);
-}
-
-// Some Git builds compare stat times in whole seconds, so two touches of one
-// file inside a test lie whole seconds apart.
-fn touch_ago(root: &Path, names: &[&str], seconds: u64) {
-    let past = SystemTime::now() - Duration::from_secs(seconds);
-    for name in names {
-        let file = fs::File::options()
-            .write(true)
-            .open(root.join(name))
-            .unwrap();
-        file.set_modified(past).unwrap();
-    }
-}
-
-fn all() -> Vec<String> {
-    vec![".".to_string()]
-}
-
-fn no_env(_: &str) -> Option<OsString> {
-    None
-}
-
-fn private(root: &Path, cap: Option<usize>) -> Outcome {
-    read(root, &all(), cap, &no_env)
-}
-
-fn status_dir(root: &Path) -> PathBuf {
-    root.join(".git")
-        .join(layout::SCOUT_DIR)
-        .join(layout::STATUS_INDEX_DIR)
-}
-
-fn entries(dir: &Path) -> BTreeSet<String> {
-    match fs::read_dir(dir) {
-        Ok(read) => read
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect(),
-        Err(_) => BTreeSet::new(),
-    }
-}
-
-fn copies(root: &Path) -> Vec<PathBuf> {
-    entries(&status_dir(root))
-        .into_iter()
-        .filter(|name| name.ends_with(".index"))
-        .map(|name| status_dir(root).join(name))
-        .collect()
-}
-
-fn the_copy(root: &Path) -> PathBuf {
-    let found = copies(root);
-    assert_eq!(found.len(), 1, "one copy: {found:?}");
-    found.into_iter().next().unwrap()
-}
-
-/// Every entry of the status directory that is not a copy or a reader lock.
-fn leftovers(root: &Path) -> Vec<String> {
-    entries(&status_dir(root))
-        .into_iter()
-        .filter(|name| !name.ends_with(".index") && !name.ends_with(".readers"))
-        .collect()
-}
-
-/// The name the read gives the copy of `root`'s current real index.
-fn copy_name(root: &Path) -> PathBuf {
-    let worktree = key(owner_of(root).unwrap().as_bytes());
-    let meta = fs::metadata(root.join(".git/index")).unwrap();
-    let identity = identity_key(&meta, &root.join(".git")).unwrap();
-    status_dir(root).join(format!("{worktree}.{identity}.index"))
-}
-
-fn shared_indexes(root: &Path) -> Vec<PathBuf> {
-    entries(&root.join(".git"))
-        .into_iter()
-        .filter(|name| name.starts_with("sharedindex."))
-        .map(|name| root.join(".git").join(name))
-        .collect()
-}
-
-/// A split-index repository whose tracked files are all stale.
-fn split_repo(label: &str) -> PathBuf {
-    let root = repo(label);
-    git(&root, &["update-index", "--split-index"]);
-    touch(&root, &FILES);
-    root
-}
-
-fn diff_files(root: &Path, index: &Path) -> String {
-    git_with_index(root, index, &["diff-files", "--name-only"])
-}
-
-fn utf8(paths: &[&str]) -> StatusPaths {
-    StatusPaths {
-        utf8: paths.iter().map(|p| (*p).to_string()).collect(),
-        lossy: BTreeSet::new(),
-    }
-}
-
-/// Asserts that the private read answers, twice, what the shared read answers.
-fn same_answer(root: &Path, cap: Option<usize>, state: &str) {
-    for round in ["new copy", "refreshed copy"] {
-        let shared = shared_status_paths(root, &all(), cap);
-        assert_eq!(
-            private(root, cap),
-            Outcome::Private(shared),
-            "{state}, {round}"
-        );
-    }
-}
-
-fn falls_back(root: &Path, outcome: Outcome, cause: Cause) {
-    assert_eq!(outcome, Outcome::Fallback(cause));
-    assert_eq!(
-        git_status_paths(root, &all(), None),
-        shared_status_paths(root, &all(), None)
-    );
-}
-
-/// The real index's bytes and file identity.
-fn real_index_state(root: &Path) -> (Vec<u8>, [i64; 7]) {
-    let path = root.join(".git/index");
-    let meta = fs::metadata(&path).unwrap();
-    let identity = [
-        meta.dev() as i64,
-        meta.ino() as i64,
-        meta.size() as i64,
-        meta.mtime(),
-        meta.mtime_nsec(),
-        meta.ctime(),
-        meta.ctime_nsec(),
-    ];
-    (fs::read(path).unwrap(), identity)
-}
-
-/// Every path under the Git directory, outside the artifact directory.
-fn git_dir_listing(root: &Path) -> BTreeSet<PathBuf> {
-    fn walk(base: &Path, dir: &Path, out: &mut BTreeSet<PathBuf>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let rel = path.strip_prefix(base).unwrap().to_path_buf();
-            if rel == Path::new(layout::SCOUT_DIR) {
-                continue;
-            }
-            if fs::symlink_metadata(&path).unwrap().is_dir() {
-                walk(base, &path, out);
-            }
-            out.insert(rel);
-        }
-    }
-    let base = root.join(".git");
-    let mut out = BTreeSet::new();
-    walk(&base, &base, &mut out);
-    out
-}
 
 #[test]
 fn private_status_index_ac_1_a_status_read_refreshes_the_copy_and_not_the_real_index() {
@@ -365,7 +118,7 @@ fn private_status_index_ac_3_an_unmerged_entry_answers_as_the_shared_read() {
     git(&root, &["checkout", "-q", "main"]);
     write(&root, "a.txt", "main\n");
     git(&root, &["commit", "-q", "-am", "main"]);
-    let merge = Command::new("git")
+    let merge = crate::test_process::git_command()
         .args(["merge", "-q", "side"])
         .current_dir(&root)
         .env("GIT_AUTHOR_NAME", "devscout-test")
@@ -487,21 +240,6 @@ fn private_status_index_ac_3_an_fsmonitor_hook_answers_as_the_shared_read() {
 }
 
 #[test]
-fn private_status_index_ac_4_a_new_copy_keeps_the_real_index_time() {
-    let root = repo("ac4-time");
-    let real_index = root.join(".git/index");
-    let mut real = fs::File::open(&real_index).unwrap();
-    let meta = real.metadata().unwrap();
-    let copy = root.join("copy.index");
-
-    ensure_copy(&mut real, &meta, &copy).unwrap();
-
-    let made = fs::metadata(&copy).unwrap();
-    assert_eq!(made.modified().unwrap(), meta.modified().unwrap());
-    assert_eq!(fs::read(&copy).unwrap(), fs::read(&real_index).unwrap());
-}
-
-#[test]
 fn private_status_index_ac_4_each_rewrite_of_the_real_index_names_a_new_copy() {
     let root = repo("ac4-rewrite");
     touch(&root, &FILES);
@@ -552,11 +290,29 @@ fn private_status_index_ac_4_a_killed_run_leaves_nothing_after_the_next_read() {
     let root = repo("ac4-killed");
     assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
     let copy = the_copy(&root);
-    let name = copy.file_name().unwrap().to_string_lossy().into_owned();
-    fs::write(status_dir(&root).join(format!(".{name}.tmp.99999.7")), b"x").unwrap();
-    fs::write(status_dir(&root).join(format!("{name}.lock")), b"x").unwrap();
-    let other = format!("{}.0123456789abcdef.index", &name[..16]);
-    fs::write(status_dir(&root).join(&other), b"x").unwrap();
+    let worktree = key(owner_of(&root).unwrap().as_bytes());
+    let earlier = format!("{worktree}.0123456789abcdef");
+    fs::write(
+        status_dir(&root).join(format!(".{earlier}.index.tmp.99999.7")),
+        b"x",
+    )
+    .unwrap();
+    fs::write(
+        status_dir(&root).join(format!("{earlier}.index.lock")),
+        b"x",
+    )
+    .unwrap();
+    fs::write(status_dir(&root).join(format!("{earlier}.index")), b"x").unwrap();
+    fs::write(
+        status_dir(&root).join(format!("{worktree}.snapshot.99999.7")),
+        b"x",
+    )
+    .unwrap();
+    fs::write(
+        status_dir(&root).join(format!("{worktree}.snapshot.99999.7.lock")),
+        b"x",
+    )
+    .unwrap();
     fs::write(status_dir(&root).join("unrelated"), b"x").unwrap();
 
     assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
@@ -586,7 +342,7 @@ fn private_status_index_ac_5_a_git_variable_in_the_environment_falls_back() {
 fn private_status_index_ac_5_a_root_without_its_own_git_entry_falls_back() {
     let root = repo("ac5-subdir");
     let sub = root.join("src");
-    let outcome = read(&sub, &all(), None, &no_env);
+    let outcome = read(&sub, &all(), None, &process_env_without_index_overrides);
     assert_eq!(outcome, Outcome::Fallback(Cause::NoGitDir));
     assert_eq!(
         git_status_paths(&sub, &all(), None),
@@ -643,23 +399,43 @@ fn private_status_index_ac_5_a_read_only_artifact_directory_falls_back() {
 }
 
 #[test]
-fn private_status_index_ac_5_a_copy_or_publication_that_fails_falls_back() {
-    for step in [Step::Copy, Step::Publish] {
-        let root = repo("ac5-forced-copy");
-        force(Some(step));
-        let outcome = private(&root, None);
-        force(None);
-        assert_eq!(copies(&root), Vec::<PathBuf>::new(), "{step:?}");
-        assert_eq!(leftovers(&root), Vec::<String>::new(), "{step:?}");
-        falls_back(&root, outcome, Cause::Copy);
-    }
+fn private_status_index_ac_5_a_snapshot_that_cannot_be_written_falls_back() {
+    let root = repo("ac5-forced-copy");
+    force(Some(Step::Copy));
+    let outcome = private(&root, None);
+    force(None);
+    assert_eq!(copies(&root), Vec::<PathBuf>::new());
+    assert_eq!(leftovers(&root), Vec::<String>::new());
+    falls_back(&root, outcome, Cause::Copy);
+}
+
+#[test]
+fn private_status_index_ac_5_a_snapshot_that_cannot_be_published_keeps_the_previous_copy() {
+    let root = repo("ac5-forced-publish");
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let copy = the_copy(&root);
+    let before = fs::read(&copy).unwrap();
+    force(Some(Step::Publish));
+    let outcome = private(&root, None);
+    force(None);
+
+    assert!(matches!(outcome, Outcome::Private(Ok(_))));
+    assert_eq!(the_copy(&root), copy);
+    assert_eq!(fs::read(&copy).unwrap(), before);
+    assert_eq!(leftovers(&root), Vec::<String>::new());
 }
 
 #[test]
 fn private_status_index_ac_5_a_corrupt_copy_falls_back_and_is_removed() {
     let root = repo("ac5-corrupt");
-    fs::create_dir(status_dir(&root)).unwrap();
-    fs::write(copy_name(&root), b"not an index").unwrap();
+    assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+    let bytes = fs::read(copy_name(&root)).unwrap();
+    let (record, _) = super::pair::decode(&bytes).unwrap();
+    fs::write(
+        copy_name(&root),
+        super::pair::encode(record, b"not an index"),
+    )
+    .unwrap();
 
     let outcome = private(&root, None);
 
@@ -767,28 +543,31 @@ fn private_status_index_ac_5_a_symlink_to_the_real_index_never_reaches_git() {
 }
 
 #[test]
-fn private_status_index_names_only_its_own_four_forms() {
+fn private_status_index_names_only_its_own_forms() {
     let w = "00112233445566ff";
     let i = "0123456789abcdef";
-    assert_eq!(classify(&format!("{w}.{i}.index"), w), Some(Entry::Copy(i)));
-    assert_eq!(
-        classify(&format!("{w}.{i}.index.lock"), w),
-        Some(Entry::GitLock)
-    );
-    assert_eq!(
-        classify(&format!(".{w}.{i}.index.tmp.12.3"), w),
-        Some(Entry::Temp)
-    );
-    for other in [
-        format!("{w}.readers"),
-        format!("ffffffffffffffff.{i}.index"),
-        format!("{w}.{i}.index.bak"),
-        format!("{w}.0123456789ABCDEF.index"),
-        format!("{w}.{i}x.index"),
-        format!(".{w}.{i}.index.tmp.12."),
-        format!(".{w}.{i}.index.tmp.x.3"),
-        "unrelated".to_string(),
-    ] {
-        assert_eq!(classify(&other, w), None, "{other}");
+    let named = [
+        (format!("{w}.{i}.pair"), Some(Entry::Pair(i))),
+        (format!("{w}.{i}.kept"), Some(Entry::EarlierCopy)),
+        (format!("{w}.publish.12.3"), Some(Entry::Publish)),
+        (format!("{w}.snapshot.12.3"), Some(Entry::Snapshot)),
+        (format!("{w}.snapshot.12.3.lock"), Some(Entry::SnapshotLock)),
+        (format!("{w}.{i}.index"), Some(Entry::EarlierCopy)),
+        (format!("{w}.{i}.index.lock"), Some(Entry::EarlierLock)),
+        (format!(".{w}.{i}.index.tmp.12.3"), Some(Entry::EarlierTemp)),
+        (format!("{w}.readers"), None),
+        (format!("ffffffffffffffff.{i}.kept"), None),
+        (format!("{w}.{i}.kept.bak"), None),
+        (format!("{w}.0123456789ABCDEF.kept"), None),
+        (format!("{w}.{i}x.kept"), None),
+        (format!("{w}.snapshot.12"), None),
+        (format!("{w}.snapshot.x.3"), None),
+        (format!(".{w}.{i}.kept.tmp.12.3"), None),
+        (format!(".{w}.{i}.index.tmp.12."), None),
+        (format!(".{w}.{i}.index.tmp.x.3"), None),
+        ("unrelated".to_string(), None),
+    ];
+    for (name, expected) in named {
+        assert_eq!(classify(&name, w), expected, "{name}");
     }
 }

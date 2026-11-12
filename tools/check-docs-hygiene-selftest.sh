@@ -12,9 +12,17 @@
 # directory. Staging alone defines the scan set, so a fixture needs no commit.
 set -eu
 
-cd "$(dirname "$0")/.."
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$self_dir/.."
+
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-docs-hygiene-selftest" git || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ] && [ "${1:-}" != --skip-inherited-git-variables ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-docs-hygiene-selftest.sh" "${BASH:-sh}" || exit 1
+fi
 
 live_gate="$PWD/tools/check-docs-hygiene.sh"
+live_links="$PWD/tools/check-markdown-links.py"
 sh_path=$(command -v sh)
 
 clean_prose='Clean prose with neither a tracker id nor an acceptance label.'
@@ -37,6 +45,7 @@ new_fixture() {
   fixture="$work/$1"
   mkdir -p "$fixture/tools" "$fixture/nested/deep" "$fixture/dir with space"
   cp "$live_gate" "$fixture/tools/check-docs-hygiene.sh"
+  cp "$live_links" "$fixture/tools/check-markdown-links.py"
   git -C "$fixture" init -q
   printf '%s\n' "$clean_prose" > "$fixture/README.md"
   printf '%s\n' "$clean_prose" > "$fixture/nested/deep/notes.md"
@@ -202,6 +211,7 @@ assert_contains "missing tracked file" 'tracked file is missing or unreadable: m
 # outside a repository, because the failure it drives is the absence of one.
 mkdir -p "$work/not-a-repo/tools"
 cp "$live_gate" "$work/not-a-repo/tools/check-docs-hygiene.sh"
+cp "$live_links" "$work/not-a-repo/tools/check-markdown-links.py"
 run_gate "$work/not-a-repo/tools/check-docs-hygiene.sh"
 assert "tree Git cannot enumerate" fail
 assert_contains "tree Git cannot enumerate" 'cannot enumerate tracked files'

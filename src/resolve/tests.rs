@@ -8,19 +8,28 @@ use crate::graph::{
 use crate::manifest;
 
 mod alias_levels;
+mod alias_settles;
 mod argument_binding;
 mod argument_compatibility;
+mod as_cast_receiver;
 mod base_members;
 mod base_walk;
 mod bus;
 mod bus_reserved_param_keys;
 mod byte_identity;
+mod comment_extras;
 mod ctor_di;
 mod dispatch;
 mod dotted_suffix;
+mod duplicate_member_access;
 mod explicit_implementations;
+mod explicit_overload_readers;
+mod explicit_overloads;
 mod extension_generics;
+mod extension_layer;
 mod extension_tier;
+mod generic_alias;
+mod generic_alias_arguments;
 mod generic_foreach;
 mod generic_receiver_path;
 mod graph_invariants;
@@ -35,6 +44,9 @@ mod method_type_arity;
 mod nested_end_to_end;
 mod nested_step;
 mod overload_abstention;
+mod partial_explicit_fallback;
+mod partial_explicit_fallback_cases;
+mod partial_explicit_fallback_readers;
 mod project_admission;
 mod qualified_names;
 mod qualified_path_tokens;
@@ -44,12 +56,13 @@ mod receiver_hops;
 mod receiver_rule;
 mod receiver_tier;
 mod scored_tier;
+mod using_comment_extras;
 mod using_levels;
 
 /// Not a real git repo -- `resolve_graph`'s single I/O call (`git_head`)
 /// fails closed to `None` here, the same as a non-repo shell-out failure.
 fn no_git_root() -> std::path::PathBuf {
-    std::env::temp_dir().join("scout-resolve-test-not-a-repo")
+    crate::test_process::fresh_dir("scout-resolve-test").join("not-a-repo")
 }
 
 fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
@@ -62,6 +75,7 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         methods: vec![],
         properties: vec![],
         fields: vec![],
+        private_members: Vec::new(),
         method_returns: crate::graph::OrderedMap::new(),
         extension_methods: vec![],
         bases: vec![],
@@ -82,6 +96,9 @@ fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {
         array_message_bases: Vec::new(),
         delegate_signature: None,
         end_line: 0,
+        start_at: None,
+        end_at: None,
+        explicit_overloads: OrderedMap::new(),
     }
 }
 
@@ -153,6 +170,7 @@ fn type_ref(kind: &str, name: &str, qualified: Option<&str>, ns: &str) -> FragRe
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }
 
@@ -184,6 +202,7 @@ fn member_ref(name: &str, qualified: Option<&str>, member: &str, ns: &str) -> Fr
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        at: None,
     }
 }
 
@@ -663,3 +682,5 @@ fn member_edges_named<'a>(g: &'a Graph, from: &str, member: &str) -> Vec<(&'a st
         })
         .collect()
 }
+
+mod private_member_access;

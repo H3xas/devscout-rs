@@ -8,6 +8,6 @@ namespace HouseDispatch
         public Wrapper(IParcelBus bus) => _bus = bus;
 
         public Task Forward<T>(T message) => _bus.TryEmit(message);
-        public Task ForwardCall() => Forward<QuietNotice>(new QuietNotice());
+        public Task ForwardCall() => this.Forward<QuietNotice>(new QuietNotice());
     }
 }

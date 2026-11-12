@@ -11,8 +11,8 @@
 //!
 //! A root with no `.git` entry keeps the fixed-name walk and spawns nothing.
 //! In a Git root the answer is fail-closed: a spawn failure, a non-zero exit,
-//! or a record this reader cannot parse (an interior empty record, non-UTF-8
-//! bytes, an absolute path, one carrying an empty, `.` or `..` component, or a
+//! or a record this reader cannot parse (an interior empty record,
+//! an absolute path, one carrying an empty, `.` or `..` component, or a
 //! final record left unterminated by truncated output) is one error and never a
 //! partial set, so no caller mistakes "could not check" for "nothing is
 //! ignored".
@@ -38,8 +38,8 @@ const QUERY: &str = "git ls-files --others --ignored --exclude-standard --direct
 /// reader existed.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Ignored {
-    dirs: HashSet<String>,
-    files: HashSet<String>,
+    dirs: HashSet<Vec<u8>>,
+    files: HashSet<Vec<u8>>,
 }
 
 /// Why the ignore query produced no usable set. One catch-all: every cause
@@ -107,6 +107,32 @@ impl Ignored {
         Self::parse(&output.stdout)
     }
 
+    /// Checks policy for one dependency, including paths that do not exist yet.
+    /// Tracked paths keep Git's tracked-file exception.
+    pub(crate) fn path_is_ignored(root: &Path, rel: &str) -> Result<bool, IgnoreQueryError> {
+        if !is_repo_relative(rel.as_bytes()) {
+            return Err(unreadable());
+        }
+        if !root.join(".git").exists() {
+            return Ok(false);
+        }
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["--no-optional-locks", "check-ignore", "--quiet", "--", rel])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| IgnoreQueryError(format!("could not run git check-ignore: {e}")))?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(IgnoreQueryError(format!(
+                "git check-ignore exited with {}",
+                output.status
+            ))),
+        }
+    }
+
     /// Splits a NUL-separated `git ls-files` answer into the two sets.
     ///
     /// Git terminates every record, so an answer whose last byte is not that
@@ -122,10 +148,9 @@ impl Ignored {
         };
         let mut ignored = Ignored::default();
         for record in records {
-            let raw = std::str::from_utf8(record).map_err(|_| unreadable())?;
-            let (rel, is_dir) = match raw.strip_suffix('/') {
+            let (rel, is_dir) = match record.strip_suffix(b"/") {
                 Some(dir) => (dir, true),
-                None => (raw, false),
+                None => (record, false),
             };
             if !is_repo_relative(rel) {
                 return Err(unreadable());
@@ -135,7 +160,7 @@ impl Ignored {
             } else {
                 &mut ignored.files
             };
-            target.insert(rel.to_string());
+            target.insert(rel.to_vec());
         }
         Ok(ignored)
     }
@@ -155,11 +180,17 @@ impl Ignored {
     /// `buildx/`.
     #[must_use]
     pub fn covers(&self, rel: &str) -> bool {
+        self.covers_bytes(rel.as_bytes())
+    }
+
+    /// Matches native repository-relative bytes without a display conversion.
+    #[must_use]
+    pub fn covers_bytes(&self, rel: &[u8]) -> bool {
         if self.files.contains(rel) || self.dirs.contains(rel) {
             return true;
         }
         let mut cur = rel;
-        while let Some(i) = cur.rfind('/') {
+        while let Some(i) = cur.iter().rposition(|b| *b == b'/') {
             cur = &cur[..i];
             if self.dirs.contains(cur) {
                 return true;
@@ -179,12 +210,12 @@ fn query_pathspecs(scope: &[String]) -> Vec<String> {
 
 // A record Git could have written: a relative path whose every component is a
 // real name. An absolute path, or an empty, `.` or `..` component, is not one.
-fn is_repo_relative(rel: &str) -> bool {
+fn is_repo_relative(rel: &[u8]) -> bool {
     !rel.is_empty()
-        && !rel.starts_with('/')
+        && !rel.starts_with(b"/")
         && rel
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+            .split(|b| *b == b'/')
+            .all(|part| !part.is_empty() && part != b"." && part != b"..")
 }
 
 fn unreadable() -> IgnoreQueryError {
@@ -195,10 +226,6 @@ fn unreadable() -> IgnoreQueryError {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn parse(records: &[&str]) -> Result<Ignored, IgnoreQueryError> {
         let mut bytes = Vec::new();
@@ -236,14 +263,32 @@ mod tests {
     }
 
     #[test]
-    fn non_utf8_and_escaping_records_are_unreadable() {
-        assert_eq!(Ignored::parse(b"\xff\xfe\0"), Err(unreadable()));
+    fn escaping_records_are_unreadable() {
         for bad in ["/etc/passwd", "..", "a/../b", "a//b", "./a"] {
             assert_eq!(
                 Ignored::parse(format!("{bad}\0").as_bytes()),
                 Err(unreadable()),
                 "{bad} must not parse"
             );
+        }
+    }
+
+    #[test]
+    fn non_utf8_paths_ac_1_ignore_records_preserve_bytes() {
+        let set = Ignored::parse(b"src/\xff.ts\0gen/\xfe/\0").unwrap();
+        assert!(set.covers_bytes(b"src/\xff.ts"));
+        assert!(!set.covers_bytes(b"src/\xfe.ts"));
+        assert!(!set.covers_bytes("src/�.ts".as_bytes()));
+        assert!(set.covers_bytes(b"gen/\xfe/deep/a.ts"));
+        assert!(!set.covers_bytes(b"gen/\xff/deep/a.ts"));
+        for bad in [
+            b"a/../\xff\0".as_slice(),
+            b"a//\xff\0",
+            b"/\xff\0",
+            b"\xff\0\0",
+            b"\xff",
+        ] {
+            assert_eq!(Ignored::parse(bad), Err(unreadable()));
         }
     }
 
@@ -264,10 +309,7 @@ mod tests {
 
     #[test]
     fn a_root_without_a_git_entry_is_the_empty_set_and_runs_no_git() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir: PathBuf =
-            std::env::temp_dir().join(format!("scout-walk-ignored-{}-{n}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_process::fresh_dir("scout-walk-ignored");
         let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
         assert!(set.is_empty());
         assert!(!set.covers("build/slug.mjs"));
@@ -276,11 +318,7 @@ mod tests {
 
     #[test]
     fn a_nonempty_set_removes_exactly_its_paths_and_keeps_the_walk_order() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let root = std::env::temp_dir().join(format!(
-            "scout-walk-ignored-order-{}-{n}",
-            std::process::id()
-        ));
+        let root = crate::test_process::fresh_dir("scout-walk-ignored-order");
         for (rel, body) in [
             ("src/a.ts", "a"),
             ("src/z.ts", "z"),

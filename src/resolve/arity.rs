@@ -1,5 +1,6 @@
 use super::index::DefIndex;
-use super::ladder::{resolve_ref, Resolution};
+use super::ladder::{resolve_ref, resolve_ref_with_alias_eligibility, Resolution};
+use super::levels::AliasEligibility;
 use super::scope::{FileContext, FileUsings};
 use crate::graph::FragRef;
 use std::collections::HashMap;
@@ -19,7 +20,7 @@ use std::collections::HashMap;
 // the declaration's own type reference.
 //
 // The exact pass runs only when at least two defs share the name's simple
-// form (the alias target's, for an aliased name): with one def or none, the
+// form (the alias target's, for an eligible alias): with one def or none, the
 // two ladders provably agree -- a lone def of the right arity is found at the
 // same step by both, and a lone def of another arity leaves the exact pass
 // external at every step, including the global pool it filters by arity --
@@ -34,20 +35,32 @@ pub(super) fn resolve_ref_by_arity(
     aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
 ) -> Resolution {
+    let eligibility = AliasEligibility::from_written_arity(arity.or(probe.type_arg_count));
     if let Some(n) = arity {
-        let full = aliases.get(&probe.name).unwrap_or(&probe.name);
+        let full = if eligibility.allows_alias() {
+            aliases.get(&probe.name).unwrap_or(&probe.name)
+        } else {
+            &probe.name
+        };
         let simple = full.rsplit('.').next().unwrap_or(full);
         let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
         if shared {
             probe.type_arg_count = Some(n);
-            let exact = resolve_ref(&probe, usings, ns, index, file_contexts);
-            if !matches!(exact, Resolution::External) {
+            let exact = resolve_ref_with_alias_eligibility(
+                &probe,
+                usings,
+                ns,
+                index,
+                file_contexts,
+                eligibility,
+            );
+            if !matches!(exact, Resolution::External | Resolution::SettledExternal) {
                 return exact;
             }
             probe.type_arg_count = None;
         }
     }
-    resolve_ref(&probe, usings, ns, index, file_contexts)
+    resolve_ref_with_alias_eligibility(&probe, usings, ns, index, file_contexts, eligibility)
 }
 
 // The receiver-type counterpart of `resolve_ref_by_arity`, for a probe built
@@ -83,7 +96,7 @@ pub(super) fn resolve_receiver_type(
     }
     if let Some(n) = arity {
         if n >= 1 {
-            let full = aliases.get(&probe.name).unwrap_or(&probe.name);
+            let full = &probe.name;
             let simple = full.rsplit('.').next().unwrap_or(full);
             let shared = index.simple_name_to_defs.get(simple).map_or(0, Vec::len) >= 2;
             if shared {
@@ -122,12 +135,50 @@ pub(super) fn method_arity_admits(
     member: &str,
     arg_count: usize,
 ) -> bool {
+    if let Some(admits) = lookup_admits(
+        index,
+        idx,
+        member,
+        CallArity {
+            values: arg_count,
+            type_args: None,
+        },
+    ) {
+        return admits;
+    }
     match index.member_lists[idx].method_arities.get(member) {
         Some(ranges) => ranges
             .iter()
             .any(|&(min, max)| min <= arg_count && (max == -1 || (arg_count as i64) <= max)),
         None => true,
     }
+}
+
+// The lookup view's answer to a call's arity, when the def's marks narrow the
+// overload set -- an explicit interface implementation is not a candidate for
+// a call on the declaring type, so its range cannot admit one. `None` when the
+// view is the whole set, or when a view overload carries no arity or no
+// paired type-parameter count, so the caller keeps the base answer for a fact
+// the extractor did not record.
+fn lookup_admits(index: &DefIndex, idx: usize, member: &str, call: CallArity) -> Option<bool> {
+    let overloads = index.member_lists[idx].method_params.get(member)?;
+    if !super::explicit_overloads::narrows(overloads) {
+        return None;
+    }
+    let mut admits = false;
+    for overload in overloads.iter().filter(|overload| !overload.explicit) {
+        let (min, max) = overload.arity?;
+        if let Some(written) = call.type_args {
+            let own = overload.type_params.as_ref()?;
+            if own.count != written {
+                continue;
+            }
+        }
+        if min <= call.values && (max == -1 || (call.values as i64) <= max) {
+            admits = true;
+        }
+    }
+    Some(admits)
 }
 
 // A call's own shape: its value-argument count and, when the invoked member
@@ -159,6 +210,9 @@ pub(super) fn method_call_admits(
     member: &str,
     call: CallArity,
 ) -> bool {
+    if let Some(admits) = lookup_admits(index, idx, member, call) {
+        return admits;
+    }
     let lists = &index.member_lists[idx];
     if let Some(written) = call.type_args {
         let paired = !lists.unpaired_overload_names.iter().any(|n| n == member);

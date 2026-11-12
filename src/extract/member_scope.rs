@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::qualifiers::MEMBER_SCOPE_NODES;
 use super::receivers::{add_fact, recovered_generic_fact, FactTable};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::types::Fact;
 
 // ---------------------------------------------------------------------------
@@ -98,18 +98,12 @@ impl MemberTable {
         }
     }
 
-    // Settles each misread loop as a declaration in its own right. A recovered
-    // type merges through the ordinary flat-table rule, so it agrees with an
-    // identical declaration and collapses against a different one or an
-    // existing unknown -- the same answer an ordinary explicitly typed
-    // declaration of that name gets. Without a recovered type the name is
-    // taken-but-unknown when nothing else declares it, and another
-    // declaration's fact keeps the loop body exactly as the table gave it.
+    // Every recognized declaration must contribute to the flat-table merge:
+    // an unrecovered header contributes unknown even beside an ordinary typed
+    // sibling, so no sibling fact survives by depending on traversal order.
     pub(super) fn settle_misread_loops(&mut self) {
         for (name, loop_span, fact) in std::mem::take(&mut self.misread_loops) {
-            if fact.is_some() || !self.constructs.contains_key(&name) {
-                add_fact(&mut self.facts, Some(name.clone()), fact);
-            }
+            add_fact(&mut self.facts, Some(name.clone()), fact);
             self.constructs.entry(name).or_default().push(loop_span);
         }
     }

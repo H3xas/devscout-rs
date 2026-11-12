@@ -5,13 +5,11 @@
 // HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB pointed at a scratch directory
 // outside the mapped root, so no real settings, registry or content store is
 // read or written. The fixture tree is copied, never mapped in place.
+mod test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::process::{Output, Stdio};
 
 // The default-rule files a `#[path]` attribute bypasses: rustc never
 // compiles them.
@@ -30,14 +28,10 @@ const BYPASSED: [&str; 9] = [
 const NESTED: [&str; 3] = ["tests/flight", "examples/glide", "benches/lift"];
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "scout-cli-rust-targets-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!(
+        "scout-cli-rust-targets-{prefix}"
+    )))
+    .expect("canonicalize temp dir")
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -75,7 +69,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -287,8 +281,8 @@ fn an_unchanged_map_reuses_everything() {
     let artifacts = [
         "graph/graph.json",
         "manifest.json",
-        "graph/fragments-v48.json",
-        "graph/fragments-index-v48.json",
+        "graph/fragments-v65.json",
+        "graph/fragments-index-v65.json",
         "graph/rust-crates.json",
     ];
     let before: Vec<Vec<u8>> = artifacts

@@ -19,9 +19,16 @@ cargo test
 ```
 
 `cargo test` runs the unit tests embedded in `src/` plus every integration test under
-`tests/`, including the public conformance suite described below. The suite has one test-only
-dependency, `libc`, which sets a file-size limit and the `SIGXFSZ` disposition in a child
-process on Linux and macOS. Nothing in the test suite reaches the network.
+`tests/`, including the public conformance suite described below. The suite uses `libc` to
+set a file-size limit and the `SIGXFSZ` disposition in a child process on Linux and macOS,
+and `yaml-rust2` to check the release workflow offline against the stability policy. Both
+are test-only dependencies. Nothing in the test suite reaches the network.
+
+**Native source names.** On Linux, `python3 tools/check-native-paths.py` runs the native filename
+matrix and requires every expected filesystem case to pass, with no missing or ignored cases.
+Fixture creation failure fails the test. On macOS, native filename cases are explicitly ignored
+with a reason; byte/codec/parser and native argv tests still run. macOS skips do not provide Linux
+execution evidence.
 
 **Fixtures.** Fixture sources carry no narrative headers; case notes live in the fixture
 directory's own `README.md`.
@@ -29,7 +36,49 @@ directory's own `README.md`.
 **Documented commands.** `cargo test --test documented_commands` runs every `console` block of
 `README.md`, `docs/getting-started.md` and the tracked `docs/guides/*.md` on a fresh copy of
 `docs/sample/`. If a command prints other output than its example, the test fails and names the
-page and the line. A change to a documented output updates its example in the same change.
+page, the original physical command line, the expected lines and the actual output. When a
+command exits with another status than the page declares, the test also fails. A change to a
+documented output updates its example in the same change.
+
+Console fences can stand at the top level, inside explicit blockquotes, or in one-level list
+items. Nested quotes can use spaced (`> > `) or compact (`>> `) prefixes; each nonblank body line
+and the closing fence must use the opening quote prefix consistently. For example:
+
+> ```console
+> $ devscout init --no-hooks
+> ...
+> $ devscout refs IOrderRepository
+> Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
+> ...
+> ```
+
+Lists accept decimal markers ending in `.` or `)` and unordered `-`, `+` or `*` markers followed
+by ASCII spaces. A fence can be the item's first content or follow its paragraph and a blank
+line. Body and closing lines start at the item's content column, including three spaces after
+`1. `. For example:
+
+1. Run the sample commands.
+
+   ```console
+   $ devscout init --no-hooks
+   ...
+   $ devscout refs IOrderRepository
+   Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
+   ...
+   ```
+
+Backtick and tilde fences need at least three markers. A close uses the same container and marker
+kind, at least the opening length, and only trailing whitespace. Non-console fences use the same
+closing rule, so scanning reaches later console examples. Empty structural lines are allowed.
+Only the container prefix is removed: relative output indentation, internal blank lines, literal
+leading `>`, command arguments, `? <status>` and `...` elision retain their meaning. Diagnostics
+keep original page line numbers, including after paragraphs or preceding non-console fences.
+
+Detected console declarations with inconsistent prefixes, ambiguous indentation or no matching
+close fail with `unreadable console declaration`. Existing command, status and extra info-word
+refusals still apply. Standalone indented fences have no inferred list context. Nested lists,
+combined list/quote containers, lazy quote continuation, tab-based structure, HTML/table wrappers
+and indented code blocks are outside this grammar.
 
 Before opening a pull request, run:
 
@@ -37,28 +86,48 @@ Before opening a pull request, run:
 cargo fmt --all -- --check
 cargo clippy --lib --bins
 cargo clippy --all-targets
+sh tools/check-clippy-baseline.sh origin/main
 sh tools/check-architecture.sh
+sh tools/check-architecture-selftest.sh
 sh tools/check-size-and-complexity.sh
+sh tools/check-support-matrix-since.sh
+sh tools/check-docs-hygiene.sh
+sh tools/check-docs-hygiene-selftest.sh
+python3 tools/check-markdown-links.py
+python3 -m unittest discover -s tools -p test_markdown_links.py
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) maps every module under `src/` to its responsibility and
-invariants and says where a change goes; read it before editing code, and keep its table
-current when you add, move, or remove a module. The check script fails when a module has no
-row or a row names a module that no longer exists, and CI runs it on every push.
+The docs hygiene gate checks public prose for private tracker/acceptance labels and runs the
+relative Markdown link checker. It uses Git, POSIX shell and Python 3 offline. The checker scans
+tracked Markdown using working-tree content, resolves local file/directory destinations from the
+containing page, and requires tracked targets. External URLs and heading fragments are not
+validated. The checker exits 0 for a clean scan, 1 for broken destinations and 2 when it cannot
+complete the check; either failure also fails the hygiene gate. The two self-test commands use
+isolated temporary Git repositories.
+
+[ARCHITECTURE.md](ARCHITECTURE.md) maps recursive Rust modules under `src/`, top-level
+integration-test files (`tests/*.rs`), immediate test support folders under `tests/`, and
+immediate fixture folders under `fixtures/` to their responsibilities and invariants. Read it
+before editing code. Add, move or remove each canonical backticked first-column path row in
+the same change as its path; folder rows end in `/`, and nested support/fixture files belong
+to their folder row. CI runs the checker and its isolated shell self-test on every push.
+Missing, stale, duplicate and malformed rows fail the check; prose references do not count.
 
 `cargo fmt --all -- --check` must be clean — CI enforces this on every pull request.
 
-Two clippy lints are denied and CI gates on them: `too_many_lines` at 100 lines and
-`cognitive_complexity` at 25, with the thresholds in `clippy.toml`. Both gate library and
-binary code only — CI runs `cargo clippy --lib --bins --locked`, never against `--tests`, so
-test code is exempt by design and a long or complex test function trips neither lint. A
-function under `src/` that trips either is split; an existing one that cannot be is carried
-by a single `#[allow(...)]` attribute whose `reason` says why, and `tools/size-ratchet.toml`
-caps how many of those attributes the tree may hold. That same ratchet caps every file under
-`src/` at 800 lines, except the large files it names individually at their current length.
+Two clippy lints are denied at their default thresholds: `too_many_lines` at 100 lines and
+`cognitive_complexity` at 25. The denies are crate attributes on each shipped crate root,
+guarded by `not(test)`. They gate shipped code only, so a long or complex test function
+trips neither lint, and `cargo clippy --all-targets` exits 0. A function under `src/` that
+trips either is split. An existing one that cannot be is carried by a single
+`#[allow(...)]` attribute whose `reason` says why. `tools/size-ratchet.toml` caps how many
+of those attributes the tree may hold. That same ratchet caps every file under `src/` at
+800 lines, except the large files it names individually at their current length.
 Those numbers only shrink: a new file over the limit is split, never added to the list. CI
 runs `cargo clippy --lib --bins --locked`, the ratchet check, and a self-test proving the
-check rejects an oversized file and an extra exemption.
+check rejects an oversized file and an extra exemption. CI also runs
+`sh tools/check-clippy-baseline.sh "$BASE"` against the merge base to reject added warnings across
+all targets, including tests, while allowing the existing baseline.
 
 `cargo clippy` is not otherwise a zero-warnings baseline project-wide (a pre-existing set of
 `too_long_first_doc_paragraph` / missing-backtick rustdoc lints predates this contributing
@@ -77,6 +146,50 @@ cargo deny check
 ```
 
 Its policy lives in `deny.toml` at the repo root.
+
+## Compile gate for release targets
+
+CI also compiles the shipped library and binaries on the three native targets
+that `release.yml` builds. The gate runs on a push to `main` or to a branch
+that matches `release/**`, and on a pull request whose base branch matches
+either pattern. No tag and no manual dispatch is necessary.
+
+| Runner | Target |
+| --- | --- |
+| `ubuntu-latest` | `x86_64-unknown-linux-gnu` |
+| `macos-latest` | `aarch64-apple-darwin` |
+| `windows-latest` | `x86_64-pc-windows-msvc` |
+
+Each row installs stable Rust with its target and runs one command:
+
+```sh
+cargo build --locked --lib --bins --target <target>
+```
+
+The gate compiles the library and the binaries only. It does not compile test
+targets and it does not run the test suite on macOS or Windows. `--all-targets`
+is not used, because the integration suite under `tests/` uses Unix-only APIs:
+`tests/private_status_index.rs` imports `std::os::unix::fs::PermissionsExt`.
+The gate proves that the shipped code, including the non-Unix status-reader
+fallback, builds on each platform. `cargo test` still runs in the Ubuntu
+`build-and-test` job.
+
+A failed target installation, compile or link fails its matrix row and the
+workflow conclusion. No row continues on error, and one row's failure does not
+cancel the remaining rows.
+
+## Fragment cache policy
+
+Release preparation changes the numeric fragment cache/index generation once when opening or
+preparing a release and records one cache-rebuild Upgrade bullet. Feature changes take no number:
+the build hashes the complete `src/` tree and `Cargo.lock`, including source-package builds without
+Git. Both persisted headers must match that build identity, payload form and owner before reuse.
+
+An in-flight branch merging the release target keeps its established generation. Drop the branch's
+local numeric bump, new version-history comment and duplicate upgrade notice; retain the feature
+change, adapt its tests and regenerate storage documentation if needed. A moved target alone does
+not call for another number. Within a release, a changed build replaces the same cache/index paths
+on the next `map`; the identical build stays warm on unchanged input.
 
 ## Developer Certificate of Origin
 

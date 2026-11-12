@@ -109,7 +109,7 @@ fn calls_in_macro_arguments_give_the_edges_the_same_call_would() {
 
 #[test]
 fn rust_edges_follow_every_existing_edge_and_no_fragment_changes_nothing() {
-    let root = std::env::temp_dir().join("scout-rsgraph-edges-order");
+    let root = crate::test_process::fresh_dir("scout-rsgraph-edges-order").join("missing");
     let mut graph = crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None);
     graph.edges.push(Edge::UsesType {
         from_file: "src/A.cs".into(),
@@ -117,6 +117,7 @@ fn rust_edges_follow_every_existing_edge_and_no_fragment_changes_nothing() {
         to: "App.B".into(),
         to_file: "src/B.cs".into(),
         heuristic: false,
+        inside: Default::default(),
     });
     let before = serde_json::to_string(&graph).unwrap();
     crate::rsgraph::append_rust_edges(&mut graph, &[], None);

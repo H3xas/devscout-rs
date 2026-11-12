@@ -62,212 +62,25 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
 }
 
-// The version in both cache filenames is the fragment SCHEMA version, bumped
-// whenever the extractor starts recording something old cached fragments
-// lack -- v10 added def `type_params`/`base_generic_args` and the new
-// `ctor-param` ref kind (with its `args` field), v11 added markup graph
-// facts (a `.xaml` file's fragment now carries the `x:Class` def and its
-// element/`x:Bind` refs, where every cached markup fragment before it carried
-// names only), v12 added the TS/JS reference fragment, v13 added def
-// `propertyTypes` and ref `receiverPropertyOwner` plus the ref
-// `receiverCallOwner`/`receiverCallMember` pair, plus the foreach
-// element-type fact -- no new field (it settles into the existing
-// `receiver_type`), but a cached fragment from before it can still disagree
-// with a fresh one for the same unchanged file, so it rides the same bump
-// rather than skipping it. v16 added the ref `receiverBase` flag, set only
-// for a `base.` qualifier -- a cached v15 fragment carries none, so every
-// `base.` receiver would silently resolve (or fail to resolve) as if it
-// were a plain `this.` receiver. v17 added no field: the extractor now
-// blanks the inactive arms of `#if`/`#else` groups before parsing, so a
-// cached v16 fragment of an unchanged file can carry twin defs and refs
-// from both arms that a fresh one no longer records -- the same
-// "disagrees for an unchanged file" case that moved v13, so it rides a
-// bump too. v18 added def `methodParams` and ref `receiverLambda`, the
-// untyped-lambda-parameter callee slot -- a cached v17 fragment carries
-// neither, so every per-overload parameter shape and every untyped-lambda
-// callee-slot lookup they back would silently see no candidates. v19
-// added def `overrideMethods` (the `override`-marked method names a type
-// declares) and the fragment-level `registrations` list (each two-type-argument
-// DI service registration a file's invocations record) -- a cached v18
-// fragment carries neither, so every override-chain lookup and every
-// registration-driven `implements` edge would silently see no facts. v20
-// added ref `receiverNullable` and `lambdaArgArity` -- a cached v19
-// fragment carries neither, so a `T?` receiver's own `Nullable<T>.Value`/
-// `HasValue`/`GetValueOrDefault` unwrap would silently keep resolving
-// against `T`'s own same-named member, and a delegate-shaped argument whose
-// own parameter count disagrees with a candidate's delegate parameter
-// shape would silently keep binding it. v21 fills ref `typeArgCount` on
-// every `uses-member` ref -- a cached v20 fragment carries `null` there, so
-// a member qualifier written with a type-argument list would silently keep
-// binding a same-named sibling of the WRONG arity, and a bare qualifier
-// would silently keep binding whichever same-named sibling the def index
-// happened to order first. v22 added def `baseTypeArgs` (a base's NESTED
-// generic-argument descriptors, alongside the already-flat
-// `baseGenericArgs`), the fragment-level `publishes` list (each
-// message-bus publish-site fact a file's invocations record), def
-// `propertyMessageArgs` (the single type arguments a type's own properties
-// wrap), publish `enclosingMethod` (set when a publish hands on its own
-// caller's message, which makes the enclosing method a forwarding
-// wrapper), the fragment-level `handlerRegistrations` list (each
-// one-type-argument handler registration a file's invocations record), and
-// publish sites whose message is named by the call itself under a verb
-// this engine does not ship -- a cached v21 fragment carries none of them,
-// so a nested base's inner type argument (`IConsumer<Batch<T>>`'s `T`),
-// every publish-site fact and every message vocabulary a repository
-// declares about itself would silently be missing from a reused cache.
-// v23 added def `arrayMessageBases` (the array-marked subset of a def's own
-// `bases`, for a base whose message-position argument is an array type) --
-// a cached v22 fragment carries none, so a single message and an array of
-// it would read as the same base-list argument. v22 never shipped in an
-// accepted or released build; every run that wrote one, including this
-// lane's own measurement runs, is superseded by the rename same as any
-// other generation.
-// v24 drops explicit interface implementations (`IFace.Member` declarations)
-// from a def's `methods`, `methodReturns`, `methodReturnArgs`,
-// `nonPublicMethods`, `properties` and `propertyTypes`, and from the
-// class-scope receiver facts a bare property name reads -- a cached v23
-// fragment of an unchanged file still lists them, so `this.M()`, a property
-// hop and a bare name inside the implementing type would keep binding a
-// member C# lookup never finds there.
-// v25 adds `namespace` to a plain `usings` entry: the namespace the directive
-// is declared in, which bare type-name resolution reads to consult a using
-// only at its own namespace level, after that level's types. A cached v24
-// fragment of an unchanged file carries no such key and reads every using as
-// declared at compilation-unit level, so a using written inside a namespace
-// block would lose to a type in a shallower namespace and one written in a
-// sibling block would still apply. The same generation keeps the written
-// qualifier on a publish `message` the call names itself (`new Ns.M()` is
-// `Ns.M`, no longer `M`), so the message resolves through that qualifier; a
-// cached v24 fragment of an unchanged file still carries the bare name, which
-// the call site's namespace can bind to a different same-named type.
-// v26 adds ref `methodTypeArgCount` (the length of a type-argument list
-// written on the invoked member itself), def `methodTypeArities` (each
-// overload's own type-parameter count, aligned with `methodArities`) and
-// extension-entry `typeParamCount`, and keeps two extension overloads that
-// differ only in their type-parameter count as separate entries. A cached v25
-// fragment of an unchanged file carries none of them, so `x.M<A, B>()` would
-// keep binding an `M<T>` overload C# refuses, where a fresh fragment of the
-// same file binds only an overload with two type parameters.
-// v27 adds ref `lambdaArgShape` (whether each positional lambda literal's body
-// can only produce a value, and whether its parameters are implicitly typed),
-// def `methodTypeParamSites` (where each overload's own type parameters occur
-// in its parameter types, aligned with `methodParams`) and def
-// `delegateSignature` (a delegate's return and where its type parameters
-// occur). A cached v26 fragment of an unchanged file carries none of them, so
-// `list.Any(m => true)` would keep binding an `Any(Action<F>)` or an
-// uninferable `Any<T>(FilterDelegate<IX<T>>)` overload C# refuses, where a
-// fresh fragment of the same file skips both.
-// v28 adds the Rust fragment arm (`rs: 1`). No fragment an earlier build
-// wrote changes shape; the bump exists so a build without that arm never
-// meets a Rust fragment, because one cache entry no arm accepts makes the
-// whole cache fail to parse and every file reparse on every run.
-// v29 adds Rust resolution facts (`modFiles`, `ctors`, `tests`, `impls`,
-// `uses`, `blocks`, `sites`) and module scopes extended by item macros.
-// A cached v28 Rust fragment lacks these facts, so edges of an unchanged
-// file would be missing and globs reaching an item-macro module could be
-// resolved incorrectly.
-// v30 appends Rust `modPaths` (the file a `#[path]` attribute names for a
-// `mod x;` declaration) and lists in `tests` the functions a `cfg_attr`
-// marks as tests. A cached v29 Rust fragment of an unchanged file carries
-// neither, so its `#[path]` modules would keep reaching the default file
-// rustc does not compile, and its `cfg_attr` tests would stay unmarked.
-// v31 adds `bound_defs` to a TS `import` edge: the definitions its named,
-// default and type-only bindings resolve to. The fragments themselves are
-// unchanged, but an older cache pair of an unchanged repository would let `map`
-// skip the rebuild and keep a `graph.json` whose import edges bind nothing,
-// so every TS import row would stay missing until some file changed.
-// v32 adds ref `receiverTypeQualified` and fact `qualifiedType` -- the
-// written path of a receiver's own declared type, alongside the bare last
-// segment `receiverType`/`type` already carry. A cached v31 fragment of an
-// unchanged file carries neither, so a receiver declared `Outer.Type` would
-// keep resolving through its tail, which the ladder's using and
-// graph-wide-uniqueness steps answer with whatever same-named type they
-// reach, where a fresh fragment of the same file resolves the written path.
-// v33 adds ref `argTypes`, an ordered static-type fact for each written call
-// argument, and records conversion, variance and selected result descriptors
-// in the existing `methodParams` table. A cached v32 fragment has none of
-// these facts, so a same-count overload that rejects the arguments could
-// still bind precisely ahead of an applicable base or extension method.
-// v34 records every dotted name the C# extractor builds out of a qualified
-// name's own tokens, with the whitespace, line breaks and comments between
-// them left out, so `Widgets . Widget` reads as `Widgets.Widget`. A cached
-// v33 fragment of an unchanged file keeps the raw text in its receiver and
-// type-reference fields, and no lookup matches that text: the written path
-// reaches the ladder with trivia inside it, the last-dot split yields a name
-// with a blank or a comment in it, and every precise edge the name earned
-// degrades to a bare-name guess. A fresh extraction of the same unchanged
-// bytes disagrees, which is why the pair has to move.
-// v35 records an interpolated string argument under its own descriptor and marks a type declared
-// `[InterpolatedStringHandler]` in the `methodParams` table. A cached v33 fragment has neither, and
-// a cached v34 pair carries the other change's facts only, so a map that reused either would still
-// compare the interpolated string as a plain `string` and veto the overload C# selects.
-// v36 adds no extraction field: it stamps the pair with the worktree that
-// wrote it, and changes the file shape from a bare rel-keyed object to an
-// `{owner, entries}` one. The owner is the writing worktree's Git
-// administrative directory, so a fragment another worktree extracted is
-// never reused here even when the relative path and the content key both
-// match: another worktree's scope and its own configuration are what those
-// bytes were read under. A v35 payload carries no owner and does not parse
-// as this generation either, so the bump is also what stops a pre-stamp
-// cache from being read.
-// v37 records identifier-argument publish sites for unguarded dispatch-root
-// verbs. A cached v36 fragment of an unchanged file lacks those records, so
-// its newly admitted calls would still produce no hop until re-extracted.
-// v38 appends import-equals, export-equals, namespace re-export and dynamic
-// import facts to TS fragments. Older fragments cannot supply those facts.
-// v39 is another extractor change's generation (file-scope TS/JS
-// declarations), so it is skipped here rather than reused for different facts.
-// v40 scopes every C# member-table entry to the constructs that declare it and
-// enters `var (…)` deconstruction names as taken-but-unknown. A cached v38
-// fragment of an unchanged file still types a bare argument or receiver from a
-// declaration its use never sees, so a map reusing it would keep vetoing the
-// overload C# selects.
-// v41 appends the transport configuration sites a C# file states. A cached v40
-// fragment of an unchanged file carries none, so a map reusing it would record
-// no transport fact for that file.
-// v42 appends the `@Component` facts of a TS file and adds the `.html`
-// template fragment. A cached v41 fragment of an unchanged component carries
-// no members and no template, so a map reusing it would give no template edge.
-// v43 joins the v42 facts with the file-scope TS/JS declarations and local
-// references that v39 carried on its own. A cached v42 fragment has no local
-// declarations, and a cached v39 one has no v40-v42 facts, so neither is reused.
-// v44 moves how a default export binds: a cached v43 fragment of a file whose
-// `export { X as default }` clause names a local declaration carries no
-// `default` name, so a map reusing it would keep the importer unbound.
-// v45 records the declaring namespace of each `using` alias: a cached v44
-// fragment carries none, so it reads every alias at compilation-unit level,
-// and an alias declared in an outer namespace block would lose to a plain
-// using of that block in a map that reused it.
-// v46 records the receiver name of a transport site whose receiver the walked
-// file does not bind, and binds the names C# binds without a readable type
-// (pattern, `out`, `catch`, query and deconstruction names) as untyped. A
-// cached v45 fragment of an unchanged file carries neither, so it still
-// records no site for a receiver declared in another part or in a class base,
-// and still types a use from a same-named field the language never binds
-// there. A fresh extraction of the same bytes disagrees on both, which is why
-// the pair has to move: the recorded sites of an unchanged file change.
-// v47 separates a concrete IIFE declaration from a same-name literal
-// `require` binding. A cached v46 fragment of an unchanged file records no
-// definition for the shadowed declaration and no reference to it, so a map
-// reusing it would keep that declaration and its calls missing.
-// v48 recovers the declared type of a `foreach` loop variable the grammar
-// reads as a comparison (`foreach (Box<Item> x in xs)`). A cached v47
-// fragment of an unchanged file records no type for that variable, so a map
-// reusing it would keep it taken-but-unknown and leave every overload choice
-// that depends on it fail-open.
-// The rename IS the invalidation mechanism:
-// pre-bump caches stop being found, every file reparses
-// once, no reader carries version-compat logic. Writers delete every
-// superseded generation (see `remove_superseded_caches`).
+/// Path to the TypeScript resolution-input sidecar for `root`.
+///
+/// Holds the inputs the last rebuild's TypeScript resolution read. `map`
+/// compares it with a fresh read to notice a configuration edit, which moves
+/// no graph source.
+pub fn ts_inputs_path(root: &Path) -> PathBuf {
+    graph_dir(root).join(layout::TS_INPUTS_FILE)
+}
+
+// Release preparation advances the paired filename generation once. Source
+// changes within that release invalidate both headers through the build identity.
 pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
     graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
 }
 
 /// The fragment generation this build reads and writes.
 ///
-/// Parsed from the cache file name: the rename IS the invalidation mechanism,
-/// so the number a reader reports can only ever be the one this build's own
-/// path carries.
+/// Parsed from the release-named cache path. Build identities govern reuse within
+/// that release without changing this numeric provenance.
 pub fn fragment_generation() -> u32 {
     layout::FRAGMENT_CACHE_FILE
         .trim_start_matches("fragments-v")
@@ -378,6 +191,40 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v46.json",
     "fragments-v47.json",
     "fragments-index-v47.json",
+    "fragments-v48.json",
+    "fragments-index-v48.json",
+    "fragments-v49.json",
+    "fragments-index-v49.json",
+    "fragments-v50.json",
+    "fragments-index-v50.json",
+    "fragments-v51.json",
+    "fragments-index-v51.json",
+    "fragments-v52.json",
+    "fragments-index-v52.json",
+    "fragments-v53.json",
+    "fragments-index-v53.json",
+    "fragments-v54.json",
+    "fragments-index-v54.json",
+    "fragments-v55.json",
+    "fragments-index-v55.json",
+    "fragments-v56.json",
+    "fragments-index-v56.json",
+    "fragments-v57.json",
+    "fragments-index-v57.json",
+    "fragments-v58.json",
+    "fragments-index-v58.json",
+    "fragments-v59.json",
+    "fragments-index-v59.json",
+    "fragments-v60.json",
+    "fragments-index-v60.json",
+    "fragments-v61.json",
+    "fragments-index-v61.json",
+    "fragments-v62.json",
+    "fragments-index-v62.json",
+    "fragments-v63.json",
+    "fragments-index-v63.json",
+    "fragments-v64.json",
+    "fragments-index-v64.json",
 ];
 
 pub(crate) fn remove_superseded_caches(root: &Path) {

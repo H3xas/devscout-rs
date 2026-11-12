@@ -1,0 +1,3679 @@
+{
+  "schemaVersion": 1,
+  "base": "7203cda3430d9535f3f4d031363f982b68037b14",
+  "tree": "806b0f995b9bfbb1e081922fa213b24ef79229ac",
+  "productionSourceIdentity": "a1b6df830eef8e422efdfef4dd4cdab168ed6c3a",
+  "compiler": "18.2.10",
+  "options": {
+    "preserveWhitespaces": true
+  },
+  "manifestDigest": "411fd6e1ae81cc48a2eed793801b33d01cd803148f3b87446cebf68532b47b06",
+  "versions": {
+    "node": "v23.11.0",
+    "npm": "10.9.2",
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  },
+  "totals": {
+    "templates": 151,
+    "propertyOccurrences": 551,
+    "targetAgreements": 0,
+    "wrongTargets": 0,
+    "missingOccurrences": 0,
+    "extraOccurrences": 0,
+    "parserFailures": 42,
+    "devscoutRefusals": 242,
+    "unrepresented": 551
+  },
+  "breakdown": {
+    "source:upstream": {
+      "templates": 45,
+      "propertyOccurrences": 54,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 4,
+      "devscoutRefusals": 65,
+      "unrepresented": 54
+    },
+    "form:containers": {
+      "templates": 34,
+      "propertyOccurrences": 172,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 4,
+      "devscoutRefusals": 61,
+      "unrepresented": 172
+    },
+    "form:ref": {
+      "templates": 23,
+      "propertyOccurrences": 141,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 4,
+      "devscoutRefusals": 30,
+      "unrepresented": 141
+    },
+    "form:structural": {
+      "templates": 11,
+      "propertyOccurrences": 27,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 0,
+      "devscoutRefusals": 14,
+      "unrepresented": 27
+    },
+    "form:let": {
+      "templates": 14,
+      "propertyOccurrences": 38,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 2,
+      "devscoutRefusals": 22,
+      "unrepresented": 38
+    },
+    "form:if": {
+      "templates": 36,
+      "propertyOccurrences": 356,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 2,
+      "devscoutRefusals": 144,
+      "unrepresented": 356
+    },
+    "source:zorro": {
+      "templates": 1,
+      "propertyOccurrences": 90,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 0,
+      "devscoutRefusals": 3,
+      "unrepresented": 90
+    },
+    "source:material": {
+      "templates": 1,
+      "propertyOccurrences": 28,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 0,
+      "devscoutRefusals": 4,
+      "unrepresented": 28
+    },
+    "source:generated": {
+      "templates": 48,
+      "propertyOccurrences": 290,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 9,
+      "devscoutRefusals": 136,
+      "unrepresented": 290
+    },
+    "form:for": {
+      "templates": 32,
+      "propertyOccurrences": 234,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 5,
+      "devscoutRefusals": 127,
+      "unrepresented": 234
+    },
+    "form:boundaries": {
+      "templates": 58,
+      "propertyOccurrences": 90,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 30,
+      "devscoutRefusals": 35,
+      "unrepresented": 90
+    },
+    "source:boundaries": {
+      "templates": 56,
+      "propertyOccurrences": 89,
+      "targetAgreements": 0,
+      "wrongTargets": 0,
+      "missingOccurrences": 0,
+      "extraOccurrences": 0,
+      "parserFailures": 29,
+      "devscoutRefusals": 34,
+      "unrepresented": 89
+    }
+  },
+  "identityMetrics": "unrepresented: no original declaration/occurrence trace; agreement/wrong/missing/extra counts are unmeasurable, not zero-error claims",
+  "artifacts": [
+    {
+      "path": "oracle.json",
+      "sha256": "5d8132193404404efd5693eb7d6e7f0e6582a6c83ddc9918729006536d5a1cf0"
+    },
+    {
+      "path": "product.json",
+      "sha256": "91020bd2dd0ef6497f8384126d18a4cc4a0d7a83c6345b9869b967722b2c0051"
+    }
+  ],
+  "differences": [
+    {
+      "id": "upstream-145",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-166",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-188",
+      "identity": "unrepresented",
+      "occurrenceCount": 4,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-211",
+      "identity": "unrepresented",
+      "occurrenceCount": 6,
+      "projection": [
+        {
+          "key": "name:2",
+          "expected": 2,
+          "actual": 1
+        },
+        {
+          "key": "name:5",
+          "expected": 2,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-242",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-260",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-271",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-298",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-314",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-330",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 9,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-360",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [
+        {
+          "key": "value:3",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-378",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-395",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-419",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-429",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-440",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-454",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-467",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-480",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-493",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-506",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-521",
+      "identity": "unrepresented",
+      "occurrenceCount": 9,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 13,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 17,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 18,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-573",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-593",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 13,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 17,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 18,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-654",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-674",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-690",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-712",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 7,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-734",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-752",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-766",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-782",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-798",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-814",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "\"viewport\" trigger with no parameters can only be placed on an @defer that has a @placeholder block with exactly one root element node",
+          "start": 24,
+          "end": 32
+        }
+      ],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-834",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "\"viewport\" trigger with no parameters can only be placed on an @defer that has a @placeholder block with exactly one root element node",
+          "start": 53,
+          "end": 61
+        }
+      ],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-850",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "\"viewport\" trigger with no parameters can only be placed on an @defer that has a @placeholder block",
+          "start": 49,
+          "end": 57
+        }
+      ],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-867",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "\"viewport\" trigger with no parameters can only be placed on an @defer that has a @placeholder block with exactly one root element node",
+          "start": 57,
+          "end": 65
+        }
+      ],
+      "refusals": [
+        {
+          "line": 3,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-883",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 6,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-901",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-919",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 4,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 5,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-939",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "upstream-956",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-963",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-970",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "upstream-978",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "count:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "zorro-103",
+      "identity": "unrepresented",
+      "occurrenceCount": 90,
+      "projection": [
+        {
+          "key": "nzShowArrow:25",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "hasFeedback:25",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "status:25",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "isMaxTagCountSet:25",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "hasFeedback:37",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "status:37",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "nzAllowClear:44",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "nzDisabled:44",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "listOfValue:44",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "$any:51",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "$any:52",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 25,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 37,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 44,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "material-select",
+      "identity": "unrepresented",
+      "occurrenceCount": 28,
+      "projection": [
+        {
+          "key": "empty:8",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "customTrigger:12",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 8,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 10,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 12,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 14,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "loop-context",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "i:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "n:1",
+          "expected": 0,
+          "actual": 1
+        },
+        {
+          "key": "$first:1",
+          "expected": 0,
+          "actual": 1
+        },
+        {
+          "key": "$last:1",
+          "expected": 0,
+          "actual": 1
+        },
+        {
+          "key": "$even:1",
+          "expected": 0,
+          "actual": 1
+        },
+        {
+          "key": "$odd:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "conditional-siblings",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "user$:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "other:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "user:1",
+          "expected": 3,
+          "actual": 4
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "let-forward-self",
+      "identity": "unrepresented",
+      "occurrenceCount": 6,
+      "projection": [
+        {
+          "key": "value:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "reference-forward",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "ref:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "reference-template",
+      "identity": "unrepresented",
+      "occurrenceCount": 4,
+      "projection": [
+        {
+          "key": "inner:1",
+          "expected": 2,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "first-declaration",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "nearest-later",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "inner:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 0,
+          "actual": 4
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "switch-siblings",
+      "identity": "unrepresented",
+      "occurrenceCount": 6,
+      "projection": [
+        {
+          "key": "choice:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "first:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 2,
+          "actual": 3
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "defer-siblings",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "ready:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 4,
+          "actual": 5
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "content-fallback",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "ordinary-elements",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "source:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "event-local",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "no-track",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "item:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "@for loop must have a \"track\" expression",
+          "start": 0,
+          "end": 22
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "crossing",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing tag \"div\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags",
+          "start": 35,
+          "end": 41
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 41,
+          "end": 42
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "else-alias",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "alias:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "\"as\" expression is only allowed on the primary @if block",
+          "start": 33,
+          "end": 41
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "bad-alias",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "i:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unknown \"let\" parameter variable \"missing\". The allowed variables are: $index, $first, $last, $even, $odd, $count",
+          "start": 24,
+          "end": 39
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-alias",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "i:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Duplicate \"let\" parameter variable \"$count\"",
+          "start": 24,
+          "end": 50
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "structural-host",
+      "identity": "unrepresented",
+      "occurrenceCount": 4,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "structural-for",
+      "identity": "unrepresented",
+      "occurrenceCount": 4,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "template-host",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "x:1",
+          "expected": 2,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "encoded-delimiters",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "x:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [@let x = source; {{{x}}}] in encoded-delimiters.html@0:0",
+          "start": 0,
+          "end": 38
+        }
+      ],
+      "refusals": []
+    },
+    {
+      "id": "literal-delimiters",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "unclosed-let",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "x:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Incomplete @let declaration \"x\". @let declarations must be written as `@let <name> = <value>;`",
+          "start": 0,
+          "end": 21
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "unclosed-block",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "x:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unclosed block \"if\"",
+          "start": 0,
+          "end": 12
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-0",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-1",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-2",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-3",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-4",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-5",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-6",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-7",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-8",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-9",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-10",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-11",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-12",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-13",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-14",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-15",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-16",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-17",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-18",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-19",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-20",
+      "identity": "unrepresented",
+      "occurrenceCount": 5,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 2
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-21",
+      "identity": "unrepresented",
+      "occurrenceCount": 7,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 3
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-22",
+      "identity": "unrepresented",
+      "occurrenceCount": 11,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 4
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "nested-23",
+      "identity": "unrepresented",
+      "occurrenceCount": 13,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "flag:1",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "key": "x:1",
+          "expected": 1,
+          "actual": 5
+        },
+        {
+          "key": "ix:1",
+          "expected": 0,
+          "actual": 2
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-compare-tight",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "Opening tag \"b}}\" not terminated.",
+          "start": 3,
+          "end": 19
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-compare-tight",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-compare-spaced",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-attr-compare-spaced",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-compare-multiline",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "Opening tag \"b}}\" not terminated.",
+          "start": 4,
+          "end": 20
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-compare-multiline",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-compare-lte",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-attr-compare-lte",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-object-tight",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 15,
+          "end": 16
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-object-tight",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{key: title}}}] in boundary-attr-object-tight.html@0:10",
+          "start": 10,
+          "end": 26
+        },
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{key: title}}}] in boundary-attr-object-tight.html@0:10",
+          "start": 33,
+          "end": 44
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-object-spaced",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-attr-object-spaced",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-object-nested",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 23,
+          "end": 24
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 24,
+          "end": 25
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-object-nested",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{outer: {key: title}}}}] in boundary-attr-object-nested.html@0:10",
+          "start": 10,
+          "end": 35
+        },
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{outer: {key: title}}}}] in boundary-attr-object-nested.html@0:10",
+          "start": 10,
+          "end": 35
+        },
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{outer: {key: title}}}}] in boundary-attr-object-nested.html@0:10",
+          "start": 42,
+          "end": 53
+        },
+        {
+          "message": "Parser Error: Missing expected } at the end of the expression [{{{outer: {key: title}}}}] in boundary-attr-object-nested.html@0:10",
+          "start": 42,
+          "end": 53
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-object-array",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-attr-object-array",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-close-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-close-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-close-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-close-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-close-escaped",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-close-escaped",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "label:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "suffix:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-block-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-block-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-block-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-block-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-markup-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 11,
+          "end": 12
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 12,
+          "end": 13
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-markup-single",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-markup-close",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing tag \"b\". It may happen when the tag has already been closed by another tag. For more info see https://www.w3.org/TR/html5/syntax.html#closing-elements-that-have-implied-end-tags",
+          "start": 3,
+          "end": 7
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 12,
+          "end": 13
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 13,
+          "end": 14
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-markup-close",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-markup-comment",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 22,
+          "end": 23
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 23,
+          "end": 24
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-markup-comment",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-markup-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 11,
+          "end": 12
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 12,
+          "end": 13
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-markup-double",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-nested-call",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "fn:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "title:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-nested-call",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "fn:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "title:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-text-string-opener",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-attr-string-opener",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-text-unicode-prefix",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "title:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-attr-unicode-prefix",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "title:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-block-literal-then-real",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "flag:2",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        },
+        {
+          "line": 2,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-unterminated-quote",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-unterminated-quote-newline",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-unterminated-interpolation",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-bad-expression-then-valid",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Unexpected end of expression: {{ a + }}\n{{ later }} at the end of the expression [{{ a + }}\n{{ later }}] in boundary-bad-expression-then-valid.html@0:0",
+          "start": 0,
+          "end": 21
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-mismatched-nesting",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:2",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Missing expected ) at column 4 in [{{ (a] }}\n{{ later }}] in boundary-mismatched-nesting.html@0:0",
+          "start": 0,
+          "end": 21
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-stray-close",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "later:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 0,
+          "end": 1
+        },
+        {
+          "message": "Unexpected closing block. The block may have been closed earlier. If you meant to write the } character, you should use the \"&#125;\" HTML entity instead.",
+          "start": 1,
+          "end": 2
+        }
+      ],
+      "refusals": []
+    },
+    {
+      "id": "boundary-ordinary-markup",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-comments",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-raw-text",
+      "identity": "unrepresented",
+      "occurrenceCount": 1,
+      "projection": [],
+      "parserDiagnostics": [],
+      "refusals": []
+    },
+    {
+      "id": "boundary-feature-if",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "flag:1",
+          "expected": 1,
+          "actual": 0
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-feature-for",
+      "identity": "unrepresented",
+      "occurrenceCount": 3,
+      "projection": [
+        {
+          "key": "items:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "item:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-feature-let",
+      "identity": "unrepresented",
+      "occurrenceCount": 2,
+      "projection": [
+        {
+          "key": "title:1",
+          "expected": 1,
+          "actual": 0
+        },
+        {
+          "key": "item:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "control-flow-block"
+        }
+      ]
+    },
+    {
+      "id": "boundary-feature-template-literal",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Unexpected token Lexer Error: Unexpected character [`] at column 2 in expression [ `hello ${title}` ] at column 3 in [{{ `hello ${title}` }}] in boundary-feature-template-literal.html@0:0",
+          "start": 0,
+          "end": 22
+        },
+        {
+          "message": "Parser Error: Lexer Error: Unexpected character [`] at column 2 in expression [ `hello ${title}` ] at column 3 in [{{ `hello ${title}` }}] in boundary-feature-template-literal.html@0:0",
+          "start": 0,
+          "end": 22
+        },
+        {
+          "message": "Parser Error: Lexer Error: Unexpected character [`] at column 17 in expression [ `hello ${title}` ] at column 18 in [{{ `hello ${title}` }}] in boundary-feature-template-literal.html@0:0",
+          "start": 0,
+          "end": 22
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    },
+    {
+      "id": "boundary-feature-power",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [
+        {
+          "key": "a:1",
+          "expected": 0,
+          "actual": 1
+        },
+        {
+          "key": "b:1",
+          "expected": 0,
+          "actual": 1
+        }
+      ],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Unexpected token * at column 5 in [{{ a ** b }}] in boundary-feature-power.html@0:0",
+          "start": 0,
+          "end": 12
+        }
+      ],
+      "refusals": []
+    },
+    {
+      "id": "boundary-feature-in",
+      "identity": "unrepresented",
+      "occurrenceCount": 0,
+      "projection": [],
+      "parserDiagnostics": [
+        {
+          "message": "Parser Error: Unexpected token 'in' at column 8 in [{{ 'key' in obj }}] in boundary-feature-in.html@0:0",
+          "start": 0,
+          "end": 18
+        }
+      ],
+      "refusals": [
+        {
+          "line": 1,
+          "reason": "unparsed-expression"
+        }
+      ]
+    }
+  ]
+}

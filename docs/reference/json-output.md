@@ -11,6 +11,11 @@ added to these answers over time (`schema_version` and `why` are themselves two 
 an existing key is never renamed, removed, or given a different meaning without `schema_version`
 changing.
 
+The `at` answer has its own shape, described under [`at`](#at): it shares the `schema_version`
+and `outcome` keys, and it carries no `next`, `why` or `freshness` key.
+
+A `batch` record has its own shape too, described under [`batch`](#batch).
+
 ## `schema_version`
 
 `schema_version` is the version of the answer *shape* -- not of the graph (`graph.json` carries
@@ -18,8 +23,29 @@ its own, unrelated `GRAPH_SCHEMA_VERSION`), and not of the CLI. It is always the
 every object this document covers, so a consumer reading keys positionally sees it before
 anything else.
 
-Today it is always `1`. It bumps only when an existing key is renamed, removed, or given a
+Shared query answers use version `2`. It bumps only when an existing key is renamed, removed, or given a
 different meaning; adding a new key -- the ordinary way this contract grows -- never bumps it.
+
+## Source paths and identifiers
+
+UTF-8 source paths retain their strings. A Unix source path with non-UTF-8 bytes is an object:
+
+```json
+{"encoding":"unix-bytes","hex":"7372632fff2e7473"}
+```
+
+The lowercase hex encodes the complete repository-relative native path. A file-derived identifier
+in that file is `{"file":{"encoding":"unix-bytes","hex":"7372632fff2e7473"},"symbol":"run"}`.
+Ordinary identifiers remain strings. These shapes apply to nested answers, candidates, declaration
+sites, endpoints, test and impact rows, and references to the same identity. Source text and raw
+import text keep their existing content decoding; they are not path encodings.
+
+Human output quotes native filename bytes with an explicit `unix-bytes` label. Use UTF-8 symbol
+queries and candidate picks to read these files. Encoded keys and output objects are not CLI or
+batch input syntax; direct native path arguments are unsupported. Suggested commands contain only
+arguments the UTF-8 input grammar can express. Repository roots, configured scopes and required
+project/configuration paths must still be UTF-8. The separate batch envelope and experimental
+`at` answer keep their own versions; an embedded shared query answer uses version 2.
 
 ## `outcome`
 
@@ -82,6 +108,138 @@ Nothing in the JSON changed to make that possible -- the totals were always here
 output now states them rather than leaving a capped table looking complete. The
 [CLI reference](cli.md#output-formats) describes the line and the `next:` trailer under it.
 
+## `at`
+
+`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names `at`; see the
+[stability page](stability.md#experimental). It parses the current bytes of the file at query
+time and reads no index, so its answer carries no `next`, no `why` and no `freshness` key.
+
+The answer is one object, with its keys in this order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | Always `1`. |
+| `file` | The repository-relative file, with `/` separators. |
+| `line` | The line asked for. |
+| `chain` | The declarations that hold the line, innermost first. Empty when none does. |
+| `parseErrors` | `true` when the parse tree holds an error or missing node, so the spans come from the recovered tree. |
+| `outcome` | `hit` with exit code 0 on a non-empty chain, `zero-hit` with exit code 3 on an empty one. |
+
+Each `chain` row has its keys in this order: `kind`, `name`, `startLine`, `endLine` and `depth`.
+`depth` counts the rows that hold the row, so the outermost row is `0`.
+
+For TypeScript and JavaScript methods, `name` uses the decoded value of a quoted key:
+`handlers."onSubmit"` becomes `handlers.onSubmit`, and `'a\u0062'` names `ab`.
+A computed key containing only a string or non-BigInt number literal also loses its brackets:
+`['foo']` names `foo`, `["a\u0062"]` names `ab`, and `[0x10]` names `0x10`.
+Comments and whitespace around that literal are ignored. Numbers keep their source spelling,
+including `1.5`, `1e2` and `1_000`; they are not evaluated or canonicalized.
+
+Other computed expressions keep their complete source spelling, including brackets: `[key]`,
+`['f' + 'oo']`, `[-1]`, `[('foo')]`, `` [`foo`] `` and `[1n]` remain unchanged.
+If a declaration or key is damaged, or the string decoder refuses a value, the method keeps its
+original raw name and existing row behavior. For example, `'\uD800'` retains its quotes and
+escape rather than publishing an unpaired surrogate. `parseErrors` still reports only the parser's
+result. A valid empty key keeps an empty name segment, so `handlers['']()` names `handlers.`.
+Nested declarations inherit normalized method segments. Pair-bound functions, arrows and object
+qualifiers retain their existing naming rules. JSON escapes decoded control characters as usual;
+text output uses the same decoded value through its existing renderer.
+
+For TypeScript, TSX and JavaScript classes, methods, fields and getters/setters, an attached
+decorator run starts the inclusive span at its first decorator. Intervening line/block comments
+and blank lines belong to that span; a comment before the first decorator stays outside.
+The end remains the declaration's parser end. Export keywords before the first decorator do
+not move that start. Undecorated declarations retain their existing boundaries.
+
+A decorated non-callable or uninitialized field yields a class-qualified `property` row.
+A direct arrow/function field retains `arrow`/`function`, and each getter/setter remains a
+separate `method` row. A decorated object-valued property adds one row and one depth level;
+its descendants include the property name once. Undecorated scalar fields add no row;
+other undecorated field behavior is unchanged.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository. Line 11 of that fixture is inside `CountItems`.
+
+```
+devscout at InMemoryCatalogStore.cs:11 --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "file": "InMemoryCatalogStore.cs",
+  "line": 11,
+  "chain": [
+    {
+      "kind": "method",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore.CountItems",
+      "startLine": 9,
+      "endLine": 12,
+      "depth": 1
+    },
+    {
+      "kind": "class",
+      "name": "Widgetworks.Catalog.InMemoryCatalogStore",
+      "startLine": 5,
+      "endLine": 18,
+      "depth": 0
+    }
+  ],
+  "parseErrors": false,
+  "outcome": "hit"
+}
+```
+
+## `batch`
+
+`batch` is Experimental. If `SCOUT_EXPERIMENTAL` does not name `batch`, the verb refuses. The
+[stability page](stability.md#experimental) gives the tier rules. It reads lines from stdin. Each line is one JSON
+array of strings: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, without
+the program name. `-C <dir>` pairs can come before the verb, and they start from the directory
+that the batch started in.
+
+Each line gets one record on stdout: one JSON object on one line. The records come in input order,
+and each record is written before the batch reads the next line. A record has its keys in this
+order:
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | The version of the record shape, separate from the `schema_version` of a query answer. Always `1`. |
+| `line` | The one-based number of the input line. |
+| `argv` | The array that the line holds. For a line that holds no array of strings, `null`. |
+| `exit` | The exit status of the single call with the same arguments. |
+| `stdout` | The stdout text of that single call. |
+| `stderr` | The stderr text of that single call, the freshness warning and the zero-hit note included. |
+
+The record carries no `outcome` key. The `stdout` of a `--json` line holds the answer with its own
+`outcome`.
+
+A line that is not one JSON array of one or more strings gets a usage record: `exit` is `2`,
+`stdout` is the `batch` usage with a newline, and `stderr` is empty. A line whose verb is not one
+of the five gets the same usage record, with the array in `argv`. A usage record runs nothing.
+JSON white space can come before and after the array, and a last line without a newline counts.
+
+The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
+git repository, with these three input lines:
+
+```
+SCOUT_EXPERIMENTAL=batch devscout batch < lines.jsonl
+```
+
+```jsonl
+["refs","ICatalogStore","--compact"]
+["find","NoSuchName"]
+["map"]
+```
+
+The batch writes these three records:
+
+```jsonl
+{"schema_version":1,"line":1,"argv":["refs","ICatalogStore","--compact"],"exit":0,"stdout":"Widgetworks.Catalog.ICatalogStore  (interface)  1 inbound (showing 1)\ndef: ICatalogStore.cs:3\nin:inherits (1):\n  InMemoryCatalogStore.cs:5\nsummary: edges=1 shown=1 dropped=0 ambiguous=0\nnext: devscout tests Widgetworks.Catalog.ICatalogStore | devscout impact ICatalogStore.cs\n","stderr":""}
+{"schema_version":1,"line":2,"argv":["find","NoSuchName"],"exit":3,"stdout":"no matches for \"NoSuchName\" (run 'devscout map' if manifest is missing)\n","stderr":"devscout find: zero hits — the manifest was searched and nothing matched. Not an error; fall back to text search (rg/grep) rather than rephrasing.\n"}
+{"schema_version":1,"line":3,"argv":["map"],"exit":2,"stdout":"usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests\n","stderr":""}
+```
+
 ## The `ambiguous` envelope
 
 `refs`, `read`, `impact` and `tests` share one JSON shape for `ambiguous`, whichever of the two
@@ -102,7 +260,7 @@ devscout refs Manifest --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "outcome": "ambiguous",
   "query": "Manifest",
   "candidates": [
@@ -121,7 +279,7 @@ devscout refs Stow --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "outcome": "ambiguous",
   "query": "Stow",
   "candidates": [
@@ -147,7 +305,7 @@ always belongs to exactly one candidate.
 
 `next` is the union of the sections' own `next` lists, by the same merge the `members` wrapper
 applies to its members. `outcome` is `hit` when at least one section is, and `zero-hit` otherwise,
-with exit code 0 or 3 to match. `schema_version` stays 1 and the `outcome` set keeps its four
+with exit code 0 or 3 to match. `schema_version` stays 2 and the `outcome` set keeps its four
 values: `sections` is a `status`, not a fifth outcome.
 
 The example below is a real run of `devscout refs Stow --pick all --json` on
@@ -159,7 +317,7 @@ devscout refs Stow --pick all --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "sections",
   "query": "Stow",
   "sections": [
@@ -167,12 +325,12 @@ devscout refs Stow --pick all --json
       "pick": 1,
       "candidate": { "owner": "Nautical.Crew.Hold", "name": "Stow", "file": "Hold.cs", "line": 5 },
       "answer": {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "members",
         "query": "Stow",
         "members": [
           {
-            "schema_version": 1,
+            "schema_version": 2,
             "status": "resolved",
             "query": "Nautical.Crew.Hold.Stow",
             "id": "Nautical.Crew.Hold.Stow",
@@ -206,12 +364,12 @@ devscout refs Stow --pick all --json
       "pick": 2,
       "candidate": { "owner": "Nautical.Crew.IHold", "name": "Stow", "file": "IHold.cs", "line": 5 },
       "answer": {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "members",
         "query": "Stow",
         "members": [
           {
-            "schema_version": 1,
+            "schema_version": 2,
             "status": "resolved",
             "query": "Nautical.Crew.IHold.Stow",
             "id": "Nautical.Crew.IHold.Stow",
@@ -321,6 +479,20 @@ side-effect or `export *` statement binds no name and yields no `import` row; it
 calls still answer as `call` rows. A `graph.json` written before the field existed loads and
 answers with no `import` table until the next `map` rewrites it.
 
+**`inside`.** In `graph.json` schema 4, an edge of the nine inbound kinds (`inherits`,
+`uses-type`, `uses-member`, `import`, `call`, `jsx-use`, `dispatch`, `implements` and `overrides`)
+carries `inside` as its last key when its reference lies inside the declaration of its target in
+the same file. The value `"target"` marks a reference inside the target's own declaration. The
+value `"enum"` marks a reference to an enum member that lies inside the declaration of its enum
+but outside the member. `map` decides from the parser points it records in the fragment cache. So
+a reference from a sibling declaration or from top-level code on the first or last line of the
+declaration gets no key. An edge without a recorded point, which is a compiler-discovered
+`uses-member` edge or an inline Angular template edge, gets the key when its line is inside the
+line span of the target. `read` hides each row whose edge has the key: `"target"` always, and
+`"enum"` only when `read` names the enum itself. `refs` and the other verbs do not read the key,
+and no query answer shows it. On a schema-3 `graph.json`, `read` hides a row when its line is
+inside the line span of the declaration, until the next `map` rebuilds the graph.
+
 **Unresolved TypeScript imports.** `graph.json` schema 3 appends `unresolved_imports` only when a
 declared-mode scope has imports without an indexed implementation target. A row has `from_file`,
 `from_line`, `target` (the source specifier) and one closed `reason`; see the
@@ -336,7 +508,7 @@ and neither the attribute nor the project vouch reaches it. Such a row
 writes `via: "path"` where a project-vouched row writes `via: "project"`, and the default
 renderer marks it ` (test path)`. `impact`'s `testsAffected` reads the same definition.
 
-None of these additions changes `schema_version`; it stays `1`.
+None of these additions changes the query-answer [schema_version](#schema_version).
 
 `why` is derived entirely from what the graph already persists on the edge that produced the row:
 its kind, and, for a `uses-member` edge, its `tier` (`ext`, `guess`, or absent, meaning precise).
@@ -371,19 +543,28 @@ query.
 | `"stale"` | The index is behind the working tree. | `indexedHead`, `currentHead` (both full-length, unlike the truncated stderr warning), `changedFiles` (indexed files and configuration inputs whose bytes differ from the indexed bytes, plus added and deleted relevant files) |
 | `"unknown"` | Freshness could not be established either way. | `reason`, one of the words below |
 
-`freshness.reason` is one of five words:
+`freshness.reason` is one of six words:
 
 | `reason` | Meaning |
 | --- | --- |
-| `"no-index-state"` | No `index-state.json`, or one this build cannot certify: an index built by 0.9.0, an interrupted one, or a corrupt one. The stderr line distinguishes a missing record, which stays silent, from an uncertifiable one, which asks for a re-run. |
-| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a `git status` record whose path is not UTF-8 and has the shape of an indexed file or a configuration input, because the index cannot name that path. |
+| `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
+| `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
+| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
-| `"index-changed"` | The record or one of the two artifacts changed while the query ran, or a `map` is running or was interrupted. |
+| `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
 
-`changedFiles` counts files by their bytes, never by size or modification time, and includes
+Freshness requires a usable digest table matching the published generation, even on a clean
+working tree. A copied or restored artifact with a different file identity is uncertifiable;
+equal bytes do not repair its certificate. Static metadata failures give rebuild advice without
+claiming movement during the query. An observed transition takes precedence over a static failure.
+
+`changedFiles` counts files by their bytes, never by size or modification time. It includes the
 configuration inputs that model discovery reads: an edited `.csproj`, `Directory.Build.props` or
-`Cargo.toml`, and a new file the walk would index.
+`Cargo.toml`, and a new file the walk would index. It also includes the inputs that TypeScript
+resolution reads: a `tsconfig.json`, a `tsconfig.base.json`, a relative `extends` target, and the
+`package.json` and `pnpm-workspace.yaml` files of a package walk. An `extends` target that was
+missing at map time counts when it appears. A file that Git ignores is not counted.
 
 Both stderr and `--json` come from one validation per invocation, so they describe one reading of
 one moment. Every verdict but a genuinely fresh index and two silent cases has its own stderr
@@ -420,6 +601,10 @@ This key is additive under the forward-compatibility rule above: it is new, appe
 
 ## Angular template reads
 
+Local declarations follow Angular 18.2.x, pinned to 18.2.10. They produce no member edge
+and no `unknown-member` row. An uncertain scope region gives `unparsed-expression` and no
+speculative member rows; an unbounded region refuses the complete template.
+
 A `refs` or `read` member answer whose owner is a TypeScript class carries
 `"memberReads":"angular-templates-only"` in each member object, just before `next`. Its rows are
 Angular template reads only, because TypeScript member reads are not indexed. The text and
@@ -432,8 +617,8 @@ the line are absent from every other answer, C# member answers included.
 
 | `reason` | The site |
 |---|---|
-| `control-flow-block` | a line that opens a built-in control flow block (`@if`, `@for`, `@switch`, `@defer`, `@let`, ...). The markup inside the block is still scanned. |
-| `unparsed-expression` | a binding or interpolation expression the scanner cannot parse |
+| `control-flow-block` | a specifically unmodeled header whose surrounding scope is proven. Supported built-in blocks bind normally. |
+| `unparsed-expression` | a binding, event, microsyntax or interpolation expression that the scanner cannot parse or refuses whole, for example a use of `this` outside the [bound forms](../explanation/resolution.md#angular-templates) |
 | `template-url-unresolved` | a literal `templateUrl` that names no file in the indexed root |
 | `template-url-non-literal` | a `templateUrl` whose value is not one plain string literal |
 | `unknown-member` | a read that is not a template local, not `true`, `false`, `null`, `undefined`, `this` or `$any`, and not a member of the component class. A member inherited from a base class is one. |
@@ -441,10 +626,20 @@ the line are absent from every other answer, C# member answers included.
 
 `stats.ts.template_unsupported_count` is the row count, also omitted when zero. A repository
 without a component class has neither key. Template edges count in
-`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version,
-and `schema_version` stays `1`.
+`stats.edges_by_kind.uses-member`. These graph additions do not change the graph schema version
+or the query-answer [schema_version](#schema_version).
 
 ## `bus-hop`
+
+A publish site is a call whose callee is a member access (`a.M(…)`, `this.M(…)`, `base.M(…)`), a
+bare identifier or generic name (`M(…)`, `M<T>(…)`), or a conditional member binding
+(`a?.M(…)`). All three callee kinds follow the same verb and message rules.
+
+A publish-method name whose first word is `Handle` or `Bind` is excluded by the word rule,
+including for member-access calls. These guard words intentionally remove previously admitted
+member-call `bus-hop` rows such as `HandlePublish` and `BindSend`. `HandlerPublish` and
+`BindingSend` remain admitted by the word rule: `Handle` and `Bind` are not whole words at the
+start of those names.
 
 `refs`/`read`'s `bus` table is a separate, always-built table (`RefsModel.bus`, after `memberRefs`
 and before `outcome` on the top-level JSON object) combining every inbound (this symbol is the
@@ -526,12 +721,12 @@ devscout refs CountItems --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "members",
   "query": "CountItems",
   "members": [
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "status": "resolved",
       "query": "CountItems",
       "id": "Widgetworks.Catalog.InMemoryCatalogStore.CountItems",
@@ -585,7 +780,7 @@ devscout read InMemoryCatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "resolved",
   "query": "InMemoryCatalogStore",
   "id": "Widgetworks.Catalog.InMemoryCatalogStore",
@@ -666,7 +861,7 @@ devscout impact ICatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "query": "ICatalogStore",
   "status": "resolved",
   "kind": "symbol",
@@ -729,7 +924,7 @@ devscout tests InMemoryCatalogStore --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "resolved",
   "query": "InMemoryCatalogStore",
   "symbol": "Widgetworks.Catalog.InMemoryCatalogStore",
@@ -777,4 +972,4 @@ in path order:
 The key is a file-name hint and not test evidence. A name match means the file and the symbol share
 a stem. It does not mean that the file tests the symbol. A consumer must not read `nameHint` as
 coverage. A symbol with at least one row carries no `nameHint` key at all. So does a file reached
-over a possible route. `schema_version` stays `1`.
+over a possible route. `schema_version` stays `2`.

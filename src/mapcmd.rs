@@ -125,6 +125,7 @@ pub use options::MapOptions;
 
 // The per-language reparse dispatch lives in its own sibling file,
 // `mapcmd/dispatch.rs`, for the same ceiling reason.
+mod compat;
 mod dispatch;
 
 /// Counts + timing `devscout map`'s CLI line reports, plus the scoped-merge
@@ -246,15 +247,16 @@ fn with_ensured_source(entry: &Value) -> Value {
 }
 // The pathspecs a `map` reads `git status` over: the scope, and every
 // configuration input the relevance predicate accepts -- the ancestor
-// directories' props and csproj files, plus whatever the previous record
-// certified, so a recorded input outside the scope's own pathspecs still
+// directories' props, csproj and tsconfig files, plus whatever a record
+// certifies, so a recorded input outside the scope's own pathspecs still
 // reports its own edits.
-fn map_pathspecs(scope: &[String], prior_config_inputs: &[String]) -> Vec<String> {
+fn map_pathspecs<'a>(
+    scope: &[String],
+    config_inputs: impl IntoIterator<Item = &'a String>,
+) -> Vec<String> {
     let mut specs = freshness::status::scope_pathspecs(scope);
     specs.extend(freshness::relevance::config_pathspecs(scope));
-    for rel in prior_config_inputs {
-        specs.push(format!(":(literal){rel}"));
-    }
+    specs.extend(freshness::relevance::input_pathspecs(scope, config_inputs));
     specs
 }
 
@@ -285,9 +287,10 @@ fn plan_entry(
     rel: &str,
     graph_index: &graph::OrderedMap<i64>,
     prior_index: &HashMap<String, Value>,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
 ) -> PlanEntry {
     let prior_entry = prior_index.get(rel).cloned();
-    let Ok(bytes) = fs::read(root.join(rel)) else {
+    let Ok(bytes) = crate::repo_path::source_path(root, rel).and_then(fs::read) else {
         return PlanEntry {
             rel: rel.to_string(),
             cache_key: 0,
@@ -312,11 +315,7 @@ fn plan_entry(
         })
         .unwrap_or(false);
     let heuristic = walk::default_purpose_detailed_in(&text).text;
-    let parsed = if reusable {
-        None
-    } else {
-        dispatch::reparse(rel, &text)
-    };
+    let parsed = if reusable { None } else { reparse(rel, &text) };
     PlanEntry {
         rel: rel.to_string(),
         cache_key,
@@ -332,12 +331,17 @@ fn plan_entry(
 /// graph.rs (resolve + graph) and manifest.rs. `scope_dirs` is the CLI's
 /// positional dir arguments with `--refresh` already stripped (module header) --
 /// an empty slice means "no explicit scope".
-#[allow(
-    clippy::too_many_lines,
-    reason = "one ordered pipeline stage by stage (walk, extract, resolve, manifest); the stages share state that would only be split apart by an artificial seam"
-)]
 pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Result<MapReport> {
-    let scope = manifest::scope_for(
+    map_with_extractor(root, scope_dirs, opts, &dispatch::reparse)
+}
+
+fn map_with_extractor(
+    root: &Path,
+    scope_dirs: &[String],
+    opts: MapOptions,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
+) -> io::Result<MapReport> {
+    let mut scope = manifest::scope_for(
         root,
         if scope_dirs.is_empty() {
             None
@@ -347,18 +351,53 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     )
     .map_err(io_err)?;
 
-    // The lock and this run's identity, held until the report is returned: two
-    // `map` runs over one repository serialize here rather than interleave.
-    let session = freshness::publish::begin(root)?;
+    scope = scope
+        .iter()
+        .map(|dir| crate::repo_path::normalize_scope(root, dir))
+        .collect::<io::Result<_>>()?;
 
-    // The prior record decides how much of the previous run this one may
-    // reuse. Only the worktree that published an index may reuse its manifest
-    // entries or trust its graph, and only while the graph on disk is still the
-    // one that record certified.
-    let prior_record = match freshness::record::read_record(root) {
+    // The lock and this run's identity, held until the report is returned: two
+    // `map` runs over one repository serialize here rather than interleave. The
+    // marker follows at once, so the run that holds the lock is the run every
+    // other process sees.
+    let mut session = freshness::publish::begin(root)?;
+
+    // The prior record is read once, just before the marker replaces it, and
+    // that one read decides how much of the previous run this one may reuse.
+    // The marker lands before the HEAD read, the status read and the walk, so a
+    // query, the read hook or `export` running beside any of them sees a map in
+    // progress rather than the prior publication.
+    let prior_record = match session.mark_in_progress()? {
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
+
+    let result = map_locked(root, scope, opts, &mut session, prior_record, reparse);
+    if result.is_err() {
+        // Still under the lock. Before the first artifact write this puts the
+        // prior record back; after it, it does nothing and the marker stays. A
+        // failed restore also leaves the marker, and the run's own error is the
+        // one worth reporting.
+        let _ = session.restore_prior();
+    }
+    result
+}
+
+// The locked run, from the marker to the published record. Only the worktree
+// that published an index may reuse its manifest entries or trust its graph,
+// and only while the graph on disk is still the one `prior_record` certified.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one ordered publication pipeline shares the map session and input snapshots"
+)]
+fn map_locked(
+    root: &Path,
+    mut scope: Vec<String>,
+    opts: MapOptions,
+    session: &mut freshness::publish::MapSession,
+    prior_record: Option<freshness::record::Record>,
+    reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
+) -> io::Result<MapReport> {
     // A root with no Git administrative directory keeps its state privately
     // under `<root>/.scout`, where no sibling worktree can reach it, so its
     // previous manifest is always its own and it publishes no record to say so.
@@ -367,6 +406,28 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         (None, None) => true,
         _ => false,
     };
+    session.validate_prior_paths()?;
+    let prior_manifest = manifest::read_manifest(root).map_err(io_err)?;
+    if let Some(manifest) = prior_manifest.as_ref() {
+        if manifest.get("path_encoding").and_then(Value::as_str) == Some(manifest::PATH_ENCODING)
+            && !manifest::has_current_paths(manifest)
+        {
+            return Err(io::Error::other(
+                "invalid repository-relative path encoding",
+            ));
+        }
+    }
+    let mut fragment_pair = graph::read_fragment_pair_for_reuse(root)?;
+    let compatible = compat::reusable(
+        root,
+        prior_manifest.as_ref(),
+        prior_record.as_ref(),
+        fragment_pair.usable,
+    )?;
+    if !compatible {
+        scope = compat::rebuild_scope(root, scope, prior_manifest.as_ref())?;
+    }
+    let prior_mine = prior_mine && compatible;
     let prior_config_inputs: Vec<String> = prior_record
         .as_ref()
         .filter(|_| prior_mine)
@@ -379,8 +440,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     let status0 = freshness::status::git_status_paths(root, &pathspecs, None).ok();
     // One ignore set for the whole run, so the source walk and both model
     // discoveries cannot disagree about a path. It is computed before the first
-    // artifact write, so a query that cannot be answered fails the run and
-    // leaves the prior publication as it was.
+    // artifact write, so a query that cannot be answered fails the run and the
+    // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
     let files = walk::list_source_files(root, &scope, &ignored)?;
 
@@ -388,7 +449,6 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // prior entries" (no error either way; `find_in_manifest`'s stricter
     // behavior on a missing `entries` key does NOT apply here -- `map` never
     // errors on this, only `find` does).
-    let prior_manifest = manifest::read_manifest(root).map_err(io_err)?;
     let prior_entries: Vec<(String, Value)> = if prior_mine {
         prior_manifest
             .as_ref()
@@ -401,10 +461,12 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     };
     let prior_index: HashMap<String, Value> = prior_entries.iter().cloned().collect();
 
-    // The reuse index (`graph::read_fragments_index`) -- read once, reused for
-    // every file's fragment-freshness check below. Its own owner stamp empties
-    // it when another worktree wrote it, so nothing crosses worktrees.
-    let graph_index = graph::read_fragments_index(root);
+    // One admitted pair supplies both planning and rebuild, so a valid index
+    // cannot skip extraction for a missing or incompatible cached fragment.
+    if !compatible {
+        fragment_pair = Default::default();
+    }
+    let graph_index = &fragment_pair.index;
 
     // ---- one read per file, in parallel (rayon) -------------------------
     // See the module header's "Parallel extraction determinism" section: the
@@ -413,9 +475,12 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // order regardless of which worker finished which file first.
     let mut plan: Vec<PlanEntry> = files
         .par_iter()
-        .map(|rel| plan_entry(root, rel, &graph_index, &prior_index))
+        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, reparse))
         .collect();
 
+    if !compatible && plan.iter().any(|entry| entry.digest.is_none()) {
+        return Err(io::Error::other("source unreadable during index rebuild"));
+    }
     let per_file: Vec<Option<dispatch::ParsedFile>> =
         plan.iter_mut().map(|p| p.parsed.take()).collect();
     let (purposes, fresh_fragments) = dispatch::fold(per_file);
@@ -514,6 +579,7 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
             Value::array(scope.iter().cloned().map(Value::string).collect()),
         ),
         ("entries", Value::Object(entries)),
+        ("path_encoding", Value::string(manifest::PATH_ENCODING)),
     ]);
 
     let graph_files: Vec<GraphFile> = plan
@@ -533,8 +599,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // parsed, which are the bytes the record will certify.
     let mut config_digests: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
-    let project_model =
-        project::discover_with_digests(root, &scope, &ignored, &mut config_digests)?;
+    let mut project_inputs = project::inputs::ProjectInputSnapshot::new(root)?;
+    let project_model = project::discover_for_map(root, &scope, &ignored, &mut project_inputs)?;
     // The enriched-lane decision (`semantic::decide_lane`): the layer
     // resolution may use, if any, and the `stats.lane` record this run owes.
     let lane = crate::semantic::decide_lane(root, opts.no_semantic);
@@ -551,6 +617,15 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         &rs_files,
         &mut config_digests,
     )?;
+    // Read before the rebuild decision, because a configuration edit moves no
+    // fragment key; the rebuild resolves from this same read.
+    let ts_files: Vec<&str> = graph_files
+        .iter()
+        .map(|f| f.rel.as_str())
+        .filter(|rel| crate::parse::ts_grammar_for(rel).is_some())
+        .collect();
+    let ts_read = crate::tsgraph::TsResolution::read(root, ts_files);
+    crate::tsgraph::record_inputs(root, &scope, &ts_read.inputs, &mut config_digests);
 
     // Rebuild for a changed source index, a changed project or Cargo model, an
     // owed enriched-lane record, or a graph this run cannot certify as its own:
@@ -563,23 +638,38 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
             .is_none_or(|r| r.artifacts.graph == graph_on_disk);
     // The settings files and project usings transport facts read are no
     // graph source either; their sidecar is what notices an edit to one.
-    let transport_inputs = crate::transport::discover(root, project_model.as_ref(), &files);
-    let changed = !graph_trusted
-        || graph::index_is_stale(&graph_index, &graph_files)
+    let transport_inputs =
+        crate::transport::discover(root, project_model.as_ref(), &files, &mut project_inputs);
+    project_inputs.record_for_map(&mut config_digests)?;
+    let changed = !compatible
+        || !fragment_pair.usable
+        || !graph_trusted
+        || graph::index_is_stale(graph_index, &graph_files)
         || project::sidecar_differs(root, project_model.as_ref())
         || crate::rsgraph::crates::sidecar_differs(root, crates.as_ref())
         || crate::transport::sidecar_differs(root, &transport_inputs)
+        || crate::tsgraph::sidecar_differs(root, &ts_read.inputs)
         || lane.forces_rebuild();
 
-    // From here every write belongs to the new generation, so the record
-    // becomes a marker first: a reader that arrives mid-run -- or after a crash
-    // -- sees a run in progress, never a record certifying a half-written pair.
-    session.mark_in_progress()?;
+    if config_digests.keys().any(|key| key.contains('\0'))
+        || transport_inputs
+            .units
+            .iter()
+            .flat_map(|unit| &unit.settings)
+            .any(|settings| settings.file.contains('\0'))
+    {
+        return Err(io::Error::other("configuration paths must be valid UTF-8"));
+    }
+    // The first artifact write. From here every write belongs to the new
+    // generation, so an error keeps the marker the run wrote after the lock: a
+    // reader that arrives later -- or after a crash -- sees a run in progress,
+    // never a record certifying a half-written pair.
+    session.begin_artifact_writes();
 
     manifest::write_manifest(root, &manifest_value)?;
 
     let graph_start = Instant::now();
-    let outcome = graph::rebuild_graph_with_crates(
+    let outcome = graph::rebuild_with_pair(
         root,
         &graph_files,
         &fresh_fragments,
@@ -588,6 +678,8 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
         Some(&lane),
         crates.as_ref(),
         Some(&transport_inputs),
+        Some(&ts_read),
+        fragment_pair,
     )?;
     let graph_seconds = graph_start.elapsed().as_secs_f64();
 
@@ -600,28 +692,33 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
     // restored before the run ended is still a file whose bytes this index did
     // not see. Either read failing leaves the union unknown, and the record
     // then publishes without it -- uncertifiable, which is the honest answer.
-    // A relevant-shaped non-UTF-8 path in either read does the same: the index
-    // cannot name it, so it cannot be recorded as dirty, and dropping it would
-    // publish a set that hides an edit.
-    let status2 = freshness::status::git_status_paths(root, &pathspecs, None).ok();
+    // An unsupported configuration path leaves that union unknown: recording
+    // its display spelling could hide an edit to another native identity.
+    let pathspecs2 = map_pathspecs(&scope, config_digests.keys());
+    let status2 = freshness::status::git_status_paths(root, &pathspecs2, None).ok();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
         (Some(t0), Some(t2)) => {
             let relevant_lossy = [t0, t2].iter().any(|status| {
                 status
                     .lossy
                     .iter()
-                    .any(|p| freshness::relevance::is_relevant_non_utf8(p, &scope))
+                    .any(|p| freshness::relevance::is_watched_non_utf8(p, &scope, &config_digests))
             });
             if relevant_lossy {
                 None
             } else {
-                let mut union: std::collections::BTreeSet<String> = t0
+                let union: std::collections::BTreeSet<String> = t0
                     .utf8
                     .union(&t2.utf8)
-                    .filter(|p| freshness::relevance::is_relevant(p, &scope))
+                    .chain(t0.native.union(&t2.native))
+                    .filter(|p| freshness::relevance::is_watched(p, &scope, &config_digests))
                     .cloned()
                     .collect();
-                Some(std::mem::take(&mut union).into_iter().collect())
+                {
+                    let mut paths: Vec<_> = union.into_iter().collect();
+                    paths.sort_by(|left, right| crate::repo_path::cmp_keys(left, right));
+                    Some(paths)
+                }
             }
         }
         _ => None,
@@ -629,6 +726,7 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
 
     // The digest table first, the record last, both by atomic rename: the
     // record is what tells a reader the pair it names is complete.
+    project_inputs.certify()?;
     if session.owner().is_some() {
         session.write_digests(&digests)?;
         session.publish(
@@ -668,18 +766,9 @@ pub fn map_repo(root: &Path, scope_dirs: &[String], opts: MapOptions) -> io::Res
 mod tests {
     use super::*;
     use crate::freshness::relevance::is_within_scope;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-mapcmd-test-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-mapcmd-test-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {
@@ -1106,7 +1195,7 @@ mod tests {
     fn invalid_utf8_byte_is_read_lossily_not_dropped() {
         // Regression: a stray CP1252 byte (0x97, em-dash) inside a `//` comment
         // must not cause the whole file to be silently excluded from extraction
-        // (see `read_source_lossy`'s doc comment).
+        // (the same rule as the query side's `query::source::LineCache`).
         let root = temp_dir("lossy-utf8");
         let path = root.join("src/Weird.cs");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1302,6 +1391,7 @@ mod tests {
                 ("built_at_head", built_at_head),
                 ("scoped_dirs", scoped_dirs),
                 ("entries", Value::Object(entries)),
+                ("path_encoding", Value::string(manifest::PATH_ENCODING)),
             ]),
         )
         .unwrap();
@@ -1355,3 +1445,10 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 }
+
+#[cfg(test)]
+mod release_cache_tests;
+
+#[cfg(test)]
+#[path = "mapcmd/usings_tests.rs"]
+mod usings_tests;

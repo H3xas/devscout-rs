@@ -8,7 +8,8 @@ use crate::extract;
 
 use super::artifact::{write_graph, Graph, GRAPH_SCHEMA_VERSION};
 use super::cache::{
-    read_fragments_cache, write_fragments_cache, write_fragments_index, FragmentCacheEntry,
+    read_fragment_pair, write_fragments_cache, write_fragments_index, FragmentCacheEntry,
+    FragmentPair,
 };
 use super::fragment_types::{AnyFragment, Fragment, HtmlFragment};
 use super::lane::LaneStats;
@@ -127,6 +128,11 @@ fn write_rust_crates(
 /// enriched-lane decision, which supplies the layer resolution may use and
 /// the `stats.lane` record written with the graph; the caller is expected to
 /// have folded its `forces_rebuild` into `changed` as well.
+///
+/// # Errors
+///
+/// A rebuild returns `InvalidData` naming the source when a graph file has
+/// neither a matching cached fragment nor a fresh fragment, before writing artifacts.
 pub fn rebuild_graph(
     root: &Path,
     graph_files: &[GraphFile],
@@ -144,6 +150,7 @@ pub fn rebuild_graph(
         lane,
         None,
         None,
+        None,
     )
 }
 
@@ -154,6 +161,14 @@ pub fn rebuild_graph(
 /// `transport` is the run's transport inputs, mirrored into the
 /// `transport_inputs_path` sidecar; `None` leaves that sidecar untouched and
 /// assembles transport facts with no SDK usings and no settings files.
+///
+/// `ts` is the TypeScript resolution `map` read, which the rebuild resolves
+/// from and mirrors into the `ts_inputs_path` sidecar; `None` reads it during
+/// resolution and leaves that sidecar untouched.
+///
+/// # Errors
+///
+/// Like [`rebuild_graph`], rejects missing fragments before writing artifacts.
 #[allow(
     clippy::too_many_arguments,
     reason = "the rebuild takes each independently discovered model `map` folded into `changed`"
@@ -167,12 +182,43 @@ pub fn rebuild_graph_with_crates(
     lane: Option<&crate::semantic::LaneDecision>,
     crates: Option<&crate::rsgraph::crates::RustCrates>,
     transport: Option<&crate::transport::TransportInputs>,
+    ts: Option<&crate::tsgraph::TsResolution>,
 ) -> io::Result<RebuildOutcome> {
-    if !changed && graph_json_path(root).exists() && graph_schema_is_current(root) {
+    rebuild_with_pair(
+        root,
+        graph_files,
+        fresh_fragments,
+        changed,
+        model,
+        lane,
+        crates,
+        transport,
+        ts,
+        read_fragment_pair(root),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the admitted pair accompanies the independently discovered resolution inputs"
+)]
+pub(crate) fn rebuild_with_pair(
+    root: &Path,
+    graph_files: &[GraphFile],
+    fresh_fragments: &HashMap<String, AnyFragment>,
+    changed: bool,
+    model: Option<&crate::project::ProjectModel>,
+    lane: Option<&crate::semantic::LaneDecision>,
+    crates: Option<&crate::rsgraph::crates::RustCrates>,
+    transport: Option<&crate::transport::TransportInputs>,
+    ts: Option<&crate::tsgraph::TsResolution>,
+    pair: FragmentPair,
+) -> io::Result<RebuildOutcome> {
+    if pair.usable && !changed && graph_json_path(root).exists() && graph_schema_is_current(root) {
         return Ok(RebuildOutcome::NotRebuilt);
     }
 
-    let cache = read_fragments_cache(root);
+    let cache = pair.cache;
     // Split at the door: the shapes share no field beyond `defs`, and letting
     // one resolver see another's names would resolve a C# type reference onto
     // a same-named TypeScript const. Rust fragments reach no resolver at all;
@@ -189,7 +235,12 @@ pub fn rebuild_graph_with_crates(
             Some(entry) if entry.mtime == f.mtime => Some(entry.fragment.clone()),
             _ => fresh_fragments.get(&f.rel).cloned(),
         };
-        let Some(fragment) = fragment else { continue };
+        let fragment = fragment.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("missing graph fragment for {}", f.rel),
+            )
+        })?;
         match &fragment {
             AnyFragment::Cs(c) => merged_cs.push((f.rel.clone(), c.clone())),
             AnyFragment::Ts(t) => merged_ts.push((f.rel.clone(), t.clone())),
@@ -205,17 +256,19 @@ pub fn rebuild_graph_with_crates(
         );
     }
 
-    let mut graph = crate::resolve::resolve_graph_with_model(
+    let mut graph = crate::resolve::resolve_graph_with_read(
         root,
         &merged_cs,
         &merged_ts,
         model,
         lane.and_then(crate::semantic::LaneDecision::layer),
+        ts,
     );
     crate::tsgraph::append_templates(&merged_ts, &merged_html, &mut graph);
     crate::semantic::record_lane(lane, &mut graph.stats);
     crate::rsgraph::append_rust(&mut graph, &merged_rs);
     crate::rsgraph::append_rust_edges(&mut graph, &merged_rs, crates);
+    super::mark_inside(&mut graph);
     let no_inputs = crate::transport::TransportInputs::default();
     graph.transport = crate::transport::assemble(
         root,
@@ -229,6 +282,7 @@ pub fn rebuild_graph_with_crates(
     crate::transport::write_sidecar(root, transport, any_site)?;
     write_project_units(root, model)?;
     write_rust_crates(root, crates)?;
+    crate::tsgraph::write_sidecar(root, ts.map(|read| &read.inputs))?;
     write_fragments_cache(root, &new_cache)?;
     write_fragments_index(root, &new_cache)?;
     remove_superseded_caches(root);

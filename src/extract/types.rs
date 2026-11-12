@@ -7,6 +7,8 @@
 // call-graph resolution.
 // ---------------------------------------------------------------------------
 
+use super::point::{Extent, Point};
+
 /// Represents `DefRecord`.
 pub struct DefRecord {
     /// The id value.
@@ -35,6 +37,8 @@ pub struct DefRecord {
     /// and is NOT a field for this purpose. Same no-accessibility-filter
     /// rule as `properties`.
     pub fields: Vec<String>,
+    /// Private property and field names in source order, retained for site-aware lookup.
+    pub private_members: Vec<String>,
     /// (method name, declared return type NAME) pairs in
     /// FIRST-declaration source order, parallel to `methods` (same
     /// `is_recorded_method` predicate, so the two can never drift). The
@@ -180,6 +184,13 @@ pub struct DefRecord {
     /// reason `method_returns` is one: the serialized key order is
     /// significant. Appended LAST of all, after `method_arities`.
     pub method_params: Vec<(String, Vec<Vec<String>>)>,
+    /// Per method name, the ascending positions of that name's explicit
+    /// interface implementations in its `methodParams` overload list -- see
+    /// `explicit_overloads::raw_explicit_overloads`. A name with no explicit
+    /// implementation keeps no entry, so a def that declares none keeps its
+    /// exact fragment bytes. Appended LAST of all at serialization, after
+    /// `privateMembers`, and omitted when empty.
+    pub explicit_overloads: Vec<(String, Vec<usize>)>,
     /// Declared method names carrying the literal `override` modifier,
     /// source order, deduped. Appended LAST of all, after `method_params`.
     /// Consulted only by the resolver's member-level `overrides` pass,
@@ -223,6 +234,8 @@ pub struct DefRecord {
     pub delegate_signature: Option<DelegateSignature>,
     /// 1-based last line of the complete declaration node.
     pub end_line: usize,
+    /// The parser points of the node that gives `line` and `end_line`.
+    pub extent: Extent,
 }
 
 /// One overload's own-type-parameter sites, one list per parameter.
@@ -488,6 +501,8 @@ pub struct RefRecord {
     /// One type fact per written value argument, in source order. A missing
     /// slot means its type cannot be established from the available facts.
     pub arg_types: Option<Vec<Option<ArgTypeRecord>>>,
+    /// The parser start point of the node that gives `line`.
+    pub at: Option<Point>,
 }
 
 /// The descriptor an interpolated string argument records instead of `string`.

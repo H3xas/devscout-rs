@@ -31,7 +31,9 @@ pub(super) fn materialize(
     let probe = type_probe(owner, ns, &r.outer_types);
     let idx = match resolve_ref(&probe, &ctx.usings, ns, index, contexts) {
         Resolution::Resolved(idx, _) => idx,
-        Resolution::External => return bcl_member_type(owner, member, *call).map(str::to_string),
+        Resolution::External | Resolution::SettledExternal => {
+            return bcl_member_type(owner, member, *call).map(str::to_string)
+        }
         Resolution::Ambiguous(_, _) => return None,
     };
     let lists = &index.member_lists[idx];
@@ -40,11 +42,12 @@ pub(super) fn materialize(
         {
             recorded
         } else {
-            if lists
-                .method_params
-                .get(member)
-                .is_some_and(|overloads| overloads.len() != 1)
-            {
+            if lists.method_params.get(member).is_some_and(|overloads| {
+                // An explicit interface implementation is not a candidate
+                // for a call on the declaring type, so a lookup view of one
+                // overload still settles the return type.
+                super::explicit_overloads::lookup(overloads).len() != 1
+            }) {
                 return None;
             }
             let mut result = lists.method_returns.get(member)?.clone();
@@ -81,12 +84,14 @@ pub(super) fn materialize(
     if *call
         && descriptor.contains('*')
         && lists.method_params.get(member).is_none_or(|overloads| {
-            overloads.iter().any(|overload| {
-                overload
-                    .type_params
-                    .as_ref()
-                    .is_none_or(|own| own.count > 0)
-            })
+            super::explicit_overloads::lookup(overloads)
+                .into_iter()
+                .any(|overload| {
+                    overload
+                        .type_params
+                        .as_ref()
+                        .is_none_or(|own| own.count > 0)
+                })
         })
     {
         // The descriptor uses the same wildcard for the receiver's and the
@@ -104,9 +109,9 @@ pub(super) fn materialize(
 fn special_type(overloads: Option<&Vec<super::index::MethodOverloadParams>>) -> Option<String> {
     let overloads = overloads?;
     let first = overloads.first()?.params.first()?;
-    (overloads
-        .iter()
-        .all(|entry| entry.params.as_slice() == [first.as_str()]))
+    (overloads.iter().all(|entry| {
+        entry.params.len() == 1 && super::descriptor_input::equivalent(&entry.params[0], first)
+    }))
     .then(|| first.clone())
 }
 

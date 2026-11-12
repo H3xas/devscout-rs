@@ -8,6 +8,9 @@
 
 #![allow(dead_code)]
 
+#[path = "../test_process/mod.rs"]
+mod test_process;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,10 +27,8 @@ pub const CALLER_FILE: &str = "src/Caller.cs";
 pub const COMPILATION_FINGERPRINT: &str = "1111111111111111111111111111111111111111";
 
 fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("scout-lane-{prefix}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+    fs::canonicalize(test_process::fresh_dir(&format!("scout-lane-{prefix}")))
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -130,7 +131,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -175,7 +176,7 @@ impl Fixture {
             shim_dir.display(),
             env::var("PATH").unwrap_or_default()
         );
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -187,7 +188,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.repo)
             .output()

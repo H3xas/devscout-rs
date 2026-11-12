@@ -5,6 +5,8 @@
 //! Every test drives the compiled binary in a throwaway repository, because
 //! which files land in the index is a property of one invocation.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -94,16 +96,22 @@ fn artifacts_under(fx: &Fixture, paths: &[&str]) -> Vec<(String, Option<Vec<u8>>
 }
 
 fn run_with_path(fx: &Fixture, args: &[&str], path: &str) -> Output {
-    Command::new(fixture::rust_bin())
+    let mut command = test_process::devscout_command();
+    command
         .args(args)
         .current_dir(&fx.root)
         .env("HOME", &fx.home)
         .env("XDG_CONFIG_HOME", &fx.home)
         .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
         .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
-        .env("PATH", path)
-        .output()
-        .expect("devscout must run")
+        .env("PATH", path);
+    // The sandbox carries its own global configuration, so the run reads that
+    // one instead of the operator's, which the helper turns off.
+    let global = fx.home.join(".gitconfig");
+    if global.is_file() {
+        command.env("GIT_CONFIG_GLOBAL", global);
+    }
+    command.output().expect("devscout must run")
 }
 
 fn real_git() -> String {
@@ -414,9 +422,6 @@ fn ignored_output_ac_4_failed_query_refuses_and_keeps_the_prior_index() {
     let empty = shim_dir(&fx, "shim-empty", "printf 'a\\0\\0'; exit 0");
     assert_refused_query_keeps_the_index(&fx, &path_with(&empty));
 
-    let non_utf8 = shim_dir(&fx, "shim-non-utf8", "printf 'out/\\377\\0'; exit 0");
-    assert_refused_query_keeps_the_index(&fx, &path_with(&non_utf8));
-
     let unterminated = shim_dir(&fx, "shim-unterminated", "printf 'build/'; exit 0");
     assert_refused_query_keeps_the_index(&fx, &path_with(&unterminated));
 }
@@ -477,7 +482,13 @@ fn ignored_output_ac_5_model_discovery_skips_ignored_project_files() {
 
     assert_eq!(
         record_config_inputs(&fx),
-        vec!["src/App.csproj"],
+        vec![
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "src/App.csproj",
+            "src/Directory.Build.props",
+            "src/Directory.Build.targets",
+        ],
         "an ignored project file is neither read nor certified"
     );
     let units: serde_json::Value =
@@ -513,7 +524,15 @@ fn ignored_output_ac_5_ancestor_scan_honours_the_ignore_set() {
 
     assert_eq!(
         record_config_inputs(&fx),
-        vec!["src/app/App.csproj"],
+        vec![
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "src/Directory.Build.props",
+            "src/Directory.Build.targets",
+            "src/app/App.csproj",
+            "src/app/Directory.Build.props",
+            "src/app/Directory.Build.targets",
+        ],
         "the narrow scope's ancestor scan reads no ignored child"
     );
 }

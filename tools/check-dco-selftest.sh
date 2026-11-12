@@ -8,7 +8,14 @@
 # are the real code under test.
 set -eu
 
-cd "$(dirname "$0")/.."
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$self_dir/.."
+
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-dco-selftest" git || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-dco-selftest.sh" "${BASH:-sh}" || exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

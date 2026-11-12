@@ -1,0 +1,282 @@
+[
+  {
+    "id": "text-compare-tight",
+    "source": "{{a<b}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-compare-tight",
+    "source": "<p title=\"{{a<b}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-compare-spaced",
+    "source": "{{a < b}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-compare-spaced",
+    "source": "<p title=\"{{a < b}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-compare-multiline",
+    "source": "{{a\n<b}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-compare-multiline",
+    "source": "<p title=\"{{a\n<b}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-compare-lte",
+    "source": "{{a<=b}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-compare-lte",
+    "source": "<p title=\"{{a<=b}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-object-tight",
+    "source": "{{{key: title}}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-object-tight",
+    "source": "<p title=\"{{{key: title}}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-object-spaced",
+    "source": "{{ {key: title} }}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-object-spaced",
+    "source": "<p title=\"{{ {key: title} }}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-object-nested",
+    "source": "{{{outer: {key: title}}}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-object-nested",
+    "source": "<p title=\"{{{outer: {key: title}}}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-object-array",
+    "source": "{{[{key: title}, suffix]}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-object-array",
+    "source": "<p title=\"{{[{key: title}, suffix]}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-close-single",
+    "source": "{{label + '}}' + suffix}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-close-single",
+    "source": "<p title=\"{{label + '}}' + suffix}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-close-double",
+    "source": "{{label + \"}}\" + suffix}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-close-double",
+    "source": "<p title='{{label + \"}}\" + suffix}}'></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-close-escaped",
+    "source": "{{label + 'a\\'}}' + suffix}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-close-escaped",
+    "source": "<p title=\"{{label + 'a\\'}}' + suffix}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-block-single",
+    "source": "{{'@if (x) {' + title}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-block-single",
+    "source": "<p title=\"{{'@if (x) {' + title}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-block-double",
+    "source": "{{\"@for (x of y; track x) {\" + title}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-block-double",
+    "source": "<p title='{{\"@for (x of y; track x) {\" + title}}'></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-markup-single",
+    "source": "{{'<b>' + x}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-markup-single",
+    "source": "<p title=\"{{'<b>' + x}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-markup-close",
+    "source": "{{'</b>' + x}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-markup-close",
+    "source": "<p title=\"{{'</b>' + x}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-markup-comment",
+    "source": "{{'<!-- x -->' + title}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-markup-comment",
+    "source": "<p title=\"{{'<!-- x -->' + title}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-markup-double",
+    "source": "{{\"<b>\" + x}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-markup-double",
+    "source": "<p title='{{\"<b>\" + x}}'></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-nested-call",
+    "source": "{{fn({key: '}}'}, title)}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-nested-call",
+    "source": "<p title=\"{{fn({key: '}}'}, title)}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-string-opener",
+    "source": "{{'{{' + title}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-string-opener",
+    "source": "<p title=\"{{'{{' + title}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "text-unicode-prefix",
+    "source": "{{'\u017e\ud83d\ude42}}' + title}}\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "attr-unicode-prefix",
+    "source": "<p title=\"{{'\u017e\ud83d\ude42}}' + title}}\"></p>\n{{ later }}",
+    "group": "boundary"
+  },
+  {
+    "id": "block-literal-then-real",
+    "source": "{{ '@if (x) {' }}\n@if (flag) { {{ title }} }",
+    "group": "mixed"
+  },
+  {
+    "id": "unterminated-quote",
+    "source": "{{ 'a }} {{ later }}",
+    "group": "malformed"
+  },
+  {
+    "id": "unterminated-quote-newline",
+    "source": "{{ 'a }}\n{{ later }}",
+    "group": "malformed"
+  },
+  {
+    "id": "unterminated-interpolation",
+    "source": "{{ title",
+    "group": "malformed"
+  },
+  {
+    "id": "bad-expression-then-valid",
+    "source": "{{ a + }}\n{{ later }}",
+    "group": "malformed"
+  },
+  {
+    "id": "mismatched-nesting",
+    "source": "{{ (a] }}\n{{ later }}",
+    "group": "malformed"
+  },
+  {
+    "id": "stray-close",
+    "source": "}} {{ later }}",
+    "group": "malformed"
+  },
+  {
+    "id": "ordinary-markup",
+    "source": "<p>{{ title }}</p><b>{{ later }}</b>",
+    "group": "control"
+  },
+  {
+    "id": "comments",
+    "source": "<!-- {{ hidden }} -->{{ title }}",
+    "group": "control"
+  },
+  {
+    "id": "raw-text",
+    "source": "<script>{{ hidden }}</script><style>{{ hidden }}</style>{{ title }}",
+    "group": "control"
+  },
+  {
+    "id": "feature-if",
+    "source": "@if (flag) { {{ title }} }",
+    "group": "version"
+  },
+  {
+    "id": "feature-for",
+    "source": "@for (item of items; track item) { {{ item }} }",
+    "group": "version"
+  },
+  {
+    "id": "feature-let",
+    "source": "@let item = title; {{ item }}",
+    "group": "version"
+  },
+  {
+    "id": "feature-template-literal",
+    "source": "{{ `hello ${title}` }}",
+    "group": "version"
+  },
+  {
+    "id": "feature-power",
+    "source": "{{ a ** b }}",
+    "group": "version"
+  },
+  {
+    "id": "feature-in",
+    "source": "{{ 'key' in obj }}",
+    "group": "version"
+  }
+]

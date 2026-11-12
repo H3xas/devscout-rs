@@ -8,8 +8,9 @@
 use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
-use super::text::{named_children, text};
-use crate::ngtemplate::{scan_template, GapReason, TemplateGap, TemplateScan};
+use super::text::{semantic_named_children as named_children, text};
+use super::ts_string_value::string_value;
+use crate::ngtemplate::{scan_inline, GapReason, TemplateGap, TemplateScan};
 
 /// One instance member a component class declares.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,8 +60,9 @@ fn line_of(node: Node) -> usize {
 }
 
 fn has_token(node: Node, token: &str) -> bool {
-    let mut cursor = node.walk();
-    let found = node.children(&mut cursor).any(|c| c.kind() == token);
+    let found = super::text::semantic_children(node, super::text::ChildMode::All)
+        .into_iter()
+        .any(|c| c.kind() == token);
     found
 }
 
@@ -132,12 +134,7 @@ fn component_config<'t>(decorator: Node<'t>, src: &[u8]) -> Option<Node<'t>> {
 fn key_name(key: Node, src: &[u8]) -> Option<String> {
     match key.kind() {
         "property_identifier" | "private_property_identifier" => Some(text(key, src)),
-        "string" => Some(
-            named_children(key)
-                .into_iter()
-                .find(|c| c.kind() == "string_fragment")
-                .map_or_else(String::new, |f| text(f, src)),
-        ),
+        "string" => string_value(key, src),
         _ => None,
     }
 }
@@ -161,21 +158,24 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
             line: value.map_or(line_of(entry), line_of),
             reason,
         };
-        let raw = value.and_then(|v| plain_literal(v, src));
-        match (key.as_str(), raw) {
-            ("templateUrl", Some((spec, line))) => {
-                component.template_url = Some(TsTemplateUrl {
-                    spec: cook(&spec),
-                    line,
-                });
+        match key.as_str() {
+            "templateUrl" => {
+                match value.and_then(|v| string_value(v, src).map(|spec| (spec, line_of(v)))) {
+                    Some((spec, line)) => {
+                        component.template_url = Some(TsTemplateUrl { spec, line });
+                    }
+                    None => component.gaps.push(gap(GapReason::TemplateUrlNonLiteral)),
+                }
             }
-            ("templateUrl", None) => component.gaps.push(gap(GapReason::TemplateUrlNonLiteral)),
-            ("template", Some((raw, line))) => {
-                component.inline = Some(scan_template(&cook(&raw), line));
-            }
-            ("template", None) => component
-                .gaps
-                .push(gap(GapReason::InlineTemplateSubstitution)),
+            "template" => match value.and_then(|v| plain_literal(v, src)) {
+                Some((raw, line, start)) => match scan_inline(&raw, start, line) {
+                    Some(scan) => component.inline = Some(scan),
+                    None => component.gaps.push(gap(GapReason::UnparsedExpression)),
+                },
+                None => component
+                    .gaps
+                    .push(gap(GapReason::InlineTemplateSubstitution)),
+            },
             _ => {}
         }
     }
@@ -184,7 +184,7 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
 // The raw text between the quotes of a single-quoted, double-quoted or
 // backtick string with no `${}`, and the line its opening quote is on. Raw,
 // so the template's lines stay aligned with the file's own.
-fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize)> {
+fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize, usize)> {
     let plain = match value.kind() {
         "string" => true,
         "template_string" => !named_children(value)
@@ -197,28 +197,7 @@ fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize)> {
     }
     let whole = text(value, src);
     let inner = whole.get(1..whole.len().saturating_sub(1))?;
-    Some((inner.to_string(), line_of(value)))
-}
-
-// Undoes the string escapes a template author can write without moving a
-// line: an escaped newline character becomes a space, an escaped line break
-// stays a line break, and any other escape becomes the character after the
-// backslash.
-fn cook(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n' | 'r' | 't') => out.push(' '),
-            Some(other) => out.push(other),
-            None => {}
-        }
-    }
-    out
+    Some((inner.to_string(), line_of(value), value.start_byte() + 1))
 }
 
 // The instance members of a class body, one row per name at its first

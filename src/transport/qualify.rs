@@ -2,6 +2,7 @@
 //! each file imports, which types and methods the repository declares, and
 //! how a written type name qualifies against both.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -10,6 +11,7 @@ use super::inherited::{self, Parts};
 use super::inputs::TransportInputs;
 use super::site_types::TransportSite;
 use super::sites::written_parts;
+use super::type_scope;
 use crate::graph::{Def, FragUsing, Fragment, Graph};
 use crate::project::ProjectModel;
 
@@ -38,6 +40,9 @@ pub(crate) struct Ctx<'a> {
     def_names: HashSet<&'a str>,
     extensions: HashMap<&'a str, Vec<&'a str>>,
     parts: Parts<'a>,
+    /// Each type id's transitive repository class bases, or `None` when a
+    /// cycle makes the chain unreadable. The assembly runs on one thread.
+    chains: RefCell<HashMap<String, Option<Vec<usize>>>>,
     pub(crate) model: Option<&'a ProjectModel>,
     pub(crate) inputs: &'a TransportInputs,
 }
@@ -106,9 +111,30 @@ impl<'a> Ctx<'a> {
             def_names,
             extensions,
             parts: Parts::new(fragments),
+            chains: RefCell::new(HashMap::new()),
             model,
             inputs,
         }
+    }
+
+    /// The parts of every declared type, keyed by type id.
+    pub(crate) fn parts(&self) -> &Parts<'a> {
+        &self.parts
+    }
+
+    /// The repository class types on the class-base chain of `id`, transitive
+    /// and in discovery order, not including `id` itself. `None` when a cycle
+    /// makes the chain unreadable.
+    pub(crate) fn chain(&self, id: &str) -> Option<Vec<usize>> {
+        if let Some(cached) = self.chains.borrow().get(id) {
+            return cached.clone();
+        }
+        let mut visiting = HashSet::new();
+        let resolved = type_scope::walk(self, id, &mut visiting);
+        self.chains
+            .borrow_mut()
+            .insert(id.to_string(), resolved.clone());
+        resolved
     }
 
     /// The catalogue type that types the receiver a site records as an
@@ -199,7 +225,14 @@ impl<'a> Ctx<'a> {
             try_full(&base);
         } else {
             for depth in (1..=outer.len()).rev() {
-                try_full(&nested_id(ns, &outer[..depth], &base));
+                let owner = nested_id(ns, &outer[..depth - 1], &outer[depth - 1]);
+                try_full(&format!("{owner}+{base}"));
+                let Some(chain) = self.chain(&owner) else {
+                    return Qual::Ambiguous;
+                };
+                for index in chain {
+                    try_full(&format!("{}+{base}", self.def(index).id));
+                }
             }
             for namespace in self.namespaces(file, ns) {
                 try_full(&format!("{namespace}.{base}"));
@@ -230,12 +263,19 @@ impl<'a> Ctx<'a> {
     /// Whether a chain start's declared receiver type can carry an
     /// extension method on `on`: a catalogue type that derives from it, or
     /// a type neither the catalogue nor the repository knows.
-    pub(crate) fn receiver_fits(&self, written: &str, on: &str, file: &str, ns: &str) -> bool {
+    pub(crate) fn receiver_fits(
+        &self,
+        written: &str,
+        on: &str,
+        file: &str,
+        ns: &str,
+        outer: &[String],
+    ) -> bool {
         let (base, _) = written_parts(written);
         if PREDEFINED.contains(&base.as_str()) {
             return false;
         }
-        match self.qualify(written, file, ns, &[]) {
+        match self.qualify(written, file, ns, outer) {
             Qual::Catalogue(ty) => catalogue::derives(ty, on),
             Qual::Repo(_) | Qual::Ambiguous => false,
             Qual::Nothing => true,

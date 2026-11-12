@@ -64,6 +64,7 @@ use crate::walk;
 
 use scan::ConfigDigests;
 
+pub(crate) mod inputs;
 mod scan;
 
 /// One `.csproj` project discovered under the repo.
@@ -141,17 +142,36 @@ pub fn discover_with_digests(
     ignored: &walk::Ignored,
     digests: &mut ConfigDigests,
 ) -> io::Result<Option<ProjectModel>> {
+    let mut snapshot = inputs::ProjectInputSnapshot::new(root)?;
+    let model = discover_for_map(root, scope, ignored, &mut snapshot)?;
+    snapshot.record(digests);
+    Ok(model)
+}
+
+pub(crate) fn discover_for_map(
+    root: &Path,
+    scope: &[String],
+    ignored: &walk::Ignored,
+    snapshot: &mut inputs::ProjectInputSnapshot<'_>,
+) -> io::Result<Option<ProjectModel>> {
     let mut csproj_files: HashSet<PathBuf> = HashSet::new();
     let mut props_by_dir: HashMap<PathBuf, String> = HashMap::new();
 
     // Recursive walk of each scope directory.
     let found = walk::list_files_with_ext(root, scope, &[".csproj", ".props"], ignored)?;
     for rel in found {
-        let abs = root.join(&rel);
+        let abs = crate::repo_path::source_path(root, &rel)?;
+        if rel.contains('\0')
+            && (crate::repo_path::has_suffix(&rel, ".csproj")
+                || scan::is_directory_build_props(&abs))
+        {
+            return Err(io::Error::other("configuration paths must be valid UTF-8"));
+        }
         if rel.ends_with(".csproj") {
             csproj_files.insert(abs);
         } else if scan::is_directory_build_props(&abs) {
-            if let (Some(dir), Some(text)) = (abs.parent(), scan::read_lossy(root, &abs, digests)) {
+            if let (Some(dir), Some(text)) = (abs.parent(), scan::read_lossy(root, &abs, snapshot))
+            {
                 props_by_dir.insert(dir.to_path_buf(), text);
             }
         }
@@ -163,7 +183,7 @@ pub fn discover_with_digests(
         ignored,
         &mut csproj_files,
         &mut props_by_dir,
-        digests,
+        snapshot,
     );
 
     if csproj_files.is_empty() {
@@ -172,22 +192,20 @@ pub fn discover_with_digests(
 
     let mut units = Vec::with_capacity(csproj_files.len());
     for csproj_path in &csproj_files {
-        units.push(build_unit(root, csproj_path, &props_by_dir, digests)?);
+        units.push(build_unit(root, csproj_path, &props_by_dir, snapshot)?);
     }
 
     Ok(Some(ProjectModel::from_units(units)))
 }
 
 // Reads and scans one discovered `.csproj` into its `Unit`. `props_by_dir`
-// is the full set of `Directory.Build.props` files discovery already found
-// (recursive-walk plus ancestor scan combined), keyed by their own
-// directory, so the nearest-ancestor search below never touches the disk
-// again.
+// is the discovered `Directory.Build.props` text keyed by directory, so
+// the nearest-ancestor lookup never reopens a file.
 fn build_unit(
     root: &Path,
     csproj_path: &Path,
     props_by_dir: &HashMap<PathBuf, String>,
-    digests: &mut ConfigDigests,
+    snapshot: &mut inputs::ProjectInputSnapshot<'_>,
 ) -> io::Result<Unit> {
     let id = repo::rel_path(root, csproj_path);
     let dir_abs = csproj_path.parent().unwrap_or(root).to_path_buf();
@@ -198,8 +216,9 @@ fn build_unit(
         .unwrap_or("")
         .to_string();
 
-    let bytes = fs::read(csproj_path)?;
-    digests.insert(id.clone(), crate::freshness::record::sha256_hex(&bytes));
+    let inputs::Observation::Bytes(bytes) = snapshot.read(&id) else {
+        return Err(io::Error::other(format!("cannot read project: {id}")));
+    };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let facts = scan_csproj(&text);
 
@@ -294,21 +313,15 @@ impl ProjectModel {
     /// which of the colliding projects owns the file. `None` when no
     /// ancestor, up to and including the repo root, owns exactly one unit.
     pub fn unit_of_file(&self, rel: &str) -> Option<usize> {
-        let mut dir = match rel.rfind('/') {
-            Some(i) => &rel[..i],
-            None => "",
-        };
+        let mut dir = crate::repo_path::parent_key(rel).ok()?;
         loop {
-            if let Some(&idx) = self.dir_to_unit.get(dir) {
+            if let Some(&idx) = self.dir_to_unit.get(&dir) {
                 return Some(idx);
             }
             if dir.is_empty() {
                 return None;
             }
-            dir = match dir.rfind('/') {
-                Some(i) => &dir[..i],
-                None => "",
-            };
+            dir = crate::repo_path::parent_key(&dir).ok()?;
         }
     }
 
@@ -676,18 +689,9 @@ fn find_attr(attrs: &str, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn scratch_dir(label: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-project-rs-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create scratch dir");
-        dir
+        crate::test_process::fresh_dir(&format!("scout-project-rs-{label}"))
     }
 
     fn write_file(path: &Path, contents: &str) {

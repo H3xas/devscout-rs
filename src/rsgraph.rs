@@ -11,8 +11,8 @@
 // file-local path. The module tree maps a crate path to a file, and a file
 // plus a file-local path to that id, so no crate-path id is introduced.
 
-use crate::extract::RsFragment;
-use crate::graph::{Def, Graph, GraphName};
+use crate::extract::{Extent, RsFragment};
+use crate::graph::{BuildOnly, Def, Graph, GraphName};
 
 mod bind;
 pub mod crates;
@@ -72,6 +72,7 @@ pub fn append_rust(graph: &mut Graph, fragments: &[(String, RsFragment)]) {
                 also_in: Vec::new(),
                 end_line: item.end_line,
                 local: false,
+                extent: BuildOnly(Extent::from_points(item.start_at, item.end_at)),
             });
             graph.names.push(GraphName {
                 name: item.name.clone(),
@@ -123,7 +124,7 @@ mod tests {
     use crate::extract::RsItem;
 
     fn empty_graph() -> Graph {
-        let root = std::env::temp_dir().join(format!("scout-rsgraph-test-{}", std::process::id()));
+        let root = crate::test_process::fresh_dir("scout-rsgraph-test");
         crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None)
     }
 
@@ -142,6 +143,8 @@ mod tests {
             line,
             name_line,
             end_line,
+            start_at: None,
+            end_at: None,
         }
     }
 
@@ -192,6 +195,7 @@ mod tests {
             also_in: Vec::new(),
             end_line: 3,
             local: false,
+            extent: Default::default(),
         });
         g.stats.def_count = 1;
         g.stats.file_count = 1;

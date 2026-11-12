@@ -1,9 +1,10 @@
 # rust-edges fixture
 
 A lamp workshop, invented and neutral: lamps, wicks, shelves and the polish that keeps them
-bright. It is a real Cargo package with no dependencies, so `cargo check --offline` and
-`cargo test --offline -- --list` pass on a copy of it. `tests/cli_rust_edges.rs` copies it into
-a scratch root, maps it there, and pins what `refs`, `tests` and `impact` answer on it.
+bright. It is a real Cargo package with no dependencies, so `cargo test --offline --all-targets`
+passes on a copy of it. `tests/fixture_packages.rs` runs that command on a copy.
+`tests/cli_rust_edges.rs` copies it into a scratch root, maps it there, and pins what `refs`,
+`tests` and `impact` answer on it.
 
 ## Layout
 

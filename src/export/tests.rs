@@ -5,8 +5,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(unix)]
 use crate::atomic_file::test_support::plant_symlink;
@@ -22,19 +20,18 @@ use super::refusal::ExportRefusal;
 use super::snapshot;
 use super::stream;
 
+mod causes;
 mod key_order;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn scratch(label: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-export-{label}-{}-{n}", std::process::id()));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+    fs::canonicalize(crate::test_process::fresh_dir(&format!(
+        "scout-export-{label}"
+    )))
+    .expect("canonicalize scratch dir")
 }
 
 fn git(root: &std::path::Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = crate::test_process::git_command()
         .args(args)
         .current_dir(root)
         .output()
@@ -71,7 +68,11 @@ pub(super) fn indexed_root(label: &str) -> PathBuf {
 
     let manifest = record::state_dir(&root).join("manifest.json");
     fs::create_dir_all(record::state_dir(&root)).expect("create state dir");
-    fs::write(&manifest, b"{}").expect("write manifest");
+    fs::write(
+        &manifest,
+        br#"{"path_encoding":"unix-hex-v1","entries":{}}"#,
+    )
+    .expect("write manifest");
 
     let graph = Graph {
         schema_version: GRAPH_SCHEMA_VERSION,
@@ -88,6 +89,8 @@ pub(super) fn indexed_root(label: &str) -> PathBuf {
     crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())
         .expect("write fragments");
+    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default())
+        .expect("write fragment index");
 
     let generation = record::new_generation("test");
     record::write_digests(&root, &generation, &BTreeMap::new()).expect("write digests");
@@ -174,6 +177,7 @@ fn fact_export_ac_3_the_evidence_mapping_states_the_tier_a_guess_came_from() {
             to: "T".to_string(),
             to_file: "b.cs".to_string(),
             heuristic: true,
+            inside: Default::default(),
         }),
         "heuristic"
     );
@@ -207,6 +211,7 @@ fn fact_export_ac_3_every_edge_kind_and_resolution_word_maps_onto_one_evidence_c
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     };
     assert_eq!(evidence::edge_evidence(&inherited), "exact");
     assert_eq!(
@@ -313,6 +318,7 @@ fn inherited() -> Edge {
         to: "B".to_string(),
         to_file: "b.cs".to_string(),
         heuristic: false,
+        inside: Default::default(),
     }
 }
 
@@ -352,7 +358,7 @@ fn fact_export_ac_3_the_coverage_table_states_what_this_release_extracts() {
 }
 
 #[test]
-fn fact_export_ac_6_every_refusal_variant_renders_one_line_naming_the_reason_and_map() {
+fn fact_export_ac_6_every_refusal_variant_names_its_reason_and_recovery() {
     for refusal in ExportRefusal::every_variant() {
         let line = refusal.line();
         assert!(!line.contains('\n'), "a refusal is one stderr line: {line}");
@@ -360,10 +366,12 @@ fn fact_export_ac_6_every_refusal_variant_renders_one_line_naming_the_reason_and
             line.contains(&format!("({})", refusal.reason())),
             "the reason word is stated: {line}"
         );
-        assert!(
-            line.contains("devscout map"),
-            "every refusal names the one recovery: {line}"
-        );
+        if refusal.reason() == "unsupported-path-encoding" {
+            assert!(line.contains("UTF-8-only scope"));
+            assert!(!line.contains("run `devscout map`, then export again"));
+        } else {
+            assert!(line.contains("devscout map"), "{line}");
+        }
     }
 }
 
@@ -424,6 +432,18 @@ fn fact_export_ac_4_the_payload_digest_covers_the_fact_lines_alone() {
         format!("sha256:{}", record::sha256_hex(body.as_bytes()))
     );
     assert_eq!(trailer["counts"]["definition"], 0);
+}
+
+#[test]
+fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
+    let root = indexed_root("release-generation");
+    let loaded = snapshot::load(&root, &root).unwrap();
+    let bytes = stream::render(&loaded).bytes();
+    let header: serde_json::Value =
+        serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 65);
+    assert!(header.get("build_identity").is_none());
+    assert!(header.get("buildIdentity").is_none());
 }
 
 // The temporary name beside `--out` is predictable -- a pid and a counter, the

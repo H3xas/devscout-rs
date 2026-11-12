@@ -1,7 +1,5 @@
 {
   "contract": "csharp-negative-binding-gate-v1",
-  "recallFloor": 14,
-  "deviations": [
-    { "case": "negative-inaccessible-private-field", "outcome": "precise-wrong" }
-  ]
+  "recallFloor": 16,
+  "deviations": []
 }

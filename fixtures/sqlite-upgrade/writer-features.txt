@@ -1,0 +1,33 @@
+libsqlite3-sys v0.38.2
+├── libsqlite3-sys feature "bundled"
+│   └── rusqlite feature "bundled"
+│       ├── devscout-rs v0.10.0 (https://github.com/H3xas/devscout-rs?rev=ce65cb1c87d4d33157d69cf6132f34b23f5cbc02#ce65cb1c)
+│       │   └── devscout-rs feature "default"
+│       │       └── sqlite-upgrade-fixture-writer v0.0.0 (<writer>)
+│       │           └── sqlite-upgrade-fixture-writer feature "default" (command-line)
+│       └── sqlite-upgrade-fixture-writer v0.0.0 (<writer>) (*)
+├── libsqlite3-sys feature "bundled_bindings"
+│   ├── rusqlite feature "modern_sqlite"
+│   │   └── rusqlite feature "bundled" (*)
+│   └── libsqlite3-sys feature "bundled" (*)
+├── libsqlite3-sys feature "cc"
+│   └── libsqlite3-sys feature "bundled" (*)
+├── libsqlite3-sys feature "default"
+│   └── rusqlite v0.40.2
+│       ├── rusqlite feature "bundled" (*)
+│       ├── rusqlite feature "cache"
+│       │   └── rusqlite feature "default"
+│       │       ├── devscout-rs v0.10.0 (https://github.com/H3xas/devscout-rs?rev=ce65cb1c87d4d33157d69cf6132f34b23f5cbc02#ce65cb1c) (*)
+│       │       └── sqlite-upgrade-fixture-writer v0.0.0 (<writer>) (*)
+│       ├── rusqlite feature "default" (*)
+│       ├── rusqlite feature "ffi-sqlite-wasm-rs"
+│       │   └── rusqlite feature "default" (*)
+│       ├── rusqlite feature "hashlink"
+│       │   └── rusqlite feature "cache" (*)
+│       └── rusqlite feature "modern_sqlite" (*)
+├── libsqlite3-sys feature "min_sqlite_version_3_34_1"
+│   └── libsqlite3-sys feature "default" (*)
+├── libsqlite3-sys feature "pkg-config"
+│   └── libsqlite3-sys feature "min_sqlite_version_3_34_1" (*)
+└── libsqlite3-sys feature "vcpkg"
+    └── libsqlite3-sys feature "min_sqlite_version_3_34_1" (*)

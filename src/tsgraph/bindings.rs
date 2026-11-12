@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::extract::TsFragment;
-use crate::graph::{Def, Edge};
+use crate::graph::{Def, Edge, Inside};
 
 use super::declared::{Resolution, Resolver, Usage};
 use super::disclosure::Reason;
@@ -260,6 +260,7 @@ pub(super) fn file_imports(
             to_file: to.clone(),
             via: None,
             bound_defs: Vec::new(),
+            inside: Inside::default(),
         });
         // First binding of a local name wins, the same first-occurrence
         // rule the def map uses: a file that binds one name twice is
@@ -306,6 +307,7 @@ pub(super) fn file_imports(
                     to_file: target_file,
                     via: Some(to.clone()),
                     bound_defs: Vec::new(),
+                    inside: Inside::default(),
                 });
                 out.edges.len() - 1
             };
@@ -324,7 +326,7 @@ fn append_dynamic_imports(
     out: &mut FileImports,
 ) {
     for imp in &frag.dynamic_imports {
-        match resolver.resolve(file, &imp.spec, Usage::Import) {
+        match resolver.resolve(file, &imp.spec, resolver.dynamic_usage(file)) {
             Resolution::Resolved(to) => out.edges.push(Edge::Import {
                 from_file: file.to_string(),
                 from_line: imp.line,
@@ -332,6 +334,7 @@ fn append_dynamic_imports(
                 to_file: to,
                 via: None,
                 bound_defs: Vec::new(),
+                inside: Inside::default(),
             }),
             Resolution::Unresolved(reason) => {
                 out.external += 1;
@@ -370,6 +373,7 @@ fn append_reexports(file: &str, exports: &Exports<'_>, defs: &[Def], out: &mut F
                     to_file: to.clone(),
                     via: None,
                     bound_defs: Vec::new(),
+                    inside: Inside::default(),
                 };
                 if !rx.star {
                     for (_, imported) in &rx.names {

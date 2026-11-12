@@ -13,12 +13,13 @@
 // than its longest line.
 
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TextDecoder } from "node:util";
 
 import { runUtf8Selftest } from "./utf8-selftest.mjs";
+import { runDiagnosticSelftest } from "./diagnostic-selftest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
@@ -74,6 +75,8 @@ const NEGATIVES = {
   "malformed-line.ndjson": "is not JSON",
   "missing-trailer.ndjson": "the last line is not a trailer",
   "digest-mismatch.ndjson": "payloadDigest does not match the fact lines",
+  "inherited-proto-key.ndjson": "`__proto__` is not a declared key",
+  "inherited-constructor-key.ndjson": "`constructor` is not a declared key",
 };
 
 function fail(message) {
@@ -124,6 +127,13 @@ function typeMatches(value, type) {
   }
 }
 
+// A name from a line or a `$ref` is looked up only as the map's own key: read
+// through the prototype, `constructor` or `__proto__` finds an object in every
+// map and passes as a declared schema with no constraints.
+function own(map, name) {
+  return map !== undefined && Object.hasOwn(map, name) ? map[name] : undefined;
+}
+
 function validate(value, schema, root, where) {
   if (schema.$ref !== undefined) {
     const prefix = "#/$defs/";
@@ -131,7 +141,7 @@ function validate(value, schema, root, where) {
       fail(`${where}: \`${schema.$ref}\` is not a local $defs reference`);
     }
     const name = schema.$ref.slice(prefix.length);
-    const target = root.$defs?.[name];
+    const target = own(root.$defs, name);
     if (target === undefined) fail(`${where}: \`${schema.$ref}\` names no definition`);
     return validate(value, target, root, where);
   }
@@ -162,7 +172,7 @@ function validate(value, schema, root, where) {
   }
   if (schema.properties !== undefined) {
     for (const [name, sub] of Object.entries(value)) {
-      const property = schema.properties[name];
+      const property = own(schema.properties, name);
       if (property !== undefined) {
         validate(sub, property, root, `${where}.${name}`);
       } else if (schema.additionalProperties === false) {
@@ -192,10 +202,20 @@ function validate(value, schema, root, where) {
   }
 }
 
-// The branch that declares the most of the line's own keys is the one the
-// line was trying to be, so its error is the one worth quoting: reporting only
-// the count would hide the key or the type that actually went wrong.
+// An edge's declared kind identifies its branch even when its other keys fit
+// a narrower alternative. Preserve that error through enclosing oneOf layers.
 function closestFailure(value, failures, root) {
+  if (value !== null && typeof value === "object"
+      && own(value, "family") === "edge" && typeof own(value, "kind") === "string") {
+    let matches = 0;
+    let matchingMessage = "";
+    for (const { option, message } of failures) {
+      const count = matchingEdgeKinds(option, value.kind, root);
+      matches += count;
+      if (count === 1) matchingMessage = message;
+    }
+    if (matches === 1) return matchingMessage;
+  }
   let best = "";
   let bestScore = -1;
   let bestDeclared = Number.POSITIVE_INFINITY;
@@ -214,10 +234,37 @@ function closestFailure(value, failures, root) {
   return best;
 }
 
+function localSchema(schema, root) {
+  if (schema === null || typeof schema !== "object") return {};
+  const ref = own(schema, "$ref");
+  if (ref === undefined) return schema;
+  const prefix = "#/$defs/";
+  if (typeof ref !== "string" || !ref.startsWith(prefix)) return {};
+  return localSchema(own(own(root, "$defs"), ref.slice(prefix.length)), root);
+}
+
+function declaresValue(schema, value, root) {
+  const declaration = localSchema(schema, root);
+  if (own(declaration, "const") === value) return true;
+  const values = own(declaration, "enum");
+  return Array.isArray(values) && values.includes(value);
+}
+
+function matchingEdgeKinds(schema, kind, root) {
+  const declaration = localSchema(schema, root);
+  const properties = own(declaration, "properties");
+  let matches = declaresValue(own(properties, "family"), "edge", root)
+    && declaresValue(own(properties, "kind"), kind, root) ? 1 : 0;
+  for (const option of own(declaration, "oneOf") ?? []) {
+    matches += matchingEdgeKinds(option, kind, root);
+  }
+  return matches;
+}
+
 function declaredKeys(schema, root) {
   if (schema.$ref !== undefined) {
     const name = schema.$ref.slice("#/$defs/".length);
-    return declaredKeys(root.$defs?.[name] ?? {}, root);
+    return declaredKeys(own(root.$defs, name) ?? {}, root);
   }
   const keys = new Set(Object.keys(schema.properties ?? {}));
   for (const option of schema.oneOf ?? []) {
@@ -332,17 +379,41 @@ function checkFile(path, schema, options) {
 // counting a family would still validate every line and still match the
 // trailer it produced itself.
 const PIN_COUNTS = {
-  "csharp.ndjson": 65,
-  "rust.ndjson": 17,
+  "csharp.ndjson": 86,
+  "rust.ndjson": 24,
   "transport.ndjson": 35,
   "typescript.ndjson": 18,
 };
 
+// A fixture directory and its table must name the same files: a file with no
+// entry is never read, and an entry with no file is a pin that left without
+// the reader seeing it.
+function tableMismatches(names, table, label) {
+  const files = new Set(names);
+  const entries = new Set(Object.keys(table));
+  const mismatches = [];
+  for (const name of files) {
+    if (!entries.has(name)) mismatches.push([name, `${name} has no entry in ${label}`]);
+  }
+  for (const name of entries) {
+    if (!files.has(name)) mismatches.push([name, `${name} is in ${label} and is not on disk`]);
+  }
+  return mismatches
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([, message]) => message);
+}
+
+function assertTable(names, table, label) {
+  const mismatches = tableMismatches(names, table, label);
+  if (mismatches.length) fail(mismatches.join("\n"));
+}
+
 async function selftest(schema) {
+  tableSelftest();
   const pins = readdirSync(PIN_DIR)
     .filter((name) => name.endsWith(".ndjson"))
     .sort();
-  if (!pins.length) fail("no pinned export to check");
+  assertTable(pins, PIN_COUNTS, "PIN_COUNTS");
   for (const name of pins) {
     const summary = await checkFile(join(PIN_DIR, name), schema);
     const expected = PIN_COUNTS[name];
@@ -352,9 +423,12 @@ async function selftest(schema) {
     process.stdout.write(`${name}: ok (${summary.facts} facts)\n`);
   }
   let refused = 0;
+  const negatives = readdirSync(NEGATIVE_DIR)
+    .filter((name) => name.endsWith(".ndjson"))
+    .sort();
+  assertTable(negatives, NEGATIVES, "NEGATIVES");
   for (const [name, reason] of Object.entries(NEGATIVES)) {
     const path = join(NEGATIVE_DIR, name);
-    if (!existsSync(path)) fail(`${name} is named as a negative fixture and is not on disk`);
     try {
       await checkFile(path, schema);
     } catch (error) {
@@ -375,6 +449,133 @@ async function selftest(schema) {
     cliPath: fileURLToPath(import.meta.url),
   });
   process.stdout.write(`utf8: ${utf8.refused} malformed and ${utf8.accepted} well-formed streams checked\n`);
+  inheritedNameSelftest(schema, readFileSync(join(PIN_DIR, pins[0]), "utf8"));
+  await runDiagnosticSelftest({
+    schema,
+    validate,
+    closestFailure,
+    checkStream,
+    pinPath: join(PIN_DIR, "csharp.ndjson"),
+    cliPath: fileURLToPath(import.meta.url),
+  });
+}
+
+// Every name the running Node puts on `Object.prototype`, not a fixed list: a
+// name a later runtime adds is exactly the one a hand-written list would miss.
+function inheritedNames() {
+  return Object.getOwnPropertyNames(Object.prototype).sort();
+}
+
+function expectRefusal(check, expected, label) {
+  try {
+    check();
+  } catch (error) {
+    if (!String(error.message).includes(expected)) {
+      fail(`${label}: refused for the wrong reason: ${error.message}`);
+    }
+    return;
+  }
+  fail(`${label}: was accepted and must be refused`);
+}
+
+// Each half of the comparison is proved by a name only it can refuse, and a
+// prototype name proves the table is read by its own keys.
+function tableSelftest() {
+  for (const label of ["PIN_COUNTS", "NEGATIVES"]) {
+    const table = { "alpha.ndjson": 1, "beta.ndjson": 2, "gamma.ndjson": 3 };
+    const cases = [
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "gamma.ndjson", "extra.ndjson"],
+        expected: [`extra.ndjson has no entry in ${label}`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson"],
+        expected: [`gamma.ndjson is in ${label} and is not on disk`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "delta.ndjson"],
+        expected: [
+          `delta.ndjson has no entry in ${label}`,
+          `gamma.ndjson is in ${label} and is not on disk`,
+        ],
+      },
+      {
+        names: ["zulu.ndjson", "alpha.ndjson", "yankee.ndjson", "beta.ndjson"],
+        expected: [
+          `gamma.ndjson is in ${label} and is not on disk`,
+          `yankee.ndjson has no entry in ${label}`,
+          `zulu.ndjson has no entry in ${label}`,
+        ],
+      },
+      {
+        names: ["constructor", "alpha.ndjson", "beta.ndjson", "gamma.ndjson"],
+        expected: [`constructor has no entry in ${label}`],
+      },
+      {
+        names: ["alpha.ndjson", "beta.ndjson", "gamma.ndjson"],
+        expected: [],
+      },
+    ];
+    for (const { names, expected } of cases) {
+      const actual = tableMismatches(names, table, label);
+      const same = actual.length === expected.length
+        && actual.every((message, index) => message === expected[index]);
+      if (!same) {
+        fail(`table comparison ${label}: expected ${JSON.stringify(expected)} and got ${JSON.stringify(actual)}`);
+      }
+    }
+  }
+}
+
+// A plain assignment of `__proto__` sets the prototype instead of adding a
+// key, so the key is defined and the line re-read from its JSON text, as a
+// stream line would arrive.
+function withKey(line, path, name) {
+  const value = JSON.parse(line);
+  const target = path.reduce((node, key) => node[key], value);
+  Object.defineProperty(target, name, { value: 7, enumerable: true, writable: true, configurable: true });
+  return parseLine(JSON.stringify(value), "selftest");
+}
+
+function inheritedNameSelftest(schema, pinned) {
+  const lines = pinned.trimEnd().split("\n");
+  const last = lines.length;
+  const positions = [
+    { label: "header", number: 1, path: [] },
+    { label: "header provenance", number: 1, path: ["provenance"] },
+    { label: "fact line", number: 2, path: [] },
+    { label: "trailer", number: last, path: [] },
+    { label: "trailer counts", number: last, path: ["counts"] },
+  ];
+  const names = inheritedNames();
+  let refused = 0;
+  for (const name of [...names, "extra"]) {
+    for (const { label, number, path } of positions) {
+      const where = `line ${number}`;
+      const value = withKey(lines[number - 1], path, name);
+      expectRefusal(
+        () => validate(value, schema, schema, where),
+        `${[where, ...path].join(".")}: \`${name}\` is not a declared key`,
+        `\`${name}\` in the ${label}`,
+      );
+      if (name !== "extra") refused += 1;
+    }
+  }
+  process.stdout.write(
+    `inherited names: ${refused} refused (${names.length} names at ${positions.length} positions), each as an undeclared key\n`,
+  );
+
+  const header = JSON.parse(lines[0]);
+  for (const name of names) {
+    const copy = structuredClone(schema);
+    copy.$defs.header.properties.provenance = { $ref: `#/$defs/${name}` };
+    expectRefusal(
+      () => validate(header, copy, copy, "line 1"),
+      `\`#/$defs/${name}\` names no definition`,
+      `\`#/$defs/${name}\` as the header provenance`,
+    );
+  }
+  process.stdout.write(`inherited $ref names: ${names.length} refused, each as naming no definition\n`);
 }
 
 async function main(argv) {

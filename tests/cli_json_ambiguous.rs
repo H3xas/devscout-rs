@@ -1,11 +1,10 @@
 //! CLI coverage for an ambiguous TYPE seed answered under `--json`.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 // `First.Owner` and `Second.Owner` carry the same simple name, so the bare seed
 // `Owner` resolves to neither and the verb must list both.
@@ -18,12 +17,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-json-ambiguous-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-json-ambiguous");
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-nested-resolution");
         fs::copy(source.join("Collisions.cs"), root.join("Collisions.cs")).unwrap();
@@ -35,7 +29,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -55,7 +49,7 @@ fn assert_ambiguous_json(out: &Output) {
     let body = String::from_utf8(out.stdout.clone()).unwrap();
     let body = body.trim_end_matches('\n');
     assert!(
-        body.starts_with("{\"schema_version\":1,"),
+        body.starts_with("{\"schema_version\":2,"),
         "schema_version leads every answer this contract covers: {body}"
     );
     let value: serde_json::Value = serde_json::from_str(body).unwrap();

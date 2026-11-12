@@ -8,8 +8,6 @@
 //! decides that a written name really is the catalogue type it looks like;
 //! the assembly stage does, with the project's usings in hand.
 
-use std::sync::OnceLock;
-
 use tree_sitter::Node;
 
 use super::catalogue::{self, Form, Ty, ATTRIBUTES, DEFINITIONS};
@@ -87,15 +85,10 @@ const MEMBER_DECLS: [&str; 7] = [
     "indexer_declaration",
 ];
 
-fn prefilter() -> &'static [&'static str] {
-    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
-    WORDS.get_or_init(catalogue::prefilter_words)
-}
-
 /// The provisional sites of one parsed C# file. `source` is the text the
 /// tree was parsed from, read only by the prefilter.
 pub fn sites(source: &str, root: Node, src: &[u8]) -> Vec<TransportSite> {
-    if !prefilter().iter().any(|w| source.contains(w)) {
+    if !super::prefilter::admits(source) {
         return Vec::new();
     }
     let mut walk = Walk {

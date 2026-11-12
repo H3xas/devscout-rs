@@ -14,14 +14,13 @@
 //! tree instead, the same way `tests/semantic_audit.rs` and
 //! `tests/semantic_audit_direction.rs` already stage these exact fixtures.
 
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use sha2::{Digest, Sha256};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
     root: PathBuf,
@@ -30,23 +29,17 @@ struct Fixture {
 
 impl Fixture {
     fn new(fixture_name: &str, trees: &[&str]) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-byte-identity-{fixture_name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir(&format!("devscout-bus-byte-identity-{fixture_name}"));
         let base = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("fixtures")
             .join(fixture_name);
         for tree in trees {
             copy_tree_skip_build_output(&base.join(tree), &root.join(tree));
         }
-        let registry = std::env::temp_dir().join(format!(
-            "devscout-bus-byte-identity-registry-{fixture_name}-{}-{}.json",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let registry = test_process::fresh_dir(&format!(
+            "devscout-bus-byte-identity-registry-{fixture_name}.json"
+        ))
+        .join("registry.json");
         let fixture = Self { root, registry };
         let init = fixture.run(&["init", "--no-hooks"]);
         assert!(init.status.success(), "init failed: {init:?}");
@@ -58,9 +51,11 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
+            .env("HOME", &self.root)
             .env("SCOUT_REGISTRY", &self.registry)
+            .env("SCOUT_CONTENT_DB", self.root.join("content.db"))
             .args(args)
             .output()
             .unwrap()
@@ -105,14 +100,18 @@ fn hex_sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-const SCHEMA_PREFIX: &str = r#"{"schema_version":3,"#;
+const SCHEMA_PREFIX: &str = r#"{"schema_version":5,"#;
 
 // Reference bytes re-derived from the release/0.7.0 base binary (commit
 // 771d5b6d49e07968362a447416cc2338ef5fc9e2), the last point before any
 // bus-feature edit landed. `map` over a bus-free repository must keep
 // producing them unchanged until a bus hop actually appears in the source.
-const SEMANTIC_LEN: usize = 39966;
-const SEMANTIC_SHA256: &str = "c0e5ef806be97b02f37fb6e7db0e64622d9de53a9f86290d518f6cce2f3b3102";
+// Re-derived when graph.json moved to schema 4: the seven edges whose
+// reference lies inside its target's own declaration gained `"inside":"target"`.
+// With those keys removed and the version set back to 3, the bytes equal the
+// previous reference bytes.
+const SEMANTIC_LEN: usize = 40092;
+const SEMANTIC_SHA256: &str = "66e6ff4d5c72e43c37bdd31b94d19d34eec2200bad6aa264e6f6de831da8f0a9";
 
 // Re-derived when an explicit interface implementation stopped counting as a
 // member of its declaring type: the one `this.Stamp()` edge in
@@ -121,8 +120,12 @@ const SEMANTIC_SHA256: &str = "c0e5ef806be97b02f37fb6e7db0e64622d9de53a9f86290d5
 // Re-derived when `overload.Same(1)` selected OverloadBase.Same(int) instead
 // of OverloadDerived.Same(string). The 107-edge count and every other graph
 // field stayed identical to the previous fixture graph.
-const DIRECTION_LEN: usize = 29859;
-const DIRECTION_SHA256: &str = "cc05beeebbe3cda973678c9af7dbd54739390fd22b0754c8bd07563b137ee441";
+// Re-derived when a private field stopped hiding an accessible base member:
+// `shadow.InheritedProp` selects Root instead of ShadowField. Every other
+// graph byte stays unchanged.
+// Re-derived for schema 4 by the same rule: four edges gained the key.
+const DIRECTION_LEN: usize = 29917;
+const DIRECTION_SHA256: &str = "1d1fe92bb393515efbda2438a44430fb2a9cdfcfb80e19156f6b4c219255bb8a";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
@@ -140,7 +143,7 @@ fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
     );
     assert!(
         bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 3"
+        "schema_version must stay 5"
     );
 }
 
@@ -160,6 +163,6 @@ fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
     );
     assert!(
         bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-        "schema_version must stay 3"
+        "schema_version must stay 5"
     );
 }

@@ -31,7 +31,7 @@ public class Registrar<TKey>
                 "Register",
                 &[
                     vec!["Action<Options>".to_string()],
-                    vec!["string".to_string(), "Func<Options,bool>".to_string()],
+                    vec!["string".to_string(), "Func<Options, bool>".to_string()],
                     vec!["Action<*>".to_string(), "*".to_string()],
                 ][..]
             ),
@@ -41,7 +41,7 @@ public class Registrar<TKey>
                 &[vec![
                     "List<Options>".to_string(),
                     "Options[]".to_string(),
-                    "Expression<Func<Options,object>>".to_string(),
+                    "Expression<Func<Options, object>>".to_string(),
                 ]][..]
             ),
         ]

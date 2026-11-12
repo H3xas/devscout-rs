@@ -14,7 +14,8 @@
 //      exact step misses gets two further chances and never reaches steps
 //      2-4: steps 1a/1b (an alias at its head rewritten to the alias target
 //      when the bare-name lookup for the head meets the alias first, then
-//      only a def whose full path ends with the written text, or a
+//      the nested reading of that expanded text, then only a def whose full
+//      path ends with the written text, or a
 //      nested def inside the inheritance closure of the type the qualifier
 //      names), and then step 1.5.
 //   1.5 A dotted qualifier walked through NESTED types: the shortest head
@@ -26,7 +27,9 @@
 //      every ancestor of it, innermost first, ending with the global
 //      namespace. At each level a type declared there answers first, then
 //      an alias (`using Foo = Some.Ns.Bar;`) declared at exactly that level
-//      (its target by exact id, or External), then the plain usings declared
+//      (its target by exact id, then by the nested reading below on the
+//      target text, else a settled External the scored tier must not guess
+//      for), then the plain usings declared
 //      at exactly that level (one candidate resolves, two or more are
 //      ambiguous), each using name itself tried at every enclosing-namespace
 //      prefix. Compilation-unit directives and every `global using` in scope
@@ -60,19 +63,23 @@ mod assembly;
 mod bus;
 mod bus_vocab;
 mod delegate_shape;
+mod descriptor_input;
 mod dispatch;
 mod edges;
+mod explicit_overloads;
 mod index;
 mod ladder;
 mod lambda_arity;
 mod levels;
 mod members;
 mod overload_abstention;
+mod private_members;
 mod property_hop;
 mod provenance;
 mod reach;
 mod receiver;
 mod scope;
+pub(crate) use assembly::resolve_graph_with_read;
 pub use assembly::{resolve_graph, resolve_graph_with_model, resolve_graph_with_ts};
 pub use index::{DefIndex, ExtCandidate, MemberLists, MethodOverloadParams};
 pub(crate) use ladder::AMBIGUOUS_CAP;

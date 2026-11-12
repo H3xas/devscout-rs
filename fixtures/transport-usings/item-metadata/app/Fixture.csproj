@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><OtherInput Include="data"><Using Condition="'$(Ambient)' == 'yes'">unsupported</Using></OtherInput><Using Include="Fixture.Plain"/></ItemGroup></Project>

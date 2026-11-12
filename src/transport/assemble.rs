@@ -149,10 +149,13 @@ impl<'f, 'c, 'a> FileFacts<'f, 'c, 'a> {
             return false;
         }
         match &site.receiver {
-            Some(receiver) if member.start => {
-                self.ctx
-                    .receiver_fits(receiver, overload.on, self.file, &site.namespace)
-            }
+            Some(receiver) if member.start => self.ctx.receiver_fits(
+                receiver,
+                overload.on,
+                self.file,
+                &site.namespace,
+                &site.outer_types,
+            ),
             _ => true,
         }
     }

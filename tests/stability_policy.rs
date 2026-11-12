@@ -8,9 +8,11 @@
 //! surfaces" and would hide the defect.
 
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::path::PathBuf;
+
+#[path = "stability_policy/release_assets.rs"]
+mod release_assets;
 
 type Failures = Vec<String>;
 type Version = (u64, u64, u64);
@@ -53,7 +55,7 @@ const NEW_PAGES: [&str; 4] = [
     "reference/dotnet-targets.md",
     "reference/call-site-evidence.md",
 ];
-const DECIDED_TIERS: [(&str, &str, &str); 32] = [
+const DECIDED_TIERS: [(&str, &str, &str); 35] = [
     ("verb", "init", "Stable"),
     ("verb", "map", "Stable"),
     ("verb", "find", "Stable"),
@@ -77,7 +79,10 @@ const DECIDED_TIERS: [(&str, &str, &str); 32] = [
     ("verb", "export", "Preview"),
     ("verb", "stats", "Preview"),
     ("variable", "SCOUT_COMPILER_ENGINE", "Preview"),
+    ("variable", "SCOUT_EXPERIMENTAL", "Preview"),
     ("flag", "--compact", "Preview"),
+    ("verb", "at", "Experimental"),
+    ("verb", "batch", "Experimental"),
     ("verb", "parse", "Internal"),
     ("verb", "spans", "Internal"),
     ("verb", "extract-dump", "Internal"),
@@ -265,16 +270,29 @@ fn next_minor(value: &str) -> Option<String> {
     Some(format!("0.{}.0", minor + 1))
 }
 
+#[derive(Debug)]
 struct TierRow {
     surface: String,
     kind: String,
     tier: String,
+    note: String,
+    location: String,
 }
 
 fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
     let mut rows = Vec::new();
     let mut failures = Failures::new();
+    let visible = release_assets::visible_markdown(stability);
+    let stability = visible.as_str();
     for tier in TIERS {
+        if stability
+            .lines()
+            .filter(|line| line.trim_end() == format!("## {tier}"))
+            .count()
+            != 1
+        {
+            failures.push(format!("stability.md duplicate or missing {tier} heading"));
+        }
         let Some(body) = section(stability, &format!("## {tier}")) else {
             failures.push(format!("stability.md has no `## {tier}` section"));
             continue;
@@ -288,6 +306,7 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
             continue;
         }
         let Some(block) = blocks.first() else {
+            failures.push(format!("stability.md {tier} missing tier table"));
             continue;
         };
         if !cells(block[0])
@@ -299,6 +318,16 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
                 "the {tier} table header is `{}`; expected `| Surface | Kind | Note |`",
                 block[0]
             ));
+            continue;
+        }
+        if block.len() < 2
+            || cells(block[1]).len() != 3
+            || !cells(block[1]).iter().all(|cell| {
+                cell.trim_matches(':').len() >= 3
+                    && cell.trim_matches(':').chars().all(|c| c == '-')
+            })
+        {
+            failures.push(format!("stability.md {tier} malformed separator"));
             continue;
         }
         for (index, line) in block.iter().enumerate().skip(2) {
@@ -324,6 +353,8 @@ fn tier_rows(stability: &str) -> (Vec<TierRow>, Failures) {
                 surface: row[0].clone(),
                 kind: row[1].clone(),
                 tier: tier.to_string(),
+                note: row[2].clone(),
+                location: format!("stability.md {tier} row {number}"),
             });
         }
     }
@@ -1422,6 +1453,8 @@ fn tier(surface: &str, kind: &str, tier: &str) -> TierRow {
         surface: surface.to_string(),
         kind: kind.to_string(),
         tier: tier.to_string(),
+        note: String::new(),
+        location: "in-memory row".to_string(),
     }
 }
 
@@ -1532,6 +1565,34 @@ fn stability_policy_ac_3_the_ledger_rows_parse_and_keep_their_windows() {
         failures.join("\n  ")
     );
     assert!(!rows.is_empty(), "the ledger holds no rows");
+}
+
+#[test]
+fn enclosing_declaration_ac_12_the_experimental_section_names_its_only_surface() {
+    let stability = read_file("docs/reference/stability.md");
+    let experimental = section(&stability, "## Experimental").expect("the Experimental section");
+    assert!(
+        folded(experimental)
+            .contains("`at` and `batch` are the only Experimental surfaces in 0.11.0."),
+        "the Experimental section does not name `at` and `batch` as its only surfaces in 0.11.0"
+    );
+    assert!(
+        !stability.contains("No surface is Experimental in 0.11.0."),
+        "the page still says that no surface is Experimental in 0.11.0"
+    );
+    let (tiers, failures) = tier_rows(&stability);
+    assert!(failures.is_empty(), "the tier tables could not be read");
+    let matching: Vec<&TierRow> = tiers
+        .iter()
+        .filter(|row| row.kind == "variable" && strip_code(&row.surface) == "SCOUT_EXPERIMENTAL")
+        .collect();
+    assert_eq!(
+        matching.len(),
+        1,
+        "the variable is named by {} tier rows",
+        matching.len()
+    );
+    assert_eq!(matching[0].tier, "Preview");
 }
 
 #[test]
@@ -1670,6 +1731,8 @@ fn stability_policy_ac_3_trial_rows_and_the_experimental_tier_agree() {
         surface: "`trial-edge`".to_string(),
         kind: "edge".to_string(),
         tier: "Experimental".to_string(),
+        note: String::new(),
+        location: "in-memory row".to_string(),
     }];
     let failures = trial_agreement(&[], &tiers);
     assert!(
@@ -1772,9 +1835,10 @@ fn stability_policy_ac_5_the_moved_page_stubs_are_gone() {
             row.status, "removed",
             "the row for {old} has the wrong status"
         );
+        let sibling = new_page.strip_prefix("reference/").unwrap();
         assert!(
-            row.note.contains(new_page),
-            "the note for {old} does not name {new_page}: {}",
+            row.note.contains(&format!("]({sibling})")),
+            "the note for {old} does not link to sibling {sibling}: {}",
             row.note
         );
     }
