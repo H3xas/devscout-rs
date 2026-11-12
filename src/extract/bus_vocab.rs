@@ -18,7 +18,7 @@ use tree_sitter::Node;
 
 use super::qualifiers::Scope;
 use super::refs::type_descriptor;
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::types::HandlerRegistrationRecord;
 use crate::bus_seed::{INSTALL_PREFIXES, ROLE_SUFFIXES};
 use std::collections::HashSet;

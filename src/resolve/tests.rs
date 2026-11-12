@@ -17,6 +17,7 @@ mod base_walk;
 mod bus;
 mod bus_reserved_param_keys;
 mod byte_identity;
+mod comment_extras;
 mod ctor_di;
 mod dispatch;
 mod dotted_suffix;
