@@ -52,7 +52,7 @@ struct StaticOwnership {
 }
 
 fn whitespace(src: &[u8], start: usize, end: usize) -> bool {
-    if start % 2 != 0 || end % 2 != 0 {
+    if !start.is_multiple_of(2) || !end.is_multiple_of(2) {
         return false;
     }
     src.get(start..end).is_some_and(|bytes| {
