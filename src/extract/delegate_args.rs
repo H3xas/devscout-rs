@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 
 // The parameter count of one call argument whose delegate parameter list
 // the syntax alone settles: a lambda literal (`x => ...`, `(a, b) => ...`,
@@ -28,7 +28,11 @@ pub(super) fn delegate_argument_param_count(argument: Node, src: &[u8]) -> Optio
         });
     }
     match children.as_slice() {
-        [identifier] if identifier.kind() == "identifier" && argument.child_count() == 1 => {
+        [identifier]
+            if identifier.kind() == "identifier"
+                && super::text::semantic_children(argument, super::text::ChildMode::All).len()
+                    == 1 =>
+        {
             local_function_param_count(*identifier, src)
         }
         _ => None,

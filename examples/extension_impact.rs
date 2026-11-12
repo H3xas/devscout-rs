@@ -1,5 +1,7 @@
 //! Offline replay of native impact answers with a fixed extension candidate cohort.
 
+#![cfg_attr(not(test), deny(clippy::too_many_lines, clippy::cognitive_complexity))]
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;

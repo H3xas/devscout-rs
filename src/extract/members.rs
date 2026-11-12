@@ -8,7 +8,8 @@ use super::refs::{
     base_type_identifier, generic_arg_descriptors, type_descriptor, type_parameter_names,
 };
 use super::text::{
-    declared_name, is_explicit_implementation, is_override, is_public, named_children, text,
+    declared_name, is_explicit_implementation, is_override, is_public,
+    semantic_named_children as named_children, text,
 };
 use super::type_arity_facts::own_type_parameter_count;
 use super::types::{ExtensionMethod, Fact};
@@ -468,8 +469,7 @@ fn parameter_arity_range(parameters: Node, src: &[u8], skip_first: bool) -> (usi
     let mut min: usize = 0;
     let mut unbounded = false;
     let mut skip_next = skip_first;
-    let mut cursor = parameters.walk();
-    for c in parameters.children(&mut cursor) {
+    for c in super::text::semantic_children(parameters, super::text::ChildMode::All).into_iter() {
         if c.kind() == "params" {
             unbounded = true;
             continue;
@@ -724,7 +724,7 @@ pub(super) fn attribute_names(node: Node, src: &[u8]) -> HashSet<String> {
             let Some(name_node) = attr.child_by_field_name("name") else {
                 continue;
             };
-            let text = text(name_node, src);
+            let text = super::text::path_text(name_node, src);
             if text.is_empty() {
                 continue;
             }

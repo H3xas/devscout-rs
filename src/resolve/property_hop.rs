@@ -1,7 +1,8 @@
 use super::arity::resolve_receiver_type;
 use super::index::{name_probe, DefIndex};
 use super::ladder::{resolve_ref, Resolution};
-use super::members::declares_here_for_ref;
+use super::members::{declares_here_for_ref, typed_receiver_base_member};
+use super::private_members::private_member_inaccessible;
 use super::scope::{FileContext, FileUsings};
 use crate::graph::FragRef;
 use std::collections::HashMap;
@@ -11,7 +12,7 @@ use std::collections::HashMap;
 // selects a same-named generic sibling; an absent list retains the receiver
 // helper's existing arity-blind fallback. The second type must declare the
 // member itself, with the same call and delegate gate as a typed receiver.
-// This hop deliberately does not walk the second type's bases.
+// Only an inaccessible private declaration continues into the second type's bases.
 pub(super) fn property_hop_target(
     r: &FragRef,
     usings: &FileUsings,
@@ -23,8 +24,7 @@ pub(super) fn property_hop_target(
 ) -> Option<usize> {
     let owner = r.receiver_property_owner.as_ref()?;
     let probe = name_probe(owner.clone(), ns, r.outer_types.clone());
-    let Resolution::Resolved(owner_idx, _) =
-        resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    let Resolution::Resolved(owner_idx, _) = resolve_ref(&probe, usings, ns, index, file_contexts)
     else {
         return None;
     };
@@ -41,6 +41,11 @@ pub(super) fn property_hop_target(
     ) else {
         return None;
     };
-    declares_here_for_ref(index, file_contexts, target_idx, r, false, source_file)
-        .then_some(target_idx)
+    if declares_here_for_ref(index, file_contexts, target_idx, r, false, source_file) {
+        Some(target_idx)
+    } else if private_member_inaccessible(index, target_idx, r) {
+        typed_receiver_base_member(index, file_contexts, target_idx, r, false, source_file)
+    } else {
+        None
+    }
 }

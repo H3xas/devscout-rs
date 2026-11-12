@@ -10,13 +10,11 @@
 //! `SCOUT_CONTENT_DB` pointed at a fresh temp dir, so the operator's real
 //! `~/.claude/settings.json` and `repos.json` are never read and never written.
 
-use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::{Output, Stdio};
 
 // Sources a test adds on top of the committed fixture, so the quoting rule
 // reaches a repository-relative path that carries a space without committing
@@ -71,8 +69,8 @@ fn capped_pool_sources(resource_keys: usize) -> Vec<(String, String)> {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -92,7 +90,7 @@ fn copy_tree(from: &Path, to: &Path) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -111,7 +109,7 @@ fn bootstrap_initial_commit(dir: &Path) {
         vec!["update-ref", "refs/heads/master", &sha],
         vec!["symbolic-ref", "HEAD", "refs/heads/master"],
     ] {
-        let status = Command::new("git")
+        let status = test_process::git_command()
             .args(&args)
             .current_dir(dir)
             .status()
@@ -122,12 +120,7 @@ fn bootstrap_initial_commit(dir: &Path) {
 
 impl Fixture {
     fn build(label: &str, extra: Vec<(String, String)>) -> Fixture {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = env::temp_dir().join(format!(
-            "scout-next-hints-{label}-{}-{n}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
+        let base = test_process::fresh_dir(&format!("scout-next-hints-{label}"));
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).expect("create home dir");
@@ -138,7 +131,7 @@ impl Fixture {
             fs::create_dir_all(path.parent().unwrap()).expect("create extra dir");
             fs::write(path, body).expect("write extra source");
         }
-        let status = Command::new("git")
+        let status = test_process::git_command()
             .args(["init", "-q", "."])
             .current_dir(&root)
             .status()
@@ -169,7 +162,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -195,14 +188,6 @@ impl Fixture {
         let mut with_json = args.to_vec();
         with_json.push("--json");
         serde_json::from_str(&self.stdout(&with_json)).expect("a --json answer")
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        if let Some(base) = self.root.parent() {
-            let _ = fs::remove_dir_all(base);
-        }
     }
 }
 
@@ -324,360 +309,393 @@ fn assert_suggestion_runs(fx: &Fixture, argv: &[String]) {
 
 #[test]
 fn refs_and_read_state_the_inbound_total_against_the_rows_they_printed() {
-    let fx = Fixture::plain("inbound-count");
-    let answer = fx.json(&["refs", "IPriceSource"]);
-    let inbound = answer["inbound"].as_object().expect("the five tables");
-    let total: u64 = inbound.values().map(|t| t["total"].as_u64().unwrap()).sum();
-    let shown: u64 = inbound
-        .values()
-        .map(|t| t["rows"].as_array().unwrap().len() as u64)
-        .sum();
-    assert!(
-        total > 30,
-        "the fixture must overflow the inbound cap: {total}"
-    );
-    assert!(shown < total, "the cap must hide rows: {shown} of {total}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("inbound-count");
+        let answer = fx.json(&["refs", "IPriceSource"]);
+        let inbound = answer["inbound"].as_object().expect("the five tables");
+        let total: u64 = inbound.values().map(|t| t["total"].as_u64().unwrap()).sum();
+        let shown: u64 = inbound
+            .values()
+            .map(|t| t["rows"].as_array().unwrap().len() as u64)
+            .sum();
+        assert!(
+            total > 30,
+            "the fixture must overflow the inbound cap: {total}"
+        );
+        assert!(shown < total, "the cap must hide rows: {shown} of {total}");
 
-    let want =
-        format!("Toolworks.Pricing.IPriceSource  (interface)  {total} inbound (showing {shown})");
-    for args in [
-        vec!["refs", "IPriceSource"],
-        vec!["refs", "IPriceSource", "--compact"],
-        vec!["read", "IPriceSource"],
-        vec!["read", "IPriceSource", "--compact"],
-    ] {
-        assert_eq!(first_line(&fx.stdout(&args)), want, "{args:?}");
-    }
+        let want = format!(
+            "Toolworks.Pricing.IPriceSource  (interface)  {total} inbound (showing {shown})"
+        );
+        for args in [
+            vec!["refs", "IPriceSource"],
+            vec!["refs", "IPriceSource", "--compact"],
+            vec!["read", "IPriceSource"],
+            vec!["read", "IPriceSource", "--compact"],
+        ] {
+            assert_eq!(first_line(&fx.stdout(&args)), want, "{args:?}");
+        }
+    })
 }
 
 #[test]
 fn impact_states_the_files_it_reached_against_the_rows_it_printed() {
-    let fx = Fixture::plain("impact-count");
-    let answer = fx.json(&["impact", "IPriceSource"]);
-    let rows = answer["rows"].as_array().unwrap().len() as u64;
-    let dropped = answer["dropped"].as_u64().unwrap();
-    assert!(
-        rows + dropped > 50,
-        "the fixture must overflow the cap: {rows}+{dropped}"
-    );
-    assert!(rows < rows + dropped, "the cap must hide rows");
-
-    let want = format!("{} files (showing {rows})", rows + dropped);
-    for args in [
-        vec!["impact", "IPriceSource"],
-        vec!["impact", "IPriceSource", "--compact"],
-    ] {
-        let text = fx.stdout(&args);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("impact-count");
+        let answer = fx.json(&["impact", "IPriceSource"]);
+        let rows = answer["rows"].as_array().unwrap().len() as u64;
+        let dropped = answer["dropped"].as_u64().unwrap();
         assert!(
-            first_line(&text).ends_with(&want),
-            "{args:?}: {}",
-            first_line(&text)
+            rows + dropped > 50,
+            "the fixture must overflow the cap: {rows}+{dropped}"
         );
-    }
+        assert!(rows < rows + dropped, "the cap must hide rows");
+
+        let want = format!("{} files (showing {rows})", rows + dropped);
+        for args in [
+            vec!["impact", "IPriceSource"],
+            vec!["impact", "IPriceSource", "--compact"],
+        ] {
+            let text = fx.stdout(&args);
+            assert!(
+                first_line(&text).ends_with(&want),
+                "{args:?}: {}",
+                first_line(&text)
+            );
+        }
+    })
 }
 
 #[test]
 fn tests_states_the_rows_it_printed_uncapped() {
-    let fx = Fixture::plain("tests-count");
-    for args in [
-        vec!["tests", "IPriceSource"],
-        vec!["tests", "IPriceSource", "--compact"],
-    ] {
-        let text = fx.stdout(&args);
-        assert!(
-            first_line(&text).ends_with("1 files (showing 1)"),
-            "{args:?}: {}",
-            first_line(&text)
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("tests-count");
+        for args in [
+            vec!["tests", "IPriceSource"],
+            vec!["tests", "IPriceSource", "--compact"],
+        ] {
+            let text = fx.stdout(&args);
+            assert!(
+                first_line(&text).ends_with("1 files (showing 1)"),
+                "{args:?}: {}",
+                first_line(&text)
+            );
+        }
+    })
 }
 
 #[test]
 fn find_states_no_count_because_it_prints_no_capped_table() {
-    let fx = Fixture::plain("find-count");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("find-count");
 
-    // `find`'s first line is a declaration or manifest row, so the count line
-    // belongs to the four table verbs alone.
-    let text = fx.stdout(&["find", "PriceSource"]);
-    assert!(!first_line(&text).contains("(showing "), "{text}");
+        // `find`'s first line is a declaration or manifest row, so the count line
+        // belongs to the four table verbs alone.
+        let text = fx.stdout(&["find", "PriceSource"]);
+        assert!(!first_line(&text).contains("(showing "), "{text}");
+    })
 }
 
 #[test]
 fn find_refuses_a_format_flag_it_does_not_declare() {
-    let fx = Fixture::plain("find-formats");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("find-formats");
 
-    let named = fx.stdout(&["find", "PriceSource"]);
-    assert!(
-        last_line(&named).starts_with("next: devscout read "),
-        "{named}"
-    );
+        let named = fx.stdout(&["find", "PriceSource"]);
+        assert!(
+            last_line(&named).starts_with("next: devscout read "),
+            "{named}"
+        );
 
-    // `--resources` is `find`'s only flag, so `--compact` is refused before
-    // the query runs instead of joining the query text.
-    let out = fx.run(&["find", "PriceSource", "--compact"]);
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    let stdout = stdout_of(&out);
-    assert_eq!(
-        first_line(&stdout),
-        "error: unrecognized argument '--compact'"
-    );
-    assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
+        // `--resources` is `find`'s only flag, so `--compact` is refused before
+        // the query runs instead of joining the query text.
+        let out = fx.run(&["find", "PriceSource", "--compact"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let stdout = stdout_of(&out);
+        assert_eq!(
+            first_line(&stdout),
+            "error: unrecognized argument '--compact'"
+        );
+        assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
+    })
 }
 
 #[test]
 fn a_zero_hit_answer_states_zero_rather_than_printing_nothing() {
-    let fx = Fixture::plain("zero-count");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("zero-count");
 
-    let refs = fx.run(&["refs", "UnusedReport.Total"]);
-    assert_eq!(refs.status.code(), Some(3), "{refs:?}");
-    assert_eq!(
-        first_line(&stdout_of(&refs)),
-        "Toolworks.Pricing.UnusedReport.Total  (member)  0 inbound (showing 0)"
-    );
+        let refs = fx.run(&["refs", "UnusedReport.Total"]);
+        assert_eq!(refs.status.code(), Some(3), "{refs:?}");
+        assert_eq!(
+            first_line(&stdout_of(&refs)),
+            "Toolworks.Pricing.UnusedReport.Total  (member)  0 inbound (showing 0)"
+        );
 
-    let impact = fx.run(&["impact", "UnusedReport.cs"]);
-    assert_eq!(impact.status.code(), Some(3), "{impact:?}");
-    assert!(
-        first_line(&stdout_of(&impact)).ends_with("0 files (showing 0)"),
-        "{impact:?}"
-    );
+        let impact = fx.run(&["impact", "UnusedReport.cs"]);
+        assert_eq!(impact.status.code(), Some(3), "{impact:?}");
+        assert!(
+            first_line(&stdout_of(&impact)).ends_with("0 files (showing 0)"),
+            "{impact:?}"
+        );
 
-    assert_eq!(
-        first_line(&fx.stdout(&["tests", "UnusedReport"])),
-        "tests for Toolworks.Pricing.UnusedReport  0 files (showing 0)"
-    );
+        assert_eq!(
+            first_line(&fx.stdout(&["tests", "UnusedReport"])),
+            "tests for Toolworks.Pricing.UnusedReport  0 files (showing 0)"
+        );
+    })
 }
 
 #[test]
 fn every_verb_ends_its_text_answer_with_the_next_verb() {
-    let fx = Fixture::plain("trailer");
-    let read_like =
-        "next: devscout tests Toolworks.Pricing.IPriceSource | devscout impact IPriceSource.cs";
-    let cases: [(&[&str], &str); 9] = [
-        (&["refs", "IPriceSource"], read_like),
-        (&["refs", "IPriceSource", "--compact"], read_like),
-        (&["read", "IPriceSource"], read_like),
-        (&["read", "IPriceSource", "--compact"], read_like),
-        (
-            &["tests", "IPriceSource"],
-            "next: devscout impact IPriceSource.cs",
-        ),
-        (
-            &["tests", "IPriceSource", "--compact"],
-            "next: devscout impact IPriceSource.cs",
-        ),
-        (
-            &["impact", "IPriceSource"],
-            "next: devscout refs Toolworks.Pricing.IPriceSource",
-        ),
-        (
-            &["impact", "IPriceSource", "--compact"],
-            "next: devscout refs Toolworks.Pricing.IPriceSource",
-        ),
-        (
-            &["find", "PriceSource"],
-            "next: devscout read Toolworks.Pricing.CachePriceSource",
-        ),
-    ];
-    for (args, want) in cases {
-        assert_eq!(last_line(&fx.stdout(args)), want, "{args:?}");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("trailer");
+        let read_like =
+            "next: devscout tests Toolworks.Pricing.IPriceSource | devscout impact IPriceSource.cs";
+        let cases: [(&[&str], &str); 9] = [
+            (&["refs", "IPriceSource"], read_like),
+            (&["refs", "IPriceSource", "--compact"], read_like),
+            (&["read", "IPriceSource"], read_like),
+            (&["read", "IPriceSource", "--compact"], read_like),
+            (
+                &["tests", "IPriceSource"],
+                "next: devscout impact IPriceSource.cs",
+            ),
+            (
+                &["tests", "IPriceSource", "--compact"],
+                "next: devscout impact IPriceSource.cs",
+            ),
+            (
+                &["impact", "IPriceSource"],
+                "next: devscout refs Toolworks.Pricing.IPriceSource",
+            ),
+            (
+                &["impact", "IPriceSource", "--compact"],
+                "next: devscout refs Toolworks.Pricing.IPriceSource",
+            ),
+            (
+                &["find", "PriceSource"],
+                "next: devscout read Toolworks.Pricing.CachePriceSource",
+            ),
+        ];
+        for (args, want) in cases {
+            assert_eq!(last_line(&fx.stdout(args)), want, "{args:?}");
+        }
+    })
 }
 
 #[test]
 fn the_trailer_is_absent_when_nothing_is_left_to_suggest() {
-    let fx = Fixture::plain("no-trailer");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("no-trailer");
 
-    // A resolved seed that reached no file has no blast radius to follow up on.
-    let impact = fx.answer(&["impact", "UnusedReport.cs"]);
-    assert!(!impact.contains("next: "), "{impact}");
+        // A resolved seed that reached no file has no blast radius to follow up on.
+        let impact = fx.answer(&["impact", "UnusedReport.cs"]);
+        assert!(!impact.contains("next: "), "{impact}");
 
-    // A query the manifest answers and the name index does not names no
-    // declaration, so there is nothing to read.
-    let find = fx.stdout(&["find", "README"]);
-    assert!(!find.contains("next: "), "{find}");
+        // A query the manifest answers and the name index does not names no
+        // declaration, so there is nothing to read.
+        let find = fx.stdout(&["find", "README"]);
+        assert!(!find.contains("next: "), "{find}");
+    })
 }
 
 #[test]
 fn the_trailer_comes_from_the_first_declaration_not_the_first_row() {
-    let fx = Fixture::with_mixed_pool("mixed-pool");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_mixed_pool("mixed-pool");
 
-    // The markup row and the class row are both printed, markup first, and
-    // only the class names a declaration `read` opens.
-    let text = fx.stdout(&["find", "Panel"]);
-    assert!(
-        text.contains("src/AView.xaml:1  <UserControl x:Class=\"Demo.Panel\">"),
-        "{text}"
-    );
-    assert!(
-        text.contains("src/ZPanel.cs:3  public class Panel"),
-        "{text}"
-    );
-    assert_eq!(last_line(&text), "next: devscout read Demo.Panel", "{text}");
+        // The markup row and the class row are both printed, markup first, and
+        // only the class names a declaration `read` opens.
+        let text = fx.stdout(&["find", "Panel"]);
+        assert!(
+            text.contains("src/AView.xaml:1  <UserControl x:Class=\"Demo.Panel\">"),
+            "{text}"
+        );
+        assert!(
+            text.contains("src/ZPanel.cs:3  public class Panel"),
+            "{text}"
+        );
+        assert_eq!(last_line(&text), "next: devscout read Demo.Panel", "{text}");
 
-    // `--resources` puts the resource key in the same pool, ahead of both.
-    let with_resources = fx.stdout(&["find", "Panel", "--resources"]);
-    assert!(
-        with_resources.contains("src/AStrings.resw:3  <data name=\"Panel\""),
-        "{with_resources}"
-    );
-    assert_eq!(
-        last_line(&with_resources),
-        "next: devscout read Demo.Panel",
-        "{with_resources}"
-    );
+        // `--resources` puts the resource key in the same pool, ahead of both.
+        let with_resources = fx.stdout(&["find", "Panel", "--resources"]);
+        assert!(
+            with_resources.contains("src/AStrings.resw:3  <data name=\"Panel\""),
+            "{with_resources}"
+        );
+        assert_eq!(
+            last_line(&with_resources),
+            "next: devscout read Demo.Panel",
+            "{with_resources}"
+        );
+    })
 }
 
 #[test]
 fn the_trailer_never_names_a_declaration_the_block_dropped() {
-    // One resource key per printed row, then the class: at 25 keys the
-    // declaration is row 26, so the block prints 25 rows and drops it.
-    let hidden = Fixture::with_capped_pool("capped-hidden", 25);
-    let text = hidden.stdout(&["find", "Panel", "--resources"]);
-    assert!(
-        text.contains("… +1 more declarations (refine query)"),
-        "{text}"
-    );
-    // The manifest block still lists the file, so the claim is about the
-    // declaration rendering rather than the path appearing anywhere.
-    assert!(!text.contains("public class Panel"), "{text}");
-    assert!(!text.contains("next: "), "{text}");
+    crate::test_process::run_test(None, || {
+        // One resource key per printed row, then the class: at 25 keys the
+        // declaration is row 26, so the block prints 25 rows and drops it.
+        let hidden = Fixture::with_capped_pool("capped-hidden", 25);
+        let text = hidden.stdout(&["find", "Panel", "--resources"]);
+        assert!(
+            text.contains("… +1 more declarations (refine query)"),
+            "{text}"
+        );
+        // The manifest block still lists the file, so the claim is about the
+        // declaration rendering rather than the path appearing anywhere.
+        assert!(!text.contains("public class Panel"), "{text}");
+        assert!(!text.contains("next: "), "{text}");
 
-    // One key fewer and the declaration is the last row the block printed, so
-    // it is the row the trailer names.
-    let shown = Fixture::with_capped_pool("capped-shown", 24);
-    let text = shown.stdout(&["find", "Panel", "--resources"]);
-    assert!(!text.contains("more declarations"), "{text}");
-    assert!(
-        text.contains("src/ZPanel.cs:3  public class Panel"),
-        "{text}"
-    );
-    assert_eq!(last_line(&text), "next: devscout read Demo.Panel", "{text}");
+        // One key fewer and the declaration is the last row the block printed, so
+        // it is the row the trailer names.
+        let shown = Fixture::with_capped_pool("capped-shown", 24);
+        let text = shown.stdout(&["find", "Panel", "--resources"]);
+        assert!(!text.contains("more declarations"), "{text}");
+        assert!(
+            text.contains("src/ZPanel.cs:3  public class Panel"),
+            "{text}"
+        );
+        assert_eq!(last_line(&text), "next: devscout read Demo.Panel", "{text}");
+    })
 }
 
 #[test]
 fn a_path_with_a_space_is_quoted_so_the_line_still_runs() {
-    let fx = Fixture::with_spaced_paths("spaced");
-    let text = fx.stdout(&["refs", "ILedger"]);
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_spaced_paths("spaced");
+        let text = fx.stdout(&["refs", "ILedger"]);
+        assert_eq!(
         last_line(&text),
         "next: devscout tests Toolworks.Ledgers.ILedger | devscout impact 'Spaced Dir/ILedger.cs'"
     );
 
-    let suggested = suggestions_from_text(&text);
-    assert_eq!(
-        suggested[1],
-        vec!["impact".to_string(), "Spaced Dir/ILedger.cs".to_string()]
-    );
-    assert_suggestion_runs(&fx, &suggested[1]);
+        let suggested = suggestions_from_text(&text);
+        assert_eq!(
+            suggested[1],
+            vec!["impact".to_string(), "Spaced Dir/ILedger.cs".to_string()]
+        );
+        assert_suggestion_runs(&fx, &suggested[1]);
+    })
 }
 
 #[test]
 fn every_resolved_answer_carries_its_suggestions_as_json_argvs() {
-    let fx = Fixture::plain("json-next");
-    let read_like = r#"[["tests","Toolworks.Pricing.IPriceSource"],["impact","IPriceSource.cs"]]"#;
-    let cases: [(&[&str], &str); 4] = [
-        (&["refs", "IPriceSource"], read_like),
-        (&["read", "IPriceSource"], read_like),
-        (
-            &["tests", "IPriceSource"],
-            r#"[["impact","IPriceSource.cs"]]"#,
-        ),
-        (
-            &["impact", "IPriceSource"],
-            r#"[["refs","Toolworks.Pricing.IPriceSource"]]"#,
-        ),
-    ];
-    for (args, want) in cases {
-        let mut json_args = args.to_vec();
-        json_args.push("--json");
-        let text = fx.stdout(&json_args);
-        assert!(
-            text.contains(&format!("\"next\":{want},\"outcome\":")),
-            "{args:?}: the key sits immediately before `outcome`: {text}"
-        );
-        let answer: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(answer["schema_version"], 1, "{args:?}");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("json-next");
+        let read_like =
+            r#"[["tests","Toolworks.Pricing.IPriceSource"],["impact","IPriceSource.cs"]]"#;
+        let cases: [(&[&str], &str); 4] = [
+            (&["refs", "IPriceSource"], read_like),
+            (&["read", "IPriceSource"], read_like),
+            (
+                &["tests", "IPriceSource"],
+                r#"[["impact","IPriceSource.cs"]]"#,
+            ),
+            (
+                &["impact", "IPriceSource"],
+                r#"[["refs","Toolworks.Pricing.IPriceSource"]]"#,
+            ),
+        ];
+        for (args, want) in cases {
+            let mut json_args = args.to_vec();
+            json_args.push("--json");
+            let text = fx.stdout(&json_args);
+            assert!(
+                text.contains(&format!("\"next\":{want},\"outcome\":")),
+                "{args:?}: the key sits immediately before `outcome`: {text}"
+            );
+            let answer: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(answer["schema_version"], 2, "{args:?}");
+        }
+    })
 }
 
 #[test]
 fn a_members_answer_carries_next_on_every_member_and_on_the_wrapper() {
-    let fx = Fixture::plain("json-members");
-    let text = fx.answer(&["refs", "Total", "--json"]);
-    let want = r#"[["tests","Toolworks.Pricing.UnusedReport.Total"],["impact","UnusedReport.cs"]]"#;
-    let answer: serde_json::Value = serde_json::from_str(&text).unwrap();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("json-members");
+        let text = fx.answer(&["refs", "Total", "--json"]);
+        let want =
+            r#"[["tests","Toolworks.Pricing.UnusedReport.Total"],["impact","UnusedReport.cs"]]"#;
+        let answer: serde_json::Value = serde_json::from_str(&text).unwrap();
 
-    assert_eq!(answer["status"], "members");
-    assert_eq!(answer["next"].to_string().replace(' ', ""), want);
-    assert_eq!(
-        answer["members"][0]["next"].to_string().replace(' ', ""),
-        want
-    );
-    assert!(
-        text.contains(&format!("\"next\":{want},\"outcome\":")),
-        "the wrapper's key sits before its own outcome: {text}"
-    );
+        assert_eq!(answer["status"], "members");
+        assert_eq!(answer["next"].to_string().replace(' ', ""), want);
+        assert_eq!(
+            answer["members"][0]["next"].to_string().replace(' ', ""),
+            want
+        );
+        assert!(
+            text.contains(&format!("\"next\":{want},\"outcome\":")),
+            "the wrapper's key sits before its own outcome: {text}"
+        );
+    })
 }
 
 #[test]
 fn an_answer_that_resolved_nothing_carries_no_next() {
-    let fx = Fixture::plain("json-refused");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("json-refused");
 
-    // Two types declare the member and nothing references either, so the seed
-    // is refused instead of guessed between them.
-    let ambiguous = fx.run(&["refs", "Reset"]);
-    assert_eq!(ambiguous.status.code(), Some(1), "{ambiguous:?}");
-    assert!(!stdout_of(&ambiguous).contains("next"));
+        // Two types declare the member and nothing references either, so the seed
+        // is refused instead of guessed between them.
+        let ambiguous = fx.run(&["refs", "Reset"]);
+        assert_eq!(ambiguous.status.code(), Some(1), "{ambiguous:?}");
+        assert!(!stdout_of(&ambiguous).contains("next"));
 
-    let ambiguous_json = fx.answer(&["refs", "Reset", "--json"]);
-    assert!(
-        ambiguous_json.contains(r#""outcome":"ambiguous""#),
-        "{ambiguous_json}"
-    );
-    assert!(!ambiguous_json.contains("\"next\""), "{ambiguous_json}");
+        let ambiguous_json = fx.answer(&["refs", "Reset", "--json"]);
+        assert!(
+            ambiguous_json.contains(r#""outcome":"ambiguous""#),
+            "{ambiguous_json}"
+        );
+        assert!(!ambiguous_json.contains("\"next\""), "{ambiguous_json}");
 
-    let missing = fx.run(&["refs", "NoSuchSymbolAtAll"]);
-    assert_eq!(missing.status.code(), Some(3), "{missing:?}");
-    assert!(!stdout_of(&missing).contains("next"));
+        let missing = fx.run(&["refs", "NoSuchSymbolAtAll"]);
+        assert_eq!(missing.status.code(), Some(3), "{missing:?}");
+        assert!(!stdout_of(&missing).contains("next"));
 
-    let missing_json = fx.answer(&["refs", "NoSuchSymbolAtAll", "--json"]);
-    assert!(
-        missing_json.contains(r#""outcome":"fallback-advised""#),
-        "{missing_json}"
-    );
-    assert!(!missing_json.contains("\"next\""), "{missing_json}");
+        let missing_json = fx.answer(&["refs", "NoSuchSymbolAtAll", "--json"]);
+        assert!(
+            missing_json.contains(r#""outcome":"fallback-advised""#),
+            "{missing_json}"
+        );
+        assert!(!missing_json.contains("\"next\""), "{missing_json}");
+    })
 }
 
 #[test]
 fn every_emitted_suggestion_runs_against_the_same_index() {
-    let fx = Fixture::plain("runnable");
-    let mut checked = 0;
-    for verb in ["refs", "read", "tests", "impact"] {
-        let args = [verb, "IPriceSource"];
-        for argv in suggestions_from_text(&fx.stdout(&args)) {
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::plain("runnable");
+        let mut checked = 0;
+        for verb in ["refs", "read", "tests", "impact"] {
+            let args = [verb, "IPriceSource"];
+            for argv in suggestions_from_text(&fx.stdout(&args)) {
+                assert_suggestion_runs(&fx, &argv);
+                checked += 1;
+            }
+            for argv in suggestion_argv(&fx.json(&args)) {
+                assert_suggestion_runs(&fx, &argv);
+                checked += 1;
+            }
+        }
+        // `find` carries its suggestions on the text trailer alone, so only that
+        // half of the check applies to it.
+        for argv in suggestions_from_text(&fx.stdout(&["find", "IPriceSource"])) {
             assert_suggestion_runs(&fx, &argv);
             checked += 1;
         }
-        for argv in suggestion_argv(&fx.json(&args)) {
-            assert_suggestion_runs(&fx, &argv);
-            checked += 1;
-        }
-    }
-    // `find` carries its suggestions on the text trailer alone, so only that
-    // half of the check applies to it.
-    for argv in suggestions_from_text(&fx.stdout(&["find", "IPriceSource"])) {
-        assert_suggestion_runs(&fx, &argv);
-        checked += 1;
-    }
-    assert!(
-        checked >= 9,
-        "every verb suggests something on this fixture, text and JSON alike: {checked}"
-    );
+        assert!(
+            checked >= 9,
+            "every verb suggests something on this fixture, text and JSON alike: {checked}"
+        );
 
-    // A zero-hit answer suggests too, and its suggestions run as well.
-    let zero_hit = fx.run(&["refs", "UnusedReport.Total"]);
-    for argv in suggestions_from_text(&stdout_of(&zero_hit)) {
-        assert_suggestion_runs(&fx, &argv);
-    }
+        // A zero-hit answer suggests too, and its suggestions run as well.
+        let zero_hit = fx.run(&["refs", "UnusedReport.Total"]);
+        for argv in suggestions_from_text(&stdout_of(&zero_hit)) {
+            assert_suggestion_runs(&fx, &argv);
+        }
+    })
 }

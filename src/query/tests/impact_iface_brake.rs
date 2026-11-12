@@ -317,7 +317,7 @@ fn broad_iface_fixture_graph() -> graph::Graph {
     )
 }
 
-fn broad_iface_fixture_root() -> PathBuf {
+fn broad_iface_fixture_root() -> crate::test_process::TestPath {
     let root = temp_repo_root("broad-iface");
     write_manifest_fixture(&root, BROAD_IFACE_MANIFEST_FILES);
     root
@@ -326,198 +326,206 @@ fn broad_iface_fixture_root() -> PathBuf {
 #[test]
 fn build_impact_model_brakes_a_broad_interface_by_fan_in_while_a_narrow_one_on_the_same_class_still_hops(
 ) {
-    let graph = broad_iface_fixture_graph();
-    let root = broad_iface_fixture_root();
-    let index = load_graph_index(&graph, &root);
-    assert_eq!(
-        index.ctor_di_fanin.get("IWidgetRepository"),
-        Some(&9),
-        "fan-in counts distinct constructor sites"
-    );
-    assert_eq!(index.ctor_di_fanin.get("IWidgetClock"), Some(&2));
+    crate::test_process::run_test(None, || {
+        let graph = broad_iface_fixture_graph();
+        let root = broad_iface_fixture_root();
+        let index = load_graph_index(&graph, &root);
+        assert_eq!(
+            index.ctor_di_fanin.get("IWidgetRepository"),
+            Some(&9),
+            "fan-in counts distinct constructor sites"
+        );
+        assert_eq!(index.ctor_di_fanin.get("IWidgetClock"), Some(&2));
 
-    let model = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        true,
-        DEFAULT_IFACE_MAX_FANIN,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    let mut files: Vec<&str> = model.rows.iter().map(|r| r.file.as_str()).collect();
-    files.sort();
-    assert_eq!(
+        let model = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            true,
+            DEFAULT_IFACE_MAX_FANIN,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        let mut files: Vec<&str> = model.rows.iter().map(|r| r.file.as_str()).collect();
+        files.sort();
+        assert_eq!(
         files,
         vec!["Widgets/ClockConsumer0.cs", "Widgets/ClockConsumer1.cs", "Widgets/GadgetService.cs"],
         "the broad contract is braked on BOTH widening paths; the narrow one and the direct-name edge are untouched"
     );
-    assert_eq!(
-        model.braked,
-        vec![BrakedIface {
-            iface: "IWidgetRepository".to_string(),
-            fanin: 9
-        }],
-        "the narrowing is reported, never silent"
-    );
+        assert_eq!(
+            model.braked,
+            vec![BrakedIface {
+                iface: "IWidgetRepository".to_string(),
+                fanin: 9
+            }],
+            "the narrowing is reported, never silent"
+        );
+    })
 }
 
 #[test]
 fn build_impact_model_iface_max_fanin_zero_disables_the_brake_and_restores_the_ds_0050_radius() {
-    let graph = broad_iface_fixture_graph();
-    let root = broad_iface_fixture_root();
-    let index = load_graph_index(&graph, &root);
-    let model = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        true,
-        0,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    assert_eq!(
-        model.rows.len(),
-        12,
-        "every ctor-injected consumer of both contracts, plus the direct-name reference"
-    );
-    assert!(
-        model.braked.is_empty(),
-        "a brake that never fired reports nothing"
-    );
+    crate::test_process::run_test(None, || {
+        let graph = broad_iface_fixture_graph();
+        let root = broad_iface_fixture_root();
+        let index = load_graph_index(&graph, &root);
+        let model = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            true,
+            0,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        assert_eq!(
+            model.rows.len(),
+            12,
+            "every ctor-injected consumer of both contracts, plus the direct-name reference"
+        );
+        assert!(
+            model.braked.is_empty(),
+            "a brake that never fired reports nothing"
+        );
 
-    // A threshold BELOW the narrow contract's own fan-in brakes it too,
-    // widest first in the report -- the brake is a number, not a name list.
-    let tight = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        true,
-        1,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    assert_eq!(
-        tight
-            .rows
-            .iter()
-            .map(|r| r.file.as_str())
-            .collect::<Vec<_>>(),
-        vec!["Widgets/GadgetService.cs"]
-    );
-    assert_eq!(
-        tight.braked,
-        vec![
-            BrakedIface {
-                iface: "IWidgetRepository".to_string(),
-                fanin: 9
-            },
-            BrakedIface {
-                iface: "IWidgetClock".to_string(),
-                fanin: 2
-            },
-        ]
-    );
+        // A threshold BELOW the narrow contract's own fan-in brakes it too,
+        // widest first in the report -- the brake is a number, not a name list.
+        let tight = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            true,
+            1,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        assert_eq!(
+            tight
+                .rows
+                .iter()
+                .map(|r| r.file.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Widgets/GadgetService.cs"]
+        );
+        assert_eq!(
+            tight.braked,
+            vec![
+                BrakedIface {
+                    iface: "IWidgetRepository".to_string(),
+                    fanin: 9
+                },
+                BrakedIface {
+                    iface: "IWidgetClock".to_string(),
+                    fanin: 2
+                },
+            ]
+        );
+    })
 }
 
 #[test]
 fn build_impact_model_leaves_a_contract_at_exactly_the_fan_in_threshold_hopping() {
-    let graph = broad_iface_fixture_graph();
-    let root = broad_iface_fixture_root();
-    let index = load_graph_index(&graph, &root);
-    assert_eq!(index.ctor_di_fanin.get("IWidgetRepository"), Some(&9));
+    crate::test_process::run_test(None, || {
+        let graph = broad_iface_fixture_graph();
+        let root = broad_iface_fixture_root();
+        let index = load_graph_index(&graph, &root);
+        assert_eq!(index.ctor_di_fanin.get("IWidgetRepository"), Some(&9));
 
-    let at_threshold = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        true,
-        9,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    assert_eq!(
-        at_threshold.rows.len(),
-        12,
-        "a contract AT the threshold still hops; the brake compares strictly greater"
-    );
-    assert!(
-        at_threshold.braked.is_empty(),
-        "a threshold equal to the fan-in never brakes"
-    );
+        let at_threshold = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            true,
+            9,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        assert_eq!(
+            at_threshold.rows.len(),
+            12,
+            "a contract AT the threshold still hops; the brake compares strictly greater"
+        );
+        assert!(
+            at_threshold.braked.is_empty(),
+            "a threshold equal to the fan-in never brakes"
+        );
 
-    let one_below = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        true,
-        8,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    let mut files: Vec<&str> = one_below.rows.iter().map(|r| r.file.as_str()).collect();
-    files.sort();
-    assert_eq!(
-        files,
-        vec![
-            "Widgets/ClockConsumer0.cs",
-            "Widgets/ClockConsumer1.cs",
-            "Widgets/GadgetService.cs"
-        ],
-        "one below the fan-in, the same contract brakes"
-    );
-    assert_eq!(
-        one_below.braked,
-        vec![BrakedIface {
-            iface: "IWidgetRepository".to_string(),
-            fanin: 9
-        }]
-    );
+        let one_below = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            true,
+            8,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        let mut files: Vec<&str> = one_below.rows.iter().map(|r| r.file.as_str()).collect();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                "Widgets/ClockConsumer0.cs",
+                "Widgets/ClockConsumer1.cs",
+                "Widgets/GadgetService.cs"
+            ],
+            "one below the fan-in, the same contract brakes"
+        );
+        assert_eq!(
+            one_below.braked,
+            vec![BrakedIface {
+                iface: "IWidgetRepository".to_string(),
+                fanin: 9
+            }]
+        );
+    })
 }
 
 #[test]
 fn build_impact_model_no_iface_keeps_its_ds_0050_meaning_no_hop_at_all_and_no_brake_report() {
-    let graph = broad_iface_fixture_graph();
-    let root = broad_iface_fixture_root();
-    let index = load_graph_index(&graph, &root);
-    let model = match build_impact_model(
-        &index,
-        "WidgetRepository",
-        1,
-        DEFAULT_CAP,
-        false,
-        DEFAULT_IFACE_MAX_FANIN,
-        DEFAULT_HUB_MAX_INDEGREE,
-    ) {
-        ImpactResult::Resolved(m) => m,
-        other => panic!("expected Resolved, got {other:?}"),
-    };
-    assert_eq!(
-        model
-            .rows
-            .iter()
-            .map(|r| r.file.as_str())
-            .collect::<Vec<_>>(),
-        vec!["Widgets/GadgetService.cs"],
-        "the hop is off entirely, so the narrow contract does not widen either"
-    );
-    assert!(
-        model.braked.is_empty(),
-        "nothing was braked because nothing was attempted"
-    );
+    crate::test_process::run_test(None, || {
+        let graph = broad_iface_fixture_graph();
+        let root = broad_iface_fixture_root();
+        let index = load_graph_index(&graph, &root);
+        let model = match build_impact_model(
+            &index,
+            "WidgetRepository",
+            1,
+            DEFAULT_CAP,
+            false,
+            DEFAULT_IFACE_MAX_FANIN,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m,
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        assert_eq!(
+            model
+                .rows
+                .iter()
+                .map(|r| r.file.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Widgets/GadgetService.cs"],
+            "the hop is off entirely, so the narrow contract does not widen either"
+        );
+        assert!(
+            model.braked.is_empty(),
+            "nothing was braked because nothing was attempted"
+        );
+    })
 }

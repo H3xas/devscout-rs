@@ -12,12 +12,11 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real ~/.claude/settings.json
 // and repos.json are never read and never written.
+mod test_process;
 
-use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
+use std::process::{Output, Stdio};
 
 /// The four fixed lines, spelled out here rather than imported from
 /// `src/cli.rs`: an integration test asserts what a caller actually reads off
@@ -27,20 +26,14 @@ const ZERO_HIT_REFS: &str = "devscout refs: zero hits — the graph was searched
 const ZERO_HIT_IMPACT: &str = "devscout impact: zero hits — the graph was searched and no affected file came back. Not an error; fall back to text search (rg/grep) rather than rephrasing.";
 const ZERO_HIT_TESTS: &str = "devscout tests: zero hits — the graph was searched and no symbol matched. Not an error; fall back to text search (rg/grep) rather than rephrasing.";
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-zero-hit-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-zero-hit-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -52,7 +45,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -71,10 +64,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
 }
 
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
-}
-
 /// `Island` is the shape the zero-edge case needs: a type nothing references
 /// and that references nothing, so its blast radius is empty while the seed
 /// itself resolves.
@@ -91,8 +80,8 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -117,7 +106,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -138,8 +127,9 @@ fn stderr_of(out: &Output) -> String {
 
 #[test]
 fn every_verb_exits_3_on_a_zero_hit_with_its_own_fixed_line_on_stderr() {
-    let fx = Fixture::build("verbs");
-    let cases: [(&[&str], &str, &str); 4] = [
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("verbs");
+        let cases: [(&[&str], &str, &str); 4] = [
         (
             &["find", "zzz123nosuchpurpose"],
             "no matches for \"zzz123nosuchpurpose\" (run 'devscout map' if manifest is missing)\n",
@@ -161,33 +151,36 @@ fn every_verb_exits_3_on_a_zero_hit_with_its_own_fixed_line_on_stderr() {
             ZERO_HIT_TESTS,
         ),
     ];
-    for (args, want_stdout, want_stderr) in cases {
-        let out = fx.run(args);
-        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
-        assert_eq!(stdout_of(&out), want_stdout, "{args:?}");
-        assert_eq!(stderr_of(&out), format!("{want_stderr}\n"), "{args:?}");
-    }
+        for (args, want_stdout, want_stderr) in cases {
+            let out = fx.run(args);
+            assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+            assert_eq!(stdout_of(&out), want_stdout, "{args:?}");
+            assert_eq!(stderr_of(&out), format!("{want_stderr}\n"), "{args:?}");
+        }
+    })
 }
 
 #[test]
 fn a_resolved_seed_that_reaches_nothing_is_a_zero_hit_and_a_reached_one_is_not() {
-    let fx = Fixture::build("zero-edges");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("zero-edges");
 
-    let island = fx.run(&["impact", "src/Island.cs"]);
-    assert_eq!(island.status.code(), Some(3), "{island:?}");
-    assert!(
-        stdout_of(&island).contains("affected files: 0  shown: 0  dropped: 0"),
-        "{island:?}"
-    );
-    assert_eq!(stderr_of(&island), format!("{ZERO_HIT_IMPACT}\n"));
+        let island = fx.run(&["impact", "src/Island.cs"]);
+        assert_eq!(island.status.code(), Some(3), "{island:?}");
+        assert!(
+            stdout_of(&island).contains("affected files: 0  shown: 0  dropped: 0"),
+            "{island:?}"
+        );
+        assert_eq!(stderr_of(&island), format!("{ZERO_HIT_IMPACT}\n"));
 
-    let reached = fx.run(&["impact", "src/IThing.cs"]);
-    assert_eq!(reached.status.code(), Some(0), "{reached:?}");
-    assert_eq!(
-        stderr_of(&reached),
-        "",
-        "a non-empty blast radius prints no zero-hit line"
-    );
+        let reached = fx.run(&["impact", "src/IThing.cs"]);
+        assert_eq!(reached.status.code(), Some(0), "{reached:?}");
+        assert_eq!(
+            stderr_of(&reached),
+            "",
+            "a non-empty blast radius prints no zero-hit line"
+        );
+    })
 }
 
 // `Total` is declared on `Island` and referenced nowhere, so the seed resolves
@@ -195,56 +188,62 @@ fn a_resolved_seed_that_reaches_nothing_is_a_zero_hit_and_a_reached_one_is_not()
 // carries no advice, because a text search has nothing the graph missed.
 #[test]
 fn a_resolved_member_nothing_references_exits_3_with_stderr_left_empty() {
-    let fx = Fixture::build("member-zero-hit");
-    for verb in ["refs", "read"] {
-        let out = fx.run(&[verb, "Total"]);
-        assert_eq!(out.status.code(), Some(3), "{verb}: {out:?}");
-        assert_eq!(
-            stdout_of(&out),
-            "Shop.Island.Total  (member)  0 inbound (showing 0)\n\
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("member-zero-hit");
+        for verb in ["refs", "read"] {
+            let out = fx.run(&[verb, "Total"]);
+            assert_eq!(out.status.code(), Some(3), "{verb}: {out:?}");
+            assert_eq!(
+                stdout_of(&out),
+                "Shop.Island.Total  (member)  0 inbound (showing 0)\n\
              def: src/Island.cs:5\n\
              inbound:\n\
              \x20 inherits (0):\n\
              \x20 uses-type (0):\n\
              \x20 uses-member (0):\n\
              next: devscout tests Shop.Island.Total | devscout impact src/Island.cs\n",
-            "{verb}"
-        );
-        assert_eq!(stderr_of(&out), "", "{verb}");
-    }
+                "{verb}"
+            );
+            assert_eq!(stderr_of(&out), "", "{verb}");
+        }
+    })
 }
 
 #[test]
 fn environment_and_usage_failures_keep_their_own_codes_and_print_no_zero_hit_line() {
-    let fx = Fixture::build("not-zero-hits");
-    let cases: [(&[&str], i32); 3] = [
-        (&["refs"], 2),
-        (&["impact", "--hops", "zero", "IThing"], 2),
-        (&["refs", "IThing", "--compact", "--json"], 1),
-    ];
-    for (args, want_code) in cases {
-        let out = fx.run(args);
-        assert_eq!(out.status.code(), Some(want_code), "{args:?}: {out:?}");
-        assert_eq!(stderr_of(&out), "", "{args:?}");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("not-zero-hits");
+        let cases: [(&[&str], i32); 3] = [
+            (&["refs"], 2),
+            (&["impact", "--hops", "zero", "IThing"], 2),
+            (&["refs", "IThing", "--compact", "--json"], 1),
+        ];
+        for (args, want_code) in cases {
+            let out = fx.run(args);
+            assert_eq!(out.status.code(), Some(want_code), "{args:?}: {out:?}");
+            assert_eq!(stderr_of(&out), "", "{args:?}");
+        }
+    })
 }
 
 #[test]
 fn a_zero_hit_keeps_the_stdout_shape_under_every_output_flag() {
-    let fx = Fixture::build("flags");
-    for flag in [None, Some("--compact"), Some("--json")] {
-        let mut args = vec!["impact", "src/Island.cs"];
-        if let Some(f) = flag {
-            args.push(f);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("flags");
+        for flag in [None, Some("--compact"), Some("--json")] {
+            let mut args = vec!["impact", "src/Island.cs"];
+            if let Some(f) = flag {
+                args.push(f);
+            }
+            let out = fx.run(&args);
+            assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+            assert!(
+                !stdout_of(&out).is_empty(),
+                "{args:?}: stdout still carries the rendered answer"
+            );
+            assert_eq!(stderr_of(&out), format!("{ZERO_HIT_IMPACT}\n"), "{args:?}");
         }
-        let out = fx.run(&args);
-        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
-        assert!(
-            !stdout_of(&out).is_empty(),
-            "{args:?}: stdout still carries the rendered answer"
-        );
-        assert_eq!(stderr_of(&out), format!("{ZERO_HIT_IMPACT}\n"), "{args:?}");
-    }
+    })
 }
 
 // --- The nearest names that ride on the same note ---------------------------
@@ -256,57 +255,65 @@ fn a_zero_hit_keeps_the_stdout_shape_under_every_output_flag() {
 
 #[test]
 fn a_zero_hit_refs_appends_the_nearest_names_up_to_the_cap() {
-    let fx = Fixture::build("suggestions");
-    let out = fx.run(&["refs", "PopulateToolbarItem"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert_eq!(
-        stdout_of(&out),
-        "no symbol matches \"PopulateToolbarItem\"\n"
-    );
-    assert_eq!(
-        stderr_of(&out),
-        format!(
-            "{ZERO_HIT_REFS}\ndid you mean:\n\
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("suggestions");
+        let out = fx.run(&["refs", "PopulateToolbarItem"]);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert_eq!(
+            stdout_of(&out),
+            "no symbol matches \"PopulateToolbarItem\"\n"
+        );
+        assert_eq!(
+            stderr_of(&out),
+            format!(
+                "{ZERO_HIT_REFS}\ndid you mean:\n\
              \x20 PopulateToolbarItems  method  src/Toolbar.cs:5\n\
              \x20 Toolbar  class  src/Toolbar.cs:3\n\
              \x20 PopulateToolbarOverflow  method  src/Toolbar.cs:7\n\
              \x20 PopulateToolbarPins  method  src/Toolbar.cs:9\n\
              \x20 PopulateToolbarTabs  method  src/Toolbar.cs:11\n"
-        ),
-    );
+            ),
+        );
+    })
 }
 
 #[test]
 fn a_zero_hit_find_appends_the_same_block_and_stops_below_the_cap_when_the_index_does() {
-    let fx = Fixture::build("suggestions-find");
-    let out = fx.run(&["find", "Islnad"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert_eq!(
-        stdout_of(&out),
-        "no matches for \"Islnad\" (run 'devscout map' if manifest is missing)\n"
-    );
-    assert_eq!(
-        stderr_of(&out),
-        format!("{ZERO_HIT_FIND}\ndid you mean:\n  Island  class  src/Island.cs:3\n")
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("suggestions-find");
+        let out = fx.run(&["find", "Islnad"]);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert_eq!(
+            stdout_of(&out),
+            "no matches for \"Islnad\" (run 'devscout map' if manifest is missing)\n"
+        );
+        assert_eq!(
+            stderr_of(&out),
+            format!("{ZERO_HIT_FIND}\ndid you mean:\n  Island  class  src/Island.cs:3\n")
+        );
+    })
 }
 
 #[test]
 fn a_zero_hit_near_nothing_prints_the_fixed_line_alone_with_no_trailing_blank() {
-    let fx = Fixture::build("suggestions-none");
-    let out = fx.run(&["refs", "ThereIsNoSuchType"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert_eq!(stderr_of(&out), format!("{ZERO_HIT_REFS}\n"));
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("suggestions-none");
+        let out = fx.run(&["refs", "ThereIsNoSuchType"]);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert_eq!(stderr_of(&out), format!("{ZERO_HIT_REFS}\n"));
+    })
 }
 
 #[test]
 fn impact_and_tests_keep_the_fixed_line_alone_even_beside_a_near_name() {
-    let fx = Fixture::build("suggestions-other-verbs");
-    let impact = fx.run(&["impact", "PopulateToolbarItem"]);
-    assert_eq!(impact.status.code(), Some(3), "{impact:?}");
-    assert_eq!(stderr_of(&impact), format!("{ZERO_HIT_IMPACT}\n"));
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("suggestions-other-verbs");
+        let impact = fx.run(&["impact", "PopulateToolbarItem"]);
+        assert_eq!(impact.status.code(), Some(3), "{impact:?}");
+        assert_eq!(stderr_of(&impact), format!("{ZERO_HIT_IMPACT}\n"));
 
-    let tests = fx.run(&["tests", "PopulateToolbarItem"]);
-    assert_eq!(tests.status.code(), Some(3), "{tests:?}");
-    assert_eq!(stderr_of(&tests), format!("{ZERO_HIT_TESTS}\n"));
+        let tests = fx.run(&["tests", "PopulateToolbarItem"]);
+        assert_eq!(tests.status.code(), Some(3), "{tests:?}");
+        assert_eq!(stderr_of(&tests), format!("{ZERO_HIT_TESTS}\n"));
+    })
 }

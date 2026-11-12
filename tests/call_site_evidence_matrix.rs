@@ -23,27 +23,21 @@
 //!   fact-kind set), so a behavior change that would invalidate the matrix's
 //!   prose fails here too, not only silently in the document.
 
+mod test_process;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-call-site-evidence-matrix-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-call-site-evidence-matrix");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/call-site-evidence");
         fs::copy(source.join("Witness.cs"), root.join("Witness.cs")).unwrap();
         let registry = root.join("registry.json");
@@ -53,7 +47,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -95,12 +89,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn export_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/call-site-evidence/export.json")
 }
@@ -138,89 +126,99 @@ fn build_export(fx: &Fixture) -> String {
 
 #[test]
 fn pinned_export_matches_the_committed_snapshot_or_is_regenerated_with_bless() {
-    let fx = Fixture::new();
-    let generated = build_export(&fx);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let generated = build_export(&fx);
 
-    if std::env::var("BLESS").as_deref() == Ok("1") {
-        fs::write(export_path(), &generated).expect("write export.json");
-        return;
-    }
+        if std::env::var("BLESS").as_deref() == Ok("1") {
+            fs::write(export_path(), &generated).expect("write export.json");
+            return;
+        }
 
-    let committed = fs::read_to_string(export_path()).unwrap_or_default();
-    assert_eq!(
+        let committed = fs::read_to_string(export_path()).unwrap_or_default();
+        assert_eq!(
         generated, committed,
         "fixtures/call-site-evidence/export.json is stale -- regenerate with `BLESS=1 cargo test --test call_site_evidence_matrix`"
     );
+    })
 }
 
 #[test]
 fn find_refuses_a_json_flag_for_a_bare_member_name() {
-    let fx = Fixture::new();
-    // `find` declares only `--resources`, so `--json` is refused before the
-    // query runs. The verb carries no JSON surface for this seed either way.
-    let out = fx.run(&["find", "Record", "--json"]);
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(
-        stdout.lines().next(),
-        Some("error: unrecognized argument '--json'"),
-        "{stdout}"
-    );
-    assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        // `find` declares only `--resources`, so `--json` is refused before the
+        // query runs. The verb carries no JSON surface for this seed either way.
+        let out = fx.run(&["find", "Record", "--json"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            stdout.lines().next(),
+            Some("error: unrecognized argument '--json'"),
+            "{stdout}"
+        );
+        assert!(stdout.contains(devscout_rs::usage::FIND_USAGE), "{stdout}");
+    })
 }
 
 #[test]
 fn tests_verb_answers_empty_for_a_fixture_with_no_test_attribute() {
-    let fx = Fixture::new();
-    let out = fx.ok(&["tests", "Ledger", "--json"]);
-    let v: serde_json::Value = serde_json::from_str(out.trim()).expect("valid JSON");
-    assert_eq!(v["rows"].as_array().map(Vec::len), Some(0), "{v}");
-    assert_eq!(v["testFileCount"].as_u64(), Some(0), "{v}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let out = fx.ok(&["tests", "Ledger", "--json"]);
+        let v: serde_json::Value = serde_json::from_str(out.trim()).expect("valid JSON");
+        assert_eq!(v["rows"].as_array().map(Vec::len), Some(0), "{v}");
+        assert_eq!(v["testFileCount"].as_u64(), Some(0), "{v}");
+    })
 }
 
 #[test]
 fn the_persisted_graph_carries_two_byte_identical_uses_member_edges_at_the_collision_line() {
-    let fx = Fixture::new();
-    let graph = fx.graph();
-    let edges = graph["edges"].as_array().expect("edges array");
-    let at_40: Vec<&serde_json::Value> = edges
-        .iter()
-        .filter(|e| {
-            e["kind"] == "uses-member"
-                && e["from_file"] == "Witness.cs"
-                && e["from_line"].as_u64() == Some(40)
-        })
-        .collect();
-    assert_eq!(
-        at_40.len(),
-        2,
-        "the graph itself never lost the second call -- both edges already exist: {at_40:?}"
-    );
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let graph = fx.graph();
+        let edges = graph["edges"].as_array().expect("edges array");
+        let at_40: Vec<&serde_json::Value> = edges
+            .iter()
+            .filter(|e| {
+                e["kind"] == "uses-member"
+                    && e["from_file"] == "Witness.cs"
+                    && e["from_line"].as_u64() == Some(40)
+            })
+            .collect();
+        assert_eq!(
+            at_40.len(),
+            2,
+            "the graph itself never lost the second call -- both edges already exist: {at_40:?}"
+        );
+        assert_eq!(
         at_40[0], at_40[1],
         "the two persisted edge objects are themselves byte-identical -- the closed gap sits at \
          the query/serialization layer, not the graph: {at_40:?}"
     );
+    })
 }
 
 #[test]
 fn no_optional_fact_kind_this_fixture_emits_carries_an_await_or_branch_field() {
-    let text = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-flowtrace/facts.json"),
-    )
-    .expect("read committed flowtrace-facts snapshot");
-    for key in [
-        "branchPoint",
-        "paramSource",
-        "exceptionMap",
-        "awaitOrder",
-        "callOrder",
-    ] {
-        assert!(
-            !text.contains(&format!("\"{key}\"")),
-            "the optional sidecar's own committed fixture must never carry {key:?}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let text = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-flowtrace/facts.json"),
+        )
+        .expect("read committed flowtrace-facts snapshot");
+        for key in [
+            "branchPoint",
+            "paramSource",
+            "exceptionMap",
+            "awaitOrder",
+            "callOrder",
+        ] {
+            assert!(
+                !text.contains(&format!("\"{key}\"")),
+                "the optional sidecar's own committed fixture must never carry {key:?}"
+            );
+        }
+    })
 }
 
 // ============================================================================
@@ -331,7 +329,6 @@ fn assert_never_emitted(fx: &Fixture) {
 // written, so a behavior change that would silently invalidate a claim here
 // panics this generator (and so `cargo test`) instead of quietly producing a
 // document that still asserts it.
-#[allow(clippy::too_many_lines)]
 fn build_matrix_doc(fx: &Fixture) -> String {
     let refs_record = fx.json(&["refs", "Record", "--json"]);
     let refs_record_async = fx.json(&["refs", "RecordAsync", "--json"]);
@@ -865,17 +862,19 @@ fn build_matrix_doc(fx: &Fixture) -> String {
 
 #[test]
 fn docs_matrix_matches_the_committed_snapshot_or_is_regenerated_with_bless() {
-    let fx = Fixture::new();
-    let generated = build_matrix_doc(&fx);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let generated = build_matrix_doc(&fx);
 
-    if std::env::var("BLESS").as_deref() == Ok("1") {
-        fs::write(matrix_doc_path(), &generated).expect("write call-site-evidence.md");
-        return;
-    }
+        if std::env::var("BLESS").as_deref() == Ok("1") {
+            fs::write(matrix_doc_path(), &generated).expect("write call-site-evidence.md");
+            return;
+        }
 
-    let committed = fs::read_to_string(matrix_doc_path()).unwrap_or_default();
-    assert_eq!(
+        let committed = fs::read_to_string(matrix_doc_path()).unwrap_or_default();
+        assert_eq!(
         generated, committed,
         "docs/reference/call-site-evidence.md is stale -- regenerate with `BLESS=1 cargo test --test call_site_evidence_matrix`"
     );
+    })
 }

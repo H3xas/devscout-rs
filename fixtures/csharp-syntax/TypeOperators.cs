@@ -50,6 +50,8 @@ class TypeOpUser
         _ = ((TypeOpTarget)o).Value;
         var cast = (TypeOpTarget)o;
         _ = cast.Value;
+        var narrowed = o as TypeOpTarget;
+        _ = narrowed.Name;
 
         _ = t;
         _ = dyn;

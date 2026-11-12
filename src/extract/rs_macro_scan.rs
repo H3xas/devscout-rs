@@ -1,5 +1,7 @@
+use super::text::{semantic_children, ChildMode};
 use tree_sitter::Node;
 
+use super::point::Point;
 use super::rs_facts_types::{RsRole, RsSite};
 use super::rs_macro_bind::angle_closes;
 use super::rs_paths::Segment;
@@ -27,16 +29,14 @@ use crate::parse;
 pub(super) fn scan(invocation: Node, src: &[u8], ctx: &Ctx, out: &mut Vec<(usize, RsSite)>) {
     let ctx = &super::rs_macro_bind::tree_names(invocation, src).narrow(ctx);
     let mut stack: Vec<Node> = Vec::new();
-    let mut cursor = invocation.walk();
-    for child in invocation.named_children(&mut cursor) {
+    for child in semantic_children(invocation, ChildMode::Named).into_iter() {
         if child.kind() == "token_tree" {
             stack.push(child);
         }
     }
     while let Some(tree) = stack.pop() {
         scan_tree(tree, src, ctx, out);
-        let mut cursor = tree.walk();
-        for child in tree.named_children(&mut cursor) {
+        for child in semantic_children(tree, ChildMode::Named).into_iter() {
             if child.kind() == "token_tree" {
                 stack.push(child);
             }
@@ -69,8 +69,9 @@ fn starts_path(tokens: &[Node], i: usize) -> bool {
 
 // One tree level: its direct tokens, without descending.
 fn scan_tree(tree: Node, src: &[u8], ctx: &Ctx, out: &mut Vec<(usize, RsSite)>) {
-    let mut cursor = tree.walk();
-    let tokens: Vec<Node> = tree.children(&mut cursor).collect();
+    let tokens: Vec<Node> = semantic_children(tree, ChildMode::All)
+        .into_iter()
+        .collect();
     let closes = angle_closes(&tokens);
     let level = Tokens {
         tokens: &tokens,
@@ -110,6 +111,7 @@ fn read_path(level: &Tokens, start: usize, src: &[u8]) -> (Vec<Segment>, usize) 
         segments.push(Segment {
             text: String::new(),
             line: tokens[i].start_position().row + 1,
+            at: Point::start_of(tokens[i]),
         });
         i += 1;
     }
@@ -118,6 +120,7 @@ fn read_path(level: &Tokens, start: usize, src: &[u8]) -> (Vec<Segment>, usize) 
         segments.push(Segment {
             text: text.strip_prefix("r#").unwrap_or(&text).to_string(),
             line: tokens[i].start_position().row + 1,
+            at: Point::start_of(tokens[i]),
         });
         i += 1;
         let after = skip_turbofish(level, i);

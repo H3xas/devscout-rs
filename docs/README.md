@@ -1,15 +1,20 @@
 # devscout documentation
 
 Plain Markdown, versioned with the code: the copy under a release tag describes that release.
+The machine-readable index is [llms.txt](../llms.txt).
 
 ## I want to…
 
 | I want to | Read |
 | --- | --- |
+| Learn the tool on a small sample repository | [Getting started](getting-started.md) |
 | Install devscout or verify a downloaded binary | [Install](install.md) |
 | Understand the graph, edges, tiers, seeds and outcomes | [Concepts](concepts.md) |
+| Work with a coding agent | [Agent guide](agent-guide.md) |
+| See what each language supports, and the test behind each claim | [Language support matrix](reference/support-matrix.md) |
 | Know what devscout does not do | [Limitations](limitations.md) |
 | Look up a command or flag | [CLI reference](reference/cli.md) |
+| Know which surfaces a release keeps | [Stability](reference/stability.md) |
 | Understand what an exit code means | [Exit codes](reference/exit-codes.md) |
 | Parse `--json` output | [JSON output](reference/json-output.md) |
 | Read a whole repository's facts in one pass | [Fact export](reference/fact-export.md) |
@@ -23,8 +28,15 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 | Learn why a reference resolved the way it did | [How names resolve](explanation/resolution.md) |
 | See the evidence behind accuracy and cost claims | [Benchmarks](benchmarks/README.md) |
 
+## Tutorial
+
+[Getting started](getting-started.md) indexes the sample in `docs/sample/` and asks each question
+devscout answers. Every `console` block of the page runs in `cargo test`.
+
 ## How-to guides
 
+- [Agent guide](agent-guide.md): each common agent question, the command that answers it, and how
+  to read the answer.
 - [Agent hooks](guides/agent-hooks.md): what `init` installs, what the hooks do, and how to remove
   them.
 - [Compiler facts](guides/compiler-facts.md): acquire, import and read an optional
@@ -37,6 +49,10 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
 ## Reference
 
 - [CLI](reference/cli.md): every command and flag.
+- [Language support matrix](reference/support-matrix.md): every capability by language, and the
+  test behind each claim.
+- [Stability](reference/stability.md): the tiers, their change rules and the
+  deprecation ledger.
 - [JSON output](reference/json-output.md): the `--json` answer contract.
 - [Exit codes](reference/exit-codes.md): the four statuses a verb returns, and what produces each.
 - [Fact export](reference/fact-export.md): the versioned NDJSON stream `export` writes, its

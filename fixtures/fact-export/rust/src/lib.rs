@@ -32,3 +32,4 @@ mod tests {
         assert_eq!(outline(&widget), 2);
     }
 }
+pub mod lamp;

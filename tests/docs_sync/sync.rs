@@ -17,7 +17,12 @@ pub enum Outcome {
 /// Compare `content` with `path`, or write it when `bless` is set. Returns the
 /// outcome, or the drift message that names the page and the command that
 /// regenerates it.
-pub fn sync_page(path: &Path, content: &str, bless: bool) -> Result<Outcome, String> {
+pub fn sync_page(
+    path: &Path,
+    content: &str,
+    bless: bool,
+    regenerate: &str,
+) -> Result<Outcome, String> {
     if bless {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
@@ -38,6 +43,6 @@ pub fn sync_page(path: &Path, content: &str, bless: bool) -> Result<Outcome, Str
     Err(format!(
         "{} is stale -- regenerate it with `{}`",
         path.display(),
-        super::pages::REGENERATE
+        regenerate
     ))
 }

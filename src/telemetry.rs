@@ -103,22 +103,14 @@ fn json_str(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
 
     // `SCOUT_TELEMETRY` is process-wide state; every test that sets it holds
     // this mutex so parallel test threads never see each other's value.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-telemetry-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+    fn unique_temp_dir(prefix: &str) -> crate::test_process::TestPath {
+        crate::test_process::fresh_dir(&format!("scout-telemetry-rs-{prefix}"))
     }
 
     fn sample_event(seed: &str) -> QueryEvent<'_> {
@@ -132,79 +124,89 @@ mod tests {
 
     #[test]
     fn format_line_keeps_the_fixed_key_order() {
-        let event = sample_event("Widget");
-        let line = format_line(&event, Duration::from_millis(7), 42);
-        let keys = [
-            "\"ts\":",
-            "\"schema_version\":",
-            "\"verb\":",
-            "\"seed\":",
-            "\"outcome\":",
-            "\"elapsed_ms\":",
-            "\"result_bytes\":",
-            "\"candidate_count\":",
-        ];
-        let mut last = 0;
-        for key in keys {
-            let pos = line.find(key).unwrap_or_else(|| panic!("missing {key}"));
-            assert!(pos >= last, "{key} out of order in {line}");
-            last = pos;
-        }
-        assert!(line.contains("\"schema_version\":1"));
-        assert!(line.contains("\"verb\":\"refs\""));
-        assert!(line.contains("\"seed\":\"Widget\""));
-        assert!(line.contains("\"outcome\":\"hit\""));
-        assert!(line.contains("\"elapsed_ms\":7"));
-        assert!(line.contains("\"result_bytes\":42"));
-        assert!(line.contains("\"candidate_count\":3"));
+        crate::test_process::run_test(None, || {
+            let event = sample_event("Widget");
+            let line = format_line(&event, Duration::from_millis(7), 42);
+            let keys = [
+                "\"ts\":",
+                "\"schema_version\":",
+                "\"verb\":",
+                "\"seed\":",
+                "\"outcome\":",
+                "\"elapsed_ms\":",
+                "\"result_bytes\":",
+                "\"candidate_count\":",
+            ];
+            let mut last = 0;
+            for key in keys {
+                let pos = line.find(key).unwrap_or_else(|| panic!("missing {key}"));
+                assert!(pos >= last, "{key} out of order in {line}");
+                last = pos;
+            }
+            assert!(line.contains("\"schema_version\":1"));
+            assert!(line.contains("\"verb\":\"refs\""));
+            assert!(line.contains("\"seed\":\"Widget\""));
+            assert!(line.contains("\"outcome\":\"hit\""));
+            assert!(line.contains("\"elapsed_ms\":7"));
+            assert!(line.contains("\"result_bytes\":42"));
+            assert!(line.contains("\"candidate_count\":3"));
+        })
     }
 
     #[test]
     fn disabled_without_the_env_var_creates_no_file_or_directory() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        let root = unique_temp_dir("off");
-        std::env::remove_var("SCOUT_TELEMETRY");
-        record(&root, &sample_event("Widget"), Duration::default(), 1);
-        assert!(!log_path(&root).exists());
-        assert!(!log_path(&root).parent().unwrap().exists());
+        crate::test_process::run_test(None, || {
+            let _guard = ENV_LOCK.lock().unwrap();
+            let root = unique_temp_dir("off");
+            std::env::remove_var("SCOUT_TELEMETRY");
+            record(&root, &sample_event("Widget"), Duration::default(), 1);
+            assert!(!log_path(&root).exists());
+            assert!(!log_path(&root).parent().unwrap().exists());
+        })
     }
 
     #[test]
     fn any_value_other_than_the_literal_one_is_off() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        let root = unique_temp_dir("off-other");
-        std::env::set_var("SCOUT_TELEMETRY", "true");
-        record(&root, &sample_event("Widget"), Duration::default(), 1);
-        std::env::remove_var("SCOUT_TELEMETRY");
-        assert!(!log_path(&root).exists());
+        crate::test_process::run_test(None, || {
+            let _guard = ENV_LOCK.lock().unwrap();
+            let root = unique_temp_dir("off-other");
+            std::env::set_var("SCOUT_TELEMETRY", "true");
+            record(&root, &sample_event("Widget"), Duration::default(), 1);
+            std::env::remove_var("SCOUT_TELEMETRY");
+            assert!(!log_path(&root).exists());
+        })
     }
 
     #[test]
     fn enabled_appends_one_line_per_call() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        let root = unique_temp_dir("on");
-        std::env::set_var("SCOUT_TELEMETRY", "1");
-        record(&root, &sample_event("Widget"), Duration::from_millis(1), 10);
-        record(&root, &sample_event("Gadget"), Duration::from_millis(2), 20);
-        std::env::remove_var("SCOUT_TELEMETRY");
-        let text = std::fs::read_to_string(log_path(&root)).unwrap();
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 2, "one line per call, appended not truncated");
-        assert!(lines[0].contains("\"seed\":\"Widget\""));
-        assert!(lines[1].contains("\"seed\":\"Gadget\""));
+        crate::test_process::run_test(None, || {
+            let _guard = ENV_LOCK.lock().unwrap();
+            let root = unique_temp_dir("on");
+            std::env::set_var("SCOUT_TELEMETRY", "1");
+            record(&root, &sample_event("Widget"), Duration::from_millis(1), 10);
+            record(&root, &sample_event("Gadget"), Duration::from_millis(2), 20);
+            std::env::remove_var("SCOUT_TELEMETRY");
+            let text = std::fs::read_to_string(log_path(&root)).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines.len(), 2, "one line per call, appended not truncated");
+            assert!(lines[0].contains("\"seed\":\"Widget\""));
+            assert!(lines[1].contains("\"seed\":\"Gadget\""));
+        })
     }
 
     #[test]
     fn an_unwritable_log_path_is_silent() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        let root = unique_temp_dir("unwritable");
-        std::env::set_var("SCOUT_TELEMETRY", "1");
-        // Pre-create the log FILE'S OWN path as a directory: opening it for
-        // append then fails with a filesystem error this call must swallow.
-        std::fs::create_dir_all(log_path(&root)).unwrap();
-        record(&root, &sample_event("Widget"), Duration::default(), 1);
-        std::env::remove_var("SCOUT_TELEMETRY");
-        // No panic, and the path is still the directory it was.
-        assert!(log_path(&root).is_dir());
+        crate::test_process::run_test(None, || {
+            let _guard = ENV_LOCK.lock().unwrap();
+            let root = unique_temp_dir("unwritable");
+            std::env::set_var("SCOUT_TELEMETRY", "1");
+            // Pre-create the log FILE'S OWN path as a directory: opening it for
+            // append then fails with a filesystem error this call must swallow.
+            std::fs::create_dir_all(log_path(&root)).unwrap();
+            record(&root, &sample_event("Widget"), Duration::default(), 1);
+            std::env::remove_var("SCOUT_TELEMETRY");
+            // No panic, and the path is still the directory it was.
+            assert!(log_path(&root).is_dir());
+        })
     }
 }

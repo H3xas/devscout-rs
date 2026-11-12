@@ -79,7 +79,7 @@ const TEST_DOUBLE_DIRECT_VERBS: &[&str] = &[
 // array of the message where the call sends one alone, never wrongly
 // refuses the site.
 #[allow(clippy::too_many_arguments)]
-fn structural_non_dispatch(
+pub(super) fn structural_non_dispatch(
     verb: &str,
     arg_count: usize,
     message: MessageIdentity,
@@ -97,7 +97,9 @@ fn structural_non_dispatch(
         let Some(overloads) = index.member_lists[def_idx].method_params.get(verb) else {
             continue;
         };
-        for overload in overloads {
+        // An explicit interface implementation is not a candidate for a call
+        // on the declaring type, so the public overload alone decides.
+        for overload in super::explicit_overloads::lookup(overloads) {
             if overload.params.len() != arg_count {
                 continue;
             }
@@ -128,7 +130,8 @@ fn structural_non_dispatch(
 // it merges a partial class's declarations by removing duplicates from each
 // list SEPARATELY, so the merged lists are no longer paired by position,
 // which is why `verb_overloads` reads the unmerged fragment def records.
-struct VerbOverload {
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub(super) struct VerbOverload {
     /// The parameter count with no default value and no `params` tail,
     /// the `this` receiver included when the overload declares one.
     required: usize,
@@ -153,7 +156,7 @@ struct VerbOverload {
 // An overload whose def record has no paired range (`methodArities` carries
 // no entry for the verb at all, or a shorter list than `methodParams`'s) is
 // read with `required == total == params.len()`, the exact-arity reading.
-fn verb_overloads(
+pub(super) fn verb_overloads(
     fragments_by_file: &[(String, Fragment)],
     index: &DefIndex,
 ) -> HashMap<String, Vec<VerbOverload>> {
@@ -174,12 +177,24 @@ fn verb_overloads(
     for (verb, candidate_defs) in &index.member_name_to_defs {
         for &def_idx in candidate_defs {
             for d in &records[def_idx] {
+                let marks = super::explicit_overloads::effective_marks(
+                    d,
+                    &index.member_lists[def_idx].unknown_explicit_names,
+                );
                 let Some(overload_params) = d.method_params.get(verb) else {
                     continue;
                 };
+                let explicit = marks.positions.get(verb);
                 let ranges = d.method_arities.get(verb);
                 let entry = out.entry(verb.clone()).or_default();
                 for (k, params) in overload_params.iter().enumerate() {
+                    // Same lookup view as the reader above: skip a marked
+                    // overload only while an unmarked one remains.
+                    if explicit
+                        .is_some_and(|at| at.contains(&k) && at.len() < overload_params.len())
+                    {
+                        continue;
+                    }
                     let (required, total) = ranges
                         .and_then(|r| r.get(k))
                         .map(|&(r, t)| (r, if t < 0 { usize::MAX } else { t as usize }))

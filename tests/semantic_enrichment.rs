@@ -22,10 +22,11 @@
 //! See `fixtures/csharp-enrichment/README.md` for what the fixture tree
 //! itself proves and why.
 
-use std::env;
+mod test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use devscout_rs::graph;
@@ -34,14 +35,10 @@ use sha2::{Digest, Sha256};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-semantic-enrichment-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-semantic-enrichment-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -80,8 +77,8 @@ fn recompute_context_fingerprint(compilations: &[(&Value, &str)]) -> String {
 }
 
 struct Fixture {
-    repo: PathBuf,
-    home: PathBuf,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -108,8 +105,36 @@ impl Fixture {
         fx
     }
 
+    /// Builds an isolated repo from source files the caller writes, as a
+    /// REAL git repository (one commit), and runs `devscout init --no-hooks
+    /// --no-map`. For a test whose tree is a purpose-built probe rather than
+    /// the committed enrichment fixture.
+    fn build_files(prefix: &str, files: &[(&str, &str)]) -> Fixture {
+        let base = temp_dir(prefix);
+        let repo = base.join("repo");
+        let home = base.join("home");
+        fs::create_dir_all(&repo).expect("create repo dir");
+        fs::create_dir_all(&home).expect("create home dir");
+        for (rel, src) in files {
+            let path = repo.join(rel);
+            fs::create_dir_all(path.parent().expect("file has a parent"))
+                .expect("create source dir");
+            fs::write(&path, src).expect("write source file");
+        }
+
+        let fx = Fixture { repo, home };
+        fx.git(&["init", "-q"]);
+        fx.git(&["config", "user.email", "test@example.com"]);
+        fx.git(&["config", "user.name", "test"]);
+        fx.git(&["add", "."]);
+        fx.git(&["commit", "-q", "-m", "fixture commit"]);
+        let init = fx.run(&["init", "--no-hooks", "--no-map"]);
+        assert!(init.status.success(), "init failed: {init:?}");
+        fx
+    }
+
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -120,7 +145,7 @@ impl Fixture {
     }
 
     fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.repo)
             .output()
@@ -562,65 +587,67 @@ fn baseline_lines(fx: &Fixture) -> BaselineLines {
 
 #[test]
 fn a_confirmed_compiler_fact_overrides_a_conflicting_guessed_edge_and_records_the_disagreement() {
-    let fx = Fixture::build("override");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("override");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    let imported = fx.import(&candidate, true);
-    assert!(
-        stdout_of(&imported).contains("coverage: complete"),
-        "{imported:?}"
-    );
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        let imported = fx.import(&candidate, true);
+        assert!(
+            stdout_of(&imported).contains("coverage: complete"),
+            "{imported:?}"
+        );
 
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
-        edges.len(),
-        1,
-        "both guessed edges are replaced by exactly one compiler-vouched edge: {edges:?}"
-    );
-    assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Beta.Config");
-    assert_eq!(edges[0]["source"], "semantic");
-    assert!(
-        edges[0]["tier"].is_null() && edges[0]["heuristic"].is_null(),
-        "a semantic edge carries no heuristic tier: {edges:?}"
-    );
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
+            edges.len(),
+            1,
+            "both guessed edges are replaced by exactly one compiler-vouched edge: {edges:?}"
+        );
+        assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Beta.Config");
+        assert_eq!(edges[0]["source"], "semantic");
+        assert!(
+            edges[0]["tier"].is_null() && edges[0]["heuristic"].is_null(),
+            "a semantic edge carries no heuristic tier: {edges:?}"
+        );
 
-    // The OTHER ambiguous call site, at a different line, carries no
-    // occurrence in this artifact at all and must be unaffected.
-    let untouched = Fixture::member_edges_at(&g, CALLER_FILE, lines.negative_collision, "Load");
-    assert_eq!(
-        untouched.len(),
-        2,
-        "unrelated site must be unaffected: {untouched:?}"
-    );
+        // The OTHER ambiguous call site, at a different line, carries no
+        // occurrence in this artifact at all and must be unaffected.
+        let untouched = Fixture::member_edges_at(&g, CALLER_FILE, lines.negative_collision, "Load");
+        assert_eq!(
+            untouched.len(),
+            2,
+            "unrelated site must be unaffected: {untouched:?}"
+        );
 
-    let stats = &g["stats"]["semantic"];
-    assert_eq!(stats["confirmed"], 1, "{stats}");
-    assert_eq!(
-        stats["disagreements"], 1,
-        "the displaced Alpha.Config guess is recorded as a disagreement: {stats}"
-    );
+        let stats = &g["stats"]["semantic"];
+        assert_eq!(stats["confirmed"], 1, "{stats}");
+        assert_eq!(
+            stats["disagreements"], 1,
+            "the displaced Alpha.Config guess is recorded as a disagreement: {stats}"
+        );
+    })
 }
 
 /// A fresh artifact over complete compilations that confirmed and discovered
@@ -642,51 +669,53 @@ fn assert_nothing_confirmed(g: &Value) {
 
 #[test]
 fn an_ambiguous_compiler_fact_never_overrides_and_the_guessed_edges_survive() {
-    let fx = Fixture::build("ambiguous");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("ambiguous");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.negative_collision,
-            "ambiguous",
-            Some("Fixtures.Enrichment.Alpha.Config"),
-            Some("Load"),
-            vec![
-                json!({"type": "Fixtures.Enrichment.Alpha.Config", "member": "Load"}),
-                json!({"type": "Fixtures.Enrichment.Beta.Config", "member": "Load"}),
-            ],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+            vec![occurrence_site(
+                lines.negative_collision,
+                "ambiguous",
+                Some("Fixtures.Enrichment.Alpha.Config"),
+                Some("Load"),
+                vec![
+                    json!({"type": "Fixtures.Enrichment.Alpha.Config", "member": "Load"}),
+                    json!({"type": "Fixtures.Enrichment.Beta.Config", "member": "Load"}),
+                ],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.negative_collision, "Load");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.negative_collision, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "an ambiguous compiler fact is never a confirmed answer -- both guessed edges stand: {edges:?}"
     );
-    for e in &edges {
-        assert!(
-            e["source"].is_null(),
-            "no edge here may carry enriched provenance: {e}"
-        );
-        assert_eq!(e["tier"], "guess");
-    }
+        for e in &edges {
+            assert!(
+                e["source"].is_null(),
+                "no edge here may carry enriched provenance: {e}"
+            );
+            assert_eq!(e["tier"], "guess");
+        }
 
-    assert_nothing_confirmed(&g);
+        assert_nothing_confirmed(&g);
+    })
 }
 
 // A miss the syntax ladder cannot reach at all still gets a compiler-vouched
@@ -694,52 +723,54 @@ fn an_ambiguous_compiler_fact_never_overrides_and_the_guessed_edges_survive() {
 
 #[test]
 fn a_confirmed_compiler_fact_recovers_a_site_the_syntax_ladder_never_bound() {
-    let fx = Fixture::build("recovered-miss");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("recovered-miss");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.local_call_result,
-            "confirmed",
-            Some("Fixtures.Enrichment.Widgets.BetaWidget"),
-            Some("Render"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+            vec![occurrence_site(
+                lines.local_call_result,
+                "confirmed",
+                Some("Fixtures.Enrichment.Widgets.BetaWidget"),
+                Some("Render"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.local_call_result, "Render");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.local_call_result, "Render");
+        assert_eq!(
         edges.len(),
         1,
         "a site the syntax ladder never bound now carries exactly one compiler-vouched edge: {edges:?}"
     );
-    assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
-    // Whichever population this lands in (a per-reference override of a
-    // reference the extractor tracked but could not resolve, or a
-    // compiler-discovered site the extractor never referenced at all), it
-    // must be tagged as ONE of the two enriched provenances, never left
-    // unmarked as though the syntax ladder itself had produced it.
-    let source = edges[0]["source"]
-        .as_str()
-        .expect("enriched edge carries a source tag");
-    assert!(
-        source == "semantic" || source == "semantic-discovered",
-        "unexpected source tag: {source}"
-    );
+        assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
+        // Whichever population this lands in (a per-reference override of a
+        // reference the extractor tracked but could not resolve, or a
+        // compiler-discovered site the extractor never referenced at all), it
+        // must be tagged as ONE of the two enriched provenances, never left
+        // unmarked as though the syntax ladder itself had produced it.
+        let source = edges[0]["source"]
+            .as_str()
+            .expect("enriched edge carries a source tag");
+        assert!(
+            source == "semantic" || source == "semantic-discovered",
+            "unexpected source tag: {source}"
+        );
+    })
 }
 
 // Three more distinct routes by which a `.Render()` call's receiver type is
@@ -798,13 +829,15 @@ fn assert_confirmed_fact_recovers_a_render_site(prefix: &str, line: u64) {
 // argument is spelled out at the call site itself; here it never is).
 #[test]
 fn a_confirmed_compiler_fact_recovers_an_inherited_generic_callback_site() {
-    let fx = Fixture::build("inherited-generic-callback");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    assert_confirmed_fact_recovers_a_render_site(
-        "inherited-generic-callback",
-        lines.inherited_generic_callback,
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("inherited-generic-callback");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        assert_confirmed_fact_recovers_a_render_site(
+            "inherited-generic-callback",
+            lines.inherited_generic_callback,
+        );
+    })
 }
 
 // `widget`'s real type comes from `factory.Get<BetaWidget>()` (the same
@@ -815,10 +848,15 @@ fn a_confirmed_compiler_fact_recovers_an_inherited_generic_callback_site() {
 // top level.
 #[test]
 fn a_confirmed_compiler_fact_recovers_a_nested_typed_lambda_site() {
-    let fx = Fixture::build("nested-typed-lambda");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    assert_confirmed_fact_recovers_a_render_site("nested-typed-lambda", lines.nested_typed_lambda);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("nested-typed-lambda");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        assert_confirmed_fact_recovers_a_render_site(
+            "nested-typed-lambda",
+            lines.nested_typed_lambda,
+        );
+    })
 }
 
 // `widgets[0]`'s own type is `Container<BetaWidget>`'s indexer return type,
@@ -826,13 +864,15 @@ fn a_confirmed_compiler_fact_recovers_a_nested_typed_lambda_site() {
 // a generic method's return and an inherited generic member.
 #[test]
 fn a_confirmed_compiler_fact_recovers_a_typed_indexer_result_site() {
-    let fx = Fixture::build("typed-indexer-result");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    assert_confirmed_fact_recovers_a_render_site(
-        "typed-indexer-result",
-        lines.typed_indexer_result,
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("typed-indexer-result");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        assert_confirmed_fact_recovers_a_render_site(
+            "typed-indexer-result",
+            lines.typed_indexer_result,
+        );
+    })
 }
 
 // `registry.Current`'s own type comes from `Registry<T>`'s generic parameter
@@ -859,53 +899,55 @@ fn a_confirmed_compiler_fact_recovers_a_typed_indexer_result_site() {
 // `Config.Load()`.
 #[test]
 fn a_confirmed_compiler_fact_overrides_the_qualified_property_access_sites_guesses() {
-    let fx = Fixture::build("qualified-property-access");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("qualified-property-access");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.qualified_property_access,
-            "confirmed",
-            Some("Fixtures.Enrichment.Widgets.BetaWidget"),
-            Some("Render"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+            vec![occurrence_site(
+                lines.qualified_property_access,
+                "confirmed",
+                Some("Fixtures.Enrichment.Widgets.BetaWidget"),
+                Some("Render"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges =
-        Fixture::member_edges_at(&g, CALLER_FILE, lines.qualified_property_access, "Render");
-    assert_eq!(
+        let edges =
+            Fixture::member_edges_at(&g, CALLER_FILE, lines.qualified_property_access, "Render");
+        assert_eq!(
         edges.len(),
         1,
         "both guessed edges (BetaWidget and the wrong GammaWidget) are replaced by exactly one compiler-vouched edge: {edges:?}"
     );
-    assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
-    assert_eq!(edges[0]["source"], "semantic");
-    assert!(
-        edges[0]["tier"].is_null() && edges[0]["heuristic"].is_null(),
-        "a semantic edge carries no heuristic tier: {edges:?}"
-    );
+        assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
+        assert_eq!(edges[0]["source"], "semantic");
+        assert!(
+            edges[0]["tier"].is_null() && edges[0]["heuristic"].is_null(),
+            "a semantic edge carries no heuristic tier: {edges:?}"
+        );
 
-    let stats = &g["stats"]["semantic"];
-    assert_eq!(stats["confirmed"], 1, "{stats}");
-    assert_eq!(
+        let stats = &g["stats"]["semantic"];
+        assert_eq!(stats["confirmed"], 1, "{stats}");
+        assert_eq!(
         stats["disagreements"], 1,
         "the displaced GammaWidget guess must be recorded as a disagreement diagnostic, never a graph edge: {stats}"
     );
+    })
 }
 
 // Offline and deterministic: two runs from the same pinned admitted
@@ -913,40 +955,42 @@ fn a_confirmed_compiler_fact_overrides_the_qualified_property_access_sites_guess
 
 #[test]
 fn two_runs_from_the_same_admitted_artifact_are_byte_identical() {
-    let fx = Fixture::build("deterministic");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("deterministic");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let graph_path = graph::graph_json_path(&fx.repo);
-    let first = fs::read(&graph_path).expect("read graph.json");
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let graph_path = graph::graph_json_path(&fx.repo);
+        let first = fs::read(&graph_path).expect("read graph.json");
 
-    fx.map();
-    let second = fs::read(&graph_path).expect("read graph.json again");
-    assert_eq!(
-        first, second,
-        "two runs from the same pinned admitted artifact must be byte-identical"
-    );
+        fx.map();
+        let second = fs::read(&graph_path).expect("read graph.json again");
+        assert_eq!(
+            first, second,
+            "two runs from the same pinned admitted artifact must be byte-identical"
+        );
+    })
 }
 
 // Honest fallback, one failure mode per test: a candidate that fails
@@ -954,45 +998,47 @@ fn two_runs_from_the_same_admitted_artifact_are_byte_identical() {
 
 #[test]
 fn a_candidate_with_the_wrong_dependency_fingerprint_is_refused_and_never_admitted() {
-    let fx = Fixture::build("refused");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("refused");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    let refused = fx.import(&candidate, false);
-    let out = stdout_of(&refused);
-    assert!(
-        out.contains("refused: dependency-fingerprint-mismatch"),
-        "{out}"
-    );
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        let refused = fx.import(&candidate, false);
+        let out = stdout_of(&refused);
+        assert!(
+            out.contains("refused: dependency-fingerprint-mismatch"),
+            "{out}"
+        );
 
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "a refused candidate publishes nothing -- the syntax-only graph stands unchanged: {edges:?}"
     );
-    assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+        assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+    })
 }
 
 // Honest fallback: an artifact admitted while the tree was dirty is stale
@@ -1000,55 +1046,57 @@ fn a_candidate_with_the_wrong_dependency_fingerprint_is_refused_and_never_admitt
 
 #[test]
 fn an_artifact_admitted_dirty_at_capture_time_is_stale_and_never_confirms() {
-    let fx = Fixture::build("dirty-at-admission");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dirty-at-admission");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        true, // dirty at admission
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            true, // dirty at admission
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    // Admission itself does not check `dirty` -- only the consumer's own
-    // freshness leg does -- so this import still succeeds.
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        // Admission itself does not check `dirty` -- only the consumer's own
+        // freshness leg does -- so this import still succeeds.
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "an artifact captured against a dirty tree is stale from the start and never confirms: {edges:?}"
     );
-    assert!(
-        g["stats"].get("semantic").is_none(),
-        "a stale artifact writes no semantic counters: {}",
-        g["stats"]
-    );
-    assert_eq!(
-        g["stats"]["lane"],
-        json!({
-            "state": "not-applied",
-            "reason": "stale-artifact",
-            "detail": "source-snapshot-dirty-at-admission",
-        }),
-        "{}",
-        g["stats"]
-    );
+        assert!(
+            g["stats"].get("semantic").is_none(),
+            "a stale artifact writes no semantic counters: {}",
+            g["stats"]
+        );
+        assert_eq!(
+            g["stats"]["lane"],
+            json!({
+                "state": "not-applied",
+                "reason": "stale-artifact",
+                "detail": "source-snapshot-dirty-at-admission",
+            }),
+            "{}",
+            g["stats"]
+        );
+    })
 }
 
 // Dependency-change invalidation: the repository head moving on a file the
@@ -1057,66 +1105,68 @@ fn an_artifact_admitted_dirty_at_capture_time_is_stale_and_never_confirms() {
 
 #[test]
 fn a_repository_head_moving_on_an_unrelated_file_invalidates_the_whole_artifact() {
-    let fx = Fixture::build("dependency-change");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head_at_capture = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("dependency-change");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head_at_capture = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head_at_capture,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head_at_capture,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let before = fx.graph();
-    let before_edges =
-        Fixture::member_edges_at(&before, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
-        before_edges.len(),
-        1,
-        "the override must apply first: {before_edges:?}"
-    );
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let before = fx.graph();
+        let before_edges =
+            Fixture::member_edges_at(&before, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
+            before_edges.len(),
+            1,
+            "the override must apply first: {before_edges:?}"
+        );
 
-    // Move the repository head on a file `Caller.cs` never touches, and
-    // confirm `Caller.cs`'s own bytes are unchanged across the pair.
-    let caller_path = fx.repo.join(CALLER_FILE);
-    let caller_before = fs::read(&caller_path).expect("read Caller.cs");
-    fs::write(fx.repo.join("src/Unrelated.cs"), "// an unrelated file\n")
-        .expect("write unrelated file");
-    fx.git(&["add", "."]);
-    fx.git(&["commit", "-q", "-m", "unrelated change"]);
-    let caller_after = fs::read(&caller_path).expect("read Caller.cs again");
-    assert_eq!(
-        caller_before, caller_after,
-        "the consuming file must be byte-identical across the pair"
-    );
+        // Move the repository head on a file `Caller.cs` never touches, and
+        // confirm `Caller.cs`'s own bytes are unchanged across the pair.
+        let caller_path = fx.repo.join(CALLER_FILE);
+        let caller_before = fs::read(&caller_path).expect("read Caller.cs");
+        fs::write(fx.repo.join("src/Unrelated.cs"), "// an unrelated file\n")
+            .expect("write unrelated file");
+        fx.git(&["add", "."]);
+        fx.git(&["commit", "-q", "-m", "unrelated change"]);
+        let caller_after = fs::read(&caller_path).expect("read Caller.cs again");
+        assert_eq!(
+            caller_before, caller_after,
+            "the consuming file must be byte-identical across the pair"
+        );
 
-    fx.map();
-    let after = fx.graph();
-    let after_edges =
-        Fixture::member_edges_at(&after, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+        fx.map();
+        let after = fx.graph();
+        let after_edges =
+            Fixture::member_edges_at(&after, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         after_edges.len(),
         2,
         "the moved head invalidates the whole artifact even though Caller.cs never changed: {after_edges:?}"
     );
-    for e in &after_edges {
-        assert_eq!(e["tier"], "guess");
-    }
+        for e in &after_edges {
+            assert_eq!(e["tier"], "guess");
+        }
+    })
 }
 
 // Honest fallback: an occurrence inside a diagnostically incomplete
@@ -1125,38 +1175,40 @@ fn a_repository_head_moving_on_an_unrelated_file_invalidates_the_whole_artifact(
 
 #[test]
 fn an_occurrence_in_a_partial_compilation_never_reports_a_clean_confirmation() {
-    let fx = Fixture::build("partial-compilation");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("partial-compilation");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "partial",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "partial",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "a partial compilation's own occurrence is not a clean confirmation, even with resolution \"confirmed\": {edges:?}"
     );
+    })
 }
 
 // Honest fallback: a candidate that parses as JSON but never declares itself
@@ -1166,45 +1218,47 @@ fn an_occurrence_in_a_partial_compilation_never_reports_a_clean_confirmation() {
 
 #[test]
 fn a_truncated_candidate_missing_its_completion_record_is_refused_and_never_admitted() {
-    let fx = Fixture::build("truncated-completion");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("truncated-completion");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let mut candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let mut candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    // A run cut off mid-write never gets to append its own terminal record --
-    // this is that state, with every other field otherwise well-formed.
-    candidate["completion"]["terminal"] = json!(false);
-    let refused = fx.import(&candidate, false);
-    let out = stdout_of(&refused);
-    assert!(out.contains("refused: missing-completion-record"), "{out}");
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        // A run cut off mid-write never gets to append its own terminal record --
+        // this is that state, with every other field otherwise well-formed.
+        candidate["completion"]["terminal"] = json!(false);
+        let refused = fx.import(&candidate, false);
+        let out = stdout_of(&refused);
+        assert!(out.contains("refused: missing-completion-record"), "{out}");
 
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "a candidate missing its own completion record publishes nothing -- the syntax-only graph stands unchanged: {edges:?}"
     );
-    assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+        assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+    })
 }
 
 // Honest fallback: bytes that are not valid JSON at all -- a run killed hard
@@ -1213,51 +1267,53 @@ fn a_truncated_candidate_missing_its_completion_record_is_refused_and_never_admi
 
 #[test]
 fn a_malformed_candidate_that_is_not_valid_json_is_refused_and_never_admitted() {
-    let fx = Fixture::build("malformed-json");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("malformed-json");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    let full_bytes = serde_json::to_vec(&candidate).expect("candidate serializes");
-    // Cut the well-formed bytes off partway through -- not valid JSON by
-    // construction (a closing brace cannot appear this early), the same
-    // shape a process killed mid-write would leave on disk.
-    let truncated = &full_bytes[..full_bytes.len() / 2];
-    assert!(
-        serde_json::from_slice::<Value>(truncated).is_err(),
-        "the truncated prefix must not itself be valid JSON, or this test proves nothing"
-    );
-    let refused = fx.import_bytes(truncated, false);
-    let out = stdout_of(&refused);
-    assert!(out.contains("refused: malformed-encoding"), "{out}");
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        let full_bytes = serde_json::to_vec(&candidate).expect("candidate serializes");
+        // Cut the well-formed bytes off partway through -- not valid JSON by
+        // construction (a closing brace cannot appear this early), the same
+        // shape a process killed mid-write would leave on disk.
+        let truncated = &full_bytes[..full_bytes.len() / 2];
+        assert!(
+            serde_json::from_slice::<Value>(truncated).is_err(),
+            "the truncated prefix must not itself be valid JSON, or this test proves nothing"
+        );
+        let refused = fx.import_bytes(truncated, false);
+        let out = stdout_of(&refused);
+        assert!(out.contains("refused: malformed-encoding"), "{out}");
 
-    fx.map();
-    let g = fx.graph();
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
-    assert_eq!(
+        fx.map();
+        let g = fx.graph();
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.same_context_override, "Load");
+        assert_eq!(
         edges.len(),
         2,
         "a malformed candidate publishes nothing -- the syntax-only graph stands unchanged: {edges:?}"
     );
-    assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+        assert!(g["stats"]["semantic"].is_null(), "{}", g["stats"]);
+    })
 }
 
 // Exact identity: the compatibility join key is `(file, startLine, member)`,
@@ -1267,68 +1323,70 @@ fn a_malformed_candidate_that_is_not_valid_json_is_refused_and_never_admitted() 
 
 #[test]
 fn two_distinct_members_sharing_one_source_line_resolve_independently() {
-    let fx = Fixture::build("same-line-distinct-facts");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("same-line-distinct-facts");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![
-            occurrence_site(
-                lines.same_line_distinct_facts,
-                "confirmed",
-                Some("Fixtures.Enrichment.Widgets.BetaWidget"),
-                Some("Render"),
-                vec![],
-                &identity,
-                COMPILATION_FINGERPRINT,
-            ),
-            occurrence_site(
-                lines.same_line_distinct_facts,
-                "confirmed",
-                Some("Fixtures.Enrichment.Widgets.BetaWidget"),
-                Some("Paint"),
-                vec![],
-                &identity,
-                COMPILATION_FINGERPRINT,
-            ),
-        ],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![
+                occurrence_site(
+                    lines.same_line_distinct_facts,
+                    "confirmed",
+                    Some("Fixtures.Enrichment.Widgets.BetaWidget"),
+                    Some("Render"),
+                    vec![],
+                    &identity,
+                    COMPILATION_FINGERPRINT,
+                ),
+                occurrence_site(
+                    lines.same_line_distinct_facts,
+                    "confirmed",
+                    Some("Fixtures.Enrichment.Widgets.BetaWidget"),
+                    Some("Paint"),
+                    vec![],
+                    &identity,
+                    COMPILATION_FINGERPRINT,
+                ),
+            ],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let render_edges =
-        Fixture::member_edges_at(&g, CALLER_FILE, lines.same_line_distinct_facts, "Render");
-    let paint_edges =
-        Fixture::member_edges_at(&g, CALLER_FILE, lines.same_line_distinct_facts, "Paint");
-    assert_eq!(
-        render_edges.len(),
-        1,
-        "the Render fact at this line must resolve on its own: {render_edges:?}"
-    );
-    assert_eq!(
+        let render_edges =
+            Fixture::member_edges_at(&g, CALLER_FILE, lines.same_line_distinct_facts, "Render");
+        let paint_edges =
+            Fixture::member_edges_at(&g, CALLER_FILE, lines.same_line_distinct_facts, "Paint");
+        assert_eq!(
+            render_edges.len(),
+            1,
+            "the Render fact at this line must resolve on its own: {render_edges:?}"
+        );
+        assert_eq!(
         paint_edges.len(),
         1,
         "the Paint fact at the SAME line must resolve independently, not be swallowed by or merged with the Render fact: {paint_edges:?}"
     );
-    assert_eq!(render_edges[0]["member"], "Render");
-    assert_eq!(paint_edges[0]["member"], "Paint");
-    assert_eq!(
-        render_edges[0]["to"],
-        "Fixtures.Enrichment.Widgets.BetaWidget"
-    );
-    assert_eq!(
-        paint_edges[0]["to"],
-        "Fixtures.Enrichment.Widgets.BetaWidget"
-    );
+        assert_eq!(render_edges[0]["member"], "Render");
+        assert_eq!(paint_edges[0]["member"], "Paint");
+        assert_eq!(
+            render_edges[0]["to"],
+            "Fixtures.Enrichment.Widgets.BetaWidget"
+        );
+        assert_eq!(
+            paint_edges[0]["to"],
+            "Fixtures.Enrichment.Widgets.BetaWidget"
+        );
+    })
 }
 
 // Exact identity: a repeated occurrence -- the SAME site admitted more than
@@ -1338,50 +1396,52 @@ fn two_distinct_members_sharing_one_source_line_resolve_independently() {
 
 #[test]
 fn a_repeated_identical_occurrence_survives_as_one_confirmed_fact_not_an_ambiguity() {
-    let fx = Fixture::build("repeated-occurrence");
-    fx.map();
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("repeated-occurrence");
+        fx.map();
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let one_occurrence = || {
-        occurrence_site(
-            lines.local_call_result,
-            "confirmed",
-            Some("Fixtures.Enrichment.Widgets.BetaWidget"),
-            Some("Render"),
-            vec![],
+        let one_occurrence = || {
+            occurrence_site(
+                lines.local_call_result,
+                "confirmed",
+                Some("Fixtures.Enrichment.Widgets.BetaWidget"),
+                Some("Render"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )
+        };
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )
-    };
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![one_occurrence(), one_occurrence()],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+            vec![one_occurrence(), one_occurrence()],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.local_call_result, "Render");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, lines.local_call_result, "Render");
+        assert_eq!(
         edges.len(),
         1,
         "two identical occurrence records naming the same target must still resolve to exactly one edge: {edges:?}"
     );
-    assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
-    let source = edges[0]["source"]
-        .as_str()
-        .expect("enriched edge carries a source tag");
-    assert!(
+        assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Widgets.BetaWidget");
+        let source = edges[0]["source"]
+            .as_str()
+            .expect("enriched edge carries a source tag");
+        assert!(
         source == "semantic" || source == "semantic-discovered",
         "a repeated occurrence must resolve cleanly, never falling back to Ambiguous/Other: {source}"
     );
+    })
 }
 
 // Rollback lever: `--no-semantic` must roll back an ALREADY-ENRICHED graph
@@ -1394,82 +1454,84 @@ fn a_repeated_identical_occurrence_survives_as_one_confirmed_fact_not_an_ambigui
 
 #[test]
 fn no_semantic_rolls_back_an_already_enriched_graph_on_an_unchanged_tree() {
-    let fx = Fixture::build("no-semantic-rollback");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("no-semantic-rollback");
 
-    // Captured before any artifact is ever admitted -- the exact bytes a
-    // build with no artifact admitted produces, from the same repo and head
-    // the rollback run below reuses.
-    let no_artifact = fx.map();
-    assert!(no_artifact.status.success());
-    let no_artifact_graph =
-        fs::read(graph::graph_json_path(&fx.repo)).expect("read no-artifact graph.json");
+        // Captured before any artifact is ever admitted -- the exact bytes a
+        // build with no artifact admitted produces, from the same repo and head
+        // the rollback run below reuses.
+        let no_artifact = fx.map();
+        assert!(no_artifact.status.success());
+        let no_artifact_graph =
+            fs::read(graph::graph_json_path(&fx.repo)).expect("read no-artifact graph.json");
 
-    let lines = baseline_lines(&fx);
-    let head = fx.head();
-    let identity = compilation_identity();
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![occurrence_site(
-            lines.same_context_override,
-            "confirmed",
-            Some("Fixtures.Enrichment.Beta.Config"),
-            Some("Load"),
-            vec![],
+        let lines = baseline_lines(&fx);
+        let head = fx.head();
+        let identity = compilation_identity();
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )],
-    );
-    fx.import(&candidate, true);
+            vec![occurrence_site(
+                lines.same_context_override,
+                "confirmed",
+                Some("Fixtures.Enrichment.Beta.Config"),
+                Some("Load"),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )],
+        );
+        fx.import(&candidate, true);
 
-    let enriched = fx.map();
-    assert!(enriched.status.success(), "map failed: {enriched:?}");
-    let enriched_graph = fx.graph();
-    assert!(
-        enriched_graph
-            .get("stats")
-            .and_then(|s| s.get("semantic"))
-            .is_some(),
-        "map with an admitted artifact and no rollback flag must produce the enriched lane"
-    );
+        let enriched = fx.map();
+        assert!(enriched.status.success(), "map failed: {enriched:?}");
+        let enriched_graph = fx.graph();
+        assert!(
+            enriched_graph
+                .get("stats")
+                .and_then(|s| s.get("semantic"))
+                .is_some(),
+            "map with an admitted artifact and no rollback flag must produce the enriched lane"
+        );
 
-    // No file touched between the enriched run above and this one -- only
-    // the flag changes.
-    let rollback = fx.run(&["map", "src", "--no-semantic"]);
-    assert!(
-        rollback.status.success(),
-        "map --no-semantic failed: {rollback:?}"
-    );
-    let rollback_bytes =
-        fs::read(graph::graph_json_path(&fx.repo)).expect("read rollback graph.json");
-    let rollback_graph: Value =
-        serde_json::from_slice(&rollback_bytes).expect("graph.json is valid JSON");
-    assert!(
-        rollback_graph
-            .get("stats")
-            .and_then(|s| s.get("semantic"))
-            .is_none(),
-        "map --no-semantic on an unchanged tree with an artifact admitted must roll back to \
+        // No file touched between the enriched run above and this one -- only
+        // the flag changes.
+        let rollback = fx.run(&["map", "src", "--no-semantic"]);
+        assert!(
+            rollback.status.success(),
+            "map --no-semantic failed: {rollback:?}"
+        );
+        let rollback_bytes =
+            fs::read(graph::graph_json_path(&fx.repo)).expect("read rollback graph.json");
+        let rollback_graph: Value =
+            serde_json::from_slice(&rollback_bytes).expect("graph.json is valid JSON");
+        assert!(
+            rollback_graph
+                .get("stats")
+                .and_then(|s| s.get("semantic"))
+                .is_none(),
+            "map --no-semantic on an unchanged tree with an artifact admitted must roll back to \
          the syntax lane, not leave the already-enriched graph in place"
-    );
-    assert_eq!(
-        rollback_graph["stats"]["lane"],
-        json!({"state": "not-applied", "reason": "no-semantic"}),
-        "{}",
-        rollback_graph["stats"]
-    );
-    let lane_key = r#","lane":{"state":"not-applied","reason":"no-semantic"}"#;
-    let rollback_text = String::from_utf8(rollback_bytes).expect("graph.json is utf-8");
-    assert_eq!(
+        );
+        assert_eq!(
+            rollback_graph["stats"]["lane"],
+            json!({"state": "not-applied", "reason": "no-semantic"}),
+            "{}",
+            rollback_graph["stats"]
+        );
+        let lane_key = r#","lane":{"state":"not-applied","reason":"no-semantic"}"#;
+        let rollback_text = String::from_utf8(rollback_bytes).expect("graph.json is utf-8");
+        assert_eq!(
         rollback_text.replacen(lane_key, "", 1).into_bytes(),
         no_artifact_graph,
         "--no-semantic must produce exactly the graph a build with no artifact admitted would, \
          apart from its lane record"
     );
+    })
 }
 
 // Exact identity, the same-line-OVERLOAD case: `(file, startLine, member)`
@@ -1482,115 +1544,117 @@ fn no_semantic_rolls_back_an_already_enriched_graph_on_an_unchanged_tree() {
 
 #[test]
 fn two_same_line_overloads_of_one_member_survive_as_distinct_facts() {
-    let fx = Fixture::build("same-line-overloads");
-    fx.map();
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("same-line-overloads");
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let caller_src =
-        fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
-    let line = caller_src
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains("options.Configure();"))
-        .map(|(i, _)| (i + 1) as u64)
-        .expect("options.Configure(); line present in fixture");
+        let caller_src =
+            fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
+        let line = caller_src
+            .lines()
+            .enumerate()
+            .find(|(_, l)| l.contains("options.Configure();"))
+            .map(|(i, _)| (i + 1) as u64)
+            .expect("options.Configure(); line present in fixture");
 
-    let zero_arg = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Options"),
-        Some("Configure"),
-        "()->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let one_arg = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Options"),
-        Some("Configure"),
-        "(bool)->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![zero_arg, one_arg],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+        let zero_arg = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Options"),
+            Some("Configure"),
+            "()->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let one_arg = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Options"),
+            Some("Configure"),
+            "(bool)->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![zero_arg, one_arg],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Configure");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Configure");
+        assert_eq!(
         edges.len(),
         2,
         "both overloads at this line must resolve, never collapsing to one ambiguous outcome: {edges:?}"
     );
-    for e in &edges {
-        assert_eq!(e["to"], "Fixtures.Enrichment.Options");
-        assert_eq!(e["source"], "semantic");
-    }
+        for e in &edges {
+            assert_eq!(e["to"], "Fixtures.Enrichment.Options");
+            assert_eq!(e["source"], "semantic");
+        }
 
-    // Both overloads resolve to the SAME type (`to`/`to_file` alone cannot
-    // tell them apart), so the projected edges carry each one's own
-    // `overload_signature` -- without it, the two edges below would be
-    // byte-identical and a reader could never recover which fact is which.
-    let mut signatures: Vec<Option<&str>> = edges
-        .iter()
-        .map(|e| e["overload_signature"].as_str())
-        .collect();
-    signatures.sort_unstable();
-    assert_eq!(
-        signatures,
-        vec![Some("()->void"), Some("(bool)->void")],
-        "each overload's own projected edge must carry its own signature: {edges:?}"
-    );
-    assert_ne!(
-        edges[0], edges[1],
-        "the two overloads' projected edges must not be byte-identical: {edges:?}"
-    );
+        // Both overloads resolve to the SAME type (`to`/`to_file` alone cannot
+        // tell them apart), so the projected edges carry each one's own
+        // `overload_signature` -- without it, the two edges below would be
+        // byte-identical and a reader could never recover which fact is which.
+        let mut signatures: Vec<Option<&str>> = edges
+            .iter()
+            .map(|e| e["overload_signature"].as_str())
+            .collect();
+        signatures.sort_unstable();
+        assert_eq!(
+            signatures,
+            vec![Some("()->void"), Some("(bool)->void")],
+            "each overload's own projected edge must carry its own signature: {edges:?}"
+        );
+        assert_ne!(
+            edges[0], edges[1],
+            "the two overloads' projected edges must not be byte-identical: {edges:?}"
+        );
 
-    let stats = &g["stats"]["semantic"];
-    assert_eq!(
-        stats["confirmed"], 2,
-        "both same-line overloads confirm independently: {stats}"
-    );
-    assert_eq!(
+        let stats = &g["stats"]["semantic"];
+        assert_eq!(
+            stats["confirmed"], 2,
+            "both same-line overloads confirm independently: {stats}"
+        );
+        assert_eq!(
         stats["disagreements"], 0,
         "the syntax ladder already bound both calls correctly by receiver type alone (arity plays no part in devscout's own resolution), so neither confirmation displaces anything: {stats}"
     );
 
-    // The query-join leg: a `refs` lookup on the member must return both
-    // overloads as two distinct sites, not collapse them the way a
-    // content-keyed join (rather than an edge-index one) would.
-    let refs_json = fx.run(&["refs", "Configure", "--json"]);
-    assert!(
-        refs_json.status.success(),
-        "refs Configure --json: {refs_json:?}"
-    );
-    let refs: Value =
-        serde_json::from_str(&stdout_of(&refs_json)).expect("refs --json is valid JSON");
-    // A bare member seed always answers through the per-declaring-type
-    // `"members"` wrapper, one entry per type even when only one exists.
-    let rows = refs["members"][0]["inbound"]["uses-member"]["rows"]
-        .as_array()
-        .unwrap_or_else(|| panic!("inbound uses-member rows: {refs}"));
-    assert_eq!(
+        // The query-join leg: a `refs` lookup on the member must return both
+        // overloads as two distinct sites, not collapse them the way a
+        // content-keyed join (rather than an edge-index one) would.
+        let refs_json = fx.run(&["refs", "Configure", "--json"]);
+        assert!(
+            refs_json.status.success(),
+            "refs Configure --json: {refs_json:?}"
+        );
+        let refs: Value =
+            serde_json::from_str(&stdout_of(&refs_json)).expect("refs --json is valid JSON");
+        // A bare member seed always answers through the per-declaring-type
+        // `"members"` wrapper, one entry per type even when only one exists.
+        let rows = refs["members"][0]["inbound"]["uses-member"]["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("inbound uses-member rows: {refs}"));
+        assert_eq!(
         rows.len(),
         2,
         "the query join must return both same-line overloads as distinct facts, never collapsed to one: {rows:?}"
     );
+    })
 }
 
 // The fixture above proves two same-line overloads survive, but it keeps
@@ -1612,77 +1676,79 @@ fn two_same_line_overloads_of_one_member_survive_as_distinct_facts() {
 // runtime switch, so this test is what keeps it from silently regressing.
 #[test]
 fn arity_narrowing_resolves_two_same_line_overloads_to_their_own_distinct_targets() {
-    let fx = Fixture::build("same-line-overloads-distinct-targets");
-    fx.map();
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("same-line-overloads-distinct-targets");
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let caller_src =
-        fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
-    let line = caller_src
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains("options.Configure();"))
-        .map(|(i, _)| (i + 1) as u64)
-        .expect("options.Configure(); line present in fixture");
+        let caller_src =
+            fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
+        let line = caller_src
+            .lines()
+            .enumerate()
+            .find(|(_, l)| l.contains("options.Configure();"))
+            .map(|(i, _)| (i + 1) as u64)
+            .expect("options.Configure(); line present in fixture");
 
-    let zero_arg = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Alpha.Config"),
-        Some("Configure"),
-        "()->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let one_arg = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Beta.Config"),
-        Some("Configure"),
-        "(bool)->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![zero_arg, one_arg],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+        let zero_arg = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Alpha.Config"),
+            Some("Configure"),
+            "()->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let one_arg = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Beta.Config"),
+            Some("Configure"),
+            "(bool)->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![zero_arg, one_arg],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Configure");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Configure");
+        assert_eq!(
         edges.len(),
         2,
         "both differently-targeted overloads must resolve, never collapsing to Ambiguous: {edges:?}"
     );
-    for e in &edges {
-        assert_eq!(
+        for e in &edges {
+            assert_eq!(
             e["source"], "semantic",
             "an ambiguous outcome (narrowing not applied) never overrides, leaving the ladder's own precise edge in place instead: {edges:?}"
         );
-    }
-    let mut targets: Vec<&str> = edges
-        .iter()
-        .map(|e| e["to"].as_str().expect("to"))
-        .collect();
-    targets.sort_unstable();
-    assert_eq!(
+        }
+        let mut targets: Vec<&str> = edges
+            .iter()
+            .map(|e| e["to"].as_str().expect("to"))
+            .collect();
+        targets.sort_unstable();
+        assert_eq!(
         targets,
         vec!["Fixtures.Enrichment.Alpha.Config", "Fixtures.Enrichment.Beta.Config"],
         "the two overloads must resolve to two distinct confirmed targets, never one shared target and never the ladder's own `Options` guess: {edges:?}"
     );
+    })
 }
 
 // An extractor-emitted site where the caller's own argument count cannot
@@ -1697,68 +1763,70 @@ fn arity_narrowing_resolves_two_same_line_overloads_to_their_own_distinct_target
 // reference to preserve.
 #[test]
 fn an_equal_arity_overload_tie_at_an_extractor_emitted_site_never_overrides() {
-    let fx = Fixture::build("equal-arity-tie");
-    fx.map();
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("equal-arity-tie");
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let caller_src =
-        fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
-    let line = caller_src
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains("tie.Resolve(true);"))
-        .map(|(i, _)| (i + 1) as u64)
-        .expect("tie.Resolve(true); line present in fixture");
+        let caller_src =
+            fs::read_to_string(fixture_root().join("src/Caller.cs")).expect("read fixture");
+        let line = caller_src
+            .lines()
+            .enumerate()
+            .find(|(_, l)| l.contains("tie.Resolve(true);"))
+            .map(|(i, _)| (i + 1) as u64)
+            .expect("tie.Resolve(true); line present in fixture");
 
-    let bool_overload = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Tie"),
-        Some("Resolve"),
-        "(bool)->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let int_overload = occurrence_site_with_overload(
-        line,
-        "confirmed",
-        Some("Fixtures.Enrichment.Tie"),
-        Some("Resolve"),
-        "(int)->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![bool_overload, int_overload],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+        let bool_overload = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Tie"),
+            Some("Resolve"),
+            "(bool)->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let int_overload = occurrence_site_with_overload(
+            line,
+            "confirmed",
+            Some("Fixtures.Enrichment.Tie"),
+            Some("Resolve"),
+            "(int)->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![bool_overload, int_overload],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Resolve");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, line, "Resolve");
+        assert_eq!(
         edges.len(),
         1,
         "a real tie at one reference's own compatibility key must never project more than the ladder's own single edge: {edges:?}"
     );
-    assert!(
+        assert!(
         edges[0]["source"].is_null(),
         "a tied fact never overrides -- the ladder's own edge must carry no enriched provenance: {edges:?}"
     );
-    assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Tie");
+        assert_eq!(edges[0]["to"], "Fixtures.Enrichment.Tie");
 
-    assert_nothing_confirmed(&g);
+        assert_nothing_confirmed(&g);
+    })
 }
 
 // `discovered.rs`'s own `project` used to iterate `SemanticLayer::
@@ -1776,59 +1844,61 @@ fn an_equal_arity_overload_tie_at_an_extractor_emitted_site_never_overrides() {
 // site set), forcing every one of them through `discovered.rs::project`.
 #[test]
 fn compiler_discovered_edges_are_emitted_in_a_deterministic_order() {
-    let fx = Fixture::build("discovered-determinism");
-    fx.map();
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("discovered-determinism");
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let ghost = |member: &str, target: &str| {
-        occurrence_site(
-            1,
-            "confirmed",
-            Some(target),
-            Some(member),
-            vec![],
+        let ghost = |member: &str, target: &str| {
+            occurrence_site(
+                1,
+                "confirmed",
+                Some(target),
+                Some(member),
+                vec![],
+                &identity,
+                COMPILATION_FINGERPRINT,
+            )
+        };
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
             &identity,
             COMPILATION_FINGERPRINT,
-        )
-    };
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![
-            ghost("GhostFirst", "Fixtures.Enrichment.Options"),
-            ghost("GhostSecond", "Fixtures.Enrichment.Widgets.BetaWidget"),
-            ghost("GhostThird", "Fixtures.Enrichment.Alpha.Config"),
-        ],
-    );
-    fx.import(&candidate, true);
+            vec![
+                ghost("GhostFirst", "Fixtures.Enrichment.Options"),
+                ghost("GhostSecond", "Fixtures.Enrichment.Widgets.BetaWidget"),
+                ghost("GhostThird", "Fixtures.Enrichment.Alpha.Config"),
+            ],
+        );
+        fx.import(&candidate, true);
 
-    fx.map();
-    let graph_path = graph::graph_json_path(&fx.repo);
-    let first = fs::read(&graph_path).expect("read graph.json (first run)");
-    fx.map();
-    let second = fs::read(&graph_path).expect("read graph.json (second run)");
+        fx.map();
+        let graph_path = graph::graph_json_path(&fx.repo);
+        let first = fs::read(&graph_path).expect("read graph.json (first run)");
+        fx.map();
+        let second = fs::read(&graph_path).expect("read graph.json (second run)");
 
-    assert_eq!(
+        assert_eq!(
         first, second,
         "graph.json must be byte-identical across two separate `map` processes over the same admitted artifact, including its compiler-discovered edges"
     );
 
-    // Not vacuous: all three discovered sites actually landed.
-    let g: Value = serde_json::from_slice(&second).expect("graph.json is valid JSON");
-    for member in ["GhostFirst", "GhostSecond", "GhostThird"] {
-        let edges = Fixture::member_edges_at(&g, CALLER_FILE, 1, member);
-        assert_eq!(
-            edges.len(),
-            1,
-            "discovered site for {member} must project exactly one edge: {edges:?}"
-        );
-        assert_eq!(edges[0]["source"], "semantic-discovered");
-    }
+        // Not vacuous: all three discovered sites actually landed.
+        let g: Value = serde_json::from_slice(&second).expect("graph.json is valid JSON");
+        for member in ["GhostFirst", "GhostSecond", "GhostThird"] {
+            let edges = Fixture::member_edges_at(&g, CALLER_FILE, 1, member);
+            assert_eq!(
+                edges.len(),
+                1,
+                "discovered site for {member} must project exactly one edge: {edges:?}"
+            );
+            assert_eq!(edges[0]["source"], "semantic-discovered");
+        }
+    })
 }
 
 // At a compiler-discovered key (no `FragRef` at all, so `discovered.rs`
@@ -1847,74 +1917,317 @@ fn compiler_discovered_edges_are_emitted_in_a_deterministic_order() {
 // between two overloads of the same call produces.
 #[test]
 fn two_confirmed_same_type_overloads_at_a_discovered_site_project_as_distinct_edges() {
-    let fx = Fixture::build("discovered-same-type-overloads");
-    fx.map();
-    let head = fx.head();
-    let identity = compilation_identity();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("discovered-same-type-overloads");
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
 
-    let zero_arg = occurrence_site_with_overload(
-        1,
-        "confirmed",
-        Some("Fixtures.Enrichment.Options"),
-        Some("GhostCreate"),
-        "()->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let two_arg = occurrence_site_with_overload(
-        1,
-        "confirmed",
-        Some("Fixtures.Enrichment.Options"),
-        Some("GhostCreate"),
-        "(bool, string)->void",
-        0,
-        vec![],
-        &identity,
-        COMPILATION_FINGERPRINT,
-    );
-    let candidate = build_candidate(
-        &head,
-        false,
-        graph::EXPECTED_DEPENDENCY_FINGERPRINT,
-        "complete",
-        &identity,
-        COMPILATION_FINGERPRINT,
-        vec![zero_arg, two_arg],
-    );
-    fx.import(&candidate, true);
-    fx.map();
-    let g = fx.graph();
+        let zero_arg = occurrence_site_with_overload(
+            1,
+            "confirmed",
+            Some("Fixtures.Enrichment.Options"),
+            Some("GhostCreate"),
+            "()->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let two_arg = occurrence_site_with_overload(
+            1,
+            "confirmed",
+            Some("Fixtures.Enrichment.Options"),
+            Some("GhostCreate"),
+            "(bool, string)->void",
+            0,
+            vec![],
+            &identity,
+            COMPILATION_FINGERPRINT,
+        );
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![zero_arg, two_arg],
+        );
+        fx.import(&candidate, true);
+        fx.map();
+        let g = fx.graph();
 
-    let edges = Fixture::member_edges_at(&g, CALLER_FILE, 1, "GhostCreate");
-    assert_eq!(
+        let edges = Fixture::member_edges_at(&g, CALLER_FILE, 1, "GhostCreate");
+        assert_eq!(
         edges.len(),
         2,
         "both same-type overloads at this discovered site must project, never collapsing to one ambiguous outcome: {edges:?}"
     );
-    for e in &edges {
-        assert_eq!(e["to"], "Fixtures.Enrichment.Options");
-        assert_eq!(e["source"], "semantic-discovered");
-    }
-    let mut signatures: Vec<Option<&str>> = edges
-        .iter()
-        .map(|e| e["overload_signature"].as_str())
-        .collect();
-    signatures.sort_unstable();
-    assert_eq!(
-        signatures,
-        vec![Some("()->void"), Some("(bool, string)->void")],
-        "each overload's own projected edge must carry its own signature: {edges:?}"
-    );
-    assert_ne!(
-        edges[0], edges[1],
-        "the two overloads' projected edges must not be byte-identical: {edges:?}"
-    );
+        for e in &edges {
+            assert_eq!(e["to"], "Fixtures.Enrichment.Options");
+            assert_eq!(e["source"], "semantic-discovered");
+        }
+        let mut signatures: Vec<Option<&str>> = edges
+            .iter()
+            .map(|e| e["overload_signature"].as_str())
+            .collect();
+        signatures.sort_unstable();
+        assert_eq!(
+            signatures,
+            vec![Some("()->void"), Some("(bool, string)->void")],
+            "each overload's own projected edge must carry its own signature: {edges:?}"
+        );
+        assert_ne!(
+            edges[0], edges[1],
+            "the two overloads' projected edges must not be byte-identical: {edges:?}"
+        );
 
-    let stats = &g["stats"]["semantic"];
-    assert_eq!(
-        stats["discovered"], 2,
-        "both same-line discovered overloads must be counted, never folded into one: {stats}"
-    );
+        let stats = &g["stats"]["semantic"];
+        assert_eq!(
+            stats["discovered"], 2,
+            "both same-line discovered overloads must be counted, never folded into one: {stats}"
+        );
+    })
+}
+
+// The enriched lane at alias-headed names: `src/resolve/ladder.rs` now reads
+// an alias target that misses by exact id as a nested type path, and settles
+// a name an alias answered but the graph cannot place. This probe tree is the
+// Research record's own shape -- an outside alias, an outside alias head, a
+// nested alias and a nested alias head -- with one compiler fact per site.
+
+const ALIAS_CLERK_FILE: &str = "src/App/Clerk.cs";
+
+const ALIAS_LIB: &str = r"
+namespace Lib.Live
+{
+    public class Seal
+    {
+        public void Press() { }
+        public static void Fold() { }
+        public static void Bend() { }
+        public static void Join() { }
+        public static void Spin() { }
+    }
+}
+
+namespace Lib.Old
+{
+    public class Seal
+    {
+        public void Press() { }
+        public static void Fold() { }
+        public static void Bend() { }
+        public static void Join() { }
+        public static void Spin() { }
+    }
+}
+
+namespace Lib
+{
+    public class Outer
+    {
+        public class Seal
+        {
+            public void Press() { }
+            public static void Fold() { }
+            public static void Bend() { }
+            public static void Join() { }
+            public static void Spin() { }
+        }
+    }
+}
+";
+
+const ALIAS_CLERK: &str = r"
+using Lib.Live;
+
+namespace App.Outside
+{
+    using Seal = Vendor.Pkg.Seal;
+
+    public class Outside
+    {
+        public void Work()
+        {
+            var outsideSeal = new Seal();
+            outsideSeal.Press();
+            Seal.Fold();
+        }
+    }
+}
+
+namespace App.DottedHead
+{
+    using Pkg = Vendor.Pkg;
+
+    public class DottedHead
+    {
+        public void Work()
+        {
+            var dottedSeal = new Pkg.Seal();
+            dottedSeal.Press();
+            Pkg.Seal.Bend();
+        }
+    }
+}
+
+namespace App.Nested
+{
+    using Seal = Lib.Outer.Seal;
+
+    public class Nested
+    {
+        public void Work()
+        {
+            var nestedSeal = new Seal();
+            nestedSeal.Press();
+            Seal.Join();
+        }
+    }
+}
+
+namespace App.NestedHead
+{
+    using Kit = Lib.Outer;
+
+    public class NestedHead
+    {
+        public void Work()
+        {
+            Kit.Seal kitSeal = new Kit.Seal();
+            kitSeal.Press();
+            Kit.Seal.Spin();
+        }
+    }
+}
+";
+
+fn alias_clerk_line(needle: &str) -> u64 {
+    ALIAS_CLERK
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(needle))
+        .map(|(i, _)| (i + 1) as u64)
+        .unwrap_or_else(|| panic!("{needle} line present in the probe tree"))
+}
+
+fn alias_site(line: u64, target_type: &str, member: &str, identity: &Value) -> Value {
+    json!({
+        "file": ALIAS_CLERK_FILE,
+        "shape": "call",
+        "span": {
+            "startLine": line, "startChar": 0,
+            "endLine": line, "endChar": 1,
+        },
+        "name": {"line": line, "char": 0},
+        "caller": {
+            "assembly": DEFAULT_TARGET_ASSEMBLY,
+            "type": "App.Outside.Outside",
+            "member": "unspecified",
+            "genericArity": 0,
+            "overloadSignature": DEFAULT_OVERLOAD_SIGNATURE,
+        },
+        "resolution": "confirmed",
+        "candidateReason": "",
+        "target": {
+            "assembly": DEFAULT_TARGET_ASSEMBLY,
+            "type": target_type,
+            "member": member,
+            "genericArity": 0,
+            "overloadSignature": DEFAULT_OVERLOAD_SIGNATURE,
+        },
+        "candidates": [],
+        "compilation": {"identity": identity, "fingerprint": COMPILATION_FINGERPRINT},
+        "documentContentIdentity": "doc-clerk",
+        "targetDocumentContentIdentities": Vec::<Value>::new(),
+    })
+}
+
+#[test]
+fn alias_settles_ac_5_an_admitted_compiler_facts_artifact_agrees_after_the_fix() {
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build_files(
+            "alias-settles",
+            &[
+                ("src/Lib/Seals.cs", ALIAS_LIB),
+                ("src/App/Clerk.cs", ALIAS_CLERK),
+            ],
+        );
+        fx.map();
+        let head = fx.head();
+        let identity = compilation_identity();
+
+        let outside_press = alias_clerk_line("outsideSeal.Press();");
+        let outside_fold = alias_clerk_line("Seal.Fold();");
+        let dotted_press = alias_clerk_line("dottedSeal.Press();");
+        let dotted_bend = alias_clerk_line("Pkg.Seal.Bend();");
+        let nested_press = alias_clerk_line("nestedSeal.Press();");
+        let nested_join = alias_clerk_line("Seal.Join();");
+        let head_press = alias_clerk_line("kitSeal.Press();");
+        let head_spin = alias_clerk_line("Kit.Seal.Spin();");
+
+        let candidate = build_candidate(
+            &head,
+            false,
+            graph::EXPECTED_DEPENDENCY_FINGERPRINT,
+            "complete",
+            &identity,
+            COMPILATION_FINGERPRINT,
+            vec![
+                alias_site(outside_press, "Vendor.Pkg.Seal", "Press", &identity),
+                alias_site(outside_fold, "Vendor.Pkg.Seal", "Fold", &identity),
+                alias_site(dotted_press, "Vendor.Pkg.Seal", "Press", &identity),
+                alias_site(dotted_bend, "Vendor.Pkg.Seal", "Bend", &identity),
+                alias_site(nested_press, "Lib.Outer.Seal", "Press", &identity),
+                alias_site(nested_join, "Lib.Outer.Seal", "Join", &identity),
+                alias_site(head_press, "Lib.Outer.Seal", "Press", &identity),
+                alias_site(head_spin, "Lib.Outer.Seal", "Spin", &identity),
+            ],
+        );
+        let imported = fx.import(&candidate, true);
+        assert!(
+            stdout_of(&imported).contains("coverage: complete"),
+            "{imported:?}"
+        );
+
+        fx.map();
+        let g = fx.graph();
+
+        for (line, member) in [
+            (outside_press, "Press"),
+            (outside_fold, "Fold"),
+            (dotted_press, "Press"),
+            (dotted_bend, "Bend"),
+        ] {
+            let edges = Fixture::member_edges_at(&g, ALIAS_CLERK_FILE, line, member);
+            assert!(
+                edges.is_empty(),
+                "an alias to an outside type must carry no uses-member edge: {edges:?}"
+            );
+        }
+
+        for (line, member) in [
+            (nested_press, "Press"),
+            (nested_join, "Join"),
+            (head_press, "Press"),
+            (head_spin, "Spin"),
+        ] {
+            let edges = Fixture::member_edges_at(&g, ALIAS_CLERK_FILE, line, member);
+            assert_eq!(
+                edges.len(),
+                1,
+                "one compiler-vouched edge per nested site: {edges:?}"
+            );
+            assert_eq!(edges[0]["to"], "Lib.Outer+Seal", "{edges:?}");
+        }
+
+        let stats = &g["stats"]["semantic"];
+        assert_eq!(stats["confirmed"], 4, "{stats}");
+        assert_eq!(
+            stats["disagreements"], 0,
+            "the ladder and the compiler now name the same nested def: {stats}"
+        );
+    })
 }

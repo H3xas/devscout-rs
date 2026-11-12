@@ -8,17 +8,21 @@ fn find_def<'a>(e: &'a Extraction, id: &str) -> Option<&'a DefRecord> {
     e.defs.iter().find(|d| d.id == id)
 }
 
+mod alias_namespace_fact;
 mod arg_count_fact;
 mod argument_types_fact;
+mod as_cast_receiver;
 mod bus_facts;
 mod chain_tail_and_lambda_element;
 mod def_member_facts;
 mod delegate_arg_arity_fact;
 mod explicit_implementation_facts;
+mod explicit_overload_marks;
 mod extension_method_facts;
 mod foreach_element_fact;
 mod fqn;
 mod generic_arity;
+mod generic_foreach;
 mod handler_registration_fact;
 mod lambda_shape_fact;
 mod lambda_slot_fact;
@@ -28,6 +32,7 @@ mod method_type_arity_facts;
 mod misc_ref_edge_cases;
 mod names_list;
 mod outer_types_stack;
+mod points;
 mod preproc_duplicate_header;
 mod preproc_fluent_chain;
 mod property_types_fact;
@@ -47,9 +52,16 @@ mod rs_sites;
 mod stage4_receivers;
 mod test_methods_fact;
 mod ts_component;
+mod ts_escaped_strings;
 mod ts_file_scope;
 mod ts_purpose;
 mod ts_ref_fragment;
+mod ts_string_value;
 mod type_param_site_facts;
 mod using_aliases;
+mod using_comment_extras;
 mod using_namespace_fact;
+
+mod private_member_facts;
+
+mod comment_extras;

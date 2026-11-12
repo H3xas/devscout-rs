@@ -1,24 +1,17 @@
 use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::crates::{discover, RustCrates};
 use crate::extract::{extract_rs_file, RsFragment};
 use crate::graph::{Edge, Graph};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 /// A scratch tree with the given files, outside any git work tree.
-fn scratch(files: &[(&str, &str)]) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("scout-rsgraph-edges-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn scratch(files: &[(&str, &str)]) -> crate::test_process::TestPath {
+    let dir = crate::test_process::fresh_dir("scout-rsgraph-edges");
     for (rel, body) in files {
         let path = dir.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, body).unwrap();
     }
-    fs::create_dir_all(&dir).unwrap();
     dir
 }
 
@@ -31,26 +24,24 @@ fn crates_of(files: &[(&str, &str)]) -> Option<RustCrates> {
         .filter(|(rel, _)| rel.ends_with(".rs"))
         .map(|(rel, _)| rel.to_string())
         .collect();
-    let out = discover(&dir, &[".".to_string()], &rs).unwrap();
-    let _ = fs::remove_dir_all(&dir);
-    out
+    discover(&dir, &[".".to_string()], &rs).unwrap()
 }
 
 /// The graph `files` project into: every `.rs` file extracted, the Cargo
 /// model discovered, and the Rust defs, names and edges appended to an
 /// empty graph.
-fn graph_for(files: &[(&str, &str)]) -> Graph {
+fn graph_for(files: &[(&str, &str)]) -> crate::test_process::OwnedValue<Graph> {
     let crates = crates_of(files);
     let fragments: Vec<(String, RsFragment)> = files
         .iter()
         .filter(|(rel, _)| rel.ends_with(".rs"))
         .map(|(rel, body)| (rel.to_string(), extract_rs_file(body).fragment))
         .collect();
-    let root = std::env::temp_dir().join("scout-rsgraph-edges-no-root");
+    let root = crate::test_process::fresh_dir("scout-rsgraph-edges-no-root").join("missing");
     let mut graph = crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None);
     super::append_rust(&mut graph, &fragments);
     super::append_rust_edges(&mut graph, &fragments, crates.as_ref());
-    graph
+    crate::test_process::OwnedValue::new(graph, root)
 }
 
 /// Every edge as `kind from_file:from_line -> to`, ambiguous edges as

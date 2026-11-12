@@ -20,27 +20,20 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real settings and registry are
 // never read and never written.
+mod test_process;
 
-use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
+use std::process::{Output, Stdio};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-no-guess-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-no-guess-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -52,7 +45,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -69,10 +62,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 /// `WidgetExtensions` and `Counter` share ONE file so a single `impact` seed
@@ -107,8 +96,8 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -137,7 +126,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -186,219 +175,231 @@ fn stdout_of(out: &Output) -> String {
 
 #[test]
 fn refs_names_each_tier_with_its_own_word_and_marks_it_with_its_own_compact_character() {
-    let fx = Fixture::build("words");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("words");
 
-    let ext = stdout_of(&fx.run(&["refs", "WidgetExtensions"]));
-    assert!(
+        let ext = stdout_of(&fx.run(&["refs", "WidgetExtensions"]));
+        assert!(
         ext.contains(
             "    Consumers/UsesExtension.cs:9  uses-member (extension)  public void Run(Widget w) => w.Render();"
         ),
         "{ext}"
     );
-    let guess = stdout_of(&fx.run(&["refs", "Counter"]));
-    assert!(
-        guess.contains("    Consumers/Guesser.cs:9  uses-member (guess)  x.Tally();"),
-        "{guess}"
-    );
-    // The umbrella word is now the HEADER's alone: no row falls back to it once
-    // every heuristic edge in the graph carries a tier.
-    assert!(!ext.contains("(heuristic)"), "{ext}");
-    assert!(!guess.contains("(heuristic)"), "{guess}");
+        let guess = stdout_of(&fx.run(&["refs", "Counter"]));
+        assert!(
+            guess.contains("    Consumers/Guesser.cs:9  uses-member (guess)  x.Tally();"),
+            "{guess}"
+        );
+        // The umbrella word is now the HEADER's alone: no row falls back to it once
+        // every heuristic edge in the graph carries a tier.
+        assert!(!ext.contains("(heuristic)"), "{ext}");
+        assert!(!guess.contains("(heuristic)"), "{guess}");
 
-    let ext_compact = stdout_of(&fx.run(&["refs", "WidgetExtensions", "--compact"]));
-    assert!(
-        ext_compact.contains(
-            "in:uses-member (2):\n  Consumers/UsesExtension.cs:9x\n  Tests/CounterTests.cs:17x"
-        ),
-        "{ext_compact}"
-    );
-    let guess_compact = stdout_of(&fx.run(&["refs", "Counter", "--compact"]));
-    assert!(
-        guess_compact.contains(
-            "in:uses-member (2):\n  Consumers/Guesser.cs:9h\n  Tests/CounterTests.cs:13h"
-        ),
-        "{guess_compact}"
-    );
+        let ext_compact = stdout_of(&fx.run(&["refs", "WidgetExtensions", "--compact"]));
+        assert!(
+            ext_compact.contains(
+                "in:uses-member (2):\n  Consumers/UsesExtension.cs:9x\n  Tests/CounterTests.cs:17x"
+            ),
+            "{ext_compact}"
+        );
+        let guess_compact = stdout_of(&fx.run(&["refs", "Counter", "--compact"]));
+        assert!(
+            guess_compact.contains(
+                "in:uses-member (2):\n  Consumers/Guesser.cs:9h\n  Tests/CounterTests.cs:13h"
+            ),
+            "{guess_compact}"
+        );
+    })
 }
 
 #[test]
 fn refs_json_carries_the_tier_next_to_the_flag_it_refines() {
-    let fx = Fixture::build("json");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("json");
 
-    let ext = stdout_of(&fx.run(&["refs", "WidgetExtensions", "--json"]));
-    assert!(
+        let ext = stdout_of(&fx.run(&["refs", "WidgetExtensions", "--json"]));
+        assert!(
         ext.contains(
             r#"{"file":"Consumers/UsesExtension.cs","line":9,"heuristic":true,"tier":"ext","source":"public void Run(Widget w) => w.Render();","why":"uses-member-ext"}"#
         ),
         "{ext}"
     );
-    let guess = stdout_of(&fx.run(&["refs", "Counter", "--json"]));
-    assert!(
+        let guess = stdout_of(&fx.run(&["refs", "Counter", "--json"]));
+        assert!(
         guess.contains(
             r#"{"file":"Consumers/Guesser.cs","line":9,"heuristic":true,"tier":"guess","source":"x.Tally();","why":"uses-member-guess"}"#
         ),
         "{guess}"
     );
+    })
 }
 
 #[test]
 fn read_and_tests_carry_the_tier_in_compact_and_json_like_refs() {
-    let fx = Fixture::build("read-tests-tier");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("read-tests-tier");
 
-    // `read` shares the refs table renderers, so every format marks the tier
-    // the same way refs does.
-    let ext_compact = stdout_of(&fx.run(&["read", "WidgetExtensions", "--compact"]));
-    assert!(
-        ext_compact.contains("Consumers/UsesExtension.cs:9x"),
-        "{ext_compact}"
-    );
-    let guess_compact = stdout_of(&fx.run(&["read", "Counter", "--compact"]));
-    assert!(
-        guess_compact.contains("Consumers/Guesser.cs:9h"),
-        "{guess_compact}"
-    );
+        // `read` shares the refs table renderers, so every format marks the tier
+        // the same way refs does.
+        let ext_compact = stdout_of(&fx.run(&["read", "WidgetExtensions", "--compact"]));
+        assert!(
+            ext_compact.contains("Consumers/UsesExtension.cs:9x"),
+            "{ext_compact}"
+        );
+        let guess_compact = stdout_of(&fx.run(&["read", "Counter", "--compact"]));
+        assert!(
+            guess_compact.contains("Consumers/Guesser.cs:9h"),
+            "{guess_compact}"
+        );
 
-    let ext_json = stdout_of(&fx.run(&["read", "WidgetExtensions", "--json"]));
-    assert!(
+        let ext_json = stdout_of(&fx.run(&["read", "WidgetExtensions", "--json"]));
+        assert!(
         ext_json.contains(
             r#"{"file":"Consumers/UsesExtension.cs","line":9,"heuristic":true,"tier":"ext","source":"public void Run(Widget w) => w.Render();","why":"uses-member-ext"}"#
         ),
         "{ext_json}"
     );
-    let guess_json = stdout_of(&fx.run(&["read", "Counter", "--json"]));
-    assert!(
+        let guess_json = stdout_of(&fx.run(&["read", "Counter", "--json"]));
+        assert!(
         guess_json.contains(
             r#"{"file":"Consumers/Guesser.cs","line":9,"heuristic":true,"tier":"guess","source":"x.Tally();","why":"uses-member-guess"}"#
         ),
         "{guess_json}"
     );
 
-    // `tests` rows carry the same pair in the same order.
-    let tests_ext = stdout_of(&fx.run(&["tests", "WidgetExtensions", "--json"]));
-    assert!(
-        tests_ext.contains(r#""heuristic":true,"tier":"ext""#),
-        "{tests_ext}"
-    );
-    assert!(!tests_ext.contains(r#""tier":"guess""#), "{tests_ext}");
-    let tests_guess = stdout_of(&fx.run(&["tests", "Counter", "--json"]));
-    assert!(
-        tests_guess.contains(r#""heuristic":true,"tier":"guess""#),
-        "{tests_guess}"
-    );
-    assert!(!tests_guess.contains(r#""tier":"ext""#), "{tests_guess}");
+        // `tests` rows carry the same pair in the same order.
+        let tests_ext = stdout_of(&fx.run(&["tests", "WidgetExtensions", "--json"]));
+        assert!(
+            tests_ext.contains(r#""heuristic":true,"tier":"ext""#),
+            "{tests_ext}"
+        );
+        assert!(!tests_ext.contains(r#""tier":"guess""#), "{tests_ext}");
+        let tests_guess = stdout_of(&fx.run(&["tests", "Counter", "--json"]));
+        assert!(
+            tests_guess.contains(r#""heuristic":true,"tier":"guess""#),
+            "{tests_guess}"
+        );
+        assert!(!tests_guess.contains(r#""tier":"ext""#), "{tests_guess}");
+    })
 }
 
 #[test]
 fn no_guess_keeps_the_extension_row_and_drops_the_scored_one_in_refs_and_read() {
-    let fx = Fixture::build("refs-read");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("refs-read");
 
-    for verb in ["refs", "read"] {
-        let ext = stdout_of(&fx.run(&[verb, "WidgetExtensions", "--no-guess"]));
-        assert!(
-            ext.contains("  uses-member (2):"),
-            "the extension tier is a language rule, not a name guess: {verb}\n{ext}"
-        );
-        assert!(
-            ext.contains("Consumers/UsesExtension.cs:9  uses-member (extension)"),
-            "{verb}\n{ext}"
-        );
+        for verb in ["refs", "read"] {
+            let ext = stdout_of(&fx.run(&[verb, "WidgetExtensions", "--no-guess"]));
+            assert!(
+                ext.contains("  uses-member (2):"),
+                "the extension tier is a language rule, not a name guess: {verb}\n{ext}"
+            );
+            assert!(
+                ext.contains("Consumers/UsesExtension.cs:9  uses-member (extension)"),
+                "{verb}\n{ext}"
+            );
 
-        let guess = stdout_of(&fx.run(&[verb, "Counter", "--no-guess"]));
-        assert!(
+            let guess = stdout_of(&fx.run(&[verb, "Counter", "--no-guess"]));
+            assert!(
             guess.contains("  uses-member (0):"),
             "every scored row is gone, and the table says zero rather than vanishing: {verb}\n{guess}"
         );
-        assert!(!guess.contains("Guesser.cs"), "{verb}\n{guess}");
+            assert!(!guess.contains("Guesser.cs"), "{verb}\n{guess}");
 
-        // The symbol itself still resolves -- `--no-guess` narrows the ANSWER,
-        // it does not turn a known type into a zero hit.
-        let out = fx.run(&[verb, "Counter", "--no-guess"]);
-        assert_eq!(out.status.code(), Some(0), "{out:?}");
-    }
+            // The symbol itself still resolves -- `--no-guess` narrows the ANSWER,
+            // it does not turn a known type into a zero hit.
+            let out = fx.run(&[verb, "Counter", "--no-guess"]);
+            assert_eq!(out.status.code(), Some(0), "{out:?}");
+        }
+    })
 }
 
 #[test]
 fn no_guess_leaves_a_test_file_reached_by_an_extension_call_and_drops_one_reached_by_a_guess() {
-    let fx = Fixture::build("tests");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("tests");
 
-    let ext = stdout_of(&fx.run(&["tests", "WidgetExtensions", "--no-guess"]));
-    assert!(ext.contains("Tests/CounterTests.cs (extension)"), "{ext}");
-    assert_eq!(
+        let ext = stdout_of(&fx.run(&["tests", "WidgetExtensions", "--no-guess"]));
+        assert!(ext.contains("Tests/CounterTests.cs (extension)"), "{ext}");
+        assert_eq!(
         stdout_of(&fx.run(&["tests", "WidgetExtensions", "--no-guess", "--compact"])),
         "tests App.Core.WidgetExtensions files=0 refs=0 heuristic=1  1 files (showing 1)\nTests/CounterTests.cs 17x\nnext: devscout impact Core/Targets.cs\n"
     );
 
-    let guess = stdout_of(&fx.run(&["tests", "Counter"]));
-    assert!(guess.contains("Tests/CounterTests.cs (guess)"), "{guess}");
-    assert!(
-        !guess.contains("hint ("),
-        "a guessed row is still a row, so no file-name hint joins it: {guess}"
-    );
-    assert_eq!(
-        stdout_of(&fx.run(&["tests", "Counter", "--no-guess"])),
-        "tests for App.Core.Counter  0 files (showing 0)\nno test references found\n\
+        let guess = stdout_of(&fx.run(&["tests", "Counter"]));
+        assert!(guess.contains("Tests/CounterTests.cs (guess)"), "{guess}");
+        assert!(
+            !guess.contains("hint ("),
+            "a guessed row is still a row, so no file-name hint joins it: {guess}"
+        );
+        assert_eq!(
+            stdout_of(&fx.run(&["tests", "Counter", "--no-guess"])),
+            "tests for App.Core.Counter  0 files (showing 0)\nno test references found\n\
          hint (file name only, not a test reference):\n\
          \x20 Tests/CounterTests.cs  references App.Other.Widget\n\
          next: devscout impact Core/Targets.cs\n",
-        "nothing but a scored guess reached this symbol from a test file, so the \
+            "nothing but a scored guess reached this symbol from a test file, so the \
          zero case stands -- and `Tests/CounterTests.cs` is named after `Counter`, \
          so the hint names it and the one production symbol it really references"
-    );
+        );
+    })
 }
 
 #[test]
 fn impact_no_guess_counts_only_the_files_an_extension_call_reached() {
-    let fx = Fixture::build("impact");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("impact");
 
-    let full = stdout_of(&fx.run(&["impact", "Core/Targets.cs"]));
-    assert!(
-        full.contains("affected files: 0 (+3 heuristic)  shown: 3  dropped: 0"),
-        "{full}"
-    );
-    assert!(
-        full.contains("Consumers/Guesser.cs  1  1  Counter (guess)"),
-        "{full}"
-    );
-    assert!(
-        full.contains("Consumers/UsesExtension.cs  1  1  WidgetExtensions (extension)"),
-        "{full}"
-    );
-    // One extension edge and one scored edge reach this file; the stronger tier
-    // names the row.
-    assert!(
-        full.contains("Tests/CounterTests.cs  1  2  WidgetExtensions, Counter (extension)"),
-        "{full}"
-    );
+        let full = stdout_of(&fx.run(&["impact", "Core/Targets.cs"]));
+        assert!(
+            full.contains("affected files: 0 (+3 heuristic)  shown: 3  dropped: 0"),
+            "{full}"
+        );
+        assert!(
+            full.contains("Consumers/Guesser.cs  1  1  Counter (guess)"),
+            "{full}"
+        );
+        assert!(
+            full.contains("Consumers/UsesExtension.cs  1  1  WidgetExtensions (extension)"),
+            "{full}"
+        );
+        // One extension edge and one scored edge reach this file; the stronger tier
+        // names the row.
+        assert!(
+            full.contains("Tests/CounterTests.cs  1  2  WidgetExtensions, Counter (extension)"),
+            "{full}"
+        );
 
-    let narrowed = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--no-guess"]));
-    assert!(
-        narrowed.contains("affected files: 0 (+2 heuristic)  shown: 2  dropped: 0"),
-        "{narrowed}"
-    );
-    assert!(!narrowed.contains("Guesser.cs"), "{narrowed}");
+        let narrowed = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--no-guess"]));
+        assert!(
+            narrowed.contains("affected files: 0 (+2 heuristic)  shown: 2  dropped: 0"),
+            "{narrowed}"
+        );
+        assert!(!narrowed.contains("Guesser.cs"), "{narrowed}");
 
-    let json = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--no-guess", "--json"]));
-    assert!(
-        json.contains(r#""heuristicAffected":2"#),
-        "only the ext-reached files are counted: {json}"
-    );
-    assert!(
+        let json = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--no-guess", "--json"]));
+        assert!(
+            json.contains(r#""heuristicAffected":2"#),
+            "only the ext-reached files are counted: {json}"
+        );
+        assert!(
         json.contains(
             r#""score":0,"heuristicCount":1,"heuristic":true,"tier":"ext","fromLines":{"heuristic":9}"#
         ),
         "{json}"
     );
-    assert!(!json.contains(r#""tier":"guess""#), "{json}");
+        assert!(!json.contains(r#""tier":"guess""#), "{json}");
 
-    let compact = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--compact"]));
-    assert!(
-        compact.contains("  Consumers/Guesser.cs via=1h"),
-        "{compact}"
-    );
-    assert!(
-        compact.contains("  Consumers/UsesExtension.cs via=1x"),
-        "{compact}"
-    );
+        let compact = stdout_of(&fx.run(&["impact", "Core/Targets.cs", "--compact"]));
+        assert!(
+            compact.contains("  Consumers/Guesser.cs via=1h"),
+            "{compact}"
+        );
+        assert!(
+            compact.contains("  Consumers/UsesExtension.cs via=1x"),
+            "{compact}"
+        );
+    })
 }
 
 /// `Binder`/`BinderConsumer` are the external-base shape: a property typed
@@ -427,27 +428,29 @@ const SHADOW_FILES: &[(&str, &str)] = &[
 
 #[test]
 fn a_property_shadowing_a_same_named_type_binds_the_propertys_declared_type_not_the_type() {
-    let fx = Fixture::build_from("shadow", SHADOW_FILES);
-    let graph = fx.graph();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build_from("shadow", SHADOW_FILES);
+        let graph = fx.graph();
 
-    // `Binder?.Dispose()` (line 15): the property's declared type `IBinder`
-    // does not itself declare `Dispose` -- it only inherits it from the
-    // external `IDisposable` -- so the call must stay fully external, never
-    // falling back to the same-named in-tree `Binder` class the bare
-    // property name happens to also name.
-    assert!(
+        // `Binder?.Dispose()` (line 15): the property's declared type `IBinder`
+        // does not itself declare `Dispose` -- it only inherits it from the
+        // external `IDisposable` -- so the call must stay fully external, never
+        // falling back to the same-named in-tree `Binder` class the bare
+        // property name happens to also name.
+        assert!(
         member_edges_at(&graph, "Domain/Domain.cs", 15).is_empty(),
         "a property whose own interface fails to declare the member must not fall back to a same-named type: {graph:#}"
     );
 
-    // `Journal.Record("x")` (line 27): the property's declared type
-    // `IJournal` declares `Record` directly, and must bind THAT, never the
-    // same-named downstream `Journal` class the bare property name also
-    // reaches through a `using`.
-    let journal_edges = member_edges_at(&graph, "Domain/Domain.cs", 27);
-    assert_eq!(
+        // `Journal.Record("x")` (line 27): the property's declared type
+        // `IJournal` declares `Record` directly, and must bind THAT, never the
+        // same-named downstream `Journal` class the bare property name also
+        // reaches through a `using`.
+        let journal_edges = member_edges_at(&graph, "Domain/Domain.cs", 27);
+        assert_eq!(
         journal_edges,
         vec![("App.Ext.Contracts.IJournal", "Record", true)],
         "a property shadowed by a same-named type must bind the property's OWN declared type: {graph:#}"
     );
+    })
 }

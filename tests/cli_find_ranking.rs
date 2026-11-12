@@ -12,27 +12,20 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real ~/.claude/settings.json
 // and repos.json are never read and never written.
+mod test_process;
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Output, Stdio};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-find-ranking-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-find-ranking-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let status = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -44,7 +37,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 /// even for a throwaway temp-dir fixture.
 fn bootstrap_initial_commit(dir: &Path) {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(["commit-tree", EMPTY_TREE, "-m", "init"])
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -61,10 +54,6 @@ fn bootstrap_initial_commit(dir: &Path) {
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
     run_git(dir, &["update-ref", "refs/heads/master", &sha]);
     run_git(dir, &["symbolic-ref", "HEAD", "refs/heads/master"]);
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
 }
 
 // The token-tie pair. Both leading comments carry BOTH query tokens ("gadget
@@ -91,8 +80,8 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -117,7 +106,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -130,7 +119,7 @@ impl Fixture {
     /// The shared artifact location git resolves for this root, plus the graph
     /// file under it.
     fn scout_dir(&self) -> PathBuf {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(["rev-parse", "--git-common-dir"])
             .current_dir(&self.root)
             .output()
@@ -152,50 +141,54 @@ fn stdout_of(out: &Output) -> String {
 
 #[test]
 fn find_ranks_a_token_tie_by_inbound_references_before_the_cap() {
-    let fx = Fixture::build("ranked");
-    // Sanity: the fixture really produced precise inbound edges for the hub --
-    // without them the ordering assertion below would pass vacuously on
-    // manifest order.
-    let refs = fx.run(&["refs", "BbLedger"]);
-    assert_eq!(refs.status.code(), Some(0), "{refs:?}");
-    let refs_out = String::from_utf8(refs.stdout.clone()).unwrap();
-    assert!(
-        refs_out.contains("uses-type (2):"),
-        "fixture must carry two precise uses-type edges: {refs_out}"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("ranked");
+        // Sanity: the fixture really produced precise inbound edges for the hub --
+        // without them the ordering assertion below would pass vacuously on
+        // manifest order.
+        let refs = fx.run(&["refs", "BbLedger"]);
+        assert_eq!(refs.status.code(), Some(0), "{refs:?}");
+        let refs_out = String::from_utf8(refs.stdout.clone()).unwrap();
+        assert!(
+            refs_out.contains("uses-type (2):"),
+            "fixture must carry two precise uses-type edges: {refs_out}"
+        );
 
-    let out = fx.run(&["find", "gadget ledger"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let stdout = stdout_of(&out);
-    let lines: Vec<&str> = stdout.split('\n').filter(|l| !l.is_empty()).collect();
-    assert_eq!(
-        lines.len(),
-        2,
-        "only the two token-tied entries answer: {stdout}"
-    );
-    assert!(
+        let out = fx.run(&["find", "gadget ledger"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let stdout = stdout_of(&out);
+        let lines: Vec<&str> = stdout.split('\n').filter(|l| !l.is_empty()).collect();
+        assert_eq!(
+            lines.len(),
+            2,
+            "only the two token-tied entries answer: {stdout}"
+        );
+        assert!(
         lines[0].starts_with("src/BbLedger.cs:") && lines[1].starts_with("src/AaLedger.cs:"),
         "the referenced file outranks the manifest-order-first island on the text tie: {stdout}"
     );
+    })
 }
 
 #[test]
 fn find_on_a_repo_with_no_graph_file_prints_unchanged_manifest_order() {
-    let fx = Fixture::build("no-graph");
-    let graph = fx.scout_dir().join("graph").join("graph.json");
-    assert!(
-        graph.exists(),
-        "the mapped fixture must have a graph to delete"
-    );
-    fs::remove_file(&graph).expect("delete graph.json");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("no-graph");
+        let graph = fx.scout_dir().join("graph").join("graph.json");
+        assert!(
+            graph.exists(),
+            "the mapped fixture must have a graph to delete"
+        );
+        fs::remove_file(&graph).expect("delete graph.json");
 
-    let out = fx.run(&["find", "gadget ledger"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let stdout = stdout_of(&out);
-    let lines: Vec<&str> = stdout.split('\n').filter(|l| !l.is_empty()).collect();
-    assert_eq!(lines.len(), 2, "{stdout}");
-    assert!(
-        lines[0].starts_with("src/AaLedger.cs:") && lines[1].starts_with("src/BbLedger.cs:"),
-        "no graph, no ranking: manifest on-disk order stands: {stdout}"
-    );
+        let out = fx.run(&["find", "gadget ledger"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let stdout = stdout_of(&out);
+        let lines: Vec<&str> = stdout.split('\n').filter(|l| !l.is_empty()).collect();
+        assert_eq!(lines.len(), 2, "{stdout}");
+        assert!(
+            lines[0].starts_with("src/AaLedger.cs:") && lines[1].starts_with("src/BbLedger.cs:"),
+            "no graph, no ranking: manifest on-disk order stands: {stdout}"
+        );
+    })
 }

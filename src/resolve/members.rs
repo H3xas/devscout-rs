@@ -2,6 +2,7 @@ use super::argument_compatibility::call_admits;
 use super::arity::{base_arity, call_arity, method_call_admits, resolve_ref_by_arity, CallArity};
 use super::index::{name_probe, DefIndex};
 use super::ladder::Resolution;
+use super::private_members::private_member_inaccessible;
 use super::receiver::nullable_unwrap_owns_member;
 use super::scope::FileContext;
 use crate::graph::FragRef;
@@ -104,7 +105,9 @@ pub(super) fn declares_here_for_ref(
     } else {
         declares_member(index, idx, r.member.as_deref(), call_arity(r))
     };
-    visible && call_admits(index, file_contexts, idx, r, source_file)
+    visible
+        && !private_member_inaccessible(index, idx, r)
+        && call_admits(index, file_contexts, idx, r, source_file)
 }
 
 // Tier (e)'s own resolved-receiver-to-target step: the `Nullable<T>` veto,
@@ -453,8 +456,7 @@ pub(super) fn base_member_for_ref(
     source_file: &str,
 ) -> Option<usize> {
     first_base_declaring(index, file_contexts, start, true, |index, idx| {
-        declares_member_any_visibility(index, idx, r.member.as_deref(), call_arity(r))
-            && call_admits(index, file_contexts, idx, r, source_file)
+        declares_here_for_ref(index, file_contexts, idx, r, true, source_file)
     })
 }
 
@@ -510,12 +512,7 @@ pub(super) fn typed_receiver_base_member(
 ) -> Option<usize> {
     let skip_interfaces = index.defs[start].kind != "interface";
     let admits = |index: &DefIndex, idx: usize| {
-        let visible = if any_visibility {
-            declares_member_any_visibility(index, idx, r.member.as_deref(), call_arity(r))
-        } else {
-            declares_member(index, idx, r.member.as_deref(), call_arity(r))
-        };
-        visible && call_admits(index, file_contexts, idx, r, source_file)
+        declares_here_for_ref(index, file_contexts, idx, r, any_visibility, source_file)
     };
     if skip_interfaces || r.arg_count.is_some() {
         return first_base_declaring(index, file_contexts, start, skip_interfaces, admits);

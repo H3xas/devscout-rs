@@ -2,6 +2,8 @@
 //! when the reading worktree owns the index and the file on disk still hashes
 //! to the bytes that index recorded.
 
+mod test_process;
+
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
@@ -34,8 +36,18 @@ fn hook_read_with_path(
     payload: &str,
     path_override: Option<String>,
 ) -> String {
-    let mut cmd = Command::new(fixture::rust_bin());
-    cmd.args(["hook", "read"])
+    hook_with_kind(fx, dir, payload, path_override, "read")
+}
+
+fn hook_with_kind(
+    fx: &Fixture,
+    dir: &Path,
+    payload: &str,
+    path_override: Option<String>,
+    kind: &str,
+) -> String {
+    let mut cmd = test_process::devscout_command();
+    cmd.args(["hook", kind])
         .current_dir(dir)
         .env("HOME", &fx.home)
         .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
@@ -64,122 +76,135 @@ fn offers(output: &str) -> bool {
 
 #[test]
 fn index_freshness_ac_9_an_offer_comes_from_the_owning_worktree() {
-    let (fx, _sha) = Fixture::mapped("ac9-offer", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-offer", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
 
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s1"));
-    assert!(
-        offers(&out),
-        "a fresh read of an indexed file offers: {out:?}"
-    );
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s1"));
+        assert!(
+            offers(&out),
+            "a fresh read of an indexed file offers: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_sibling_worktree_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-sibling", BASELINE);
-    let linked = fx.add_worktree("linked");
-    let init = Command::new(fixture::rust_bin())
-        .args(["init", "--no-hooks", "--no-map"])
-        .current_dir(&linked)
-        .env("HOME", &fx.home)
-        .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
-        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
-        .output()
-        .expect("init in the linked worktree");
-    assert!(init.status.success(), "{init:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-sibling", BASELINE);
+        let linked = fx.add_worktree("linked");
+        let init = test_process::devscout_command()
+            .args(["init", "--no-hooks", "--no-map"])
+            .current_dir(&linked)
+            .env("HOME", &fx.home)
+            .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
+            .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+            .output()
+            .expect("init in the linked worktree");
+        assert!(init.status.success(), "{init:?}");
 
-    let file = linked.join("src/IWidget.cs");
-    let body = fs::read_to_string(&file).unwrap();
-    let out = hook_read(&fx, &linked, &full_read_payload(&file, &body, "s2"));
-    assert!(
-        !offers(&out),
-        "the index belongs to another worktree, so it certifies nothing here: {out:?}"
-    );
+        let file = linked.join("src/IWidget.cs");
+        let body = fs::read_to_string(&file).unwrap();
+        let out = hook_read(&fx, &linked, &full_read_payload(&file, &body, "s2"));
+        assert!(
+            !offers(&out),
+            "the index belongs to another worktree, so it certifies nothing here: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_second_edit_of_a_dirty_file_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-edit", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    assert!(offers(&hook_read(
-        &fx,
-        &fx.root,
-        &full_read_payload(&file, &body, "s3-1")
-    )));
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-edit", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        assert!(offers(&hook_read(
+            &fx,
+            &fx.root,
+            &full_read_payload(&file, &body, "s3-1")
+        )));
 
-    fx.write("src/IWidget.cs", EDITED);
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s3-2"));
-    assert!(
-        !offers(&out),
-        "the file's bytes are no longer the ones the index recorded: {out:?}"
-    );
+        fx.write("src/IWidget.cs", EDITED);
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s3-2"));
+        assert!(
+            !offers(&out),
+            "the file's bytes are no longer the ones the index recorded: {out:?}"
+        );
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_a_legacy_record_gets_no_offer() {
-    let (fx, sha) = Fixture::mapped("ac9-legacy", BASELINE);
-    fx.write_legacy_record(&sha);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s4"));
-    assert!(!offers(&out), "{out:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, sha) = Fixture::mapped("ac9-legacy", BASELINE);
+        fx.write_legacy_record(&sha);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s4"));
+        assert!(!offers(&out), "{out:?}");
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_an_in_progress_marker_gets_no_offer() {
-    let (fx, _sha) = Fixture::mapped("ac9-marker", BASELINE);
-    let owner = fx.owner();
-    fx.write_marker(&owner);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s5"));
-    assert!(!offers(&out), "{out:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-marker", BASELINE);
+        let owner = fx.owner();
+        fx.write_marker(&owner);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s5"));
+        assert!(!offers(&out), "{out:?}");
+    })
 }
 
 #[test]
 fn index_freshness_ac_9_the_head_moved_note_and_the_repeat_read_stub_are_unchanged() {
-    let (fx, _sha) = Fixture::mapped("ac9-note", BASELINE);
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("ac9-note", BASELINE);
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
 
-    let first = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
-    assert!(offers(&first), "{first:?}");
+        let first = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
+        assert!(offers(&first), "{first:?}");
 
-    let repeat = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
-    assert!(
-        repeat.contains("unchanged since first read this session"),
-        "a repeat read still stubs: {repeat:?}"
-    );
+        let repeat = hook_read(&fx, &fx.root, &full_read_payload(&file, &body, "s6"));
+        assert!(
+            repeat.contains("unchanged since first read this session"),
+            "a repeat read still stubs: {repeat:?}"
+        );
 
-    // A different body, so the repeat-read stub cannot answer first.
-    fx.advance_head();
-    fx.write("src/IWidget.cs", EDITED);
-    let after = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s6"));
-    assert!(
-        after.contains("manifest stale — HEAD moved since last map"),
-        "the HEAD-moved note is unchanged: {after:?}"
-    );
+        // A different body, so the repeat-read stub cannot answer first.
+        fx.advance_head();
+        fx.write("src/IWidget.cs", EDITED);
+        let after = hook_read(&fx, &fx.root, &full_read_payload(&file, EDITED, "s6"));
+        assert!(
+            after.contains("manifest stale — HEAD moved since last map"),
+            "the HEAD-moved note is unchanged: {after:?}"
+        );
+    })
 }
 
 #[cfg(unix)]
 #[test]
 fn index_freshness_ac_9_the_hook_runs_no_git_status_per_read() {
-    use std::os::unix::fs::PermissionsExt;
+    crate::test_process::run_test(None, || {
+        use std::os::unix::fs::PermissionsExt;
 
-    let (fx, _sha) = Fixture::mapped("ac9-nospawn", BASELINE);
-    let real = Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output()
-        .expect("locate git");
-    let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
+        let (fx, _sha) = Fixture::mapped("ac9-nospawn", BASELINE);
+        let real = Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .expect("locate git");
+        let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
 
-    let shim_dir = fx.base.join("hook-shim");
-    fs::create_dir_all(&shim_dir).unwrap();
-    let tally = shim_dir.join("status-count");
-    let shim = shim_dir.join("git");
-    fs::write(
+        let shim_dir = fx.base.join("hook-shim");
+        fs::create_dir_all(&shim_dir).unwrap();
+        let tally = shim_dir.join("status-count");
+        let shim = shim_dir.join("git");
+        fs::write(
         &shim,
         format!(
             "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"status\" ]; then\n    echo s >> {tally}\n  fi\ndone\nexec {real} \"$@\"\n",
@@ -187,23 +212,218 @@ fn index_freshness_ac_9_the_hook_runs_no_git_status_per_read() {
         ),
     )
     .unwrap();
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let file = fx.root.join("src/IWidget.cs");
-    let body = fx.read("src/IWidget.cs");
-    let out = hook_read_with_path(
-        &fx,
-        &fx.root,
-        &full_read_payload(&file, &body, "s7"),
-        Some(format!(
-            "{}:{}",
-            shim_dir.display(),
-            std::env::var("PATH").unwrap_or_default()
-        )),
-    );
-    assert!(offers(&out), "{out:?}");
-    assert!(
-        !tally.exists(),
-        "the hook decides from the record and the file's own digest, never from git status"
-    );
+        let file = fx.root.join("src/IWidget.cs");
+        let body = fx.read("src/IWidget.cs");
+        let out = hook_read_with_path(
+            &fx,
+            &fx.root,
+            &full_read_payload(&file, &body, "s7"),
+            Some(format!(
+                "{}:{}",
+                shim_dir.display(),
+                std::env::var("PATH").unwrap_or_default()
+            )),
+        );
+        assert!(offers(&out), "{out:?}");
+        assert!(
+            !tally.exists(),
+            "the hook decides from the record and the file's own digest, never from git status"
+        );
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("nested-hook", BASELINE);
+        let nested = fx.root.join("worktrees/nested");
+        fixture::git(
+            &fx.root,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                nested.to_str().unwrap(),
+                "HEAD",
+            ],
+        );
+        let file = nested.join("src/NestedOnly.cs");
+        let body = "public class NestedOnly {}\n";
+        fs::write(&file, body).unwrap();
+        let payload = full_read_payload(&file, body, "before-nested-map");
+        assert!(!offers(&hook_read(&fx, &fx.root, &payload)));
+        assert!(fx.run_in(&nested, &["map", "."]).status.success());
+        let payload = full_read_payload(&file, body, "nested-read");
+        let first = hook_read(&fx, &fx.root, &payload);
+        assert!(offers(&first), "{first}");
+        assert!(first.contains("NestedOnly"), "{first}");
+        let repeat = hook_read(&fx, &fx.root, &payload);
+        assert!(
+            repeat.contains("unchanged since first read this session"),
+            "{repeat}"
+        );
+        let inner = devscout_rs::store::open_store(&nested).unwrap();
+        assert!(
+            devscout_rs::store::lookup_read(&inner, "nested-read", "src/NestedOnly.cs", "")
+                .unwrap()
+                .is_some()
+        );
+        let outer = devscout_rs::store::open_store(&fx.root).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &outer,
+            "nested-read",
+            "worktrees/nested/src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_none());
+        let stdout = "a long output line for the hook\n".repeat(100);
+        let bash = serde_json::json!({
+            "tool_name": "Bash", "session_id": "nested-bash",
+            "cwd": nested.as_path(),
+            "tool_input": {"command": "cat src/NestedOnly.cs"},
+            "tool_response": {"stdout": stdout, "stderr": "", "exitCode": 0}
+        })
+        .to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &fx.root, &bash, None, "bash");
+        assert!(
+            repeat.contains("identical output already in context"),
+            "{repeat}"
+        );
+        assert!(devscout_rs::store::lookup_bash(
+            &inner,
+            "nested-bash",
+            "cat src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+        assert!(devscout_rs::store::lookup_bash(
+            &outer,
+            "nested-bash",
+            "cat src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_none());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_5_submodule_hooks_keep_initialized_root_policy() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("submodule-hook", BASELINE);
+        let source = Fixture::empty("hook-submodule-source");
+        source.write("src/SubmoduleOnly.cs", "public class SubmoduleOnly {}\n");
+        source.commit_all("initial source");
+        fixture::git(
+            &fx.root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                source.root.to_str().unwrap(),
+                "modules/sub",
+            ],
+        );
+        fx.commit_all("add submodule");
+        assert!(fx.run(&["map", "."]).status.success());
+        let sub = fx.root.join("modules/sub");
+        let file = sub.join("src/SubmoduleOnly.cs");
+        let body = fs::read_to_string(&file).unwrap();
+        let payload = full_read_payload(&file, &body, "submodule-outer");
+        hook_read(&fx, &sub, &payload);
+        let outer = devscout_rs::store::open_store(&fx.root).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &outer,
+            "submodule-outer",
+            "modules/sub/src/SubmoduleOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+        fs::create_dir_all(sub.join(".scout")).unwrap();
+        assert!(fx.run_in(&sub, &["map", "."]).status.success());
+        let payload = full_read_payload(&file, &body, "submodule-inner");
+        let out = hook_read(&fx, &sub, &payload);
+        assert!(offers(&out), "{out}");
+        let inner = devscout_rs::store::open_store(&sub).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &inner,
+            "submodule-inner",
+            "src/SubmoduleOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_uninitialized_git_roots_leave_hooks_inactive() {
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::empty("uninitialized-hooks");
+        let file = fx.root.join("File.cs");
+        let body = "public class Uninitialized {}\n";
+        fs::write(&file, body).unwrap();
+        let payload = full_read_payload(&file, body, "inactive-read");
+        assert!(hook_read(&fx, &fx.root, &payload).is_empty());
+        let payload = serde_json::json!({
+            "tool_name": "Bash", "session_id": "inactive-bash", "cwd": fx.root.as_path(),
+            "tool_input": {"command": "cat File.cs"},
+            "tool_response": {"stdout": "line of long output\n".repeat(100), "stderr": "", "exitCode": 0}
+        }).to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &payload, None, "bash").is_empty());
+        assert!(!fx.root.join(".scout").exists());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_concurrent_first_reads_prepare_nested_cache() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("nested root Ω", BASELINE);
+        let nested = fx.root.join("worktrees/nested");
+        fixture::git(
+            &fx.root,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                nested.to_str().unwrap(),
+                "HEAD",
+            ],
+        );
+        let file = nested.join("src/NestedOnly.cs");
+        let body = "public class NestedOnly {}\n";
+        fs::write(&file, body).unwrap();
+        assert!(fx.run_in(&nested, &["map", "."]).status.success());
+        assert!(!nested.join(".scout").exists());
+        std::thread::scope(|scope| {
+            let reads: Vec<_> = ["concurrent-a", "concurrent-b"]
+                .into_iter()
+                .map(|session| {
+                    let payload = full_read_payload(&file, body, session);
+                    let fx = &fx;
+                    let test_scope = crate::test_process::TestScope::current();
+                    scope.spawn(move || test_scope.attach(|| hook_read(fx, &fx.root, &payload)))
+                })
+                .collect();
+            for read in reads {
+                let output = read.join().unwrap();
+                assert!(offers(&output), "{output}");
+            }
+        });
+        let cache = devscout_rs::store::open_store(&nested).unwrap();
+        for session in ["concurrent-a", "concurrent-b"] {
+            assert!(
+                devscout_rs::store::lookup_read(&cache, session, "src/NestedOnly.cs", "")
+                    .unwrap()
+                    .is_some()
+            );
+        }
+    })
 }

@@ -126,53 +126,59 @@ fn hops_of(files: &[(String, Fragment)]) -> Vec<(String, String, String)> {
 
 #[test]
 fn reserved_param_keys_ac_2_a_descriptor_under_a_reserved_key_admits_no_base() {
-    for key in [
-        "@result:Index",
-        "@property:Index",
-        "@field:Index",
-        "@variant",
-        "@implicit-conversion",
-        "@interpolated-string-handler",
-    ] {
-        assert_eq!(
-            carrier_hops(key),
-            Vec::<(String, String, String)>::new(),
-            "a descriptor under `{key}` is no declared parameter"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for key in [
+            "@result:Index",
+            "@property:Index",
+            "@field:Index",
+            "@variant",
+            "@implicit-conversion",
+            "@interpolated-string-handler",
+        ] {
+            assert_eq!(
+                carrier_hops(key),
+                Vec::<(String, String, String)>::new(),
+                "a descriptor under `{key}` is no declared parameter"
+            );
+        }
+    })
 }
 
 #[test]
 fn reserved_param_keys_ac_2_the_same_descriptor_under_a_method_name_admits_the_base() {
-    assert_eq!(
-        carrier_hops("Index"),
-        vec![(
-            "App.Shoal.ShoalIndexer".to_string(),
-            "App.Shoal.ShoalNotice".to_string(),
-            "base-arg".to_string()
-        )]
-    );
+    crate::test_process::run_test(None, || {
+        assert_eq!(
+            carrier_hops("Index"),
+            vec![(
+                "App.Shoal.ShoalIndexer".to_string(),
+                "App.Shoal.ShoalNotice".to_string(),
+                "base-arg".to_string()
+            )]
+        );
+    })
 }
 
 #[test]
 fn reserved_param_keys_ac_2_a_partial_declaration_merges_no_reserved_entry_into_a_parameter() {
-    let mut files = carrier_files("@result:Index");
-    files.push(second_part("Index", &[]));
-    assert_eq!(
-        hops_of(&files),
-        Vec::<(String, String, String)>::new(),
-        "the other part's parameterless Index does not turn the result into a parameter"
-    );
+    crate::test_process::run_test(None, || {
+        let mut files = carrier_files("@result:Index");
+        files.push(second_part("Index", &[]));
+        assert_eq!(
+            hops_of(&files),
+            Vec::<(String, String, String)>::new(),
+            "the other part's parameterless Index does not turn the result into a parameter"
+        );
 
-    let mut files = carrier_files("@result:Index");
-    files.push(second_part("Watch", &["ShoalNotice"]));
-    assert_eq!(
-        hops_of(&files),
-        vec![(
-            "App.Shoal.ShoalIndexer".to_string(),
-            "App.Shoal.ShoalNotice".to_string(),
-            "base-arg".to_string()
-        )],
-        "a real parameter in another part still admits"
-    );
+        let mut files = carrier_files("@result:Index");
+        files.push(second_part("Watch", &["ShoalNotice"]));
+        assert_eq!(
+            hops_of(&files),
+            vec![(
+                "App.Shoal.ShoalIndexer".to_string(),
+                "App.Shoal.ShoalNotice".to_string(),
+                "base-arg".to_string()
+            )],
+            "a real parameter in another part still admits"
+        );
+    })
 }

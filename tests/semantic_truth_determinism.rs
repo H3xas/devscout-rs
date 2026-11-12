@@ -3,6 +3,8 @@
 //! and enriched lanes are persisted as separate artifacts, never summed.
 //! No step in this file touches `dotnet` or the network.
 
+mod test_process;
+
 use std::path::Path;
 
 use devscout_rs::truth::manifest::parse_manifest;
@@ -122,17 +124,23 @@ fn build_syntax_only_report() -> TruthReport {
 
 #[test]
 fn two_runs_from_the_same_pinned_manifest_are_byte_identical() {
-    let first = report_to_json(&build_syntax_only_report());
-    let second = report_to_json(&build_syntax_only_report());
-    assert_eq!(first, second);
+    crate::test_process::run_test(None, || {
+        let first = report_to_json(&build_syntax_only_report());
+        let second = report_to_json(&build_syntax_only_report());
+        assert_eq!(first, second);
+    })
 }
 
 #[test]
 fn the_report_carries_its_pinned_input_header() {
-    let json = report_to_json(&build_syntax_only_report());
-    assert!(json.contains("\"pinnedInputs\""));
-    assert!(json.contains("\"corpusRevision\":\"fixtures/csharp-truth (synthetic syntax-only lane"));
-    assert!(json.contains("\"commands\""));
+    crate::test_process::run_test(None, || {
+        let json = report_to_json(&build_syntax_only_report());
+        assert!(json.contains("\"pinnedInputs\""));
+        assert!(
+            json.contains("\"corpusRevision\":\"fixtures/csharp-truth (synthetic syntax-only lane")
+        );
+        assert!(json.contains("\"commands\""));
+    })
 }
 
 /// The committed pin covers the fixture pack, not only the manifest: a
@@ -141,35 +149,37 @@ fn the_report_carries_its_pinned_input_header() {
 /// never detect an edited fixture source.
 #[test]
 fn editing_a_fixture_source_changes_the_pin() {
-    let manifest_bytes = std::fs::read(manifest_path()).unwrap();
-    let unedited = fixture_source_files();
-    let unedited_refs: Vec<(&str, &[u8])> = unedited
-        .iter()
-        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
-        .collect();
-    let baseline_pin = compute_pin("semantic-truth-v1", &manifest_bytes, &unedited_refs);
+    crate::test_process::run_test(None, || {
+        let manifest_bytes = std::fs::read(manifest_path()).unwrap();
+        let unedited = fixture_source_files();
+        let unedited_refs: Vec<(&str, &[u8])> = unedited
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+            .collect();
+        let baseline_pin = compute_pin("semantic-truth-v1", &manifest_bytes, &unedited_refs);
 
-    let mut edited = unedited.clone();
-    let (_, first_bytes) = edited
-        .first_mut()
-        .expect("the fixture pack must contain at least one source file");
-    first_bytes
-        .extend_from_slice(b"\n// a single trailing byte the manifest does not know about\n");
-    let edited_refs: Vec<(&str, &[u8])> = edited
-        .iter()
-        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
-        .collect();
-    let edited_pin = compute_pin("semantic-truth-v1", &manifest_bytes, &edited_refs);
+        let mut edited = unedited.clone();
+        let (_, first_bytes) = edited
+            .first_mut()
+            .expect("the fixture pack must contain at least one source file");
+        first_bytes
+            .extend_from_slice(b"\n// a single trailing byte the manifest does not know about\n");
+        let edited_refs: Vec<(&str, &[u8])> = edited
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+            .collect();
+        let edited_pin = compute_pin("semantic-truth-v1", &manifest_bytes, &edited_refs);
 
-    assert_ne!(
-        baseline_pin, edited_pin,
-        "an edited fixture source must change the pin even when manifest.json is untouched"
-    );
-    assert_eq!(
-        baseline_pin,
-        pin(),
-        "the unedited fixture pack must reproduce the committed pin"
-    );
+        assert_ne!(
+            baseline_pin, edited_pin,
+            "an edited fixture source must change the pin even when manifest.json is untouched"
+        );
+        assert_eq!(
+            baseline_pin,
+            pin(),
+            "the unedited fixture pack must reproduce the committed pin"
+        );
+    })
 }
 
 /// The enriched lane has no real producer to grade yet; this synthetic,
@@ -178,28 +188,30 @@ fn editing_a_fixture_source_changes_the_pin() {
 /// enrichment-quality claim -- see the fixture pack's own README.
 #[test]
 fn the_syntax_only_and_synthetic_enriched_lanes_are_never_summed() {
-    let syntax_only = build_syntax_only_report();
-    let enriched_stand_in = TruthReport {
-        lane: Lane::Enriched,
-        header: PinnedInputHeader {
-            corpus_revision: "synthetic-enriched-stand-in-pending-compiler-fact-enrichment"
-                .to_string(),
-            ..header()
-        },
-        outcomes: vec![CaseOutcome {
-            case_id: "synthetic-enriched-stand-in".to_string(),
-            verdict: devscout_rs::truth::report::CaseVerdict::Fail {
-                reasons: vec!["no real enriched producer exists yet".to_string()],
+    crate::test_process::run_test(None, || {
+        let syntax_only = build_syntax_only_report();
+        let enriched_stand_in = TruthReport {
+            lane: Lane::Enriched,
+            header: PinnedInputHeader {
+                corpus_revision: "synthetic-enriched-stand-in-pending-compiler-fact-enrichment"
+                    .to_string(),
+                ..header()
             },
-        }],
-    };
+            outcomes: vec![CaseOutcome {
+                case_id: "synthetic-enriched-stand-in".to_string(),
+                verdict: devscout_rs::truth::report::CaseVerdict::Fail {
+                    reasons: vec!["no real enriched producer exists yet".to_string()],
+                },
+            }],
+        };
 
-    let syntax_json = report_to_json(&syntax_only);
-    let enriched_json = report_to_json(&enriched_stand_in);
-    assert_ne!(syntax_json, enriched_json);
-    assert!(syntax_json.contains("\"lane\":\"syntax-only\""));
-    assert!(enriched_json.contains("\"lane\":\"enriched\""));
-    assert!(enriched_json.contains("synthetic-enriched-stand-in"));
+        let syntax_json = report_to_json(&syntax_only);
+        let enriched_json = report_to_json(&enriched_stand_in);
+        assert_ne!(syntax_json, enriched_json);
+        assert!(syntax_json.contains("\"lane\":\"syntax-only\""));
+        assert!(enriched_json.contains("\"lane\":\"enriched\""));
+        assert!(enriched_json.contains("synthetic-enriched-stand-in"));
+    })
 }
 
 fn build_enriched_stand_in_report() -> TruthReport {
@@ -225,44 +237,44 @@ fn build_enriched_stand_in_report() -> TruthReport {
 /// `capability-matrix.json`.
 #[test]
 fn the_syntax_only_lane_is_persisted_and_regenerates_byte_identical() {
-    let committed =
-        std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::SyntaxOnly)))
-            .expect("fixtures/csharp-truth/reports/syntax-only.json must be readable");
-    let regenerated = report_to_json(&build_syntax_only_report());
-    assert_eq!(
-        committed.trim_end(),
-        regenerated,
-        "regenerate fixtures/csharp-truth/reports/syntax-only.json and re-commit it"
-    );
+    crate::test_process::run_test(None, || {
+        let committed =
+            std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::SyntaxOnly)))
+                .expect("fixtures/csharp-truth/reports/syntax-only.json must be readable");
+        let regenerated = report_to_json(&build_syntax_only_report());
+        assert_eq!(
+            committed.trim_end(),
+            regenerated,
+            "regenerate fixtures/csharp-truth/reports/syntax-only.json and re-commit it"
+        );
+    })
 }
 
 #[test]
 fn the_enriched_stand_in_lane_is_persisted_and_regenerates_byte_identical() {
-    let committed =
-        std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::Enriched)))
-            .expect("fixtures/csharp-truth/reports/enriched.json must be readable");
-    let regenerated = report_to_json(&build_enriched_stand_in_report());
-    assert_eq!(
-        committed.trim_end(),
-        regenerated,
-        "regenerate fixtures/csharp-truth/reports/enriched.json and re-commit it"
-    );
+    crate::test_process::run_test(None, || {
+        let committed =
+            std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::Enriched)))
+                .expect("fixtures/csharp-truth/reports/enriched.json must be readable");
+        let regenerated = report_to_json(&build_enriched_stand_in_report());
+        assert_eq!(
+            committed.trim_end(),
+            regenerated,
+            "regenerate fixtures/csharp-truth/reports/enriched.json and re-commit it"
+        );
+    })
 }
 
 #[test]
 fn a_report_can_be_written_to_and_read_back_from_its_lane_artifact_path() {
-    let tmp = std::env::temp_dir().join(format!(
-        "truth-lane-artifact-{}-{}",
-        std::process::id(),
-        line!()
-    ));
-    std::fs::create_dir_all(&tmp).unwrap();
-    let report = build_syntax_only_report();
-    write_lane_artifact(&report, &tmp).unwrap();
-    let path = tmp.join(lane_artifact_filename(Lane::SyntaxOnly));
-    let persisted = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(persisted, report_to_json(&report));
-    let _ = std::fs::remove_dir_all(&tmp);
+    crate::test_process::run_test(None, || {
+        let tmp = test_process::fresh_dir("truth-lane-artifact");
+        let report = build_syntax_only_report();
+        write_lane_artifact(&report, &tmp).unwrap();
+        let path = tmp.join(lane_artifact_filename(Lane::SyntaxOnly));
+        let persisted = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(persisted, report_to_json(&report));
+    })
 }
 
 /// Every case id the persisted manifest declares joins to an outcome row in
@@ -271,16 +283,18 @@ fn a_report_can_be_written_to_and_read_back_from_its_lane_artifact_path() {
 /// disk rather than in-memory values only.
 #[test]
 fn every_manifest_case_id_joins_to_an_outcome_in_the_persisted_syntax_only_report() {
-    let text = std::fs::read_to_string(manifest_path()).unwrap();
-    let manifest = parse_manifest(&text).unwrap();
-    let report_json =
-        std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::SyntaxOnly)))
-            .unwrap();
-    for case in &manifest.cases {
-        assert!(
-            report_json.contains(&format!("\"caseId\":\"{}\"", case.id)),
-            "case '{}' in the persisted manifest has no joined outcome in the persisted report",
-            case.id
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let text = std::fs::read_to_string(manifest_path()).unwrap();
+        let manifest = parse_manifest(&text).unwrap();
+        let report_json =
+            std::fs::read_to_string(reports_dir().join(lane_artifact_filename(Lane::SyntaxOnly)))
+                .unwrap();
+        for case in &manifest.cases {
+            assert!(
+                report_json.contains(&format!("\"caseId\":\"{}\"", case.id)),
+                "case '{}' in the persisted manifest has no joined outcome in the persisted report",
+                case.id
+            );
+        }
+    })
 }

@@ -8,8 +8,6 @@
 //! decides that a written name really is the catalogue type it looks like;
 //! the assembly stage does, with the project's usings in hand.
 
-use std::sync::OnceLock;
-
 use tree_sitter::Node;
 
 use super::catalogue::{self, Form, Ty, ATTRIBUTES, DEFINITIONS};
@@ -54,6 +52,10 @@ pub(super) enum Recv {
     Untyped,
     /// No receiver at all, outside a definition.
     Bare,
+    /// A bare, `this.`- or `base.`-qualified name the walked file does not
+    /// bind: the declaration may be in another part of the type or in a
+    /// class base, which only the assembly stage can tell.
+    Lookup(String),
 }
 
 pub(super) struct Walk<'s> {
@@ -83,15 +85,10 @@ const MEMBER_DECLS: [&str; 7] = [
     "indexer_declaration",
 ];
 
-fn prefilter() -> &'static [&'static str] {
-    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
-    WORDS.get_or_init(catalogue::prefilter_words)
-}
-
 /// The provisional sites of one parsed C# file. `source` is the text the
 /// tree was parsed from, read only by the prefilter.
 pub fn sites(source: &str, root: Node, src: &[u8]) -> Vec<TransportSite> {
-    if !prefilter().iter().any(|w| source.contains(w)) {
+    if !super::prefilter::admits(source) {
         return Vec::new();
     }
     let mut walk = Walk {
@@ -129,6 +126,7 @@ impl<'s> Walk<'s> {
     }
 
     pub(super) fn visit(&mut self, node: Node) {
+        self.bind_untyped_names(node);
         let kind = node.kind();
         if TYPE_DECLS.contains(&kind) {
             return self.type_decl(node);
@@ -162,6 +160,19 @@ impl<'s> Walk<'s> {
     pub(super) fn bind(&mut self, name: String, var: Var) {
         if let Some(frame) = self.frames.last_mut() {
             frame.push((name, var));
+        }
+    }
+
+    // A name C# binds with no readable type hides a same-named field of the
+    // enclosing type, so it must be in the scope before any use of it is
+    // visited.
+    fn bind_untyped_names(&mut self, node: Node) {
+        for name in super::bindings::untyped_names(node, self.src) {
+            let var = Var {
+                origin: Origin::Local,
+                ty: VarTy::Untyped,
+            };
+            self.bind(name, var);
         }
     }
 
@@ -431,6 +442,7 @@ impl<'s> Walk<'s> {
             values: Vec::new(),
             formatter: None,
             filtered: false,
+            inherited: None,
         }
     }
 
@@ -522,7 +534,7 @@ impl<'s> Walk<'s> {
                     parent: None,
                     written: Some(name.to_string()),
                 },
-                None => Recv::Untyped,
+                None => Recv::Lookup(name.to_string()),
             },
         }
     }
@@ -549,22 +561,26 @@ impl<'s> Walk<'s> {
             }
         }
         let receiver = self.expr(inner);
-        self.property_site(node, &name, receiver)
+        match self.property_site(node, &name, &receiver) {
+            Some(found) => found,
+            // Only `this.` and `base.` name a member the walk may have missed
+            // in another file; any other untyped expression stays untyped.
+            None if matches!(inner.kind(), "this" | "base") => Recv::Lookup(name),
+            None => Recv::Untyped,
+        }
     }
 
-    fn property_site(&mut self, node: Node, name: &str, receiver: Recv) -> Recv {
-        let Recv::Typed { ty, .. } = &receiver else {
-            return Recv::Untyped;
+    fn property_site(&mut self, node: Node, name: &str, receiver: &Recv) -> Option<Recv> {
+        let Recv::Typed { ty, .. } = receiver else {
+            return None;
         };
         let found = catalogue::members_named(name, Form::Property)
             .find_map(|m| m.overloads.iter().find(|o| catalogue::derives(ty, o.on)));
-        let Some(overload) = found else {
-            return Recv::Untyped;
-        };
+        let overload = found?;
         let mut site = self.site(line(node), format!("{}.{name}", overload.decl));
-        apply_receiver(&mut site, &receiver);
+        apply_receiver(&mut site, receiver);
         let index = self.push(site);
-        self.returned(index)
+        Some(self.returned(index))
     }
 }
 
@@ -591,7 +607,10 @@ pub(super) fn apply_receiver(site: &mut TransportSite, receiver: &Recv) {
             site.written = written.clone();
         }
         Recv::Known(written) => site.receiver = Some(written.clone()),
-        Recv::Untyped | Recv::Bare => {}
+        // A chain start keeps its rule for a receiver of any type, so an
+        // unresolved name is recorded no further than one the walk cannot
+        // type at all.
+        Recv::Lookup(_) | Recv::Untyped | Recv::Bare => {}
     }
 }
 

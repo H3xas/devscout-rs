@@ -8,9 +8,9 @@ would make another ticket's fixture edit invalidate these pins.
 
 | Tree | What it covers |
 | --- | --- |
-| `csharp/` | A bus stand-in declared locally (no package reference), a publish matched to a registered handler and one that is not, a handler registration, a dependency registration, a constructor-injected parameter resolved to one implementation and one left unresolved, a partial type declared in two files, two same-named statics reached by an unresolved qualifier, an unresolved `using` target, and two calls to one target on one line. |
+| `csharp/` | A bus stand-in declared locally (no package reference), a publish matched to a registered handler and one that is not, a handler registration, a dependency registration, a constructor-injected parameter resolved to one implementation and one left unresolved, a partial type declared in two files, two same-named statics reached by an unresolved qualifier, an unresolved `using` target, two calls to one target on one line, an extension method called on a receiver of a known type, a parameter typed by a name that two namespaces declare, and a constructor-injected interface with two implementations. |
 | `typescript/` | A `NodeNext` module mode with one specifier that resolves and one that does not, an import, a call, a JSX use and a dispatch, and a `*.spec.ts` file. |
-| `rust/` | A real Cargo package: a trait with an implementation, a member call through the trait, and an inline `#[cfg(test)]` module. |
+| `rust/` | A real Cargo package: a trait with an implementation, a member call through the trait, an inline `#[cfg(test)]` module, and a call that two glob imports make ambiguous. |
 | `transport/` | A MassTransit bus over RabbitMQ with a host, a receive endpoint named by a constant, a configured consumer, a formatter argument, a registration, an options binding with values from `appsettings.json`, a send address, and a test-harness substitution in a test project. |
 
 The trees are never built: `.csproj`, `package.json` and `Cargo.toml` exist so
@@ -49,6 +49,9 @@ the digest of the digest table. `fact_export.rs` asserts the real values against
 the crate's own constants beside the pin, so the placeholder never becomes the
 only evidence a version moved.
 
+A new or renamed pin needs its fact count in `PIN_COUNTS` in
+`tools/fact-export/check.mjs`, or the selftest refuses it.
+
 Regenerate after a change that legitimately moves the recorded facts:
 
 ```console
@@ -60,9 +63,12 @@ not a stale pin.
 
 ## What these trees do not produce
 
-No `ext`-tier edge and no `ambiguous` edge arises on these small trees: the
-unresolved qualifier in `csharp/src/Boot.cs` records two name-tier guesses
-rather than an ambiguous reference, and nothing here makes the resolver refuse a
-bind. Both evidence words are covered by the exhaustive unit mapping over
-constructed edges in `src/export/tests.rs` instead, and the per-family counts in
-the acceptance suite are read off `graph.json` rather than restated.
+The C# and Rust trees now carry an `ext`-tier edge and `ambiguous` edges. The
+`csharp.ndjson` and `rust.ndjson` pins record the `heuristic-ext` and
+`ambiguous` evidence words. Three edge evidence words still arise on none of
+these small trees: `semantic`, `semantic-discovered` and plain `heuristic`.
+Nothing here reaches the semantic lane. The unresolved qualifier in
+`csharp/src/Boot.cs` records two name-tier guesses instead of a plain
+heuristic edge. The exhaustive unit mapping over constructed edges in
+`src/export/tests.rs` covers those words instead. The acceptance suite reads
+its per-family counts off `graph.json` rather than restating them.

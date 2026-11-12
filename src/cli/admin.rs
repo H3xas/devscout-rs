@@ -51,11 +51,6 @@ pub(crate) fn cmd_map(cwd: &Path, args: &[String]) -> (i32, String) {
     }
 }
 
-// `stats`. The read-cache/bash-cache/session/top-stubbed queries are NOT wrapped
-// in error handling, so any error there aborts the whole command (an early
-// `return` with the same `"error: {msg}"` shape every other command in this file
-// uses); only the cross-repo content-store block IS fail-open, two chained `if
-// let Ok(..)`s that silently produce no lines on either failure.
 pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
     let root = match require_repo(cwd) {
         Ok(r) => r,
@@ -95,8 +90,13 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
         ));
     }
 
-    // Fail open on EITHER the content-store open or the stats query.
-    if let Ok(cs_conn) = store::open_content_store() {
+    let content = match store::open_content_store() {
+        Err(error) if error.is_admission_refusal() => {
+            return (EXIT_FAILURE, format!("error: {error}"));
+        }
+        result => result.ok(),
+    };
+    if let Some(cs_conn) = content {
         if let Ok(cs) = store::content_stats_for(&cs_conn) {
             if cs.total_stubs > 0 {
                 lines.push(format!(
@@ -295,20 +295,13 @@ pub(crate) fn js_math_round(x: f64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     // A bare `.scout` marker directory is all `require_repo` needs to resolve a
     // root, and it keeps the run a plain root: a `.git` entry would mean a Git
     // root, where `cmd_map` runs the ignore query against a repository that
     // does not exist here.
-    fn fake_repo(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-admin-test-{label}-{}-{n}",
-            std::process::id()
-        ));
+    fn fake_repo(label: &str) -> crate::test_process::TestPath {
+        let dir = crate::test_process::fresh_dir(&format!("scout-admin-test-{label}"));
         std::fs::create_dir_all(dir.join(".scout")).expect("create fake repo root");
         dir
     }
@@ -318,28 +311,30 @@ mod tests {
     // `map_repo` sees the argument list.
     #[test]
     fn no_semantic_flag_is_stripped_and_never_becomes_a_scope_dir() {
-        let root = fake_repo("no-semantic");
-        let (code, out) = cmd_map(
-            &root,
-            &["--no-semantic".to_string(), "--refresh".to_string()],
-        );
-        assert_eq!(code, 0, "unexpected failure: {out}");
-        assert!(
-            out.contains("mapped 0 files under ."),
-            "with no positional scope dirs left, the run covers the whole repo: {out}"
-        );
-        std::fs::remove_dir_all(&root).ok();
+        crate::test_process::run_test(None, || {
+            let root = fake_repo("no-semantic");
+            let (code, out) = cmd_map(
+                &root,
+                &["--no-semantic".to_string(), "--refresh".to_string()],
+            );
+            assert_eq!(code, 0, "unexpected failure: {out}");
+            assert!(
+                out.contains("mapped 0 files under ."),
+                "with no positional scope dirs left, the run covers the whole repo: {out}"
+            );
+        })
     }
 
     #[test]
     fn no_semantic_flag_coexists_with_a_real_scope_dir() {
-        let root = fake_repo("no-semantic-scope");
-        let (code, out) = cmd_map(&root, &["--no-semantic".to_string(), "src".to_string()]);
-        assert_eq!(code, 0, "unexpected failure: {out}");
-        assert!(
-            out.contains("under src"),
-            "the real scope dir must survive flag stripping: {out}"
-        );
-        std::fs::remove_dir_all(&root).ok();
+        crate::test_process::run_test(None, || {
+            let root = fake_repo("no-semantic-scope");
+            let (code, out) = cmd_map(&root, &["--no-semantic".to_string(), "src".to_string()]);
+            assert_eq!(code, 0, "unexpected failure: {out}");
+            assert!(
+                out.contains("under src"),
+                "the real scope dir must survive flag stripping: {out}"
+            );
+        })
     }
 }

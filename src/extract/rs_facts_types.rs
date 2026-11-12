@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::point::Point;
+
 // ---------------------------------------------------------------------------
 // The Rust fragment's resolution facts: what the module tree, the `use`
 // scope and the edge pass read, recorded per file so the graph can be built
@@ -117,6 +119,12 @@ pub struct RsSite {
     /// Whether the site was found inside a macro invocation's arguments.
     #[serde(default, skip_serializing_if = "is_false")]
     pub mac: bool,
+    /// The parser start point of the last segment, from the v52 cache on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
+    /// One point per segment, written only when the path spans lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ats: Vec<Point>,
 }
 
 impl RsSite {
@@ -127,6 +135,16 @@ impl RsSite {
             self.lines.clone()
         } else {
             vec![self.line; count]
+        }
+    }
+
+    /// The point of each segment: `ats` when written, else `at` for all.
+    pub fn segment_points(&self) -> Vec<Option<Point>> {
+        let count = self.path.split("::").count();
+        if self.ats.len() == count {
+            self.ats.iter().copied().map(Some).collect()
+        } else {
+            vec![self.at; count]
         }
     }
 }

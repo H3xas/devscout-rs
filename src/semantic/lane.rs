@@ -132,18 +132,9 @@ pub(crate) fn compiler_facts_artifact_present(root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn scratch_dir(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "scout-semantic-lane-{label}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::SeqCst)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+    fn scratch_dir(label: &str) -> crate::test_process::TestPath {
+        crate::test_process::fresh_dir(&format!("scout-semantic-lane-{label}"))
     }
 
     fn plant(dir: &Path, bytes: &[u8]) {
@@ -158,96 +149,108 @@ mod tests {
 
     #[test]
     fn no_semantic_is_recorded_even_over_a_garbage_artifact() {
-        let dir = scratch_dir("no-semantic");
-        plant(&dir, b"not json");
-        let decision = decide(&dir, true);
-        assert!(decision.layer().is_none());
-        assert_eq!(
-            decision.record(),
-            Some(&not_applied(LaneReason::NoSemantic, None))
-        );
-        assert!(decision.forces_rebuild());
+        crate::test_process::run_test(None, || {
+            let dir = scratch_dir("no-semantic");
+            plant(&dir, b"not json");
+            let decision = decide(&dir, true);
+            assert!(decision.layer().is_none());
+            assert_eq!(
+                decision.record(),
+                Some(&not_applied(LaneReason::NoSemantic, None))
+            );
+            assert!(decision.forces_rebuild());
+        })
     }
 
     #[test]
     fn no_artifact_owes_no_record_and_forces_nothing() {
-        let dir = scratch_dir("absent");
-        let decision = decide(&dir, false);
-        assert!(decision.layer().is_none());
-        assert!(decision.record().is_none());
-        assert!(!decision.forces_rebuild());
+        crate::test_process::run_test(None, || {
+            let dir = scratch_dir("absent");
+            let decision = decide(&dir, false);
+            assert!(decision.layer().is_none());
+            assert!(decision.record().is_none());
+            assert!(!decision.forces_rebuild());
+        })
     }
 
     #[test]
     fn an_entry_that_does_not_load_is_unreadable() {
-        let garbage = scratch_dir("garbage");
-        plant(&garbage, b"not json");
-        let directory = scratch_dir("directory");
-        std::fs::create_dir_all(crate::graph::compiler_facts_json_path(&directory)).unwrap();
-        for dir in [&garbage, &directory] {
-            let decision = decide(dir, false);
-            assert!(decision.layer().is_none());
-            assert_eq!(
-                decision.record(),
-                Some(&not_applied(LaneReason::ArtifactUnreadable, None))
-            );
-            assert!(decision.forces_rebuild());
-        }
+        crate::test_process::run_test(None, || {
+            let garbage = scratch_dir("garbage");
+            plant(&garbage, b"not json");
+            let directory = scratch_dir("directory");
+            std::fs::create_dir_all(crate::graph::compiler_facts_json_path(&directory)).unwrap();
+            for dir in [&garbage, &directory] {
+                let decision = decide(dir, false);
+                assert!(decision.layer().is_none());
+                assert_eq!(
+                    decision.record(),
+                    Some(&not_applied(LaneReason::ArtifactUnreadable, None))
+                );
+                assert!(decision.forces_rebuild());
+            }
+        })
     }
 
     #[test]
     fn every_freshness_token_maps_to_its_reason_with_the_token_as_detail() {
-        let cases = [
-            (
-                "source-snapshot-dirty-at-admission",
-                LaneReason::StaleArtifact,
-            ),
-            ("source-snapshot-missing", LaneReason::StaleArtifact),
-            ("working-tree-dirty", LaneReason::StaleArtifact),
-            ("source-head-mismatch", LaneReason::StaleArtifact),
-            ("source-head-unavailable", LaneReason::StaleArtifact),
-            (
-                "import-file-changed:external-file:../a.props",
-                LaneReason::ImportsMoved,
-            ),
-            (
-                "import-file-missing:external-file:../a.props",
-                LaneReason::ImportsMoved,
-            ),
-        ];
-        for (token, reason) in cases {
-            let stale = Freshness::Stale {
-                reason: token.to_string(),
-            };
-            assert_eq!(
-                record_for(&stale),
-                not_applied(reason, Some(token)),
-                "{token}"
-            );
-        }
-        assert_eq!(record_for(&Freshness::Fresh), LaneStats::applied());
+        crate::test_process::run_test(None, || {
+            let cases = [
+                (
+                    "source-snapshot-dirty-at-admission",
+                    LaneReason::StaleArtifact,
+                ),
+                ("source-snapshot-missing", LaneReason::StaleArtifact),
+                ("working-tree-dirty", LaneReason::StaleArtifact),
+                ("source-head-mismatch", LaneReason::StaleArtifact),
+                ("source-head-unavailable", LaneReason::StaleArtifact),
+                (
+                    "import-file-changed:external-file:../a.props",
+                    LaneReason::ImportsMoved,
+                ),
+                (
+                    "import-file-missing:external-file:../a.props",
+                    LaneReason::ImportsMoved,
+                ),
+            ];
+            for (token, reason) in cases {
+                let stale = Freshness::Stale {
+                    reason: token.to_string(),
+                };
+                assert_eq!(
+                    record_for(&stale),
+                    not_applied(reason, Some(token)),
+                    "{token}"
+                );
+            }
+            assert_eq!(record_for(&Freshness::Fresh), LaneStats::applied());
+        })
     }
 
     #[test]
     fn record_copies_the_decision_into_stats_and_clears_it_without_one() {
-        let mut stats: Stats = serde_json::from_str(concat!(
-            r#"{"def_count":0,"file_count":0,"edges_by_kind":{"inherits":0,"uses-type":0,"#,
-            r#""imports":0,"uses-member":0,"ctor-di":0,"implements":0,"overrides":0},"#,
-            r#""ambiguous_count":0,"ambiguous_pct":0,"unresolved_external_count":0}"#
-        ))
-        .unwrap();
-        let dir = scratch_dir("record");
-        record(Some(&decide(&dir, true)), &mut stats);
-        assert_eq!(stats.lane, Some(not_applied(LaneReason::NoSemantic, None)));
-        record(None, &mut stats);
-        assert_eq!(stats.lane, None);
+        crate::test_process::run_test(None, || {
+            let mut stats: Stats = serde_json::from_str(concat!(
+                r#"{"def_count":0,"file_count":0,"edges_by_kind":{"inherits":0,"uses-type":0,"#,
+                r#""imports":0,"uses-member":0,"ctor-di":0,"implements":0,"overrides":0},"#,
+                r#""ambiguous_count":0,"ambiguous_pct":0,"unresolved_external_count":0}"#
+            ))
+            .unwrap();
+            let dir = scratch_dir("record");
+            record(Some(&decide(&dir, true)), &mut stats);
+            assert_eq!(stats.lane, Some(not_applied(LaneReason::NoSemantic, None)));
+            record(None, &mut stats);
+            assert_eq!(stats.lane, None);
+        })
     }
 
     #[test]
     fn presence_is_checked_on_disk_only_never_parsed() {
-        let dir = scratch_dir("presence");
-        assert!(!compiler_facts_artifact_present(&dir));
-        plant(&dir, b"not json");
-        assert!(compiler_facts_artifact_present(&dir));
+        crate::test_process::run_test(None, || {
+            let dir = scratch_dir("presence");
+            assert!(!compiler_facts_artifact_present(&dir));
+            plant(&dir, b"not json");
+            assert!(compiler_facts_artifact_present(&dir));
+        })
     }
 }

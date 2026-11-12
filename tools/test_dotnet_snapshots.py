@@ -19,6 +19,7 @@ import shutil
 import stat
 import tempfile
 import unittest
+import test_temp
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -118,9 +119,9 @@ class SyntheticRoot:
         }
 
 
-class SyntheticRootCase(unittest.TestCase):
+class SyntheticRootCase(test_temp.TestCase):
     def setUp(self):
-        self._dir = tempfile.TemporaryDirectory(prefix="dotnet-snapshots-test-")
+        self._dir = test_temp.TemporaryDirectory(prefix="dotnet-snapshots-test-")
         self.addCleanup(self._dir.cleanup)
         self.root = SyntheticRoot(self._dir.name)
         self.pin = self.root.pin()
@@ -248,9 +249,9 @@ class InventoryTests(SyntheticRootCase):
         self.assertNotEqual(before, after)
 
 
-class DeclarationTests(unittest.TestCase):
+class DeclarationTests(test_temp.TestCase):
     def setUp(self):
-        self._dir = tempfile.TemporaryDirectory(prefix="dotnet-snapshots-pin-")
+        self._dir = test_temp.TemporaryDirectory(prefix="dotnet-snapshots-pin-")
         self.addCleanup(self._dir.cleanup)
         self.pin_path = Path(self._dir.name) / "pin.json"
         self.root = SyntheticRoot(self._dir.name)
@@ -343,7 +344,7 @@ class DeclarationTests(unittest.TestCase):
         self.assert_refused(pin, "missing")
 
 
-class ChildEnvironmentTests(unittest.TestCase):
+class ChildEnvironmentTests(test_temp.TestCase):
     def test_the_supplied_root_selects_and_leads_the_path(self):
         environment = snapshots.child_environment(Path("/pinned/root"))
 
@@ -360,7 +361,7 @@ class ChildEnvironmentTests(unittest.TestCase):
             self.assertNotIn(variable, environment)
 
 
-class HostAndEntryPointTests(unittest.TestCase):
+class HostAndEntryPointTests(test_temp.TestCase):
     def test_an_undeclared_host_is_refused(self):
         with mock.patch.object(snapshots.sys, "platform", "win32"):
             with self.assertRaises(snapshots.Refusal) as raised:

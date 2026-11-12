@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Using Remove="System.Linq"/><Using Include="Fixture.Repeat"/><Using Remove="fixture.repeat"/><Using Include="Fixture.Repeat"/><Using Include="Fixture.Repeat"/></ItemGroup></Project>

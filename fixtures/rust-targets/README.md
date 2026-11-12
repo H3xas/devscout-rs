@@ -1,8 +1,8 @@
 # rust-targets fixture
 
 A kite workshop, invented and neutral: kites, reels, spools and the line that ties them. It is
-a real Cargo package with no dependencies, so `cargo check --offline` and
-`cargo test --offline --all-targets -- --list` pass on a copy of it. It holds the three shapes
+a real Cargo package with no dependencies, so `cargo test --offline --all-targets` passes on a
+copy of it. `tests/fixture_packages.rs` runs that command on a copy. It holds the three shapes
 the Rust module model has to place the way rustc does:
 
 - cargo's nested target files `tests/<name>/main.rs`, `examples/<name>/main.rs` and

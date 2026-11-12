@@ -1,10 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
 
-use super::join_rel;
 use super::modes::RefusedConfig;
 use super::packages::Packages;
+use super::{join_rel, InputReader, PACKAGE_WALK_SKIP};
 
 #[derive(Default)]
 pub(super) struct Workspaces {
@@ -22,12 +21,12 @@ impl Workspaces {
     pub fn nearest(&self, file: &str) -> Option<&Workspace> {
         self.roots
             .iter()
-            .find(|root| root.dir.is_empty() || file.starts_with(&format!("{}/", root.dir)))
+            .find(|root| crate::repo_path::relative_key(file, &root.dir).is_some())
     }
 }
 
-pub(super) fn read_workspaces(root: &Path, packages: &Packages) -> Workspaces {
-    let (inputs, mut refused, bad_dirs) = collect_inputs(root, packages);
+pub(super) fn read_workspaces(reader: &InputReader, packages: &Packages) -> Workspaces {
+    let (inputs, mut refused, bad_dirs) = collect_inputs(reader, packages);
     let mut roots = Vec::new();
     for (dir, declarations) in inputs {
         let mut workspace = build_root(dir, declarations, packages, &mut refused);
@@ -56,7 +55,7 @@ pub(super) fn read_workspaces(root: &Path, packages: &Packages) -> Workspaces {
 type Declarations = HashMap<String, Vec<(Vec<String>, String, &'static str)>>;
 
 fn collect_inputs(
-    root: &Path,
+    reader: &InputReader,
     packages: &Packages,
 ) -> (Declarations, Vec<RefusedConfig>, HashSet<String>) {
     let mut inputs = Declarations::new();
@@ -74,7 +73,10 @@ fn collect_inputs(
     }
     let mut dirs = vec![String::new()];
     while let Some(dir) = dirs.pop() {
-        let Ok(entries) = fs::read_dir(root.join(&dir)) else {
+        let Ok(full) = crate::repo_path::directory_path(reader.root(), &dir) else {
+            continue;
+        };
+        let Ok(entries) = fs::read_dir(&full) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -86,15 +88,23 @@ fn collect_inputs(
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             if kind.is_dir() {
-                if !matches!(name.as_str(), ".git" | "node_modules" | "target") {
-                    if let Some(child) = join_rel(&dir, &name) {
-                        dirs.push(child)
+                if !PACKAGE_WALK_SKIP.contains(&name.as_str()) {
+                    if let Ok(child) =
+                        crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                    {
+                        dirs.push(child.key())
                     }
                 }
             } else if kind.is_file() && name == "pnpm-workspace.yaml" {
-                let file = join_rel(&dir, &name).unwrap_or(name);
-                let result = fs::read_to_string(entry.path())
-                    .map_err(|_| "document")
+                let Ok(path) =
+                    crate::repo_path::RepoPath::relative_to(reader.root(), &entry.path())
+                else {
+                    continue;
+                };
+                let file = path.key();
+                let result = reader
+                    .read_at(&file, &entry.path())
+                    .ok_or("document")
                     .and_then(|text| parse_pnpm(&text));
                 match result {
                     Ok(patterns) => inputs

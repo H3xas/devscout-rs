@@ -49,17 +49,21 @@ mod tests {
 
     #[test]
     fn default_keeps_semantic_enrichment_on() {
-        assert!(!MapOptions::default().no_semantic);
-        assert!(!MapOptions::from_env().no_semantic);
+        crate::test_process::run_test(None, || {
+            assert!(!MapOptions::default().no_semantic);
+            assert!(!MapOptions::from_env().no_semantic);
+        })
     }
 
     #[test]
     fn no_semantic_is_independently_settable() {
-        let opts = MapOptions {
-            hash_reuse: true,
-            no_semantic: true,
-        };
-        assert!(opts.hash_reuse);
-        assert!(opts.no_semantic);
+        crate::test_process::run_test(None, || {
+            let opts = MapOptions {
+                hash_reuse: true,
+                no_semantic: true,
+            };
+            assert!(opts.hash_reuse);
+            assert!(opts.no_semantic);
+        })
     }
 }

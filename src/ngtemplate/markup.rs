@@ -4,13 +4,16 @@
 // the raw-text and void elements -- and nothing that a template cannot hold.
 // It never backtracks, so a crafted template costs one linear pass.
 
-use super::GapReason;
+use super::syntax::{identifier, Block, Entity, Expression, Span};
+use super::{blocks, GapReason};
 
 /// One attribute as written: its name, and its value with the line the value
 /// starts on. A bare attribute (`disabled`) has no value.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Attr {
     pub(super) name: String,
+    pub(super) span: Span,
+    pub(super) value_start: usize,
     pub(super) line: usize,
     pub(super) value: Option<(String, usize)>,
 }
@@ -23,14 +26,30 @@ pub(super) enum Event {
         tag: String,
         attrs: Vec<Attr>,
         closes: bool,
+        start: usize,
+        end: usize,
     },
     Close {
         tag: String,
+        end: usize,
     },
     /// A `{{ }}` in text, with the line its expression starts on.
     Interp {
         expr: String,
         line: usize,
+        start: usize,
+    },
+    Refused(Expression),
+    Block(Block),
+    EndBlock,
+    Boundary,
+    Let {
+        declaration: Entity,
+        initializer: Expression,
+    },
+    Invalid {
+        line: usize,
+        reason: &'static str,
     },
     Gap {
         line: usize,
@@ -45,22 +64,6 @@ const VOID_ELEMENTS: &[&str] = &[
 
 // Their content is not markup: a `{{` inside a script is JavaScript.
 const RAW_TEXT_ELEMENTS: &[&str] = &["script", "style"];
-
-// The keywords that open a built-in control flow block after an `@`.
-const BLOCK_KEYWORDS: &[&str] = &[
-    "if",
-    "else",
-    "for",
-    "empty",
-    "switch",
-    "case",
-    "default",
-    "defer",
-    "placeholder",
-    "loading",
-    "error",
-    "let",
-];
 
 fn is_name_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b':' | b'.')
@@ -104,24 +107,191 @@ pub(super) fn events(text: &str, first_line: usize) -> Vec<Event> {
 
 impl Scanner<'_> {
     fn run(&mut self) {
-        let mut text_start = 0;
-        let mut text_line = self.line;
         while self.i < self.bytes.len() {
-            if self.bytes[self.i] != b'<' || !self.starts_markup() {
-                if self.bytes[self.i] == b'\n' {
-                    self.line += 1;
-                }
-                self.i += 1;
-                continue;
-            }
-            self.text_events(text_start, self.i, text_line);
-            if !self.markup() {
+            if self.encoded_brace() {
+                self.invalid("encoded-text-brace");
                 return;
+            } else if self.bytes[self.i..].starts_with(b"{{") {
+                if !self.interpolation() {
+                    return;
+                }
+            } else if self.bytes[self.i] == b'<' && self.starts_markup() {
+                if !self.markup() {
+                    return;
+                }
+            } else if self.bytes[self.i] == b'@'
+                && (self.i == 0 || !is_name_char(self.bytes[self.i - 1]))
+            {
+                if !self.block() {
+                    return;
+                }
+            } else if self.bytes[self.i] == b'}' {
+                self.events.push(Event::EndBlock);
+                self.i += 1;
+            } else if self.bytes[self.i] == b'{' {
+                self.invalid("unmodeled-text-boundary");
+                return;
+            } else {
+                if !self.bytes[self.i].is_ascii_whitespace() {
+                    self.events.push(Event::Boundary);
+                }
+                self.advance_to(self.i + 1);
             }
-            text_start = self.i;
-            text_line = self.line;
         }
-        self.text_events(text_start, self.bytes.len(), text_line);
+    }
+
+    fn invalid(&mut self, reason: &'static str) {
+        self.events.push(Event::Invalid {
+            line: self.line,
+            reason,
+        });
+    }
+
+    fn encoded_brace(&self) -> bool {
+        let rest = &self.bytes[self.i..];
+        if rest.first() != Some(&b'&') {
+            return false;
+        }
+        let length = rest.iter().take(40).position(|b| *b == b';');
+        let Some(length) = length else {
+            return false;
+        };
+        let text = &self.text[self.i..self.i + length + 1];
+        matches!(text, "&lbrace;" | "&lcub;" | "&rbrace;" | "&rcub;")
+            || super::entities::Cursor::new(text, self.line)
+                .next(super::entities::Policy::Unquoted)
+                .is_ok_and(|decoded| decoded.is_some_and(|c| matches!(c.value, '{' | '}')))
+    }
+
+    fn interpolation(&mut self) -> bool {
+        let Some(claim) = super::interpolation::claim(self.text, self.i, self.line, None) else {
+            self.invalid("unclosed-or-ambiguous-interpolation");
+            return false;
+        };
+        if claim.refused {
+            self.events.push(Event::Refused(claim.expression));
+        } else {
+            let expr = claim.expression;
+            if expr.text.starts_with('{')
+                || expr.text.as_bytes().windows(2).any(|w| {
+                    w[0] == b'<' && (w[1].is_ascii_alphabetic() || matches!(w[1], b'/' | b'!'))
+                })
+            {
+                self.invalid("unclosed-or-ambiguous-interpolation");
+                return false;
+            }
+            self.events.push(Event::Interp {
+                expr: expr.text,
+                line: expr.line,
+                start: expr.start,
+            });
+        }
+        self.advance_to(claim.end);
+        true
+    }
+
+    fn block(&mut self) -> bool {
+        let start = self.i;
+        self.i += 1;
+        let word_start = self.i;
+        while self.peek(0).is_ascii_alphabetic() {
+            self.i += 1;
+        }
+        let mut kind = self.text[word_start..self.i].to_string();
+        if ![
+            "if",
+            "else",
+            "for",
+            "empty",
+            "switch",
+            "case",
+            "default",
+            "defer",
+            "placeholder",
+            "loading",
+            "error",
+            "let",
+        ]
+        .contains(&kind.as_str())
+        {
+            self.skip_space();
+            if matches!(self.peek(0), b'(' | b'{') {
+                self.invalid("unmodeled-block");
+                return false;
+            }
+            return true;
+        }
+        self.skip_space();
+        if kind == "let" {
+            return self.let_declaration(start);
+        }
+        if kind == "else" && self.bytes[self.i..].starts_with(b"if") {
+            self.i += 2;
+            kind = "else if".to_string();
+            self.skip_space();
+        }
+        let mut header = Expression::at("", self.i, self.line);
+        if self.peek(0) == b'(' {
+            let from = self.i + 1;
+            let Some(end) = blocks::delimiter(self.text, from, b')') else {
+                self.invalid("invalid-block-header");
+                return false;
+            };
+            header = Expression::at(&self.text[from..end], from, self.line);
+            self.advance_to(end + 1);
+            self.skip_space();
+        }
+        if self.peek(0) != b'{' {
+            self.invalid("invalid-block-header");
+            return false;
+        }
+        self.i += 1;
+        match blocks::parse(&kind, header, self.i) {
+            Ok(block) => self.events.push(Event::Block(block)),
+            Err(()) => {
+                self.invalid("invalid-block-header");
+                return false;
+            }
+        }
+        true
+    }
+
+    fn let_declaration(&mut self, start: usize) -> bool {
+        let name_start = self.i;
+        while self.peek(0).is_ascii_alphanumeric() || matches!(self.peek(0), b'_' | b'$') {
+            self.i += 1;
+        }
+        let name = self.text[name_start..self.i].to_string();
+        self.skip_space();
+        if !identifier(&name) || self.peek(0) != b'=' {
+            self.invalid("invalid-let-declaration");
+            return false;
+        }
+        self.i += 1;
+        let from = self.i;
+        let line = self.line;
+        let Some(end) = blocks::delimiter(self.text, from, b';') else {
+            self.invalid("invalid-let-declaration");
+            return false;
+        };
+        let text = &self.text[from..end];
+        if text.trim().is_empty() {
+            self.invalid("invalid-let-declaration");
+            return false;
+        }
+        self.events.push(Event::Let {
+            declaration: Entity {
+                kind: "LetDeclaration",
+                name,
+                span: Span {
+                    start,
+                    end: from + text.trim_end().len(),
+                },
+            },
+            initializer: Expression::at(text, from, line),
+        });
+        self.advance_to(end + 1);
+        true
     }
 
     fn peek(&self, ahead: usize) -> u8 {
@@ -148,21 +318,34 @@ impl Scanner<'_> {
     // stop.
     fn markup(&mut self) -> bool {
         if self.bytes[self.i..].starts_with(b"<!--") {
-            let end = find(self.bytes, self.i + 4, b"-->").map_or(self.bytes.len(), |e| e + 3);
-            self.advance_to(end);
+            let Some(end) = find(self.bytes, self.i + 4, b"-->") else {
+                self.invalid("unterminated-comment");
+                return false;
+            };
+            self.advance_to(end + 3);
             return true;
         }
         if matches!(self.peek(1), b'!' | b'?') {
-            let end = find(self.bytes, self.i, b">").map_or(self.bytes.len(), |e| e + 1);
-            self.advance_to(end);
+            let Some(end) = find(self.bytes, self.i, b">") else {
+                self.invalid("unterminated-markup-declaration");
+                return false;
+            };
+            self.advance_to(end + 1);
             return true;
         }
         if self.peek(1) == b'/' {
             self.i += 2;
             let tag = self.name();
-            let end = find(self.bytes, self.i, b">").map_or(self.bytes.len(), |e| e + 1);
-            self.advance_to(end);
-            self.events.push(Event::Close { tag });
+            let Some(end) = find(self.bytes, self.i, b">") else {
+                self.invalid("unterminated-end-tag");
+                return false;
+            };
+            if !self.text[self.i..end].trim().is_empty() {
+                self.invalid("invalid-end-tag");
+                return false;
+            }
+            self.advance_to(end + 1);
+            self.events.push(Event::Close { tag, end: self.i });
             return true;
         }
         self.start_tag()
@@ -186,6 +369,7 @@ impl Scanner<'_> {
     }
 
     fn start_tag(&mut self) -> bool {
+        let start = self.i;
         self.i += 1;
         let tag = self.name();
         let lower = tag.to_ascii_lowercase();
@@ -194,7 +378,10 @@ impl Scanner<'_> {
         loop {
             self.skip_space();
             match (self.peek(0), self.peek(1)) {
-                (0, _) => break,
+                (0, _) => {
+                    self.invalid("unterminated-start-tag");
+                    return false;
+                }
                 (b'>', _) => {
                     self.i += 1;
                     break;
@@ -204,14 +391,23 @@ impl Scanner<'_> {
                     closes = true;
                     break;
                 }
-                (b'/', _) => self.i += 1,
+                (b'/', _) => {
+                    self.invalid("invalid-tag-close");
+                    return false;
+                }
                 _ => match self.attr() {
                     Some(a) => attrs.push(a),
                     None => return false,
                 },
             }
         }
-        self.events.push(Event::Open { tag, attrs, closes });
+        self.events.push(Event::Open {
+            tag,
+            attrs,
+            closes,
+            start,
+            end: self.i,
+        });
         if !closes && RAW_TEXT_ELEMENTS.contains(&lower.as_str()) {
             let close = format!("</{lower}");
             let end = find(self.bytes, self.i, close.as_bytes()).unwrap_or(self.bytes.len());
@@ -237,13 +433,20 @@ impl Scanner<'_> {
             self.i += 1;
         }
         if self.i == start {
-            self.i += 1;
+            self.invalid("invalid-attribute-name");
+            return None;
         }
         let name = self.text[start..self.i].to_string();
+        let name_end = self.i;
         self.skip_space();
         if self.peek(0) != b'=' {
             return Some(Attr {
                 name,
+                span: Span {
+                    start,
+                    end: name_end,
+                },
+                value_start: self.i,
                 line,
                 value: None,
             });
@@ -252,6 +455,7 @@ impl Scanner<'_> {
         self.skip_space();
         let value_line = self.line;
         let quote = self.peek(0);
+        let value_start = self.i + usize::from(matches!(quote, b'"' | b'\''));
         let value = if quote == b'"' || quote == b'\'' {
             let Some(end) = find(self.bytes, self.i + 1, &[quote]) else {
                 self.events.push(Event::Gap {
@@ -268,6 +472,7 @@ impl Scanner<'_> {
             while self.i < self.bytes.len()
                 && !self.bytes[self.i].is_ascii_whitespace()
                 && self.bytes[self.i] != b'>'
+                && !(self.bytes[self.i] == b'/' && self.peek(1) == b'>')
             {
                 self.i += 1;
             }
@@ -275,81 +480,37 @@ impl Scanner<'_> {
         };
         Some(Attr {
             name,
+            span: Span { start, end: self.i },
+            value_start,
             line,
             value: Some((value, value_line)),
         })
     }
-
-    // The interpolations and control flow lines of one text run.
-    fn text_events(&mut self, start: usize, end: usize, line: usize) {
-        if start >= end {
-            return;
-        }
-        let run = &self.text[start..end];
-        for line_no in block_lines(run, line) {
-            self.events.push(Event::Gap {
-                line: line_no,
-                reason: GapReason::ControlFlowBlock,
-            });
-        }
-        for piece in interpolations(run, line) {
-            self.events.push(match piece {
-                Ok((expr, line)) => Event::Interp { expr, line },
-                Err(line) => Event::Gap {
-                    line,
-                    reason: GapReason::UnparsedExpression,
-                },
-            });
-        }
-    }
 }
 
-/// Every `{{ }}` in `text` with the line its expression starts on, or the
-/// line of an opening `{{` that never closes; the scan stops there.
-pub(super) fn interpolations(text: &str, first_line: usize) -> Vec<Result<(String, usize), usize>> {
+pub(super) fn interpolations(text: &str, first_line: usize) -> Vec<Result<Expression, Expression>> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
+    let cursor = super::entities::Cursor::new(text, first_line);
     let mut i = 0;
     let mut line = first_line;
     while let Some(open) = find(bytes, i, b"{{") {
         line += newlines(&bytes[i..open]);
-        let Some(close) = find(bytes, open + 2, b"}}") else {
-            out.push(Err(line));
-            return out;
+        let Some(claim) = super::interpolation::claim(text, open, line, Some(&cursor)) else {
+            out.push(Err(Expression::at(&text[open..], open, line)));
+            break;
         };
-        out.push(Ok((text[open + 2..close].to_string(), line)));
-        line += newlines(&bytes[open..close]);
-        i = close + 2;
-    }
-    out
-}
-
-// The lines on which an `@` and a block keyword open a control flow block.
-// The `@` must not follow a name character, so an e-mail address in text is
-// not a block.
-fn block_lines(text: &str, first_line: usize) -> Vec<usize> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut line = first_line;
-    for (i, &c) in bytes.iter().enumerate() {
-        if c == b'\n' {
-            line += 1;
-            continue;
+        if !claim.refused && bytes.get(open + 2) == Some(&b'{') {
+            out.push(Err(Expression::at(&text[open..], open, line)));
+            break;
         }
-        if c != b'@' || (i > 0 && is_name_char(bytes[i - 1])) {
-            continue;
-        }
-        let word_end = bytes[i + 1..]
-            .iter()
-            .position(|b| !b.is_ascii_alphabetic())
-            .map_or(bytes.len(), |p| i + 1 + p);
-        let opens = BLOCK_KEYWORDS.contains(&&text[i + 1..word_end])
-            && bytes
-                .get(word_end)
-                .is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'(' | b'{' | b';'));
-        if opens && out.last() != Some(&line) {
-            out.push(line);
-        }
+        line += newlines(&bytes[open..claim.end]);
+        i = claim.end;
+        out.push(if claim.refused {
+            Err(claim.expression)
+        } else {
+            Ok(claim.expression)
+        });
     }
     out
 }

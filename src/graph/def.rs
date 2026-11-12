@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::fragment_types::{is_false, is_zero};
+use super::inside::BuildOnly;
+use crate::extract::Extent;
 
 // ---------------------------------------------------------------------------
 // graph.json schema.
@@ -10,6 +12,7 @@ use super::fragment_types::{is_false, is_zero};
 /// Represents `AlsoIn`.
 pub struct AlsoIn {
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line value.
     pub line: usize,
@@ -19,6 +22,7 @@ pub struct AlsoIn {
 /// Represents `Def`.
 pub struct Def {
     /// The id value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
     pub id: String,
     /// The name value.
     pub name: String,
@@ -27,6 +31,7 @@ pub struct Def {
     /// The kind value.
     pub kind: String,
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line value.
     pub line: usize,
@@ -49,4 +54,8 @@ pub struct Def {
     #[serde(default, skip_serializing_if = "is_false")]
     /// Whether this definition is private to its file.
     pub local: bool,
+    /// The parser extent of the primary declaration, which the containment
+    /// pass reads and clears before the graph is written.
+    #[serde(skip)]
+    pub extent: BuildOnly<Option<Extent>>,
 }

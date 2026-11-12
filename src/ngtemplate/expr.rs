@@ -1,126 +1,43 @@
-// Angular template expressions: a lexer and a recursive-descent parser for the
-// subset the index reads. The parser builds no tree. Operator precedence
-// cannot change which identifier is the root of an operand, so a binary chain
-// is read flat; what the parser keeps is every root identifier with its line.
-// An expression outside the subset is refused whole, so the caller records one
-// gap instead of a partial read set.
+// Expression occurrences retain receiver category and original coordinates so
+// a nested null target cannot become a component root during projection.
+// Unsupported grammar refuses its complete expression before any read escapes.
+
+use super::entities::Context;
+pub(super) use super::lexer::{lex, Tok, Token};
 
 /// One root identifier an expression reads, with the 1-based line it sits on.
-pub(super) type Read = (String, usize);
-
+/// `keyed_this` marks a `this['key']` read, which no template local hides.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Tok {
-    Ident(String),
-    Literal,
-    Punct(&'static str),
-}
-
-#[derive(Debug, Clone)]
-pub(super) struct Token {
-    pub(super) tok: Tok,
+pub(super) struct Read {
+    pub(super) name: String,
     pub(super) line: usize,
+    pub(super) keyed_this: bool,
+    pub(super) explicit_this: bool,
+    pub(super) nested: bool,
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) kind: &'static str,
 }
-
-// Longest first, so `===` is never lexed as `==` followed by `=`.
-const PUNCTS: &[&str] = &[
-    "===", "!==", "**=", "&&=", "||=", "??=", "?.", "??", "==", "!=", "<=", ">=", "&&", "||", "**",
-    "+=", "-=", "*=", "/=", "%=", "+", "-", "*", "/", "%", "<", ">", "!", "=", "?", ":", ".", ",",
-    ";", "|", "(", ")", "[", "]", "{", "}",
-];
 
 const BINARY_OPS: &[&str] = &[
-    "===", "!==", "??", "==", "!=", "<=", ">=", "&&", "||", "**", "+", "-", "*", "/", "%", "<", ">",
+    "===", "!==", "??", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "<", ">",
 ];
 
-const ASSIGN_OPS: &[&str] = &[
-    "=", "+=", "-=", "*=", "/=", "%=", "**=", "&&=", "||=", "??=",
-];
+const ASSIGN_OPS: &[&str] = &["=", "+=", "-=", "*=", "/=", "%=", "&&=", "||=", "??="];
 
 // Names that are never a component member, whatever the component declares.
 const NOT_READS: &[&str] = &["true", "false", "null", "undefined", "this", "$any"];
 
+// A bound `this` step names a member only when its text is none of these.
+// `$event` joins `NOT_READS` here because it is the event binding's own local,
+// so `this.$event` and `this['$event']` bind nothing and refuse.
+fn reserved_name(name: &str) -> bool {
+    NOT_READS.contains(&name) || name == "$event"
+}
+
 // Every nesting level passes through `pipe` or `unary`, so this one counter
 // bounds the recursion: a crafted template cannot exhaust the stack.
 const MAX_DEPTH: usize = 64;
-
-fn is_ident_start(c: u8) -> bool {
-    c.is_ascii_alphabetic() || c == b'_' || c == b'$'
-}
-
-fn is_ident_part(c: u8) -> bool {
-    is_ident_start(c) || c.is_ascii_digit()
-}
-
-// The index of the byte after the closing quote, counting the newlines the
-// string spans, or `None` when the string never closes.
-fn skip_string(bytes: &[u8], open: usize, line: &mut usize) -> Option<usize> {
-    let quote = bytes[open];
-    let mut i = open + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 1,
-            b'\n' => *line += 1,
-            c if c == quote => return Some(i + 1),
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-/// Splits `text` into tokens. A character outside the subset (a backtick, an
-/// entity's `&`, a non-ASCII identifier) or an unterminated string refuses the
-/// whole text.
-pub(super) fn lex(text: &str, first_line: usize) -> Result<Vec<Token>, ()> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut line = first_line;
-    let mut i = 0;
-    while i < bytes.len() {
-        let c = bytes[i];
-        let at = line;
-        if c == b'\n' {
-            line += 1;
-            i += 1;
-        } else if c.is_ascii_whitespace() {
-            i += 1;
-        } else if is_ident_start(c) {
-            let start = i;
-            while i < bytes.len() && is_ident_part(bytes[i]) {
-                i += 1;
-            }
-            out.push(Token {
-                tok: Tok::Ident(text[start..i].to_string()),
-                line: at,
-            });
-        } else if c.is_ascii_digit() {
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'.') {
-                i += 1;
-            }
-            out.push(Token {
-                tok: Tok::Literal,
-                line: at,
-            });
-        } else if c == b'\'' || c == b'"' {
-            i = skip_string(bytes, i, &mut line).ok_or(())?;
-            out.push(Token {
-                tok: Tok::Literal,
-                line: at,
-            });
-        } else {
-            let p = PUNCTS
-                .iter()
-                .find(|p| bytes[i..].starts_with(p.as_bytes()))
-                .ok_or(())?;
-            i += p.len();
-            out.push(Token {
-                tok: Tok::Punct(p),
-                line: at,
-            });
-        }
-    }
-    Ok(out)
-}
 
 /// The parser over one token list. `micro.rs` drives it item by item; the
 /// two entry points below drive it over a whole binding.
@@ -149,12 +66,12 @@ impl<'t> Parser<'t> {
         self.pos >= self.toks.len()
     }
 
-    fn peek(&self) -> Option<&Tok> {
-        self.toks.get(self.pos).map(|t| &t.tok)
+    pub(super) fn position(&self) -> usize {
+        self.pos
     }
 
-    fn peek_at(&self, ahead: usize) -> Option<&Tok> {
-        self.toks.get(self.pos + ahead).map(|t| &t.tok)
+    fn peek(&self) -> Option<&Tok> {
+        self.toks.get(self.pos).map(|t| &t.tok)
     }
 
     fn peek_punct(&self, p: &str) -> bool {
@@ -206,9 +123,18 @@ impl<'t> Parser<'t> {
         }
     }
 
-    fn read(&mut self, name: String, line: usize) {
+    fn read(&mut self, name: String, line: usize, keyed_this: bool, at: usize) {
         if !NOT_READS.contains(&name.as_str()) {
-            self.reads.push((name, line));
+            self.reads.push(Read {
+                name,
+                line,
+                keyed_this,
+                explicit_this: false,
+                nested: false,
+                start: self.toks[at].start,
+                end: self.toks[at].end,
+                kind: "PropertyRead",
+            });
         }
     }
 
@@ -230,10 +156,16 @@ impl<'t> Parser<'t> {
     // A loop rather than right recursion, so `a = b = c ...` costs no depth.
     fn assign(&mut self) -> Step {
         loop {
+            let first_read = self.reads.len();
             self.conditional()?;
             let assigns = matches!(self.peek(), Some(Tok::Punct(p)) if ASSIGN_OPS.contains(p));
             if !(self.allow_assign && assigns) {
                 return Ok(());
+            }
+            if self.reads.len() > first_read {
+                if let Some(read) = self.reads.last_mut() {
+                    read.kind = "PropertyWrite";
+                }
             }
             self.pos += 1;
         }
@@ -277,9 +209,11 @@ impl<'t> Parser<'t> {
         self.primary()?;
         loop {
             if self.eat_punct(".") {
-                self.eat_ident().ok_or(())?;
+                self.nested_read(false)?;
             } else if self.eat_punct("?.") {
-                if self.eat_ident().is_none() && !self.peek_punct("[") && !self.peek_punct("(") {
+                if matches!(self.peek(), Some(Tok::Ident(_))) {
+                    self.nested_read(true)?;
+                } else if !self.peek_punct("[") && !self.peek_punct("(") {
                     return Err(());
                 }
             } else if self.eat_punct("[") {
@@ -293,7 +227,29 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // Comma-separated expressions up to `close`, which is consumed.
+    fn nested_read(&mut self, safe: bool) -> Step {
+        let at = self.pos;
+        let name = self.eat_ident().ok_or(())?;
+        self.reads.push(Read {
+            name,
+            line: self.line_at(at),
+            keyed_this: false,
+            explicit_this: false,
+            nested: true,
+            start: self.toks[at].start,
+            end: self.toks[at].end,
+            kind: if safe {
+                "SafePropertyRead"
+            } else {
+                "PropertyRead"
+            },
+        });
+        Ok(())
+    }
+
+    // Comma-separated call arguments up to `close`, which is consumed. A call
+    // argument list takes no trailing comma, so an expression after every
+    // comma is required.
     fn list(&mut self, close: &str) -> Step {
         if self.eat_punct(close) {
             return Ok(());
@@ -308,18 +264,22 @@ impl<'t> Parser<'t> {
     }
 
     fn primary(&mut self) -> Step {
+        // `this` is the root of one bound step or it refuses the whole
+        // expression. A `(` is only a root when its parentheses wrap `this`.
+        if self.ident_at(self.pos, "this") || self.punct_at(self.pos, "(") {
+            if let Some(end) = self.root_end() {
+                self.pos = end;
+                return self.this_step();
+            }
+        }
         let line = self.line();
         match self.peek().cloned() {
             Some(Tok::Ident(name)) => {
                 self.pos += 1;
-                if name == "this" {
-                    self.this_member();
-                } else {
-                    self.read(name, line);
-                }
+                self.read(name, line, false, self.pos - 1);
                 Ok(())
             }
-            Some(Tok::Literal) => {
+            Some(Tok::Number | Tok::Str(_)) => {
                 self.pos += 1;
                 Ok(())
             }
@@ -330,7 +290,7 @@ impl<'t> Parser<'t> {
             }
             Some(Tok::Punct("[")) => {
                 self.pos += 1;
-                self.list("]")
+                self.array()
             }
             Some(Tok::Punct("{")) => {
                 self.pos += 1;
@@ -340,17 +300,124 @@ impl<'t> Parser<'t> {
         }
     }
 
-    // `this.x` reads `x`: the member after `this.` is the root of the chain.
-    fn this_member(&mut self) {
-        let dotted = matches!(self.peek(), Some(Tok::Punct("." | "?.")));
-        if let (true, Some(Tok::Ident(name))) = (dotted, self.peek_at(1).cloned()) {
-            let line = self.toks[self.pos + 1].line;
-            self.pos += 2;
-            self.read(name, line);
+    fn tok_at(&self, at: usize) -> Option<&Tok> {
+        self.toks.get(at).map(|t| &t.tok)
+    }
+
+    fn punct_at(&self, at: usize, p: &str) -> bool {
+        matches!(self.tok_at(at), Some(Tok::Punct(q)) if *q == p)
+    }
+
+    fn ident_at(&self, at: usize, word: &str) -> bool {
+        matches!(self.tok_at(at), Some(Tok::Ident(name)) if name == word)
+    }
+
+    fn line_at(&self, at: usize) -> usize {
+        self.toks.get(at).map_or(0, |t| t.line)
+    }
+
+    // The cursor just after a root, or `None` when these tokens are not one. A
+    // root is `this` with any `!` and any parentheses around it, so `this`,
+    // `this!`, `(this)`, `(this)!` and `((this!))` all lead to the same step.
+    // The scan is linear and indexes no recursion, so the depth counter still
+    // bounds the parser.
+    fn root_end(&self) -> Option<usize> {
+        let mut at = self.pos;
+        let mut opens = 0;
+        while self.punct_at(at, "(") {
+            opens += 1;
+            at += 1;
+        }
+        if !self.ident_at(at, "this") {
+            return None;
+        }
+        at = self.past_bangs(at + 1);
+        for _ in 0..opens {
+            if !self.punct_at(at, ")") {
+                return None;
+            }
+            at = self.past_bangs(at + 1);
+        }
+        Some(at)
+    }
+
+    fn past_bangs(&self, mut at: usize) -> usize {
+        while self.punct_at(at, "!") {
+            at += 1;
+        }
+        at
+    }
+
+    // The one step that binds `this`: `.name`, `?.name`, `[key]` or `?.[key]`.
+    // A root with no step refuses the whole expression.
+    fn this_step(&mut self) -> Step {
+        if self.eat_punct("?.") {
+            if self.eat_punct("[") {
+                return self.keyed_step();
+            }
+            self.dotted_step()?;
+            self.reads.last_mut().ok_or(())?.kind = "SafePropertyRead";
+            return Ok(());
+        }
+        if self.eat_punct(".") {
+            return self.dotted_step();
+        }
+        if self.eat_punct("[") {
+            return self.keyed_step();
+        }
+        Err(())
+    }
+
+    fn dotted_step(&mut self) -> Step {
+        let at = self.pos;
+        let name = self.eat_ident().ok_or(())?;
+        if reserved_name(&name) {
+            return Err(());
+        }
+        self.read(name, self.line_at(at), false, at);
+        self.reads.last_mut().ok_or(())?.explicit_this = true;
+        Ok(())
+    }
+
+    // One raw string key that names a member exactly. Every other key refuses,
+    // because a computed or escaped key has no text the extractor can compare.
+    fn keyed_step(&mut self) -> Step {
+        let at = self.pos;
+        let Some(Tok::Str(Some(key))) = self.tok_at(at).cloned() else {
+            return Err(());
+        };
+        self.pos += 1;
+        self.expect_punct("]")?;
+        if key.is_empty() || key.starts_with('#') || reserved_name(&key) {
+            return Err(());
+        }
+        self.read(key, self.line_at(at), true, at);
+        self.reads.last_mut().ok_or(())?.explicit_this = true;
+        Ok(())
+    }
+
+    // `[a, b,]`: an array literal accepts one comma directly before `]`. A
+    // comma directly after `[` or after another comma still fails, so an
+    // empty slot refuses the whole expression.
+    fn array(&mut self) -> Step {
+        if self.eat_punct("]") {
+            return Ok(());
+        }
+        loop {
+            self.pipe()?;
+            if self.eat_punct(",") {
+                if self.eat_punct("]") {
+                    return Ok(());
+                }
+                continue;
+            }
+            return self.expect_punct("]");
         }
     }
 
-    // `{key: value, shorthand}`: a key is not a read, a shorthand key is.
+    // `{key: value, shorthand}`: a key is not a read, a shorthand key is. A
+    // string key needs a colon, as in the Angular grammar; a number is never a
+    // key, so an object written with one refuses the whole expression.
     fn object(&mut self) -> Step {
         if self.eat_punct("}") {
             return Ok(());
@@ -363,14 +430,20 @@ impl<'t> Parser<'t> {
                     if self.eat_punct(":") {
                         self.pipe()?;
                     } else {
-                        self.read(key, line);
+                        // The shorthand `{this}` uses `this` as a value, so it
+                        // takes the same refusal as every other value use.
+                        if key == "this" {
+                            return Err(());
+                        }
+                        self.read(key, line, false, self.pos - 1);
                     }
                 }
-                Some(Tok::Literal) => {
+                Some(Tok::Str(_)) => {
                     self.pos += 1;
                     self.expect_punct(":")?;
                     self.pipe()?;
                 }
+                Some(Tok::Number) => return Err(()),
                 _ => return Err(()),
             }
             if self.eat_punct(",") {
@@ -386,8 +459,12 @@ impl<'t> Parser<'t> {
 
 /// The reads of a property binding or an interpolation: one expression that
 /// must use every token.
-pub(super) fn parse_binding(text: &str, first_line: usize) -> Result<Vec<Read>, ()> {
-    let toks = lex(text, first_line)?;
+pub(super) fn parse_binding(
+    text: &str,
+    first_line: usize,
+    context: Context,
+) -> Result<Vec<Read>, ()> {
+    let toks = lex(text, first_line, context)?;
     let mut p = Parser::new(&toks, false);
     if !p.at_end() {
         p.pipe()?;
@@ -401,8 +478,12 @@ pub(super) fn parse_binding(text: &str, first_line: usize) -> Result<Vec<Read>, 
 
 /// The reads of an event binding: statements split by `;`, where an
 /// assignment is allowed and its target is a read too.
-pub(super) fn parse_action(text: &str, first_line: usize) -> Result<Vec<Read>, ()> {
-    let toks = lex(text, first_line)?;
+pub(super) fn parse_action(
+    text: &str,
+    first_line: usize,
+    context: Context,
+) -> Result<Vec<Read>, ()> {
+    let toks = lex(text, first_line, context)?;
     let mut p = Parser::new(&toks, true);
     while !p.at_end() {
         if p.eat_punct(";") {

@@ -12,16 +12,23 @@
 # directory. Staging alone defines the scan set, so a fixture needs no commit.
 set -eu
 
-cd "$(dirname "$0")/.."
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$self_dir/.."
+
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-docs-hygiene-selftest" git || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ] && [ "${1:-}" != --skip-inherited-git-variables ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-docs-hygiene-selftest.sh" "${BASH:-sh}" || exit 1
+fi
 
 live_gate="$PWD/tools/check-docs-hygiene.sh"
+live_links="$PWD/tools/check-markdown-links.py"
 sh_path=$(command -v sh)
 
 clean_prose='Clean prose with neither a tracker id nor an acceptance label.'
 near_miss_prose='Near misses: a two-digit suffix ZZ-12, a lowercase prefix zz-123, a single-letter prefix A-123, and an oversized acceptance number AC-12345.'
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+. tools/test-temp.sh
 
 success_line='no tracker ids or acceptance-check labels in tracked Markdown'
 fail=0
@@ -37,6 +44,7 @@ new_fixture() {
   fixture="$work/$1"
   mkdir -p "$fixture/tools" "$fixture/nested/deep" "$fixture/dir with space"
   cp "$live_gate" "$fixture/tools/check-docs-hygiene.sh"
+  cp "$live_links" "$fixture/tools/check-markdown-links.py"
   git -C "$fixture" init -q
   printf '%s\n' "$clean_prose" > "$fixture/README.md"
   printf '%s\n' "$clean_prose" > "$fixture/nested/deep/notes.md"
@@ -202,6 +210,7 @@ assert_contains "missing tracked file" 'tracked file is missing or unreadable: m
 # outside a repository, because the failure it drives is the absence of one.
 mkdir -p "$work/not-a-repo/tools"
 cp "$live_gate" "$work/not-a-repo/tools/check-docs-hygiene.sh"
+cp "$live_links" "$work/not-a-repo/tools/check-markdown-links.py"
 run_gate "$work/not-a-repo/tools/check-docs-hygiene.sh"
 assert "tree Git cannot enumerate" fail
 assert_contains "tree Git cannot enumerate" 'cannot enumerate tracked files'
@@ -236,6 +245,23 @@ else
   assert "unreadable tracked file" fail
   assert_contains "unreadable tracked file" 'tracked file is missing or unreadable: locked.md'
 fi
+
+# The root llms.txt joins the scan set, so a tracker id there fails like one in
+# a Markdown page.
+new_fixture llms-txt-positive
+printf 'Clean prose.\nSecond line names ZZ-555.\n' > "$fixture/llms.txt"
+git -C "$fixture" add llms.txt
+run_gate "$fixture/tools/check-docs-hygiene.sh"
+assert "tracker id in llms.txt" fail
+assert_contains "tracker id in llms.txt" 'llms.txt: tracker id: 2:'
+
+# A .txt file other than the root llms.txt stays outside the scan set.
+new_fixture txt-near-miss
+printf 'Notes naming ZZ-556.\n' > "$fixture/notes.txt"
+git -C "$fixture" add notes.txt
+run_gate "$fixture/tools/check-docs-hygiene.sh"
+assert "text file outside the scan set" pass
+assert_absent "text file outside the scan set" 'notes.txt'
 
 if [ "$fail" -eq 0 ]; then
   printf 'check-docs-hygiene-selftest: all cases behaved as expected\n'

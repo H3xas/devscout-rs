@@ -188,8 +188,8 @@ after the report. In text mode errors stay on stdout.
 
 Two fixture solutions carry an oracle snapshot and a thresholds file of their own:
 `fixtures/csharp-semantic/` holds the per-tier precision and recall numbers, and
-`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the three
-known false positives named in
+`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the one
+known false positive named in
 [How names resolve](../explanation/resolution.md#declaring-type-binding). CI regenerates each
 snapshot from the oracle, diffs it against the committed one, then indexes an isolated copy of the
 fixture and asserts its thresholds.
@@ -301,9 +301,11 @@ mkdir -p "$STORE/runs" && for out in out-base out-head out-crg; do cp -a "$BENCH
 # committed scorer, on the same stored outputs; the corpus root is spelled as the crg arm recorded
 # it and holds the pin's files
 git show 5f26493:bench/ts_parity.py > "$BENCH/ts_parity_preregistered.py"
-arms="devscout-base=$STORE/runs/out-base devscout-head=$STORE/runs/out-head crg=$STORE/runs/out-crg"
-python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores-preregistered.json" $arms
-python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" $arms
+python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" \
+  "$STORE/scores-preregistered.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
+python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
 
 # the whole results document, from the two score files and the pre-registered files
 python3 -B bench/ts_parity_report.py bench/truth/typescript "$STORE/scores-preregistered.json" "$STORE/scores.json" \

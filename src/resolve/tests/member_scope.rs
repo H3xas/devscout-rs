@@ -42,20 +42,23 @@ fn runner(body: &str) -> String {
 
 #[test]
 fn member_scope_ac_1_a_deconstructed_name_beside_a_field_binds_the_selected_overload() {
-    assert_binds_svc_precisely(&runner(
-        "string a; public void Run(Svc s, (int, int) pair) { var (a, b) = pair; s.Use(a); }",
-    ));
-    assert_binds_svc_precisely(&runner(
+    crate::test_process::run_test(None, || {
+        assert_binds_svc_precisely(&runner(
+            "string a; public void Run(Svc s, (int, int) pair) { var (a, b) = pair; s.Use(a); }",
+        ));
+        assert_binds_svc_precisely(&runner(
         "string k; public void Run(Svc s, (int, int)[] pairs) { foreach (var (k, v) in pairs) { s.Use(k); } }",
     ));
-    assert_binds_svc_precisely(&runner(
-        "string x; public void Run(Svc s, object o) { if (o is var (x, y)) { s.Use(x); } }",
-    ));
+        assert_binds_svc_precisely(&runner(
+            "string x; public void Run(Svc s, object o) { if (o is var (x, y)) { s.Use(x); } }",
+        ));
+    })
 }
 
 #[test]
 fn member_scope_ac_2_a_use_outside_every_declaring_construct_binds_the_selected_overload() {
-    let bodies = [
+    crate::test_process::run_test(None, || {
+        let bodies = [
         "int v; public void Run(Svc s) { s.Use(v); { string v = \"x\"; } }",
         "int v; public void Run(Svc s) { { string v = \"x\"; } { s.Use(v); } }",
         "int v; public void Run(Svc s, System.Action<string> f) { f = (string v) => { }; s.Use(v); }",
@@ -64,26 +67,30 @@ fn member_scope_ac_2_a_use_outside_every_declaring_construct_binds_the_selected_
         "int v; public void Run(Svc s) { try { } catch (Gadget v) { } s.Use(v); }",
         "int v; public void Run(Svc s, object o) { { if (o is string v) { } } s.Use(v); }",
     ];
-    for body in bodies {
-        assert_binds_svc_precisely(&runner(body));
-    }
+        for body in bodies {
+            assert_binds_svc_precisely(&runner(body));
+        }
+    })
 }
 
 #[test]
 fn member_scope_ac_2_an_out_of_scope_receiver_takes_no_local_type() {
-    let got = edges(
-        &runner("Gadget w; public void Run() { { Widget w = null; } w.Ping(); }"),
-        "Ping",
-    );
-    assert!(
-        !got.iter().any(|(to, h)| to == "App.Widget" && !h),
-        "{got:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let got = edges(
+            &runner("Gadget w; public void Run() { { Widget w = null; } w.Ping(); }"),
+            "Ping",
+        );
+        assert!(
+            !got.iter().any(|(to, h)| to == "App.Widget" && !h),
+            "{got:?}"
+        );
+    })
 }
 
 #[test]
 fn member_scope_ac_3_in_construct_controls_stay_precise() {
-    let bodies = [
+    crate::test_process::run_test(None, || {
+        let bodies = [
         "string id; public void Run(Svc s, System.Collections.Generic.List<int> ids) { ids.ForEach(id => s.Use(id)); }",
         "public void Run(Svc s) { { string v = \"a\"; } { int v = 1; s.Use(v); } }",
         "string x; public void Run(Svc s, int[] xs) { foreach (var x in xs) { s.Use(x); } }",
@@ -98,10 +105,11 @@ fn member_scope_ac_3_in_construct_controls_stay_precise() {
         "string v; public void Run(Svc s, int v) { s.Use(v); { s.Use(v); } }",
         "string n; public void Run(Svc s, string t) { if (!int.TryParse(t, out var n)) return; s.Use(n); }",
     ];
-    for body in bodies {
-        assert_binds_svc_precisely(&runner(body));
-    }
-    assert_binds_svc_precisely(
+        for body in bodies {
+            assert_binds_svc_precisely(&runner(body));
+        }
+        assert_binds_svc_precisely(
         "namespace App { public class Runner(int v) { string v2; public void Run(Svc s) { s.Use(v); } } }",
     );
+    })
 }

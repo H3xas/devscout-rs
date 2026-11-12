@@ -16,6 +16,7 @@
 //! - [`crate::freshness::validate`] owns the query side -- one validation per invocation,
 //!   bracketing the artifacts the answer came from, inside three caps;
 //! - [`crate::freshness::status`] owns the one `git status` reader both sides call;
+//! - `crate::freshness::status_index` owns that reader's private index copy;
 //! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index.
 //!
 //! The stderr lines live here, next to the states they describe, so a reader
@@ -25,6 +26,7 @@ pub mod publish;
 pub mod record;
 pub mod relevance;
 pub mod status;
+mod status_index;
 pub mod validate;
 
 use std::path::Path;
@@ -67,6 +69,8 @@ pub enum UnknownReason {
     /// -- an index built before this record existed, a 0.9.0 one, or a corrupt
     /// one.
     NoIndexState,
+    /// The digest table is unavailable or cannot certify this published generation.
+    DigestTableUnavailable,
     /// Git could not answer: `rev-parse HEAD` did not resolve, or the status
     /// read failed. Also this root not being a git repository at all.
     GitUnavailable,
@@ -86,6 +90,7 @@ impl UnknownReason {
     pub fn as_str(self) -> &'static str {
         match self {
             UnknownReason::NoIndexState => "no-index-state",
+            UnknownReason::DigestTableUnavailable => "digest-table-unavailable",
             UnknownReason::GitUnavailable => "git-unavailable",
             UnknownReason::OtherWorktree => "other-worktree",
             UnknownReason::ValidationBudget => "validation-budget",
@@ -166,50 +171,55 @@ pub fn index_freshness_state(root: &Path) -> FreshnessState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn no_index_state_sidecar_is_unknown_with_that_reason() {
-        let dir = std::env::temp_dir().join(format!(
-            "devscout-freshness-unit-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        assert_eq!(
-            index_freshness_state(&dir),
-            FreshnessState::Unknown {
-                reason: UnknownReason::NoIndexState
-            }
-        );
-        let _ = fs::remove_dir_all(&dir);
+        crate::test_process::run_test(None, || {
+            let dir = crate::test_process::fresh_dir("devscout-freshness-unit");
+            assert_eq!(
+                index_freshness_state(&dir),
+                FreshnessState::Unknown {
+                    reason: UnknownReason::NoIndexState
+                }
+            );
+        })
     }
 
     #[test]
     fn unknown_reason_words_are_stable() {
-        assert_eq!(UnknownReason::NoIndexState.as_str(), "no-index-state");
-        assert_eq!(UnknownReason::GitUnavailable.as_str(), "git-unavailable");
-        assert_eq!(UnknownReason::OtherWorktree.as_str(), "other-worktree");
-        assert_eq!(
-            UnknownReason::ValidationBudget.as_str(),
-            "validation-budget"
-        );
-        assert_eq!(UnknownReason::IndexChanged.as_str(), "index-changed");
+        crate::test_process::run_test(None, || {
+            assert_eq!(UnknownReason::NoIndexState.as_str(), "no-index-state");
+            assert_eq!(UnknownReason::GitUnavailable.as_str(), "git-unavailable");
+            assert_eq!(UnknownReason::OtherWorktree.as_str(), "other-worktree");
+            assert_eq!(
+                UnknownReason::ValidationBudget.as_str(),
+                "validation-budget"
+            );
+            assert_eq!(UnknownReason::IndexChanged.as_str(), "index-changed");
+            assert_eq!(
+                UnknownReason::DigestTableUnavailable.as_str(),
+                "digest-table-unavailable"
+            );
+        })
     }
 
     #[test]
     fn each_reason_has_its_own_line_with_a_stable_key_phrase() {
-        assert!(other_worktree_line("repo").contains("another worktree"));
-        assert!(index_changed_line("repo").contains("changed while"));
-        assert!(validation_budget_line("repo").contains("could not be verified"));
-        assert!(uncertifiable_line("repo").contains("rebuild with devscout map"));
+        crate::test_process::run_test(None, || {
+            assert!(other_worktree_line("repo").contains("another worktree"));
+            assert!(index_changed_line("repo").contains("changed while"));
+            assert!(validation_budget_line("repo").contains("could not be verified"));
+            assert!(uncertifiable_line("repo").contains("rebuild with devscout map"));
+        })
     }
 
     #[test]
     fn the_stale_line_keeps_the_legacy_shape() {
-        assert_eq!(
+        crate::test_process::run_test(None, || {
+            assert_eq!(
             stale_line("repo", "abcdef0123", "1234567890", 2),
             "devscout: index for repo is stale (indexed at abcdef0, HEAD 1234567; 2 changed files) — rebuild with devscout map"
         );
+        })
     }
 }

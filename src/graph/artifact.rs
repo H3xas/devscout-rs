@@ -95,11 +95,13 @@ pub struct GraphName {
     /// The kind value.
     pub kind: String,
     /// The file value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line value.
     pub line: usize,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     /// The owner value.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
     pub owner: String,
 }
 
@@ -143,7 +145,12 @@ fn is_not_test(b: &bool) -> bool {
 /// schema-2 graph is READABLE (the two new `edges_by_kind` counters default to
 /// 0 and no edge of either new kind can be present) but it is missing facts
 /// the query layer now reports, so it gets rebuilt rather than trusted.
-pub const GRAPH_SCHEMA_VERSION: u32 = 3;
+/// Source identities use the canonical native-byte path representation. Older
+/// graphs require a rebuild because their path spellings cannot prove identity.
+pub const GRAPH_SCHEMA_VERSION: u32 = 5;
+
+/// The first schema whose inbound edges carry the `inside` marker.
+pub const INSIDE_MARKER_SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Represents `Graph`.
@@ -186,8 +193,34 @@ pub struct Graph {
 
 /// Reads and deserializes the repository graph, returning `None` on failure.
 pub fn read_graph(root: &Path) -> Option<Graph> {
-    let text = fs::read_to_string(graph_json_path(root)).ok()?;
-    serde_json::from_str(&text).ok()
+    read_graph_for_reuse(root).ok().flatten()
+}
+
+pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>> {
+    let Ok(bytes) = fs::read(graph_json_path(root)) else {
+        return Ok(None);
+    };
+    match serde_json::from_slice::<Graph>(&bytes) {
+        Ok(graph) => Ok((graph.schema_version == GRAPH_SCHEMA_VERSION).then_some(graph)),
+        Err(error)
+            if error
+                .to_string()
+                .contains(crate::repo_path::INVALID_ENCODING) =>
+        {
+            #[derive(Deserialize)]
+            struct Header {
+                schema_version: u32,
+            }
+            if serde_json::from_slice::<Header>(&bytes)
+                .is_ok_and(|header| header.schema_version == GRAPH_SCHEMA_VERSION)
+            {
+                Err(std::io::Error::other(crate::repo_path::INVALID_ENCODING))
+            } else {
+                Ok(None)
+            }
+        }
+        Err(_) => Ok(None),
+    }
 }
 
 pub(crate) fn write_graph(root: &Path, graph: &Graph) -> io::Result<()> {

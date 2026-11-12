@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><!--<ImplicitUsings>enable</ImplicitUsings>--><ImplicitUsings> false </ImplicitUsings></PropertyGroup><!--<ItemGroup><Using Include="Fixture.Comment"/></ItemGroup>--><ItemGroup Condition=" &apos;a&apos; == &apos;A&apos; "><Using Include = 'Fixture.Entity' /></ItemGroup></Project>

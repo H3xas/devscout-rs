@@ -6,8 +6,9 @@ use super::argument_types::{materialize, substitute_receiver_type};
 use super::arity::{call_arity, method_call_admits};
 use super::edges::type_probe;
 use super::index::{DefIndex, MethodOverloadParams};
-use super::ladder::{resolve_ref, Resolution};
+use super::ladder::{resolve_ref_with_alias_eligibility, Resolution};
 use super::lambda_arity::{lambda_arity_admits, lambda_overload_admits};
+use super::levels::AliasEligibility;
 use super::members::inheritance_walk_find;
 use super::scope::FileContext;
 
@@ -28,11 +29,15 @@ pub(super) fn call_admits(
         return method_call_admits(index, idx, member, call)
             && lambda_arity_admits(index, contexts, idx, Some(member), r);
     };
-    overloads.iter().any(|overload| {
-        overload_count_admits(overload, call.values, call.type_args)
-            && lambda_overload_admits(index, contexts, idx, overload, r)
-            && argument_positions_admit(index, contexts, idx, overload, r, source_file)
-    })
+    // An explicit interface implementation is not a candidate for a call on
+    // the declaring type, so it cannot admit one.
+    super::explicit_overloads::lookup(overloads)
+        .into_iter()
+        .any(|overload| {
+            overload_count_admits(overload, call.values, call.type_args)
+                && lambda_overload_admits(index, contexts, idx, overload, r)
+                && argument_positions_admit(index, contexts, idx, overload, r, source_file)
+        })
 }
 
 fn overload_count_admits(
@@ -183,6 +188,12 @@ impl<'a> CompareContext<'a> {
 }
 
 fn can_accept(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
+    if super::descriptor_input::parse_descriptor(arg).is_none()
+        || super::descriptor_input::parse_descriptor(param.strip_prefix("this ").unwrap_or(param))
+            .is_none()
+    {
+        return arg == param;
+    }
     if accepts(cx, &canonical_primitives(arg), &canonical_primitives(param)) {
         return true;
     }
@@ -225,7 +236,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     let arg_head = descriptor_head(arg);
     let param_head = descriptor_head(param);
     if arg_head == param_head {
-        return same_head_admits(cx, arg, param, arg_head);
+        return same_head_admits(cx, arg, param);
     }
     if numeric(arg_head) && numeric(param_head) {
         return true;
@@ -236,7 +247,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
         source_file,
         r.namespace.as_deref().unwrap_or_default(),
         &r.outer_types,
-        arg_head,
+        arg,
     );
     let param_def = resolve_type(
         index,
@@ -244,7 +255,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
         param_file,
         &index.defs[idx].namespace,
         &[],
-        param_head,
+        param,
     );
     if let (Some(a), Some(p)) = (arg_def, param_def) {
         if inheritance_walk_find(index, contexts, a, |candidate| candidate == p).is_some() {
@@ -277,7 +288,7 @@ fn accepts(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     true
 }
 
-fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str) -> bool {
+fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str) -> bool {
     if !arg.contains('<') || !param.contains('<') {
         return true;
     }
@@ -292,7 +303,7 @@ fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str)
         cx.source_file,
         cx.reference.namespace.as_deref().unwrap_or_default(),
         &cx.reference.outer_types,
-        head,
+        arg,
     );
     let p = resolve_type(
         cx.index,
@@ -300,7 +311,7 @@ fn same_head_admits(cx: &CompareContext<'_>, arg: &str, param: &str, head: &str)
         cx.param_file,
         &cx.index.defs[cx.owner_idx].namespace,
         &[],
-        head,
+        param,
     );
     let declines = matches!((a,p), (Some(a),Some(p)) if a == p
         && !cx.index.member_lists[a].type_params.is_empty()
@@ -378,7 +389,7 @@ fn canonical(
         .iter()
         .map(|argument| canonical(cx, argument, file, ns, outer))
         .collect::<Option<Vec<Canon>>>()?;
-    if let Some(idx) = resolve_type(cx.index, cx.contexts, file, ns, outer, head) {
+    if let Some(idx) = resolve_type(cx.index, cx.contexts, file, ns, outer, descriptor) {
         return Some(Canon::Generic(
             format!("@{}", cx.index.defs[idx].id),
             arguments,
@@ -391,6 +402,7 @@ fn canonical(
     if let Some(target) = cx
         .contexts
         .get(file)
+        .filter(|_| arguments.is_empty())
         .and_then(|ctx| ctx.aliases.get(head))
         .cloned()
     {
@@ -402,10 +414,10 @@ fn canonical(
             outer,
         );
     }
-    if bare_head(head) == "Nullable" && arguments.len() == 1 && suffix.is_empty() {
+    if bcl_name(head) == Some("Nullable") && arguments.len() == 1 && suffix.is_empty() {
         return arguments.into_iter().next();
     }
-    if bare_head(head) == "dynamic" {
+    if bcl_name(head) == Some("dynamic") {
         return Some(Canon::Generic(
             "object".to_string(),
             Vec::new(),
@@ -423,67 +435,39 @@ fn bare_head(head: &str) -> &str {
     head.rsplit('.').next().unwrap_or(head)
 }
 
+// The resolver reads only `System` as the BCL namespace, so a name it roots
+// there may lose its qualifier: a descriptor already dropped the other side's.
+fn rooted_in_system(name: &str) -> bool {
+    name.split('.').next() == Some("System")
+}
+
+// The BCL name a head spells: a bare name, or the last segment of a name rooted
+// in `System`. A name under any other namespace spells no BCL type.
+fn bcl_name(head: &str) -> Option<&str> {
+    (!head.contains('.') || rooted_in_system(head)).then(|| bare_head(head))
+}
+
 // `Head<A,B>[]` split into its head text, its top-level type arguments and the
 // array suffix after the argument list. `None` -- no spelling claim -- for a
 // head that is not a name, an unbalanced argument list, an empty argument and
 // text after the list that is not an array suffix.
 fn split_descriptor(descriptor: &str) -> Option<(&str, Vec<&str>, &str)> {
-    let open = match descriptor.find('<') {
-        Some(at) => at,
-        None => descriptor.find('[').unwrap_or(descriptor.len()),
-    };
-    let (head, rest) = descriptor.split_at(open);
-    if head.is_empty() || !head.chars().all(is_name_char) {
-        return None;
-    }
-    if !rest.starts_with('<') {
-        return is_array_suffix(rest).then_some((head, Vec::new(), rest));
-    }
-    let mut depth = 0usize;
-    let mut arguments = Vec::new();
-    let mut start = 1;
-    for (at, ch) in rest.char_indices() {
-        match ch {
-            '<' => depth += 1,
-            '>' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    let last = &rest[start..at];
-                    if last.is_empty() {
-                        return None;
-                    }
-                    arguments.push(last);
-                    let suffix = &rest[at + ch.len_utf8()..];
-                    return is_array_suffix(suffix).then_some((head, arguments, suffix));
-                }
-            }
-            ',' if depth == 1 => {
-                let argument = &rest[start..at];
-                if argument.is_empty() {
-                    return None;
-                }
-                arguments.push(argument);
-                start = at + ch.len_utf8();
-            }
-            _ => {}
-        }
-    }
-    None
+    let parsed = super::descriptor_input::parse_descriptor(descriptor)?;
+    (!matches!(parsed.head, "?" | "*")).then_some((parsed.head, parsed.args, parsed.suffix))
 }
 
 fn is_name_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.')
+    ch.is_alphanumeric() || matches!(ch, '_' | '.')
 }
 
-fn is_array_suffix(text: &str) -> bool {
-    text.chars().all(|ch| matches!(ch, '[' | ']'))
-}
-
-// An alias target rendered the way `type_descriptor` renders a type: every
-// dotted name reduced to its last segment, an alias qualifier (`global::Ns.T`)
-// dropped with its namespace, spacing removed, CLR primitive names as
-// keywords. The in-graph reading rewrites only a name the target writes
-// `System.`-qualified and leaves a bare one for `canonical` to resolve.
+// An alias target as text `canonical` can compare: an alias qualifier
+// (`global::Ns.T`) dropped, spacing removed, a name rooted in `System` reduced
+// to its last segment the way `type_descriptor` renders it, CLR primitive names
+// as keywords. Any other dotted name keeps its written text, so `canonical`
+// resolves it by that text or keeps it as an external name that matches only
+// the same text, never a type that shares its last segment. The in-graph
+// reading rewrites only a name the target writes `System.`-qualified and
+// leaves a bare one for `canonical` to resolve.
 fn normalize_alias_target(target: &str, reading: Reading) -> String {
     let mut out = String::with_capacity(target.len());
     let mut token = String::new();
@@ -514,19 +498,24 @@ fn normalize_alias_target(target: &str, reading: Reading) -> String {
 }
 
 fn flush_segment(out: &mut String, token: &mut String, reading: Reading) {
-    if !token.is_empty() {
-        let qualified_keyword = (reading == Reading::InGraph && token.starts_with("System."))
+    if token.is_empty() {
+        return;
+    }
+    if rooted_in_system(token) {
+        let qualified_keyword = (reading == Reading::InGraph)
             .then(|| primitive_keyword(token))
             .flatten();
         out.push_str(qualified_keyword.unwrap_or_else(|| bare_head(token)));
-        token.clear();
+    } else {
+        out.push_str(token);
     }
+    token.clear();
 }
 
 fn drop_last_segment(out: &mut String) {
-    let cut = out
-        .rfind(|ch: char| !is_name_char(ch))
-        .map_or(0, |at| at + 1);
+    let cut = out.rfind(|ch: char| !is_name_char(ch)).map_or(0, |at| {
+        at + out[at..].chars().next().map_or(0, char::len_utf8)
+    });
     out.truncate(cut);
 }
 
@@ -547,7 +536,7 @@ fn marked_handler(
     ns: &str,
     param: &str,
 ) -> bool {
-    resolve_type(index, contexts, param_file, ns, &[], descriptor_head(param)).is_some_and(|idx| {
+    resolve_type(index, contexts, param_file, ns, &[], param).is_some_and(|idx| {
         index.member_lists[idx]
             .method_params
             .contains_key(crate::extract::INTERPOLATED_HANDLER_MARK)
@@ -560,21 +549,26 @@ fn resolve_type(
     file: &str,
     ns: &str,
     outer: &[String],
-    name: &str,
+    descriptor: &str,
 ) -> Option<usize> {
     let ctx = contexts.get(file)?;
-    let probe = type_probe(name, ns, outer);
-    match resolve_ref(&probe, &ctx.usings, ns, index, &ctx.aliases, contexts) {
+    let (head, arguments, _) = split_descriptor(descriptor)?;
+    let probe = type_probe(head, ns, outer);
+    match resolve_ref_with_alias_eligibility(
+        &probe,
+        &ctx.usings,
+        ns,
+        index,
+        contexts,
+        AliasEligibility::from_written_arity(Some(arguments.len())),
+    ) {
         Resolution::Resolved(found, _) => Some(found),
         _ => None,
     }
 }
 
 fn descriptor_head(descriptor: &str) -> &str {
-    descriptor
-        .split(['<', '[', '?'])
-        .next()
-        .unwrap_or(descriptor)
+    super::receiver::descriptor_head(descriptor)
 }
 
 fn numeric(name: &str) -> bool {
@@ -645,8 +639,9 @@ fn graph_declares_primitive_name(index: &DefIndex) -> bool {
         .any(|(name, _)| index.simple_name_to_defs.contains_key(*name))
 }
 
-fn canonical_primitives(descriptor: &str) -> String {
-    rewrite_names(descriptor, |token| {
+pub(super) fn canonical_primitives(descriptor: &str) -> String {
+    let input = super::descriptor_input::tight_input(descriptor);
+    rewrite_names(input.as_deref().unwrap_or(descriptor), |token| {
         primitive_keyword(token).unwrap_or(token)
     })
 }
@@ -661,7 +656,8 @@ fn in_graph_primitives(cx: &CompareContext<'_>, descriptor: &str, side: Side) ->
         return None;
     }
     let (file, ns, outer) = cx.scope(side);
-    Some(rewrite_names(descriptor, |token| {
+    let input = super::descriptor_input::tight_input(descriptor)?;
+    Some(rewrite_names(&input, |token| {
         match primitive_keyword(token) {
             Some(keyword)
                 if token.starts_with("System.")
@@ -675,33 +671,7 @@ fn in_graph_primitives(cx: &CompareContext<'_>, descriptor: &str, side: Side) ->
 }
 
 fn balanced_arguments(descriptor: &str) -> bool {
-    let mut depth = 0usize;
-    let mut empty = false;
-    for ch in descriptor.chars().filter(|ch| !ch.is_whitespace()) {
-        match ch {
-            '<' => {
-                depth += 1;
-                empty = true;
-            }
-            ',' if depth > 0 => {
-                if empty {
-                    return false;
-                }
-                empty = true;
-            }
-            '>' => {
-                if empty {
-                    return false;
-                }
-                let Some(outer) = depth.checked_sub(1) else {
-                    return false;
-                };
-                depth = outer;
-            }
-            _ => empty = false,
-        }
-    }
-    depth == 0
+    super::descriptor_input::parse_descriptor(descriptor).is_some()
 }
 
 fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t str) -> String {
@@ -709,9 +679,9 @@ fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t
     let mut rest = descriptor;
     while !rest.is_empty() {
         let token_len = rest
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.'))
-            .count();
+            .char_indices()
+            .find(|(_, ch)| !is_name_char(*ch))
+            .map_or(rest.len(), |(at, _)| at);
         if token_len > 0 {
             result.push_str(rename(&rest[..token_len]));
             rest = &rest[token_len..];
@@ -722,4 +692,35 @@ fn rewrite_names<'t>(descriptor: &'t str, mut rename: impl FnMut(&'t str) -> &'t
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_alias_ac_4_unparseable_descriptors_make_no_canonical_claim() {
+        let index = super::super::index::build_def_index(&[]);
+        let contexts = HashMap::new();
+        let reference = super::super::index::name_probe("Box".into(), "App", vec![]);
+        let cx = CompareContext {
+            index: &index,
+            contexts: &contexts,
+            source_file: "Site.cs",
+            param_file: "Types.cs",
+            reference: &reference,
+            owner_idx: 0,
+            reading: Reading::Keyword,
+        };
+        for descriptor in [
+            "Box<>",
+            "Box<int",
+            "Box<int,>",
+            "Envelope<Box<>>",
+            "Box<int>tail",
+        ] {
+            assert!(canonical(&cx, descriptor, "Site.cs", "App", &[]).is_none());
+        }
+        assert!(canonical(&cx, "Box<int>[]", "Site.cs", "App", &[]).is_some());
+    }
 }

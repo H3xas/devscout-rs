@@ -1,3 +1,4 @@
+use super::text::{semantic_child, semantic_children, ChildMode};
 use tree_sitter::Node;
 
 use super::rs_paths::path_segments;
@@ -67,7 +68,7 @@ fn attributes(node: Node, src: &[u8]) -> Vec<Attr> {
     let mut current = node.prev_sibling();
     while let Some(prev) = current {
         match prev.kind() {
-            "attribute_item" => items.extend(prev.named_child(0)),
+            "attribute_item" => items.extend(semantic_child(prev, 0, ChildMode::Named)),
             "line_comment" | "block_comment" => {}
             _ => break,
         }
@@ -84,8 +85,7 @@ fn attributes(node: Node, src: &[u8]) -> Vec<Attr> {
 // A plain `#[...]` attribute: its path is a path node, then an `arguments`
 // token tree or a `value` expression.
 fn plain(attribute: Node, src: &[u8], out: &mut Vec<Attr>) {
-    let Some(path) = attribute
-        .named_child(0)
+    let Some(path) = semantic_child(attribute, 0, ChildMode::Named)
         .and_then(|p| path_segments(p, src))
         .map(|segs| segs.into_iter().map(|s| s.text).collect::<Vec<_>>())
     else {
@@ -137,8 +137,9 @@ fn expand(tree: Node, src: &[u8], out: &mut Vec<Attr>) {
 // one or more attributes, a trailing comma allowed. `None` for any other
 // shape.
 fn split(tree: Node) -> Option<Vec<Vec<Node>>> {
-    let mut cursor = tree.walk();
-    let tokens: Vec<Node> = tree.children(&mut cursor).collect();
+    let tokens: Vec<Node> = semantic_children(tree, ChildMode::All)
+        .into_iter()
+        .collect();
     if tokens.len() < 2 || tokens[0].kind() != "(" || tokens[tokens.len() - 1].kind() != ")" {
         return None;
     }

@@ -7,10 +7,17 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
 ## Cutting a release
 
 1. Update `CHANGELOG.md` (move `[Unreleased]` into a dated `[x.y.z]` section) and bump the
-   `version` in `Cargo.toml` in the same commit. Refresh `Cargo.lock` with
-   `cargo update -p devscout-rs --offline`, and update the release named in the benchmark note
-   in `docs/benchmarks/README.md` so the scorecard says whether this release changes resolver
-   output.
+   `version` in `Cargo.toml` in the same commit. Bump the `version` in
+   `docs/reference/support-matrix.json` to the same value, then regenerate its page and the
+   README block with `BLESS=1 cargo test --test support_matrix`. Add the `[x.y.z]` compare-link
+   definition and change the `[Unreleased]` definition to compare the new tag with `HEAD`. Check
+   that each user step has its `### Upgrade` entry. For each open row of the deprecation ledger
+   in `docs/reference/stability.md` that is due at this version, settle the row. Remove the
+   surface and mark the row `removed`, or record Go or Drop for an Experimental row.
+   `cargo test --test stability_policy` fails after the version bump until every due row is
+   settled. Refresh `Cargo.lock` with `cargo update -p devscout-rs --offline`, and update the
+   release named in the benchmark note in `docs/benchmarks/README.md` so the scorecard says
+   whether this release changes resolver output.
 2. Merge that to `main`, then push a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
    A release branch that touches anything under `.github/workflows/` cannot be pushed over
@@ -20,8 +27,8 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
    (`git@github.com:H3xas/devscout-rs.git`), or run `gh auth refresh -h github.com -s workflow`.
 3. The `Release` workflow builds Linux/macOS/Windows binaries, signs each with cosign
    (keyless), attests build provenance for each, generates a CycloneDX SBOM, and attaches
-   all of it — plus the pre-existing `.sha256` sidecars — to the GitHub Release created for
-   that tag. It never publishes to crates.io on its own.
+   all of it — plus the pre-existing `.sha256` sidecars and `support-matrix.json` — to the
+   GitHub Release created for that tag. It never publishes to crates.io on its own.
 4. To publish the same version to crates.io, run the `Release` workflow manually
    (`workflow_dispatch`) against the `vX.Y.Z` tag with the `publish` input set to `true`.
    This requires the one-time Trusted Publishing setup below to already be in place.
