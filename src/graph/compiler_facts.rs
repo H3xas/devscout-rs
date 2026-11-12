@@ -101,8 +101,16 @@ pub fn admit_and_publish(
     expected: &AdmissionExpectations,
 ) -> Result<AdmittedFacts, PublishError> {
     let facts = admit::admit(candidate_bytes, expected)?;
-    atomic_write_bytes(&paths::compiler_facts_json_path(root), &facts.bytes)
-        .map_err(PublishError::Io)?;
+    let store = crate::index_store::IndexStore::resolve(root).map_err(PublishError::Io)?;
+    let _claim = crate::index_store::claim::Claim::acquire(&store).map_err(PublishError::Io)?;
+    if store.admin.is_some() && crate::manifest::git_head(root) != expected.head_sha {
+        return Err(RefusalReason::SourceSnapshotMismatch.into());
+    }
+    atomic_write_bytes(
+        &paths::compiler_facts_json_path(root).map_err(PublishError::Io)?,
+        &facts.bytes,
+    )
+    .map_err(PublishError::Io)?;
     paths::remove_superseded_compiler_facts(root);
     Ok(facts)
 }
@@ -113,7 +121,7 @@ pub fn admit_and_publish(
 /// this artifact is auxiliary and its absence is the ordinary "no engine
 /// ever ran here" state, not an error.
 pub fn read_compiler_facts(root: &Path) -> Option<AdmittedFacts> {
-    let bytes = fs::read(paths::compiler_facts_json_path(root)).ok()?;
+    let bytes = fs::read(paths::compiler_facts_json_path(root).ok()?).ok()?;
     let header = artifact::parse_header(&bytes).ok()?;
     Some(AdmittedFacts { header, bytes })
 }

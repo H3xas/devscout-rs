@@ -47,7 +47,10 @@ pub(super) fn offer_permitted(root: &Path, file_path: &Path, rel: &str, head: &s
     if record.indexed_head.as_deref() != Some(head) {
         return false;
     }
-    if record::ArtifactIdentity::of(&graph_json_path(root)) != record.artifacts.graph {
+    let Ok(graph_path) = graph_json_path(root) else {
+        return false;
+    };
+    if record::ArtifactIdentity::of(&graph_path) != record.artifacts.graph {
         return false;
     }
     let Some(table) = record::read_digests(root) else {

@@ -219,7 +219,12 @@ fn legacy_index_with_no_index_state_json_prints_no_warning_and_does_not_crash() 
     crate::test_process::run_test(None, || {
         let (fx, _sha) = Fixture::build("legacy");
         // Simulate an index built before the sidecar existed.
-        let state_path = fx.root.join(".git").join("scout").join("index-state.json");
+        let state_path = fx
+            .root
+            .join(".git")
+            .join("scout")
+            .join("index")
+            .join("index-state.json");
         assert!(
             state_path.exists(),
             "map must have written the sidecar: {state_path:?}"
@@ -297,7 +302,12 @@ fn a_modified_indexed_file_head_unchanged_carries_one_changed_file_on_json() {
 fn legacy_index_with_no_index_state_json_carries_freshness_unknown_on_json() {
     crate::test_process::run_test(None, || {
         let (fx, _sha) = Fixture::build("legacy-json");
-        let state_path = fx.root.join(".git").join("scout").join("index-state.json");
+        let state_path = fx
+            .root
+            .join(".git")
+            .join("scout")
+            .join("index")
+            .join("index-state.json");
         fs::remove_file(&state_path).unwrap();
 
         let out = fx.run(&["refs", "IWidget", "--json"]);

@@ -364,6 +364,8 @@ fn map_with_extractor(
     // `map` runs over one repository serialize here rather than interleave. The
     // marker follows at once, so the run that holds the lock is the run every
     // other process sees.
+    let store = crate::index_store::IndexStore::resolve(root)?;
+    crate::index_store::cleanup::sweep(&store);
     let mut session = freshness::publish::begin(root)?;
 
     // The prior record is read once, just before the marker replaces it, and
@@ -635,7 +637,8 @@ fn map_locked(
     // owed enriched-lane record, or a graph this run cannot certify as its own:
     // a graph.json another worktree (or an older build) rewrote is not evidence
     // about this worktree's files, however unchanged the fragments index looks.
-    let graph_on_disk = freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root));
+    let graph_on_disk =
+        freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root).unwrap());
     let graph_trusted = prior_mine
         && prior_record
             .as_ref()

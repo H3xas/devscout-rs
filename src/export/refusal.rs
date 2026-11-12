@@ -95,3 +95,9 @@ impl ExportRefusal {
         ]
     }
 }
+
+impl From<std::io::Error> for ExportRefusal {
+    fn from(error: std::io::Error) -> Self {
+        Self::ArtifactUnreadable(error.to_string())
+    }
+}

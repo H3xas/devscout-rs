@@ -91,8 +91,10 @@ fn dirname(p: &Path) -> PathBuf {
 fn climb(dir: &Path, marker: &str) -> Option<PathBuf> {
     let mut current = dir.to_path_buf();
     loop {
-        if current.join(marker).exists() {
-            return Some(current);
+        match fs::symlink_metadata(current.join(marker)) {
+            Ok(_) => return Some(current),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Some(current),
         }
         let parent = dirname(&current);
         if parent == current {

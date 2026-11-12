@@ -101,7 +101,7 @@ pub(crate) fn read_fragment_pair(root: &Path) -> FragmentPair {
 
 pub(crate) fn read_fragment_pair_for_reuse(root: &Path) -> io::Result<FragmentPair> {
     let mut texts = Vec::new();
-    for path in [fragments_cache_path(root), fragments_index_path(root)] {
+    for path in [fragments_cache_path(root)?, fragments_index_path(root)?] {
         let Ok(text) = fs::read_to_string(path) else {
             return Ok(FragmentPair::default());
         };
@@ -141,7 +141,7 @@ pub(crate) fn write_fragments_cache(
     cache: &OrderedMap<FragmentCacheEntry>,
 ) -> io::Result<()> {
     atomic_write_json(
-        &fragments_cache_path(root),
+        &fragments_cache_path(root)?,
         &OwnerStamped::of(root, cache.clone()),
     )
 }
@@ -159,7 +159,7 @@ pub(crate) fn write_fragments_index(
     for (rel, entry) in cache.iter() {
         index.insert(rel.clone(), entry.mtime);
     }
-    atomic_write_json(&fragments_index_path(root), &OwnerStamped::of(root, index))
+    atomic_write_json(&fragments_index_path(root)?, &OwnerStamped::of(root, index))
 }
 
 /// Whether the fragments index is stale for the given graph files (any key
@@ -235,8 +235,8 @@ pub(crate) fn read_fragments_messaging(
     root: &Path,
     owner: &str,
 ) -> Result<Vec<(String, FragMessaging)>, StrictCacheError> {
-    let path = fragments_cache_path(root);
-    let index_path = fragments_index_path(root);
+    let path = fragments_cache_path(root).map_err(|_| StrictCacheError::Unreadable)?;
+    let index_path = fragments_index_path(root).map_err(|_| StrictCacheError::Unreadable)?;
     let before = crate::freshness::record::ArtifactIdentity::of(&path);
     let index_before = crate::freshness::record::ArtifactIdentity::of(&index_path);
     let text = fs::read_to_string(&path).map_err(|_| StrictCacheError::Missing)?;
@@ -268,7 +268,9 @@ pub(crate) fn read_fragments_messaging(
 /// current one's path -- what tells a missing current-generation cache apart
 /// from an index this build does not know how to read.
 pub(crate) fn superseded_cache_present(root: &Path) -> bool {
-    let current = fragments_cache_path(root);
+    let Ok(current) = fragments_cache_path(root) else {
+        return false;
+    };
     let Some(dir) = current.parent().map(Path::to_path_buf) else {
         return false;
     };

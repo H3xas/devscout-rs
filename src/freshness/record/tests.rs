@@ -49,9 +49,9 @@ fn a_record_round_trips() {
 fn the_legacy_shape_is_uncertifiable() {
     crate::test_process::run_test(None, || {
         let dir = scratch("legacy");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
+        fs::create_dir_all(state_dir(&dir).unwrap()).unwrap();
         fs::write(
-        record_path(&dir),
+        record_path(&dir).unwrap(),
         r#"{"head": "abc", "dirty": false, "indexed_at": "x", "file_count": 1, "dirty_indexed_files": []}"#,
     )
     .unwrap();
@@ -63,10 +63,10 @@ fn the_legacy_shape_is_uncertifiable() {
 fn a_missing_required_field_is_uncertifiable() {
     crate::test_process::run_test(None, || {
         let dir = scratch("missing-field");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
+        fs::create_dir_all(state_dir(&dir).unwrap()).unwrap();
         let mut value = serde_json::to_value(sample()).unwrap();
         value.as_object_mut().unwrap().remove("owner");
-        fs::write(record_path(&dir), value.to_string()).unwrap();
+        fs::write(record_path(&dir).unwrap(), value.to_string()).unwrap();
         assert_eq!(read_record(&dir), RecordState::Uncertifiable);
     })
 }
@@ -75,8 +75,8 @@ fn a_missing_required_field_is_uncertifiable() {
 fn corrupt_bytes_are_uncertifiable_not_missing() {
     crate::test_process::run_test(None, || {
         let dir = scratch("corrupt");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        fs::write(record_path(&dir), "{not json").unwrap();
+        fs::create_dir_all(state_dir(&dir).unwrap()).unwrap();
+        fs::write(record_path(&dir).unwrap(), "{not json").unwrap();
         assert_eq!(read_record(&dir), RecordState::Uncertifiable);
     })
 }
@@ -130,7 +130,11 @@ fn the_digest_table_round_trips_and_rejects_another_format() {
         assert_eq!(read.generation, "gen");
         assert_eq!(read.files, files);
 
-        fs::write(digest_path(&dir), r#"{"format":"other","version":1}"#).unwrap();
+        fs::write(
+            digest_path(&dir).unwrap(),
+            r#"{"format":"other","version":1}"#,
+        )
+        .unwrap();
         assert!(read_digests(&dir).is_none());
     })
 }
@@ -161,7 +165,7 @@ fn map_in_progress_ac_3_a_restore_puts_the_bytes_back() {
 
         restore_record(&dir, &prior).unwrap();
 
-        assert_eq!(&fs::read(record_path(&dir)).unwrap(), bytes);
+        assert_eq!(&fs::read(record_path(&dir).unwrap()).unwrap(), bytes);
         assert_eq!(read_record(&dir), RecordState::Published(Box::new(record)));
     })
 }
@@ -178,7 +182,7 @@ fn map_in_progress_ac_3_a_restore_of_no_record_removes_the_marker_only() {
         restore_record(&dir, &prior).unwrap();
         restore_record(&dir, &prior).unwrap();
 
-        assert!(!record_path(&dir).exists());
+        assert!(!record_path(&dir).unwrap().exists());
         assert_eq!(read_digests(&dir).unwrap().generation, "gen");
     })
 }
@@ -187,14 +191,14 @@ fn map_in_progress_ac_3_a_restore_of_no_record_removes_the_marker_only() {
 fn map_in_progress_ac_3_an_unreadable_record_is_not_restored() {
     crate::test_process::run_test(None, || {
         let dir = scratch("restore-unreadable");
-        fs::create_dir_all(record_path(&dir)).unwrap();
+        fs::create_dir_all(record_path(&dir).unwrap()).unwrap();
         let prior = read_record_file(&dir);
         assert_eq!(prior, RecordFile::Unreadable);
         assert_eq!(prior.state(), RecordState::Missing);
         assert_eq!(read_record(&dir), RecordState::Missing);
 
         restore_record(&dir, &prior).expect_err("unknown bytes cannot be restored");
-        assert!(record_path(&dir).is_dir());
+        assert!(record_path(&dir).unwrap().is_dir());
     })
 }
 
@@ -202,8 +206,8 @@ fn map_in_progress_ac_3_an_unreadable_record_is_not_restored() {
 fn a_record_that_is_not_utf8_reads_as_missing() {
     crate::test_process::run_test(None, || {
         let dir = scratch("not-utf8");
-        fs::create_dir_all(state_dir(&dir)).unwrap();
-        fs::write(record_path(&dir), [0xff, 0xfe, b'{']).unwrap();
+        fs::create_dir_all(state_dir(&dir).unwrap()).unwrap();
+        fs::write(record_path(&dir).unwrap(), [0xff, 0xfe, b'{']).unwrap();
         assert_eq!(read_record(&dir), RecordState::Missing);
         assert_eq!(read_record_file(&dir).state(), RecordState::Missing);
     })

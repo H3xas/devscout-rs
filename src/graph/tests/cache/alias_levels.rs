@@ -88,22 +88,28 @@ fn alias_levels_ac_6_a_prior_generation_fragment_is_not_reused_for_an_outer_bloc
         let stale = payload_without_the_alias_namespace();
 
         let warm = temp_dir("alias-levels-warm-v44-cache");
-        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        fs::create_dir_all(graph_dir(&warm).unwrap()).unwrap();
         plant_cache_pair(&warm, &stale, index, "-v44");
         let warm_graph = rebuild(&warm);
         assert_eq!(press_targets(&warm_graph), vec!["Lib.Live.Seal"]);
-        assert!(!graph_dir(&warm).join("fragments-v44.json").exists());
-        assert!(!graph_dir(&warm).join("fragments-index-v44.json").exists());
+        assert!(!graph_dir(&warm)
+            .unwrap()
+            .join("fragments-v44.json")
+            .exists());
+        assert!(!graph_dir(&warm)
+            .unwrap()
+            .join("fragments-index-v44.json")
+            .exists());
 
         let cold = temp_dir("alias-levels-cold-cache");
-        fs::create_dir_all(graph_dir(&cold)).unwrap();
+        fs::create_dir_all(graph_dir(&cold).unwrap()).unwrap();
         assert_eq!(press_targets(&warm_graph), press_targets(&rebuild(&cold)));
 
         // The same entry at the current generation is reused on its matching
         // mtime, and its alias then reads at compilation-unit level, where the
         // block's plain using answers first. The rename is what prevents that.
         let reused = temp_dir("alias-levels-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         assert_eq!(press_targets(&rebuild(&reused)), vec!["Lib.Old.Seal"]);
     })

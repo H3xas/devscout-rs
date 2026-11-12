@@ -113,7 +113,7 @@ fn qualified_path_tokens_ac_6_a_prior_generation_cache_is_re_extracted() {
         let stale = payload_with_the_raw_path_text();
 
         let warm = temp_dir("qualified-path-tokens-warm-v33-cache");
-        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        fs::create_dir_all(graph_dir(&warm).unwrap()).unwrap();
         plant_cache_pair(&warm, &stale, index, "-v33");
         let warm_graph = rebuild(&warm);
         assert_eq!(
@@ -121,10 +121,13 @@ fn qualified_path_tokens_ac_6_a_prior_generation_cache_is_re_extracted() {
         vec!["App.Middleware.Outbox.OutboxSendEndpoint"],
         "the v33 payload is not read, so this run re-parses the source and binds the written path"
     );
-        assert!(!graph_dir(&warm).join("fragments-v33.json").exists());
+        assert!(!graph_dir(&warm)
+            .unwrap()
+            .join("fragments-v33.json")
+            .exists());
 
         let cold = temp_dir("qualified-path-tokens-cold-cache");
-        fs::create_dir_all(graph_dir(&cold)).unwrap();
+        fs::create_dir_all(graph_dir(&cold).unwrap()).unwrap();
         let cold_graph = rebuild(&cold);
         assert_eq!(
             edge_targets(&warm_graph, false),
@@ -138,7 +141,7 @@ fn qualified_path_tokens_ac_6_a_prior_generation_cache_is_re_extracted() {
         // sharing that tail. That is the loss the rename prevents, so this half
         // fails the moment the generation bump is reverted.
         let reused = temp_dir("qualified-path-tokens-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         let reused_graph = rebuild(&reused);
         assert!(

@@ -4,9 +4,9 @@ use super::{digest_path, record_path, DIGESTS_VERSION, RECORD_VERSION};
 
 pub(crate) fn validate_path_encodings(root: &Path) -> io::Result<()> {
     for (path, version, fields) in [
-        (digest_path(root), DIGESTS_VERSION, &["files"][..]),
+        (digest_path(root)?, DIGESTS_VERSION, &["files"][..]),
         (
-            record_path(root),
+            record_path(root)?,
             RECORD_VERSION,
             &["dirty_at_map", "config_inputs"][..],
         ),

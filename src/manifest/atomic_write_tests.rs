@@ -11,7 +11,7 @@ fn temp_dir(label: &str) -> crate::test_process::TestPath {
 }
 
 fn candidates(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let path = manifest_path(root);
+    let path = manifest_path(root).unwrap();
     let dir = path
         .parent()
         .expect("the manifest has a parent")
@@ -107,7 +107,7 @@ fn atomic_write_ac_5_write_manifest_keeps_pretty_json_without_a_trailing_newline
 
         write_manifest(&root, &value).unwrap();
 
-        let path = manifest_path(&root);
+        let path = manifest_path(&root).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"{\n  \"a\": \"1\"\n}");
     })
 }

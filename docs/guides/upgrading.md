@@ -3,6 +3,22 @@
 [CHANGELOG.md](../../CHANGELOG.md) lists what each release changes. This guide covers the steps an
 upgrade can need.
 
+## Worktree-local indexes
+
+Each Git checkout now keeps an independent index under its Git administrative directory's
+`scout/index/`. Run `devscout map .` or your intended registered scopes in each worktree before
+querying it. An unmapped worktree does not read another worktree's index. Fragments are not shared.
+Regenerate or explicitly re-import compiler facts and imported edges in each selected worktree.
+
+The old common-directory index and Git-root `.scout` index files remain byte-for-byte intact;
+there is no automatic migration or legacy deletion. To roll back, switch binaries, remap the
+worktree you use and re-import your preserved attachment inputs. The old binary again uses its
+shared last-mapper index. Avoid running old and new binaries concurrently against one store.
+
+Successful `git worktree remove` reclaims the new index immediately. If you delete a checkout
+folder manually, the next map in a surviving worktree reclaims its orphan index. Locked entries,
+unreadable metadata and busy indexes are retained. See [Storage](../reference/storage.md).
+
 ## Artifact layout before 1.0
 
 While the version is `0.x`, minor bumps may change derived artifact layouts. Follow the release
@@ -65,7 +81,7 @@ Two consequences follow for an upgrade, and one for a downgrade:
   `no-index-state` and a note to re-run `map` until one runs. That `map` also re-extracts every
   file at the new cache generation.
 - **A query from a linked worktree reads `unknown` with reason `other-worktree`** until that
-  worktree runs its own `map`. Only the worktree that last mapped answers `fresh`.
+  worktree runs its own `map`. Each worktree maps and certifies its own local index.
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
   Leftover files the older build does not know about (`index-digests.json`, `map.lock`,

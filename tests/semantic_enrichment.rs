@@ -169,7 +169,7 @@ impl Fixture {
     }
 
     fn graph(&self) -> Value {
-        let path = graph::graph_json_path(&self.repo);
+        let path = graph::graph_json_path(&self.repo).unwrap();
         let text =
             fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
         serde_json::from_str(&text).expect("graph.json is valid JSON")
@@ -981,7 +981,7 @@ fn two_runs_from_the_same_admitted_artifact_are_byte_identical() {
         );
         fx.import(&candidate, true);
         fx.map();
-        let graph_path = graph::graph_json_path(&fx.repo);
+        let graph_path = graph::graph_json_path(&fx.repo).unwrap();
         let first = fs::read(&graph_path).expect("read graph.json");
 
         fx.map();
@@ -1462,8 +1462,8 @@ fn no_semantic_rolls_back_an_already_enriched_graph_on_an_unchanged_tree() {
         // the rollback run below reuses.
         let no_artifact = fx.map();
         assert!(no_artifact.status.success());
-        let no_artifact_graph =
-            fs::read(graph::graph_json_path(&fx.repo)).expect("read no-artifact graph.json");
+        let no_artifact_graph = fs::read(graph::graph_json_path(&fx.repo).unwrap())
+            .expect("read no-artifact graph.json");
 
         let lines = baseline_lines(&fx);
         let head = fx.head();
@@ -1506,7 +1506,7 @@ fn no_semantic_rolls_back_an_already_enriched_graph_on_an_unchanged_tree() {
             "map --no-semantic failed: {rollback:?}"
         );
         let rollback_bytes =
-            fs::read(graph::graph_json_path(&fx.repo)).expect("read rollback graph.json");
+            fs::read(graph::graph_json_path(&fx.repo).unwrap()).expect("read rollback graph.json");
         let rollback_graph: Value =
             serde_json::from_slice(&rollback_bytes).expect("graph.json is valid JSON");
         assert!(
@@ -1877,7 +1877,7 @@ fn compiler_discovered_edges_are_emitted_in_a_deterministic_order() {
         fx.import(&candidate, true);
 
         fx.map();
-        let graph_path = graph::graph_json_path(&fx.repo);
+        let graph_path = graph::graph_json_path(&fx.repo).unwrap();
         let first = fs::read(&graph_path).expect("read graph.json (first run)");
         fx.map();
         let second = fs::read(&graph_path).expect("read graph.json (second run)");

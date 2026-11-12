@@ -28,7 +28,11 @@ fn spawn_map(fx: &Fixture) -> test_process::TestChild {
 }
 
 fn lock_path(fx: &Fixture) -> test_process::TestPath {
-    fx.root.join(".git").join("scout").join("map.lock")
+    fx.root
+        .join(".git")
+        .join("scout")
+        .join("index")
+        .join("map.lock")
 }
 
 fn write_many(root: &Path, dir: &str, count: usize, body: &str) {

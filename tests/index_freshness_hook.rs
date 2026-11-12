@@ -427,3 +427,41 @@ fn nested_worktree_root_ac_4_concurrent_first_reads_prepare_nested_cache() {
         }
     })
 }
+
+#[test]
+fn worktree_index_ac_4_read_offers_remain_distinct_after_sibling_maps() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("local-hook-offers", BASELINE);
+        let linked = fx.add_worktree("linked");
+        let body = BASELINE[0].1.replace("IWidget", "ISibling");
+        fs::write(linked.join("src/IWidget.cs"), &body).unwrap();
+        assert!(fx
+            .run_in(&linked, &["init", "--no-hooks", "--no-map"])
+            .status
+            .success());
+        assert!(fx.run_in(&linked, &["map", "."]).status.success());
+        let linked_offer = hook_read(
+            &fx,
+            &linked,
+            &full_read_payload(&linked.join("src/IWidget.cs"), &body, "linked-local-offer"),
+        );
+        assert!(
+            offers(&linked_offer) && linked_offer.contains("ISibling"),
+            "{linked_offer}"
+        );
+        let main_offer = hook_read(
+            &fx,
+            &fx.root,
+            &full_read_payload(
+                &fx.root.join("src/IWidget.cs"),
+                BASELINE[0].1,
+                "main-local-offer",
+            ),
+        );
+        assert!(
+            offers(&main_offer) && main_offer.contains("IWidget"),
+            "{main_offer}"
+        );
+        assert!(!main_offer.contains("ISibling"));
+    });
+}

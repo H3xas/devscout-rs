@@ -8,8 +8,8 @@ use std::fs;
 fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-unchanged");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
-        fs::write(graph_json_path(&dir), b"{\"schema_version\":5,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
+        fs::write(graph_json_path(&dir).unwrap(), b"{\"schema_version\":5,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
         super::super::cache::write_fragments_cache(&dir, &OrderedMap::new()).unwrap();
         super::super::cache::write_fragments_index(&dir, &OrderedMap::new()).unwrap();
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
@@ -26,15 +26,15 @@ fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
 fn rebuild_graph_rebuilds_when_the_existing_graph_carries_an_older_schema_version() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-old-schema");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
-        fs::write(graph_json_path(&dir), b"{\"schema_version\":1,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
+        fs::write(graph_json_path(&dir).unwrap(), b"{\"schema_version\":1,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
         let RebuildOutcome::Rebuilt(graph) = outcome else {
             panic!("an older-schema graph must be rebuilt on the unchanged path");
         };
         assert_eq!(graph.schema_version, GRAPH_SCHEMA_VERSION);
         assert!(
-            fs::read_to_string(graph_json_path(&dir))
+            fs::read_to_string(graph_json_path(&dir).unwrap())
                 .unwrap()
                 .starts_with(r#"{"schema_version":5,"#),
             "and the rebuilt artifact carries the current version on disk"
@@ -48,8 +48,8 @@ fn rebuild_graph_rebuilds_when_the_existing_graph_carries_an_older_schema_versio
 fn rebuild_graph_rebuilds_when_the_existing_graph_is_too_short_to_carry_a_version() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-truncated");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
-        fs::write(graph_json_path(&dir), b"{").unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
+        fs::write(graph_json_path(&dir).unwrap(), b"{").unwrap();
         assert!(!graph_schema_is_current(&dir));
         assert!(matches!(
             rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap(),
@@ -135,13 +135,13 @@ fn rebuild_graph_without_a_lane_record_writes_the_same_bytes_as_no_decision() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-lane-absent");
         rebuild_graph(&dir, &[], &HashMap::new(), true, None, None).unwrap();
-        let no_decision = fs::read(graph_json_path(&dir)).unwrap();
+        let no_decision = fs::read(graph_json_path(&dir).unwrap()).unwrap();
 
         let absent = crate::semantic::decide_lane(&dir, false);
         assert!(absent.record().is_none());
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), true, None, Some(&absent)).unwrap();
         assert_eq!(outcome.lane(), None);
-        let with_absent = fs::read(graph_json_path(&dir)).unwrap();
+        let with_absent = fs::read(graph_json_path(&dir).unwrap()).unwrap();
         assert_eq!(with_absent, no_decision);
         assert!(!String::from_utf8(with_absent).unwrap().contains("\"lane\""));
     })
@@ -156,7 +156,7 @@ fn rebuild_graph_writes_a_due_lane_record_as_the_last_stats_key() {
             rebuild_graph(&dir, &[], &HashMap::new(), true, None, Some(&decision)).unwrap();
         let expected = LaneStats::not_applied(LaneReason::NoSemantic, None);
         assert_eq!(outcome.lane(), Some(&expected));
-        let text = fs::read_to_string(graph_json_path(&dir)).unwrap();
+        let text = fs::read_to_string(graph_json_path(&dir).unwrap()).unwrap();
         assert!(
         text.contains(r#""heuristic_by_tier":{"ext":0,"guess":0},"lane":{"state":"not-applied","reason":"no-semantic"}}"#),
         "{text}"
@@ -166,14 +166,14 @@ fn rebuild_graph_writes_a_due_lane_record_as_the_last_stats_key() {
 
 fn rebuild_artifacts(root: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
     [
-        graph_json_path(root),
-        fragments_cache_path(root),
-        fragments_index_path(root),
-        project_units_path(root),
-        rust_crates_path(root),
-        transport_inputs_path(root),
-        ts_inputs_path(root),
-        graph_dir(root).join("fragments-v1.json"),
+        graph_json_path(root).unwrap(),
+        fragments_cache_path(root).unwrap(),
+        fragments_index_path(root).unwrap(),
+        project_units_path(root).unwrap(),
+        rust_crates_path(root).unwrap(),
+        transport_inputs_path(root).unwrap(),
+        ts_inputs_path(root).unwrap(),
+        graph_dir(root).unwrap().join("fragments-v1.json"),
     ]
     .into_iter()
     .map(|path| {
@@ -206,11 +206,11 @@ fn fragment_recovery_ac_6_incomplete_builds_preserve_artifacts() {
                         )
                         .unwrap();
                         for path in [
-                            project_units_path(&dir),
-                            rust_crates_path(&dir),
-                            transport_inputs_path(&dir),
-                            ts_inputs_path(&dir),
-                            graph_dir(&dir).join("fragments-v1.json"),
+                            project_units_path(&dir).unwrap(),
+                            rust_crates_path(&dir).unwrap(),
+                            transport_inputs_path(&dir).unwrap(),
+                            ts_inputs_path(&dir).unwrap(),
+                            graph_dir(&dir).unwrap().join("fragments-v1.json"),
                         ] {
                             fs::write(path, b"retained sidecar").unwrap();
                         }

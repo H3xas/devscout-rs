@@ -118,7 +118,7 @@ fn settle(fx: &Fixture, scope: &str, message: &str) {
 
 // A cold map of the same tree: no record, no graph and no fragment cache.
 fn cold_view(fx: &Fixture, scope: &str) -> Value {
-    fs::remove_dir_all(fx.root.join(".git").join("scout")).expect("remove the index");
+    fs::remove_dir_all(fx.root.join(".git").join("scout").join("index")).expect("remove the index");
     let report = map(fx, scope);
     assert!(report.contains("graph rebuilt"), "{report}");
     ts_view(fx)
@@ -823,6 +823,7 @@ fn ts_config_inputs_ac_5_a_repository_with_no_typescript_writes_no_sidecar() {
             .root
             .join(".git")
             .join("scout")
+            .join("index")
             .join(layout::MANIFEST_FILE);
         let manifest_bytes = fs::read(&manifest).unwrap();
         let report = map(&fx, ".");

@@ -9,9 +9,10 @@
 //! Names of files that are superseded rather than written live with the code
 //! that retires them (`graph::paths::SUPERSEDED_CACHE_FILES`), not here.
 
-/// The artifact directory inside a repository's Git common directory, shared
-/// by every linked worktree.
+/// The storage parent below a Git administrative or common directory.
 pub const SCOUT_DIR: &str = "scout";
+
+pub(crate) const INDEX_DIR: &str = "index";
 
 /// The graph artifacts' subdirectory of [`SCOUT_DIR`].
 pub const GRAPH_DIR: &str = "graph";

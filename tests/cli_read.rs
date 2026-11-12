@@ -126,7 +126,11 @@ impl Fixture {
     // single-worktree clone -- this is where the fragments cache generation
     // files are asserted below.
     fn graph_dir(&self) -> test_process::TestPath {
-        self.root.join(".git").join("scout").join("graph")
+        self.root
+            .join(".git")
+            .join("scout")
+            .join("index")
+            .join("graph")
     }
 }
 

@@ -64,8 +64,8 @@ pub(super) fn indexed_root(label: &str) -> crate::test_process::TestPath {
     git(&root, &["config", "user.email", "test@example.com"]);
     git(&root, &["config", "user.name", "test"]);
 
-    let manifest = record::state_dir(&root).join("manifest.json");
-    fs::create_dir_all(record::state_dir(&root)).expect("create state dir");
+    let manifest = record::state_dir(&root).unwrap().join("manifest.json");
+    fs::create_dir_all(record::state_dir(&root).unwrap()).expect("create state dir");
     fs::write(
         &manifest,
         br#"{"path_encoding":"unix-hex-v1","entries":{}}"#,
@@ -105,7 +105,7 @@ pub(super) fn indexed_root(label: &str) -> crate::test_process::TestPath {
         dirty_at_map: Some(Vec::new()),
         config_inputs: BTreeMap::new(),
         artifacts: Artifacts {
-            graph: ArtifactIdentity::of(&crate::graph::graph_json_path(&root)),
+            graph: ArtifactIdentity::of(&crate::graph::graph_json_path(&root).unwrap()),
             manifest: ArtifactIdentity::of(&manifest),
         },
     };
@@ -405,7 +405,7 @@ fn fact_export_ac_6_a_record_removed_mid_run_refuses_as_index_changed() {
             "the hand-built index is readable"
         );
         let refusal = snapshot::load_bracketed(&root, &root, &mut |root| {
-            fs::remove_file(record::record_path(root)).expect("remove the record");
+            fs::remove_file(record::record_path(root).unwrap()).expect("remove the record");
         })
         .map(|_| ())
         .expect_err("a record that disappears under the run cannot be published");

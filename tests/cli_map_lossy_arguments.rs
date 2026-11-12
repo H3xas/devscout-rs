@@ -76,14 +76,14 @@ impl Fixture {
     }
 
     fn graph(&self) -> Vec<u8> {
-        fs::read(self.repo.join(".git/scout/graph/graph.json")).unwrap()
+        fs::read(self.repo.join(".git/scout/index/graph/graph.json")).unwrap()
     }
 
     fn assert_source_identity(&self, files: &[(&str, &[u8])]) {
         let digests = devscout_rs::freshness::record::read_digests(&self.repo).unwrap();
         let index: Value = serde_json::from_slice(
             &fs::read(self.repo.join(format!(
-                ".git/scout/graph/fragments-index-v{}.json",
+                ".git/scout/index/graph/fragments-index-v{}.json",
                 devscout_rs::graph::fragment_generation()
             )))
             .unwrap(),

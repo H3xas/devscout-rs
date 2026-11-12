@@ -18,7 +18,7 @@ mod using_comment_extras;
 fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generation() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-v13");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         // The v9 pair joined this list when fragments gained def
         // `typeParams`/`baseGenericArgs` and the `ctor-param` ref kind, so a v9
         // fragment read back today carries none and every ctor-DI fact would be
@@ -39,7 +39,7 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
         // silently stay unresolved.
         assert_eq!(SUPERSEDED_CACHE_FILES.len(), 128, "retired fragment pairs");
         for stale in SUPERSEDED_CACHE_FILES {
-            fs::write(graph_dir(&dir).join(stale), b"{}").unwrap();
+            fs::write(graph_dir(&dir).unwrap().join(stale), b"{}").unwrap();
         }
 
         let fragment = Fragment {
@@ -94,16 +94,19 @@ fn rebuild_graph_writes_the_current_caches_and_deletes_every_superseded_generati
         rebuild_graph(&dir, &graph_files, &fresh, true, None, None).unwrap();
 
         assert!(
-            graph_dir(&dir).join("fragments-v65.json").exists(),
+            graph_dir(&dir).unwrap().join("fragments-v65.json").exists(),
             "the current payload cache is what gets written"
         );
         assert!(
-            graph_dir(&dir).join("fragments-index-v65.json").exists(),
+            graph_dir(&dir)
+                .unwrap()
+                .join("fragments-index-v65.json")
+                .exists(),
             "and its key-only index alongside it"
         );
         for stale in SUPERSEDED_CACHE_FILES {
             assert!(
-                !graph_dir(&dir).join(stale).exists(),
+                !graph_dir(&dir).unwrap().join(stale).exists(),
                 "{stale} must be deleted -- rename IS the invalidation"
             );
         }
@@ -115,12 +118,12 @@ fn fragments_cache_v65_supersedes_earlier_generations() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("fragments-cache-release-paths");
         assert_eq!(
-            fragments_cache_path(&dir),
-            graph_dir(&dir).join("fragments-v65.json")
+            fragments_cache_path(&dir).unwrap(),
+            graph_dir(&dir).unwrap().join("fragments-v65.json")
         );
         assert_eq!(
-            fragments_index_path(&dir),
-            graph_dir(&dir).join("fragments-index-v65.json")
+            fragments_index_path(&dir).unwrap(),
+            graph_dir(&dir).unwrap().join("fragments-index-v65.json")
         );
         assert!(
             SUPERSEDED_CACHE_FILES.contains(&"fragments-v26.json"),
@@ -144,15 +147,19 @@ fn fragments_cache_v65_supersedes_earlier_generations() {
         }
 
         let dir = temp_dir("rebuild-release");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         for earlier in ["v40", "v41"] {
             fs::write(
-                graph_dir(&dir).join(format!("fragments-{earlier}.json")),
+                graph_dir(&dir)
+                    .unwrap()
+                    .join(format!("fragments-{earlier}.json")),
                 b"{}",
             )
             .unwrap();
             fs::write(
-                graph_dir(&dir).join(format!("fragments-index-{earlier}.json")),
+                graph_dir(&dir)
+                    .unwrap()
+                    .join(format!("fragments-index-{earlier}.json")),
                 b"{}",
             )
             .unwrap();
@@ -176,16 +183,21 @@ fn fragments_cache_v65_supersedes_earlier_generations() {
         }];
         rebuild_graph(&dir, &graph_files, &fresh, true, None, None).unwrap();
 
-        assert!(graph_dir(&dir).join("fragments-v65.json").exists());
-        assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
+        assert!(graph_dir(&dir).unwrap().join("fragments-v65.json").exists());
+        assert!(graph_dir(&dir)
+            .unwrap()
+            .join("fragments-index-v65.json")
+            .exists());
         for earlier in ["v40", "v41"] {
             assert!(
                 !graph_dir(&dir)
+                    .unwrap()
                     .join(format!("fragments-{earlier}.json"))
                     .exists(),
                 "the {earlier} pair is deleted -- rename IS the invalidation"
             );
             assert!(!graph_dir(&dir)
+                .unwrap()
                 .join(format!("fragments-index-{earlier}.json"))
                 .exists());
         }
@@ -203,7 +215,7 @@ fn a_planted_earlier_rust_pair_is_never_read_and_is_removed() {
             "-v36", "-v37", "-v38", "-v39", "-v40", "-v41", "-v42",
         ] {
             let dir = temp_dir(&format!("planted{generation}-rust-pair"));
-            fs::create_dir_all(graph_dir(&dir)).unwrap();
+            fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
             let planted = serde_json::to_string(&serde_json::json!({
             "src/lib.rs": {"mtime": 5, "fragment": {"rs": 1, "items": [
                 {"name": "stale", "kind": "fn", "path": "stale", "line": 1, "nameLine": 1, "endLine": 1}
@@ -226,12 +238,17 @@ fn a_planted_earlier_rust_pair_is_never_read_and_is_removed() {
                 RebuildOutcome::NotRebuilt => unreachable!("changed is true"),
             };
             assert!(g.defs.iter().all(|d| d.name != "stale"), "{generation}");
-            assert!(graph_dir(&dir).join("fragments-v65.json").exists());
-            assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
+            assert!(graph_dir(&dir).unwrap().join("fragments-v65.json").exists());
+            assert!(graph_dir(&dir)
+                .unwrap()
+                .join("fragments-index-v65.json")
+                .exists());
             assert!(!graph_dir(&dir)
+                .unwrap()
                 .join(format!("fragments{generation}.json"))
                 .exists());
             assert!(!graph_dir(&dir)
+                .unwrap()
                 .join(format!("fragments-index{generation}.json"))
                 .exists());
         }
@@ -289,7 +306,7 @@ fn rebuilt_over_a_planted_pair(
     generation: &str,
 ) -> (crate::test_process::TestPath, Graph) {
     let dir = temp_dir(label);
-    fs::create_dir_all(graph_dir(&dir)).unwrap();
+    fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
     let planted = serde_json::to_string(&serde_json::json!({
         "src/A.cs": {"mtime": 5, "fragment": planted_def_fragment()},
     }))
@@ -331,12 +348,17 @@ fn a_planted_v38_or_v39_pair_is_never_read_and_is_removed() {
                 g.defs.iter().all(|d| d.id != "App.Planted"),
                 "an earlier generation's entry is never reused, even at a matching mtime"
             );
-            assert!(graph_dir(&dir).join("fragments-v65.json").exists());
-            assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
+            assert!(graph_dir(&dir).unwrap().join("fragments-v65.json").exists());
+            assert!(graph_dir(&dir)
+                .unwrap()
+                .join("fragments-index-v65.json")
+                .exists());
             assert!(!graph_dir(&dir)
+                .unwrap()
                 .join(format!("fragments-{generation}.json"))
                 .exists());
             assert!(!graph_dir(&dir)
+                .unwrap()
                 .join(format!("fragments-index-{generation}.json"))
                 .exists());
         }
@@ -437,12 +459,16 @@ fn plant_cache_pair(dir: &std::path::Path, payload: &str, index: &str, generatio
         )
     };
     fs::write(
-        graph_dir(dir).join(format!("fragments{generation}.json")),
+        graph_dir(dir)
+            .unwrap()
+            .join(format!("fragments{generation}.json")),
         stamp(payload),
     )
     .unwrap();
     fs::write(
-        graph_dir(dir).join(format!("fragments-index{generation}.json")),
+        graph_dir(dir)
+            .unwrap()
+            .join(format!("fragments-index{generation}.json")),
         stamp(index),
     )
     .unwrap();
@@ -491,7 +517,7 @@ fn a_pre_bump_fragment_cache_cannot_leave_a_supported_hop_unfound() {
         let index = r#"{"Bus/Publisher.cs":7}"#;
 
         let dir = temp_dir("bus-hop-pre-bump-cache");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         plant_cache_pair(&dir, &stale, index, "-v21");
         let g = rebuilt(&dir);
         assert_eq!(
@@ -500,14 +526,14 @@ fn a_pre_bump_fragment_cache_cannot_leave_a_supported_hop_unfound() {
             "the publish fact comes from this run's extraction, never from the older generation"
         );
         assert_eq!(g.stats.edges_by_kind.bus_hop, Some(1));
-        assert!(!graph_dir(&dir).join("fragments-v21.json").exists());
+        assert!(!graph_dir(&dir).unwrap().join("fragments-v21.json").exists());
 
         // The control: the identical entry sitting at the CURRENT generation is
         // reused on its matching mtime and the hop goes missing with nothing on
         // disk to show for it. That is the loss the rename prevents, so this
         // half fails the moment the rename is reverted.
         let reused = temp_dir("bus-hop-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         let g = rebuilt(&reused);
         assert_eq!(hop_count(&g), 0);
@@ -529,14 +555,14 @@ fn a_current_generation_pair_without_this_payload_form_is_never_reused() {
             ("other-payload-form", format!(r#""payload":{other_form},"#)),
         ] {
             let dir = temp_dir(label);
-            fs::create_dir_all(graph_dir(&dir)).unwrap();
+            fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
             fs::write(
-                fragments_cache_path(&dir),
+                fragments_cache_path(&dir).unwrap(),
                 format!(r#"{{{stamp}"owner":null,"entries":{stale}}}"#),
             )
             .unwrap();
             fs::write(
-                fragments_index_path(&dir),
+                fragments_index_path(&dir).unwrap(),
                 format!(r#"{{{stamp}"owner":null,"entries":{index}}}"#),
             )
             .unwrap();
@@ -547,7 +573,7 @@ fn a_current_generation_pair_without_this_payload_form_is_never_reused() {
             );
             let g = rebuilt(&dir);
             assert_eq!(hop_count(&g), 1, "{label}");
-            let rewritten = fs::read_to_string(fragments_index_path(&dir)).unwrap();
+            let rewritten = fs::read_to_string(fragments_index_path(&dir).unwrap()).unwrap();
             assert!(
                 rewritten.starts_with(&format!(
                     r#"{{"payload":{}"#,
@@ -578,7 +604,7 @@ fn a_rebuild_with_no_publish_site_writes_no_bus_hop_counter_at_all() {
 
         assert_eq!(hop_count(&g), 0);
         assert_eq!(g.stats.edges_by_kind.bus_hop, None);
-        let written = fs::read_to_string(graph_dir(&dir).join("graph.json")).unwrap();
+        let written = fs::read_to_string(graph_dir(&dir).unwrap().join("graph.json")).unwrap();
         assert!(
             !written.contains("bus-hop"),
             "an absent key, not a zero -- a zero would move every bus-free artifact's bytes"
@@ -723,7 +749,7 @@ fn a_warm_v22_cache_is_rebuilt_rather_than_read_without_array_facts() {
         let index = r#"{"Bus/Consumers.cs":7}"#;
 
         let dir = temp_dir("bus-array-warm-v22-cache");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         plant_cache_pair(&dir, &stale, index, "-v22");
         let g = match rebuild_graph(
             &dir,
@@ -744,7 +770,7 @@ fn a_warm_v22_cache_is_rebuilt_rather_than_read_without_array_facts() {
             "a fresh extraction, never the warm v22 payload, is what decides the array \
          consumer's own identity"
         );
-        assert!(!graph_dir(&dir).join("fragments-v22.json").exists());
+        assert!(!graph_dir(&dir).unwrap().join("fragments-v22.json").exists());
 
         // The control: the SAME degraded entry, planted at the CURRENT
         // generation and reused on its matching mtime, loses the array bit --
@@ -753,7 +779,7 @@ fn a_warm_v22_cache_is_rebuilt_rather_than_read_without_array_facts() {
         // array route silently disappears. That is the loss the rename
         // prevents, so this half fails the moment the rename is reverted.
         let reused = temp_dir("bus-array-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         let g = match rebuild_graph(
             &reused,

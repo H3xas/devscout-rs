@@ -23,8 +23,8 @@ use std::process::Command;
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
-use crate::layout::{MANIFEST_FILE, SCOUT_DIR};
-use crate::repo::{entry_for, git_common_dir, scout_dir, RegistryEntry, RegistryError};
+use crate::layout::MANIFEST_FILE;
+use crate::repo::{entry_for, scout_dir, RegistryEntry, RegistryError};
 
 // ---------------------------------------------------------------------------
 // Ordered JSON value -- the manifest's actual "schema" (i.e. none). Numbers
@@ -221,18 +221,11 @@ impl Serialize for Value {
 // Manifest path resolution.
 // ---------------------------------------------------------------------------
 
-// The shared, git-common-dir-keyed manifest location when `root` is inside a git
-// repo (worktree-shared: every linked worktree of one repo resolves to the same
-// path), else `legacy_manifest_path(root)`. Kept private deliberately.
-fn manifest_path(root: &Path) -> PathBuf {
-    match git_common_dir(root) {
-        Some(common) => common.join(SCOUT_DIR).join(MANIFEST_FILE),
-        None => legacy_manifest_path(root),
-    }
+fn manifest_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(crate::index_store::directory(root)?.join(MANIFEST_FILE))
 }
 
-/// `<root>/.scout/manifest.json`, still consulted on read so pre-existing
-/// enriched manifests are not orphaned by the shared-path move.
+/// The manifest path of a regular non-Git initialized root.
 pub fn legacy_manifest_path(root: &Path) -> PathBuf {
     scout_dir(root).join(MANIFEST_FILE)
 }
@@ -298,19 +291,20 @@ fn read_json_value(path: &Path) -> Result<Value, ManifestError> {
 mod paths;
 pub use paths::{has_current_paths, PATH_ENCODING};
 
-/// Parses the shared-path manifest if present; else falls back to the legacy
-/// `<root>/.scout/manifest.json` if THAT is present; else `Ok(None)`. A read has
-/// no side effects (no migrate/copy/delete). Returns `Err` on a corrupt file.
+/// Reads only the selected worktree's manifest; absence means unmapped.
 pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
-    let path = manifest_path(root);
-    if path.exists() {
-        return read_json_value(&path).map(Some);
+    let path = manifest_path(root).map_err(|e| ManifestError::Io {
+        path: root.to_path_buf(),
+        detail: e.to_string(),
+    })?;
+    match fs::symlink_metadata(&path) {
+        Ok(_) => read_json_value(&path).map(Some),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(ManifestError::Io {
+            path,
+            detail: e.to_string(),
+        }),
     }
-    let legacy = legacy_manifest_path(root);
-    if legacy.exists() {
-        return read_json_value(&legacy).map(Some);
-    }
-    Ok(None)
 }
 
 /// Creates the manifest's parent directory, then writes `value` as 2-space
@@ -318,7 +312,7 @@ pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
 /// the crate's exclusive writer, so a reader racing a writer never observes a
 /// half-written `manifest.json`.
 pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
-    let path = manifest_path(root);
+    let path = manifest_path(root)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

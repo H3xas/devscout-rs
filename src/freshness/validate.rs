@@ -68,11 +68,20 @@ pub struct Begin {
 #[must_use]
 pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
     let asking = crate::repo::find_repo_root(invocation_dir).and_then(|r| record::owner_of(&r));
-    let record_identity = ArtifactIdentity::of(&record::record_path(root));
+    let record_identity = record::record_path(root)
+        .ok()
+        .and_then(|p| ArtifactIdentity::of(&p));
     let snapshot = record::read_record(root);
-    let graph_identity = ArtifactIdentity::of(&graph_json_path(root));
-    let manifest_identity = ArtifactIdentity::of(&manifest_artifact_path(root));
-    let opening_changed = record_identity != ArtifactIdentity::of(&record::record_path(root));
+    let graph_identity = graph_json_path(root)
+        .ok()
+        .and_then(|p| ArtifactIdentity::of(&p));
+    let manifest_identity = manifest_artifact_path(root)
+        .ok()
+        .and_then(|p| ArtifactIdentity::of(&p));
+    let opening_changed = record_identity
+        != record::record_path(root)
+            .ok()
+            .and_then(|p| ArtifactIdentity::of(&p));
     Begin {
         root: root.to_path_buf(),
         asking,
@@ -124,10 +133,19 @@ impl Begin {
     /// Whether the record or answer artifacts moved across this observation bracket.
     pub(crate) fn observed_change(&self) -> bool {
         self.opening_changed
-            || self.record_identity != ArtifactIdentity::of(&record::record_path(&self.root))
+            || self.record_identity
+                != record::record_path(&self.root)
+                    .ok()
+                    .and_then(|p| ArtifactIdentity::of(&p))
             || self.snapshot != record::read_record(&self.root)
-            || self.graph_identity != ArtifactIdentity::of(&graph_json_path(&self.root))
-            || self.manifest_identity != ArtifactIdentity::of(&manifest_artifact_path(&self.root))
+            || self.graph_identity
+                != graph_json_path(&self.root)
+                    .ok()
+                    .and_then(|p| ArtifactIdentity::of(&p))
+            || self.manifest_identity
+                != manifest_artifact_path(&self.root)
+                    .ok()
+                    .and_then(|p| ArtifactIdentity::of(&p))
     }
 
     fn validate_published(&self, published: &Record, id: &str) -> Validation {
@@ -371,8 +389,8 @@ fn budget(published: &Record, root: &Path) -> Validation {
 /// The manifest artifact's path, matching `manifest.json`'s own resolution
 /// beside the record.
 #[must_use]
-pub fn manifest_artifact_path(root: &Path) -> PathBuf {
-    record::state_dir(root).join(layout::MANIFEST_FILE)
+pub fn manifest_artifact_path(root: &Path) -> std::io::Result<PathBuf> {
+    Ok(record::state_dir(root)?.join(layout::MANIFEST_FILE))
 }
 
 // The pathspecs a query's status read covers: the published scope, every

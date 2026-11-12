@@ -55,12 +55,12 @@ fn iife_require_shadow_ac_5_pre_fix_pair_is_replaced_and_the_result_holds() {
         // the loss the generation move prevents, so this half fails the moment
         // the rename is reverted.
         let reused = temp_dir("iife-require-shadow-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         assert!(helper_def(&rebuilt(&reused)).is_none());
 
         let dir = temp_dir("iife-require-shadow-pre-fix-cache");
-        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         plant_cache_pair(&dir, &stale, index, "-v45");
         let g = rebuilt(&dir);
         let def = helper_def(&g).expect("the next map re-extracts the unchanged source");
@@ -72,11 +72,18 @@ fn iife_require_shadow_ac_5_pre_fix_pair_is_replaced_and_the_result_holds() {
             .any(|e| matches!(e, Edge::Call { from_file, from_line, to, .. }
             if from_file == SOURCE && *from_line == 8 && to == "s.js#helper")));
 
-        assert!(graph_dir(&dir).join("fragments-v65.json").exists());
-        assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
-        assert!(!graph_dir(&dir).join("fragments-v45.json").exists());
-        assert!(!graph_dir(&dir).join("fragments-index-v45.json").exists());
-        let cache = fs::read_to_string(graph_dir(&dir).join("fragments-v65.json")).unwrap();
+        assert!(graph_dir(&dir).unwrap().join("fragments-v65.json").exists());
+        assert!(graph_dir(&dir)
+            .unwrap()
+            .join("fragments-index-v65.json")
+            .exists());
+        assert!(!graph_dir(&dir).unwrap().join("fragments-v45.json").exists());
+        assert!(!graph_dir(&dir)
+            .unwrap()
+            .join("fragments-index-v45.json")
+            .exists());
+        let cache =
+            fs::read_to_string(graph_dir(&dir).unwrap().join("fragments-v65.json")).unwrap();
         assert!(cache.contains("\"helper\""), "{cache}");
 
         // A further warm map keeps the corrected result.
@@ -88,12 +95,21 @@ fn iife_require_shadow_ac_5_pre_fix_pair_is_replaced_and_the_result_holds() {
         // its pair is retired too: an unchanged file remaps instead of keeping the
         // missing declaration.
         let next = temp_dir("iife-require-shadow-retired-v46-cache");
-        fs::create_dir_all(graph_dir(&next)).unwrap();
+        fs::create_dir_all(graph_dir(&next).unwrap()).unwrap();
         plant_cache_pair(&next, &stale, index, "-v46");
         let g = rebuilt(&next);
         assert_eq!(helper_def(&g).map(|d| d.line), Some(7));
-        assert!(graph_dir(&next).join("fragments-v65.json").exists());
-        assert!(!graph_dir(&next).join("fragments-v46.json").exists());
-        assert!(!graph_dir(&next).join("fragments-index-v46.json").exists());
+        assert!(graph_dir(&next)
+            .unwrap()
+            .join("fragments-v65.json")
+            .exists());
+        assert!(!graph_dir(&next)
+            .unwrap()
+            .join("fragments-v46.json")
+            .exists());
+        assert!(!graph_dir(&next)
+            .unwrap()
+            .join("fragments-index-v46.json")
+            .exists());
     })
 }

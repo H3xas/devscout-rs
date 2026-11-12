@@ -24,41 +24,53 @@ fn rewrite(fx: &fixture::Fixture, rel: &str, change: impl FnOnce(&mut Value)) {
 fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
     crate::test_process::run_test(None, || {
         for (rel, field, old) in [
-            (".git/scout/index-state.json", "version", Value::from(2)),
             (
-                ".git/scout/index-state.json",
+                ".git/scout/index/index-state.json",
+                "version",
+                Value::from(2),
+            ),
+            (
+                ".git/scout/index/index-state.json",
                 "owner",
                 Value::from("another-worktree"),
             ),
-            (".git/scout/index-digests.json", "version", Value::from(1)),
             (
-                ".git/scout/graph/graph.json",
+                ".git/scout/index/index-digests.json",
+                "version",
+                Value::from(1),
+            ),
+            (
+                ".git/scout/index/graph/graph.json",
                 "schema_version",
                 Value::from(4),
             ),
             (
-                ".git/scout/index-state.json",
+                ".git/scout/index/index-state.json",
                 "artifacts",
                 serde_json::json!({"graph": null, "manifest": null}),
             ),
-            (".git/scout/manifest.json", "path_encoding", Value::Null),
             (
-                ".git/scout/manifest.json",
+                ".git/scout/index/manifest.json",
+                "path_encoding",
+                Value::Null,
+            ),
+            (
+                ".git/scout/index/manifest.json",
                 "path_encoding",
                 Value::from("future-version"),
             ),
             (
-                ".git/scout/graph/fragments-v65.json",
+                ".git/scout/index/graph/fragments-v65.json",
                 "build_identity",
                 Value::from("0".repeat(64)),
             ),
             (
-                ".git/scout/graph/fragments-index-v65.json",
+                ".git/scout/index/graph/fragments-index-v65.json",
                 "payload",
                 Value::from(0),
             ),
             (
-                ".git/scout/graph/fragments-v65.json",
+                ".git/scout/index/graph/fragments-v65.json",
                 "owner",
                 Value::from("another-worktree"),
             ),
@@ -71,13 +83,13 @@ fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
             let map = fx.run(&["map", "a"]);
             assert!(map.status.success(), "{rel}: {map:?}");
             let manifest: Value =
-                serde_json::from_str(&fx.read(".git/scout/manifest.json")).unwrap();
+                serde_json::from_str(&fx.read(".git/scout/index/manifest.json")).unwrap();
             assert_eq!(manifest["entries"].as_object().unwrap().len(), 2);
             assert!(fx.run(&["read", "RebuiltB", "--json"]).status.success());
             let prior_b = manifest["entries"]["b/B.cs"].clone();
             assert!(fx.run(&["map", "a"]).status.success());
             let manifest: Value =
-                serde_json::from_str(&fx.read(".git/scout/manifest.json")).unwrap();
+                serde_json::from_str(&fx.read(".git/scout/index/manifest.json")).unwrap();
             assert_eq!(manifest["entries"]["b/B.cs"], prior_b);
         }
     })
@@ -87,7 +99,7 @@ fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
 fn non_utf8_paths_ac_5_malformed_manifest_keys_refuse_before_publication() {
     crate::test_process::run_test(None, || {
         let fx = mapped();
-        rewrite(&fx, ".git/scout/manifest.json", |value| {
+        rewrite(&fx, ".git/scout/index/manifest.json", |value| {
             value["entries"]["\0unix:ff00"] = serde_json::json!({"purpose":"invalid"});
         });
         let before = fs::read(fx.record_path()).unwrap();
@@ -108,15 +120,15 @@ fn non_utf8_paths_ac_5_malformed_current_artifact_paths_refuse_before_writes() {
         for artifact in ["graph", "digests", "record", "cache", "cache-index"] {
             let fx = mapped();
             let rel = match artifact {
-                "graph" => ".git/scout/graph/graph.json".into(),
-                "digests" => ".git/scout/index-digests.json".into(),
-                "record" => ".git/scout/index-state.json".into(),
+                "graph" => ".git/scout/index/graph/graph.json".into(),
+                "digests" => ".git/scout/index/index-digests.json".into(),
+                "record" => ".git/scout/index/index-state.json".into(),
                 "cache" => format!(
-                    ".git/scout/graph/{}",
+                    ".git/scout/index/graph/{}",
                     devscout_rs::layout::FRAGMENT_CACHE_FILE
                 ),
                 _ => format!(
-                    ".git/scout/graph/{}",
+                    ".git/scout/index/graph/{}",
                     devscout_rs::layout::FRAGMENT_INDEX_FILE
                 ),
             };
@@ -133,12 +145,12 @@ fn non_utf8_paths_ac_5_malformed_current_artifact_paths_refuse_before_writes() {
                     value["entries"]["\0unix:ff00"] = entry;
                 }
             });
-            let before = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+            let before = fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap();
             let out = fx.run(&["map", "a"]);
             assert_eq!(out.status.code(), Some(1), "{artifact}: {out:?}");
             assert!(fixture::stdout_of(&out).contains("invalid repository-relative path encoding"));
             assert_eq!(
-                fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+                fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap(),
                 before
             );
             let export = fx.run(&["export"]);
@@ -156,7 +168,7 @@ fn non_utf8_paths_ac_5_malformed_current_artifact_paths_refuse_before_writes() {
 fn non_utf8_paths_ac_5_corrupt_registered_scopes_do_not_broaden_a_rebuild() {
     crate::test_process::run_test(None, || {
         let fx = mapped();
-        rewrite(&fx, ".git/scout/index-state.json", |value| {
+        rewrite(&fx, ".git/scout/index/index-state.json", |value| {
             value["version"] = 2.into()
         });
         let registry_path = fx.home.join("repos.json");
@@ -165,11 +177,11 @@ fn non_utf8_paths_ac_5_corrupt_registered_scopes_do_not_broaden_a_rebuild() {
         registry["roots"][0]["scope"] = "not-an-array".into();
         fs::write(&registry_path, serde_json::to_vec(&registry).unwrap()).unwrap();
         fx.write("outside/Other.cs", "public class Outside {}\n");
-        let before = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+        let before = fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap();
         let out = fx.run(&["map", "a"]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         assert_eq!(
-            fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+            fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap(),
             before
         );
     })
@@ -185,7 +197,7 @@ fn non_utf8_paths_ac_5_malformed_registry_roots_cannot_hide_scopes() {
             Value::from("relative"),
         ] {
             let fx = mapped();
-            rewrite(&fx, ".git/scout/index-state.json", |value| {
+            rewrite(&fx, ".git/scout/index/index-state.json", |value| {
                 value["version"] = 2.into();
             });
             let registry_path = fx.home.join("repos.json");
@@ -198,13 +210,13 @@ fn non_utf8_paths_ac_5_malformed_registry_roots_cannot_hide_scopes() {
             }
             let registry = serde_json::to_vec(&registry).unwrap();
             fs::write(&registry_path, &registry).unwrap();
-            let manifest = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+            let manifest = fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap();
             let record = fs::read(fx.record_path()).unwrap();
             let out = fx.run(&["map", "a"]);
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             assert!(fixture::stdout_of(&out).contains("cannot establish registered scopes"));
             assert_eq!(
-                fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+                fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap(),
                 manifest
             );
             assert_eq!(fs::read(fx.record_path()).unwrap(), record);
@@ -217,10 +229,10 @@ fn non_utf8_paths_ac_5_malformed_registry_roots_cannot_hide_scopes() {
 fn non_utf8_paths_ac_5_conflicting_prior_scopes_refuse_before_writes() {
     crate::test_process::run_test(None, || {
         let fx = mapped();
-        rewrite(&fx, ".git/scout/index-state.json", |value| {
+        rewrite(&fx, ".git/scout/index/index-state.json", |value| {
             value["version"] = 2.into();
         });
-        let manifest_path = fx.root.join(".git/scout/manifest.json");
+        let manifest_path = fx.root.join(".git/scout/index/manifest.json");
         let manifest = fs::read_to_string(&manifest_path).unwrap();
         let manifest = manifest.replacen('{', "{\"scoped_dirs\":[\"outside\"],", 1);
         fs::write(&manifest_path, &manifest).unwrap();

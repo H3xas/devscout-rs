@@ -106,7 +106,8 @@ impl Case {
     }
 
     fn graph(&self) -> Value {
-        serde_json::from_str(&fs::read_to_string(graph_json_path(&self.repo)).unwrap()).unwrap()
+        serde_json::from_str(&fs::read_to_string(graph_json_path(&self.repo).unwrap()).unwrap())
+            .unwrap()
     }
 }
 
@@ -591,7 +592,7 @@ fn no_exports_subpaths_ac_9_a_0_10_0_index_loses_the_false_edge() {
             "the build still writes schema 3 and generation 44"
         );
         let case = Case::from("module-resolution-no-exports", "workspace-bundler");
-        let graph_path = graph_json_path(&case.repo);
+        let graph_path = graph_json_path(&case.repo).unwrap();
         let graph_dir = graph_path.parent().unwrap().to_path_buf();
         let file = "packages/app/src/use.ts";
         let spec = "@probe/lib/../../secret";

@@ -25,7 +25,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::layout;
-use crate::repo::{git_common_dir, git_dir_for, scout_dir};
 
 /// The record's `format` discriminator.
 pub const RECORD_FORMAT: &str = "devscout-index-state";
@@ -175,30 +174,23 @@ pub enum RecordState {
 }
 
 /// The record's directory, beside the manifest and the graph.
-#[must_use]
-pub fn state_dir(root: &Path) -> PathBuf {
-    match git_common_dir(root) {
-        Some(common) => common.join(layout::SCOUT_DIR),
-        None => scout_dir(root),
-    }
+pub fn state_dir(root: &Path) -> io::Result<PathBuf> {
+    crate::index_store::directory(root)
 }
 
 /// The record file's path.
-#[must_use]
-pub fn record_path(root: &Path) -> PathBuf {
-    state_dir(root).join(layout::INDEX_STATE_FILE)
+pub fn record_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(state_dir(root)?.join(layout::INDEX_STATE_FILE))
 }
 
 /// The digest table's path.
-#[must_use]
-pub fn digest_path(root: &Path) -> PathBuf {
-    state_dir(root).join(layout::INDEX_DIGESTS_FILE)
+pub fn digest_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(state_dir(root)?.join(layout::INDEX_DIGESTS_FILE))
 }
 
-/// The `map` lock file's path.
-#[must_use]
-pub fn lock_path(root: &Path) -> PathBuf {
-    state_dir(root).join(layout::MAP_LOCK_FILE)
+/// The publication lock's path.
+pub fn lock_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(state_dir(root)?.join(layout::MAP_LOCK_FILE))
 }
 
 /// The canonical Git administrative directory naming the worktree that owns an
@@ -208,7 +200,10 @@ pub fn lock_path(root: &Path) -> PathBuf {
 /// cannot split one worktree's identity in two. No Git process is spawned.
 #[must_use]
 pub fn owner_of(root: &Path) -> Option<String> {
-    git_dir_for(root).map(|dir| owner_of_git_dir(&dir))
+    crate::index_store::IndexStore::resolve(root)
+        .ok()?
+        .admin
+        .map(|dir| owner_of_git_dir(&dir))
 }
 
 /// The name of one Git administrative directory: its canonical path, else the
@@ -274,7 +269,7 @@ fn read_digests_bracketed(
     root: &Path,
     between: &mut dyn FnMut(&Path),
 ) -> Result<DigestTable, DigestReadError> {
-    let path = digest_path(root);
+    let path = digest_path(root).map_err(|_| DigestReadError::Unreadable)?;
     let before = ArtifactIdentity::of(&path);
     let result = (|| {
         let text = fs::read_to_string(&path).map_err(|error| {
@@ -320,7 +315,7 @@ pub fn write_digests(
         generation: generation.to_string(),
         files: files.clone(),
     };
-    write_atomic(&digest_path(root), &raw)
+    write_atomic(&digest_path(root)?, &raw)
 }
 
 // The tolerant view of a record file: every field optional, so a legacy or
@@ -431,19 +426,19 @@ pub fn write_marker(root: &Path, owner: &str) -> io::Result<()> {
         owner: owner.to_string(),
         started_at: crate::hookio::iso8601_now(),
     };
-    write_atomic(&record_path(root), &marker)
+    write_atomic(&record_path(root)?, &marker)
 }
 
 /// Publishes a record, by atomic rename. Always the last artifact `map` writes.
 pub fn write_record(root: &Path, record: &Record) -> io::Result<()> {
-    write_atomic(&record_path(root), record)
+    write_atomic(&record_path(root)?, record)
 }
 
 /// Removes the record and the digest table, for a root that must not carry a
 /// certification (a root with no Git administrative directory, or a map that
 /// finds its record no longer its own).
 pub fn remove_state(root: &Path) -> io::Result<()> {
-    for path in [record_path(root), digest_path(root)] {
+    for path in [record_path(root)?, digest_path(root)?] {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}

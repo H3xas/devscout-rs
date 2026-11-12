@@ -394,7 +394,10 @@ pub fn units_from_graph(rows: &[graph::GraphUnit]) -> Vec<Unit> {
 /// -- that is the steady state of every repo that has no `.csproj`, and it
 /// must never force a rebuild.
 pub fn sidecar_differs(root: &Path, model: Option<&ProjectModel>) -> bool {
-    let existing = fs::read(graph::project_units_path(root)).ok();
+    let Ok(path) = graph::project_units_path(root) else {
+        return true;
+    };
+    let existing = fs::read(path).ok();
     match (existing, model) {
         (None, None) => false,
         (None, Some(_)) => true,

@@ -129,7 +129,10 @@ impl Inputs for ProjectInputSnapshot<'_> {
 /// missing sidecar is no difference: the last rebuild found no transport
 /// site, and a new one moves a source file.
 pub(crate) fn sidecar_differs(root: &Path, inputs: &TransportInputs) -> bool {
-    match fs::read(transport_inputs_path(root)) {
+    let Ok(path) = transport_inputs_path(root) else {
+        return true;
+    };
+    match fs::read(path) {
         Ok(bytes) => serde_json::to_vec(inputs).map_or(true, |fresh| fresh != bytes),
         Err(_) => false,
     }
@@ -145,7 +148,7 @@ pub(crate) fn write_sidecar(
     let Some(inputs) = inputs else {
         return Ok(());
     };
-    let path = transport_inputs_path(root);
+    let path = transport_inputs_path(root)?;
     if any_site {
         return atomic_write_json(&path, inputs);
     }

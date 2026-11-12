@@ -197,7 +197,7 @@ pub fn read_graph(root: &Path) -> Option<Graph> {
 }
 
 pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>> {
-    let Ok(bytes) = fs::read(graph_json_path(root)) else {
+    let Ok(bytes) = fs::read(graph_json_path(root)?) else {
         return Ok(None);
     };
     match serde_json::from_slice::<Graph>(&bytes) {
@@ -224,5 +224,5 @@ pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>
 }
 
 pub(crate) fn write_graph(root: &Path, graph: &Graph) -> io::Result<()> {
-    atomic_write_json(&graph_json_path(root), graph)
+    atomic_write_json(&graph_json_path(root)?, graph)
 }

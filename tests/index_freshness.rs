@@ -108,52 +108,26 @@ fn index_freshness_ac_1_an_unchanged_dirty_file_stays_fresh() {
 }
 
 #[test]
-fn index_freshness_ac_2_another_worktrees_index_is_unknown() {
+fn index_freshness_ac_2_worktrees_keep_independent_indexes() {
     crate::test_process::run_test(None, || {
-        let mut files = BASELINE.to_vec();
-        files.push(("src/Rev.cs", FIRST));
-        let (fx, _sha) = Fixture::mapped("ac2", &files);
+        let (fx, _) = Fixture::mapped("ac2", BASELINE);
         let linked = fx.add_worktree("linked");
-
-        let from_linked = fx.run_in(&linked, &["refs", "IWidget", "--json"]);
-        assert_eq!(state_of(&from_linked), "unknown", "{from_linked:?}");
-        assert_eq!(
-            fixture::freshness_of(&from_linked)["reason"]
-                .as_str()
-                .unwrap(),
-            "other-worktree"
-        );
-        let stderr = stderr_of(&from_linked);
-        assert!(
-            stderr.contains("was built in another worktree"),
-            "{stderr:?}"
-        );
-
-        // The publishing worktree keeps answering for itself.
+        assert!(devscout_rs::manifest::read_manifest(&linked)
+            .unwrap()
+            .is_none());
         let from_main = fx.run(&["refs", "IWidget", "--json"]);
-        assert_eq!(state_of(&from_main), "fresh", "{from_main:?}");
-
-        // Once the linked worktree maps, it is the owner and the main worktree
-        // reads the index as someone else's.
+        assert_eq!(state_of(&from_main), "fresh");
         let map = fx.run_in(&linked, &["map", "."]);
-        assert!(map.status.success(), "map in the linked worktree: {map:?}");
+        assert!(map.status.success(), "{map:?}");
         assert_eq!(
             state_of(&fx.run_in(&linked, &["refs", "IWidget", "--json"])),
             "fresh"
         );
-        assert_eq!(state_of(&fx.run(&["refs", "IWidget", "--json"])), "unknown");
-
-        // A worktree nested inside a mapped checkout still resolves to itself, not
-        // to the outer `.scout` root.
+        assert_eq!(state_of(&fx.run(&["refs", "IWidget", "--json"])), "fresh");
         let nested = fx.add_worktree("dist/nested");
-        let from_nested = fx.run_in(&nested, &["refs", "IWidget", "--json"]);
-        assert_eq!(state_of(&from_nested), "unknown", "{from_nested:?}");
-        assert_eq!(
-            fixture::freshness_of(&from_nested)["reason"]
-                .as_str()
-                .unwrap(),
-            "other-worktree"
-        );
+        assert!(devscout_rs::manifest::read_manifest(&nested)
+            .unwrap()
+            .is_none());
     })
 }
 
@@ -688,8 +662,14 @@ fn index_freshness_ac_5_a_second_worktree_reuses_nothing_and_carries_nothing() {
         );
 
         // The old generation is gone from the shared graph directory.
-        let shared = fs::read_dir(fx.root.join(".git").join("scout").join("graph"))
-            .expect("shared graph dir");
+        let shared = fs::read_dir(
+            fx.root
+                .join(".git")
+                .join("scout")
+                .join("index")
+                .join("graph"),
+        )
+        .expect("shared graph dir");
         for entry in shared.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             assert!(
@@ -736,7 +716,7 @@ fn nested_worktree_root_ac_2_outer_maps_and_scopes_exclude_linked_sources() {
                 let out = fx.run(&["map", scope]);
                 assert!(out.status.success(), "{scope}: {out:?}");
                 for path in [
-                    fx.root.join(".git/scout/manifest.json"),
+                    fx.root.join(".git/scout/index/manifest.json"),
                     fx.graph_path(),
                     fx.digests_path(),
                 ] {
@@ -763,7 +743,7 @@ fn nested_worktree_root_ac_2_outer_maps_and_scopes_exclude_linked_sources() {
 }
 
 #[test]
-fn nested_worktree_root_ac_3_nested_mapping_takes_ownership_and_stays_fresh() {
+fn nested_worktree_root_ac_3_nested_mapping_is_independent_and_stays_fresh() {
     crate::test_process::run_test(None, || {
         let (fx, _) = Fixture::mapped("nested-owner", BASELINE);
         let nested = nested_worktree(&fx, false);
@@ -774,11 +754,13 @@ fn nested_worktree_root_ac_3_nested_mapping_takes_ownership_and_stays_fresh() {
         .unwrap();
         assert!(!nested.join(".scout").exists());
         let before = fx.run_in(&nested, &["refs", "IWidget", "--json"]);
-        assert_eq!(fixture::freshness_of(&before)["reason"], "other-worktree");
-        assert!(stderr_of(&before).contains("another worktree"));
+        assert!(!before.status.success());
+        assert!(!stderr_of(&before).contains("another worktree"));
         let map = fx.run_in(&nested, &["map", "."]);
         assert!(map.status.success(), "{map:?}");
-        assert!(fx
+        let nested_digests = devscout_rs::freshness::record::read_digests(&nested).unwrap();
+        assert!(nested_digests.files.contains_key("src/NestedOnly.cs"));
+        assert!(!fx
             .read_abs(&fx.digests_path())
             .contains("src/NestedOnly.cs"));
         for args in [
@@ -795,8 +777,13 @@ fn nested_worktree_root_ac_3_nested_mapping_takes_ownership_and_stays_fresh() {
         assert!(fixture::stdout_of(&plain).contains("public class NestedOnly"));
         assert_eq!(stderr_of(&plain), "");
         let outer = fx.run(&["refs", "IWidget", "--json"]);
-        assert_eq!(fixture::freshness_of(&outer)["reason"], "other-worktree");
-        assert!(stderr_of(&outer).contains("another worktree"));
+        assert_eq!(
+            state_of(&outer),
+            "fresh",
+            "{outer:?} {}",
+            fixture::freshness_of(&outer)
+        );
+        assert!(!stderr_of(&outer).contains("another worktree"));
     })
 }
 
@@ -841,7 +828,12 @@ fn nested_worktree_root_ac_1_cli_entry_paths_choose_the_nested_root() {
         assert_eq!(outside_answer, expected_answer);
         assert_eq!(stderr_of(&outside), "");
         let cwd_wins = fx.run(&["impact", source.to_str().unwrap(), "--json"]);
-        assert_eq!(fixture::freshness_of(&cwd_wins)["reason"], "other-worktree");
+        assert_eq!(
+            state_of(&cwd_wins),
+            "fresh",
+            "{cwd_wins:?} {}",
+            fixture::freshness_of(&cwd_wins)
+        );
         for arg in ["IWidget", "missing/IWidget.cs"] {
             assert_eq!(fx.run_in(&fx.base, &["impact", arg]).status.code(), Some(1));
         }

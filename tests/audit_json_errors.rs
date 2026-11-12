@@ -133,7 +133,7 @@ fn no_graph_goes_to_stderr() {
 fn a_graph_that_is_not_json_goes_to_stderr() {
     crate::test_process::run_test(None, || {
         let (fx, refs) = mapped("json-bad-graph");
-        fs::write(graph::graph_json_path(&fx.repo), "not json").unwrap();
+        fs::write(graph::graph_json_path(&fx.repo).unwrap(), "not json").unwrap();
         assert_error_on_stderr(
             &fx.run(&["audit", "--semantic", &refs, "--json"]),
             "is not valid JSON",

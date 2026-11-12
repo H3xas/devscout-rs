@@ -287,7 +287,10 @@ pub(super) fn join(dir: &str, path: &str) -> Option<String> {
 /// Whether the model differs from the sidecar the last rebuild wrote: no
 /// model and no sidecar is no difference, and any other mismatch is one.
 pub fn sidecar_differs(root: &Path, crates: Option<&RustCrates>) -> bool {
-    let existing = fs::read(crate::graph::rust_crates_path(root)).ok();
+    let Ok(path) = crate::graph::rust_crates_path(root) else {
+        return true;
+    };
+    let existing = fs::read(path).ok();
     match (existing, crates) {
         (None, None) => false,
         (Some(bytes), Some(c)) => serde_json::to_vec(c).map_or(true, |fresh| bytes != fresh),

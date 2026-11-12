@@ -215,6 +215,7 @@ impl Fixture {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("index-state.json")
     }
 
@@ -222,6 +223,7 @@ impl Fixture {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("index-digests.json")
     }
 
@@ -275,6 +277,7 @@ impl Fixture {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("graph")
             .join("graph.json")
     }
