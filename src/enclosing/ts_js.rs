@@ -10,6 +10,8 @@
 //! row. Supported object bindings qualify names without adding a row.
 //! Decorated non-callable fields add a property row instead.
 
+use std::collections::{HashMap, HashSet};
+
 use tree_sitter::Node;
 
 use super::tree::{self, Builder};
@@ -21,12 +23,117 @@ pub(super) fn collect(root: Node, src: &[u8]) -> Builder {
 }
 
 fn walk_list(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) {
-    for child in tree::named_children(node) {
-        walk(child, parent, src, out);
+    let children = tree::named_children(node);
+    // Decide ownership before emitting fields, so a decorated modifier cannot
+    // leave a phantom property row beside the method that owns it.
+    let ownership: HashMap<_, _> = if node.kind() == "class_body" {
+        children
+            .iter()
+            .filter_map(|&child| static_ownership(child, src))
+            .map(|owner| (owner.method, owner))
+            .collect()
+    } else {
+        HashMap::new()
+    };
+    let fragments: HashSet<_> = ownership.values().map(|owner| owner.fragment).collect();
+    for child in children {
+        if fragments.contains(&child.id()) {
+            continue;
+        }
+        let start = ownership.get(&child.id()).map(|owner| owner.start);
+        walk(child, parent, src, out, start);
     }
 }
 
-fn walk(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) {
+struct StaticOwnership {
+    method: usize,
+    fragment: usize,
+    start: usize,
+}
+
+fn whitespace(src: &[u8], start: usize, end: usize) -> bool {
+    if start % 2 != 0 || end % 2 != 0 {
+        return false;
+    }
+    src.get(start..end).is_some_and(|bytes| {
+        char::decode_utf16(
+            bytes
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]])),
+        )
+        .all(|value| value.is_ok_and(char::is_whitespace))
+    })
+}
+
+fn static_ownership(method: Node, src: &[u8]) -> Option<StaticOwnership> {
+    if !matches!(
+        method.kind(),
+        "method_definition" | "method_signature" | "abstract_method_signature"
+    ) || method.has_error()
+        || method.is_missing()
+    {
+        return None;
+    }
+    let mut cursor = method.walk();
+    if method
+        .children(&mut cursor)
+        .any(|child| child.kind() == "static")
+    {
+        return None;
+    }
+    let mut before = method.start_byte();
+    let mut previous = method.prev_sibling()?;
+    loop {
+        if previous.has_error()
+            || previous.is_missing()
+            || !whitespace(src, previous.end_byte(), before)
+        {
+            return None;
+        }
+        if !matches!(previous.kind(), "comment" | "decorator") {
+            break;
+        }
+        before = previous.start_byte();
+        previous = previous.prev_sibling()?;
+    }
+    let name = bare_static_name(previous, src)?;
+    if name.end_position().row >= name_node(method)?.start_position().row {
+        return None;
+    }
+    let start = decorator_start(previous)
+        .unwrap_or(previous.start_position().row)
+        .min(decorator_start(method).unwrap_or(method.start_position().row));
+    Some(StaticOwnership {
+        method: method.id(),
+        fragment: previous.id(),
+        start,
+    })
+}
+
+fn bare_static_name<'tree>(node: Node<'tree>, src: &[u8]) -> Option<Node<'tree>> {
+    let field = match node.kind() {
+        "field_definition" => "property",
+        "public_field_definition" => "name",
+        _ => return None,
+    };
+    let name = node.child_by_field_name(field)?;
+    if name.kind() != "property_identifier" || tree::text(name, src) != "static" {
+        return None;
+    }
+    let mut cursor = node.walk();
+    let bare = node
+        .children(&mut cursor)
+        .all(|child| child == name || matches!(child.kind(), "decorator" | "comment"));
+    bare.then_some(name)
+}
+
+fn walk(
+    node: Node,
+    parent: Option<usize>,
+    src: &[u8],
+    out: &mut Builder,
+    static_start: Option<usize>,
+) {
     let handled = match node.kind() {
         "variable_declarator" | "public_field_definition" | "field_definition" | "pair" => {
             bound(node, parent, src, out)
@@ -37,8 +144,11 @@ fn walk(node: Node, parent: Option<usize>, src: &[u8], out: &mut Builder) {
     if handled {
         return;
     }
-    if let Some((kind, name)) = form(node, src) {
-        let start = decorator_start(node);
+    if let Some((kind, name)) = form(node, src, static_start.is_some()) {
+        let start = [decorator_start(node), static_start]
+            .into_iter()
+            .flatten()
+            .min();
         let piece = out.add_node(parent, Some(kind), name, node, start);
         walk_list(node, Some(piece), src, out);
         return;
@@ -175,7 +285,7 @@ fn unquote(text: &str) -> String {
     text.to_string()
 }
 
-fn form(node: Node, src: &[u8]) -> Option<(&'static str, String)> {
+fn form(node: Node, src: &[u8], recovered_static: bool) -> Option<(&'static str, String)> {
     let kind = match node.kind() {
         "class_declaration" | "abstract_class_declaration" => "class",
         "interface_declaration" => "interface",
@@ -207,11 +317,12 @@ fn form(node: Node, src: &[u8]) -> Option<(&'static str, String)> {
     } else {
         raw
     };
-    let kind = if kind == "method" && is_class_constructor(node, name, &text, src) {
-        "constructor"
-    } else {
-        kind
-    };
+    let kind =
+        if kind == "method" && !recovered_static && is_class_constructor(node, name, &text, src) {
+            "constructor"
+        } else {
+            kind
+        };
     Some((kind, text))
 }
 
