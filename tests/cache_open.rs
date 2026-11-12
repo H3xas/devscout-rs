@@ -1,4 +1,4 @@
-//! Concurrent initialization of one fresh SQLite cache across processes.
+//! Concurrent initialization of one fresh `SQLite` cache across processes.
 
 mod test_process;
 
