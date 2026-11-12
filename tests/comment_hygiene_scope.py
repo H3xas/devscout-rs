@@ -73,6 +73,7 @@ class Contract(unittest.TestCase):
         return target
 
     def test_in_scope(self):
+        self.check_utf8_source_path()
         self.write('.gitignore', 'ignored/\n')
         for ext in EXTENSIONS:
             prefix = '#' if ext in ('py', 'sh', 'yml', 'yaml', 'toml') else '//'
@@ -100,6 +101,17 @@ class Contract(unittest.TestCase):
         self.write('untracked/source.rs', '// item 7\n')
         self.git('add', '--', 'untracked/source.rs')
         self.expect(self.run_scanner('--scan', 'untracked/source.rs'), 1, 'plan label')
+
+    def check_utf8_source_path(self):
+        path = 'source/naïve.rs'
+        self.git('config', 'core.quotePath', 'true')
+        self.write(path, '// item 7\n')
+        self.git('add', '--', path)
+        self.assertEqual(self.git('ls-files', '-z', '--', path), path + '\0')
+        for spelling in (path, self.root / path):
+            for tool in ('Edit', 'Write'):
+                self.hook(spelling, tool, '// item 7\n', True)
+        self.expect(self.run_scanner('--scan', path), 1, 'plan label')
 
     def test_skipped_paths(self):
         self.scanner = self.write('.claude/hooks/comment-hygiene.py', SCANNER.read_text(encoding='utf-8'))
