@@ -715,8 +715,7 @@ fn read_text_and_compact_render_the_ts_tables() {
     );
         assert_eq!(
             text.lines()
-                .filter(|l| !l.starts_with("next: ") && *l != "reference coverage: partial")
-                .next_back(),
+                .rfind(|l| !l.starts_with("next: ") && *l != "reference coverage: partial"),
             Some("  +11 more"),
             "{text}"
         );
