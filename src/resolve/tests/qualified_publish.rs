@@ -33,67 +33,8 @@ fn hops_from<'a>(g: &'a Graph, file: &str) -> Vec<(usize, &'a str, &'a str)> {
 
 #[test]
 fn a_qualified_publish_message_reaches_the_consumer_its_qualifier_names() {
-    let spec = redelivery_spec("Subjects.StartCommand");
-    let files = fragments_for(&[
-        COMMAND_IN_ENCLOSING_NAMESPACE,
-        ("ContainerTests/RedeliverySpec.cs", &spec),
-    ]);
-    let g = resolve_graph(&no_git_root(), &files);
-    assert_eq!(
-        hops_from(&g, "ContainerTests/RedeliverySpec.cs"),
-        vec![(
-            9,
-            "App.ContainerTests.Subjects.StartCommand",
-            "App.ContainerTests.Subjects.StartCommandConsumer"
-        )]
-    );
-}
-
-#[test]
-fn the_same_publish_written_bare_binds_the_enclosing_namespace_type() {
-    let spec = redelivery_spec("StartCommand");
-    let files = fragments_for(&[
-        COMMAND_IN_ENCLOSING_NAMESPACE,
-        ("ContainerTests/RedeliverySpec.cs", &spec),
-    ]);
-    let g = resolve_graph(&no_git_root(), &files);
-    assert!(
-        hops_from(&g, "ContainerTests/RedeliverySpec.cs").is_empty(),
-        "{:?}",
-        hops_from(&g, "ContainerTests/RedeliverySpec.cs")
-    );
-    assert!(
-        type_edge_targets_from(&g, "ContainerTests/RedeliverySpec.cs")
-            .contains(&"App.ContainerTests.StartCommand")
-    );
-}
-
-#[test]
-fn a_global_qualified_publish_message_reaches_the_same_consumer() {
-    let spec = redelivery_spec("global::App.ContainerTests.Subjects.StartCommand");
-    let files = fragments_for(&[
-        COMMAND_IN_ENCLOSING_NAMESPACE,
-        ("ContainerTests/RedeliverySpec.cs", &spec),
-    ]);
-    let g = resolve_graph(&no_git_root(), &files);
-    assert_eq!(
-        hops_from(&g, "ContainerTests/RedeliverySpec.cs"),
-        vec![(
-            9,
-            "App.ContainerTests.Subjects.StartCommand",
-            "App.ContainerTests.Subjects.StartCommandConsumer"
-        )]
-    );
-}
-
-#[test]
-fn a_comment_inside_the_written_qualifier_keeps_the_hop() {
-    for written in [
-        "Subjects./*c*/StartCommand",
-        "Subjects/*c*/.StartCommand",
-        "Subjects. // c\n                StartCommand",
-    ] {
-        let spec = redelivery_spec(written);
+    crate::test_process::run_test(None, || {
+        let spec = redelivery_spec("Subjects.StartCommand");
         let files = fragments_for(&[
             COMMAND_IN_ENCLOSING_NAMESPACE,
             ("ContainerTests/RedeliverySpec.cs", &spec),
@@ -105,8 +46,75 @@ fn a_comment_inside_the_written_qualifier_keeps_the_hop() {
                 9,
                 "App.ContainerTests.Subjects.StartCommand",
                 "App.ContainerTests.Subjects.StartCommandConsumer"
-            )],
-            "{written:?}"
+            )]
         );
-    }
+    })
+}
+
+#[test]
+fn the_same_publish_written_bare_binds_the_enclosing_namespace_type() {
+    crate::test_process::run_test(None, || {
+        let spec = redelivery_spec("StartCommand");
+        let files = fragments_for(&[
+            COMMAND_IN_ENCLOSING_NAMESPACE,
+            ("ContainerTests/RedeliverySpec.cs", &spec),
+        ]);
+        let g = resolve_graph(&no_git_root(), &files);
+        assert!(
+            hops_from(&g, "ContainerTests/RedeliverySpec.cs").is_empty(),
+            "{:?}",
+            hops_from(&g, "ContainerTests/RedeliverySpec.cs")
+        );
+        assert!(
+            type_edge_targets_from(&g, "ContainerTests/RedeliverySpec.cs")
+                .contains(&"App.ContainerTests.StartCommand")
+        );
+    })
+}
+
+#[test]
+fn a_global_qualified_publish_message_reaches_the_same_consumer() {
+    crate::test_process::run_test(None, || {
+        let spec = redelivery_spec("global::App.ContainerTests.Subjects.StartCommand");
+        let files = fragments_for(&[
+            COMMAND_IN_ENCLOSING_NAMESPACE,
+            ("ContainerTests/RedeliverySpec.cs", &spec),
+        ]);
+        let g = resolve_graph(&no_git_root(), &files);
+        assert_eq!(
+            hops_from(&g, "ContainerTests/RedeliverySpec.cs"),
+            vec![(
+                9,
+                "App.ContainerTests.Subjects.StartCommand",
+                "App.ContainerTests.Subjects.StartCommandConsumer"
+            )]
+        );
+    })
+}
+
+#[test]
+fn a_comment_inside_the_written_qualifier_keeps_the_hop() {
+    crate::test_process::run_test(None, || {
+        for written in [
+            "Subjects./*c*/StartCommand",
+            "Subjects/*c*/.StartCommand",
+            "Subjects. // c\n                StartCommand",
+        ] {
+            let spec = redelivery_spec(written);
+            let files = fragments_for(&[
+                COMMAND_IN_ENCLOSING_NAMESPACE,
+                ("ContainerTests/RedeliverySpec.cs", &spec),
+            ]);
+            let g = resolve_graph(&no_git_root(), &files);
+            assert_eq!(
+                hops_from(&g, "ContainerTests/RedeliverySpec.cs"),
+                vec![(
+                    9,
+                    "App.ContainerTests.Subjects.StartCommand",
+                    "App.ContainerTests.Subjects.StartCommandConsumer"
+                )],
+                "{written:?}"
+            );
+        }
+    })
 }

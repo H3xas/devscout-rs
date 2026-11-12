@@ -8,8 +8,8 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+import { testTempDirectory } from "../test-temp.mjs";
 import { join } from "node:path";
 
 const LF = Buffer.from("\n");
@@ -151,8 +151,8 @@ export async function runUtf8Selftest({ schema, fail, checkStream, pinPath, cliP
     "a truncated sequence split across chunks",
   );
 
-  const scratch = mkdtempSync(join(tmpdir(), "fact-export-utf8-"));
-  try {
+  const scratch = testTempDirectory();
+  {
     const headerPath = join(scratch, "header.ndjson");
     writeFileSync(headerPath, corruptHead(0xff));
     const head = cli(cliPath, headerPath);
@@ -173,8 +173,6 @@ export async function runUtf8Selftest({ schema, fail, checkStream, pinPath, cliP
     const good = cli(cliPath, pinPath);
     if (good.status !== 0) fail(`the cli exited ${good.status} on a pinned export and expects 0`);
     if (!good.stdout.includes(`${pinPath}: ok (`)) fail(`the cli accepted a pinned export without its summary: ${good.stdout}`);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
   }
 
   return { accepted, refused };

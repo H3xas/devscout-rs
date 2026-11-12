@@ -15,11 +15,10 @@ use crate::freshness::record::owner_of;
 use crate::freshness::status::{git_status_paths, shared_status_paths, StatusPaths};
 use crate::layout;
 
-pub(super) fn scratch(label: &str) -> PathBuf {
-    fs::canonicalize(crate::test_process::fresh_dir(&format!(
-        "scout-status-copy-{label}"
-    )))
-    .unwrap()
+pub(super) fn scratch(label: &str) -> crate::test_process::TestPath {
+    (crate::test_process::fresh_dir(&format!("scout-status-copy-{label}")))
+        .canonicalize()
+        .unwrap()
 }
 
 pub(super) fn git(dir: &Path, args: &[&str]) -> String {
@@ -52,7 +51,7 @@ pub(super) fn git_with_index(dir: &Path, index: &Path, args: &[&str]) -> String 
 pub(super) const FILES: [&str; 3] = ["a.txt", "src/b.txt", "src/c.txt"];
 
 /// A committed repository with an artifact directory, as `map` leaves one.
-pub(super) fn repo(label: &str) -> PathBuf {
+pub(super) fn repo(label: &str) -> crate::test_process::TestPath {
     let dir = scratch(label);
     git(&dir, &["init", "-q", "-b", "main", "."]);
     for name in FILES {
@@ -72,11 +71,8 @@ pub(super) fn write(root: &Path, rel: &str, body: &str) {
 }
 
 /// A detached linked worktree of `root`, at a path beside it.
-pub(super) fn linked(root: &Path, label: &str) -> PathBuf {
-    let path = root.with_file_name(format!(
-        "{}-{label}",
-        root.file_name().unwrap().to_string_lossy()
-    ));
+pub(super) fn linked(root: &Path, label: &str) -> crate::test_process::TestPath {
+    let path = scratch(label);
     git(
         root,
         &["worktree", "add", "-q", "--detach", path.to_str().unwrap()],
@@ -228,7 +224,7 @@ pub(super) fn shared_indexes(root: &Path) -> Vec<PathBuf> {
 }
 
 /// A split-index repository whose tracked files are all stale.
-pub(super) fn split_repo(label: &str) -> PathBuf {
+pub(super) fn split_repo(label: &str) -> crate::test_process::TestPath {
     let root = repo(label);
     git(&root, &["update-index", "--split-index"]);
     touch(&root, &FILES);

@@ -13,7 +13,7 @@ enum Shape {
     Replacements,
 }
 
-fn shape_repo(shape: Shape) -> PathBuf {
+fn shape_repo(shape: Shape) -> crate::test_process::TestPath {
     let root = scratch("ewah-shape");
     git(&root, &["init", "-q", "-b", "main", "."]);
     git(&root, &["config", "splitIndex.maxPercentChange", "100"]);
@@ -154,39 +154,42 @@ fn whole_index(root: &Path, source: &[u8]) -> Vec<u8> {
 
 #[test]
 fn split_ewah_ac_1_git_written_runs_reconstruct_the_whole_index() {
-    for shape in shapes() {
-        let root = shape_repo(shape);
-        let source = fs::read(root.join(".git/index")).unwrap();
-        assert_shape(&source, shape);
-        let whole = frame::parse(&whole_index(&root, &source)).unwrap();
-        let rebuilt = split::resolve(frame::parse(&source).unwrap(), &root.join(".git")).unwrap();
-        let expected_paths: Vec<Vec<u8>> = (0..match shape {
-            Shape::Boundary(n) => n,
-            _ => 193,
-        })
-            .filter(|i| !matches!(shape, Shape::Deletions) || !(64..129).contains(i))
-            .map(|i| format!("f{i:03}.txt").into_bytes())
-            .collect();
-        assert_eq!(
-            rebuilt
-                .entries
-                .iter()
-                .map(|e| e.path.clone())
-                .collect::<Vec<_>>(),
-            expected_paths
-        );
-        let meaning = |entries: Vec<frame::Entry>| {
-            entries
-                .into_iter()
-                .map(|e| (e.masked_head(), e.extended, e.path, e.stage))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            meaning(rebuilt.entries),
-            meaning(whole.entries),
-            "{shape:?}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for shape in shapes() {
+            let root = shape_repo(shape);
+            let source = fs::read(root.join(".git/index")).unwrap();
+            assert_shape(&source, shape);
+            let whole = frame::parse(&whole_index(&root, &source)).unwrap();
+            let rebuilt =
+                split::resolve(frame::parse(&source).unwrap(), &root.join(".git")).unwrap();
+            let expected_paths: Vec<Vec<u8>> = (0..match shape {
+                Shape::Boundary(n) => n,
+                _ => 193,
+            })
+                .filter(|i| !matches!(shape, Shape::Deletions) || !(64..129).contains(i))
+                .map(|i| format!("f{i:03}.txt").into_bytes())
+                .collect();
+            assert_eq!(
+                rebuilt
+                    .entries
+                    .iter()
+                    .map(|e| e.path.clone())
+                    .collect::<Vec<_>>(),
+                expected_paths
+            );
+            let meaning = |entries: Vec<frame::Entry>| {
+                entries
+                    .into_iter()
+                    .map(|e| (e.masked_head(), e.extended, e.path, e.stage))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                meaning(rebuilt.entries),
+                meaning(whole.entries),
+                "{shape:?}"
+            );
+        }
+    })
 }
 
 fn shared_bytes(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
@@ -201,64 +204,68 @@ fn shared_bytes(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 
 #[test]
 fn split_ewah_ac_3_shape_reads_preserve_answers_and_real_inputs() {
-    for shape in shapes() {
-        let root = shape_repo(shape);
-        let before = real_index_state(&root);
-        assert_shape(&before.0, shape);
-        let shared = shared_bytes(&root);
-        assert_eq!(shared.len(), 1);
-        for round in 1..=2 {
-            let shared_answer = shared_status_paths(&root, &all(), None);
-            assert_eq!(
-                private(&root, None),
-                Outcome::Private(shared_answer),
-                "{shape:?} round {round}"
-            );
-            assert_eq!(copies(&root).len(), 1, "{shape:?} round {round}");
-            assert_eq!(real_index_state(&root), before, "{shape:?} round {round}");
-            assert_eq!(shared_bytes(&root), shared, "{shape:?} round {round}");
+    crate::test_process::run_test(None, || {
+        for shape in shapes() {
+            let root = shape_repo(shape);
+            let before = real_index_state(&root);
+            assert_shape(&before.0, shape);
+            let shared = shared_bytes(&root);
+            assert_eq!(shared.len(), 1);
+            for round in 1..=2 {
+                let shared_answer = shared_status_paths(&root, &all(), None);
+                assert_eq!(
+                    private(&root, None),
+                    Outcome::Private(shared_answer),
+                    "{shape:?} round {round}"
+                );
+                assert_eq!(copies(&root).len(), 1, "{shape:?} round {round}");
+                assert_eq!(real_index_state(&root), before, "{shape:?} round {round}");
+                assert_eq!(shared_bytes(&root), shared, "{shape:?} round {round}");
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn split_ewah_ac_4_malformed_bitmaps_stop_before_reconstruction() {
-    let root = shape_repo(Shape::Deletions);
-    let source = fs::read(root.join(".git/index")).unwrap();
-    let parsed = frame::parse(&source).unwrap();
-    let payload = link(&parsed);
-    let delete_words = u32::from_be_bytes(payload[24..28].try_into().unwrap()) as usize;
-    let replace_at = 20 + 8 + delete_words * 8 + 4;
-    let mut cases = Vec::new();
-    for cut in [20, 27, 28 + delete_words * 8 - 1, payload.len() - 1] {
-        cases.push(("truncated storage", payload[..cut].to_vec()));
-    }
-    let mut missing_literal = payload.to_vec();
-    missing_literal[28..36].copy_from_slice(&(10u64 << 33).to_be_bytes());
-    cases.push(("missing literals", missing_literal));
-    let mut oversized = payload.to_vec();
-    oversized[20..24].copy_from_slice(&194u32.to_be_bytes());
-    cases.push(("oversized bit count", oversized));
-    let mut overlap = payload[..replace_at].to_vec();
-    overlap.extend_from_slice(&payload[20..replace_at]);
-    cases.push(("overlapping delete and replace", overlap));
-    for (label, bytes) in cases {
-        let mut changed = parsed.clone();
-        changed
-            .extensions
-            .iter_mut()
-            .find(|e| e.name() == b"link")
-            .unwrap()
-            .payload = bytes;
-        assert_eq!(
-            split::resolve(changed, &root.join(".git")),
-            Err(frame::Stop),
-            "{label}"
-        );
-    }
-    assert!(split::resolve(parsed, &root.join(".git")).is_ok());
-    assert!(matches!(
-        verdict::compare(&source, &whole_index(&root, &source), &root.join(".git")),
-        Verdict::StatOnly
-    ));
+    crate::test_process::run_test(None, || {
+        let root = shape_repo(Shape::Deletions);
+        let source = fs::read(root.join(".git/index")).unwrap();
+        let parsed = frame::parse(&source).unwrap();
+        let payload = link(&parsed);
+        let delete_words = u32::from_be_bytes(payload[24..28].try_into().unwrap()) as usize;
+        let replace_at = 20 + 8 + delete_words * 8 + 4;
+        let mut cases = Vec::new();
+        for cut in [20, 27, 28 + delete_words * 8 - 1, payload.len() - 1] {
+            cases.push(("truncated storage", payload[..cut].to_vec()));
+        }
+        let mut missing_literal = payload.to_vec();
+        missing_literal[28..36].copy_from_slice(&(10u64 << 33).to_be_bytes());
+        cases.push(("missing literals", missing_literal));
+        let mut oversized = payload.to_vec();
+        oversized[20..24].copy_from_slice(&194u32.to_be_bytes());
+        cases.push(("oversized bit count", oversized));
+        let mut overlap = payload[..replace_at].to_vec();
+        overlap.extend_from_slice(&payload[20..replace_at]);
+        cases.push(("overlapping delete and replace", overlap));
+        for (label, bytes) in cases {
+            let mut changed = parsed.clone();
+            changed
+                .extensions
+                .iter_mut()
+                .find(|e| e.name() == b"link")
+                .unwrap()
+                .payload = bytes;
+            assert_eq!(
+                split::resolve(changed, &root.join(".git")),
+                Err(frame::Stop),
+                "{label}"
+            );
+        }
+        assert!(split::resolve(parsed, &root.join(".git")).is_ok());
+        assert!(matches!(
+            verdict::compare(&source, &whole_index(&root, &source), &root.join(".git")),
+            Verdict::StatOnly
+        ));
+    })
 }

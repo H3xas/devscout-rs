@@ -3,14 +3,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
 
 use serde_json::Value;
 
 struct Project {
-    root: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Project {
@@ -32,6 +31,7 @@ impl Project {
 
     fn run(&self, args: &[&str]) {
         let output = test_process::devscout_command()
+            .lease(&self.root)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -52,12 +52,6 @@ impl Project {
             &fs::read_to_string(self.repo.join(".scout/graph/graph.json")).unwrap(),
         )
         .unwrap()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -109,60 +103,64 @@ fn workspace() -> Project {
 
 #[test]
 fn esm_package_entries_ac_6_module_main_without_extension_binds_the_root_index() {
-    let graph = workspace().graph();
-    for kind in ["import", "call"] {
+    crate::test_process::run_test(None, || {
+        let graph = workspace().graph();
+        for kind in ["import", "call"] {
+            assert!(
+                edge(&graph, kind, "src/main.ts", ROOT_INDEX),
+                "{kind} {}",
+                graph["edges"]
+            );
+            assert!(
+                !edge(&graph, kind, "src/main.ts", MAIN),
+                "{kind} {}",
+                graph["edges"]
+            );
+        }
         assert!(
-            edge(&graph, kind, "src/main.ts", ROOT_INDEX),
-            "{kind} {}",
+            edge(&graph, "import", "src/legacy.cts", MAIN),
+            "{}",
             graph["edges"]
         );
-        assert!(
-            !edge(&graph, kind, "src/main.ts", MAIN),
-            "{kind} {}",
-            graph["edges"]
-        );
-    }
-    assert!(
-        edge(&graph, "import", "src/legacy.cts", MAIN),
-        "{}",
-        graph["edges"]
-    );
+    })
 }
 
 #[test]
 fn esm_package_entries_ac_6_extensionless_subpath_needs_an_extension() {
-    let graph = workspace().graph();
-    assert!(
-        !graph["edges"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|edge| edge["kind"] == "import" && edge["from_file"] == "src/bare.ts"),
-        "{}",
-        graph["edges"]
-    );
-    let unresolved = graph["unresolved_imports"].as_array().unwrap();
-    let bare: Vec<&Value> = unresolved
-        .iter()
-        .filter(|entry| entry["from_file"] == "src/bare.ts")
-        .collect();
-    assert_eq!(bare.len(), 1, "{unresolved:?}");
-    assert_eq!(bare[0]["from_line"], 1, "{unresolved:?}");
-    assert_eq!(bare[0]["target"], "lib/src/helper", "{unresolved:?}");
-    assert_eq!(
-        bare[0]["reason"], "esm-extension-required",
-        "{unresolved:?}"
-    );
-    assert_eq!(
-        graph["stats"]["ts"]["unresolved_import_reasons"]["esm-extension-required"], 1,
-        "{}",
-        graph["stats"]["ts"]
-    );
-    for kind in ["import", "call"] {
+    crate::test_process::run_test(None, || {
+        let graph = workspace().graph();
         assert!(
-            edge(&graph, kind, "src/written.ts", HELPER),
-            "{kind} {}",
+            !graph["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|edge| edge["kind"] == "import" && edge["from_file"] == "src/bare.ts"),
+            "{}",
             graph["edges"]
         );
-    }
+        let unresolved = graph["unresolved_imports"].as_array().unwrap();
+        let bare: Vec<&Value> = unresolved
+            .iter()
+            .filter(|entry| entry["from_file"] == "src/bare.ts")
+            .collect();
+        assert_eq!(bare.len(), 1, "{unresolved:?}");
+        assert_eq!(bare[0]["from_line"], 1, "{unresolved:?}");
+        assert_eq!(bare[0]["target"], "lib/src/helper", "{unresolved:?}");
+        assert_eq!(
+            bare[0]["reason"], "esm-extension-required",
+            "{unresolved:?}"
+        );
+        assert_eq!(
+            graph["stats"]["ts"]["unresolved_import_reasons"]["esm-extension-required"], 1,
+            "{}",
+            graph["stats"]["ts"]
+        );
+        for kind in ["import", "call"] {
+            assert!(
+                edge(&graph, kind, "src/written.ts", HELPER),
+                "{kind} {}",
+                graph["edges"]
+            );
+        }
+    })
 }

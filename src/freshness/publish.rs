@@ -216,7 +216,7 @@ mod tests {
 
     // A root whose `.git` directory gives it an owner, so its session writes a
     // marker rather than clearing the state.
-    fn git_root(label: &str) -> PathBuf {
+    fn git_root(label: &str) -> crate::test_process::TestPath {
         let dir = crate::test_process::fresh_dir(&format!("scout-freshness-publish-{label}"));
         fs::create_dir(dir.join(".git")).unwrap();
         dir
@@ -240,38 +240,42 @@ mod tests {
 
     #[test]
     fn map_in_progress_ac_3_a_session_restores_only_before_its_first_artifact_write() {
-        let root = git_root("restore");
-        let published = publish_once(&root);
+        crate::test_process::run_test(None, || {
+            let root = git_root("restore");
+            let published = publish_once(&root);
 
-        let mut early = begin(&root).unwrap();
-        let prior = early.mark_in_progress().unwrap();
-        assert!(matches!(prior, RecordState::Published(_)), "{prior:?}");
-        assert!(matches!(read_record(&root), RecordState::InProgress(_)));
-        early.restore_prior().unwrap();
-        assert_eq!(fs::read(record_path(&root)).unwrap(), published);
-        drop(early);
+            let mut early = begin(&root).unwrap();
+            let prior = early.mark_in_progress().unwrap();
+            assert!(matches!(prior, RecordState::Published(_)), "{prior:?}");
+            assert!(matches!(read_record(&root), RecordState::InProgress(_)));
+            early.restore_prior().unwrap();
+            assert_eq!(fs::read(record_path(&root)).unwrap(), published);
+            drop(early);
 
-        let mut late = begin(&root).unwrap();
-        late.mark_in_progress().unwrap();
-        late.begin_artifact_writes();
-        late.restore_prior().unwrap();
-        assert!(matches!(read_record(&root), RecordState::InProgress(_)));
+            let mut late = begin(&root).unwrap();
+            late.mark_in_progress().unwrap();
+            late.begin_artifact_writes();
+            late.restore_prior().unwrap();
+            assert!(matches!(read_record(&root), RecordState::InProgress(_)));
+        })
     }
 
     #[test]
     fn a_root_with_no_owner_clears_its_state_and_keeps_nothing_to_restore() {
-        let root = git_root("no-owner");
-        fs::remove_dir_all(root.join(".git")).unwrap();
-        fs::create_dir_all(state_dir(&root)).unwrap();
-        fs::write(record_path(&root), b"{}").unwrap();
+        crate::test_process::run_test(None, || {
+            let root = git_root("no-owner");
+            fs::remove_dir_all(root.join(".git")).unwrap();
+            fs::create_dir_all(state_dir(&root)).unwrap();
+            fs::write(record_path(&root), b"{}").unwrap();
 
-        let mut session = begin(&root).unwrap();
-        assert_eq!(
-            session.mark_in_progress().unwrap(),
-            RecordState::Uncertifiable
-        );
-        assert!(!record_path(&root).exists());
-        session.restore_prior().unwrap();
-        assert!(!record_path(&root).exists());
+            let mut session = begin(&root).unwrap();
+            assert_eq!(
+                session.mark_in_progress().unwrap(),
+                RecordState::Uncertifiable
+            );
+            assert!(!record_path(&root).exists());
+            session.restore_prior().unwrap();
+            assert!(!record_path(&root).exists());
+        })
     }
 }

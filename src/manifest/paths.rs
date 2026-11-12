@@ -23,23 +23,25 @@ mod tests {
 
     #[test]
     fn native_find_searches_the_display_path_without_searching_storage_keys() {
-        let root = crate::test_process::fresh_dir("manifest-native-find");
-        let key = crate::repo_path::RepoPath::from_bytes(b"src/collide-\xff.cs")
-            .unwrap()
-            .key();
-        super::super::test_support::write_current_manifest(
-            &root,
-            &Value::object(vec![(
-                "entries",
-                Value::object(vec![(&key, Value::object(vec![]))]),
-            )]),
-        )
-        .unwrap();
-        let hits = crate::manifest::find_in_manifest(&root, "collide").unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].path, key);
-        assert!(crate::manifest::find_in_manifest(&root, "636f6c6c696465")
-            .unwrap()
-            .is_empty());
+        crate::test_process::run_test(None, || {
+            let root = crate::test_process::fresh_dir("manifest-native-find");
+            let key = crate::repo_path::RepoPath::from_bytes(b"src/collide-\xff.cs")
+                .unwrap()
+                .key();
+            super::super::test_support::write_current_manifest(
+                &root,
+                &Value::object(vec![(
+                    "entries",
+                    Value::object(vec![(&key, Value::object(vec![]))]),
+                )]),
+            )
+            .unwrap();
+            let hits = crate::manifest::find_in_manifest(&root, "collide").unwrap();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].path, key);
+            assert!(crate::manifest::find_in_manifest(&root, "636f6c6c696465")
+                .unwrap()
+                .is_empty());
+        })
     }
 }

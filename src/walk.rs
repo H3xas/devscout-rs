@@ -361,9 +361,8 @@ fn truncate(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
-    fn scratch_dir(label: &str) -> PathBuf {
+    fn scratch_dir(label: &str) -> crate::test_process::TestPath {
         crate::test_process::fresh_dir(&format!("scout-walk-test-{label}"))
     }
 
@@ -376,263 +375,271 @@ mod tests {
 
     #[test]
     fn skips_configured_dirs_and_filters_by_extension() {
-        let root = scratch_dir("basic");
-        write_file(&root.join("src/a.ts"), "export const x = 1;\n");
-        write_file(
-            &root.join("src/sub/b.cs"),
-            "namespace Foo.Bar;\nclass B {}\n",
-        );
-        write_file(&root.join("src/node_modules/pkg/c.js"), "ignored");
-        write_file(&root.join("src/bin/d.ts"), "ignored");
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("basic");
+            write_file(&root.join("src/a.ts"), "export const x = 1;\n");
+            write_file(
+                &root.join("src/sub/b.cs"),
+                "namespace Foo.Bar;\nclass B {}\n",
+            );
+            write_file(&root.join("src/node_modules/pkg/c.js"), "ignored");
+            write_file(&root.join("src/bin/d.ts"), "ignored");
 
-        let mut files =
-            list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
-        files.sort();
-        assert_eq!(
-            files,
-            vec!["src/a.ts".to_string(), "src/sub/b.cs".to_string()]
-        );
-
-        fs::remove_dir_all(&root).ok();
+            let mut files =
+                list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
+            files.sort();
+            assert_eq!(
+                files,
+                vec!["src/a.ts".to_string(), "src/sub/b.cs".to_string()]
+            );
+        })
     }
 
     #[test]
     fn rust_files_are_listed_and_a_target_directory_is_still_skipped() {
-        let root = scratch_dir("rust");
-        write_file(&root.join("src/lib.rs"), "pub fn f() {}\n");
-        write_file(&root.join("src/cli/args.rs"), "pub struct Args;\n");
-        write_file(&root.join("target/debug/build/out.rs"), "ignored");
-        write_file(&root.join("src/lib.rs.bak"), "ignored");
-
-        let mut files = list_source_files(&root, &[".".to_string()], &Ignored::default()).unwrap();
-        files.sort();
-        assert_eq!(
-            files,
-            vec!["src/cli/args.rs".to_string(), "src/lib.rs".to_string()]
-        );
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn module_suffixes_are_listed_and_a_case_mismatch_is_not() {
-        let root = scratch_dir("module-ext");
-        write_file(&root.join("src/a.mjs"), "export const a = 1;\n");
-        write_file(&root.join("src/b.cjs"), "module.exports = {};\n");
-        write_file(&root.join("src/c.mts"), "export const c = 1;\n");
-        write_file(&root.join("src/d.cts"), "export const d = 1;\n");
-        write_file(&root.join("src/e.MJS"), "export const e = 1;\n");
-        write_file(&root.join("src/f.mjsx"), "export const f = 1;\n");
-
-        let mut files =
-            list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
-        files.sort();
-        assert_eq!(
-            files,
-            vec![
-                "src/a.mjs".to_string(),
-                "src/b.cjs".to_string(),
-                "src/c.mts".to_string(),
-                "src/d.cts".to_string(),
-            ]
-        );
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn list_files_with_ext_lists_csproj_files_in_the_same_deterministic_order_as_source_files() {
-        let root = scratch_dir("ext-order");
-        // Interleave `.cs` and `.csproj` names so a naive "group by
-        // extension" implementation would disagree with plain sorted
-        // depth-first order, but a shared `walk_with` would not.
-        write_file(&root.join("src/A/A.cs"), "class A {}\n");
-        write_file(&root.join("src/A/A.csproj"), "<Project />\n");
-        write_file(&root.join("src/B.csproj"), "<Project />\n");
-        write_file(&root.join("src/Z.cs"), "class Z {}\n");
-        write_file(&root.join("src/bin/Skip.csproj"), "ignored");
-
-        let sources = list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
-        let csproj = list_files_with_ext(
-            &root,
-            &["src".to_string()],
-            &[".csproj"],
-            &Ignored::default(),
-        )
-        .unwrap();
-
-        assert_eq!(
-            sources,
-            vec!["src/A/A.cs".to_string(), "src/Z.cs".to_string()]
-        );
-        assert_eq!(
-            csproj,
-            vec!["src/A/A.csproj".to_string(), "src/B.csproj".to_string()]
-        );
-
-        // Both extension sets in one pass come back in the same sorted
-        // depth-first interleaving as the source-only and csproj-only lists
-        // above, not grouped by extension.
-        let mixed = list_files_with_ext(
-            &root,
-            &["src".to_string()],
-            &[".cs", ".csproj"],
-            &Ignored::default(),
-        )
-        .unwrap();
-        assert_eq!(
-            mixed,
-            vec![
-                "src/A/A.cs".to_string(),
-                "src/A/A.csproj".to_string(),
-                "src/B.csproj".to_string(),
-                "src/Z.cs".to_string(),
-            ]
-        );
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn default_purpose_extracts_leading_comment_and_namespace() {
-        let root = scratch_dir("purpose");
-        write_file(
-            &root.join("src/a.ts"),
-            "// Handles group creation\nexport const x = 1;\n",
-        );
-        write_file(
-            &root.join("src/sub/b.cs"),
-            "namespace Foo.Bar;\nclass B {}\n",
-        );
-
-        let a = default_purpose(&root, "src/a.ts");
-        assert!(a.to_lowercase().contains("group creation"), "got {a:?}");
-
-        let b = default_purpose(&root, "src/sub/b.cs");
-        assert!(b.contains("Foo.Bar"), "got {b:?}");
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    // -- default_purpose_detailed's is_comment flag ------------------------
-
-    #[test]
-    fn default_purpose_detailed_flags_a_comment_derived_match() {
-        let root = scratch_dir("purpose-detailed-comment");
-        write_file(
-            &root.join("src/a.ts"),
-            "// Handles group creation\nexport const x = 1;\n",
-        );
-        let d = default_purpose_detailed(&root, "src/a.ts");
-        assert!(
-            d.is_comment,
-            "leading `//` line must be flagged comment-derived"
-        );
-        assert!(
-            d.text.to_lowercase().contains("group creation"),
-            "got {:?}",
-            d.text
-        );
-        assert_eq!(default_purpose(&root, "src/a.ts"), d.text);
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn default_purpose_detailed_does_not_flag_a_code_first_line() {
-        let root = scratch_dir("purpose-detailed-code");
-        write_file(
-            &root.join("src/a.ts"),
-            "export const x = 1;\n// a comment on line 2, never reached\n",
-        );
-        let d = default_purpose_detailed(&root, "src/a.ts");
-        assert!(
-            !d.is_comment,
-            "a code first line must not be flagged comment-derived"
-        );
-        assert_eq!(d.text, "export const x = 1;");
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn default_purpose_detailed_on_unreadable_file_is_empty_and_not_comment() {
-        let root = scratch_dir("purpose-detailed-missing");
-        let d = default_purpose_detailed(&root, "src/does-not-exist.ts");
-        assert_eq!(d.text, "");
-        assert!(!d.is_comment);
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn skip_dir_names_are_exact_match_only() {
-        let root = scratch_dir("skip-exact");
-        // "bin2" is not "bin" -- must be walked, not skipped.
-        write_file(&root.join("bin2/kept.ts"), "kept");
-        write_file(&root.join("bin/dropped.ts"), "dropped");
-
-        let files = list_source_files(&root, &[".".to_string()], &Ignored::default()).unwrap();
-        assert_eq!(files, vec!["bin2/kept.ts".to_string()]);
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn nonexistent_scope_element_is_skipped_silently() {
-        let root = scratch_dir("nonexistent");
-        write_file(&root.join("src/a.ts"), "x");
-
-        let files = list_source_files(
-            &root,
-            &["src".to_string(), "does-not-exist".to_string()],
-            &Ignored::default(),
-        )
-        .unwrap();
-        assert_eq!(files, vec!["src/a.ts".to_string()]);
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn symlinked_entries_are_neither_followed_nor_emitted() {
-        let root = scratch_dir("symlinks");
-        write_file(&root.join("real/real.ts"), "real");
-        write_file(&root.join("outside.ts"), "outside");
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::symlink;
-            symlink(root.join("real"), root.join("linkdir")).unwrap();
-            symlink(root.join("outside.ts"), root.join("linkfile.ts")).unwrap();
-            symlink(root.join("does-not-exist"), root.join("broken.ts")).unwrap();
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("rust");
+            write_file(&root.join("src/lib.rs"), "pub fn f() {}\n");
+            write_file(&root.join("src/cli/args.rs"), "pub struct Args;\n");
+            write_file(&root.join("target/debug/build/out.rs"), "ignored");
+            write_file(&root.join("src/lib.rs.bak"), "ignored");
 
             let mut files =
                 list_source_files(&root, &[".".to_string()], &Ignored::default()).unwrap();
             files.sort();
             assert_eq!(
                 files,
-                vec!["outside.ts".to_string(), "real/real.ts".to_string()]
+                vec!["src/cli/args.rs".to_string(), "src/lib.rs".to_string()]
             );
-        }
+        })
+    }
 
-        fs::remove_dir_all(&root).ok();
+    #[test]
+    fn module_suffixes_are_listed_and_a_case_mismatch_is_not() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("module-ext");
+            write_file(&root.join("src/a.mjs"), "export const a = 1;\n");
+            write_file(&root.join("src/b.cjs"), "module.exports = {};\n");
+            write_file(&root.join("src/c.mts"), "export const c = 1;\n");
+            write_file(&root.join("src/d.cts"), "export const d = 1;\n");
+            write_file(&root.join("src/e.MJS"), "export const e = 1;\n");
+            write_file(&root.join("src/f.mjsx"), "export const f = 1;\n");
+
+            let mut files =
+                list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
+            files.sort();
+            assert_eq!(
+                files,
+                vec![
+                    "src/a.mjs".to_string(),
+                    "src/b.cjs".to_string(),
+                    "src/c.mts".to_string(),
+                    "src/d.cts".to_string(),
+                ]
+            );
+        })
+    }
+
+    #[test]
+    fn list_files_with_ext_lists_csproj_files_in_the_same_deterministic_order_as_source_files() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("ext-order");
+            // Interleave `.cs` and `.csproj` names so a naive "group by
+            // extension" implementation would disagree with plain sorted
+            // depth-first order, but a shared `walk_with` would not.
+            write_file(&root.join("src/A/A.cs"), "class A {}\n");
+            write_file(&root.join("src/A/A.csproj"), "<Project />\n");
+            write_file(&root.join("src/B.csproj"), "<Project />\n");
+            write_file(&root.join("src/Z.cs"), "class Z {}\n");
+            write_file(&root.join("src/bin/Skip.csproj"), "ignored");
+
+            let sources =
+                list_source_files(&root, &["src".to_string()], &Ignored::default()).unwrap();
+            let csproj = list_files_with_ext(
+                &root,
+                &["src".to_string()],
+                &[".csproj"],
+                &Ignored::default(),
+            )
+            .unwrap();
+
+            assert_eq!(
+                sources,
+                vec!["src/A/A.cs".to_string(), "src/Z.cs".to_string()]
+            );
+            assert_eq!(
+                csproj,
+                vec!["src/A/A.csproj".to_string(), "src/B.csproj".to_string()]
+            );
+
+            // Both extension sets in one pass come back in the same sorted
+            // depth-first interleaving as the source-only and csproj-only lists
+            // above, not grouped by extension.
+            let mixed = list_files_with_ext(
+                &root,
+                &["src".to_string()],
+                &[".cs", ".csproj"],
+                &Ignored::default(),
+            )
+            .unwrap();
+            assert_eq!(
+                mixed,
+                vec![
+                    "src/A/A.cs".to_string(),
+                    "src/A/A.csproj".to_string(),
+                    "src/B.csproj".to_string(),
+                    "src/Z.cs".to_string(),
+                ]
+            );
+        })
+    }
+
+    #[test]
+    fn default_purpose_extracts_leading_comment_and_namespace() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("purpose");
+            write_file(
+                &root.join("src/a.ts"),
+                "// Handles group creation\nexport const x = 1;\n",
+            );
+            write_file(
+                &root.join("src/sub/b.cs"),
+                "namespace Foo.Bar;\nclass B {}\n",
+            );
+
+            let a = default_purpose(&root, "src/a.ts");
+            assert!(a.to_lowercase().contains("group creation"), "got {a:?}");
+
+            let b = default_purpose(&root, "src/sub/b.cs");
+            assert!(b.contains("Foo.Bar"), "got {b:?}");
+        })
+    }
+
+    // -- default_purpose_detailed's is_comment flag ------------------------
+
+    #[test]
+    fn default_purpose_detailed_flags_a_comment_derived_match() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("purpose-detailed-comment");
+            write_file(
+                &root.join("src/a.ts"),
+                "// Handles group creation\nexport const x = 1;\n",
+            );
+            let d = default_purpose_detailed(&root, "src/a.ts");
+            assert!(
+                d.is_comment,
+                "leading `//` line must be flagged comment-derived"
+            );
+            assert!(
+                d.text.to_lowercase().contains("group creation"),
+                "got {:?}",
+                d.text
+            );
+            assert_eq!(default_purpose(&root, "src/a.ts"), d.text);
+        })
+    }
+
+    #[test]
+    fn default_purpose_detailed_does_not_flag_a_code_first_line() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("purpose-detailed-code");
+            write_file(
+                &root.join("src/a.ts"),
+                "export const x = 1;\n// a comment on line 2, never reached\n",
+            );
+            let d = default_purpose_detailed(&root, "src/a.ts");
+            assert!(
+                !d.is_comment,
+                "a code first line must not be flagged comment-derived"
+            );
+            assert_eq!(d.text, "export const x = 1;");
+        })
+    }
+
+    #[test]
+    fn default_purpose_detailed_on_unreadable_file_is_empty_and_not_comment() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("purpose-detailed-missing");
+            let d = default_purpose_detailed(&root, "src/does-not-exist.ts");
+            assert_eq!(d.text, "");
+            assert!(!d.is_comment);
+        })
+    }
+
+    #[test]
+    fn skip_dir_names_are_exact_match_only() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("skip-exact");
+            // "bin2" is not "bin" -- must be walked, not skipped.
+            write_file(&root.join("bin2/kept.ts"), "kept");
+            write_file(&root.join("bin/dropped.ts"), "dropped");
+
+            let files = list_source_files(&root, &[".".to_string()], &Ignored::default()).unwrap();
+            assert_eq!(files, vec!["bin2/kept.ts".to_string()]);
+        })
+    }
+
+    #[test]
+    fn nonexistent_scope_element_is_skipped_silently() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("nonexistent");
+            write_file(&root.join("src/a.ts"), "x");
+
+            let files = list_source_files(
+                &root,
+                &["src".to_string(), "does-not-exist".to_string()],
+                &Ignored::default(),
+            )
+            .unwrap();
+            assert_eq!(files, vec!["src/a.ts".to_string()]);
+        })
+    }
+
+    #[test]
+    fn symlinked_entries_are_neither_followed_nor_emitted() {
+        crate::test_process::run_test(None, || {
+            let root = scratch_dir("symlinks");
+            write_file(&root.join("real/real.ts"), "real");
+            write_file(&root.join("outside.ts"), "outside");
+
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::symlink;
+                symlink(root.join("real"), root.join("linkdir")).unwrap();
+                symlink(root.join("outside.ts"), root.join("linkfile.ts")).unwrap();
+                symlink(root.join("does-not-exist"), root.join("broken.ts")).unwrap();
+
+                let mut files =
+                    list_source_files(&root, &[".".to_string()], &Ignored::default()).unwrap();
+                files.sort();
+                assert_eq!(
+                    files,
+                    vec!["outside.ts".to_string(), "real/real.ts".to_string()]
+                );
+            }
+        })
     }
 
     #[test]
     fn unreadable_directory_propagates_as_error() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
+        crate::test_process::run_test(None, || {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
 
-            let root = scratch_dir("unreadable");
-            write_file(&root.join("readable/a.ts"), "x");
-            write_file(&root.join("noperm/b.ts"), "x");
-            fs::set_permissions(root.join("noperm"), fs::Permissions::from_mode(0o000)).unwrap();
+                let root = scratch_dir("unreadable");
+                write_file(&root.join("readable/a.ts"), "x");
+                write_file(&root.join("noperm/b.ts"), "x");
+                fs::set_permissions(root.join("noperm"), fs::Permissions::from_mode(0o000))
+                    .unwrap();
 
-            let result = list_source_files(&root, &[".".to_string()], &Ignored::default());
-            assert!(result.is_err(), "expected an error, got {result:?}");
+                let result = list_source_files(&root, &[".".to_string()], &Ignored::default());
+                assert!(result.is_err(), "expected an error, got {result:?}");
 
-            // Restore perms so the scratch dir can be cleaned up.
-            fs::set_permissions(root.join("noperm"), fs::Permissions::from_mode(0o755)).unwrap();
-            fs::remove_dir_all(&root).ok();
-        }
+                // Restore perms so the scratch dir can be cleaned up.
+                fs::set_permissions(root.join("noperm"), fs::Permissions::from_mode(0o755))
+                    .unwrap();
+            }
+        })
     }
 }

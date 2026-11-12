@@ -141,9 +141,8 @@ fn fmt_group(group: &[&(String, usize)]) -> String {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
 
-    fn temp_dir(prefix: &str) -> PathBuf {
+    fn temp_dir(prefix: &str) -> crate::test_process::TestPath {
         crate::test_process::fresh_dir(&format!("scout-initcmd-census-{prefix}"))
     }
 
@@ -155,76 +154,90 @@ mod tests {
 
     #[test]
     fn census_line_reports_each_level_and_the_unindexed_files() {
-        let dir = temp_dir("census-mixed");
-        fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
-        fs::write(dir.join("B.cs"), "namespace X { class B {} }").unwrap();
-        fs::write(dir.join("c.ts"), "export const x = 1;").unwrap();
-        fs::write(dir.join("d.md"), "# doc").unwrap();
-        let line = census_line_with(&dir, Ok(matrix()));
-        assert_eq!(
-            line,
-            "languages: 2 .cs (Stable); 1 .ts (Preview); 1 .md (present, not indexed)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-mixed");
+            fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
+            fs::write(dir.join("B.cs"), "namespace X { class B {} }").unwrap();
+            fs::write(dir.join("c.ts"), "export const x = 1;").unwrap();
+            fs::write(dir.join("d.md"), "# doc").unwrap();
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(
+                line,
+                "languages: 2 .cs (Stable); 1 .ts (Preview); 1 .md (present, not indexed)"
+            );
+        })
     }
 
     #[test]
     fn census_line_all_stable_omits_the_unsupported_clause() {
-        let dir = temp_dir("census-cs-only");
-        fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
-        let line = census_line_with(&dir, Ok(matrix()));
-        assert_eq!(line, "languages: 1 .cs (Stable)");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-cs-only");
+            fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(line, "languages: 1 .cs (Stable)");
+        })
     }
 
     #[test]
     fn census_line_no_supported_still_reports_unsupported() {
-        let dir = temp_dir("census-unsupported-only");
-        fs::write(dir.join("a.md"), "# doc").unwrap();
-        let line = census_line_with(&dir, Ok(matrix()));
-        assert_eq!(line, "languages: 1 .md (present, not indexed)");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-unsupported-only");
+            fs::write(dir.join("a.md"), "# doc").unwrap();
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(line, "languages: 1 .md (present, not indexed)");
+        })
     }
 
     #[test]
     fn census_line_empty_repo_reports_no_source_files() {
-        let dir = temp_dir("census-empty");
-        assert_eq!(census_line(&dir), "languages: no source files found");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-empty");
+            assert_eq!(census_line(&dir), "languages: no source files found");
+        })
     }
 
     #[test]
     fn census_line_counts_every_module_suffix_in_one_preview_group() {
-        let dir = temp_dir("census-module-suffixes");
-        fs::write(dir.join("a.mjs"), "export const a = 1;").unwrap();
-        fs::write(dir.join("b.cjs"), "module.exports = {};").unwrap();
-        fs::write(dir.join("c.mts"), "export const c = 1;").unwrap();
-        fs::write(dir.join("d.cts"), "export const d = 1;").unwrap();
-        fs::write(dir.join("e.MJS"), "export const e = 1;").unwrap();
-        assert_eq!(
-            census_line_with(&dir, Ok(matrix())),
-            "languages: 1 .cjs, 1 .cts, 1 .mjs, 1 .mts (Preview)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-module-suffixes");
+            fs::write(dir.join("a.mjs"), "export const a = 1;").unwrap();
+            fs::write(dir.join("b.cjs"), "module.exports = {};").unwrap();
+            fs::write(dir.join("c.mts"), "export const c = 1;").unwrap();
+            fs::write(dir.join("d.cts"), "export const d = 1;").unwrap();
+            fs::write(dir.join("e.MJS"), "export const e = 1;").unwrap();
+            assert_eq!(
+                census_line_with(&dir, Ok(matrix())),
+                "languages: 1 .cjs, 1 .cts, 1 .mjs, 1 .mts (Preview)"
+            );
+        })
     }
 
     #[test]
     fn census_line_groups_languages_at_the_same_level_together() {
-        let dir = temp_dir("census-rust");
-        fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
-        fs::write(dir.join("b.ts"), "export const x = 1;").unwrap();
-        fs::write(dir.join("c.rs"), "fn c() {}").unwrap();
-        fs::write(dir.join("d.rs"), "fn d() {}").unwrap();
-        fs::write(dir.join("e.md"), "# doc").unwrap();
-        assert_eq!(
-            census_line_with(&dir, Ok(matrix())),
-            "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-rust");
+            fs::write(dir.join("A.cs"), "namespace X { class A {} }").unwrap();
+            fs::write(dir.join("b.ts"), "export const x = 1;").unwrap();
+            fs::write(dir.join("c.rs"), "fn c() {}").unwrap();
+            fs::write(dir.join("d.rs"), "fn d() {}").unwrap();
+            fs::write(dir.join("e.md"), "# doc").unwrap();
+            assert_eq!(
+                census_line_with(&dir, Ok(matrix())),
+                "languages: 1 .cs (Stable); 2 .rs, 1 .ts (Preview); 1 .md (present, not indexed)"
+            );
+        })
     }
 
     #[test]
     fn census_line_rust_only_prints_only_the_preview_level() {
-        let dir = temp_dir("census-rust-only");
-        fs::write(dir.join("lib.rs"), "fn f() {}").unwrap();
-        assert_eq!(
-            census_line_with(&dir, Ok(matrix())),
-            "languages: 1 .rs (Preview)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-rust-only");
+            fs::write(dir.join("lib.rs"), "fn f() {}").unwrap();
+            assert_eq!(
+                census_line_with(&dir, Ok(matrix())),
+                "languages: 1 .rs (Preview)"
+            );
+        })
     }
 
     // -- supporting inputs ---------------------------------------------
@@ -235,182 +248,208 @@ mod tests {
 
     #[test]
     fn supporting_inputs_ac_3_a_mixed_root_prints_the_supporting_line_after_the_language_line() {
-        let dir = temp_dir("census-supporting-mixed");
-        write(&dir, "A.cs");
-        write(&dir, "b.ts");
-        write(&dir, "one.html");
-        write(&dir, "two.html");
-        write(&dir, "panel.xaml");
-        write(&dir, "Strings.resw");
-        write(&dir, "Labels.resx");
-        assert_eq!(
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-mixed");
+            write(&dir, "A.cs");
+            write(&dir, "b.ts");
+            write(&dir, "one.html");
+            write(&dir, "two.html");
+            write(&dir, "panel.xaml");
+            write(&dir, "Strings.resw");
+            write(&dir, "Labels.resx");
+            assert_eq!(
             census_line_with(&dir, Ok(matrix())),
             "languages: 1 .cs (Stable); 1 .ts (Preview)\n\
              supporting inputs: 2 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw, 1 .resx (Resources)"
         );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_a_supporting_only_root_prints_no_language_line() {
-        let dir = temp_dir("census-supporting-only");
-        write(&dir, "card.html");
-        write(&dir, "panel.xaml");
-        write(&dir, "Strings.resw");
-        let line = census_line_with(&dir, Ok(matrix()));
-        assert_eq!(
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-only");
+            write(&dir, "card.html");
+            write(&dir, "panel.xaml");
+            write(&dir, "Strings.resw");
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(
             line,
             "supporting inputs: 1 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw (Resources)"
         );
-        assert!(!line.contains("languages:"), "{line}");
-        assert!(!line.contains("no source files"), "{line}");
+            assert!(!line.contains("languages:"), "{line}");
+            assert!(!line.contains("no source files"), "{line}");
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_a_counted_supporting_suffix_is_not_reported_unindexed() {
-        let dir = temp_dir("census-supporting-not-indexed");
-        write(&dir, "card.html");
-        write(&dir, "notes.md");
-        assert_eq!(
-            census_line_with(&dir, Ok(matrix())),
-            "languages: 1 .md (present, not indexed)\n\
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-not-indexed");
+            write(&dir, "card.html");
+            write(&dir, "notes.md");
+            assert_eq!(
+                census_line_with(&dir, Ok(matrix())),
+                "languages: 1 .md (present, not indexed)\n\
              supporting inputs: 1 .html (Angular templates)"
-        );
+            );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_a_root_without_supporting_files_keeps_the_old_text() {
-        let dir = temp_dir("census-supporting-absent");
-        write(&dir, "A.cs");
-        write(&dir, "notes.md");
-        let line = census_line_with(&dir, Ok(matrix()));
-        assert_eq!(
-            line,
-            "languages: 1 .cs (Stable); 1 .md (present, not indexed)"
-        );
-        assert!(!line.contains("supporting inputs"), "{line}");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-absent");
+            write(&dir, "A.cs");
+            write(&dir, "notes.md");
+            let line = census_line_with(&dir, Ok(matrix()));
+            assert_eq!(
+                line,
+                "languages: 1 .cs (Stable); 1 .md (present, not indexed)"
+            );
+            assert!(!line.contains("supporting inputs"), "{line}");
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_the_label_comes_from_the_matrix_not_the_census_code() {
-        let dir = temp_dir("census-supporting-label");
-        write(&dir, "card.html");
-        let mut relabelled = matrix();
-        relabelled.supporting_inputs[0].name = "Templates".to_string();
-        assert_eq!(
-            census_line_with(&dir, Ok(relabelled)),
-            "supporting inputs: 1 .html (Templates)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-label");
+            write(&dir, "card.html");
+            let mut relabelled = matrix();
+            relabelled.supporting_inputs[0].name = "Templates".to_string();
+            assert_eq!(
+                census_line_with(&dir, Ok(relabelled)),
+                "supporting inputs: 1 .html (Templates)"
+            );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_groups_follow_the_matrix_and_suffixes_sort_lexically() {
-        let dir = temp_dir("census-supporting-order");
-        write(&dir, "Labels.resx");
-        write(&dir, "Strings.resw");
-        write(&dir, "card.html");
-        assert_eq!(
-            census_line_with(&dir, Ok(matrix())),
-            "supporting inputs: 1 .html (Angular templates); 1 .resw, 1 .resx (Resources)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-order");
+            write(&dir, "Labels.resx");
+            write(&dir, "Strings.resw");
+            write(&dir, "card.html");
+            assert_eq!(
+                census_line_with(&dir, Ok(matrix())),
+                "supporting inputs: 1 .html (Angular templates); 1 .resw, 1 .resx (Resources)"
+            );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_a_label_with_a_line_break_stays_one_census_line() {
-        let dir = temp_dir("census-supporting-break");
-        write(&dir, "card.html");
-        write(&dir, "A.cs");
-        let mut broken = matrix();
-        broken.supporting_inputs[0].name = "Angular\ntemplates".to_string();
-        broken.levels[0].name = "Stable\r\nfor now".to_string();
-        let line = census_line_with(&dir, Ok(broken));
-        assert_eq!(line.lines().count(), 2, "{line}");
-        assert!(line.contains("(Angular templates)"), "{line}");
-        assert!(line.contains("(Stable  for now)"), "{line}");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-break");
+            write(&dir, "card.html");
+            write(&dir, "A.cs");
+            let mut broken = matrix();
+            broken.supporting_inputs[0].name = "Angular\ntemplates".to_string();
+            broken.levels[0].name = "Stable\r\nfor now".to_string();
+            let line = census_line_with(&dir, Ok(broken));
+            assert_eq!(line.lines().count(), 2, "{line}");
+            assert!(line.contains("(Angular templates)"), "{line}");
+            assert!(line.contains("(Stable  for now)"), "{line}");
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_3_an_empty_collection_keeps_the_language_only_text() {
-        let dir = temp_dir("census-supporting-empty-collection");
-        write(&dir, "card.html");
-        write(&dir, "notes.md");
-        let mut empty = matrix();
-        empty.supporting_inputs.clear();
-        assert_eq!(
-            census_line_with(&dir, Ok(empty)),
-            "languages: 1 .html, 1 .md (present, not indexed)"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-empty-collection");
+            write(&dir, "card.html");
+            write(&dir, "notes.md");
+            let mut empty = matrix();
+            empty.supporting_inputs.clear();
+            assert_eq!(
+                census_line_with(&dir, Ok(empty)),
+                "languages: 1 .html, 1 .md (present, not indexed)"
+            );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_4_each_supporting_group_alone_prints_its_own_group() {
-        let cases = [
-            ("census-supporting-html", "card.html", ".html"),
-            ("census-supporting-xaml", "panel.xaml", ".xaml"),
-            ("census-supporting-resources", "Strings.resw", ".resw"),
-        ];
-        for (prefix, file, suffix) in cases {
-            let dir = temp_dir(prefix);
-            write(&dir, file);
-            let line = census_line_with(&dir, Ok(matrix()));
-            assert_eq!(
-                line,
-                format!(
-                    "supporting inputs: 1 {suffix} ({})",
-                    match suffix {
-                        ".html" => "Angular templates",
-                        ".xaml" => "XAML markup",
-                        _ => "Resources",
-                    }
-                )
-            );
-        }
+        crate::test_process::run_test(None, || {
+            let cases = [
+                ("census-supporting-html", "card.html", ".html"),
+                ("census-supporting-xaml", "panel.xaml", ".xaml"),
+                ("census-supporting-resources", "Strings.resw", ".resw"),
+            ];
+            for (prefix, file, suffix) in cases {
+                let dir = temp_dir(prefix);
+                write(&dir, file);
+                let line = census_line_with(&dir, Ok(matrix()));
+                assert_eq!(
+                    line,
+                    format!(
+                        "supporting inputs: 1 {suffix} ({})",
+                        match suffix {
+                            ".html" => "Angular templates",
+                            ".xaml" => "XAML markup",
+                            _ => "Resources",
+                        }
+                    )
+                );
+            }
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_4_every_supporting_format_together_names_each_group() {
-        let dir = temp_dir("census-supporting-all");
-        write(&dir, "card.html");
-        write(&dir, "panel.xaml");
-        write(&dir, "Strings.resw");
-        write(&dir, "Labels.resx");
-        assert_eq!(
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-all");
+            write(&dir, "card.html");
+            write(&dir, "panel.xaml");
+            write(&dir, "Strings.resw");
+            write(&dir, "Labels.resx");
+            assert_eq!(
             census_line_with(&dir, Ok(matrix())),
             "supporting inputs: 1 .html (Angular templates); 1 .xaml (XAML markup); 1 .resw, 1 .resx (Resources)"
         );
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_4_uppercase_and_near_match_suffixes_stay_outside_the_walk() {
-        let dir = temp_dir("census-supporting-case");
-        write(&dir, "card.HTML");
-        write(&dir, "panel.XAML");
-        write(&dir, "page.htm");
-        write(&dir, "App.xml");
-        assert_eq!(census_line(&dir), "languages: no source files found");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-case");
+            write(&dir, "card.HTML");
+            write(&dir, "panel.XAML");
+            write(&dir, "page.htm");
+            write(&dir, "App.xml");
+            assert_eq!(census_line(&dir), "languages: no source files found");
+        })
     }
 
     #[test]
     fn supporting_inputs_ac_4_an_unwalkable_root_keeps_the_walk_diagnostic() {
-        let dir = temp_dir("census-supporting-unwalkable");
-        let file = dir.join("not-a-directory");
-        fs::write(&file, "x").unwrap();
-        let line = census_line(&file);
-        assert!(
-            line.starts_with("languages: error walking sources"),
-            "{line}"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-supporting-unwalkable");
+            let file = dir.join("not-a-directory");
+            fs::write(&file, "x").unwrap();
+            let line = census_line(&file);
+            assert!(
+                line.starts_with("languages: error walking sources"),
+                "{line}"
+            );
+        })
     }
 
     #[test]
     fn census_line_names_a_matrix_refusal_and_keeps_init_running() {
-        let dir = temp_dir("census-refusal");
-        let refusal =
-            crate::support_matrix::parse("support-matrix.json", "{").expect_err("refused");
-        let line = census_line_with(&dir, Err(refusal));
-        assert!(
-            line.starts_with("languages: error reading support matrix"),
-            "{line}"
-        );
-        assert!(line.contains("support-matrix.json"), "{line}");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("census-refusal");
+            let refusal =
+                crate::support_matrix::parse("support-matrix.json", "{").expect_err("refused");
+            let line = census_line_with(&dir, Err(refusal));
+            assert!(
+                line.starts_with("languages: error reading support matrix"),
+                "{line}"
+            );
+            assert!(line.contains("support-matrix.json"), "{line}");
+        })
     }
 }

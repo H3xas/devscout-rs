@@ -95,223 +95,241 @@ const PARTIAL_DETAIL: &str = "3 of 6 compilations partial: workspace-failure 3";
 
 #[test]
 fn facts_used_over_some_partial_compilations_print_and_record_the_partial_lane() {
-    let fx = Fixture::build("partial");
-    let stdout = admit(
-        &fx,
-        [
-            COMPLETE,
-            COMPLETE,
-            COMPLETE,
-            WORKSPACE_FAILURE,
-            WORKSPACE_FAILURE,
-            WORKSPACE_FAILURE,
-        ],
-        true,
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("partial");
+        let stdout = admit(
+            &fx,
+            [
+                COMPLETE,
+                COMPLETE,
+                COMPLETE,
+                WORKSPACE_FAILURE,
+                WORKSPACE_FAILURE,
+                WORKSPACE_FAILURE,
+            ],
+            true,
+        );
 
-    assert_eq!(
-        lane_line(&stdout),
-        Some(format!("lane: enriched, partial ({PARTIAL_DETAIL})").as_str()),
-        "{stdout}"
-    );
-    let g = fx.graph();
-    let record = json!({
-        "state": "partial",
-        "reason": "compilations-incomplete",
-        "detail": PARTIAL_DETAIL,
-        "compilations": {"total": 6, "partial": 3},
-    });
-    assert_eq!(g["stats"]["lane"], record);
-    assert_eq!(g["stats"]["semantic"]["confirmed"], 1, "{}", g["stats"]);
+        assert_eq!(
+            lane_line(&stdout),
+            Some(format!("lane: enriched, partial ({PARTIAL_DETAIL})").as_str()),
+            "{stdout}"
+        );
+        let g = fx.graph();
+        let record = json!({
+            "state": "partial",
+            "reason": "compilations-incomplete",
+            "detail": PARTIAL_DETAIL,
+            "compilations": {"total": 6, "partial": 3},
+        });
+        assert_eq!(g["stats"]["lane"], record);
+        assert_eq!(g["stats"]["semantic"]["confirmed"], 1, "{}", g["stats"]);
 
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "enriched-partial");
-    assert_eq!(report["lane_detail"], record);
-    assert_eq!(report["compilations"], json!({"total": 6, "partial": 3}));
-    assert!(
-        audit_header(&fx).contains(&format!("  lane enriched-partial ({PARTIAL_DETAIL})  ")),
-        "{}",
-        audit_header(&fx)
-    );
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "enriched-partial");
+        assert_eq!(report["lane_detail"], record);
+        assert_eq!(report["compilations"], json!({"total": 6, "partial": 3}));
+        assert!(
+            audit_header(&fx).contains(&format!("  lane enriched-partial ({PARTIAL_DETAIL})  ")),
+            "{}",
+            audit_header(&fx)
+        );
 
-    let asserted = assert_no_partial(&fx);
-    assert_eq!(asserted.status.code(), Some(1), "{asserted:?}");
-    assert_eq!(
-        String::from_utf8(asserted.stderr).unwrap(),
-        "assert: compilations.partial = 3 > max 0\n"
-    );
-    let still_the_report: Value = serde_json::from_slice(&asserted.stdout).unwrap();
-    assert_eq!(still_the_report["lane"], "enriched-partial");
+        let asserted = assert_no_partial(&fx);
+        assert_eq!(asserted.status.code(), Some(1), "{asserted:?}");
+        assert_eq!(
+            String::from_utf8(asserted.stderr).unwrap(),
+            "assert: compilations.partial = 3 > max 0\n"
+        );
+        let still_the_report: Value = serde_json::from_slice(&asserted.stdout).unwrap();
+        assert_eq!(still_the_report["lane"], "enriched-partial");
+    })
 }
 
 #[test]
 fn no_complete_compilation_leaves_the_syntax_edges_and_records_why() {
-    let fx = Fixture::build("none-complete");
-    let stdout = admit(&fx, [WORKSPACE_FAILURE; 6], true);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("none-complete");
+        let stdout = admit(&fx, [WORKSPACE_FAILURE; 6], true);
 
-    let detail = "6 of 6 compilations partial: workspace-failure 6";
-    assert_eq!(
-        lane_line(&stdout),
-        Some(
-            format!("lane: syntax (enriched lane not applied: no-complete-compilation: {detail})")
+        let detail = "6 of 6 compilations partial: workspace-failure 6";
+        assert_eq!(
+            lane_line(&stdout),
+            Some(
+                format!(
+                    "lane: syntax (enriched lane not applied: no-complete-compilation: {detail})"
+                )
                 .as_str()
-        ),
-        "{stdout}"
-    );
-    let g = fx.graph();
-    let record = json!({
-        "state": "not-applied",
-        "reason": "no-complete-compilation",
-        "detail": detail,
-        "compilations": {"total": 6, "partial": 6},
-    });
-    assert_eq!(g["stats"]["lane"], record);
-    assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
-    assert_eq!(g["edges"], no_artifact_edges("none-complete-twin"));
+            ),
+            "{stdout}"
+        );
+        let g = fx.graph();
+        let record = json!({
+            "state": "not-applied",
+            "reason": "no-complete-compilation",
+            "detail": detail,
+            "compilations": {"total": 6, "partial": 6},
+        });
+        assert_eq!(g["stats"]["lane"], record);
+        assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
+        assert_eq!(g["edges"], no_artifact_edges("none-complete-twin"));
 
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "syntax");
-    assert_eq!(report["lane_detail"], record);
-    assert_eq!(report["compilations"], json!({"total": 6, "partial": 6}));
-    assert!(
-        audit_header(&fx).contains(&format!(
-            "  lane syntax (enriched lane not applied: no-complete-compilation: {detail})  "
-        )),
-        "{}",
-        audit_header(&fx)
-    );
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "syntax");
+        assert_eq!(report["lane_detail"], record);
+        assert_eq!(report["compilations"], json!({"total": 6, "partial": 6}));
+        assert!(
+            audit_header(&fx).contains(&format!(
+                "  lane syntax (enriched lane not applied: no-complete-compilation: {detail})  "
+            )),
+            "{}",
+            audit_header(&fx)
+        );
+    })
 }
 
 #[test]
 fn complete_compilations_that_confirm_nothing_are_not_applied() {
-    let fx = Fixture::build("nothing-confirmed");
-    let stdout = admit(&fx, [COMPLETE; 6], false);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("nothing-confirmed");
+        let stdout = admit(&fx, [COMPLETE; 6], false);
 
-    assert_eq!(
-        lane_line(&stdout),
-        Some("lane: syntax (enriched lane not applied: nothing-confirmed)"),
-        "{stdout}"
-    );
-    let g = fx.graph();
-    let record = json!({
-        "state": "not-applied",
-        "reason": "nothing-confirmed",
-        "compilations": {"total": 6, "partial": 0},
-    });
-    assert_eq!(g["stats"]["lane"], record);
-    assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
-    assert_eq!(g["edges"], no_artifact_edges("nothing-confirmed-twin"));
+        assert_eq!(
+            lane_line(&stdout),
+            Some("lane: syntax (enriched lane not applied: nothing-confirmed)"),
+            "{stdout}"
+        );
+        let g = fx.graph();
+        let record = json!({
+            "state": "not-applied",
+            "reason": "nothing-confirmed",
+            "compilations": {"total": 6, "partial": 0},
+        });
+        assert_eq!(g["stats"]["lane"], record);
+        assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
+        assert_eq!(g["edges"], no_artifact_edges("nothing-confirmed-twin"));
 
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "syntax");
-    assert_eq!(report["lane_detail"], record);
-    assert_eq!(report["compilations"], json!({"total": 6, "partial": 0}));
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "syntax");
+        assert_eq!(report["lane_detail"], record);
+        assert_eq!(report["compilations"], json!({"total": 6, "partial": 0}));
+    })
 }
 
 #[test]
 fn nothing_confirmed_over_partial_compilations_carries_their_detail() {
-    let fx = Fixture::build("nothing-confirmed-partial");
-    let stdout = admit(
-        &fx,
-        [
-            COMPLETE,
-            COMPLETE,
-            COMPLETE,
-            WORKSPACE_FAILURE,
-            WORKSPACE_FAILURE,
-            WORKSPACE_FAILURE,
-        ],
-        false,
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("nothing-confirmed-partial");
+        let stdout = admit(
+            &fx,
+            [
+                COMPLETE,
+                COMPLETE,
+                COMPLETE,
+                WORKSPACE_FAILURE,
+                WORKSPACE_FAILURE,
+                WORKSPACE_FAILURE,
+            ],
+            false,
+        );
 
-    assert_eq!(
-        lane_line(&stdout),
-        Some(
-            format!(
-                "lane: syntax (enriched lane not applied: nothing-confirmed: {PARTIAL_DETAIL})"
-            )
-            .as_str()
-        ),
-        "{stdout}"
-    );
-    let g = fx.graph();
-    assert_eq!(
-        g["stats"]["lane"],
-        json!({
-            "state": "not-applied",
-            "reason": "nothing-confirmed",
-            "detail": PARTIAL_DETAIL,
-            "compilations": {"total": 6, "partial": 3},
-        })
-    );
-    assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
-    assert_eq!(
-        g["edges"],
-        no_artifact_edges("nothing-confirmed-partial-twin")
-    );
+        assert_eq!(
+            lane_line(&stdout),
+            Some(
+                format!(
+                    "lane: syntax (enriched lane not applied: nothing-confirmed: {PARTIAL_DETAIL})"
+                )
+                .as_str()
+            ),
+            "{stdout}"
+        );
+        let g = fx.graph();
+        assert_eq!(
+            g["stats"]["lane"],
+            json!({
+                "state": "not-applied",
+                "reason": "nothing-confirmed",
+                "detail": PARTIAL_DETAIL,
+                "compilations": {"total": 6, "partial": 3},
+            })
+        );
+        assert!(g["stats"].get("semantic").is_none(), "{}", g["stats"]);
+        assert_eq!(
+            g["edges"],
+            no_artifact_edges("nothing-confirmed-partial-twin")
+        );
+    })
 }
 
 #[test]
 fn a_stale_artifact_over_partial_compilations_is_reported_stale_without_counts() {
-    let fx = Fixture::build("stale-over-partial");
-    admit(&fx, [WORKSPACE_FAILURE; 6], true);
-    fx.commit_unrelated_file();
-    let stdout = fx.map(&[]);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("stale-over-partial");
+        admit(&fx, [WORKSPACE_FAILURE; 6], true);
+        fx.commit_unrelated_file();
+        let stdout = fx.map(&[]);
 
-    assert_eq!(
-        lane_line(&stdout),
-        Some("lane: syntax (enriched lane not applied: stale-artifact: source-head-mismatch)"),
-        "{stdout}"
-    );
-    let g = fx.graph();
-    assert_eq!(
-        g["stats"]["lane"],
-        json!({"state": "not-applied", "reason": "stale-artifact", "detail": "source-head-mismatch"})
-    );
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "syntax");
-    assert!(report.get("compilations").is_none(), "{report}");
-    assert_eq!(report["lane_detail"], g["stats"]["lane"]);
+        assert_eq!(
+            lane_line(&stdout),
+            Some("lane: syntax (enriched lane not applied: stale-artifact: source-head-mismatch)"),
+            "{stdout}"
+        );
+        let g = fx.graph();
+        assert_eq!(
+            g["stats"]["lane"],
+            json!({"state": "not-applied", "reason": "stale-artifact", "detail": "source-head-mismatch"})
+        );
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "syntax");
+        assert!(report.get("compilations").is_none(), "{report}");
+        assert_eq!(report["lane_detail"], g["stats"]["lane"]);
+    })
 }
 
 #[test]
 fn facts_used_over_complete_compilations_record_applied_with_counts() {
-    let fx = Fixture::build("applied-counts");
-    let stdout = admit(&fx, [COMPLETE; 6], true);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("applied-counts");
+        let stdout = admit(&fx, [COMPLETE; 6], true);
 
-    assert_eq!(lane_line(&stdout), Some("lane: enriched"), "{stdout}");
-    let g = fx.graph();
-    assert_eq!(
-        g["stats"]["lane"],
-        json!({"state": "applied", "compilations": {"total": 6, "partial": 0}})
-    );
-    assert_eq!(g["stats"]["semantic"]["confirmed"], 1, "{}", g["stats"]);
+        assert_eq!(lane_line(&stdout), Some("lane: enriched"), "{stdout}");
+        let g = fx.graph();
+        assert_eq!(
+            g["stats"]["lane"],
+            json!({"state": "applied", "compilations": {"total": 6, "partial": 0}})
+        );
+        assert_eq!(g["stats"]["semantic"]["confirmed"], 1, "{}", g["stats"]);
 
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "enriched");
-    assert_eq!(report["compilations"], json!({"total": 6, "partial": 0}));
-    let header = audit_header(&fx);
-    assert!(header.contains("  lane enriched  "), "{header}");
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "enriched");
+        assert_eq!(report["compilations"], json!({"total": 6, "partial": 0}));
+        let header = audit_header(&fx);
+        assert!(header.contains("  lane enriched  "), "{header}");
 
-    let asserted = assert_no_partial(&fx);
-    assert_eq!(asserted.status.code(), Some(0), "{asserted:?}");
-    assert!(asserted.stderr.is_empty(), "{asserted:?}");
+        let asserted = assert_no_partial(&fx);
+        assert_eq!(asserted.status.code(), Some(0), "{asserted:?}");
+        assert!(asserted.stderr.is_empty(), "{asserted:?}");
+    })
 }
 
 #[test]
 fn a_graph_with_no_lane_record_audits_without_the_new_keys() {
-    let fx = Fixture::build("no-lane-record");
-    fx.map(&[]);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("no-lane-record");
+        fx.map(&[]);
 
-    let report = audit_report(&fx);
-    assert_eq!(report["lane"], "syntax");
-    assert!(report.get("lane_detail").is_none(), "{report}");
-    assert!(report.get("compilations").is_none(), "{report}");
+        let report = audit_report(&fx);
+        assert_eq!(report["lane"], "syntax");
+        assert!(report.get("lane_detail").is_none(), "{report}");
+        assert!(report.get("compilations").is_none(), "{report}");
 
-    let asserted = assert_no_partial(&fx);
-    assert_eq!(asserted.status.code(), Some(1), "{asserted:?}");
-    assert_eq!(
-        String::from_utf8(asserted.stderr).unwrap(),
-        "assert: compilations.partial missing\n"
-    );
+        let asserted = assert_no_partial(&fx);
+        assert_eq!(asserted.status.code(), Some(1), "{asserted:?}");
+        assert_eq!(
+            String::from_utf8(asserted.stderr).unwrap(),
+            "assert: compilations.partial missing\n"
+        );
+    })
 }
+
+mod test_process;

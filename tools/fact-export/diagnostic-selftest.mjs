@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { testTempDirectory } from "../test-temp.mjs";
 import { join } from "node:path";
 
 const EDGE_CASES = [
@@ -148,9 +148,11 @@ function selectionControls(schema, validate, closestFailure) {
 }
 
 function cliControls({ schema, validate, pin, header, counts, cliPath }) {
-  const scratch = mkdtempSync(join(tmpdir(), "fact-export-diagnostic-"));
+  const scratch = testTempDirectory();
+  let serial = 0;
   const run = (bytes, label) => {
-    const home = mkdtempSync(join(scratch, "home-"));
+    const home = join(scratch, `home-${serial++}`);
+    mkdirSync(home);
     const path = join(home, "stream.ndjson");
     writeFileSync(path, bytes);
     const result = spawnSync(process.execPath, [cliPath, path], {
@@ -169,7 +171,7 @@ function cliControls({ schema, validate, pin, header, counts, cliPath }) {
     assert.ok(result.stderr.startsWith("line 2: the line matches 0 of the oneOf branches, and wants exactly one: "), `${label}: diagnostic wrapper`);
     assert.ok(result.stderr.includes(reason), `${label}: ${result.stderr}`);
   };
-  try {
+  {
     const facts = pin.slice(1, -1);
     const index = facts.findIndex((fact) => fact.family === "edge" && fact.kind === "implements");
     assert.ok(index >= 0, "the original C# pin carries an implements edge");
@@ -202,8 +204,6 @@ function cliControls({ schema, validate, pin, header, counts, cliPath }) {
     assert.equal(invalidJson.status, 1);
     assert.equal(invalidJson.stdout, "");
     assert.equal(invalidJson.stderr, "line 2: is not JSON\n");
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

@@ -3,14 +3,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
 
 use serde_json::Value;
 
 struct Project {
-    root: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Project {
@@ -32,6 +31,7 @@ impl Project {
 
     fn run(&self, args: &[&str]) {
         let output = test_process::devscout_command()
+            .lease(&self.root)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -52,12 +52,6 @@ impl Project {
             &fs::read_to_string(self.repo.join(".scout/graph/graph.json")).unwrap(),
         )
         .unwrap()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -116,7 +110,8 @@ const IMPL_SOURCE: &str = "export function run() { return 2; }\n";
 
 #[test]
 fn package_map_targets_ac_4_bundler_workspace_export_leaves_no_decoy_edge() {
-    let project = Project::new(&[
+    crate::test_process::run_test(None, || {
+        let project = Project::new(&[
         (
             "tsconfig.json",
             r#"{"compilerOptions":{"moduleResolution":"bundler"}}"#,
@@ -133,12 +128,14 @@ fn package_map_targets_ac_4_bundler_workspace_export_leaves_no_decoy_edge() {
             "import { run } from \"lib\";\nimport { run as ok } from \"lib/ok\";\nrun();\nok();\n",
         ),
     ]);
-    assert_lone_target(&project.graph(), 1);
+        assert_lone_target(&project.graph(), 1);
+    })
 }
 
 #[test]
 fn package_map_targets_ac_4_node16_commonjs_require_leaves_no_decoy_edge() {
-    let project = Project::new(&[
+    crate::test_process::run_test(None, || {
+        let project = Project::new(&[
         (
             "tsconfig.json",
             r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
@@ -152,12 +149,14 @@ fn package_map_targets_ac_4_node16_commonjs_require_leaves_no_decoy_edge() {
             "const lib = require(\"lib\");\nconst ok = require(\"lib/ok\");\nlib.run();\nok.run();\n",
         ),
     ]);
-    assert_lone_target(&project.graph(), 1);
+        assert_lone_target(&project.graph(), 1);
+    })
 }
 
 #[test]
 fn package_map_targets_ac_4_node16_esm_workspace_export_leaves_no_decoy_edge() {
-    let project = Project::new(&[
+    crate::test_process::run_test(None, || {
+        let project = Project::new(&[
         (
             "tsconfig.json",
             r#"{"compilerOptions":{"moduleResolution":"node16"}}"#,
@@ -174,5 +173,6 @@ fn package_map_targets_ac_4_node16_esm_workspace_export_leaves_no_decoy_edge() {
             "import { run } from \"lib\";\nimport { run as ok } from \"lib/ok\";\nrun();\nok();\n",
         ),
     ]);
-    assert_lone_target(&project.graph(), 1);
+        assert_lone_target(&project.graph(), 1);
+    })
 }

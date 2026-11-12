@@ -3,21 +3,15 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
+use test_process::TestPath;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 struct Fixture {
-    base: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
-    }
+    _base: TestPath,
+    repo: TestPath,
+    home: TestPath,
 }
 
 impl Fixture {
@@ -36,7 +30,11 @@ impl Fixture {
             .output()
             .unwrap();
         assert!(git.status.success(), "{git:?}");
-        let fx = Self { base, repo, home };
+        let fx = Self {
+            _base: base,
+            repo,
+            home,
+        };
         fx.run(&["init", "--no-hooks", "--no-map"]);
         fx
     }
@@ -108,81 +106,85 @@ const CRLF: &[u8] = b"using App.Books;\r\nclass Other\r\n{\r\n    void Run()\r\n
 
 #[test]
 fn lossy_call_arguments_ac_1_csharp_initial_map_and_remap_keep_edges_and_lines() {
-    let files = [
-        ("Ledger.cs", LEDGER),
-        ("Consumer.cs", CONSUMER),
-        ("Crlf.cs", CRLF),
-    ];
-    let fx = Fixture::new(&files);
-    fx.run(&["map", "."]);
-    let expected = vec![
-        ("Consumer.cs".into(), 9, "Ledger.Post(��1);".into()),
-        ("Consumer.cs".into(), 10, "Ledger.Post(2);".into()),
-        ("Consumer.cs".into(), 12, "Ledger.Post�(3);".into()),
-        (
-            "Consumer.cs".into(),
-            13,
-            "Ledger.Post(\"café 日本�\");".into(),
-        ),
-        ("Crlf.cs".into(), 6, "Ledger.Post(�7);".into()),
-        ("Crlf.cs".into(), 7, "Ledger.Post(8);".into()),
-    ];
-    assert_eq!(fx.rows("Post", true), expected);
-    let graph = fx.graph();
-    assert!(String::from_utf8(fx.run(&["map", "."]))
-        .unwrap()
-        .contains("graph unchanged"));
-    assert_eq!(fx.rows("Post", true), expected);
-    assert_eq!(fx.graph(), graph);
-    fx.assert_source_identity(&files);
-}
-
-#[test]
-fn lossy_call_arguments_ac_5_raw_identity_and_unicode_survive_clean_and_lossy_maps() {
-    let corrupt = [
-        ("Ledger.cs", LEDGER),
-        ("Consumer.cs", CONSUMER),
-        ("Crlf.cs", CRLF),
-    ];
-    let clean: Vec<_> = corrupt
-        .iter()
-        .map(|(name, bytes)| {
-            (
-                *name,
-                bytes
-                    .iter()
-                    .copied()
-                    .filter(|b| *b != 0xff && *b != 0xfe)
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect();
-    let clean_files: Vec<_> = clean.iter().map(|(n, b)| (*n, b.as_slice())).collect();
-    let damaged = Fixture::new(&corrupt);
-    let control = Fixture::new(&clean_files);
-    for fx in [&damaged, &control] {
+    crate::test_process::run_test(None, || {
+        let files = [
+            ("Ledger.cs", LEDGER),
+            ("Consumer.cs", CONSUMER),
+            ("Crlf.cs", CRLF),
+        ];
+        let fx = Fixture::new(&files);
         fx.run(&["map", "."]);
-    }
-    let normalize = |rows: Vec<(String, u64, String)>| {
-        rows.into_iter()
-            .map(|(file, line, _)| (file, line))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        normalize(damaged.rows("Post", true)),
-        normalize(control.rows("Post", true))
-    );
-    for (fx, files) in [
-        (&damaged, corrupt.as_slice()),
-        (&control, clean_files.as_slice()),
-    ] {
+        let expected = vec![
+            ("Consumer.cs".into(), 9, "Ledger.Post(��1);".into()),
+            ("Consumer.cs".into(), 10, "Ledger.Post(2);".into()),
+            ("Consumer.cs".into(), 12, "Ledger.Post�(3);".into()),
+            (
+                "Consumer.cs".into(),
+                13,
+                "Ledger.Post(\"café 日本�\");".into(),
+            ),
+            ("Crlf.cs".into(), 6, "Ledger.Post(�7);".into()),
+            ("Crlf.cs".into(), 7, "Ledger.Post(8);".into()),
+        ];
+        assert_eq!(fx.rows("Post", true), expected);
         let graph = fx.graph();
         assert!(String::from_utf8(fx.run(&["map", "."]))
             .unwrap()
             .contains("graph unchanged"));
+        assert_eq!(fx.rows("Post", true), expected);
         assert_eq!(fx.graph(), graph);
-        fx.assert_source_identity(files);
-    }
+        fx.assert_source_identity(&files);
+    })
+}
+
+#[test]
+fn lossy_call_arguments_ac_5_raw_identity_and_unicode_survive_clean_and_lossy_maps() {
+    crate::test_process::run_test(None, || {
+        let corrupt = [
+            ("Ledger.cs", LEDGER),
+            ("Consumer.cs", CONSUMER),
+            ("Crlf.cs", CRLF),
+        ];
+        let clean: Vec<_> = corrupt
+            .iter()
+            .map(|(name, bytes)| {
+                (
+                    *name,
+                    bytes
+                        .iter()
+                        .copied()
+                        .filter(|b| *b != 0xff && *b != 0xfe)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        let clean_files: Vec<_> = clean.iter().map(|(n, b)| (*n, b.as_slice())).collect();
+        let damaged = Fixture::new(&corrupt);
+        let control = Fixture::new(&clean_files);
+        for fx in [&damaged, &control] {
+            fx.run(&["map", "."]);
+        }
+        let normalize = |rows: Vec<(String, u64, String)>| {
+            rows.into_iter()
+                .map(|(file, line, _)| (file, line))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            normalize(damaged.rows("Post", true)),
+            normalize(control.rows("Post", true))
+        );
+        for (fx, files) in [
+            (&damaged, corrupt.as_slice()),
+            (&control, clean_files.as_slice()),
+        ] {
+            let graph = fx.graph();
+            assert!(String::from_utf8(fx.run(&["map", "."]))
+                .unwrap()
+                .contains("graph unchanged"));
+            assert_eq!(fx.graph(), graph);
+            fx.assert_source_identity(files);
+        }
+    })
 }
 
 fn imported_call_maps(ext: &str, import: &str) {
@@ -221,10 +223,14 @@ fn imported_call_maps(ext: &str, import: &str) {
 
 #[test]
 fn lossy_call_arguments_ac_4_javascript_imports_survive_map_and_remap() {
-    imported_call_maps("mjs", "./meter.mjs");
+    crate::test_process::run_test(None, || {
+        imported_call_maps("mjs", "./meter.mjs");
+    })
 }
 
 #[test]
 fn lossy_call_arguments_ac_4_typescript_imports_survive_map_and_remap() {
-    imported_call_maps("ts", "./meter");
+    crate::test_process::run_test(None, || {
+        imported_call_maps("ts", "./meter");
+    })
 }

@@ -9,12 +9,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -104,142 +104,147 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 fn simple(id: &str) -> String {
     id.rsplit_once('.').map_or(id, |(_, t)| t).to_string()
 }
 
 #[test]
 fn a_single_message_publish_never_reaches_an_array_consumer() {
-    let fx = Fixture::new();
-    let single_handlers = fx.handlers_of("AlertNotice");
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let single_handlers = fx.handlers_of("AlertNotice");
+        assert_eq!(
         single_handlers,
         vec!["AlertOfficer".to_string()],
         "the plain single-message publish must still reach its ordinary consumer: {single_handlers:?}"
     );
-    let array_handlers = fx.handlers_of("AlertNotice[]");
-    assert!(
-        array_handlers.is_empty(),
-        "a single-message publish must never reach an array consumer: {array_handlers:?}"
-    );
+        let array_handlers = fx.handlers_of("AlertNotice[]");
+        assert!(
+            array_handlers.is_empty(),
+            "a single-message publish must never reach an array consumer: {array_handlers:?}"
+        );
+    })
 }
 
 #[test]
 fn an_array_publish_never_reaches_a_single_message_consumer() {
-    let fx = Fixture::new();
-    let array_handlers = fx.handlers_of("StormWarning[]");
-    assert_eq!(
-        array_handlers,
-        vec!["StormBulletin".to_string()],
-        "the array publish must reach the array consumer: {array_handlers:?}"
-    );
-    let single_handlers = fx.handlers_of("StormWarning");
-    assert!(
-        single_handlers.is_empty(),
-        "the array publish must never reach the single-message consumer, even though this \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let array_handlers = fx.handlers_of("StormWarning[]");
+        assert_eq!(
+            array_handlers,
+            vec!["StormBulletin".to_string()],
+            "the array publish must reach the array consumer: {array_handlers:?}"
+        );
+        let single_handlers = fx.handlers_of("StormWarning");
+        assert!(
+            single_handlers.is_empty(),
+            "the array publish must never reach the single-message consumer, even though this \
          spelling (a declared array-typed local) used to lose its own array bit at extraction: \
          {single_handlers:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn an_array_publish_reaches_the_array_consumer_of_its_element_type() {
-    let fx = Fixture::new();
-    let hops = fx.hops();
-    let tide_hops: Vec<&(String, String, String, String)> = hops
-        .iter()
-        .filter(|(_, to, _, _)| to == "TideBulletin")
-        .collect();
-    assert_eq!(
-        tide_hops.len(),
-        4,
-        "all four array-publish spellings (generic argument, explicit creation, implicit \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let hops = fx.hops();
+        let tide_hops: Vec<&(String, String, String, String)> = hops
+            .iter()
+            .filter(|(_, to, _, _)| to == "TideBulletin")
+            .collect();
+        assert_eq!(
+            tide_hops.len(),
+            4,
+            "all four array-publish spellings (generic argument, explicit creation, implicit \
          creation, declared variable) must each reach the array consumer once: {tide_hops:?}"
-    );
-    for (_, _, message, _) in &tide_hops {
-        assert!(
-            message.ends_with("TideNotice[]"),
-            "every edge's own message must carry the array suffix: {message}"
         );
-    }
+        for (_, _, message, _) in &tide_hops {
+            assert!(
+                message.ends_with("TideNotice[]"),
+                "every edge's own message must carry the array suffix: {message}"
+            );
+        }
+    })
 }
 
 #[test]
 fn an_implicit_array_of_mixed_constructions_names_no_message() {
-    let fx = Fixture::new();
-    let hops = fx.hops();
-    let from_mixed: Vec<&(String, String, String, String)> = hops
-        .iter()
-        .filter(|(from, _, _, _)| from.contains("MixedImplicitArray.cs"))
-        .collect();
-    assert!(
-        from_mixed.is_empty(),
-        "an implicit array creation whose elements construct different types names no \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let hops = fx.hops();
+        let from_mixed: Vec<&(String, String, String, String)> = hops
+            .iter()
+            .filter(|(from, _, _, _)| from.contains("MixedImplicitArray.cs"))
+            .collect();
+        assert!(
+            from_mixed.is_empty(),
+            "an implicit array creation whose elements construct different types names no \
          message and earns no hop at all: {from_mixed:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn a_property_bound_array_message_is_bound_apart_from_its_element() {
-    let fx = Fixture::new();
-    let hops = fx.hops();
-    let harbor_hops: Vec<&(String, String, String, String)> = hops
-        .iter()
-        .filter(|(_, to, _, _)| to == "HarborWarden")
-        .collect();
-    let single: Vec<&&(String, String, String, String)> = harbor_hops
-        .iter()
-        .filter(|(_, _, message, _)| message.ends_with(".HarborNotice"))
-        .collect();
-    assert_eq!(
-        single.len(),
-        1,
-        "single publish reaches HarborWarden once: {single:?}"
-    );
-    assert_eq!(
-        single[0].3, "base-arg",
-        "the single message reaches it through the base argument: {single:?}"
-    );
-    let array: Vec<&&(String, String, String, String)> = harbor_hops
-        .iter()
-        .filter(|(_, _, message, _)| message.ends_with("HarborNotice[]"))
-        .collect();
-    assert_eq!(
-        array.len(),
-        1,
-        "array publish reaches HarborWarden once: {array:?}"
-    );
-    assert_eq!(
-        array[0].3, "property-arg",
-        "the array reaches it only through the bound property, never through the base \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let hops = fx.hops();
+        let harbor_hops: Vec<&(String, String, String, String)> = hops
+            .iter()
+            .filter(|(_, to, _, _)| to == "HarborWarden")
+            .collect();
+        let single: Vec<&&(String, String, String, String)> = harbor_hops
+            .iter()
+            .filter(|(_, _, message, _)| message.ends_with(".HarborNotice"))
+            .collect();
+        assert_eq!(
+            single.len(),
+            1,
+            "single publish reaches HarborWarden once: {single:?}"
+        );
+        assert_eq!(
+            single[0].3, "base-arg",
+            "the single message reaches it through the base argument: {single:?}"
+        );
+        let array: Vec<&&(String, String, String, String)> = harbor_hops
+            .iter()
+            .filter(|(_, _, message, _)| message.ends_with("HarborNotice[]"))
+            .collect();
+        assert_eq!(
+            array.len(),
+            1,
+            "array publish reaches HarborWarden once: {array:?}"
+        );
+        assert_eq!(
+            array[0].3, "property-arg",
+            "the array reaches it only through the bound property, never through the base \
          argument the single message uses: {array:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn a_type_parameter_array_names_no_message_and_makes_no_wrapper() {
-    let fx = Fixture::new();
-    let hops = fx.hops();
-    let envelope_hops: Vec<&(String, String, String, String)> = hops
-        .iter()
-        .filter(|(_, to, _, _)| to == "Envelope")
-        .collect();
-    assert!(
-        envelope_hops.is_empty(),
-        "an open generic's own type-parameter array names no message and makes no wrapper: \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let hops = fx.hops();
+        let envelope_hops: Vec<&(String, String, String, String)> = hops
+            .iter()
+            .filter(|(_, to, _, _)| to == "Envelope")
+            .collect();
+        assert!(
+            envelope_hops.is_empty(),
+            "an open generic's own type-parameter array names no message and makes no wrapper: \
          {envelope_hops:?}"
-    );
-    let relief_handlers = fx.handlers_of("ReliefRequest");
-    assert_eq!(
-        relief_handlers,
-        vec!["ReliefOfficer".to_string()],
-        "the rest of the fixture still routes normally: {relief_handlers:?}"
-    );
+        );
+        let relief_handlers = fx.handlers_of("ReliefRequest");
+        assert_eq!(
+            relief_handlers,
+            vec!["ReliefOfficer".to_string()],
+            "the rest of the fixture still routes normally: {relief_handlers:?}"
+        );
+    })
 }

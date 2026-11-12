@@ -2,10 +2,11 @@
 set -eu
 
 checker=$(CDPATH='' cd "$(dirname "$0")" && pwd)/check-architecture.sh
-scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' 0
-trap 'exit 1' HUP INT TERM
+cd "$(dirname "$checker")/.."
+. tools/test-temp.sh
+scratch=$work
 runs=0
+fixtures=0
 
 check() {
   wanted=$1
@@ -27,7 +28,9 @@ check() {
 
 fresh() {
   label=$1
-  tree=$(mktemp -d "$scratch/tree.XXXXXX")
+  fixtures=$((fixtures + 1))
+  tree="$scratch/tree.$fixtures"
+  mkdir "$tree"
   mkdir -p "$tree/tools" "$tree/src/nested" "$tree/tests/sample/deep" \
     "$tree/tests/data" "$tree/fixtures/sample/deep"
   cp "$checker" "$tree/tools/check-architecture.sh"

@@ -64,108 +64,120 @@ fn hook_offers(fx: &Fixture, session: &str) -> bool {
 
 #[test]
 fn map_in_progress_ac_1_a_query_during_the_first_git_status_reports_the_running_map() {
-    let (fx, _sha) = Fixture::mapped("mip-ac1", BASELINE);
-    let before = refs_json(&fx);
-    assert_eq!(state_of(&before), "fresh", "{before:?}");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("mip-ac1", BASELINE);
+        let before = refs_json(&fx);
+        assert_eq!(state_of(&before), "fresh", "{before:?}");
 
-    let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
-    map.wait_until_held();
-    assert!(map_lock_is_held(&fx), "the held mapper owns the map lock");
+        let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
+        map.wait_until_held();
+        assert!(map_lock_is_held(&fx), "the held mapper owns the map lock");
 
-    let during = refs_json(&fx);
-    assert_index_changed(&during);
-    assert_eq!(
-        stderr_of(&during).trim_end(),
-        devscout_rs::freshness::index_changed_line("repo"),
-        "{during:?}"
-    );
-    assert!(map.is_running(), "the mapper still runs after the query");
+        let during = refs_json(&fx);
+        assert_index_changed(&during);
+        assert_eq!(
+            stderr_of(&during).trim_end(),
+            devscout_rs::freshness::index_changed_line("repo"),
+            "{during:?}"
+        );
+        assert!(map.is_running(), "the mapper still runs after the query");
 
-    map.release();
-    let status = map.wait();
-    assert!(status.success(), "the map completes: {}", map.stderr());
-    let after = refs_json(&fx);
-    assert_eq!(state_of(&after), "fresh", "{after:?}");
-    assert_eq!(stdout_of(&after), stdout_of(&before));
+        map.release();
+        let status = map.wait();
+        assert!(status.success(), "the map completes: {}", map.stderr());
+        let after = refs_json(&fx);
+        assert_eq!(state_of(&after), "fresh", "{after:?}");
+        assert_eq!(stdout_of(&after), stdout_of(&before));
+    })
 }
 
 #[test]
 fn map_in_progress_ac_2_the_hook_and_export_see_the_running_map() {
-    let (fx, _sha) = Fixture::mapped("mip-ac2", BASELINE);
-    assert!(hook_offers(&fx, "a"), "a mapped, unchanged file is offered");
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("mip-ac2", BASELINE);
+        assert!(hook_offers(&fx, "a"), "a mapped, unchanged file is offered");
 
-    let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
-    map.wait_until_held();
+        let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
+        map.wait_until_held();
 
-    assert!(!hook_offers(&fx, "b"), "no offer while a map runs");
-    let export = fx.run(&["export"]);
-    assert_eq!(export.status.code(), Some(1), "{export:?}");
-    assert!(export.stdout.is_empty(), "a refusal writes no stream");
-    let stderr = stderr_of(&export);
-    let stderr = stderr.trim_end();
-    assert_eq!(stderr.lines().count(), 1, "{stderr}");
-    assert!(stderr.contains("(index-changed)"), "{stderr}");
-    assert!(map.is_running(), "the mapper still runs after the reads");
+        assert!(!hook_offers(&fx, "b"), "no offer while a map runs");
+        let export = fx.run(&["export"]);
+        assert_eq!(export.status.code(), Some(1), "{export:?}");
+        assert!(export.stdout.is_empty(), "a refusal writes no stream");
+        let stderr = stderr_of(&export);
+        let stderr = stderr.trim_end();
+        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        assert!(stderr.contains("(index-changed)"), "{stderr}");
+        assert!(map.is_running(), "the mapper still runs after the reads");
 
-    map.release();
-    assert!(map.wait().success(), "the map completes: {}", map.stderr());
-    assert!(hook_offers(&fx, "c"), "the offer comes back after the map");
-    let export = fx.run(&["export"]);
-    assert_eq!(export.status.code(), Some(0), "{export:?}");
-    assert!(!export.stdout.is_empty(), "export writes its stream");
-    assert!(!stderr_of(&export).contains("index-changed"), "{export:?}");
+        map.release();
+        assert!(map.wait().success(), "the map completes: {}", map.stderr());
+        assert!(hook_offers(&fx, "c"), "the offer comes back after the map");
+        let export = fx.run(&["export"]);
+        assert_eq!(export.status.code(), Some(0), "{export:?}");
+        assert!(!export.stdout.is_empty(), "export writes its stream");
+        assert!(!stderr_of(&export).contains("index-changed"), "{export:?}");
+    })
 }
 
 #[test]
 fn map_in_progress_ac_3_an_early_error_puts_the_record_back_byte_for_byte() {
-    let (fx, _sha) = Fixture::mapped("mip-ac3-restore", BASELINE);
-    let record = fs::read(fx.record_path()).unwrap();
-    let digests = fs::read(fx.digests_path()).unwrap();
-    let before = refs_json(&fx);
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("mip-ac3-restore", BASELINE);
+        let record = fs::read(fx.record_path()).unwrap();
+        let digests = fs::read(fx.digests_path()).unwrap();
+        let before = refs_json(&fx);
 
-    let mut map = PausedMap::start(&fx, "ls-files", AfterRelease::Fail);
-    map.wait_until_held();
-    assert_index_changed(&refs_json(&fx));
+        let mut map = PausedMap::start(&fx, "ls-files", AfterRelease::Fail);
+        map.wait_until_held();
+        assert_index_changed(&refs_json(&fx));
 
-    map.release();
-    let status = map.wait();
-    assert_eq!(status.code(), Some(1), "{}{}", map.stdout(), map.stderr());
-    assert_eq!(fs::read(fx.record_path()).unwrap(), record);
-    assert_eq!(fs::read(fx.digests_path()).unwrap(), digests);
-    let after = refs_json(&fx);
-    assert_eq!(state_of(&after), "fresh", "{after:?}");
-    assert_eq!(stdout_of(&after), stdout_of(&before));
+        map.release();
+        let status = map.wait();
+        assert_eq!(status.code(), Some(1), "{}{}", map.stdout(), map.stderr());
+        assert_eq!(fs::read(fx.record_path()).unwrap(), record);
+        assert_eq!(fs::read(fx.digests_path()).unwrap(), digests);
+        let after = refs_json(&fx);
+        assert_eq!(state_of(&after), "fresh", "{after:?}");
+        assert_eq!(stdout_of(&after), stdout_of(&before));
+    })
 }
 
 #[test]
 fn map_in_progress_ac_3_an_early_error_with_no_record_removes_the_marker() {
-    let (fx, _sha) = Fixture::mapped("mip-ac3-none", BASELINE);
-    fs::remove_file(fx.record_path()).unwrap();
-    let digests = fs::read(fx.digests_path()).unwrap();
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("mip-ac3-none", BASELINE);
+        fs::remove_file(fx.record_path()).unwrap();
+        let digests = fs::read(fx.digests_path()).unwrap();
 
-    let mut map = PausedMap::start(&fx, "ls-files", AfterRelease::Fail);
-    map.wait_until_held();
-    assert_index_changed(&refs_json(&fx));
+        let mut map = PausedMap::start(&fx, "ls-files", AfterRelease::Fail);
+        map.wait_until_held();
+        assert_index_changed(&refs_json(&fx));
 
-    map.release();
-    let status = map.wait();
-    assert_eq!(status.code(), Some(1), "{}{}", map.stdout(), map.stderr());
-    assert!(!fx.record_path().exists(), "the marker is removed");
-    assert_eq!(fs::read(fx.digests_path()).unwrap(), digests);
+        map.release();
+        let status = map.wait();
+        assert_eq!(status.code(), Some(1), "{}{}", map.stdout(), map.stderr());
+        assert!(!fx.record_path().exists(), "the marker is removed");
+        assert_eq!(fs::read(fx.digests_path()).unwrap(), digests);
+    })
 }
 
 #[test]
 fn map_in_progress_ac_3_a_killed_map_keeps_the_marker_until_a_later_map() {
-    let (fx, _sha) = Fixture::mapped("mip-ac3-killed", BASELINE);
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("mip-ac3-killed", BASELINE);
 
-    let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
-    map.wait_until_held();
-    map.kill_and_abandon();
+        let mut map = PausedMap::start(&fx, "status", AfterRelease::RunGit);
+        map.wait_until_held();
+        map.kill_and_abandon();
 
-    assert_eq!(fx.record()["state"].as_str(), Some("in-progress"));
-    assert_index_changed(&refs_json(&fx));
+        assert_eq!(fx.record()["state"].as_str(), Some("in-progress"));
+        assert_index_changed(&refs_json(&fx));
 
-    let remap = fx.run(&["map", "."]);
-    assert!(remap.status.success(), "{remap:?}");
-    assert_eq!(state_of(&refs_json(&fx)), "fresh");
+        let remap = fx.run(&["map", "."]);
+        assert!(remap.status.success(), "{remap:?}");
+        assert_eq!(state_of(&refs_json(&fx)), "fresh");
+    })
 }
+
+mod test_process;

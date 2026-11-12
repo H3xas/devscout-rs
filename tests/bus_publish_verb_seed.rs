@@ -16,7 +16,6 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::Output;
 
 use devscout_rs::bus_seed::PUBLISH_VERBS;
@@ -26,8 +25,8 @@ use devscout_rs::bus_seed::PUBLISH_VERBS;
 const SHAPES: [&str; 3] = ["Identifier", "Generic", "Constructed"];
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -81,12 +80,6 @@ impl Fixture {
                 )
             })
             .collect()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -190,41 +183,43 @@ fn publishers(shape: &str) -> String {
 
 #[test]
 fn every_seed_publish_verb_reaches_a_hop_in_every_publish_shape() {
-    assert!(
-        !PUBLISH_VERBS.is_empty(),
-        "a seed with no verbs recognizes no publish site at all"
-    );
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-
-    for shape in SHAPES {
-        let file = format!("{shape}Publisher.cs");
-        let mut reached: Vec<(String, String)> = hops
-            .iter()
-            .filter(|(from, _, _, _)| *from == file)
-            .map(|(_, message, handler, _)| (message.clone(), handler.clone()))
-            .collect();
-        reached.sort();
-        let mut expected: Vec<(String, String)> = PUBLISH_VERBS
-            .iter()
-            .map(|verb| (notice(verb), worker(verb)))
-            .collect();
-        expected.sort();
-        assert_eq!(
-            reached, expected,
-            "every seed verb's {shape} publish must reach the handler of the notice it sent"
+    crate::test_process::run_test(None, || {
+        assert!(
+            !PUBLISH_VERBS.is_empty(),
+            "a seed with no verbs recognizes no publish site at all"
         );
-    }
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
 
-    for (from, message, _, evidence) in &hops {
-        assert_eq!(
+        for shape in SHAPES {
+            let file = format!("{shape}Publisher.cs");
+            let mut reached: Vec<(String, String)> = hops
+                .iter()
+                .filter(|(from, _, _, _)| *from == file)
+                .map(|(_, message, handler, _)| (message.clone(), handler.clone()))
+                .collect();
+            reached.sort();
+            let mut expected: Vec<(String, String)> = PUBLISH_VERBS
+                .iter()
+                .map(|verb| (notice(verb), worker(verb)))
+                .collect();
+            expected.sort();
+            assert_eq!(
+                reached, expected,
+                "every seed verb's {shape} publish must reach the handler of the notice it sent"
+            );
+        }
+
+        for (from, message, _, evidence) in &hops {
+            assert_eq!(
             evidence, "base-arg",
             "a handler declared on the plain consumer base is read off its own base list: {from} {message}"
         );
-    }
-    assert_eq!(
-        hops.len(),
-        PUBLISH_VERBS.len() * SHAPES.len(),
-        "one hop per verb per shape, and nothing else: {hops:?}"
-    );
+        }
+        assert_eq!(
+            hops.len(),
+            PUBLISH_VERBS.len() * SHAPES.len(),
+            "one hop per verb per shape, and nothing else: {hops:?}"
+        );
+    })
 }

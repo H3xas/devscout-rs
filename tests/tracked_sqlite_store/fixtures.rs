@@ -1,12 +1,12 @@
+use super::test_process::{TestCommand, TestPath};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::test_process;
 
 pub struct Fixture {
-    pub root: PathBuf,
+    pub root: TestPath,
 }
 
 impl Fixture {
@@ -45,7 +45,7 @@ impl Fixture {
     }
 
     pub fn db(&self) -> PathBuf {
-        self.root.join(".scout/cache.db")
+        self.root.as_path().join(".scout/cache.db")
     }
 
     pub fn stage(&self, path: &Path) {
@@ -57,7 +57,7 @@ impl Fixture {
         ]);
     }
 
-    pub fn command(&self) -> Command {
+    pub fn command(&self) -> TestCommand {
         let home = test_process::fresh_dir("devscout-store-home");
         let mut command = test_process::devscout_command();
         command
@@ -74,9 +74,9 @@ impl Fixture {
             sidecar(db, "-wal"),
             sidecar(db, "-shm"),
             if self.root.join(".git").is_dir() {
-                self.root.join(".git/index")
+                self.root.as_path().join(".git/index")
             } else {
-                self.root.join(".git")
+                self.root.as_path().join(".git")
             },
         ]
         .into_iter()
@@ -95,12 +95,6 @@ impl Fixture {
         for (path, bytes) in snapshot {
             assert_eq!(&fs::read(path).ok(), bytes, "changed {path:?}");
         }
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

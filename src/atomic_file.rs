@@ -231,15 +231,18 @@ pub(crate) mod test_support {
     /// A list still in its slot after the run shows that the writer never
     /// reached the primitive.
     pub(crate) fn with_candidates<T>(
-        names: Vec<PathBuf>,
+        names: Vec<impl AsRef<Path>>,
         run: impl FnOnce() -> T,
     ) -> (T, Vec<PathBuf>) {
-        CANDIDATES.with(|slot| *slot.borrow_mut() = Some(names));
+        CANDIDATES.with(|slot| {
+            *slot.borrow_mut() = Some(names.iter().map(|p| p.as_ref().to_path_buf()).collect())
+        });
         TRIED.with(|tried| tried.borrow_mut().clear());
         let value = run();
         let left = CANDIDATES.with(|slot| slot.borrow_mut().take());
         let tried = TRIED.with(|tried| std::mem::take(&mut *tried.borrow_mut()));
         assert!(left.is_none(), "the writer did not reach the primitive");
+        drop(names);
         (value, tried)
     }
 

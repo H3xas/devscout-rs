@@ -77,6 +77,14 @@ fn scout_names(value: &str) -> Vec<String> {
     let mut index = 0usize;
     while let Some(found) = value[index..].find("SCOUT_") {
         let start = index + found;
+        if value[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            index = start + "SCOUT_".len();
+            continue;
+        }
         let mut end = start;
         while end < bytes.len() {
             let byte = bytes[end];
@@ -86,12 +94,28 @@ fn scout_names(value: &str) -> Vec<String> {
                 break;
             }
         }
-        if end > start {
+        if end > start + "SCOUT_".len()
+            && !value[end..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
             names.push(value[start..end].to_string());
         }
         index = end.max(start + 1);
     }
     names
+}
+
+#[test]
+fn test_temp_cleanup_ac_6_doc_environment_names_are_whole_identifiers() {
+    assert!(scout_names("DEVSCOUT_TEST_TMP_ROOT").is_empty());
+    assert!(scout_names("DEVSCOUT_TEST_KEEP_FAILED").is_empty());
+    assert!(scout_names("éSCOUT_UNRELATED").is_empty());
+    assert_eq!(
+        scout_names("SCOUT_DEBUG and SCOUT_REGISTRY"),
+        ["SCOUT_DEBUG", "SCOUT_REGISTRY"]
+    );
 }
 
 /// The exit-status constants `src/exit.rs` declares, by name, with the value

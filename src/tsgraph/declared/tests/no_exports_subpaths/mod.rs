@@ -270,269 +270,297 @@ fn no_exports_subpaths_ac_1_landing_reads_the_path_under_node_modules() {
 
 #[test]
 fn no_exports_subpaths_ac_1_same_and_another_member() {
-    let root = workspace("bundler");
-    assert_eq!(
-        resolved(&root, "@probe/lib/../lib/x", Usage::Import).as_deref(),
-        Some("packages/lib/x.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/lib/src/../x", Usage::Import).as_deref(),
-        Some("packages/lib/x.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/lib/../q/secret", Usage::Import).as_deref(),
-        Some("packages/q/secret.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/lib/../odd/z", Usage::Import).as_deref(),
-        Some("packages/odd-dir/z.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/odd/../lib/x", Usage::Import).as_deref(),
-        Some("packages/lib/x.ts")
-    );
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        assert_eq!(
+            resolved(&root, "@probe/lib/../lib/x", Usage::Import).as_deref(),
+            Some("packages/lib/x.ts")
+        );
+        assert_eq!(
+            resolved(&root, "@probe/lib/src/../x", Usage::Import).as_deref(),
+            Some("packages/lib/x.ts")
+        );
+        assert_eq!(
+            resolved(&root, "@probe/lib/../q/secret", Usage::Import).as_deref(),
+            Some("packages/q/secret.ts")
+        );
+        assert_eq!(
+            resolved(&root, "@probe/lib/../odd/z", Usage::Import).as_deref(),
+            Some("packages/odd-dir/z.ts")
+        );
+        assert_eq!(
+            resolved(&root, "@probe/odd/../lib/x", Usage::Import).as_deref(),
+            Some("packages/lib/x.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_no_member_and_empty_name() {
-    let root = workspace("bundler");
-    for spec in [
-        "@probe/lib/../../secret",
-        "plain/../secret",
-        "@probe/lib/..",
-        "plain/..",
-    ] {
-        assert!(
-            matches!(
-                resolve(&root, FILES, spec, Usage::Import),
-                Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
-            ),
-            "{spec}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        for spec in [
+            "@probe/lib/../../secret",
+            "plain/../secret",
+            "@probe/lib/..",
+            "plain/..",
+        ] {
+            assert!(
+                matches!(
+                    resolve(&root, FILES, spec, Usage::Import),
+                    Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
+                ),
+                "{spec}"
+            );
+        }
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_climb_above_node_modules() {
-    let root = workspace("bundler");
-    for spec in [
-        "@probe/lib/../../../secret",
-        "@probe/lib/../../../../secret",
-    ] {
-        assert!(
-            matches!(
-                resolve(&root, FILES, spec, Usage::Import),
-                Resolution::Unresolved(Reason::SubpathAboveNodeModules)
-            ),
-            "{spec}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        for spec in [
+            "@probe/lib/../../../secret",
+            "@probe/lib/../../../../secret",
+        ] {
+            assert!(
+                matches!(
+                    resolve(&root, FILES, spec, Usage::Import),
+                    Resolution::Unresolved(Reason::SubpathAboveNodeModules)
+                ),
+                "{spec}"
+            );
+        }
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_backslash_dot_and_empty_segments() {
-    let root = workspace("bundler");
-    for spec in [
-        "@probe/lib/..\\q\\secret",
-        "@probe/lib/./../q/secret",
-        "@probe/lib//../q/secret",
-    ] {
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        for spec in [
+            "@probe/lib/..\\q\\secret",
+            "@probe/lib/./../q/secret",
+            "@probe/lib//../q/secret",
+        ] {
+            assert_eq!(
+                resolved(&root, spec, Usage::Import).as_deref(),
+                Some("packages/q/secret.ts"),
+                "{spec}"
+            );
+        }
         assert_eq!(
-            resolved(&root, spec, Usage::Import).as_deref(),
-            Some("packages/q/secret.ts"),
-            "{spec}"
+            resolved(&root, "@probe/lib/sub\\..\\x", Usage::Import).as_deref(),
+            Some("packages/lib/x.ts")
         );
-    }
-    assert_eq!(
-        resolved(&root, "@probe/lib/sub\\..\\x", Usage::Import).as_deref(),
-        Some("packages/lib/x.ts")
-    );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_landed_trailing_separator_reads_a_directory() {
-    let root = workspace("bundler");
-    for spec in ["@probe/lib/../q/sub/", "@probe/lib/../q/sub\\"] {
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        for spec in ["@probe/lib/../q/sub/", "@probe/lib/../q/sub\\"] {
+            assert_eq!(
+                resolved(&root, spec, Usage::Import).as_deref(),
+                Some("packages/q/sub/index.ts"),
+                "{spec}"
+            );
+        }
         assert_eq!(
-            resolved(&root, spec, Usage::Import).as_deref(),
-            Some("packages/q/sub/index.ts"),
-            "{spec}"
+            resolved(&root, "@probe/lib/../q/sub", Usage::Import).as_deref(),
+            Some("packages/q/sub.ts")
         );
-    }
-    assert_eq!(
-        resolved(&root, "@probe/lib/../q/sub", Usage::Import).as_deref(),
-        Some("packages/q/sub.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/lib/../q/sub/x/..", Usage::Import).as_deref(),
-        Some("packages/q/sub.ts")
-    );
+        assert_eq!(
+            resolved(&root, "@probe/lib/../q/sub/x/..", Usage::Import).as_deref(),
+            Some("packages/q/sub.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_landed_empty_rest_is_the_root_lookup() {
-    let root = workspace("bundler");
-    for spec in ["@probe/lib/../q", "@probe/lib/../q/", "@probe/lib/../q/."] {
-        assert_eq!(
-            resolved(&root, spec, Usage::Import).as_deref(),
-            Some("packages/q/main.ts"),
-            "{spec}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        for spec in ["@probe/lib/../q", "@probe/lib/../q/", "@probe/lib/../q/."] {
+            assert_eq!(
+                resolved(&root, spec, Usage::Import).as_deref(),
+                Some("packages/q/main.ts"),
+                "{spec}"
+            );
+        }
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_written_subpath_keeps_todays_lookup() {
-    let root = workspace("bundler");
-    assert_eq!(
-        resolved(&root, "@probe/q/sub/", Usage::Import).as_deref(),
-        Some("packages/q/sub.ts")
-    );
-    assert_eq!(
-        resolved(&root, "@probe/q/sub/.", Usage::Import).as_deref(),
-        Some("packages/q/sub.ts")
-    );
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        assert_eq!(
+            resolved(&root, "@probe/q/sub/", Usage::Import).as_deref(),
+            Some("packages/q/sub.ts")
+        );
+        assert_eq!(
+            resolved(&root, "@probe/q/sub/.", Usage::Import).as_deref(),
+            Some("packages/q/sub.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_landed_member_exports_map_is_not_read() {
-    let root = workspace("bundler");
-    assert_eq!(
-        resolved(&root, "@probe/lib/../qx/hidden", Usage::Import).as_deref(),
-        Some("packages/qx/hidden.ts")
-    );
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        assert_eq!(
+            resolved(&root, "@probe/lib/../qx/hidden", Usage::Import).as_deref(),
+            Some("packages/qx/hidden.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_1_duplicate_landing_name_is_ambiguous() {
-    let root = workspace("bundler");
-    root.write("packages/dup-a/package.json", r#"{"name":"@probe/dup"}"#);
-    root.write("packages/dup-a/d.ts", "");
-    root.write("packages/dup-b/package.json", r#"{"name":"@probe/dup"}"#);
-    root.write("packages/dup-b/d.ts", "");
-    let files = [
-        "src/use.ts",
-        "packages/lib/package.json",
-        "packages/lib/x.ts",
-        "packages/dup-a/package.json",
-        "packages/dup-a/d.ts",
-        "packages/dup-b/package.json",
-        "packages/dup-b/d.ts",
-    ];
-    assert!(matches!(
-        resolve(&root, &files, "@probe/lib/../dup/d", Usage::Import),
-        Resolution::Unresolved(Reason::AmbiguousWorkspaceName)
-    ));
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        root.write("packages/dup-a/package.json", r#"{"name":"@probe/dup"}"#);
+        root.write("packages/dup-a/d.ts", "");
+        root.write("packages/dup-b/package.json", r#"{"name":"@probe/dup"}"#);
+        root.write("packages/dup-b/d.ts", "");
+        let files = [
+            "src/use.ts",
+            "packages/lib/package.json",
+            "packages/lib/x.ts",
+            "packages/dup-a/package.json",
+            "packages/dup-a/d.ts",
+            "packages/dup-b/package.json",
+            "packages/dup-b/d.ts",
+        ];
+        assert!(matches!(
+            resolve(&root, &files, "@probe/lib/../dup/d", Usage::Import),
+            Resolution::Unresolved(Reason::AmbiguousWorkspaceName)
+        ));
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_2_each_subpath_join_takes_the_rule() {
-    for (mode, usage) in [
-        ("bundler", Usage::Import),
-        ("bundler", Usage::Require),
-        ("node10", Usage::Import),
-        ("node16", Usage::Require),
-    ] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/secret", usage).as_deref(),
-            Some("packages/q/secret.ts"),
-            "{mode}"
-        );
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q", usage).as_deref(),
-            Some("packages/q/main.ts"),
-            "{mode}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for (mode, usage) in [
+            ("bundler", Usage::Import),
+            ("bundler", Usage::Require),
+            ("node10", Usage::Import),
+            ("node16", Usage::Require),
+        ] {
+            let root = workspace(mode);
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q/secret", usage).as_deref(),
+                Some("packages/q/secret.ts"),
+                "{mode}"
+            );
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q", usage).as_deref(),
+                Some("packages/q/main.ts"),
+                "{mode}"
+            );
+        }
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_2_node10_reads_no_map_of_a_landed_member() {
-    let root = workspace("node10");
-    assert_eq!(
-        resolved(&root, "@probe/qx/..\\q\\secret", Usage::Import).as_deref(),
-        Some("packages/q/secret.ts")
-    );
+    crate::test_process::run_test(None, || {
+        let root = workspace("node10");
+        assert_eq!(
+            resolved(&root, "@probe/qx/..\\q\\secret", Usage::Import).as_deref(),
+            Some("packages/q/secret.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_2_esm_usage_keeps_the_extension_rules() {
-    for mode in ["node16", "nodenext"] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/secret.js", Usage::Import).as_deref(),
-            Some("packages/q/secret.ts"),
-            "{mode}"
-        );
-        assert!(matches!(
-            resolve(&root, FILES, "@probe/lib/../q/secret", Usage::Import),
-            Resolution::Unresolved(Reason::EsmExtensionRequired)
-        ));
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q", Usage::Import).as_deref(),
-            Some("packages/q/main.ts"),
-            "{mode}"
-        );
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/", Usage::Import).as_deref(),
-            Some("packages/q/main.ts"),
-            "{mode}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for mode in ["node16", "nodenext"] {
+            let root = workspace(mode);
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q/secret.js", Usage::Import).as_deref(),
+                Some("packages/q/secret.ts"),
+                "{mode}"
+            );
+            assert!(matches!(
+                resolve(&root, FILES, "@probe/lib/../q/secret", Usage::Import),
+                Resolution::Unresolved(Reason::EsmExtensionRequired)
+            ));
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q", Usage::Import).as_deref(),
+                Some("packages/q/main.ts"),
+                "{mode}"
+            );
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q/", Usage::Import).as_deref(),
+                Some("packages/q/main.ts"),
+                "{mode}"
+            );
+        }
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_2_landed_member_out_dir_maps_to_source() {
-    let root = workspace("bundler");
-    root.write(
-        "packages/q/tsconfig.json",
-        r#"{"compilerOptions":{"outDir":"dist","rootDir":"src"}}"#,
-    );
-    root.write("packages/q/src/secret.ts", "");
-    let files = [
-        "src/use.ts",
-        "packages/lib/package.json",
-        "packages/lib/x.ts",
-        "packages/q/package.json",
-        "packages/q/main.ts",
-        "packages/q/tsconfig.json",
-        "packages/q/src/secret.ts",
-    ];
-    assert_eq!(
-        target(resolve(
-            &root,
-            &files,
-            "@probe/lib/../q/dist/secret.js",
-            Usage::Import
-        ))
-        .as_deref(),
-        Some("packages/q/src/secret.ts")
-    );
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        root.write(
+            "packages/q/tsconfig.json",
+            r#"{"compilerOptions":{"outDir":"dist","rootDir":"src"}}"#,
+        );
+        root.write("packages/q/src/secret.ts", "");
+        let files = [
+            "src/use.ts",
+            "packages/lib/package.json",
+            "packages/lib/x.ts",
+            "packages/q/package.json",
+            "packages/q/main.ts",
+            "packages/q/tsconfig.json",
+            "packages/q/src/secret.ts",
+        ];
+        assert_eq!(
+            target(resolve(
+                &root,
+                &files,
+                "@probe/lib/../q/dist/secret.js",
+                Usage::Import
+            ))
+            .as_deref(),
+            Some("packages/q/src/secret.ts")
+        );
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_2_trailing_separator_directory_in_each_usage() {
-    for (mode, usage) in [
-        ("bundler", Usage::Import),
-        ("node10", Usage::Import),
-        ("node16", Usage::Require),
-    ] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/sub/", usage).as_deref(),
-            Some("packages/q/sub/index.ts"),
-            "{mode}"
-        );
-    }
-    for mode in ["node16", "nodenext"] {
-        let root = workspace(mode);
-        assert_eq!(
-            resolved(&root, "@probe/lib/../q/sub/index.js", Usage::Import).as_deref(),
-            Some("packages/q/sub/index.ts"),
-            "{mode}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for (mode, usage) in [
+            ("bundler", Usage::Import),
+            ("node10", Usage::Import),
+            ("node16", Usage::Require),
+        ] {
+            let root = workspace(mode);
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q/sub/", usage).as_deref(),
+                Some("packages/q/sub/index.ts"),
+                "{mode}"
+            );
+        }
+        for mode in ["node16", "nodenext"] {
+            let root = workspace(mode);
+            assert_eq!(
+                resolved(&root, "@probe/lib/../q/sub/index.js", Usage::Import).as_deref(),
+                Some("packages/q/sub/index.ts"),
+                "{mode}"
+            );
+        }
+    })
 }
 
 #[test]
@@ -576,50 +604,54 @@ fn no_exports_subpaths_ac_4_each_reason_has_a_docs_row() {
 
 #[test]
 fn no_exports_subpaths_ac_5_the_landing_uses_the_same_nearest_workspace() {
-    let root = workspace("bundler");
-    root.write("nested/package.json", r#"{"workspaces":["members/*"]}"#);
-    root.write("nested/members/inner/package.json", r#"{"name":"inner"}"#);
-    root.write("nested/members/inner/i.ts", "");
-    root.write("nested/src/use.ts", "");
-    let files = [
-        "nested/src/use.ts",
-        "nested/package.json",
-        "nested/members/inner/package.json",
-        "nested/members/inner/i.ts",
-        "package.json",
-        "packages/lib/package.json",
-        "packages/lib/x.ts",
-        "packages/q/package.json",
-        "packages/q/main.ts",
-    ];
-    assert_eq!(
-        resolved(&root, "@probe/lib/../q/main", Usage::Import).as_deref(),
-        Some("packages/q/main.ts")
-    );
-    assert!(matches!(
-        resolve(&root, &files, "inner/../q/main", Usage::Import),
-        Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
-    ));
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        root.write("nested/package.json", r#"{"workspaces":["members/*"]}"#);
+        root.write("nested/members/inner/package.json", r#"{"name":"inner"}"#);
+        root.write("nested/members/inner/i.ts", "");
+        root.write("nested/src/use.ts", "");
+        let files = [
+            "nested/src/use.ts",
+            "nested/package.json",
+            "nested/members/inner/package.json",
+            "nested/members/inner/i.ts",
+            "package.json",
+            "packages/lib/package.json",
+            "packages/lib/x.ts",
+            "packages/q/package.json",
+            "packages/q/main.ts",
+        ];
+        assert_eq!(
+            resolved(&root, "@probe/lib/../q/main", Usage::Import).as_deref(),
+            Some("packages/q/main.ts")
+        );
+        assert!(matches!(
+            resolve(&root, &files, "inner/../q/main", Usage::Import),
+            Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
+        ));
+    })
 }
 
 #[test]
 fn no_exports_subpaths_ac_5_a_landed_member_without_package_facts_is_refused() {
-    let root = workspace("bundler");
-    root.write(
-        "packages/broken/package.json",
-        r#"{"name":"@probe/broken","exports":}"#,
-    );
-    let files = [
-        "src/use.ts",
-        "packages/lib/package.json",
-        "packages/lib/x.ts",
-        "packages/broken/package.json",
-    ];
-    assert!(matches!(
-        resolve(&root, &files, "@probe/lib/../broken/y", Usage::Import),
-        Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
-            | Resolution::Unresolved(Reason::ConfigurationRefused)
-    ));
+    crate::test_process::run_test(None, || {
+        let root = workspace("bundler");
+        root.write(
+            "packages/broken/package.json",
+            r#"{"name":"@probe/broken","exports":}"#,
+        );
+        let files = [
+            "src/use.ts",
+            "packages/lib/package.json",
+            "packages/lib/x.ts",
+            "packages/broken/package.json",
+        ];
+        assert!(matches!(
+            resolve(&root, &files, "@probe/lib/../broken/y", Usage::Import),
+            Resolution::Unresolved(Reason::BarePackageOutsideWorkspace)
+                | Resolution::Unresolved(Reason::ConfigurationRefused)
+        ));
+    })
 }
 
 fn fixture_root() -> PathBuf {

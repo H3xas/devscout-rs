@@ -1,11 +1,11 @@
 use super::index::build_def_index;
-use super::{resolve_graph, resolve_graph_with_model};
 use crate::graph::FragDef;
 use crate::graph::{
     AlsoIn, Edge, FragExtensionMethod, FragFact, FragRef, FragUsing, Fragment, Graph,
     HeuristicByTier, HeuristicTier, OrderedMap, Percent1, GRAPH_SCHEMA_VERSION,
 };
 use crate::manifest;
+use crate::test_process::{OwnedValue, TestPath};
 
 mod alias_levels;
 mod alias_settles;
@@ -61,8 +61,25 @@ mod using_levels;
 
 /// Not a real git repo -- `resolve_graph`'s single I/O call (`git_head`)
 /// fails closed to `None` here, the same as a non-repo shell-out failure.
-fn no_git_root() -> std::path::PathBuf {
+fn no_git_root() -> crate::test_process::TestPath {
     crate::test_process::fresh_dir("scout-resolve-test").join("not-a-repo")
+}
+
+fn resolve_graph(root: &TestPath, files: &[(String, Fragment)]) -> OwnedValue<Graph> {
+    OwnedValue::new(super::resolve_graph(root, files), root.clone())
+}
+
+fn resolve_graph_with_model(
+    root: &TestPath,
+    files: &[(String, Fragment)],
+    ts_files: &[(String, crate::extract::TsFragment)],
+    model: Option<&crate::project::ProjectModel>,
+    semantic: Option<&crate::semantic::SemanticLayer>,
+) -> OwnedValue<Graph> {
+    OwnedValue::new(
+        super::resolve_graph_with_model(root, files, ts_files, model, semantic),
+        root.clone(),
+    )
 }
 
 fn def(id: &str, name: &str, ns: &str, kind: &str) -> FragDef {

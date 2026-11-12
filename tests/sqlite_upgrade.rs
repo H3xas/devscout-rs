@@ -562,46 +562,52 @@ fn run_isolated(test_name: &str, mutate: bool) {
 
 #[test]
 fn sqlite_upgrade_ac_2_old_writer_files_preserve_complete_rows() {
-    run_isolated(
-        "sqlite_upgrade_ac_2_old_writer_files_preserve_complete_rows",
-        false,
-    );
+    crate::test_process::run_test(None, || {
+        run_isolated(
+            "sqlite_upgrade_ac_2_old_writer_files_preserve_complete_rows",
+            false,
+        );
+    })
 }
 
 #[test]
 fn sqlite_upgrade_ac_2_digest_check_rejects_changed_missing_and_mislisted_files() {
-    let root = test_process::fresh_dir("sqlite-upgrade-digest");
-    let manifest = include_str!("../fixtures/sqlite-upgrade/SHA256SUMS");
-    for label in ["v0.10.0", "early-0.11.0"] {
-        std::fs::create_dir(root.join(label)).unwrap();
-        for name in ["cache.db", "content.db"] {
-            std::fs::copy(
-                fixtures().join(label).join(name),
-                root.join(label).join(name),
-            )
-            .unwrap();
+    crate::test_process::run_test(None, || {
+        let root = test_process::fresh_dir("sqlite-upgrade-digest");
+        let manifest = include_str!("../fixtures/sqlite-upgrade/SHA256SUMS");
+        for label in ["v0.10.0", "early-0.11.0"] {
+            std::fs::create_dir(root.join(label)).unwrap();
+            for name in ["cache.db", "content.db"] {
+                std::fs::copy(
+                    fixtures().join(label).join(name),
+                    root.join(label).join(name),
+                )
+                .unwrap();
+            }
         }
-    }
-    verify_digests_at(&root, manifest);
-    for malformed in [
-        manifest.replacen("v0.10.0/cache.db", "../cache.db", 1),
-        manifest.lines().take(3).collect::<Vec<_>>().join("\n"),
-        format!("{manifest}{manifest}"),
-        manifest.replacen("  ", " ", 1),
-    ] {
-        assert!(std::panic::catch_unwind(|| verify_digests_at(&root, &malformed)).is_err());
-    }
-    let path = root.join("v0.10.0/cache.db");
-    let mut bytes = std::fs::read(&path).unwrap();
-    bytes[0] ^= 1;
-    std::fs::write(&path, bytes).unwrap();
-    assert!(std::panic::catch_unwind(|| verify_digests_at(&root, manifest)).is_err());
-    std::fs::remove_file(path).unwrap();
-    assert!(std::panic::catch_unwind(|| verify_digests_at(&root, manifest)).is_err());
-    verify_digests();
+        verify_digests_at(&root, manifest);
+        for malformed in [
+            manifest.replacen("v0.10.0/cache.db", "../cache.db", 1),
+            manifest.lines().take(3).collect::<Vec<_>>().join("\n"),
+            format!("{manifest}{manifest}"),
+            manifest.replacen("  ", " ", 1),
+        ] {
+            assert!(std::panic::catch_unwind(|| verify_digests_at(&root, &malformed)).is_err());
+        }
+        let path = root.join("v0.10.0/cache.db");
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[0] ^= 1;
+        std::fs::write(&path, bytes).unwrap();
+        assert!(std::panic::catch_unwind(|| verify_digests_at(&root, manifest)).is_err());
+        std::fs::remove_file(path).unwrap();
+        assert!(std::panic::catch_unwind(|| verify_digests_at(&root, manifest)).is_err());
+        verify_digests();
+    })
 }
 
 #[test]
 fn sqlite_upgrade_ac_3_old_writer_files_round_trip() {
-    run_isolated("sqlite_upgrade_ac_3_old_writer_files_round_trip", true);
+    crate::test_process::run_test(None, || {
+        run_isolated("sqlite_upgrade_ac_3_old_writer_files_round_trip", true);
+    })
 }
