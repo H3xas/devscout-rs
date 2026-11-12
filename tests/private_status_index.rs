@@ -289,8 +289,11 @@ fn stat_only_refresh_ac_6_child_read() {
     })
 }
 
-fn spawn_child(root: &Path, home: &Path) -> std::process::Child {
-    Command::new(std::env::current_exe().unwrap())
+fn spawn_child(
+    root: &test_process::TestPath,
+    home: &test_process::TestPath,
+) -> test_process::TestChild {
+    let child = Command::new(std::env::current_exe().unwrap())
         .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -303,7 +306,8 @@ fn spawn_child(root: &Path, home: &Path) -> std::process::Child {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("start the child test executable")
+        .expect("start the child test executable");
+    test_process::TestChild::new(child, vec![root.clone(), home.clone()])
 }
 
 // The test harness prints the child test's name without a line end, so the
@@ -506,4 +510,20 @@ fn split_ewah_ac_2_boundary_queries_retain_the_refreshed_pair_on_round_two() {
             }
         }
     })
+}
+
+#[test]
+fn fixture_cleanup_ac_2_raw_reader_retains_fixture_until_reaped() {
+    test_process::run_test(None, || {
+        let (child, base) = {
+            let (fixture, _) = Fixture::mapped("leased-reader", BASELINE);
+            let base = fixture.base.as_path().to_path_buf();
+            (spawn_child(&fixture.root, &fixture.home), base)
+        };
+        let live = base.is_dir();
+        let output = child.wait_with_output().unwrap();
+        assert!(live);
+        assert!(printed_paths(&output).is_empty());
+        assert!(!base.exists());
+    });
 }

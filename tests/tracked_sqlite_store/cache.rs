@@ -40,3 +40,43 @@ fn tracked_sqlite_store_ac_1_sidecars_independently_refuse() {
         }
     })
 }
+
+#[test]
+fn fixture_cleanup_ac_1_returned_database_path_retains_fixture() {
+    crate::test_process::run_test(None, || {
+        let (db, root) = {
+            let fixture = Fixture::new(false);
+            let root = fixture.root.as_path().to_path_buf();
+            (fixture.db(), root)
+        };
+        assert!(root.is_dir());
+        assert!(db.parent().unwrap().is_dir());
+        drop(db);
+        assert!(!root.exists());
+    });
+}
+
+#[test]
+fn fixture_cleanup_ac_2_returned_store_builder_retains_override_home() {
+    crate::test_process::run_test(None, || {
+        let (mut command, root) = {
+            let fixture = Fixture::new(false);
+            let root = fixture.root.as_path().to_path_buf();
+            (fixture.command(), root)
+        };
+        let home = std::path::PathBuf::from(
+            command
+                .get_envs()
+                .find(|(key, _)| *key == "HOME")
+                .unwrap()
+                .1
+                .unwrap(),
+        );
+        assert!(home.is_dir());
+        assert!(root.is_dir());
+        assert!(command.arg("--version").output().unwrap().status.success());
+        drop(command);
+        assert!(!home.exists());
+        assert!(!root.exists());
+    });
+}

@@ -142,6 +142,12 @@ fn test_temp_cleanup_ac_1_nested_claim_retains_its_parent() {
 #[test]
 fn test_temp_cleanup_ac_2_unstarted_command_and_spawn_failure_release_home() {
     run_test(None, || {
+        let command = test_process::devscout_command();
+        let home = command.home().unwrap().as_path().to_path_buf();
+        assert!(home.is_dir());
+        drop(command);
+        assert!(!home.exists());
+
         let mut command =
             TestCommand::new(test_process::clean_command("a-program-that-does-not-exist"));
         let home = command

@@ -316,3 +316,34 @@ fn non_utf8_paths_ac_5_unsupported_manifest_encoding_is_static_uncertifiability(
 }
 
 mod test_process;
+
+#[test]
+fn fixture_cleanup_ac_1_returned_worktree_retains_its_base() {
+    test_process::run_test(None, || {
+        let (linked, base) = {
+            let (fixture, _) = Fixture::mapped("returned-worktree", BASELINE);
+            let base = fixture.base.as_path().to_path_buf();
+            (fixture.add_worktree("linked"), base)
+        };
+        assert!(base.is_dir());
+        assert!(linked.join(BASELINE[0].0).is_file());
+        drop(linked);
+        assert!(!base.exists());
+    });
+}
+
+#[test]
+fn fixture_cleanup_ac_2_returned_builder_retains_override_home() {
+    test_process::run_test(None, || {
+        let (mut command, base, home) = {
+            let fixture = Fixture::empty("returned-builder");
+            let base = fixture.base.as_path().to_path_buf();
+            let home = fixture.home.as_path().to_path_buf();
+            (fixture.devscout_in(&fixture.root), base, home)
+        };
+        assert!(home.is_dir());
+        assert!(command.arg("--version").output().unwrap().status.success());
+        drop(command);
+        assert!(!base.exists());
+    });
+}

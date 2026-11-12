@@ -530,9 +530,9 @@ mod partial_write {
 
     // The child gets no inherited environment and exactly one test, so a name
     // that reaches nothing shows up as a missing completion line.
-    fn run_child(dir: &Path) -> ChildRun {
+    fn run_child(dir: &crate::test_process::TestPath) -> ChildRun {
         let exe = std::env::current_exe().expect("resolve the test executable");
-        let mut child = Command::new(exe)
+        let child = Command::new(exe)
             .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
             .env_clear()
             .env(CHILD_DIR, dir)
@@ -541,6 +541,7 @@ mod partial_write {
             .stderr(Stdio::piped())
             .spawn()
             .expect("start the child test executable");
+        let mut child = crate::test_process::TestChild::new(child, vec![dir.clone()]);
 
         let deadline = Instant::now() + CHILD_WAIT;
         let status = loop {
