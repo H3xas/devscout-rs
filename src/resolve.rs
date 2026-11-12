@@ -63,6 +63,7 @@ mod assembly;
 mod bus;
 mod bus_vocab;
 mod delegate_shape;
+mod descriptor_input;
 mod dispatch;
 mod edges;
 mod explicit_overloads;

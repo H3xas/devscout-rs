@@ -14,7 +14,7 @@ use super::qualifiers::{member_name_text, resolve_member_qualifier, Scope};
 use super::refs::{
     base_type_identifier, invocation_arg_count, type_descriptor, type_parameter_names,
 };
-use super::text::{named_children, path_text};
+use super::text::{path_text, semantic_named_children as named_children};
 use super::types::{EnclosingCallFact, Fact, PublishRecord};
 use crate::bus_seed::{has_dispatch_root, is_publish_verb};
 
@@ -382,10 +382,9 @@ fn implicit_array_message(node: Node, src: &[u8], type_params: &HashSet<String>)
 // A message type as the call writes it: `type_descriptor`'s rendering, with
 // the written qualifier kept in front when the type, under any nullable or
 // array wrapper, is a qualified name (`Ns.M`, `Ns.M[]`, `Outer.Inner`,
-// `Ns.Batch<M>`). The qualifier is rebuilt through `text::path_text`, the
-// one token-path helper every extractor site that records a dotted name
-// shares, so every call shape that reaches here names the same
-// segments the same way: the resolver splits a message at its last dot, and
+// `Ns.Batch<M>`). Its qualifier uses canonical type-list spacing, so
+// descriptor readers receive the same nested spelling in every segment.
+// The resolver splits a message at its last dot, and
 // `Ns./*c*/M` or `Ns . M` would otherwise reach it as `/*c*/M` or ` M`.
 // `type_descriptor` drops the qualifier because method parameters and
 // consumer bases share that rendering; a publish message needs it, because
@@ -400,7 +399,13 @@ fn written_message(node: Option<Node>, src: &[u8], type_params: &HashSet<String>
     let qualifier = core
         .filter(|n| n.kind() == "qualified_name")
         .and_then(|n| n.child_by_field_name("qualifier"))
-        .map(|q| path_text(q, src));
+        .map(|q| {
+            if super::semantic_text::renderable(q) {
+                super::semantic_text::canonical_display(q, src)
+            } else {
+                path_text(q, src)
+            }
+        });
     match qualifier {
         Some(qualifier) => format!("{qualifier}.{rendered}"),
         None => rendered,
@@ -412,7 +417,7 @@ fn written_message(node: Option<Node>, src: &[u8], type_params: &HashSet<String>
 // top-level type arguments.
 fn fact_descriptor(fact: &Fact) -> String {
     match &fact.args {
-        Some(args) if !args.is_empty() => format!("{}<{}>", fact.type_name, args.join(",")),
+        Some(args) if !args.is_empty() => format!("{}<{}>", fact.type_name, args.join(", ")),
         _ => fact.type_name.clone(),
     }
 }

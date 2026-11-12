@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::ts_string_value::string_value;
 use crate::ngtemplate::{scan_inline, GapReason, TemplateGap, TemplateScan};
 
@@ -60,8 +60,9 @@ fn line_of(node: Node) -> usize {
 }
 
 fn has_token(node: Node, token: &str) -> bool {
-    let mut cursor = node.walk();
-    let found = node.children(&mut cursor).any(|c| c.kind() == token);
+    let found = super::text::semantic_children(node, super::text::ChildMode::All)
+        .into_iter()
+        .any(|c| c.kind() == token);
     found
 }
 

@@ -35,7 +35,8 @@ pub(super) fn delegate_shape(
     declaring_def: usize,
     declaring_file: &str,
 ) -> Option<DelegateShape> {
-    if text.ends_with(']') {
+    let parsed = super::descriptor_input::parse_descriptor(text)?;
+    if !parsed.suffix.is_empty() {
         return None;
     }
     let args = descriptor_args(text);
@@ -58,7 +59,8 @@ fn invoke_shape(
     declaring_def: usize,
     declaring_file: &str,
 ) -> Option<DelegateShape> {
-    if text.ends_with(']') {
+    let parsed = super::descriptor_input::parse_descriptor(text)?;
+    if !parsed.suffix.is_empty() {
         return None;
     }
     let head = descriptor_head(text);
