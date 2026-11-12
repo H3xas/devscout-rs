@@ -122,6 +122,10 @@ conditions and raised enforcing thresholds fail `policy-review-required`. Remove
 change, or obtain separate target-policy review and incorporate that accepted policy into the
 comparison base. Editing a reason, approval field, exemption count or candidate configuration
 cannot grant an exception. The ordinary command has no baseline-refresh or approval switch.
+Clippy tool attributes such as `#[clippy::msrv]` and `#[clippy::cognitive_complexity]`, and
+`#[automatically_derived]`, are unsupported lint configuration and refuse inspection, including
+inside `cfg_attr`. Remove these attributes and use the base-owned lint/Clippy policy; supporting
+these forms requires separate target-policy review.
 
 File length is an advisory review signal. `tools/size-ratchet.toml` retains historical line/count
 summaries; crossing 800 lines or a historical per-file ceiling alone does not fail or require a

@@ -34,7 +34,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Contributor policy and CI now share an explicit-base preflight with identified diagnostic debt,
-  base-owned suppression review and advisory file lengths. See [contributing](CONTRIBUTING.md).
+  base-owned suppression review and advisory file lengths. Lint configuration attributes refuse
+  inspection instead of bypassing that policy. See [contributing](CONTRIBUTING.md).
 
 - The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
   signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.

@@ -33,10 +33,22 @@ def split_arguments(values):
     return result
 
 
+def attribute_values(values):
+    values = [v[2:] if re.fullmatch(r"r#[^\W\d]\w*", v) else v for v in values]
+    return values[2:] if values[:2] == [":", ":"] else values
+
+
 def lint_entries(values, vocabulary, conditions=()):
+    values = attribute_values(values)
     if not values:
         raise Refusal("policy declaration: empty attribute")
     name = values[0]
+    if name in ("clippy", "automatically_derived"):
+        end = next((i for i, value in enumerate(values) if value in ("=", "(")), len(values))
+        attribute = "".join(values[:end])
+        raise Refusal(f"unsupported lint configuration attribute {display(attribute)}; "
+                      "repair: remove the attribute and use the base-owned lint/Clippy policy; "
+                      "support for this form requires separate target-policy review")
     if name not in LEVELS and name != "cfg_attr":
         return []
     if len(values) < 4 or values[1] != "(" or values[-1] != ")":
@@ -80,7 +92,7 @@ def suppressions(tree, paths, vocabulary, renames=None):
         source = Source((tree / path).read_bytes(), path)
         owner_conditions = {}
         for a, b, inner in source.attributes:
-            values = source.values[a + (3 if inner else 2):b - 1]
+            values = attribute_values(source.values[a + (3 if inner else 2):b - 1])
             if values and (values[0] == "cfg" or values[0] == "cfg_attr" and "cfg" in values[2:]):
                 if len(values) < 4 or values[1] != "(" or values[-1] != ")":
                     raise Refusal(f"policy condition {display(path)}: malformed cfg")
@@ -88,7 +100,10 @@ def suppressions(tree, paths, vocabulary, renames=None):
                 owner_conditions.setdefault(cfg_owner.key, []).append(tuple(values if values[0] == "cfg_attr" else values[2:-1]))
         for start, end, inner in source.attributes:
             opening = start + (3 if inner else 2)
-            entries = lint_entries(source.values[opening:end - 1], vocabulary)
+            try:
+                entries = lint_entries(source.values[opening:end - 1], vocabulary)
+            except Refusal as error:
+                raise Refusal(f"policy {display(path)}: {error}") from None
             if not entries:
                 continue
             if inner:

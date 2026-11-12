@@ -23,3 +23,9 @@ Process cases cover parallel scratch isolation, all three supported interruption
 either compiler side, and interruption during process creation. Source parser cases retain
 comments, raw strings, lifetimes and meaningful documentation without treating position as
 identity. Fixture explanations belong here; generated source carries no narrative headers.
+
+Lint configuration cases refuse Clippy tool attributes and manually declared
+`automatically_derived`, including inner attributes, module scope, nested conditions and raw
+identifier spellings. Real compiler cases demonstrate that item, module and conditional MSRV
+attributes hide a new range warning and complexity attributes lift the retained limit; the policy
+command refuses each form and passes after removal.

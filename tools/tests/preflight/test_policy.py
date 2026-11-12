@@ -1,3 +1,5 @@
+import contextlib
+import io
 from pathlib import Path
 import shutil
 from unittest.mock import patch
@@ -109,6 +111,89 @@ class PolicyTests(RepositoryTest):
         self.mutate("fn second()", "#[allow(clippy::too_many_lines)]\nfn second()")
         with self.assertRaises(Violation):
             self.check()
+
+    def test_lint_configuration_attributes_refuse_at_every_scope(self):
+        (self.base_tree / "src/lib.rs").write_text("pub fn value() {}")
+        forms = (
+            '#[ATTRIBUTE] pub fn value() {}',
+            '#[ATTRIBUTE] mod local { pub fn value() {} }',
+            '#![ATTRIBUTE] pub fn value() {}',
+            'mod local { #![ATTRIBUTE] pub fn value() {} }',
+            '#[cfg_attr(unix, ATTRIBUTE)] pub fn value() {}',
+            '#[r#cfg_attr(unix, ATTRIBUTE)] pub fn value() {}',
+            '#[cfg_attr(unix, cfg_attr(test, ATTRIBUTE))] mod local {}',
+        )
+        attributes = ('clippy::msrv = "1.30"', 'clippy::cognitive_complexity = "100"',
+                      'clippy::unknown_setting = "value"', 'automatically_derived',
+                      'r#clippy::r#msrv = "1.30"', '::clippy::msrv = "1.30"',
+                      'r#automatically_derived')
+        for attribute in attributes:
+            for form in forms:
+                with self.subTest(attribute=attribute, form=form):
+                    self.write("src/lib.rs", form.replace("ATTRIBUTE", attribute))
+                    with self.assertRaisesRegex(Refusal, "unsupported lint configuration attribute") as failure:
+                        self.check()
+                    for required in ("src/lib.rs", attribute.split(" =")[0].replace("r#", "").lstrip(":"), "repair:"):
+                        self.assertIn(required, str(failure.exception))
+        self.write("src/lib.rs", "pub fn value() {}")
+        self.check()
+
+    def test_raw_and_absolute_lint_attributes_cannot_hide_policy(self):
+        for attribute in ('r#allow(clippy::type_complexity)',
+                          '::allow(clippy::type_complexity)',
+                          'r#cfg_attr(unix, r#allow(clippy::type_complexity))'):
+            with self.subTest(attribute=attribute):
+                self.mutate('fn second()', f'#[{attribute}] fn second()')
+                with self.assertRaisesRegex(Violation, "policy-review-required"):
+                    self.check()
+                self.write("src/lib.rs", (self.base_tree / "src/lib.rs").read_text())
+
+    def test_real_clippy_attribute_bypasses_are_refused(self):
+        from preflight import GATES, main
+        guard = "#![deny(clippy::cognitive_complexity)]\n"
+        cases = (
+            ('clippy::msrv = "1.30"', "manual_range_contains",
+             'pub fn value(x: u32) -> bool { x >= 1 && x < 10 }', 0),
+            ('clippy::cognitive_complexity = "100"', "cognitive_complexity",
+             'pub fn value(x: u32) -> u32 { let mut result=x;'
+             + ''.join(f'if x == {i} {{ result={i}; }}' for i in range(30)) + 'result }', 101),
+        )
+        forms = ('#[ATTRIBUTE] BODY', '#[ATTRIBUTE] mod local { BODY }',
+                 '#[cfg_attr(unix, ATTRIBUTE)] BODY')
+        for attribute, lint, body, status in cases:
+            base = self.rust_fixture(guard + body)
+            (self.base_tree / "src/lib.rs").write_text(guard + body)
+            result = self.compiler(shipped=True)
+            self.assertEqual(result.returncode, status, result.stderr)
+            self.assertIn(('clippy::' + lint).encode(), result.stdout)
+            for index, form in enumerate(forms):
+                with self.subTest(attribute=attribute, form=form):
+                    self.write("src/lib.rs", guard + form.replace("ATTRIBUTE", attribute).replace("BODY", body))
+                    suppressed = self.compiler(shipped=True)
+                    self.assertEqual(suppressed.returncode, 0, suppressed.stderr)
+                    self.assertNotIn(('"code":"clippy::' + lint + '"').encode(), suppressed.stdout)
+                    work = self.root / f"command-work-{lint}-{index}"
+                    work.mkdir(exist_ok=True)
+                    with patch("preflight.__file__", str(self.repo / "tools/preflight.py")), \
+                         patch("preflight.GATES", tuple(g for g in GATES if g.name == "base-policy-and-size")), \
+                         contextlib.redirect_stdout(io.StringIO()) as output, \
+                         contextlib.redirect_stderr(io.StringIO()) as errors:
+                        self.assertEqual(main([str(work), "--base", base]), 2)
+                    for required in ("preflight: unreadable-input", "base-policy-and-size", "src/lib.rs", "repair:"):
+                        self.assertIn(required, errors.getvalue())
+                    self.assertNotIn("inventory complete", output.getvalue())
+                    self.write("src/lib.rs", guard + body)
+                    self.check()
+
+    def test_base_lint_configuration_attributes_also_refuse(self):
+        for attribute in ('clippy::msrv = "1.30"', 'clippy::cognitive_complexity = "100"',
+                          'automatically_derived'):
+            with self.subTest(attribute=attribute):
+                source = f'#[{attribute}] pub fn value() {{}}'
+                (self.base_tree / "src/lib.rs").write_text(source)
+                self.write("src/lib.rs", source)
+                with self.assertRaisesRegex(Refusal, "unsupported lint configuration attribute"):
+                    self.check()
 
     def test_malformed_policy_is_a_refusal(self):
         self.write("clippy.toml", 'threshold = [\n')
