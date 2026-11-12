@@ -69,7 +69,7 @@ HYGIENE_VERSION = "1.4.0"
 # Frozen by hashing this file with this value normalized to 64 zeros first;
 # --selfcheck redoes that normalization, so editing the body without
 # refreshing this constant is exactly the drift --selfcheck exists to catch.
-HYGIENE_SHA256 = "5f3a15efa94ba613b6e8653b05fdfada59b39f37f0623cc4f5c37af8f6600dd2"
+HYGIENE_SHA256 = "918ec6f8e601058d2062227cd081fef3b56d02c56ec29068b26f290e81cbf805"
 
 # `--scan` with no explicit paths now walks every git-tracked file (see
 # should_ignore_for_scan for what still gets skipped). Kept as a name, not a
@@ -374,15 +374,16 @@ def _hook_mode_inner(data, allowlist):
 def tracked_files(paths):
     try:
         out = subprocess.run(
-            ["git", "ls-files", "--"] + list(paths),
+            ["git", "ls-files", "-z", "--"] + list(paths),
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         )
     except Exception as exc:
         print(f"comment-hygiene: git ls-files failed: {exc}", file=sys.stderr)
         return []
-    return [p for p in out.stdout.splitlines() if p]
+    return [p for p in out.stdout.split("\0") if p]
 
 
 def self_file_path():

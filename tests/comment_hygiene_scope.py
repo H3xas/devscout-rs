@@ -102,37 +102,60 @@ class Contract(unittest.TestCase):
         self.git('add', '--', 'untracked/source.rs')
         self.expect(self.run_scanner('--scan', 'untracked/source.rs'), 1, 'plan label')
 
+    def assert_tracked(self, path):
+        result = subprocess.run(['git', 'ls-files', '-z', '--', path], cwd=self.root,
+                                env=self.env, capture_output=True, check=True)
+        self.assertEqual(result.stdout, path.encode('utf-8') + b'\0')
+
     def check_utf8_source_path(self):
-        path = 'source/naïve.rs'
-        self.git('config', 'core.quotePath', 'true')
-        self.write(path, '// item 7\n')
-        self.git('add', '--', path)
-        self.assertEqual(self.git('ls-files', '-z', '--', path), path + '\0')
-        for spelling in (path, self.root / path):
-            for tool in ('Edit', 'Write'):
-                self.hook(spelling, tool, '// item 7\n', True)
-        self.expect(self.run_scanner('--scan', path), 1, 'plan label')
+        paths = ('source/naïve.rs', 'sourcé/ordinary.rs', 'source/double"quote.rs',
+                 'source/back\\slash.rs', 'source/interior space.rs', 'source/ leading.rs')
+        self.write('source/ordinary.rs', '// Cache keys include the schema version.\n')
+        self.git('add', '--', 'source/ordinary.rs')
+        for quote_path in ('true', 'false'):
+            self.git('config', 'core.quotePath', quote_path)
+            for path in paths:
+                with self.subTest(path=path, quote_path=quote_path):
+                    self.write(path, '// item 7\n')
+                    self.git('add', '--', path)
+                    self.assert_tracked(path)
+                    for spelling in (path, self.root / path):
+                        for tool in ('Edit', 'Write'):
+                            self.hook(spelling, tool, '// item 7\n', True)
+                            self.hook(spelling, tool, '// Cache keys include the schema version.\n', False)
+                        self.expect(self.run_scanner('--scan', str(spelling)), 1,
+                                    path + ':1: plan label:')
+                    self.expect(self.run_scanner('--scan'), 1, path + ':1: plan label:')
+                    self.expect(self.run_scanner('--scan', 'source/ordinary.rs', path), 1,
+                                path + ':1: plan label:')
+                    self.write(path, '// Cache keys include the schema version.\n')
+                    for selection in ((path,), (str(self.root / path),), ()):
+                        self.expect(self.run_scanner('--scan', *selection), 0)
 
     def test_skipped_paths(self):
         self.scanner = self.write('.claude/hooks/comment-hygiene.py', SCANNER.read_text(encoding='utf-8'))
         skipped = ('.claude/hooks/comment-hygiene.py', 'tests/data/example.rs',
-                   'nested/tests/data/example.py', 'operator notes=examples.md')
+                   'nested/tests/data/example.py', 'operator notes=examples.md',
+                   'tests/data/naïve.rs', 'operator naïve.md')
         controls = ('tests/database/example.rs', 'tests/other/data/example.rs',
-                    'fixtures/source.rs', 'mytests/data/example.rs', 'tests/datax/example.rs')
-        for path in (*skipped, *controls):
-            if path != '.claude/hooks/comment-hygiene.py':
-                self.write(path, '# item 7\n' if path.endswith('.py') else '// item 7\n')
-            self.git('add', '--', path)
-            self.assertEqual(self.git('ls-files', '--', path), path)
-            for spelling in (path, self.root / path):
-                for tool in ('Edit', 'Write'):
-                    self.hook(spelling, tool, '# item 7\n// item 7\n', path in controls)
-                result = self.run_scanner('--scan', str(spelling))
-                self.expect(result, 1 if path in controls else 0)
-                if path in controls:
-                    self.assertIn('plan label', result.stdout)
-                else:
-                    self.assertEqual((result.stdout, result.stderr), ('', ''))
+                    'fixtures/source.rs', 'mytests/data/example.rs', 'tests/datax/example.rs',
+                    'fixtures/double"quote.rs')
+        for quote_path in ('true', 'false'):
+            self.git('config', 'core.quotePath', quote_path)
+            for path in (*skipped, *controls):
+                if path != '.claude/hooks/comment-hygiene.py':
+                    self.write(path, '# item 7\n' if path.endswith('.py') else '// item 7\n')
+                self.git('add', '--', path)
+                self.assert_tracked(path)
+                for spelling in (path, self.root / path):
+                    for tool in ('Edit', 'Write'):
+                        self.hook(spelling, tool, '# item 7\n// item 7\n', path in controls)
+                    result = self.run_scanner('--scan', str(spelling))
+                    self.expect(result, 1 if path in controls else 0)
+                    if path in controls:
+                        self.assertIn('plan label', result.stdout)
+                    else:
+                        self.assertEqual((result.stdout, result.stderr), ('', ''))
 
     def commit(self, message, parents=()):
         tree = self.git('mktree', data='')
