@@ -14,7 +14,22 @@ fn worktree_index_ac_5_map_sweeps_manual_deletions_but_queries_do_not() {
     test_process::run_test(None, || {
         let (f, _) = Fixture::mapped("worktree-cleanup", BASELINE);
         for name in ["first", "second", "nested"] {
-            let path = f.add_worktree(name);
+            let path = if name == "nested" {
+                let path = f.root.join("worktrees/nested");
+                fixture::git(
+                    &f.root,
+                    &[
+                        "worktree",
+                        "add",
+                        "--detach",
+                        path.to_str().unwrap(),
+                        "HEAD",
+                    ],
+                );
+                path
+            } else {
+                f.add_worktree(name)
+            };
             support::map(&f, &path, ".");
             let store = support::store(&path);
             let live = support::inventory(&support::store(&f.root));

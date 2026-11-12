@@ -12,7 +12,10 @@ use std::fs;
 #[test]
 fn worktree_index_ac_2_answers_and_artifacts_survive_alternating_maps() {
     test_process::run_test(None, || {
-        let (f, _) = Fixture::mapped("worktree-answers", BASELINE);
+        let test_source = "using App.Widgets;\nnamespace App.Tests { public class WidgetTests { [Fact] public void RenderWorks(IWidget widget) { widget.Render(); } } }\n";
+        let mut files = BASELINE.to_vec();
+        files.push(("tests/WidgetTests.cs", test_source));
+        let (f, _) = Fixture::mapped("worktree-answers", &files);
         let a = f.add_worktree("sibling-a");
         let b = f.add_worktree("sibling-b");
         let nested = f.root.join("worktrees/nested");
@@ -27,6 +30,11 @@ fn worktree_index_ac_2_answers_and_artifacts_survive_alternating_maps() {
             ],
         );
         let original = support::answers(&f, &f.root);
+        assert!(
+            String::from_utf8_lossy(&original[4]).contains("tests/WidgetTests.cs"),
+            "{}",
+            String::from_utf8_lossy(&original[4])
+        );
         let original_bytes = support::inventory(&support::store(&f.root));
         for (i, root) in [&a.as_path(), &b.as_path(), &nested.as_path()]
             .iter()
@@ -34,6 +42,15 @@ fn worktree_index_ac_2_answers_and_artifacts_survive_alternating_maps() {
         {
             let text = format!("{}{}", "\n".repeat((i + 1) * 7), BASELINE[0].1);
             fs::write(root.join("src/IWidget.cs"), text).unwrap();
+            fs::write(
+                root.join("tests/WidgetTests.cs"),
+                format!(
+                    "{}{}",
+                    "\n".repeat(i + 2),
+                    test_source.replace("RenderWorks", &format!("RenderWorks{i}"))
+                ),
+            )
+            .unwrap();
             support::map(&f, root, ".");
             assert_eq!(support::answers(&f, &f.root), original);
             assert_eq!(support::inventory(&support::store(&f.root)), original_bytes);
