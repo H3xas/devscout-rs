@@ -80,6 +80,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- C# `read` and `refs` disclose interface members and their possible callers when querying an implementing member, with separate counts and `--no-dispatch` control.
+
 - **The cinematic demo stands alone without the host conversation.** The page, the recording
   metadata and the README name the guided Codex investigation recorded on 2026-10-15 and the
   browser check of 2026-10-21 ([Cinematic demo](docs/prototypes/README.md)).

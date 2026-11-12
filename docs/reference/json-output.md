@@ -973,3 +973,29 @@ The key is a file-name hint and not test evidence. A name match means the file a
 a stem. It does not mean that the file tests the symbol. A consumer must not read `nameHint` as
 coverage. A symbol with at least one row carries no `nameHint` key at all. So does a file reached
 over a possible route. `schema_version` stays `2`.
+
+## Interface member callers
+
+C# implementing member answers from `read` and `refs` append `interfaceCallers` after the
+existing payload extensions, before `next` and `outcome`. It is absent when no uniquely
+attributable recorded member implements relation exists. Member answers retain their
+existing `members` wrapper and schema version.
+
+```json
+{"interfaceCallers":[{"interfaceMember":"Lantern.IChime.Ring","sites":[{"file":"Chime.cs","line":4}],"callers":{"total":1,"dropped":0,"rows":[{"file":"Listener.cs","line":8,"source":"chime.Ring();","why":"uses-member-precise","possible":true}]}}]}
+```
+
+Each group names a canonical interface member and its recorded declaration sites. Its
+`callers` table retains the existing inbound row fields, including source, verification tier
+and occurrence index when present, and appends `possible: true` last. The original evidence
+is a reference to the interface member; it does not prove dispatch to this implementation.
+Possibility does not turn a precise edge into a guessed edge.
+
+Direct inbound counts remain unchanged. One separate per-answer budget equal to the inbound
+cap is spent across groups in canonical interface-member order, then existing caller order.
+Every group's total equals shown rows plus dropped rows; totals count graph occurrences per
+interface provenance group. Duplicate relation facts do not multiply callers. A linked
+interface without callers retains an empty table. A positive possible-caller total yields
+`hit` even when its rows are capped away; a counterpart alone does not change `zero-hit`.
+`refs --all` lifts the possible-caller budget. `read` adds no flag. `--no-dispatch` removes
+the projection and `--no-guess` applies the existing caller-edge tier filtering.

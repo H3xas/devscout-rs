@@ -50,6 +50,74 @@ pub(super) fn implemented_interfaces(index: &GraphIndex, def_id: &str) -> Vec<St
     seen.into_vec()
 }
 
+pub(super) fn implemented_member_sites(
+    index: &GraphIndex,
+    owner: &str,
+    name: &str,
+) -> Vec<(String, Vec<super::index::DefSite>)> {
+    use super::index::def_sites;
+    use super::member::exact_member_owner;
+    use std::collections::BTreeMap;
+
+    let Some(def) = index.def(owner).filter(|d| d.file.ends_with(".cs")) else {
+        return Vec::new();
+    };
+    let mut groups = BTreeMap::new();
+    for site in def_sites(index, &def.id) {
+        // File adjacency alone cannot identify the declaring type.
+        let owners = index
+            .graph
+            .defs
+            .iter()
+            .filter(|d| {
+                (d.file == site.file && d.line == site.line)
+                    || d.also_in
+                        .iter()
+                        .any(|a| a.file == site.file && a.line == site.line)
+            })
+            .count();
+        if owners != 1 {
+            continue;
+        }
+        let Some(outbound) = index.outbound_by_file.get(&site.file) else {
+            continue;
+        };
+        for &edge in &outbound.implements {
+            let graph::Edge::Implements {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                member,
+                ..
+            } = &index.graph.edges[edge]
+            else {
+                continue;
+            };
+            if from_file != &site.file || *from_line != site.line || member.as_deref() != Some(name)
+            {
+                continue;
+            }
+            let Some(target) = index
+                .def(to)
+                .filter(|d| d.kind == "interface" && d.file.ends_with(".cs"))
+            else {
+                continue;
+            };
+            if !def_sites(index, &target.id)
+                .iter()
+                .any(|s| &s.file == to_file)
+            {
+                continue;
+            }
+            if let Some((_, sites)) = exact_member_owner(index, name, to) {
+                groups.entry(format!("{to}.{name}")).or_insert(sites);
+            }
+        }
+    }
+    groups.into_iter().collect()
+}
+
 /// The inbound edge-kind lists `impact`'s reverse walk crosses, in the order
 /// it crosses them -- spelled here so the dispatch pair, the bus-hop kind and
 /// the four TS kinds all join that walk in exactly one place. A TS edge is a

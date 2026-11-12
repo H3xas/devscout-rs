@@ -113,6 +113,10 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
   drops `guess` while keeping `ext`; `--no-dispatch` drops DI-recorded `implements`/`overrides`
   edges; `--no-bus` skips `bus-hop` edges. No flag drops `ext`. The
   [agent guide](docs/agent-guide.md) maps each question to a command.
+- **C# interface callers.** `read` and `refs` on an implementing member show recorded
+  interface members and their possible callers separately from direct inbound references.
+  These are possible dispatch routes; `--no-dispatch` removes the addition. JSON exposes
+  the same provenance as `interfaceCallers`.
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 
