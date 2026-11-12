@@ -333,7 +333,7 @@ fn module_extensions_ac_3_answers_every_query_on_the_mixed_module_repository() {
             fx.map_stdout
         );
         assert!(
-            fx.map_stdout.contains("(34 defs, 52 edges)"),
+            fx.map_stdout.contains("(34 defs, 61 edges)"),
             "{}",
             fx.map_stdout
         );

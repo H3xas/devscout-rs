@@ -147,3 +147,6 @@ two.
 | docs/call-site-evidence-matrix.md | Docs path | 0.9.0 | 0.10.0 | removed | Moved to [Call-site evidence](call-site-evidence.md). |
 | at | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=at`. |
 | batch | Experimental | 0.11.0 | 0.13.0 | trial | Switch `SCOUT_EXPERIMENTAL=batch`. |
+
+Nested JS/TS declarations, bounded `value-use` dependencies and partial reference coverage are
+default-on capabilities in 0.11.0 under its existing baseline. They require no Experimental switch.

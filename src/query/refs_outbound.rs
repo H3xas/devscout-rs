@@ -8,7 +8,8 @@ use crate::graph;
 
 use super::dispatch::{
     outbound_foreign, push_ranked, RankedOutbound, K_IMPLEMENTS, K_IMPORTS, K_INHERITS,
-    K_OVERRIDES, K_TS_CALL, K_TS_DISPATCH, K_TS_IMPORT, K_TS_JSX_USE, K_USES_MEMBER, K_USES_TYPE,
+    K_OVERRIDES, K_TS_CALL, K_TS_DISPATCH, K_TS_IMPORT, K_TS_JSX_USE, K_TS_VALUE_USE,
+    K_USES_MEMBER, K_USES_TYPE,
 };
 use super::occurrence::tag_outbound_rows;
 use super::refs::hit_source;
@@ -69,8 +70,14 @@ pub(super) fn build_outbound_tables(
         EMPTY,
     );
     push_ts_imports(&mut ranked, &refs.outbound_ts.import, edges);
+    push_ranked(
+        &mut ranked,
+        K_TS_VALUE_USE,
+        &refs.outbound_ts.value_use,
+        EMPTY,
+    );
 
-    let mut totals = [0usize; 10];
+    let mut totals = [0usize; 11];
     for r in &ranked {
         totals[r.kind] += 1;
     }
@@ -88,7 +95,7 @@ pub(super) fn build_outbound_tables(
     });
     let (shown, _) = cap_rows(ranked, outbound_cap);
 
-    let mut rows: [Vec<OutboundRow>; 10] = Default::default();
+    let mut rows: [Vec<OutboundRow>; 11] = Default::default();
     let mut imports = Vec::new();
     for r in shown {
         let (file, line) = edge_loc(&edges[r.edge]);
@@ -113,6 +120,7 @@ pub(super) fn build_outbound_tables(
             | graph::Edge::Overrides { to_file, to, .. }
             | graph::Edge::Call { to_file, to, .. }
             | graph::Edge::JsxUse { to_file, to, .. }
+        | graph::Edge::ValueUse { to_file, to, .. }
             | graph::Edge::Dispatch { to_file, to, .. } => (to_file.clone(), to.clone()),
             graph::Edge::Import {
                 to_file,
@@ -143,7 +151,7 @@ pub(super) fn build_outbound_tables(
     for kind_rows in &mut rows {
         tag_outbound_rows(kind_rows);
     }
-    let [inherits, uses_type, uses_member, implements, overrides, _, call, jsx_use, dispatch, import] =
+    let [inherits, uses_type, uses_member, implements, overrides, _, call, jsx_use, dispatch, import, value_use] =
         rows;
 
     let table = |kind: usize, rows: Vec<OutboundRow>| Table {
@@ -167,6 +175,7 @@ pub(super) fn build_outbound_tables(
             jsx_use: table(K_TS_JSX_USE, jsx_use),
             dispatch: table(K_TS_DISPATCH, dispatch),
             import: table(K_TS_IMPORT, import),
+            value_use: table(K_TS_VALUE_USE, value_use),
         },
     }
 }

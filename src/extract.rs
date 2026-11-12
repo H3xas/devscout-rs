@@ -78,8 +78,12 @@ mod ts_file_scope;
 mod ts_fragment;
 mod ts_fragment_forms;
 mod ts_fragment_types;
+mod ts_lexical;
+/// Serialized JS/TS lexical binding evidence.
+pub mod ts_lexical_types;
 mod ts_purpose;
 pub(crate) mod ts_string_value;
+mod ts_value_use;
 mod type_arity_facts;
 mod type_defs;
 mod type_param_sites;

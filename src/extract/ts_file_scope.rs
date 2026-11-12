@@ -166,78 +166,10 @@ fn bodies_at_level(container: Node) -> Vec<Node> {
     bodies
 }
 
-struct IifeBinding {
-    body: (usize, usize),
-    declaration: TsDecl,
-}
-
-pub(super) struct IifeBindings {
-    by_name: HashMap<String, Vec<IifeBinding>>,
-}
-
-impl IifeBindings {
-    fn new() -> Self {
-        Self {
-            by_name: HashMap::new(),
-        }
-    }
-
-    fn record(&mut self, body: Node, src: &[u8]) {
-        let mut declarations = TsDecls::new();
-        for stmt in named_children(body) {
-            declarations.add_declaration(stmt, src, true);
-        }
-        // A repeated var declaration must not hide a literal require in the same body.
-        for name in require_bound_names(body, src) {
-            if let Some(decl) = declarations.by_name.get_mut(&name) {
-                decl.require_bound = true;
-            }
-        }
-        for (name, declaration) in declarations.by_name {
-            self.by_name.entry(name).or_default().push(IifeBinding {
-                body: (body.start_byte(), body.end_byte()),
-                declaration,
-            });
-        }
-    }
-
-    pub(super) fn admits(&self, name: &str, at: Node, retained: Option<Extent>) -> bool {
-        let selected = self.by_name.get(name).and_then(|bindings| {
-            bindings
-                .iter()
-                .filter(|b| b.body.0 <= at.start_byte() && at.end_byte() <= b.body.1)
-                .max_by_key(|b| b.body.0)
-        });
-        selected.is_none_or(|binding| {
-            !binding.declaration.require_bound && retained == Some(binding.declaration.extent)
-        })
-    }
-}
-
-fn require_bound_names(body: Node, src: &[u8]) -> Vec<String> {
-    let mut names = Vec::new();
-    for stmt in named_children(body) {
-        if !matches!(stmt.kind(), "lexical_declaration" | "variable_declaration") {
-            continue;
-        }
-        for declarator in named_children(stmt) {
-            if declarator.kind() != "variable_declarator" || require_spec(declarator, src).is_none()
-            {
-                continue;
-            }
-            names.extend(ts_pattern_names(
-                declarator.child_by_field_name("name"),
-                src,
-            ));
-        }
-    }
-    names
-}
-
 pub(super) struct TsFileScope {
     pub program: TsDecls,
     pub iife: TsDecls,
-    pub iife_bindings: IifeBindings,
+    pub iife_bodies: HashSet<usize>,
 }
 
 pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
@@ -246,12 +178,12 @@ pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
         top.add_declaration(declaration_of(stmt), src, true);
     }
     let mut iife = TsDecls::new();
-    let mut iife_bindings = IifeBindings::new();
+    let mut iife_bodies = HashSet::new();
     let mut pending = bodies_at_level(program);
     while !pending.is_empty() {
         pending.sort_by_key(Node::start_byte);
         let body = pending.remove(0);
-        iife_bindings.record(body, src);
+        iife_bodies.insert(body.id());
         for stmt in named_children(body) {
             // A require-bound declarator never becomes a definition, so it
             // must not reserve the first-wins slot of a same-name concrete
@@ -263,7 +195,7 @@ pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
     TsFileScope {
         program: top,
         iife,
-        iife_bindings,
+        iife_bodies,
     }
 }
 

@@ -313,6 +313,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             model.manifest_gap
         ));
     }
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
 }
 
@@ -544,5 +545,6 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
     out.push(format!(
         "summary: edges={edges} shown={shown} dropped={dropped} ambiguous={ambiguous}{gap}"
     ));
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
 }

@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Read nested JS/TS declarations by enclosing name, with lexical references and bounded
+  `value-use` dependencies. Reference answers disclose partial coverage
+  ([JS/TS](docs/reference/typescript-modules.md)).
+
 - A tested [getting-started tutorial](docs/getting-started.md) indexes the new `docs/sample/`
   repository, and `cargo test` runs every `console` block of the README, the tutorial and the
   guides.

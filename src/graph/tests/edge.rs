@@ -339,6 +339,7 @@ fn edges_by_kind_appends_the_four_ts_counts_after_ctor_di_when_present() {
             jsx_use: Some(8),
             dispatch: Some(9),
             bus_hop: None,
+            value_use: None,
         };
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(

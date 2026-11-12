@@ -710,7 +710,7 @@ pub fn cli_page(help: &str) -> String {
          **full** count before any row cap applies: `N inbound (showing M)` on `refs` and \
          `read`, `N files (showing M)` on `impact` and `tests`. A table that was truncated can \
          therefore never be mistaken for the whole answer. On `refs`/`read`, N counts the five \
-         reference kinds and the four TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`) \
+         reference kinds and the five TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`, `value-use`) \
          and excludes the `bus-hop` rows, which are possible routes rather than references; on \
          `impact`, N is the number of files the walk reached, whether or not the row cap printed \
          them; on `tests`, no row cap applies and the two numbers agree. A resolved answer that \
@@ -718,6 +718,12 @@ pub fn cli_page(help: &str) -> String {
          belongs to those four verbs and those two formats: `--json` carries the same numbers as \
          its own table fields instead, `find` has neither the line nor a JSON shape, and an \
          ambiguous, not-found or fallback answer states no count at all.\n\n",
+    );
+    page.push_str(
+        "JS/TS `refs` answers disclose `reference coverage: partial`. An empty resolved answer exits 3 \
+         and says `no indexed references; this does not mean the symbol is unused.`; a missing symbol keeps \
+         the separate not-found/fallback outcome. `read` qualifies its reference tables and retains its \
+         declaration success. See [nested declarations](typescript-modules.md#nested-declarations-and-bounded-references).\n\n",
     );
     page.push_str(
         "A text or `--compact` answer to `refs`, `read`, `tests` and `impact`, and a text answer \

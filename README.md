@@ -93,7 +93,7 @@ JavaScript query quality is not measured.
 
 devscout also reads Angular templates (`.html`), XAML markup (`.xaml`) and Resources (`.resw` `.resx`) beside these columns. [Supporting inputs](docs/reference/support-matrix.md#supporting-inputs) names the capability and the limit behind each.
 
-TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
+TypeScript and JavaScript file-scope declarations, including a top-level IIFE body and nested function/component declarations, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
 
 [Compiler facts](docs/guides/compiler-facts.md) and [.NET targets](docs/reference/dotnet-targets.md) describe the optional C# enrichment and its coverage.
 

@@ -124,6 +124,9 @@ pub fn file_inbound_counts(graph: &graph::Graph) -> HashMap<String, usize> {
             | graph::Edge::JsxUse {
                 from_file, to_file, ..
             }
+            | graph::Edge::ValueUse {
+                from_file, to_file, ..
+            }
             | graph::Edge::Dispatch {
                 from_file, to_file, ..
             } => (from_file, to_file),

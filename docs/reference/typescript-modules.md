@@ -323,3 +323,54 @@ Type-level resolution, declaration files, JSON modules, project references, `roo
 `moduleSuffixes`, `jsconfig.json`, Yarn Plug'n'Play and `node_modules` internals are outside this
 resolver. See [How names resolve](../explanation/resolution.md#typescript-imports) for the
 graph/query boundary.
+
+## Nested declarations and bounded references
+
+JS/TS declarations in function and component bodies are indexed by default in 0.11.0.
+Functions and generators, `const`/`let`/`var` and destructured bindings, local classes (including
+abstract classes), interfaces, type aliases and enums retain their declaration kinds and spans.
+Arrow/function-expression components and `useCallback` bindings supply named enclosing context;
+anonymous callable and control-flow scopes preserve lexical visibility without inventing members.
+This applies to `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.jsx`, `.mjs` and `.cjs` using their grammars.
+
+```tsx
+function UploadStep() {
+  const createInitialData = async (file: File) => file;
+  const onDrop = async (file: File) => { await createInitialData(file); };
+  return <Dropzone onDrop={onDrop} />;
+}
+```
+
+`read UploadStep.createInitialData`, `read screen.tsx#UploadStep.createInitialData` and the
+unambiguous `read screen.tsx#createInitialData` select the local declaration; `refs` accepts the
+same selectors. The call inside `onDrop` contributes `call` to `UploadStep.createInitialData`;
+the JSX attribute contributes `value-use` to `UploadStep.onDrop`. Repeated nested paths receive
+source-order `-N` suffixes. Ambiguous shorthand lists canonical candidates; an exact canonical ID
+selects one. Existing file-scope and IIFE IDs keep their meaning.
+
+An admitted reference selects the nearest visible value binding. Parameters, catch/loop bindings,
+later declarations, function-scoped `var`, imports and anonymous callable captures participate.
+A shadowing non-definition or uncertain/recovered binding withholds the edge without fallback.
+Type-only declarations remain readable without creating runtime dependencies. New class/object
+member definitions and namespace/module-body declarations are outside this declaration coverage.
+
+`value-use` admits a direct identifier in a JSX attribute, object property value or object
+shorthand: `{onDrop}`, `{handler: onDrop}`, `{handler: ((onDrop))}` and
+`<Dropzone onDrop={((onDrop))} />`. Parentheses preserve one identifier occurrence. Keys, methods,
+binding patterns, arguments, other reads/writes, `obj.onDrop`, spreads, types, conditionals and
+inline arrows supply no additional value-use. Independently admitted calls or JSX tags inside
+those expressions keep their own kinds. This is a static dependency, without a runtime execution
+claim. The identifier's own line and distinct same-line occurrences survive query and export.
+
+JS/TS reference answers state `reference coverage: partial`, including empty resolved answers,
+file-qualified misses and ambiguities. An empty resolved answer says
+`no indexed references; this does not mean the symbol is unused.` and exits 3; a missing symbol
+keeps the separate not-found/fallback contract. `read` retains its declaration success and qualifies
+its reused reference tables. JSON uses `referenceCoverage: "partial"` and, when empty,
+`referenceCoverageNote`; resolved empty `refs` uses `outcome: "zero-hit"` with `status: "resolved"`.
+`--out` includes requested outbound rows when deciding emptiness. Coverage follows the target or
+explicitly queried file in mixed-language repositories and candidate selections.
+
+A normal `map` after upgrading rebuilds old source fragments and the derived graph, even for
+unchanged source mtimes. The same build reuses its valid paired cache on the next unchanged map;
+cache filename generations remain owned by release preparation.

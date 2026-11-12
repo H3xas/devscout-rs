@@ -90,7 +90,12 @@ impl Fixture {
     fn expect_ok(&self, args: &[&str]) -> String {
         let out = self.run(args);
         assert!(
-            out.status.success(),
+            out.status.success()
+                || (args.first() == Some(&"refs")
+                    && out.status.code() == Some(3)
+                    && String::from_utf8_lossy(&out.stdout).contains(
+                        "no indexed references; this does not mean the symbol is unused."
+                    )),
             "devscout {args:?} failed: stdout={} stderr={}",
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
@@ -592,6 +597,7 @@ fn refs_out_lists_the_ts_kinds_outbound_one_import_row_per_bound_definition() {
                 "jsx-use",
                 "dispatch",
                 "import",
+                "value-use",
             ],
         );
         let targets = |kind: &str| -> Vec<(u64, String)> {
@@ -617,6 +623,7 @@ fn refs_out_lists_the_ts_kinds_outbound_one_import_row_per_bound_definition() {
                 (4, id(CART, "CartItem")),
             ]
         );
+        assert_eq!(targets("value-use"), vec![(10, id(PAGE, "CartPage.id"))]);
         assert_eq!(targets("call"), vec![(8, id(CART, "emptyCart"))]);
         assert_eq!(targets("dispatch"), vec![(7, id(ACTIONS, "loadCart"))]);
         assert_eq!(targets("jsx-use"), vec![(10, id(BADGE, "CartBadge"))]);
@@ -707,7 +714,9 @@ fn read_text_and_compact_render_the_ts_tables() {
         "{text}"
     );
         assert_eq!(
-            text.lines().filter(|l| !l.starts_with("next: ")).last(),
+            text.lines()
+                .filter(|l| !l.starts_with("next: ") && *l != "reference coverage: partial")
+                .last(),
             Some("  +11 more"),
             "{text}"
         );

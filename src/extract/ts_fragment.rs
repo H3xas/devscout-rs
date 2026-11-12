@@ -2,11 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::point::{Extent, Point};
+use super::point::Point;
 use super::text::{semantic_named_children as named_children, text, truncate};
-use super::ts_file_scope::{
-    file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
-};
+use super::ts_file_scope::{file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl};
 use super::ts_fragment_forms;
 use super::ts_fragment_types::{
     TsBinding, TsDynamicImport, TsFragment, TsFragmentDef, TsImport, TsReexport, TsReexportName,
@@ -336,20 +334,22 @@ fn ts_require_import(decl_node: Node, src: &[u8]) -> Vec<TsImport> {
 }
 
 struct RefContext<'a> {
-    scope: &'a TsFileScope,
-    known: &'a HashMap<String, Option<Extent>>,
-    member_known: &'a HashSet<String>,
+    lexical: &'a super::ts_lexical_types::TsLexical,
 }
 
 impl RefContext<'_> {
     fn bare_known(&self, name: &str, at: Node) -> bool {
-        self.known
-            .get(name)
-            .is_some_and(|&retained| self.scope.iife_bindings.admits(name, at, retained))
+        use super::ts_lexical_types::TsLexicalTarget;
+        self.lexical
+            .selected(name, Point::start_of(at))
+            .is_some_and(|i| !matches!(self.lexical.bindings[i].target, TsLexicalTarget::Blocked))
     }
 
-    fn member_known_name(&self, name: &str) -> bool {
-        self.member_known.contains(name)
+    fn member_known_name(&self, name: &str, at: Node) -> bool {
+        use super::ts_lexical_types::TsLexicalTarget;
+        self.lexical
+            .selected(name, Point::start_of(at))
+            .is_some_and(|i| matches!(self.lexical.bindings[i].target, TsLexicalTarget::Import(_)))
     }
 }
 
@@ -442,7 +442,7 @@ fn ts_record_ref(
                         // method def.
                         if let (Some(obj), Some(prop)) = (obj, prop) {
                             let name = text(obj, src);
-                            if obj.kind() == "identifier" && ctx.member_known_name(&name) {
+                            if obj.kind() == "identifier" && ctx.member_known_name(&name, obj) {
                                 refs.push(TsRef {
                                     kind: "call".to_string(),
                                     name,
@@ -493,7 +493,7 @@ fn ts_record_ref(
                         let name = text(obj, src);
                         if obj.kind() == "identifier"
                             && is_component_tag_name(&name)
-                            && ctx.member_known_name(&name)
+                            && ctx.member_known_name(&name, obj)
                         {
                             refs.push(TsRef {
                                 kind: "jsx-use".to_string(),
@@ -527,6 +527,9 @@ fn ts_ref_walk(
     let mut consumed: HashSet<usize> = HashSet::new();
     let mut cursor = program_node.walk();
     loop {
+        if let Some(r) = super::ts_value_use::occurrence(cursor.node(), src) {
+            refs.push(r);
+        }
         if TS_REFERENCE_NODES.contains(&cursor.node().kind()) {
             ts_record_ref(cursor.node(), src, ctx, refs, &mut consumed);
         }
@@ -621,22 +624,12 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         }
     }
     defs.extend(local_defs(&scope, &exported, &member_known));
-    let mut known: HashMap<String, Option<Extent>> = member_known
-        .iter()
-        .map(|name| (name.clone(), None))
-        .collect();
-    known.extend(
-        defs.iter()
-            .map(|d| (d.name.clone(), Extent::from_points(d.start_at, d.end_at))),
-    );
+    let mut lexical =
+        super::ts_lexical::collect(program_node, src, &mut defs, &imports, &scope.iife_bodies);
     let mut refs: Vec<TsRef> = Vec::new();
     let mut dynamic_imports = Vec::new();
     let mut non_literal_dynamic_imports = 0;
-    let ctx = RefContext {
-        scope: &scope,
-        known: &known,
-        member_known: &member_known,
-    };
+    let ctx = RefContext { lexical: &lexical };
     ts_ref_walk(
         program_node,
         src,
@@ -645,6 +638,7 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         &mut dynamic_imports,
         &mut non_literal_dynamic_imports,
     );
+    super::ts_lexical::select_references(&mut lexical, &mut refs);
     // Appended LAST and only when the file has one, the house rule for every
     // added fact -- a file with no default export keeps the shorter shape.
     let default =
@@ -660,6 +654,7 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         dynamic_imports,
         non_literal_dynamic_imports,
         components: super::ts_component::components(program_node, src),
+        lexical: Some(lexical),
     }
 }
 

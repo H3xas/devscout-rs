@@ -466,7 +466,7 @@ pub(super) fn build_refs_model_inner(
     // kinds at the same file:line keep their push order.
     let def_project = project_of(&def.file);
     let mut ranked: Vec<RankedInbound> = Vec::new();
-    let mut totals = [0usize; 9];
+    let mut totals = [0usize; 10];
     let marked = index.graph.schema_version >= graph::INSIDE_MARKER_SCHEMA_VERSION;
     let is_self_inbound =
         |edge: usize| exclude_self_inbound && inside_declaration(def, &edges[edge], marked);
@@ -490,6 +490,7 @@ pub(super) fn build_refs_model_inner(
         (&refs.inbound_ts.jsx_use[..], EMPTY),
         (&refs.inbound_ts.dispatch[..], EMPTY),
         (&refs.inbound_ts.import[..], EMPTY),
+        (&refs.inbound_ts.value_use[..], EMPTY),
     ]
     .into_iter()
     .enumerate()
@@ -529,7 +530,7 @@ pub(super) fn build_refs_model_inner(
     // `--all` on a truncated inbound table is asking for exactly this.
     let (shown_inbound, _) = cap_rows(ranked, if all_out { usize::MAX } else { inbound_cap });
 
-    let mut rows: [Vec<InboundRow>; 9] = Default::default();
+    let mut rows: [Vec<InboundRow>; 10] = Default::default();
     for r in shown_inbound {
         let (file, line) = edge_loc(&edges[r.edge]);
         let source = hit_source(&index.root, file, line, cache);
@@ -554,7 +555,7 @@ pub(super) fn build_refs_model_inner(
     for kind_rows in &mut rows {
         tag_inbound_rows(kind_rows);
     }
-    let [inherits_rows, uses_type_rows, uses_member_rows, implements_rows, overrides_rows, call_rows, jsx_use_rows, dispatch_rows, import_rows] =
+    let [inherits_rows, uses_type_rows, uses_member_rows, implements_rows, overrides_rows, call_rows, jsx_use_rows, dispatch_rows, import_rows, value_use_rows] =
         rows;
     let inbound_table = |total: usize, rows: Vec<InboundRow>| Table {
         total,
@@ -572,6 +573,7 @@ pub(super) fn build_refs_model_inner(
             jsx_use: inbound_table(totals[6], jsx_use_rows),
             dispatch: inbound_table(totals[7], dispatch_rows),
             import: inbound_table(totals[8], import_rows),
+            value_use: inbound_table(totals[9], value_use_rows),
         },
     };
 
