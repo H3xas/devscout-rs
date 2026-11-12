@@ -301,7 +301,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrade
 
-- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 5 use exact native paths.
+- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 6 use exact native paths.
   Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage
   ([Upgrading](docs/guides/upgrading.md#native-source-names)).
 
@@ -314,10 +314,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading to re-extract unchanged source and rebuild the schema-6 graph.
-  Older native-path graphs stay query-readable until refresh ([Storage](docs/reference/storage.md)).
-  This applies all extraction fixes above; until then, `read` keeps its prior line rule
-  ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading to re-extract source and rebuild the schema-6 graph.
+  This applies the extraction fixes above; legacy native-path graphs keep their prior read behavior
+  ([Storage](docs/reference/storage.md), [Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 
