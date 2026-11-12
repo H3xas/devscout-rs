@@ -43,9 +43,10 @@ def lint_entries(values, vocabulary, conditions=()):
     if not values:
         raise Refusal("policy declaration: empty attribute")
     name = values[0]
-    if name in ("clippy", "automatically_derived"):
+    hidden_docs = name == "doc" and values[1:2] == ["("] and "hidden" in values[2:]
+    if name in ("clippy", "automatically_derived") or hidden_docs:
         end = next((i for i, value in enumerate(values) if value in ("=", "(")), len(values))
-        attribute = "".join(values[:end])
+        attribute = "doc(hidden)" if hidden_docs else "".join(values[:end])
         raise Refusal(f"unsupported lint configuration attribute {display(attribute)}; "
                       "repair: remove the attribute and use the base-owned lint/Clippy policy; "
                       "support for this form requires separate target-policy review")

@@ -126,14 +126,14 @@ class PolicyTests(RepositoryTest):
         attributes = ('clippy::msrv = "1.30"', 'clippy::cognitive_complexity = "100"',
                       'clippy::unknown_setting = "value"', 'automatically_derived',
                       'r#clippy::r#msrv = "1.30"', '::clippy::msrv = "1.30"',
-                      'r#automatically_derived')
+                      'r#automatically_derived', 'doc(hidden)', 'r#doc(r#hidden, inline)')
         for attribute in attributes:
             for form in forms:
                 with self.subTest(attribute=attribute, form=form):
                     self.write("src/lib.rs", form.replace("ATTRIBUTE", attribute))
                     with self.assertRaisesRegex(Refusal, "unsupported lint configuration attribute") as failure:
                         self.check()
-                    for required in ("src/lib.rs", attribute.split(" =")[0].replace("r#", "").lstrip(":"), "repair:"):
+                    for required in ("src/lib.rs", attribute.split(" =")[0].split("(")[0].replace("r#", "").lstrip(":"), "repair:"):
                         self.assertIn(required, str(failure.exception))
         self.write("src/lib.rs", "pub fn value() {}")
         self.check()
@@ -150,28 +150,30 @@ class PolicyTests(RepositoryTest):
 
     def test_real_clippy_attribute_bypasses_are_refused(self):
         from preflight import GATES, main
-        guard = "#![deny(clippy::cognitive_complexity)]\n"
         cases = (
             ('clippy::msrv = "1.30"', "manual_range_contains",
              'pub fn value(x: u32) -> bool { x >= 1 && x < 10 }', 0),
             ('clippy::cognitive_complexity = "100"', "cognitive_complexity",
              'pub fn value(x: u32) -> u32 { let mut result=x;'
              + ''.join(f'if x == {i} {{ result={i}; }}' for i in range(30)) + 'result }', 101),
+            ('doc(hidden)', 'missing_docs', 'pub fn value() {}', 0),
         )
         forms = ('#[ATTRIBUTE] BODY', '#[ATTRIBUTE] mod local { BODY }',
                  '#[cfg_attr(unix, ATTRIBUTE)] BODY')
         for attribute, lint, body, status in cases:
+            guard = "#![warn(missing_docs)]\n//! Crate.\n" if lint == "missing_docs" else "#![deny(clippy::cognitive_complexity)]\n"
+            code = lint if lint == "missing_docs" else "clippy::" + lint
             base = self.rust_fixture(guard + body)
             (self.base_tree / "src/lib.rs").write_text(guard + body)
             result = self.compiler(shipped=True)
             self.assertEqual(result.returncode, status, result.stderr)
-            self.assertIn(('clippy::' + lint).encode(), result.stdout)
+            self.assertIn(code.encode(), result.stdout)
             for index, form in enumerate(forms):
                 with self.subTest(attribute=attribute, form=form):
                     self.write("src/lib.rs", guard + form.replace("ATTRIBUTE", attribute).replace("BODY", body))
                     suppressed = self.compiler(shipped=True)
                     self.assertEqual(suppressed.returncode, 0, suppressed.stderr)
-                    self.assertNotIn(('"code":"clippy::' + lint + '"').encode(), suppressed.stdout)
+                    self.assertNotIn(('"code":"' + code + '"').encode(), suppressed.stdout)
                     work = self.root / f"command-work-{lint}-{index}"
                     work.mkdir(exist_ok=True)
                     with patch("preflight.__file__", str(self.repo / "tools/preflight.py")), \
@@ -187,7 +189,7 @@ class PolicyTests(RepositoryTest):
 
     def test_base_lint_configuration_attributes_also_refuse(self):
         for attribute in ('clippy::msrv = "1.30"', 'clippy::cognitive_complexity = "100"',
-                          'automatically_derived'):
+                          'automatically_derived', 'doc(hidden)'):
             with self.subTest(attribute=attribute):
                 source = f'#[{attribute}] pub fn value() {{}}'
                 (self.base_tree / "src/lib.rs").write_text(source)

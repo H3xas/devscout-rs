@@ -25,7 +25,9 @@ comments, raw strings, lifetimes and meaningful documentation without treating p
 identity. Fixture explanations belong here; generated source carries no narrative headers.
 
 Lint configuration cases refuse Clippy tool attributes and manually declared
-`automatically_derived`, including inner attributes, module scope, nested conditions and raw
-identifier spellings. Real compiler cases demonstrate that item, module and conditional MSRV
-attributes hide a new range warning and complexity attributes lift the retained limit; the policy
-command refuses each form and passes after removal.
+`automatically_derived` or `doc(hidden)`, including inner attributes, module scope, nested
+conditions and raw identifier spellings. Real compiler cases demonstrate that item, module and
+conditional MSRV
+attributes hide a new range warning, complexity attributes lift the retained limit, and hidden
+documentation removes a missing-docs warning. The policy command refuses each form and passes
+after removal.
