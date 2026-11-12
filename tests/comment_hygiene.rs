@@ -98,3 +98,34 @@ fn edit_naming_a_resolver_step_is_allowed() {
     let out = run_with_fixture("edit_resolver_step_allowed.json");
     assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
 }
+
+fn run_scope_contract(case: &str) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new("python3")
+        .arg("-B")
+        .arg(root.join("tests/comment_hygiene_scope.py"))
+        .arg("--scanner")
+        .arg(script_path())
+        .arg("--case")
+        .arg(case)
+        .args(["--profile", "devscout-rs"])
+        .current_dir(root)
+        .output()
+        .expect("spawn Python scope contract runner");
+    assert!(out.status.success(), "scope contract {case}: {out:?}");
+}
+
+#[test]
+fn scope_checks_existing_and_prospective_source() {
+    run_scope_contract("in-scope");
+}
+
+#[test]
+fn scope_skips_only_declared_paths() {
+    run_scope_contract("skipped-paths");
+}
+
+#[test]
+fn signoff_policy_stays_compatible() {
+    run_scope_contract("signoff");
+}

@@ -3,11 +3,9 @@
 transcript of how they were written, and keep roadmap decomposition
 vocabulary (`Unit A3 item 4`, bare `item 7`) out of shipped comments.
 
-This is the canonical copy. Public repos vendor a byte-identical copy at
-`.claude/hooks/comment-hygiene.py`; `tools/check-hygiene-sync.sh` (next to
-this file) compares a vendored copy's bytes against this one, and
-`--selfcheck` lets a vendored copy verify nobody edited its body locally
-without refreshing HYGIENE_SHA256.
+This file is self-contained. Its comment-hygiene rules and scope tests are
+shared; the sign-off policy below is specific to this artifact.
+`--selfcheck` verifies the embedded HYGIENE_SHA256 after normalization.
 
 Five ways to run it:
 
@@ -53,8 +51,8 @@ look-alike prefixes particular to that repo -- e.g. a two-letter test-case id
 API whose call sites read like id of a bracketed pair of dash-numbered
 strings, which is not a tracker id. This never touches the plan-label,
 case-note, source-citation, tool-name or test-narration classes; it only
-widens the tracker-id STANDARDS_ALLOWLIST for that one repo, so the sha
-check can keep every copy's body identical.
+widens the tracker-id STANDARDS_ALLOWLIST for that one repo, keeping
+repository-specific prefix exceptions outside the scanner body.
 
 Python 3 standard library only -- this has to run unmodified on macOS and
 Ubuntu CI runners with nothing extra installed.
@@ -67,11 +65,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-HYGIENE_VERSION = "1.3.0"
+HYGIENE_VERSION = "1.4.0"
 # Frozen by hashing this file with this value normalized to 64 zeros first;
 # --selfcheck redoes that normalization, so editing the body without
 # refreshing this constant is exactly the drift --selfcheck exists to catch.
-HYGIENE_SHA256 = "7b39d7e415eeda399869b8f3e4bf0dd03d4aad3bead7f57b2631e2857c1d36b2"
+HYGIENE_SHA256 = "5f3a15efa94ba613b6e8653b05fdfada59b39f37f0623cc4f5c37af8f6600dd2"
 
 # `--scan` with no explicit paths now walks every git-tracked file (see
 # should_ignore_for_scan for what still gets skipped). Kept as a name, not a
