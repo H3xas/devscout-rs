@@ -153,7 +153,7 @@ pub const GRAPH_SCHEMA_VERSION: u32 = 6;
 pub const INSIDE_MARKER_SCHEMA_VERSION: u32 = 4;
 
 /// A source-written C# type use whose declaration the graph could not resolve.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalTypeUse {
     /// The leaf spelling used by exact bare queries.
     pub name: String,

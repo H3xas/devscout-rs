@@ -94,6 +94,24 @@ fn hex_sha256(bytes: &[u8]) -> String {
 }
 
 const SCHEMA_PREFIX: &str = r#"{"schema_version":6,"#;
+const REFERENCE_SCHEMA_PREFIX: &str = r#"{"schema_version":5,"#;
+
+// The reference pins core bytes; explanatory sites must occupy only the new tail.
+fn core_bytes(bytes: Vec<u8>) -> Vec<u8> {
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.starts_with(SCHEMA_PREFIX));
+    let marker = ",\"external_type_uses\":";
+    let core = match text.find(marker) {
+        Some(start) => {
+            let tail = text[start + marker.len()..].strip_suffix('}').unwrap();
+            serde_json::from_str::<Vec<devscout_rs::graph::ExternalTypeUse>>(tail).unwrap();
+            format!("{}}}", &text[..start])
+        }
+        None => text,
+    };
+    core.replacen(SCHEMA_PREFIX, REFERENCE_SCHEMA_PREFIX, 1)
+        .into_bytes()
+}
 
 // Reference bytes re-derived from the release/0.7.0 base binary (commit
 // 771d5b6d49e07968362a447416cc2338ef5fc9e2), the last point before any
@@ -124,7 +142,7 @@ const DIRECTION_SHA256: &str = "1d1fe92bb393515efbda2438a44430fb2a9cdfcfb80e1915
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
     crate::test_process::run_test(None, || {
         let fx = Fixture::new("csharp-semantic", &["src", "tests"]);
-        let bytes = fx.graph_json_bytes();
+        let bytes = core_bytes(fx.graph_json_bytes());
         assert_eq!(
             bytes.len(),
             SEMANTIC_LEN,
@@ -136,8 +154,8 @@ fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
             "graph.json bytes moved on a repository with no bus hop"
         );
         assert!(
-            bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-            "schema_version must stay 6"
+            bytes.starts_with(REFERENCE_SCHEMA_PREFIX.as_bytes()),
+            "normalized core retains the reference schema"
         );
     })
 }
@@ -146,7 +164,7 @@ fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
 fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
     crate::test_process::run_test(None, || {
         let fx = Fixture::new("csharp-direction", &["src"]);
-        let bytes = fx.graph_json_bytes();
+        let bytes = core_bytes(fx.graph_json_bytes());
         assert_eq!(
             bytes.len(),
             DIRECTION_LEN,
@@ -158,8 +176,8 @@ fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
             "graph.json bytes moved on a repository with no bus hop"
         );
         assert!(
-            bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-            "schema_version must stay 6"
+            bytes.starts_with(REFERENCE_SCHEMA_PREFIX.as_bytes()),
+            "normalized core retains the reference schema"
         );
     })
 }

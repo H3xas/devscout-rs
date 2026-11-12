@@ -92,7 +92,7 @@ pub(super) fn hint(graph: &Graph, query: &str) -> Option<String> {
     };
     let site = rows
         .into_iter()
-        .min_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)))?;
+        .min_by(|a, b| crate::repo_path::cmp_keys(&a.file, &b.file).then(a.line.cmp(&b.line)))?;
     Some(format!(
         "type \"{spelling}\" is outside this index; source use: {}:{}",
         crate::repo_path::human_path(&site.file),
@@ -192,6 +192,31 @@ mod tests {
             assert!(hint(&g, "Réseau.Élément").is_some());
             assert!(hint(&g, "Élément.Save").is_some());
             assert!(hint(&g, "Other.Élément").is_none());
+        })
+    }
+    #[test]
+    fn external_type_hint_ac1_location_orders_native_paths_before_storage_encoding() {
+        crate::test_process::run_test(None, || {
+            let root = crate::test_process::fresh_dir("outside-index-native-order");
+            let mut g = graph(&root, "class Holder { Absent field; }");
+            let mut native = g.external_type_uses[0].clone();
+            native.file = crate::repo_path::RepoPath::from_bytes(b"\xff.cs")
+                .unwrap()
+                .key();
+            g.external_type_uses[0].file = "z.cs".into();
+            g.external_type_uses.push(native);
+            assert!(hint(&g, "Absent").unwrap().contains("source use: z.cs:1"));
+            let fragment = crate::graph::fragment_from_extraction(&crate::extract::extract(
+                "class Holder { Absent field; }",
+            ));
+            let collected = resolve::resolve_graph(
+                &root,
+                &[
+                    (g.external_type_uses[1].file.clone(), fragment.clone()),
+                    ("z.cs".into(), fragment),
+                ],
+            );
+            assert_eq!(collected.external_type_uses[0].file, "z.cs");
         })
     }
 }

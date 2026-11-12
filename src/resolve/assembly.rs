@@ -1287,7 +1287,13 @@ pub(crate) fn resolve_graph_with_read(
     provenance::flush(&edges);
     let type_ref_attempts = edges_by_kind.inherits + edges_by_kind.uses_type + ambiguous_count;
 
-    external_type_uses.sort();
+    external_type_uses.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then(a.qualified.cmp(&b.qualified))
+            .then_with(|| crate::repo_path::cmp_keys(&a.file, &b.file))
+            .then(a.line.cmp(&b.line))
+    });
     external_type_uses.dedup();
     let mut graph = Graph {
         schema_version: GRAPH_SCHEMA_VERSION,
