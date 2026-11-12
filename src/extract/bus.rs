@@ -14,7 +14,7 @@ use super::qualifiers::{member_name_text, resolve_member_qualifier, Scope};
 use super::refs::{
     base_type_identifier, invocation_arg_count, type_descriptor, type_parameter_names,
 };
-use super::text::{path_text, semantic_named_children as named_children};
+use super::text::{csharp_arguments, path_text, semantic_named_children as named_children};
 use super::types::{EnclosingCallFact, Fact, PublishRecord};
 use crate::bus_seed::{has_dispatch_root, is_publish_verb};
 
@@ -170,7 +170,7 @@ fn enclosing_call_through_lambda(function: Node, src: &[u8]) -> Option<Enclosing
         .filter(|p| p.kind() == "invocation_expression")?;
     let outer_function = invocation.child_by_field_name("function")?;
     let verb = callee_bare_name(outer_function, src)?;
-    let args = named_children(argument_list);
+    let args = csharp_arguments(argument_list);
     let arg_position = args.iter().position(|a| a.id() == argument.id())?;
     Some(EnclosingCallFact {
         verb,
@@ -243,7 +243,7 @@ fn construction_message(
 ) -> Option<String> {
     let call = function.parent()?;
     let args = call.child_by_field_name("arguments")?;
-    let first_arg = named_children(args).into_iter().next()?;
+    let first_arg = csharp_arguments(args).into_iter().next()?;
     let value = argument_value(first_arg)?;
     match find_construction(value)? {
         Construction::Typed(ctor) => Some(written_message(
@@ -267,7 +267,7 @@ fn identifier_message(
 ) -> Option<String> {
     let call = function.parent()?;
     let args = call.child_by_field_name("arguments")?;
-    let first_arg = named_children(args).into_iter().next()?;
+    let first_arg = csharp_arguments(args).into_iter().next()?;
     let value = argument_value(first_arg)?;
     if value.kind() != "identifier" {
         return None;

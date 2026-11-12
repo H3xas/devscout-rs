@@ -379,6 +379,9 @@ proven, the whole template is refused. Missing tracking, invalid aliases, crosse
 boundaries, ICU text and unmodeled defer triggers are examples. The comparison retains each
 refusal's input, region, concrete reason and production diagnostic. Syntax from newer Angular
 versions, including exponentiation and template literals, is not accepted as 18.2.10 syntax.
+Interpolation owns quoted delimiters and block words before markup scanning; a damaged string
+such as `{{ 'a }} {{ later }}` gives one bounded refusal and retains the independently valid
+`later` read, including in plain attributes and escaped inline templates with physical source lines.
 A local produces neither a member edge nor an `unknown-member` row. An actual missing or inherited
 component member keeps `unknown-member`, because base members are not followed.
 

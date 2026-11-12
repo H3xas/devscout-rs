@@ -2,7 +2,8 @@
 
 These files are parsed directly by `devscout at` and need no compilation or index.
 The expected rows for each case are written in
-`tests/enclosing_declaration.rs` and its `enclosing_declaration/decorator_spans.rs` module.
+`tests/enclosing_declaration.rs`, its `enclosing_declaration/kind_audit.json` literal corpus,
+and its `enclosing_declaration/decorator_spans.rs` module.
 
 ## Parenthesized arrows
 
@@ -102,3 +103,28 @@ edits without changing an existing mapped store.
 class-field arrow and a nested named arrow. The integration test copies it under all eight
 TypeScript and JavaScript suffixes, with single/nested parentheses and LF/CRLF, and checks
 literal text/JSON chains on the decorator, binding, body and closing-parenthesis lines.
+
+## Kind audit
+
+`kind-audit/` covers the complete enclosing-declaration vocabulary in C#, TypeScript,
+TSX, JavaScript and Rust. Each source has literal text and JSON expectations, including
+names, spans, depths, row order, schema/key order, exit status and error markers.
+TypeScript and TSX have separate cases; the JavaScript and TypeScript extension routes
+include constructors. JavaScript fields cover plain and wrapped arrows, direct function
+values, identifier/string bindings and object qualifiers.
+
+Constructors include declaration/body queries, nested classes, quoted names and
+TypeScript overload/ambient signatures. Unicode escapes in constructor identifiers and
+quoted names keep their existing display spelling while receiving the constructor kind. Paired sources distinguish real constructors
+from static, computed, accessor, object and interface/type-literal methods. Modifier
+words inside comments and strings do not turn a constructor into a method.
+C# accessor queries retain their property, indexer or event owner; abstract members,
+record structs and conversion operators keep their applicable kinds. Rust includes
+trait signatures, nested functions, inherent/trait impls and sibling/nesting order.
+Static blocks retain their enclosing class row and any separately bound functions.
+
+No-row controls cover anonymous callbacks, assignments, destructured/computed bindings,
+class expressions, ambient string modules, ordinary fields, external Rust modules,
+closures and macro invocations. Their existing enclosing declarations still appear.
+TypeScript-only declarations and signatures have no JavaScript counterparts; C# and
+Rust use their own kind vocabularies rather than importing TypeScript kind words.

@@ -80,6 +80,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- C# calls keep their target edges and argument positions when source arguments contain
+  undecodable bytes beside recoverable values or lambdas.
+
+- **`at` labels TypeScript and JavaScript class constructors as `constructor` in text and JSON.**
+  Static, computed and object methods keep `method` ([CLI reference](docs/reference/cli.md#at)).
+
 - `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
   class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
 - `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
@@ -153,6 +159,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An Angular `this['name']` binding reads the component member.** `this['title']` and the
   other bound forms read the member, and a local never hides the keyed read. Each other use of
   `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
+- Angular interpolations retain valid later reads after damaged strings, with bounded refusals
+  and original inline source lines ([resolution](docs/explanation/resolution.md)).
 - Bind Angular control-flow locals, let declarations and references by view under Angular 18.2.10;
   refuse uncertain scopes without speculative member reads. See
   [resolution](docs/explanation/resolution.md).

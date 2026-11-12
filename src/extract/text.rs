@@ -36,6 +36,14 @@ pub(super) fn named_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
     node.named_children(&mut cursor).collect()
 }
 
+pub(super) fn csharp_arguments(argument_list: Node<'_>) -> Vec<Node<'_>> {
+    let mut cursor = argument_list.walk();
+    argument_list
+        .named_children(&mut cursor)
+        .filter(|child| child.kind() == "argument")
+        .collect()
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ChildMode {
     Named,

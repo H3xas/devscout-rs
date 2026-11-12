@@ -10,7 +10,7 @@ use tree_sitter::Node;
 
 use super::text::{semantic_named_children as named_children, text};
 use super::ts_string_value::string_value;
-use crate::ngtemplate::{scan_template, GapReason, TemplateGap, TemplateScan};
+use crate::ngtemplate::{scan_inline, GapReason, TemplateGap, TemplateScan};
 
 /// One instance member a component class declares.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,10 +168,10 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
                 }
             }
             "template" => match value.and_then(|v| plain_literal(v, src)) {
-                Some((raw, line)) if supported_inline(&raw) => {
-                    component.inline = Some(scan_template(&cook(&raw), line));
-                }
-                Some(_) => component.gaps.push(gap(GapReason::UnparsedExpression)),
+                Some((raw, line, start)) => match scan_inline(&raw, start, line) {
+                    Some(scan) => component.inline = Some(scan),
+                    None => component.gaps.push(gap(GapReason::UnparsedExpression)),
+                },
                 None => component
                     .gaps
                     .push(gap(GapReason::InlineTemplateSubstitution)),
@@ -184,7 +184,7 @@ fn read_config(config: Node, src: &[u8], component: &mut TsComponent) {
 // The raw text between the quotes of a single-quoted, double-quoted or
 // backtick string with no `${}`, and the line its opening quote is on. Raw,
 // so the template's lines stay aligned with the file's own.
-fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize)> {
+fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize, usize)> {
     let plain = match value.kind() {
         "string" => true,
         "template_string" => !named_children(value)
@@ -197,45 +197,7 @@ fn plain_literal(value: Node, src: &[u8]) -> Option<(String, usize)> {
     }
     let whole = text(value, src);
     let inner = whole.get(1..whole.len().saturating_sub(1))?;
-    Some((inner.to_string(), line_of(value)))
-}
-
-// Undoes the string escapes a template author can write without moving a
-// line: an escaped newline character becomes a space, an escaped line break
-// stays a line break, and any other escape becomes the character after the
-// backslash.
-fn cook(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n' | 'r' | 't') => out.push(' '),
-            Some(other) => out.push(other),
-            None => {}
-        }
-    }
-    out
-}
-
-// An unmodeled JavaScript escape can manufacture a declaration or delimiter;
-// scanning its raw spelling would invent component reads.
-fn supported_inline(raw: &str) -> bool {
-    let mut chars = raw.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\'
-            && !matches!(
-                chars.next(),
-                Some('n' | 'r' | 't' | '\\' | '\'' | '"' | '`' | '$' | '/')
-            )
-        {
-            return false;
-        }
-    }
-    true
+    Some((inner.to_string(), line_of(value), value.start_byte() + 1))
 }
 
 // The instance members of a class body, one row per name at its first

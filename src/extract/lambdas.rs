@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::receivers::{qualifier_type_name, FactTable};
-use super::text::{semantic_named_children as named_children, text};
+use super::text::{csharp_arguments, semantic_named_children as named_children, text};
 use super::types::{Fact, LambdaSlot};
 
 // One untyped lambda parameter awaiting the second pass: the parameter's own
@@ -79,7 +79,7 @@ pub(super) fn lambda_first_arg_receiver(n: Node) -> Option<Node> {
     if argument_list.kind() != "argument_list" {
         return None;
     }
-    if named_children(argument_list).first()?.id() != argument.id() {
+    if csharp_arguments(argument_list).first()?.id() != argument.id() {
         return None;
     }
     let invocation = argument_list.parent()?;
@@ -145,7 +145,7 @@ pub(super) fn lambda_argument_slot(n: Node, src: &[u8]) -> Option<PendingSlot> {
     if argument_list.kind() != "argument_list" {
         return None;
     }
-    let args = named_children(argument_list);
+    let args = csharp_arguments(argument_list);
     let arg_index = args.iter().position(|a| a.id() == argument.id())?;
     let arg_count = args.len();
     let invocation = argument_list.parent()?;

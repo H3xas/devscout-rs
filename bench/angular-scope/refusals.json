@@ -352,9 +352,9 @@
   {
     "id": "boundary-unterminated-quote",
     "templateSha256": "88f9b3607c03d5a88172aeb5a41383c9e52002b24fe1a059f399efd918aa82ac",
-    "reason": "unclosed-or-ambiguous-interpolation",
+    "reason": "interpolation-boundary",
     "start": 0,
-    "end": 20,
+    "end": 8,
     "productionDiagnostic": "unparsed-expression",
     "evidence": "out/angular-scope/trace.json",
     "assertion": "no occurrences or member rows in the refused region"
@@ -362,9 +362,9 @@
   {
     "id": "boundary-unterminated-quote-newline",
     "templateSha256": "6d8c5547580da17d528564cc2d18b00b5326d2d5cae604dae819b8cb907ec22f",
-    "reason": "unclosed-or-ambiguous-interpolation",
+    "reason": "interpolation-boundary",
     "start": 0,
-    "end": 20,
+    "end": 8,
     "productionDiagnostic": "unparsed-expression",
     "evidence": "out/angular-scope/trace.json",
     "assertion": "no occurrences or member rows in the refused region"

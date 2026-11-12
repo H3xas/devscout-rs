@@ -63,8 +63,8 @@ fn method(answer: &Answer) -> &devscout_rs::enclosing::Row {
     answer
         .rows
         .iter()
-        .find(|row| row.kind == "method")
-        .expect("method row")
+        .find(|row| matches!(row.kind, "method" | "constructor"))
+        .expect("method or constructor row")
 }
 
 fn matrix(keys: &[(&str, &str)]) {
