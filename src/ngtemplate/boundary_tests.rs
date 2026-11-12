@@ -98,7 +98,7 @@ fn angular_boundaries_ac_5_entities_targets_and_original_refusal_ranges() {
     let refusal = &value["refusals"][0]["span"];
     let start = refusal["start"].as_u64().unwrap() as usize - 43;
     let end = refusal["end"].as_u64().unwrap() as usize - 43;
-    assert_eq!(&raw[start..end], "{{ 'a }} ");
+    assert_eq!(&raw[start..end], "{{ 'a }}");
     assert!(!occurrences
         .iter()
         .any(|o| o["start"].as_u64().unwrap() >= (start + 43) as u64
@@ -144,5 +144,102 @@ fn angular_boundaries_ac_4_decoded_quote_error_cannot_expose_literal_interpolati
         let scan = scan_template(text, 1);
         assert!(scan.reads.is_empty(), "{text}: {:?}", scan.reads);
         assert_eq!(scan.gaps.len(), 1);
+    }
+}
+
+#[test]
+fn angular_boundaries_ac_4_recovery_preserves_intervening_structure() {
+    for quote in ["'", "\""] {
+        for separator in [" ", "\nπ😀 "] {
+            for suffix in [
+                "<input #ref>{{ ref }}",
+                "<div #ref></div>{{ ref }}",
+                "<ng-template #ref />{{ ref }}",
+                "@let later = title; {{ later }}",
+                "<!-- {{ hidden }} -->{{ title }}",
+                "<script>{{ hidden }}</script>{{ title }}",
+                "<style>{{ hidden }}</style>{{ title }}",
+                "@if (ready) { {{ title }} }",
+                "@for (item of items; track item) { {{ item }} }",
+                "<b>{{ title }}</b>",
+            ] {
+                let text = format!("{{{{ {quote}a }}}}{separator}{suffix}");
+                let scan = scan_template(&text, 7);
+                assert_eq!(scan.gaps.len(), 1, "{text}: {:?}", scan.gaps);
+                assert_eq!(scan.gaps[0].reason, GapReason::UnparsedExpression);
+                assert!(
+                    scan.reads
+                        .iter()
+                        .all(|r| !["ref", "later", "hidden", "item"].contains(&r.name.as_str())),
+                    "{text}: {:?}",
+                    scan.reads
+                );
+                let expected: &[&str] = if suffix.starts_with('@') {
+                    &[]
+                } else if suffix.contains("title") {
+                    &["title"]
+                } else {
+                    &[]
+                };
+                assert_eq!(
+                    scan.reads
+                        .iter()
+                        .map(|r| r.name.as_str())
+                        .collect::<Vec<_>>(),
+                    expected,
+                    "{text}"
+                );
+                assert!(scan
+                    .reads
+                    .iter()
+                    .all(|r| r.line == 7 + usize::from(separator.contains('\n'))));
+                let raw = serde_json::to_string(&text).unwrap();
+                let inline = super::origin::Inline::new(&raw[1..raw.len() - 1], 18, 3).unwrap();
+                assert_eq!(
+                    inline
+                        .analyze()
+                        .scan
+                        .reads
+                        .iter()
+                        .map(|r| r.name.as_str())
+                        .collect::<Vec<_>>(),
+                    expected,
+                    "inline {text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn angular_boundaries_ac_4_attribute_recovery_keeps_markup_as_literal_content() {
+    for literal in ["<input #ref>", "<!--", "@let local = title;", "}"] {
+        let text = format!("<p title=\"{{{{ 'a }}}}{literal}{{{{ later }}}}\"></p>");
+        let scan = scan_template(&text, 1);
+        assert_eq!(scan.gaps.len(), 1, "{text}");
+        assert_eq!(scan.gaps[0].reason, GapReason::UnparsedExpression);
+        assert_eq!(
+            scan.reads
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect::<Vec<_>>(),
+            ["later"],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn angular_boundaries_ac_4_damaged_prefix_cannot_hide_structure() {
+    for text in [
+        "{{ 'a <input #ref> }} {{ ref }}",
+        "{{ 'a <!-- }} {{ hidden }} -->{{ title }}",
+        "{{ 'a <script> }} {{ hidden }}</script>{{ title }}",
+        "{{ 'a @let later = title; }} {{ later }}",
+    ] {
+        let scan = scan_template(text, 1);
+        assert!(scan.reads.is_empty(), "{text}: {:?}", scan.reads);
+        assert_eq!(scan.gaps.len(), 1, "{text}");
+        assert_eq!(scan.gaps[0].reason, GapReason::UnparsedExpression);
     }
 }

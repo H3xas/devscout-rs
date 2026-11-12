@@ -1,4 +1,8 @@
-import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {compare} from './compare.mjs';
+import {readFileSync, writeFileSync, mkdirSync, mkdtempSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {compiler, options, read, json, hash, requireThat} from './schema.mjs';
@@ -120,6 +124,7 @@ export function checkBoundaries(root) {
   const repo = fileURLToPath(new URL('../..', import.meta.url));
   mkdirSync(repo + '/out/angular-boundaries', {recursive: true});
   writeFileSync(repo + '/out/angular-boundaries/delivery.json', json({compiler, options, selectionDigest, templates: rows.length, rows}));
+  checkRecovery(root, repo);
   console.log(`PASS boundaries ${rows.length} templates: original external/escaped inline byte spans, targets and individual refusals; two named recovery exceptions`);
 }
 
@@ -135,4 +140,32 @@ export function checkVersions(root) {
   requireThat(versions.every(r => !r.candidate.errors.length) && versions.filter(r => r.candidateDifferences.length).length === 3, 'version grammar acceptance is not baseline support');
   console.log(json(versions.map(r => ({id: r.id, baseline: r.oracle.outcome, scanner: r.scanner.analysis.refusals.length ? 'refused' : 'recognized', candidate: r.candidate.errors.length ? 'refused' : 'recognized'}))));
   console.log('PASS syntax milestones: if/for 17.0, let 18.1, template literals 19.2, exponent/in 20.0; baseline remains 18.2.10');
+}
+
+function checkRecovery(root, repo) {
+  const cases = read(root + '/corpus/recovery.json');
+  requireThat(Array.isArray(cases) && cases.length === 12 && new Set(cases.map(c => c.id)).size === cases.length, 'recovery corpus completion');
+  const temporary = mkdtempSync(join(tmpdir(), 'angular-recovery-'));
+  const input = join(temporary, 'cases.json'), output = join(temporary, 'trace.json');
+  writeFileSync(input, json(cases));
+  execFileSync('cargo', ['test', '--offline', '--locked', '--lib', 'ngtemplate::oracle_tests::angular_scope_current_trace', '--', '--ignored', '--exact'], {
+    cwd: repo, stdio: 'inherit', env: {...process.env, ANGULAR_SCOPE_INPUT: input, ANGULAR_SCOPE_OUTPUT: output},
+  });
+  const trace = read(output);
+  requireThat(same(trace.map(r => r.id), cases.map(c => c.id)), 'recovery trace completion');
+  const rows = cases.map((c, i) => {
+    const expected = oracle(c, root, {originalCoordinates: true}), row = trace[i];
+    const refused = c.id.startsWith('recovery-prefix-') || ['recovery-let', 'recovery-if', 'recovery-for'].includes(c.id);
+    const end = refused ? Buffer.byteLength(c.template) : Buffer.from(c.template).indexOf('}}') + 2;
+    const reason = refused ? 'unclosed-or-ambiguous-interpolation' : 'interpolation-boundary';
+    const ledger = [{id: c.id, reason, start: 0, end, templateSha256: hash(c.template), productionDiagnostic: 'unparsed-expression'}];
+    requireThat((refused || !expected.diagnostics.length) && row.analysis.refusals.length === 1 && row.analysis.scan.gaps?.length === 1, 'recovery bounded refusal: ' + c.id);
+    const result = compare(c, expected, row.analysis, ledger);
+    requireThat(!result.differences.length, 'recovery target identity: ' + c.id + ' ' + json(result.differences));
+    const origin = inlineOrigin(c.template);
+    requireThat(row.inline.source === origin.source && same(row.inline.analysis, mappedAnalysis(row.analysis, origin)), 'recovery original inline spans: ' + c.id);
+    return {id: c.id, templateSha256: hash(c.template), expected, scanner: row, result};
+  });
+  writeFileSync(repo + '/out/angular-boundaries/recovery.json', json({compiler, options, corpusDigest: hash(readFileSync(root + '/corpus/recovery.json')), rows}));
+  console.log(`PASS recovery ${rows.length} supplemental templates: intervening declarations, comments and raw text retain compiler targets; ambiguous block runs refuse`);
 }

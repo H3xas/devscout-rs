@@ -29,8 +29,13 @@ pub(super) fn claim(
     let tail = &text[start..];
     let close = start + tail.find("}}")? + 2;
     let next = close + text[close..].find("{{")?;
+    // A block inside Angular's damaged text run has no independent boundary.
+    if attribute.is_none() && text[close..next].contains(['@', '{', '}']) {
+        return None;
+    }
     let prefix = &text[start..close - 2];
-    if !unterminated_quote(prefix) {
+    if !unterminated_quote(prefix) || (attribute.is_none() && prefix.contains(['<', '@', '{', '}']))
+    {
         return None;
     }
     let end = delimiter(text, next + 2, attribute)?;
@@ -40,8 +45,10 @@ pub(super) fn claim(
         return None;
     }
     Some(Claim {
-        expression: Expression::at(&text[open..next], open, line),
-        end: next,
+        // Intervening markup may declare locals or hide the later interpolation.
+        // Leave it to the normal scanner before resolving the later expression.
+        expression: Expression::at(&text[open..close], open, line),
+        end: close,
         refused: true,
     })
 }

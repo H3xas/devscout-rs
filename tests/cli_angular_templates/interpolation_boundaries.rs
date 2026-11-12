@@ -113,3 +113,72 @@ fn angular_boundaries_ac_5_external_inline_refusals_cache_and_lines() {
     }
     assert!(fx.expect_ok(&["map", "."]).contains("graph unchanged"));
 }
+
+#[test]
+fn angular_boundaries_ac_5_recovery_keeps_external_inline_structure() {
+    let fx = Fixture::of("angular-boundaries", "recovery-structure");
+    let mut components = "import { Component } from '@angular/core';\n".to_string();
+    let suffixes = [
+        "<input #ref>{{ ref }}",
+        "<div #ref></div>{{ ref }}",
+        "<ng-template #ref />{{ ref }}",
+        "@let later = title; {{ later }}",
+        "<!-- {{ hidden }} -->{{ title }}",
+        "<script>{{ hidden }}</script>{{ title }}",
+        "@if (ready) { {{ title }} }",
+        "@for (item of items; track item) { {{ item }} }",
+        "{{ 'a \n<input #ref> }} {{ ref }}",
+        "{{ 'a \n<!-- }} {{ hidden }} -->{{ title }}",
+        "{{ 'a \n<script> }} {{ hidden }}</script>{{ title }}",
+        "{{ 'a \n@let later = title; }} {{ later }}",
+    ];
+    for (i, suffix) in suffixes.iter().enumerate() {
+        let quote = if i % 2 == 0 { "'" } else { "\"" };
+        let text = if i < 8 {
+            format!("{{{{ {quote}a }}}}\nπ😀 {suffix}")
+        } else {
+            suffix.to_string()
+        };
+        fs::write(fx.repo.join(format!("view{i}.html")), &text).unwrap();
+        components.push_str(&format!(
+            "@Component({{templateUrl: './view{i}.html'}}) export class External{i} {{ ref = 0; later = 0; hidden = 0; item = 0; title = ''; ready = true; items = []; }}\n@Component({{template: {}}}) export class Inline{i} {{ ref = 0; later = 0; hidden = 0; item = 0; title = ''; ready = true; items = []; }}\n",
+            serde_json::to_string(&text).unwrap()
+        ));
+    }
+    fs::write(fx.repo.join("components.ts"), components).unwrap();
+    fx.expect_ok(&["map", "."]);
+    let graph = fx.graph();
+    for (i, suffix) in suffixes.iter().enumerate() {
+        for (class, file, line) in [
+            (format!("External{i}"), format!("view{i}.html"), 2),
+            (format!("Inline{i}"), "components.ts".to_string(), 3 + 2 * i),
+        ] {
+            let component = owner("components.ts", &class);
+            for local in ["ref", "later", "hidden", "item"] {
+                assert!(
+                    edges_of(&graph, &component, local).is_empty(),
+                    "{class}.{local}"
+                );
+                assert!(rows(&fx.refs_json(&format!("{class}.{local}"))).is_empty());
+            }
+            if i < 8 && suffix.contains("title") && !suffix.starts_with('@') {
+                assert_eq!(
+                    edges_of(&graph, &component, "title"),
+                    [site(&file, line as u64)]
+                );
+            }
+            let gaps: Vec<_> = graph["template_unsupported"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| {
+                    r["file"] == file && r["line"] == line - usize::from(file != "components.ts")
+                })
+                .collect();
+            assert_eq!(gaps.len(), 1, "{class}: {gaps:?}");
+            assert_eq!(gaps[0]["reason"], "unparsed-expression");
+        }
+    }
+    assert!(fx.expect_ok(&["map", "."]).contains("graph unchanged"));
+    assert_eq!(fx.graph(), graph);
+}

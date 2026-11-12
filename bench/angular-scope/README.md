@@ -119,3 +119,8 @@ literals 19.2, and exponentiation/`in` 20.0. These six probes do not claim whole
 Multiple-version support requires evidence that one template form has different meanings or
 binding targets in two versions. Run boundary contract tests with
 `node --test bench/angular-scope/boundary-delivery.test.mjs`.
+
+`corpus/recovery.json` adds twelve live compiler comparisons for markup between a damaged
+interpolation and a later expression. `--check-boundaries` checks their declaration targets,
+comment and raw-text suppression, conservative block refusal, refusal spans and escaped inline origins.
+These supplemental recovery cases leave the frozen 171-template parser-selection report intact.
