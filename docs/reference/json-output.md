@@ -448,7 +448,7 @@ why they are *unresolved*, a different question from which rule produced a settl
 `schema_version` bump, the same way an added key never bumps it. A consumer must treat a `why`
 or `outcome` value it does not recognise as opaque -- skip it rather than fail.
 
-**TypeScript-family tables.** `refs` and `read` answer the four TS/TSX/JS edge kinds in tables of
+**TypeScript-family tables.** `refs` and `read` answer the five TS/TSX/JS edge kinds in tables of
 their own, keyed by the edge-kind name: `call`, `jsx-use`, `dispatch`, `import` and `value-use`, in that order,
 appended to `inbound` after `overrides` and, under `--out`, to `outbound` after `imports`. A table
 joins the object -- and the default and `--compact` renderers print it -- only when its total is
