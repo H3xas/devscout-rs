@@ -159,7 +159,7 @@ where
 }
 
 /// `with_busy_retry_opts` with the default policy (5 attempts, 10ms backoff).
-/// Used by every write path below.
+/// Used by cache bootstrap and the write paths below.
 pub fn with_busy_retry<T, F>(f: F) -> rusqlite::Result<T>
 where
     F: Fn() -> rusqlite::Result<T>,
@@ -240,13 +240,7 @@ fn add_agent_scope(
 pub fn open_store(root: &Path) -> Result<Connection, StoreOpenError> {
     let db_path = repo::scout_dir(root).join(crate::layout::CACHE_DB_FILE);
     guard::admit(&db_path)?;
-    let conn = Connection::open(db_path)?;
-    conn.execute_batch("PRAGMA journal_mode = WAL")?;
-    conn.execute_batch("PRAGMA busy_timeout = 5000")?;
-    conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS reads {READS_SCHEMA};"))?;
-    conn.execute_batch(&format!(
-        "CREATE TABLE IF NOT EXISTS bash_reads {BASH_SCHEMA};"
-    ))?;
+    let conn = with_busy_retry(|| bootstrap_cache(&db_path))?;
     for table in ["reads", "bash_reads"] {
         if !columns(&conn, table)?.iter().any(|c| c == "last_read_ts") {
             conn.execute_batch(&format!(
@@ -265,6 +259,29 @@ pub fn open_store(root: &Path) -> Result<Connection, StoreOpenError> {
     }
     add_agent_scope(&conn, "reads", READS_SCHEMA, &READS_COLS)?;
     add_agent_scope(&conn, "bash_reads", BASH_SCHEMA, &BASH_COLS)?;
+    Ok(conn)
+}
+
+fn bootstrap_cache(db_path: &Path) -> rusqlite::Result<Connection> {
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("attempt")?;
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("open")?;
+    let conn = Connection::open(db_path)?;
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("wal")?;
+    conn.execute_batch("PRAGMA journal_mode = WAL")?;
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("timeout")?;
+    conn.execute_batch("PRAGMA busy_timeout = 5000")?;
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("reads")?;
+    conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS reads {READS_SCHEMA};"))?;
+    #[cfg(test)]
+    tests::bootstrap_checkpoint("bash_reads")?;
+    conn.execute_batch(&format!(
+        "CREATE TABLE IF NOT EXISTS bash_reads {BASH_SCHEMA};"
+    ))?;
     Ok(conn)
 }
 

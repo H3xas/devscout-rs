@@ -29,7 +29,8 @@ pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
     let mut n = model.inbound.inherits.rows.len()
         + model.inbound.uses_type.rows.len()
         + model.inbound.uses_member.rows.len()
-        + ts_row_count(&model.inbound.ts);
+        + ts_row_count(&model.inbound.ts)
+        + model.possible_caller_counts().1;
     if let Some(ob) = &model.outbound {
         n += ob.inherits.rows.len()
             + ob.uses_type.rows.len()
@@ -71,7 +72,10 @@ pub(crate) fn member_models_out(
     compact: bool,
     models: &[query::RefsModel],
 ) -> SectionAnswer {
-    let (code, outcome) = if models.iter().all(|m| m.inbound.uses_member.total == 0) {
+    let (code, outcome) = if models
+        .iter()
+        .all(|m| m.inbound.uses_member.total == 0 && m.possible_caller_counts().0 == 0)
+    {
         (EXIT_NO_RESULT, query::Outcome::ZeroHit)
     } else {
         (EXIT_OK, query::Outcome::Hit)
@@ -134,8 +138,7 @@ pub(crate) fn cmd_refs(
         return (EXIT_USAGE, REFS_USAGE.to_string(), None);
     };
     let out = args.iter().any(|a| a == "--out");
-    // `--all` lifts only `query::OUTBOUND_CAP`; it is otherwise inert without
-    // `--out`, same as `--out` is inert on the bare-member fallback path.
+    // Possible callers have their own budget, lifted by the same existing flag.
     let all_out = args.iter().any(|a| a == "--all");
     let root = match require_repo(cwd) {
         Ok(r) => r,

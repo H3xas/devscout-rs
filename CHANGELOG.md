@@ -87,6 +87,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- C# `read` and `refs` disclose interface members and their possible callers when querying
+  an implementing member, with separate counts and `--no-dispatch` control.
+
 - [`at`](docs/reference/cli.md#at) keeps line-broken `static` modifiers with JS/TS methods,
   including constructor-named methods, and includes their modifier/decorator lines in the span.
 - **The cinematic demo stands alone without the host conversation.** The page, the recording
@@ -105,6 +108,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([CLI reference](docs/reference/cli.md#at)).
 - Nested linked worktrees now map and read their own sources and stay outside the outer map;
   the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
+- Concurrent first reads retry cache initialization so both sessions receive indexed-file offers.
 
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
