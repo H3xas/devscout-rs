@@ -128,6 +128,35 @@ The answer is one object, with its keys in this order:
 Each `chain` row has its keys in this order: `kind`, `name`, `startLine`, `endLine` and `depth`.
 `depth` counts the rows that hold the row, so the outermost row is `0`.
 
+For TypeScript and JavaScript methods, `name` uses the decoded value of a quoted key:
+`handlers."onSubmit"` becomes `handlers.onSubmit`, and `'a\u0062'` names `ab`.
+A computed key containing only a string or non-BigInt number literal also loses its brackets:
+`['foo']` names `foo`, `["a\u0062"]` names `ab`, and `[0x10]` names `0x10`.
+Comments and whitespace around that literal are ignored. Numbers keep their source spelling,
+including `1.5`, `1e2` and `1_000`; they are not evaluated or canonicalized.
+
+Other computed expressions keep their complete source spelling, including brackets: `[key]`,
+`['f' + 'oo']`, `[-1]`, `[('foo')]`, `` [`foo`] `` and `[1n]` remain unchanged.
+If a declaration or key is damaged, or the string decoder refuses a value, the method keeps its
+original raw name and existing row behavior. For example, `'\uD800'` retains its quotes and
+escape rather than publishing an unpaired surrogate. `parseErrors` still reports only the parser's
+result. A valid empty key keeps an empty name segment, so `handlers['']()` names `handlers.`.
+Nested declarations inherit normalized method segments. Pair-bound functions, arrows and object
+qualifiers retain their existing naming rules. JSON escapes decoded control characters as usual;
+text output uses the same decoded value through its existing renderer.
+
+For TypeScript, TSX and JavaScript classes, methods, fields and getters/setters, an attached
+decorator run starts the inclusive span at its first decorator. Intervening line/block comments
+and blank lines belong to that span; a comment before the first decorator stays outside.
+The end remains the declaration's parser end. Export keywords before the first decorator do
+not move that start. Undecorated declarations retain their existing boundaries.
+
+A decorated non-callable or uninitialized field yields a class-qualified `property` row.
+A direct arrow/function field retains `arrow`/`function`, and each getter/setter remains a
+separate `method` row. A decorated object-valued property adds one row and one depth level;
+its descendants include the property name once. Undecorated scalar fields add no row;
+other undecorated field behavior is unchanged.
+
 The worked example below runs on `fixtures/conformance/csharp/`, copied into its own throwaway
 git repository. Line 11 of that fixture is inside `CountItems`.
 
@@ -605,6 +634,12 @@ or the query-answer [schema_version](#schema_version).
 A publish site is a call whose callee is a member access (`a.M(…)`, `this.M(…)`, `base.M(…)`), a
 bare identifier or generic name (`M(…)`, `M<T>(…)`), or a conditional member binding
 (`a?.M(…)`). All three callee kinds follow the same verb and message rules.
+
+A publish-method name whose first word is `Handle` or `Bind` is excluded by the word rule,
+including for member-access calls. These guard words intentionally remove previously admitted
+member-call `bus-hop` rows such as `HandlePublish` and `BindSend`. `HandlerPublish` and
+`BindingSend` remain admitted by the word rule: `Handle` and `Bind` are not whole words at the
+start of those names.
 
 `refs`/`read`'s `bus` table is a separate, always-built table (`RefsModel.bus`, after `memberRefs`
 and before `outcome` on the top-level JSON object) combining every inbound (this symbol is the

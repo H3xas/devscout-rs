@@ -288,9 +288,81 @@ fn generic_foreach_ac_4_ordinary_foreach_forms_keep_their_behavior() {
     assert_eq!(
         use_records(&parsed),
         (
-            Some("Box<Item,Other>".to_string()),
+            Some("Box<Item, Other>".to_string()),
             Some("Box".to_string()),
             Some(vec!["Item".to_string(), "Other".to_string()])
         )
+    );
+}
+
+fn assert_unknown_consumers(body: &str, count: usize) {
+    let e = extract_src(&runner("Box<Item> v;", "", body));
+    let uses: Vec<_> = calls(&e, "Use").collect();
+    let touches: Vec<_> = calls(&e, "Touch").collect();
+    assert_eq!(uses.len(), count, "{body}");
+    assert_eq!(touches.len(), count, "{body}");
+    for call in uses {
+        assert!(matches!(call.arg_types.as_deref(), Some([None])), "{body}");
+    }
+    for call in touches {
+        assert_eq!(call.receiver_type, None, "{body}");
+        assert_eq!(call.receiver_args, None, "{body}");
+        assert_eq!(call.receiver_type_qualified, None, "{body}");
+        assert_eq!(call.receiver_call_owner, None, "{body}");
+        assert!(call.receiver_local, "{body}");
+    }
+}
+
+#[test]
+fn foreach_settlement_ac_1_recovered_and_unrecovered_siblings_are_unknown_in_both_orders() {
+    let known = "foreach (Box<Item> v in boxes) { s.Use(v); v.Touch(); }";
+    let unknown = "foreach (@Box<Other> v in others) { s.Use(v); v.Touch(); }";
+    for body in [format!("{known}\n{unknown}"), format!("{unknown}\n{known}")] {
+        assert_unknown_consumers(&body, 2);
+    }
+}
+
+#[test]
+fn foreach_settlement_ac_2_unrecovered_siblings_defeat_ordinary_local_and_loop_facts() {
+    let unknown = "foreach (@Box<Other> v in others) { s.Use(v); v.Touch(); }";
+    for ordinary in [
+        "{ Gadget v = null; s.Use(v); v.Touch(); }",
+        "foreach (Gadget v in gadgets) { s.Use(v); v.Touch(); }",
+    ] {
+        for body in [
+            format!("{ordinary}\n{unknown}"),
+            format!("{unknown}\n{ordinary}"),
+        ] {
+            assert_unknown_consumers(&body, 2);
+        }
+    }
+}
+
+#[test]
+fn foreach_settlement_ac_3_three_sibling_loops_are_unknown_in_all_six_orders() {
+    let loops = [
+        "foreach (Box<Item> v in boxes) { s.Use(v); v.Touch(); }",
+        "foreach (Box<Gadget> v in gadgets) { s.Use(v); v.Touch(); }",
+        "foreach (@Box<Other> v in others) { s.Use(v); v.Touch(); }",
+    ];
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        assert_unknown_consumers(&order.map(|i| loops[i]).join("\n"), 3);
+    }
+}
+
+#[test]
+fn generic_foreach_ac_3_mixed_siblings_also_withhold_outside_their_constructs() {
+    assert_unknown_consumers(
+        "foreach (Box<Item> v in boxes) { s.Use(v); v.Touch(); }\n\
+         foreach (@Box<Other> v in others) { s.Use(v); v.Touch(); }\n\
+         s.Use(v); v.Touch();",
+        3,
     );
 }

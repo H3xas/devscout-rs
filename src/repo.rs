@@ -128,6 +128,23 @@ pub fn find_repo_root(start_path: &Path) -> Option<PathBuf> {
     climb(&start_dir(start_path), ".git")
 }
 
+/// Selects the initialized root, allowing a nearer worktree of the same Git repository.
+pub fn resolve_root(start_path: &Path) -> Option<PathBuf> {
+    let scout = find_scout_root(start_path);
+    let git = find_repo_root(start_path);
+    if let (Some(initialized), Some(worktree)) = (&scout, &git) {
+        if worktree != initialized && worktree.starts_with(initialized) {
+            let outer_common = find_repo_root(initialized).and_then(|r| git_common_dir(&r));
+            if let (Some(outer), Some(inner)) = (outer_common, git_common_dir(worktree)) {
+                if outer == inner && inner.is_dir() {
+                    return git;
+                }
+            }
+        }
+    }
+    scout.or(git)
+}
+
 /// The `.scout` directory for a repo at `root` -- `root.join(".scout")`. Never fails.
 pub fn scout_dir(root: &Path) -> PathBuf {
     root.join(crate::layout::FALLBACK_DIR)
@@ -607,14 +624,6 @@ fn entry_from_json(value: &json::Value) -> RegistryEntry {
         last_seen: as_string(find("last_seen")).unwrap_or_default(),
     }
 }
-
-// ---------------------------------------------------------------------------
-// Unit tests -- pure-function coverage only (path lexical helpers, the JSON
-// reader). Filesystem/git/worktree/registry-fixture coverage lives in the
-// integration suite, which needs process-wide `SCOUT_REGISTRY` env mutation
-// serialized behind a mutex -- kept out of this module so it never shares that
-// mutex with an unrelated test binary.
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests;

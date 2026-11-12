@@ -150,18 +150,18 @@ pub(super) fn span_of(node: Node) -> (usize, usize) {
     (start, end_row)
 }
 
-/// The first row of the unbroken run of `kinds` siblings immediately before
-/// `node`, when the grammar keeps a decorator or an attribute outside the
-/// node it belongs to.
+/// Comments between decorators belong to the attachment run, but cannot
+/// extend its start. Unnamed punctuation still separates declarations.
 pub(super) fn joined_start(node: Node, kinds: &[&str]) -> Option<usize> {
     let mut start = None;
-    let mut cursor = node.prev_named_sibling();
+    let mut cursor = node.prev_sibling();
     while let Some(sibling) = cursor {
-        if !kinds.contains(&sibling.kind()) {
+        if kinds.contains(&sibling.kind()) {
+            start = Some(sibling.start_position().row);
+        } else if sibling.kind() != "comment" {
             break;
         }
-        start = Some(sibling.start_position().row);
-        cursor = sibling.prev_named_sibling();
+        cursor = sibling.prev_sibling();
     }
     start
 }

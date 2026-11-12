@@ -206,6 +206,16 @@ fn package_map_segments_ac_5_fixture_targets_and_reasons_match_truth() {
 }
 
 #[test]
+fn workspace_member_exports_ac_5_fixture_targets_and_reasons_match_truth() {
+    crate::test_process::run_test(None, || {
+        assert_eq!(
+            check_fixture("module-resolution-member-exports").matched,
+            125
+        );
+    })
+}
+
+#[test]
 fn module_resolution_ac_5_module_forms_bind_calls_and_count_nonliteral_imports() {
     crate::test_process::run_test(None, || {
         for (name, target, expected_calls) in [

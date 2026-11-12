@@ -64,8 +64,7 @@ pub(crate) fn emit_zero_hit_note(
 // both fire for the same query. Writes only into `stderr`, the call's own
 // stderr bytes, and never changes the exit code.
 pub(crate) fn emit_freshness_warning(stderr: &mut String, cwd: &Path) {
-    let Some(root) = crate::repo::find_scout_root(cwd).or_else(|| crate::repo::find_repo_root(cwd))
-    else {
+    let Some(root) = crate::repo::resolve_root(cwd) else {
         return;
     };
     // The verb's own validation when it opened one at this root; otherwise this

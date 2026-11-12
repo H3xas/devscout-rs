@@ -127,6 +127,7 @@ pub fn list_files_with_ext(
     exts: &[&str],
     ignored: &Ignored,
 ) -> io::Result<Vec<String>> {
+    let common = crate::repo::find_repo_root(root).and_then(|r| crate::repo::git_common_dir(&r));
     let mut out = Vec::new();
     for d in dirs {
         if d != "." && ignored.covers(d) {
@@ -137,8 +138,16 @@ pub fn list_files_with_ext(
         } else {
             root.join(d)
         };
+        // A scope can start below the boundary that recursion would otherwise encounter.
+        if abs
+            .ancestors()
+            .take_while(|p| *p != root)
+            .any(|p| p.starts_with(root) && same_repository_worktree(p, common.as_deref()))
+        {
+            continue;
+        }
         if abs.exists() {
-            walk_with(root, &abs, exts, ignored, &mut out)?;
+            walk_with(root, &abs, exts, ignored, common.as_deref(), &mut out)?;
         }
     }
     Ok(out)
@@ -149,8 +158,12 @@ fn walk_with(
     dir: &Path,
     exts: &[&str],
     ignored: &Ignored,
+    common: Option<&Path>,
     out: &mut Vec<String>,
 ) -> io::Result<()> {
+    if dir != root && same_repository_worktree(dir, common) {
+        return Ok(());
+    }
     let mut entries: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
     // Sort each directory's entries by name for a deterministic order (see
     // module docs). `OsStr`'s `Ord` is byte-wise UTF-8 comparison.
@@ -166,7 +179,7 @@ fn walk_with(
             if is_ignored(root, &entry.path(), ignored) {
                 continue;
             }
-            walk_with(root, &entry.path(), exts, ignored, out)?;
+            walk_with(root, &entry.path(), exts, ignored, common, out)?;
         } else if file_type.is_file() {
             let rel = crate::repo_path::RepoPath::relative_to(root, &entry.path())?;
             if exts.iter().any(|ext| rel.bytes().ends_with(ext.as_bytes())) {
@@ -180,6 +193,12 @@ fn walk_with(
         // are silently skipped -- see module docs.
     }
     Ok(())
+}
+
+fn same_repository_worktree(dir: &Path, common: Option<&Path>) -> bool {
+    common.is_some_and(|common| {
+        common.is_dir() && crate::repo::git_common_dir(dir).as_deref() == Some(common)
+    })
 }
 
 // The empty-set fast path: `repo::rel_path` resolves both paths, so it is only

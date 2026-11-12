@@ -1,8 +1,30 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")/.."
-python3 - "$PWD" <<'PYTEST'
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$self_dir/.."
+selftest_git=$(python3 - <<'PYGIT'
+import os
+import shutil
+import subprocess
+import sys
+
+env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+if sys.platform == "darwin":
+    print(subprocess.check_output(["xcrun", "--find", "git"], env=env, text=True).strip())
+else:
+    git = shutil.which("git")
+    if git is None:
+        sys.exit("check-clippy-baseline-selftest: cannot select git")
+    print(git)
+PYGIT
+) || exit 1
+. "$self_dir/selftest-git-environment.sh"
+selftest_clear_git_environment "check-clippy-baseline-selftest" "$selftest_git" || exit 1
+if [ "${SELFTEST_GIT_ISOLATION_CHILD:-}" != 1 ]; then
+  python3 "$self_dir/selftest-git-isolation.py" "$self_dir/check-clippy-baseline-selftest.sh" "${BASH:-sh}" || exit 1
+fi
+python3 - "$PWD" "$selftest_git" <<'PYTEST'
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -21,7 +43,7 @@ import test_temp
 ENV = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 ENV.pop("CARGO_TARGET_DIR", None)
 if sys.platform == "darwin":
-    git = subprocess.check_output(["xcrun", "--find", "git"], env=ENV, text=True).strip()
+    git = sys.argv[2]
     ENV["PATH"] = str(Path(git).parent) + os.pathsep + ENV["PATH"]
 
 

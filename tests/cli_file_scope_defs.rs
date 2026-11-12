@@ -884,6 +884,7 @@ fn iife_require_shadow_ac_1_recovered_definition_has_its_own_span() {
             ("concrete-first.js#helper", 2),
             ("same-line.js#helper", 1),
             ("nested.js#helper", 9),
+            ("nested-concrete.js#helper", 5),
             ("program.js#helper", 1),
         ] {
             let d = def(&graph, id);
@@ -898,7 +899,7 @@ fn iife_require_shadow_ac_1_recovered_definition_has_its_own_span() {
             .iter()
             .filter(|d| d["name"] == "helper")
             .count();
-        assert_eq!(helpers, 5, "one concrete definition per file");
+        assert_eq!(helpers, 6, "one concrete definition per file");
     })
 }
 
@@ -916,7 +917,7 @@ fn iife_require_shadow_ac_2_require_bound_calls_never_reach_the_definition() {
             let to = format!("{file}#helper");
             assert_eq!(edge_count(&graph, "call", file, line, &to), 1, "{file}");
         }
-        for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 5)] {
+        for (file, line) in [("s.js", 3_u64), ("concrete-first.js", 8), ("nested.js", 4)] {
             let to = format!("{file}#helper");
             assert_eq!(edge_count(&graph, "call", file, line, &to), 0, "{file}");
         }
@@ -1075,5 +1076,46 @@ fn iife_require_shadow_ac_5_pre_fix_cache_of_unchanged_source_is_not_reused() {
             graph_projection(&cold.graph()),
             "a further warm map keeps the corrected result"
         );
+    })
+}
+
+#[test]
+fn nested_iife_binding_ac_4_nested_concrete_definition_and_inbound_call() {
+    crate::test_process::run_test(None, || {
+        let fixture = fresh("iife-require-shadow");
+        let graph = fixture.graph();
+        let d = def(&graph, "nested-concrete.js#helper");
+        assert_eq!(d["kind"], "function");
+        assert_eq!(d["line"], 5);
+        assert_eq!(d["endLine"], 5);
+        assert_eq!(d["local"], true);
+        assert_eq!(
+            edge_count(
+                &graph,
+                "call",
+                "nested-concrete.js",
+                6,
+                "nested-concrete.js#helper"
+            ),
+            1
+        );
+        assert_eq!(
+            edge_count(
+                &graph,
+                "call",
+                "nested-concrete.js",
+                3,
+                "nested-concrete.js#helper"
+            ),
+            0
+        );
+        assert_eq!(
+            edge_count(&graph, "call", "nested.js", 4, "nested.js#helper"),
+            0
+        );
+        let refs = fixture.ok(&["refs", "nested-concrete.js#helper"]);
+        assert!(refs.contains("1 inbound"), "{refs}");
+        assert!(refs.contains("nested-concrete.js:6"), "{refs}");
+        assert!(!refs.contains("nested-concrete.js:3"), "{refs}");
     })
 }

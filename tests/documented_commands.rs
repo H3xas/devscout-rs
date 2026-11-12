@@ -151,78 +151,157 @@ fn sample_files() -> Vec<String> {
         .collect()
 }
 
-/// A fence line, its info string, and whether the line is indented or quoted.
-fn fence_at(line: &str) -> Option<(&str, &str, bool)> {
-    let mut rest = line;
-    let mut flagged = false;
-    loop {
-        let trimmed = rest.trim_start();
-        if trimmed.len() != rest.len() {
-            flagged = true;
-        }
-        match trimmed.strip_prefix('>') {
-            Some(after) => {
-                flagged = true;
-                rest = after;
-            }
-            None => {
-                rest = trimmed;
-                break;
-            }
-        }
-    }
-    let marker = rest.chars().next()?;
-    if marker != '`' && marker != '~' {
-        return None;
-    }
-    let run = rest.chars().take_while(|c| *c == marker).count();
-    if run < 3 {
-        return None;
-    }
-    Some((&rest[..run], &rest[run..], flagged))
+#[derive(Clone, Copy)]
+enum Container<'a> {
+    Top,
+    Quote(&'a str),
+    List(usize),
+    Unreadable,
 }
 
-fn is_fence_close(line: &str, fence: &str) -> bool {
-    let trimmed = line.trim();
-    let marker = fence.chars().next().unwrap_or('`');
-    !trimmed.is_empty() && trimmed.chars().all(|c| c == marker) && trimmed.len() >= fence.len()
+impl Container<'_> {
+    fn content(self, line: &str) -> Option<&str> {
+        match self {
+            Self::Top => Some(line),
+            Self::Quote(prefix) => line
+                .strip_prefix(prefix)
+                .or_else(|| (line.trim_end() == prefix.trim_end()).then_some("")),
+            Self::List(column) => line.strip_prefix(&" ".repeat(column)),
+            Self::Unreadable => None,
+        }
+    }
+
+    fn body(self, line: &str) -> Option<&str> {
+        self.content(line).or_else(|| {
+            if line.is_empty() || line.bytes().all(|byte| byte == b' ') {
+                Some("")
+            } else {
+                // A fence in another context is literal payload until the matching close.
+                fence_at(line, None)
+                    .filter(|fence| fence.info.trim().is_empty())
+                    .map(|_| line)
+            }
+        })
+    }
+}
+
+struct Fence<'a> {
+    markers: &'a str,
+    info: &'a str,
+    container: Container<'a>,
+}
+
+fn list_item(line: &str) -> Option<(usize, &str)> {
+    let bytes = line.as_bytes();
+    let width = match bytes.first()? {
+        b'-' | b'+' | b'*' => 1,
+        b'0'..=b'9' => {
+            let digits = bytes
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            if !matches!(bytes.get(digits), Some(b'.' | b')')) {
+                return None;
+            }
+            digits + 1
+        }
+        _ => return None,
+    };
+    let spaces = bytes[width..]
+        .iter()
+        .take_while(|byte| **byte == b' ')
+        .count();
+    (spaces > 0).then(|| (width + spaces, &line[width + spaces..]))
+}
+
+fn fence_markers(line: &str) -> Option<(&str, &str)> {
+    let marker = line.as_bytes().first()?;
+    if !matches!(marker, b'`' | b'~') {
+        return None;
+    }
+    let length = line.bytes().take_while(|byte| byte == marker).count();
+    (length >= 3).then(|| (&line[..length], &line[length..]))
+}
+
+fn fence_at(line: &str, list_column: Option<usize>) -> Option<Fence<'_>> {
+    let (content, container) = if let Some((column, content)) = list_item(line) {
+        (content, Container::List(column))
+    } else if line.starts_with('>') {
+        let mut length = 0;
+        while line.as_bytes().get(length) == Some(&b'>') {
+            length += 1;
+            while line.as_bytes().get(length) == Some(&b' ') {
+                length += 1;
+            }
+        }
+        (&line[length..], Container::Quote(&line[..length]))
+    } else if let Some(column) = list_column {
+        match line.strip_prefix(&" ".repeat(column)) {
+            Some(content) => (content, Container::List(column)),
+            None => (line, Container::Top),
+        }
+    } else {
+        (line, Container::Top)
+    };
+    let trimmed = content.trim_start();
+    let container = if trimmed.len() == content.len() {
+        container
+    } else {
+        Container::Unreadable
+    };
+    let (markers, info) = fence_markers(trimmed)?;
+    Some(Fence {
+        markers,
+        info,
+        container,
+    })
+}
+
+fn is_fence_close(line: &str, fence: &Fence<'_>) -> bool {
+    let Some(content) = fence.container.content(line) else {
+        return false;
+    };
+    let content = if matches!(fence.container, Container::Top) {
+        content.trim_start()
+    } else {
+        content
+    };
+    let Some((markers, rest)) = fence_markers(content) else {
+        return false;
+    };
+    markers.starts_with(&fence.markers[..1])
+        && markers.len() >= fence.markers.len()
+        && rest.trim().is_empty()
 }
 
 fn parse_page(page: &str, text: &str) -> Result<Vec<Block>, Refusal> {
     let lines: Vec<&str> = text.lines().collect();
     let mut blocks = Vec::new();
     let mut index = 0;
+    let mut list_column = None;
     while index < lines.len() {
-        let Some((fence, rest, flagged)) = fence_at(lines[index]) else {
+        let line = lines[index];
+        if let Some((column, _)) = list_item(line) {
+            list_column = Some(column);
+        } else if !line.trim().is_empty()
+            && list_column.is_some_and(|column| !line.starts_with(&" ".repeat(column)))
+        {
+            list_column = None;
+        }
+        let Some(fence) = fence_at(line, list_column) else {
             index += 1;
             continue;
         };
-        let mut close = None;
-        let mut cursor = index + 1;
-        while cursor < lines.len() {
-            if is_fence_close(lines[cursor], fence) {
-                close = Some(cursor);
-                break;
-            }
-            cursor += 1;
-        }
-        let info = rest.trim();
-        let words: Vec<&str> = info.split_whitespace().collect();
+        let words: Vec<&str> = fence.info.split_whitespace().collect();
         let is_console = words
             .first()
             .is_some_and(|word| word.eq_ignore_ascii_case("console"));
+        let close = (index + 1..lines.len()).find(|cursor| is_fence_close(lines[*cursor], &fence));
         if !is_console {
             index = close.map_or(lines.len(), |line| line + 1);
             continue;
         }
         let fence_line = index + 1;
-        if flagged {
-            return Err(Refusal::new(
-                page,
-                fence_line,
-                "a console fence that is indented or inside a block quote",
-            ));
-        }
         if words.len() > 1 {
             return Err(Refusal::new(
                 page,
@@ -230,14 +309,19 @@ fn parse_page(page: &str, text: &str) -> Result<Vec<Block>, Refusal> {
                 "an info string with a word after `console`",
             ));
         }
-        let Some(end) = close else {
-            return Err(Refusal::new(
-                page,
-                fence_line,
-                "a console fence that does not close",
-            ));
-        };
-        blocks.push(parse_block(page, fence_line, &lines[index + 1..end])?);
+        let unreadable = |line| Refusal::new(page, line, "unreadable console declaration");
+        let end = close.ok_or_else(|| unreadable(fence_line))?;
+        let body: Vec<&str> = lines[index + 1..end]
+            .iter()
+            .enumerate()
+            .map(|(offset, line)| {
+                fence
+                    .container
+                    .body(line)
+                    .ok_or_else(|| unreadable(fence_line + 1 + offset))
+            })
+            .collect::<Result<_, _>>()?;
+        blocks.push(parse_block(page, fence_line, &body)?);
         index = end + 1;
     }
     Ok(blocks)
@@ -1073,16 +1157,6 @@ fn documented_commands_ac_7_one_block_per_unrunnable_form() {
             );
         }
 
-        let quoted = "> ```console\n> $ devscout find Order\n> ```\n";
-        let failure = parse_page(page, quoted)
-            .err()
-            .unwrap_or_else(|| panic!("a block-quoted console fence was accepted"))
-            .message();
-        assert!(
-            failure.contains(page),
-            "the refusal does not name the page: {failure}"
-        );
-
         for character in SHELL_CHARS {
             let text = format!("```console\n$ devscout find Order{character}\n```\n");
             let failure = parse_page(page, &text)
@@ -1539,5 +1613,312 @@ fn runner_scout_env_ac_4_child() {
             );
         }
         fs::write(PathBuf::from(root).join("devscout-env"), "ok").expect("write the marker");
+    })
+}
+
+const CONTAINER_TRANSCRIPT: &str = "$ devscout init --no-hooks\n...\n$ devscout refs IOrderRepository\nShop.Data.IOrderRepository  (interface)  4 inbound (showing 4)\n...\n";
+
+fn container_page(start: &str, prefix: &str, body: &str, fence: &str, close: &str) -> String {
+    let mut text = format!("{start}{fence}console\n");
+    for line in body.lines() {
+        text.push_str(&format!("{prefix}{line}\n"));
+    }
+    text.push_str(&format!("{prefix}{close}\n"));
+    text
+}
+
+fn list_containers() -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    for marker in ["1.", "1)", "12.", "12)", "-", "+", "*"] {
+        for spaces in [1, 2] {
+            let item = format!("{marker}{}", " ".repeat(spaces));
+            let prefix = " ".repeat(item.len());
+            rows.push((item.clone(), prefix.clone()));
+            rows.push((format!("{item}Paragraph.\n\n{prefix}"), prefix));
+        }
+    }
+    rows
+}
+
+fn assert_container_execution(text: &str) {
+    let blocks = parse_page("containers.md", text).expect("supported container parses");
+    assert!(!blocks.is_empty());
+    assert!(blocks.iter().all(|block| !block.steps.is_empty()));
+    let sandbox = run_page_text("containers.md", text).expect("checked commands execute");
+    assert!(sandbox.registry().exists(), "init must create the registry");
+    let wrong = text.replace(
+        "Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)",
+        "WRONG OUTPUT MUST FAIL",
+    );
+    assert_ne!(wrong, text, "a checked output line must be present");
+    let failure = run_page_text("containers.md", &wrong).expect_err("wrong output fails");
+    assert!(failure.contains("expected:"), "{failure}");
+    assert!(failure.contains("actual:"), "{failure}");
+    assert!(failure.contains("WRONG OUTPUT MUST FAIL"), "{failure}");
+}
+
+#[test]
+fn console_containers_ac_1_non_console_closes_resume_execution() {
+    crate::test_process::run_test(None, || {
+        let mut rows = list_containers();
+        rows.extend(["> ", "> > ", ">> ", "> > > ", ">>> "].map(|p| (p.into(), p.into())));
+        assert!(!rows.is_empty());
+        for (start, prefix) in rows {
+            let ignored = format!("{start}```sh\n{prefix}not executable\n```\n{prefix}```\n");
+            let text = format!(
+                "{ignored}{}",
+                container_page("", "", CONTAINER_TRANSCRIPT, "```", "```")
+            );
+            assert_eq!(parse_page("containers.md", &text).unwrap().len(), 1);
+            assert_container_execution(&text);
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_2_single_quote_executes_and_checks_output() {
+    crate::test_process::run_test(None, || {
+        let text = container_page("> ", "> ", CONTAINER_TRANSCRIPT, "```", "```");
+        assert_eq!(
+            parse_page("containers.md", &text).unwrap()[0].steps[0].line,
+            2
+        );
+        assert_container_execution(&text);
+    })
+}
+
+#[test]
+fn console_containers_ac_3_nested_quote_spellings_execute() {
+    crate::test_process::run_test(None, || {
+        for prefix in ["> > ", ">> ", "> > > ", ">>> "] {
+            assert_container_execution(&container_page(
+                prefix,
+                prefix,
+                CONTAINER_TRANSCRIPT,
+                "```",
+                "```",
+            ));
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_4_list_markers_and_layouts_execute() {
+    crate::test_process::run_test(None, || {
+        let rows = list_containers();
+        assert_eq!(rows.len(), 28);
+        for (start, prefix) in rows {
+            assert_container_execution(&container_page(
+                &start,
+                &prefix,
+                CONTAINER_TRANSCRIPT,
+                "```",
+                "```",
+            ));
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_4_siblings_and_top_level_blocks_stay_separate() {
+    crate::test_process::run_test(None, || {
+        let text = format!("{}{}{}",
+            container_page("1. ", "   ", CONTAINER_TRANSCRIPT, "```", "```"),
+            container_page("2) Paragraph.\n\n   ", "   ", "$ devscout refs IOrderRepository\nShop.Data.IOrderRepository  (interface)  4 inbound (showing 4)\n...\n", "~~~", "~~~"),
+            container_page("", "", "$ devscout refs IOrderRepository\nShop.Data.IOrderRepository  (interface)  4 inbound (showing 4)\n...\n", "```", "```"));
+        let blocks = parse_page("siblings.md", &text).unwrap();
+        assert_eq!(
+            blocks.iter().map(|b| b.steps.len()).collect::<Vec<_>>(),
+            [2, 1, 1]
+        );
+        assert_container_execution(&text);
+        let checked = "Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)";
+        let positions: Vec<_> = text
+            .match_indices(checked)
+            .map(|(offset, _)| offset)
+            .collect();
+        assert_eq!(positions.len(), 3);
+        for offset in positions {
+            let mut wrong = text.clone();
+            wrong.replace_range(offset..offset + checked.len(), "WRONG SIBLING OUTPUT");
+            let error = run_page_text("siblings.md", &wrong).unwrap_err();
+            assert!(error.contains("WRONG SIBLING OUTPUT"), "{error}");
+            assert!(error.contains("actual:"), "{error}");
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_5_payload_and_physical_lines_survive_structure() {
+    crate::test_process::run_test(None, || {
+        for (start, prefix) in [("> > ", "> > "), ("12) Paragraph.\n\n    ", "    ")] {
+            for fence in ["```", "~~~"] {
+                for newline in ["\n", "\r\n"] {
+                    let body = "\n$ devscout refs 'a > b'\n? 1\n  indented\n\n   \n> literal\n...\na...z\n$ devscout help\n...\n";
+                    let close = format!("{fence}{}  ", &fence[..1]);
+                    let text =
+                        container_page(start, prefix, body, fence, &close).replace('\n', newline);
+                    let blocks = parse_page("payload.md", &text).unwrap();
+                    let opening = start.lines().count();
+                    assert_eq!(blocks[0].steps[0].line, opening + 2);
+                    assert_eq!(blocks[0].steps[0].argv, ["devscout", "refs", "a > b"]);
+                    assert_eq!(blocks[0].steps[0].status, 1);
+                    assert_eq!(
+                        blocks[0].steps[0].expected,
+                        ["  indented", "", "   ", "> literal", "...", "a...z"]
+                    );
+                    assert_eq!(blocks[0].steps[1].line, opening + 10);
+                    let good = container_page(start, prefix, CONTAINER_TRANSCRIPT, fence, &close)
+                        .replace('\n', newline);
+                    assert_container_execution(&good);
+                    let status = container_page(
+                        start,
+                        prefix,
+                        "$ devscout init --no-hooks\n...\n$ devscout refs Cart\n? 1\n...\n",
+                        fence,
+                        &close,
+                    )
+                    .replace('\n', newline);
+                    run_page_text("status-container.md", &status).unwrap();
+                    let wrong = status.replace("? 1", "? 2");
+                    let error = run_page_text("status-container.md", &wrong).unwrap_err();
+                    assert!(error.contains("declares 2"), "{error}");
+                    assert!(
+                        error.contains(&format!("status-container.md:{}:", opening + 3)),
+                        "{error}"
+                    );
+                }
+            }
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_5_errors_keep_original_page_and_line() {
+    crate::test_process::run_test(None, || {
+        for (start, prefix) in [("> ", "> "), ("1. Paragraph.\n\n   ", "   ")] {
+            let before = format!("{start}```sh\n{prefix}ignored\n{prefix}```\n");
+            for (body, offset, expected) in [
+                (
+                    "\n$ devscout help\nWRONG OUTPUT MUST FAIL\n",
+                    2,
+                    "expected:",
+                ),
+                ("\n$ devscout 'unterminated\n", 2, "quote"),
+                ("\n$ devscout help\n? invalid\n", 3, "integer"),
+            ] {
+                let next_start = if prefix.starts_with('>') {
+                    prefix
+                } else {
+                    "2. "
+                };
+                let text = format!(
+                    "{before}{}",
+                    container_page(next_start, prefix, body, "```", "```")
+                );
+                let opening = before.lines().count() + 1;
+                let failure = run_page_text("physical.md", &text).unwrap_err();
+                assert!(
+                    failure.contains(&format!("physical.md:{}:", opening + offset)),
+                    "{failure}"
+                );
+                assert!(failure.contains(expected), "{failure}");
+            }
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_5_wrong_close_is_payload_until_matching_close() {
+    crate::test_process::run_test(None, || {
+        for (start, prefix, wrong) in [("> ", "> ", ">> ```"), ("1. ", "   ", "  ```")] {
+            let text = format!("{start}```console\n{prefix}$ devscout help\n{wrong}\n{prefix}~~~\n{prefix}``\n{prefix}````  \n");
+            let blocks = parse_page("close.md", &text).unwrap();
+            assert_eq!(blocks[0].steps[0].expected.len(), 3);
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_6_unreadable_containers_fail_closed() {
+    crate::test_process::run_test(None, || {
+        let rows = [
+            ("> ```console\n$ devscout help\n> ```\n", 2),
+            ("1. ```console\n  $ devscout help\n   ```\n", 2),
+            ("> ```console\n> $ devscout help\n>> ```\n", 1),
+            ("1. ```console\n   $ devscout help\n  ```\n", 1),
+            ("> ```console\n> $ devscout help\n> ~~~\n", 1),
+            ("1. ```console\n   $ devscout help\n   ~~~\n", 1),
+            ("> ````console\n> $ devscout help\n> ```\n", 1),
+            ("1. ````console\n   $ devscout help\n   ```\n", 1),
+            ("> ```console\n> $ devscout help\n", 1),
+            ("1. ```console\n   $ devscout help\n", 1),
+            (
+                "1. Paragraph.\n\n  ```console\n  $ devscout help\n  ```\n",
+                3,
+            ),
+            ("   ```console\n   $ devscout help\n   ```\n", 1),
+        ];
+        for (text, line) in rows {
+            let error = run_page_text("refused.md", text).unwrap_err();
+            assert!(error.contains("unreadable console declaration"), "{error}");
+            assert!(error.contains(&format!("refused.md:{line}:")), "{error}");
+        }
+        let text = "```console\n$ devscout help\nWRONG OUTPUT MUST FAIL\n```\n> ```console\n> $ devscout help\n";
+        let error = run_page_text("atomic-page.md", text).unwrap_err();
+        assert!(error.contains("unreadable console declaration"), "{error}");
+        assert!(
+            !error.contains("actual:"),
+            "page must parse before any command runs"
+        );
+    })
+}
+
+#[test]
+fn console_containers_ac_1_tilde_non_console_context_and_marker_length() {
+    crate::test_process::run_test(None, || {
+        for (start, prefix) in [("> ", "> "), ("1. Paragraph.\n\n   ", "   ")] {
+            let ignored = format!(
+                "{start}~~~~sh\n{prefix}ignored\n{prefix}~~~\n{prefix}````\n{prefix}~~~~~  \n"
+            );
+            let text = format!(
+                "{ignored}{}",
+                container_page("", "", CONTAINER_TRANSCRIPT, "~~~", "~~~")
+            );
+            assert_container_execution(&text);
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_6_specific_command_and_info_refusals_remain() {
+    crate::test_process::run_test(None, || {
+        for (start, prefix) in [("> ", "> "), ("1. ", "   ")] {
+            for (body, reason) in [
+                ("$ echo hello\n", "first word"),
+                ("$ devscout help | cat\n", "shell character"),
+                ("$ devscout help\n? invalid\n", "integer"),
+            ] {
+                let error = run_page_text(
+                    "specific.md",
+                    &container_page(start, prefix, body, "```", "```"),
+                )
+                .unwrap_err();
+                assert!(error.contains(reason), "{error}");
+            }
+            let text = container_page(start, prefix, "$ devscout help\n...\n", "```", "```")
+                .replacen("console", "console title", 1);
+            let error = run_page_text("specific.md", &text).unwrap_err();
+            assert!(error.contains("word after `console`"), "{error}");
+        }
+    })
+}
+
+#[test]
+fn console_containers_ac_6_top_level_close_keeps_existing_layout_tolerance() {
+    crate::test_process::run_test(None, || {
+        let blocks = parse_page("top.md", "```console\n$ devscout help\n...\n  ```  \n").unwrap();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].steps[0].line, 2);
     })
 }

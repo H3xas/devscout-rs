@@ -6,7 +6,12 @@
 //! `SCOUT_EXPERIMENTAL` is set or removed explicitly, so the operator's
 //! settings and shell never reach the run.
 
+#[path = "enclosing_declaration/method_names.rs"]
+mod method_names;
 mod test_process;
+
+#[path = "enclosing_declaration/decorator_spans.rs"]
+mod decorator_spans;
 
 use std::fs;
 use std::path::Path;
@@ -295,7 +300,7 @@ fn enclosing_declaration_ac_2_a_typescript_chain_names_each_declaration_form() {
         expect_rows(
             &repo.at("typescript/widget.ts:2"),
             &[
-                "typescript/widget.ts:2-2 method Widget.constructor",
+                "typescript/widget.ts:2-2 constructor Widget.constructor",
                 "typescript/widget.ts:1-16 class Widget",
             ],
         );
@@ -900,4 +905,866 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
             out.push((relative, fs::read(&path).expect("read snapshot file")));
         }
     }
+}
+
+const PARENTHESIZED_FILES: &[&str] = &[
+    "parenthesized.ts",
+    "parenthesized.mts",
+    "parenthesized.cts",
+    "parenthesized.tsx",
+    "parenthesized.js",
+    "parenthesized.jsx",
+    "parenthesized.mjs",
+    "parenthesized.cjs",
+];
+
+#[test]
+fn parenthesized_arrows_ac_1_variable_bindings_keep_their_names() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(PARENTHESIZED_FILES);
+        for file in PARENTHESIZED_FILES {
+            for (line, rows) in [
+                (1, vec!["1-1 arrow single"]),
+                (2, vec!["2-2 arrow nested"]),
+                (8, vec!["4-11 arrow outer.inner", "3-12 function outer"]),
+                (
+                    7,
+                    vec![
+                        "7-7 arrow outer.inner.leaf",
+                        "4-11 arrow outer.inner",
+                        "3-12 function outer",
+                    ],
+                ),
+            ] {
+                let expected: Vec<String> =
+                    rows.iter().map(|row| format!("{file}:{row}")).collect();
+                let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+                expect_rows(&repo.at(&format!("{file}:{line}")), &expected);
+            }
+        }
+    })
+}
+
+#[test]
+fn parenthesized_arrows_ac_2_member_bindings_keep_their_names() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(PARENTHESIZED_FILES);
+        for file in PARENTHESIZED_FILES {
+            for (line, rows) in [
+                (16, vec!["14-18 arrow Widget.handle", "13-20 class Widget"]),
+                (19, vec!["19-19 arrow Widget.cancel", "13-20 class Widget"]),
+                (22, vec!["22-22 arrow handlers.onSave"]),
+                (26, vec!["23-29 arrow handlers.onCancel"]),
+            ] {
+                let expected: Vec<String> =
+                    rows.iter().map(|row| format!("{file}:{row}")).collect();
+                let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+                expect_rows(&repo.at(&format!("{file}:{line}")), &expected);
+            }
+        }
+    })
+}
+
+#[test]
+fn parenthesized_arrows_ac_3_spans_shapes_and_non_arrow_controls_agree() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(PARENTHESIZED_FILES);
+        for file in PARENTHESIZED_FILES {
+            for (lines, chain) in [
+                (
+                    vec![4, 5, 6, 8, 9, 10, 11],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"outer.inner","startLine":4,"endLine":11,"depth":1},
+                        {"kind":"function","name":"outer","startLine":3,"endLine":12,"depth":0}
+                    ]),
+                ),
+                (
+                    vec![7],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"outer.inner.leaf","startLine":7,"endLine":7,"depth":2},
+                        {"kind":"arrow","name":"outer.inner","startLine":4,"endLine":11,"depth":1},
+                        {"kind":"function","name":"outer","startLine":3,"endLine":12,"depth":0}
+                    ]),
+                ),
+                (
+                    vec![14, 15, 16, 17, 18],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"Widget.handle","startLine":14,"endLine":18,"depth":1},
+                        {"kind":"class","name":"Widget","startLine":13,"endLine":20,"depth":0}
+                    ]),
+                ),
+                (
+                    vec![23, 24, 25, 26, 27, 28, 29],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"handlers.onCancel","startLine":23,"endLine":29,"depth":0}
+                    ]),
+                ),
+                (
+                    vec![31],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"plain","startLine":31,"endLine":31,"depth":0}
+                    ]),
+                ),
+                (
+                    vec![35],
+                    serde_json::json!([
+                        {"kind":"arrow","name":"controls.plain","startLine":35,"endLine":35,"depth":0}
+                    ]),
+                ),
+                (vec![32, 33, 34], serde_json::json!([])),
+            ] {
+                for line in lines {
+                    let position = format!("{file}:{line}");
+                    let output = repo.run(&["at", &position, "--json"], Some("at"));
+                    assert_eq!(
+                        output.status.code(),
+                        Some(if chain.as_array().unwrap().is_empty() {
+                            3
+                        } else {
+                            0
+                        })
+                    );
+                    assert_eq!(stderr(&output), "");
+                    let answer: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+                    assert_eq!(
+                        answer,
+                        serde_json::json!({
+                            "schema_version":1,"file":file,"line":line,"chain":chain,
+                            "parseErrors":false,"outcome":if chain.as_array().unwrap().is_empty() { "zero-hit" } else { "hit" }
+                        })
+                    );
+                    let text = repo.at(&position);
+                    if chain.as_array().unwrap().is_empty() {
+                        expect_empty(&text, &position);
+                    } else {
+                        let rows: Vec<String> = chain
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|row| {
+                                format!(
+                                    "{file}:{}-{} {} {}",
+                                    row["startLine"],
+                                    row["endLine"],
+                                    row["kind"].as_str().unwrap(),
+                                    row["name"].as_str().unwrap()
+                                )
+                            })
+                            .collect();
+                        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+                        expect_rows(&text, &rows);
+                    }
+                }
+            }
+        }
+    })
+}
+
+const CLASS_FIELD_FILES: &[&str] = &[
+    "class-field-bindings.js",
+    "class-field-bindings.jsx",
+    "class-field-bindings.mjs",
+    "class-field-bindings.cjs",
+];
+
+fn expect_chain(repo: &Repo, file: &str, line: u32, chain: serde_json::Value) {
+    let position = format!("{file}:{line}");
+    let output = repo.run(&["at", &position, "--json"], Some("at"));
+    assert_eq!(output.status.code(), Some(0), "{position}: {output:?}");
+    assert_eq!(stderr(&output), "");
+    let answer: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("json answer");
+    assert_eq!(
+        answer,
+        serde_json::json!({
+            "schema_version": 1, "file": file, "line": line, "chain": chain,
+            "parseErrors": false, "outcome": "hit"
+        }),
+        "{position}"
+    );
+    let rows: Vec<String> = chain
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            format!(
+                "{file}:{}-{} {} {}",
+                row["startLine"],
+                row["endLine"],
+                row["kind"].as_str().unwrap(),
+                row["name"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    expect_rows(&repo.at(&position), &rows);
+}
+
+#[test]
+fn class_field_bindings_ac_5_plain_arrows_have_named_rows() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(CLASS_FIELD_FILES);
+        for file in CLASS_FIELD_FILES {
+            for line in [2, 3, 4] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"C.f","startLine":2,"endLine":4,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            expect_chain(
+                &repo,
+                file,
+                5,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.plain","startLine":5,"endLine":5,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+        }
+    })
+}
+
+#[test]
+fn class_field_bindings_ac_5_parenthesized_arrows_have_named_rows() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(CLASS_FIELD_FILES);
+        for file in CLASS_FIELD_FILES {
+            let path = repo.root.join(file);
+            let source = fs::read_to_string(&path).expect("read fixture");
+            assert_eq!(source.matches("f = () => {").count(), 1);
+            fs::write(
+                &path,
+                source.replacen(
+                    "f = () => {\n        return 1;\n    };",
+                    "f = (() => {\n        return 1;\n    });",
+                    1,
+                ),
+            )
+            .expect("parenthesize field arrow");
+            for line in [2, 3, 4] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"C.f","startLine":2,"endLine":4,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            for line in [6, 7, 8, 9, 10] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"C.wrapped","startLine":6,"endLine":10,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            for line in [11, 12, 13, 14, 15] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"C.nested","startLine":11,"endLine":15,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+        }
+    })
+}
+
+#[test]
+fn class_field_bindings_ac_5_function_values_have_named_rows() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(CLASS_FIELD_FILES);
+        for file in CLASS_FIELD_FILES {
+            for line in [16, 17, 18] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"function","name":"C.g","startLine":16,"endLine":18,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            for line in [19, 20, 21] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"function","name":"C.named","startLine":19,"endLine":21,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+        }
+    })
+}
+
+#[test]
+fn class_field_bindings_ac_5_object_qualifiers_add_names_without_rows() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(CLASS_FIELD_FILES);
+        for file in CLASS_FIELD_FILES {
+            for line in [22, 28, 29, 33] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            for line in [23, 25, 26] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"arrow","name":"C.handlers.onCancel","startLine":23,"endLine":26,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+            expect_chain(
+                &repo,
+                file,
+                24,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.handlers.onCancel.inner","startLine":24,"endLine":24,"depth":2},
+                    {"kind":"arrow","name":"C.handlers.onCancel","startLine":23,"endLine":26,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+            expect_chain(
+                &repo,
+                file,
+                27,
+                serde_json::json!([
+                    {"kind":"arrow","name":"C.handlers.onSave","startLine":27,"endLine":27,"depth":1},
+                    {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                ]),
+            );
+            for line in [30, 31, 32] {
+                expect_chain(
+                    &repo,
+                    file,
+                    line,
+                    serde_json::json!([
+                        {"kind":"function","name":"C.actions.onRun","startLine":30,"endLine":32,"depth":1},
+                        {"kind":"class","name":"C","startLine":1,"endLine":34,"depth":0}
+                    ]),
+                );
+            }
+        }
+    })
+}
+
+#[test]
+fn parenthesized_arrows_ac_3_decorated_fields_keep_arrow_rows_and_attached_spans() {
+    crate::test_process::run_test(None, || {
+        let repo = Repo::build(&["decorated-parenthesized.ts"]);
+        let source = fs::read_to_string(repo.root.join("decorated-parenthesized.ts")).unwrap();
+        for ext in ["ts", "mts", "cts", "tsx", "js", "jsx", "mjs", "cjs"] {
+            let file = format!("decorated-parenthesized.{ext}");
+            for nested in [false, true] {
+                let source = if nested {
+                    source
+                        .replace("handle = (", "handle = ((")
+                        .replace("    );", "    ));")
+                } else {
+                    source.clone()
+                };
+                for crlf in [false, true] {
+                    let source = if crlf {
+                        source.replace('\n', "\r\n")
+                    } else {
+                        source.clone()
+                    };
+                    fs::write(repo.root.join(&file), source).unwrap();
+                    let outer = serde_json::json!([
+                        {"kind":"arrow","name":"Widget.handle","startLine":2,"endLine":10,"depth":1},
+                        {"kind":"class","name":"Widget","startLine":1,"endLine":11,"depth":0}
+                    ]);
+                    for line in [2, 3, 4, 5, 6, 8, 9, 10] {
+                        expect_chain(&repo, &file, line, outer.clone());
+                    }
+                    expect_chain(
+                        &repo,
+                        &file,
+                        7,
+                        serde_json::json!([
+                            {"kind":"arrow","name":"Widget.handle.inner","startLine":7,"endLine":7,"depth":2},
+                            {"kind":"arrow","name":"Widget.handle","startLine":2,"endLine":10,"depth":1},
+                            {"kind":"class","name":"Widget","startLine":1,"endLine":11,"depth":0}
+                        ]),
+                    );
+                }
+            }
+        }
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct KindAuditCase {
+    group: String,
+    file: String,
+    line: usize,
+    status: i32,
+    text: String,
+    json: String,
+}
+
+fn expect_kind_audit(group: &str) {
+    let cases: Vec<KindAuditCase> =
+        serde_json::from_str(include_str!("enclosing_declaration/kind_audit.json")).unwrap();
+    let cases: Vec<_> = cases.iter().filter(|case| case.group == group).collect();
+    assert!(!cases.is_empty(), "missing kind audit group {group}");
+    let files: Vec<_> = cases.iter().map(|case| case.file.as_str()).collect();
+    let repo = Repo::build(&files);
+    for case in cases {
+        let position = format!("{}:{}", case.file, case.line);
+        for (json, expected) in [(false, &case.text), (true, &case.json)] {
+            let home = temp_dir("kind-invocation");
+            let mut command = test_process::devscout_command();
+            command
+                .current_dir(&repo.root)
+                .args(["at", &position])
+                .env("SCOUT_EXPERIMENTAL", "at")
+                .env("HOME", &home)
+                .env("SCOUT_REGISTRY", home.join("repos.json"))
+                .env("SCOUT_CONTENT_DB", home.join("content.db"));
+            if json {
+                command.arg("--json");
+            }
+            let output = command.output().unwrap();
+            assert_eq!(
+                output.status.code(),
+                Some(case.status),
+                "{position}: {output:?}"
+            );
+            assert_eq!(stderr(&output), "", "{position}");
+            assert_eq!(stdout(&output), *expected, "{position}");
+        }
+    }
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_types() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_types");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_abstract_members() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_abstract_members");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_methods() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_methods");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_constructors() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_constructors");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_destructor() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_destructor");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_operators() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_operators");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_accessors() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_accessors");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_local_function() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_local_function");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_4_csharp_no_rows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_4_csharp_no_rows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_types() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_types");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_default_exports() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_default_exports");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_functions() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_functions");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_bindings() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_bindings");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_methods() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_methods");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_accessors() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_accessors");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_1_class_declaration_and_body() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_class_declaration_and_body");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_1_nested_classes() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_nested_classes");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_2_syntax_boundaries() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_2_syntax_boundaries");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_1_quoted_class_constructor() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_quoted_class_constructor");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_static_blocks() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_static_blocks");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_object_qualifiers() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_object_qualifiers");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_no_rows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_no_rows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_abstract_members() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_abstract_members");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_typescript_signatures() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_typescript_signatures");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_1_typescript_signatures() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_typescript_signatures");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_types() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_types");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_default_exports() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_default_exports");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_functions() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_functions");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_bindings() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_bindings");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_methods() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_methods");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_accessors() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_accessors");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_static_blocks() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_static_blocks");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_object_qualifiers() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_object_qualifiers");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_no_rows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_no_rows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_abstract_members() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_abstract_members");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_signatures() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_signatures");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_types() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_types");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_default_exports() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_default_exports");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_functions() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_functions");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_bindings() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_bindings");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_function_values() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_field_function_values");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_plain_arrows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_field_plain_arrows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_methods() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_methods");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_accessors() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_accessors");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_static_blocks() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_static_blocks");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_object_qualifiers() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_object_qualifiers");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_no_rows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_no_rows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_tsx_jsx() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_tsx_jsx");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_jsx() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_jsx");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_1_extension_routing() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_extension_routing");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_items() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_items");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_impls() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_impls");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_functions() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_functions");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_macro() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_macro");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_no_rows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_no_rows");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_6_rust_nesting() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_6_rust_nesting");
+    })
+}
+
+#[test]
+fn at_kind_audit_ac_5_javascript_field_parenthesized_arrows() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("at_kind_audit_ac_5_javascript_field_parenthesized_arrows");
+    })
+}
+
+#[test]
+fn constructor_kind_ac_3_output_contract() {
+    crate::test_process::run_test(None, || {
+        expect_kind_audit("constructor_kind_ac_1_nested_classes");
+        expect_kind_audit("at_kind_audit_ac_5_javascript_field_parenthesized_arrows");
+    })
 }

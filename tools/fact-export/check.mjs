@@ -20,6 +20,7 @@ import { TextDecoder } from "node:util";
 
 import { withTestTemps } from "../test-temp.mjs";
 import { runUtf8Selftest } from "./utf8-selftest.mjs";
+import { runDiagnosticSelftest } from "./diagnostic-selftest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
@@ -202,10 +203,20 @@ function validate(value, schema, root, where) {
   }
 }
 
-// The branch that declares the most of the line's own keys is the one the
-// line was trying to be, so its error is the one worth quoting: reporting only
-// the count would hide the key or the type that actually went wrong.
+// An edge's declared kind identifies its branch even when its other keys fit
+// a narrower alternative. Preserve that error through enclosing oneOf layers.
 function closestFailure(value, failures, root) {
+  if (value !== null && typeof value === "object"
+      && own(value, "family") === "edge" && typeof own(value, "kind") === "string") {
+    let matches = 0;
+    let matchingMessage = "";
+    for (const { option, message } of failures) {
+      const count = matchingEdgeKinds(option, value.kind, root);
+      matches += count;
+      if (count === 1) matchingMessage = message;
+    }
+    if (matches === 1) return matchingMessage;
+  }
   let best = "";
   let bestScore = -1;
   let bestDeclared = Number.POSITIVE_INFINITY;
@@ -222,6 +233,33 @@ function closestFailure(value, failures, root) {
     }
   }
   return best;
+}
+
+function localSchema(schema, root) {
+  if (schema === null || typeof schema !== "object") return {};
+  const ref = own(schema, "$ref");
+  if (ref === undefined) return schema;
+  const prefix = "#/$defs/";
+  if (typeof ref !== "string" || !ref.startsWith(prefix)) return {};
+  return localSchema(own(own(root, "$defs"), ref.slice(prefix.length)), root);
+}
+
+function declaresValue(schema, value, root) {
+  const declaration = localSchema(schema, root);
+  if (own(declaration, "const") === value) return true;
+  const values = own(declaration, "enum");
+  return Array.isArray(values) && values.includes(value);
+}
+
+function matchingEdgeKinds(schema, kind, root) {
+  const declaration = localSchema(schema, root);
+  const properties = own(declaration, "properties");
+  let matches = declaresValue(own(properties, "family"), "edge", root)
+    && declaresValue(own(properties, "kind"), kind, root) ? 1 : 0;
+  for (const option of own(declaration, "oneOf") ?? []) {
+    matches += matchingEdgeKinds(option, kind, root);
+  }
+  return matches;
 }
 
 function declaredKeys(schema, root) {
@@ -413,6 +451,14 @@ async function selftest(schema) {
   });
   process.stdout.write(`utf8: ${utf8.refused} malformed and ${utf8.accepted} well-formed streams checked\n`);
   inheritedNameSelftest(schema, readFileSync(join(PIN_DIR, pins[0]), "utf8"));
+  await runDiagnosticSelftest({
+    schema,
+    validate,
+    closestFailure,
+    checkStream,
+    pinPath: join(PIN_DIR, "csharp.ndjson"),
+    cliPath: fileURLToPath(import.meta.url),
+  });
 }
 
 // Every name the running Node puts on `Object.prototype`, not a fixed list: a

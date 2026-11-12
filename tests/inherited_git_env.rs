@@ -494,6 +494,13 @@ struct AllowedStart {
 
 const ALLOWED_STARTS: &[AllowedStart] = &[
     AllowedStart {
+        file: "src/store/guard/git.rs",
+        program: "\"git\"",
+        count: 1,
+        kind: StartKind::Product,
+        reason: "product admission query removes inherited repository and index redirection",
+    },
+    AllowedStart {
         file: "src/manifest.rs",
         program: "\"git\"",
         count: 1,

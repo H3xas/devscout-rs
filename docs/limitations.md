@@ -2,13 +2,13 @@
 
 Known, rather than hidden. One line per limit; each links the page that details it.
 
-- TypeScript and JavaScript file-scope and top-level IIFE declarations are indexed.
+- TypeScript and JavaScript file-scope declarations and declarations in recursively collected IIFE bodies are indexed.
   The edges of one that its file does not export stay in the same file.
   A default import binds one that its file names in either default-export form.
   Only `export default <name>` leaves the declaration file-private by its own name;
   `export { <name> as default }` exports it, and an exported definition wins a bare-name tie:
   [TypeScript imports](explanation/resolution.md#typescript-imports).
-- A literal `require` binding in a top-level IIFE body is not a definition. It hides the same bare name only inside that body and its nested wrappers. A nearer shadowing declaration or parameter gets no special handling: [TypeScript imports](explanation/resolution.md#typescript-imports).
+- A literal `require` binding in a collected IIFE body is not a definition. The innermost enclosing collected body that directly declares a bare name decides its references: a literal require withholds them, and a concrete declaration permits them only if it owns the file's retained definition. Parameter, block and ordinary-function shadowing remain outside coverage: [TypeScript imports](explanation/resolution.md#typescript-imports).
 - TypeScript references cover imports, calls, JSX tags and dispatches only; declared module modes resolve repository workspace packages, but external dependencies and unrecorded `require()` forms remain outside the graph, a change to a package `extends` or an array `extends` is not seen, after an edit of a configuration input that Git ignores a query before the next `map` can read `fresh`, `map` does not see an edit behind a configuration file that is a symbolic link, and JavaScript query answers have no separate parity measurement: [TypeScript modules](reference/typescript-modules.md).
 - Angular template reads are indexed only for an exported `@Component` class with a literal `templateUrl` or `template`. TypeScript member reads, inherited members, static members and ICU messages give no edge, and each refused template site is a `template_unsupported` row. Built-in block locals and references follow Angular 18.2.x, pinned to 18.2.10; uncertain scope regions produce no member edges: [Angular templates](explanation/resolution.md#angular-templates).
 - Rust edges come from path resolution only: a method call is never typed by its receiver, and trait dispatch, generics, macro expansion and `cfg` evaluation are not followed: [Rust known gaps](reference/rust-constructs.md#known-gaps).
@@ -18,6 +18,7 @@ Known, rather than hidden. One line per limit; each links the page that details 
 - Receiver typing leaves some shapes unrecorded (a bare unqualified call, a deep chain, a `dynamic` receiver, a `using static` import): [Receiver typing](explanation/resolution.md#receiver-typing).
 - Some lambda parameters stay untyped (a callee outside the graph, a generic delegate parameter, a named argument): [Lambda parameters](explanation/resolution.md#lambda-parameters).
 - One shape, an `internal new` member hiding a public base member, binds the wrong side of an `inherits` edge and is pinned as a known false positive: [Declaring-type binding](explanation/resolution.md#declaring-type-binding).
+- Unrelated non-partial duplicate declarations are still read as one type for their bases and member types: [Declaring-type binding](explanation/resolution.md#declaring-type-binding).
 - A receiver typed from a `foreach` variable or a lambda parameter reads as having no type arguments: [Type-argument counts](explanation/resolution.md#type-argument-counts).
 - A fully qualified name never falls back to its bare last segment: [Qualified names](explanation/resolution.md#qualified-names).
 - A static qualifier walks nested types one segment at a time, and `nameof(Outer.Inner)` emits no `uses-member` edge: [Nested-type qualifiers](explanation/resolution.md#nested-type-qualifiers).

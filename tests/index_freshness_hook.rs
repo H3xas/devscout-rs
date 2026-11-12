@@ -36,8 +36,18 @@ fn hook_read_with_path(
     payload: &str,
     path_override: Option<String>,
 ) -> String {
+    hook_with_kind(fx, dir, payload, path_override, "read")
+}
+
+fn hook_with_kind(
+    fx: &Fixture,
+    dir: &Path,
+    payload: &str,
+    path_override: Option<String>,
+    kind: &str,
+) -> String {
     let mut cmd = test_process::devscout_command();
-    cmd.args(["hook", "read"])
+    cmd.args(["hook", kind])
         .current_dir(dir)
         .env("HOME", &fx.home)
         .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
@@ -221,5 +231,199 @@ fn index_freshness_ac_9_the_hook_runs_no_git_status_per_read() {
             !tally.exists(),
             "the hook decides from the record and the file's own digest, never from git status"
         );
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("nested-hook", BASELINE);
+        let nested = fx.root.join("worktrees/nested");
+        fixture::git(
+            &fx.root,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                nested.to_str().unwrap(),
+                "HEAD",
+            ],
+        );
+        let file = nested.join("src/NestedOnly.cs");
+        let body = "public class NestedOnly {}\n";
+        fs::write(&file, body).unwrap();
+        let payload = full_read_payload(&file, body, "before-nested-map");
+        assert!(!offers(&hook_read(&fx, &fx.root, &payload)));
+        assert!(fx.run_in(&nested, &["map", "."]).status.success());
+        let payload = full_read_payload(&file, body, "nested-read");
+        let first = hook_read(&fx, &fx.root, &payload);
+        assert!(offers(&first), "{first}");
+        assert!(first.contains("NestedOnly"), "{first}");
+        let repeat = hook_read(&fx, &fx.root, &payload);
+        assert!(
+            repeat.contains("unchanged since first read this session"),
+            "{repeat}"
+        );
+        let inner = devscout_rs::store::open_store(&nested).unwrap();
+        assert!(
+            devscout_rs::store::lookup_read(&inner, "nested-read", "src/NestedOnly.cs", "")
+                .unwrap()
+                .is_some()
+        );
+        let outer = devscout_rs::store::open_store(&fx.root).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &outer,
+            "nested-read",
+            "worktrees/nested/src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_none());
+        let stdout = "a long output line for the hook\n".repeat(100);
+        let bash = serde_json::json!({
+            "tool_name": "Bash", "session_id": "nested-bash",
+            "cwd": nested.as_path(),
+            "tool_input": {"command": "cat src/NestedOnly.cs"},
+            "tool_response": {"stdout": stdout, "stderr": "", "exitCode": 0}
+        })
+        .to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &fx.root, &bash, None, "bash");
+        assert!(
+            repeat.contains("identical output already in context"),
+            "{repeat}"
+        );
+        assert!(devscout_rs::store::lookup_bash(
+            &inner,
+            "nested-bash",
+            "cat src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+        assert!(devscout_rs::store::lookup_bash(
+            &outer,
+            "nested-bash",
+            "cat src/NestedOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_none());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_5_submodule_hooks_keep_initialized_root_policy() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("submodule-hook", BASELINE);
+        let source = Fixture::empty("hook-submodule-source");
+        source.write("src/SubmoduleOnly.cs", "public class SubmoduleOnly {}\n");
+        source.commit_all("initial source");
+        fixture::git(
+            &fx.root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                source.root.to_str().unwrap(),
+                "modules/sub",
+            ],
+        );
+        fx.commit_all("add submodule");
+        assert!(fx.run(&["map", "."]).status.success());
+        let sub = fx.root.join("modules/sub");
+        let file = sub.join("src/SubmoduleOnly.cs");
+        let body = fs::read_to_string(&file).unwrap();
+        let payload = full_read_payload(&file, &body, "submodule-outer");
+        hook_read(&fx, &sub, &payload);
+        let outer = devscout_rs::store::open_store(&fx.root).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &outer,
+            "submodule-outer",
+            "modules/sub/src/SubmoduleOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+        fs::create_dir_all(sub.join(".scout")).unwrap();
+        assert!(fx.run_in(&sub, &["map", "."]).status.success());
+        let payload = full_read_payload(&file, &body, "submodule-inner");
+        let out = hook_read(&fx, &sub, &payload);
+        assert!(offers(&out), "{out}");
+        let inner = devscout_rs::store::open_store(&sub).unwrap();
+        assert!(devscout_rs::store::lookup_read(
+            &inner,
+            "submodule-inner",
+            "src/SubmoduleOnly.cs",
+            ""
+        )
+        .unwrap()
+        .is_some());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_uninitialized_git_roots_leave_hooks_inactive() {
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::empty("uninitialized-hooks");
+        let file = fx.root.join("File.cs");
+        let body = "public class Uninitialized {}\n";
+        fs::write(&file, body).unwrap();
+        let payload = full_read_payload(&file, body, "inactive-read");
+        assert!(hook_read(&fx, &fx.root, &payload).is_empty());
+        let payload = serde_json::json!({
+            "tool_name": "Bash", "session_id": "inactive-bash", "cwd": fx.root.as_path(),
+            "tool_input": {"command": "cat File.cs"},
+            "tool_response": {"stdout": "line of long output\n".repeat(100), "stderr": "", "exitCode": 0}
+        }).to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &payload, None, "bash").is_empty());
+        assert!(!fx.root.join(".scout").exists());
+    })
+}
+
+#[test]
+fn nested_worktree_root_ac_4_concurrent_first_reads_prepare_nested_cache() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("nested root Ω", BASELINE);
+        let nested = fx.root.join("worktrees/nested");
+        fixture::git(
+            &fx.root,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                nested.to_str().unwrap(),
+                "HEAD",
+            ],
+        );
+        let file = nested.join("src/NestedOnly.cs");
+        let body = "public class NestedOnly {}\n";
+        fs::write(&file, body).unwrap();
+        assert!(fx.run_in(&nested, &["map", "."]).status.success());
+        assert!(!nested.join(".scout").exists());
+        std::thread::scope(|scope| {
+            let reads: Vec<_> = ["concurrent-a", "concurrent-b"]
+                .into_iter()
+                .map(|session| {
+                    let payload = full_read_payload(&file, body, session);
+                    let fx = &fx;
+                    let test_scope = crate::test_process::TestScope::current();
+                    scope.spawn(move || test_scope.attach(|| hook_read(fx, &fx.root, &payload)))
+                })
+                .collect();
+            for read in reads {
+                let output = read.join().unwrap();
+                assert!(offers(&output), "{output}");
+            }
+        });
+        let cache = devscout_rs::store::open_store(&nested).unwrap();
+        for session in ["concurrent-a", "concurrent-b"] {
+            assert!(
+                devscout_rs::store::lookup_read(&cache, session, "src/NestedOnly.cs", "")
+                    .unwrap()
+                    .is_some()
+            );
+        }
     })
 }

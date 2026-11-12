@@ -29,6 +29,11 @@ mod numeric_tokens;
 mod this_keyed;
 #[path = "cli_angular_templates/trailing_separator.rs"]
 mod trailing_separator;
+#[path = "cli_angular_templates/valueless_keys.rs"]
+mod valueless_keys;
+
+#[path = "cli_angular_templates/structural_scope.rs"]
+mod structural_scope;
 
 #[path = "cli_angular_templates/quoted_literals.rs"]
 mod quoted_literals;
@@ -591,6 +596,18 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
                 .map(|(f, l, r)| (f.to_string(), l, r.to_string())),
             );
             for (file, offset) in [
+                ("src/app/valueless-keys.component.html", 0),
+                ("src/app/valueless-keys.component.ts", 26),
+            ] {
+                rows.extend((15..=28).map(|line| {
+                    (
+                        file.to_string(),
+                        line + offset,
+                        "unparsed-expression".to_string(),
+                    )
+                }));
+            }
+            for (file, offset) in [
                 (quoted_literals::QUOTED_HTML, 0),
                 (quoted_literals::QUOTED_TS, 14),
             ] {
@@ -607,7 +624,7 @@ fn angular_templates_ac_7_unsupported_rows_carry_each_reason_in_order() {
             rows
         };
         assert_eq!(found, expected);
-        assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 53);
+        assert_eq!(graph["stats"]["ts"]["template_unsupported_count"], 81);
         let gap_showcase = owner(GAP_TS, "GapShowcase");
         assert_eq!(
             edges_of(&graph, &gap_showcase, "firstTerm"),

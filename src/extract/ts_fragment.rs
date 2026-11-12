@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::point::Point;
-use super::text::{named_children, text, truncate};
+use super::point::{Extent, Point};
+use super::text::{semantic_named_children as named_children, text, truncate};
 use super::ts_file_scope::{
     file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
 };
@@ -335,18 +335,17 @@ fn ts_require_import(decl_node: Node, src: &[u8]) -> Vec<TsImport> {
     out
 }
 
-// What every reference route needs to decide whether a bare name may become a
-// `TsRef`: the definition and member names the file knows, and the IIFE
-// `require` bindings that hide a same-name declaration inside their own body.
 struct RefContext<'a> {
     scope: &'a TsFileScope,
-    known: &'a HashSet<String>,
+    known: &'a HashMap<String, Option<Extent>>,
     member_known: &'a HashSet<String>,
 }
 
 impl RefContext<'_> {
     fn bare_known(&self, name: &str, at: Node) -> bool {
-        self.known.contains(name) && !self.scope.require_bindings.withholds(name, at)
+        self.known
+            .get(name)
+            .is_some_and(|&retained| self.scope.iife_bindings.admits(name, at, retained))
     }
 
     fn member_known_name(&self, name: &str) -> bool {
@@ -622,11 +621,14 @@ pub fn extract_ts_fragment(program_node: Node, src: &[u8]) -> TsFragment {
         }
     }
     defs.extend(local_defs(&scope, &exported, &member_known));
-    let known: HashSet<String> = defs
+    let mut known: HashMap<String, Option<Extent>> = member_known
         .iter()
-        .map(|d| d.name.clone())
-        .chain(member_known.iter().cloned())
+        .map(|name| (name.clone(), None))
         .collect();
+    known.extend(
+        defs.iter()
+            .map(|d| (d.name.clone(), Extent::from_points(d.start_at, d.end_at))),
+    );
     let mut refs: Vec<TsRef> = Vec::new();
     let mut dynamic_imports = Vec::new();
     let mut non_literal_dynamic_imports = 0;

@@ -7,7 +7,7 @@ use super::package_map::{self, MapMatch, MapTarget};
 use super::packages::Package;
 use super::{
     alias_targets, dir_of, extension_of, join_rel, join_written, main_target, resolve_specifier,
-    scope_for, TsAliasScopes,
+    scope_for, TsAliasScopes, TsPathAliases,
 };
 
 #[derive(Clone, Copy)]
@@ -78,6 +78,13 @@ impl From<Walk> for Resolution {
             Walk::Stopped(reason) | Walk::Missing(reason) => Resolution::Unresolved(reason),
         }
     }
+}
+
+/// The `paths` and `baseUrl` lookup. Under ESM usage a miss also carries the
+/// refusal that a later bare-package answer must report.
+struct AliasLookup {
+    target: Option<String>,
+    refusal: Option<Reason>,
 }
 
 pub(super) struct Resolver<'a> {
@@ -186,29 +193,20 @@ impl Resolver<'_> {
             return self.relative(file, spec, scope.mode, usage);
         }
         let aliases = scope_for(file, self.alias);
-        let targets = alias_targets(spec, &aliases.aliases);
-        let matched = !targets.is_empty();
         let strict =
             matches!(scope.mode, Mode::Node16 | Mode::NodeNext) && matches!(usage, Usage::Import);
-        for candidate in targets.into_iter().flatten() {
-            if let Some(target) = self.probe(&candidate, !strict, strict, Rows::Stem) {
-                return Resolution::Resolved(target);
-            }
+        let lookup = self.alias_lookup(spec, aliases, strict);
+        if let Some(target) = lookup.target {
+            return Resolution::Resolved(target);
         }
-        if !matched {
-            if let Some(base) = &aliases.base_url_dir {
-                if let Some(path) = join_written(base, spec) {
-                    if let Some(target) = self.probe(&path, !strict, strict, Rows::Stem) {
-                        return Resolution::Resolved(target);
-                    }
-                }
-            }
-        }
+        let bare = lookup
+            .refusal
+            .unwrap_or(Reason::BarePackageOutsideWorkspace);
         if spec.starts_with('#') && scope.mode != Mode::Node10 {
             return self.package_import(file, spec, scope.mode, usage);
         }
         if spec.contains(':') {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         }
         let (name, subpath) = package_name(spec);
         if scope.mode != Mode::Node10 {
@@ -236,13 +234,13 @@ impl Resolver<'_> {
             .as_ref()
             .and_then(|workspaces| workspaces.nearest(file))
         else {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         };
         if workspace.refused {
             return Resolution::Unresolved(Reason::ConfigurationRefused);
         }
         let Some(members) = workspace.members.get(&name) else {
-            return Resolution::Unresolved(Reason::BarePackageOutsideWorkspace);
+            return Resolution::Unresolved(bare);
         };
         if members.len() > 1 {
             return Resolution::Unresolved(Reason::AmbiguousWorkspaceName);
@@ -263,6 +261,42 @@ impl Resolver<'_> {
             usage,
             &scope.custom_conditions,
         )
+    }
+
+    // The `paths` targets are tried in order; `baseUrl` answers only when no
+    // pattern matched, as TypeScript does. Under ESM usage the first target
+    // that the CommonJS lookup reaches as a file or a directory keeps its
+    // refusal, because the bare-package answer that follows names no target.
+    fn alias_lookup(&self, spec: &str, aliases: &TsPathAliases, strict: bool) -> AliasLookup {
+        let targets = alias_targets(spec, &aliases.aliases);
+        let matched = !targets.is_empty();
+        let mut candidates: Vec<String> = targets.into_iter().flatten().collect();
+        if !matched {
+            if let Some(base) = &aliases.base_url_dir {
+                candidates.extend(join_written(base, spec));
+            }
+        }
+        let mut refusal = None;
+        for candidate in candidates {
+            if let Some(target) = self.probe(&candidate, !strict, strict, Rows::Stem) {
+                return AliasLookup {
+                    target: Some(target),
+                    refusal: None,
+                };
+            }
+            if strict && refusal.is_none() {
+                refusal = Some(self.esm_refusal(&candidate)).filter(|reason| {
+                    matches!(
+                        reason,
+                        Reason::EsmExtensionRequired | Reason::DirectoryImportNotAllowed
+                    )
+                });
+            }
+        }
+        AliasLookup {
+            target: None,
+            refusal,
+        }
     }
 
     fn relative(&self, file: &str, spec: &str, mode: Mode, usage: Usage) -> Resolution {
@@ -291,6 +325,9 @@ impl Resolver<'_> {
         self.relative_path(&path, strict)
     }
 
+    // Every ESM miss takes the refusal rule of the joined path. An extension
+    // gate would hide a dotted last segment and a module-extension name whose
+    // directory the CommonJS lookup reaches.
     fn relative_path(&self, path: &str, strict: bool) -> Resolution {
         if !strict {
             return self.probe(path, true, false, Rows::Stem).map_or(
@@ -298,13 +335,10 @@ impl Resolver<'_> {
                 Resolution::Resolved,
             );
         }
-        if !extension_of(path).is_empty() {
-            return self.probe(path, false, true, Rows::Stem).map_or(
-                Resolution::Unresolved(Reason::TargetNotIndexed),
-                Resolution::Resolved,
-            );
-        }
-        Resolution::Unresolved(self.esm_refusal(path))
+        self.probe(path, false, true, Rows::Stem).map_or_else(
+            || Resolution::Unresolved(self.esm_refusal(path)),
+            Resolution::Resolved,
+        )
     }
 
     // The reason an ESM lookup refuses a target that the CommonJS lookup
@@ -582,9 +616,6 @@ impl Resolver<'_> {
                         Resolution::LegacyExternal => {}
                     }
                 }
-                Pass::Javascript if self.files.contains(path.as_str()) => {
-                    return Walk::Resolved(path);
-                }
                 Pass::Javascript => last = Reason::TargetNotIndexed,
             }
         }
@@ -680,7 +711,7 @@ impl Resolver<'_> {
             return self.probe_stem(path, extension);
         }
         if strict && !is_javascript_extension(extension) {
-            return self.files.contains(path).then(|| path.to_string());
+            return None;
         }
         let candidates: &[&str] = match extension {
             ".js" => &[".ts", ".tsx", ".js", ".jsx"],
@@ -688,7 +719,7 @@ impl Resolver<'_> {
             ".mjs" => &[".mts", ".mjs"],
             ".cjs" => &[".cts", ".cjs"],
             "" => &[".ts", ".tsx", ".js", ".jsx"],
-            _ => &[".ts", ".tsx", ".js", ".jsx", extension],
+            _ => &[".ts", ".tsx", ".js", ".jsx"],
         };
         let stem = if extension.is_empty() || !is_javascript_extension(extension) {
             path.to_string()

@@ -22,6 +22,10 @@ use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 
 use crate::repo;
 
+mod guard;
+mod open_error;
+pub use open_error::{StoreAdmissionError, StoreOpenError};
+
 // ---------------------------------------------------------------------------
 // Schema strings -- exact text (including whitespace) matters. SQLite stores
 // this verbatim as `sqlite_master.sql`'s text for a `CREATE TABLE <name>
@@ -230,8 +234,12 @@ fn add_agent_scope(
 /// rebuild) idempotently. A freshly created database never takes any migration
 /// branch -- the `CREATE TABLE` already has every column the migrations would
 /// otherwise add.
-pub fn open_store(root: &Path) -> rusqlite::Result<Connection> {
+///
+/// Repository-tracked stores, named sidecars and symlink components
+/// are refused before any `SQLite` operation.
+pub fn open_store(root: &Path) -> Result<Connection, StoreOpenError> {
     let db_path = repo::scout_dir(root).join(crate::layout::CACHE_DB_FILE);
+    guard::admit(&db_path)?;
     let conn = Connection::open(db_path)?;
     conn.execute_batch("PRAGMA journal_mode = WAL")?;
     conn.execute_batch("PRAGMA busy_timeout = 5000")?;
@@ -684,8 +692,13 @@ fn default_content_db_path() -> PathBuf {
 /// Opens the content database with the same WAL + busy_timeout=5000 treatment
 /// and the same one-time agent-scope migration as `open_store`, applied to the
 /// single `content` table.
-pub fn open_content_store() -> rusqlite::Result<Connection> {
-    let conn = Connection::open(content_db_path())?;
+///
+/// Admission checks the resolved path’s owning index
+/// before any `SQLite` operation.
+pub fn open_content_store() -> Result<Connection, StoreOpenError> {
+    let path = content_db_path();
+    guard::admit(&path)?;
+    let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA journal_mode = WAL")?;
     conn.execute_batch("PRAGMA busy_timeout = 5000")?;
     conn.execute_batch(&format!(

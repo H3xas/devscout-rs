@@ -141,3 +141,88 @@ fn generic_foreach_ac_4_a_failed_recovery_leaves_the_loop_fail_open() {
         );
     })
 }
+
+fn settlement_edges(body: &str) -> Vec<Edge> {
+    let run = runner(&format!(
+        "Box<Item> x; public void Run({PARAMS}) {{\n{body}\n}}"
+    ));
+    resolve_graph(
+        &no_git_root(),
+        &fragments_for(&[("Domain/Types.cs", DOMAIN), ("Use/Run.cs", &run)]),
+    )
+    .edges
+    .iter()
+    .filter(|edge| {
+        matches!(edge, Edge::UsesMember { from_file, member: Some(m), .. }
+            if from_file == "Use/Run.cs" && (m == "Use" || m == "Ping"))
+    })
+    .cloned()
+    .collect()
+}
+
+fn assert_unknown_edges(constructs: &[&str]) {
+    let control = settlement_edges("{ Make(out var x); receiver.Use(x); x.Ping(); }");
+    assert_eq!(control.len(), 2);
+    assert!(control.iter().any(|edge| matches!(edge,
+        Edge::UsesMember { to, member: Some(m), heuristic: false, .. }
+        if m == "Use" && to == "App.IGadgetUser")));
+    assert!(control.iter().any(|edge| matches!(edge,
+        Edge::UsesMember { to, member: Some(m), heuristic: true, .. }
+        if m == "Ping" && to == "App.Box")));
+    let expected: Vec<_> = (0..constructs.len())
+        .flat_map(|i| {
+            control.iter().cloned().map(move |mut edge| {
+                if let Edge::UsesMember { from_line, .. } = &mut edge {
+                    *from_line += i;
+                }
+                edge
+            })
+        })
+        .collect();
+    assert_eq!(settlement_edges(&constructs.join("\n")), expected);
+}
+
+#[test]
+fn foreach_settlement_ac_4_two_loop_orders_match_unknown_argument_and_receiver_controls() {
+    crate::test_process::run_test(None, || {
+        let known = "foreach (Box<Item> x in boxes) { receiver.Use(x); x.Ping(); }";
+        let unknown = "foreach (@Box<Other> x in others) { receiver.Use(x); x.Ping(); }";
+        assert_unknown_edges(&[known, unknown]);
+        assert_unknown_edges(&[unknown, known]);
+    })
+}
+
+#[test]
+fn foreach_settlement_ac_4_ordinary_siblings_match_unknown_controls_in_both_orders() {
+    crate::test_process::run_test(None, || {
+        let unknown = "foreach (@Box<Other> x in others) { receiver.Use(x); x.Ping(); }";
+        for ordinary in [
+            "{ Gadget x = null; receiver.Use(x); x.Ping(); }",
+            "foreach (Gadget x in gadgets) { receiver.Use(x); x.Ping(); }",
+        ] {
+            assert_unknown_edges(&[ordinary, unknown]);
+            assert_unknown_edges(&[unknown, ordinary]);
+        }
+    })
+}
+
+#[test]
+fn foreach_settlement_ac_4_six_three_loop_orders_match_complete_unknown_edge_records() {
+    crate::test_process::run_test(None, || {
+        let loops = [
+            "foreach (Box<Item> x in boxes) { receiver.Use(x); x.Ping(); }",
+            "foreach (Box<Gadget> x in gadgets) { receiver.Use(x); x.Ping(); }",
+            "foreach (@Box<Other> x in others) { receiver.Use(x); x.Ping(); }",
+        ];
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            assert_unknown_edges(&order.map(|i| loops[i]));
+        }
+    })
+}

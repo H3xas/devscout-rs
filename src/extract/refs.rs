@@ -4,7 +4,9 @@ use tree_sitter::Node;
 
 use super::delegate_args::delegate_argument_param_count;
 use super::point::Point;
-use super::text::{name_text, named_children, path_text, text};
+use super::text::{
+    csharp_arguments, name_text, path_text, semantic_named_children as named_children, text,
+};
 use super::types::{Fact, RefRecord, RegistrationRecord};
 
 // Unwraps nullable/array/alias-qualified wrappers,
@@ -112,7 +114,7 @@ fn type_argument_arity(node: Option<Node>, src: &[u8]) -> Option<usize> {
     let list = named_children(generic)
         .into_iter()
         .find(|c| c.kind() == "type_argument_list")?;
-    Some(text(list, src).bytes().filter(|b| *b == b',').count() + 1)
+    Some(super::text::semantic_comma_count(list, src) + 1)
 }
 
 // The TOP-LEVEL generic argument descriptors of a type node, or None when it
@@ -168,8 +170,8 @@ pub(super) fn generic_arg_descriptors(
 //     `name` field only, exactly like `base_type_identifier`: the
 //     qualifier is dropped.
 //   - `generic_name` -- the identifier text, `<`, each named child of its
-//     `type_argument_list` recursively descriptor'd and joined by `,` (no
-//     spaces), then `>`.
+//     `type_argument_list` recursively descriptor'd with comma-space
+//     separators, then `>`.
 //   - `identifier` -- `*` when the name is one of `type_params` (the
 //     enclosing method's or type's own type parameter), else the text.
 //   - `predefined_type` -- its own text (`string`, `int`, ...).
@@ -206,7 +208,7 @@ pub(super) fn type_descriptor(
                         .into_iter()
                         .map(|a| type_descriptor(Some(a), src, type_params))
                         .collect::<Vec<_>>()
-                        .join(",")
+                        .join(if node.has_error() { "," } else { ", " })
                 })
                 .unwrap_or_default();
             format!("{ident}<{args}>")
@@ -383,7 +385,7 @@ pub(super) fn invocation_arguments(node: Node) -> Option<Vec<Node>> {
     if args.kind() != "argument_list" {
         return None;
     }
-    Some(named_children(args))
+    Some(csharp_arguments(args))
 }
 
 pub(super) fn invocation_arg_count(node: Node) -> Option<usize> {

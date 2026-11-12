@@ -23,7 +23,7 @@ use super::text::text;
 /// The value of a `string` node, or of a `template_string` node with no
 /// `${}` substitution. `None` for any other node, for a damaged node, and for
 /// one of the three refused escape classes.
-pub(super) fn string_value(node: Node, src: &[u8]) -> Option<String> {
+pub(crate) fn string_value(node: Node, src: &[u8]) -> Option<String> {
     let template = match node.kind() {
         "string" => false,
         "template_string" if is_plain_template(node) => true,
@@ -38,6 +38,17 @@ pub(super) fn string_value(node: Node, src: &[u8]) -> Option<String> {
     }
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     decode(&units[1..units.len() - 1], template, &mut out)?;
+    String::from_utf16(&out).ok()
+}
+
+/// A property identifier's value for syntax classification. Displayed names
+/// can keep their source spelling while escaped constructors keep their kind.
+pub(crate) fn identifier_value(node: Node, src: &[u8]) -> Option<String> {
+    if node.kind() != "property_identifier" || node.has_error() || node.is_missing() {
+        return None;
+    }
+    let mut out = Vec::new();
+    decode(&node_units(node, src), false, &mut out)?;
     String::from_utf16(&out).ok()
 }
 

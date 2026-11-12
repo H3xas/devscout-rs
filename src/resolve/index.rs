@@ -5,7 +5,7 @@ use crate::graph::{
 };
 use std::collections::{HashMap, HashSet};
 
-use super::explicit_overloads::{readable_marks, ReadableMarks};
+use super::explicit_overloads::{effective_marks, refused_names, ReadableMarks};
 
 // ---------------------------------------------------------------------------
 // Def index.
@@ -83,6 +83,8 @@ pub struct MemberLists {
     pub fields: Vec<String>,
     /// Private property and field names, unioned across partial declarations.
     pub private_members: Vec<String>,
+    /// Names exposed by at least one declaration; private siblings cannot hide them.
+    pub accessible_members: HashSet<String>,
     /// Kept here for the same reason as `properties`/`fields`: a resolution
     /// input, never a serialized def field. Holds the (name, this_type,
     /// arity_min, arity_max) QUADRUPLES this def has already contributed, so a
@@ -343,10 +345,19 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
         });
     }
 
+    // Duplicate selection can discard a declaring file, so refusal must be
+    // complete before any marked overload enters the merge.
+    let refused = refused_names(fragments_by_file);
     for (file, frag) in fragments_by_file {
         for d in &frag.defs {
-            let marks = readable_marks(d);
             let def_key = (d.id.clone(), d.type_params.len());
+            let marks = effective_marks(d, &refused[&def_key]);
+            let accessible_members = d
+                .fields
+                .iter()
+                .chain(&d.properties)
+                .filter(|name| !d.private_members.contains(name))
+                .cloned();
             match qualified_name_and_arity_to_def.get(&def_key) {
                 None => {
                     let idx = defs.len();
@@ -368,6 +379,7 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         properties: d.properties.clone(),
                         fields: d.fields.clone(),
                         private_members: d.private_members.clone(),
+                        accessible_members: accessible_members.collect(),
                         extension_methods: Vec::new(),
                         bases: d.bases.clone(),
                         type_params: d.type_params.clone(),
@@ -408,6 +420,9 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                     }
                 }
                 Some(&idx) => {
+                    member_lists[idx]
+                        .accessible_members
+                        .extend(accessible_members);
                     // A partial class contributes its own members to the same
                     // record; first declaring file wins the order, later ones
                     // append what is new.
@@ -531,11 +546,6 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                             .insert(name.clone(), merged);
                     }
                     pair_overload_counts(&mut member_lists[idx], d);
-                    for name in &marks.unknown {
-                        if !member_lists[idx].unknown_explicit_names.contains(name) {
-                            member_lists[idx].unknown_explicit_names.push(name.clone());
-                        }
-                    }
                     // A UNION per NAME, same as `method_arities` just above:
                     // every declaring part's overloads are admitted. The one
                     // duplicate rule that looks at the mark is the partial
@@ -550,7 +560,12 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         let merged = member_lists[idx].method_params.entry(name).or_default();
                         for overload in overloads {
                             match merged.iter_mut().find(|o| {
-                                o.params == overload.params && o.type_params == overload.type_params
+                                o.params.len() == overload.params.len()
+                                    && o.params
+                                        .iter()
+                                        .zip(&overload.params)
+                                        .all(|(a, b)| super::descriptor_input::equivalent(a, b))
+                                    && o.type_params == overload.type_params
                             }) {
                                 Some(existing) if existing.explicit && !overload.explicit => {
                                     *existing = overload;

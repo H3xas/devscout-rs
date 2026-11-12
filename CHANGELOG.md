@@ -33,6 +33,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Displayed source composites and type descriptors use stable token spacing across comments.
+  Tight and spaced descriptors retain the same graph answers
+  ([C# constructs](docs/reference/csharp-constructs.md#directives-and-trivia)).
+- C# chained invocation references retain stable spelling across comments and source spacing.
+  TypeScript class purposes include each extends value with its own type arguments and separators.
+
+- The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
+  signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.
+  An offline policy check requires each workflow-published file to have a tier row.
+
 - Fragment caches use one numeric generation per release and a source-content build identity.
   A changed build refreshes the same pair; identical builds reuse unchanged inputs
   ([Storage](docs/reference/storage.md#fragment-release-generation-and-build-identity)).
@@ -53,11 +63,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `supporting_inputs` collection, and the reader refuses schema version 1
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
 - **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
-  yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
+  follow `a.M(…)`'s `bus-hop` rules; existing rows stay except for the guard exclusions below
   ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
-- **`Handle` and `Bind` are guard words.** A publish-method name whose first word is `Handle`
-  or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
-  helper emit no `bus-hop`.
+- **`Handle` and `Bind` are guard words.** They intentionally remove previously admitted member-call
+  hops such as `HandlePublish` and `BindSend`. `HandlerPublish` and `BindingSend` remain admitted
+  by the word rule ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
 
 ### Removed
 
@@ -67,8 +77,55 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- C# calls keep their target edges and argument positions when source arguments contain
+  undecodable bytes beside recoverable values or lambdas.
+
+- **`at` labels TypeScript and JavaScript class constructors as `constructor` in text and JSON.**
+  Static, computed and object methods keep `method` ([CLI reference](docs/reference/cli.md#at)).
+
+- `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
+  class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
+- `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
+  ([CLI reference](docs/reference/cli.md#at)).
+- Nested linked worktrees now map and read their own sources and stay outside the outer map;
+  the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
+
+- TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
+  Self-reference and packages without exports keep their existing resolution rules
+  ([module resolution](docs/reference/typescript-modules.md)).
+- [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
+  flag's effect and states that no flag drops `ext` edges.
+- `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
+  including nested names ([JSON reference](docs/reference/json-output.md#at)).
+- Angular structural expressions and explicit-template host bindings use the enclosing scope;
+  new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
+
+- [Concepts](docs/concepts.md#edges) distinguishes language answer shape and content stability,
+  with tested coverage highlights and links to the language support matrix.
+
+- Experimental `at` includes decorators across comments for classes, methods, fields and accessors
+  in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
+  ([JSON contract](docs/reference/json-output.md#at)).
+- Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
+  for that method across its parts, including duplicate retention and bus helper detection
+  ([C# binding](docs/reference/support-matrix.md)).
+- Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
+  A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
+- A private field or property in one duplicate C# type no longer hides a public same-named member
+  in another declaration
+  ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
+
+- **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
+  a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
+  `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Transport namespaces follow supported props, imports, targets and static conditions,
   including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
+- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
+  on narrow screens, with a caption beside the node and a leader to its dashed edge.
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
@@ -89,6 +146,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
   extracts.** They report `index-changed` there too. A `map` that fails before its first write
   leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
+- Angular structural keys without values preserve expression reads and local scope without false
+  template gaps or member reads at end of input or before `let`/`as`.
 - **A written transport type name reads its declaring type and class-base nested types.** A nested
   type with a catalogue type's name no longer gives a false transport fact.
 - A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
@@ -201,9 +260,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
   sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
   stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
-- **A `foreach` loop variable whose generic type the parser reads as a comparison now carries
-  that type.** In `foreach (Box<Item> x in xs)` the loop types `x` as `Box<Item>`, so the overload
-  C# selects binds precisely ([How names resolve](docs/explanation/resolution.md)).
+- **Generic `foreach` headers misread as comparisons have bounded type recovery.** Conflicting
+  or unrecovered same-name declarations settle to unknown independently of loop order
+  ([How names resolve](docs/explanation/resolution.md#type-argument-counts)).
 - **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
   both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
@@ -215,6 +274,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
 - Split-index repositories retain refreshed private status copies when Git compresses
   deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+- Links in the [stability ledger](docs/reference/stability.md) and historical changelog
+  resolve to the current documentation pages.
+- Malformed fact-export edges report errors from their matching kind, naming undeclared keys
+  in the [stream checker](docs/reference/fact-export.md#checking-a-stream).
+
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
 
 ### Security
 
@@ -1100,7 +1166,7 @@ them that way, and every `--json` answer says what it is and why.
 - **`schema_version` and per-row `why` on every `--json` answer.** `schema_version` is the
   first key of the object; every hit row carries a `why` naming the rule or tier that
   produced it, drawn from a closed vocabulary and derived from the edge the row came from.
-  [`docs/answer-contract.md`](docs/answer-contract.md) documents the shape per verb with a
+  [`docs/answer-contract.md`](docs/reference/json-output.md) documents the shape per verb with a
   worked example, and says that consumers should ignore unknown keys.
 - **Query telemetry behind `SCOUT_TELEMETRY=1`.** Each answered `find`/`refs`/`read`/`impact`/
   `tests` invocation appends one JSON line to `scout/log/queries.jsonl` under the artifact

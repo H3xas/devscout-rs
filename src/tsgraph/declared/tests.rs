@@ -5,9 +5,11 @@ use std::fs;
 mod dot_directories;
 mod escaped_specifiers;
 mod esm_package_entries;
+mod esm_refusal_reasons;
 mod extension_replacement;
 mod no_exports_subpaths;
 mod package_map_targets;
+mod workspace_member_exports;
 mod written_path_separators;
 
 struct Temp(crate::test_process::TestPath);
@@ -775,3 +777,6 @@ fn package_map_segments_ac_2_capture_root_keeps_the_edge_for_each_lookup() {
         ));
     })
 }
+
+#[path = "tests/unsupported_exact_name.rs"]
+mod unsupported_exact_name;

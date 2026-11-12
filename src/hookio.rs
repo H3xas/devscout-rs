@@ -42,6 +42,8 @@ type HookResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 const MIN_STDOUT_BYTES: usize = 256;
 
+mod diagnostics;
+
 // The `read` offer and the gate that admits it live in their own sibling file,
 // so the hook entry path keeps only the decision it is making.
 mod offer;
@@ -77,7 +79,10 @@ fn decode_and_handle(raw: &[u8], handler: fn(&JVal) -> HookResult<String>) -> St
         Ok(v) => v,
         Err(_) => return String::new(),
     };
-    handler(&input).unwrap_or_default()
+    handler(&input).unwrap_or_else(|error| {
+        diagnostics::report(error.as_ref());
+        String::new()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +433,19 @@ fn content_dedup(
         )?;
         Ok(None)
     };
-    attempt().unwrap_or(None)
+    attempt().unwrap_or_else(|error| {
+        diagnostics::report(error.as_ref());
+        None
+    })
+}
+
+fn initialized_root(path: &Path) -> HookResult<Option<PathBuf>> {
+    let Some(root) = repo::find_scout_root(path).and_then(|_| repo::resolve_root(path)) else {
+        return Ok(None);
+    };
+    // An ancestor can activate a nested worktree before it has a local read cache.
+    fs::create_dir_all(repo::scout_dir(&root))?;
+    Ok(Some(root))
 }
 
 // The read hook's decision: stub, cross-repo stub, fresh record, or stale-manifest note.
@@ -447,7 +464,7 @@ fn handle_read(input: &JVal) -> HookResult<String> {
         _ => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(Path::new(file_path)) {
+    let root = match initialized_root(Path::new(file_path))? {
         Some(r) => r,
         None => return Ok(String::new()),
     };
@@ -850,7 +867,7 @@ fn handle_bash(input: &JVal) -> HookResult<String> {
         None => return Ok(String::new()),
     };
 
-    let root = match repo::find_scout_root(&target.anchor_path) {
+    let root = match initialized_root(&target.anchor_path)? {
         Some(r) => r,
         None => return Ok(String::new()),
     };

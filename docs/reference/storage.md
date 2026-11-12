@@ -55,11 +55,11 @@ Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal c
 
 ## One owner per index
 
-The paths above are shared by every linked worktree of a repository, but the index is not. A `map` records the worktree that produced it, and a query asked from any other worktree reports `unknown` with reason `other-worktree` rather than an answer labelled `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one worktree also reuses no extracted fragment another worktree wrote: the fragment cache carries its owner too.
+The paths above are shared by every linked worktree of a repository, but the index is not. A `map` records the worktree that produced it, and a query asked from any other worktree reports `unknown` with reason `other-worktree` rather than an answer labelled `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one worktree also reuses no extracted fragment another worktree wrote: the fragment cache carries its owner too. Nested worktrees resolve to themselves and are excluded from the outer map, while sharing the index owned by the last mapper.
 
 The freshness record is written by atomic rename and before that is preceded by an in-progress marker, so a query racing a `map` — or reading after a crash — sees the previous generation intact or a run in flight, never a half-written pair. A `map` holds the lock above for the whole run, so two maps of one repository serialize instead of interleaving. The record is local to the repository; nothing about it is transmitted anywhere.
 
-Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location cannot be committed by accident.
+Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location is ignored when it is not already tracked.
 
 The compiler-fact artifact is described in [Compiler facts](../guides/compiler-facts.md), and the imported cross-repo edge set that `import-edges` writes beside the graph in [Cross-repo impact](../guides/cross-repo-impact.md).
 
@@ -72,6 +72,16 @@ Three stores live outside the repo:
 - **Hook debug output** — `<root>/.scout/debug.log`, appended to only while `SCOUT_DEBUG=1` or a `<root>/.scout/debug` entry turns it on.
 
 [Environment variables](environment.md) move the registry and the content database.
+
+## SQLite store admission and recovery
+
+Before opening `<root>/.scout/cache.db` or the resolved content database, devscout checks the owning Git worktree's index for the database and its `-wal` and `-shm` sidecars. A tracked path or tracked symlink component refuses that store before SQLite runs, including staged entries and files missing from disk. Symlink targets and linked worktrees use their own indexes. Ignoring an already tracked file does not untrack it.
+
+The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or relative `SCOUT_CONTENT_DB` may put it inside a repository; when both `HOME` and `SCOUT_CONTENT_DB` are unset it is `content.db` relative to the current directory. Those repository locations receive the same protection. An explicitly empty override keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely non-Git locations, keep their usual behavior. Git is required only for Git worktrees.
+
+`stats` and the age/session forms of `clear` return exit 1 with an actionable error on stdout. Hooks keep exit 0 and report refusal on stderr: a cache refusal leaves the tool result untouched; a content refusal skips cross-repository dedup only. If tracking cannot be established, `store tracking check failed` refuses the store too; check Git availability and repository metadata before retrying.
+
+Recovery is manual: stop processes using the store, remove the database and its named sidecars from the owning index (for example, `git rm --cached --ignore-unmatch -- .scout/cache.db .scout/cache.db-wal .scout/cache.db-shm`), then discard the untrusted copies and let devscout regenerate them. Use the resolved content database's paths for that store, and add an ignore rule to prevent tracking it again. Review and commit the index changes as appropriate. Devscout performs none of these recovery steps. Admission does not validate untracked bytes or defend against concurrent local path/index replacement.
 
 ## Ordering
 

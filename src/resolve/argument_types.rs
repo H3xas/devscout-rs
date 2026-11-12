@@ -109,9 +109,9 @@ pub(super) fn materialize(
 fn special_type(overloads: Option<&Vec<super::index::MethodOverloadParams>>) -> Option<String> {
     let overloads = overloads?;
     let first = overloads.first()?.params.first()?;
-    (overloads
-        .iter()
-        .all(|entry| entry.params.as_slice() == [first.as_str()]))
+    (overloads.iter().all(|entry| {
+        entry.params.len() == 1 && super::descriptor_input::equivalent(&entry.params[0], first)
+    }))
     .then(|| first.clone())
 }
 

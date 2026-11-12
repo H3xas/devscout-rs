@@ -64,7 +64,8 @@ Without compiler facts, a read of a private property or field from outside its d
 no precise edge to that type. This holds for a property or field that a class, struct or record
 declares. The lookup goes on to the in-graph bases, so a private `new` field or property hides no
 base member from outside. A read from inside the type, from a type nested in it, or from another
-part of a partial type keeps its precise edge.
+part of a partial type keeps its precise edge. A private member in one duplicate declaration does not
+suppress the read when another declaration exposes that name.
 One shape is decided by information the graph does not carry and binds the wrong side of an
 `inherits` edge: an `internal new` member hiding a public base member (only `public` counts as
 visible to a receiver other than `this`, so an `internal override` is a silent miss instead). It is
@@ -77,10 +78,15 @@ pinned as a known false positive in `fixtures/csharp-direction`.
 whichever of `Foo` and `Foo<T>` the index met first; a name with no declaration at that count keeps
 the count-blind answer. A name whose exact count is declared only outside the site's imports now
 answers through the same global-uniqueness step a type reference already uses, so a few such sites
-resolve elsewhere or turn external instead of binding the wrong count. Two shapes still read as no
-type arguments: a receiver typed from a `foreach` variable or a lambda parameter, whose element type
-is recorded without its arguments, and the bare `IFoo` of `class X : IFoo, IFoo<int>`, whose base
-list keeps one entry per name and carries the generic one.
+resolve elsewhere or turn external instead of binding the wrong count. Explicitly declared generic
+`foreach` receivers retain their type arguments, including bounded recovery of a `Box<Item>` header
+the parser reads as a comparison. Within a member, same-name declarations share one fact: agreeing
+types retain it; conflicting types or a recognized but unrecovered header make it unknown regardless
+of loop order, including beside an ordinary typed sibling. This uses the existing flat member table
+and construct visibility.
+Element-type inference for a `foreach` variable or lambda parameter still records the element type
+without its arguments. The bare `IFoo` of `class X : IFoo, IFoo<int>` also reads as no type arguments:
+its base list keeps one entry per name and carries the generic one.
 
 **A bare name written with type arguments skips same-named using aliases.** `Box<int>` searches
 ordinary types and imports at each namespace level, passing over aliases named `Box` at the site,
@@ -192,7 +198,7 @@ guide](../guides/compiler-facts.md#consuming-an-admitted-artifact).
 
 ## TypeScript imports
 
-TypeScript and JavaScript file-scope declarations, including declarations in a top-level IIFE body,
+TypeScript and JavaScript file-scope declarations, including declarations in recursively collected IIFE bodies,
 become definitions even when they are not exported. Calls, JSX tags and dispatch references to a
 definition that its file does not export resolve within the same file only, except for one binding.
 A definition that `export { <name> as default }` names counts as exported there. A default import
@@ -205,14 +211,18 @@ own name binds it as for any exported definition. A bare name shared by an expor
 a file-local definition resolves to the exported one; an exact `<file>#<name>` id can name the
 local definition. Manifest purposes still describe exports only.
 
-One narrow exception applies to a literal `require` binding declared directly in a top-level IIFE
-body. The binding is not a definition, and it never takes the name slot of a concrete declaration
-in a sibling of that wrapper. The concrete declaration keeps its own kind and span and stays
-`"local": true`. Inside its own wrapper, and in the wrappers nested in it, the binding also hides
-that name from references. Calls, constructors, dispatch arguments and JSX tags are all covered. A
-wrapper outside the binding keeps its own references, and so does a different name in the binding's
-wrapper. A nearer declaration or parameter that shadows the binding gets no special handling, and
-no general lexical resolution is attempted.
+Collected IIFE bodies have one narrow binding rule. A literal `require` binding declared directly
+in one of these bodies is not a definition and never takes a concrete declaration's retained name
+slot. For a bare reference, the innermost enclosing collected body that directly declares the name
+decides; bodies that do not declare it are skipped. A literal require in that body withholds the
+reference. A concrete declaration permits it only when its declaration extent matches the file's
+retained definition. Thus a nearer concrete declaration can restore references inside a
+require-bearing wrapper, but cannot send them to a same-name sibling's definition. The first
+concrete definition keeps its slot, and program declarations retain precedence over IIFE ones.
+Calls, identifier constructors, dispatch arguments and bare component JSX tags share this rule.
+Collected bodies include recursively discovered nested IIFEs; this does not extend collection to
+ordinary function or block bodies. Parameter, block and ordinary-function shadowing remain outside
+coverage, and no general lexical resolution is attempted.
 
 Import specifiers use the owning `tsconfig.json` chain's `paths`, `baseUrl` and declared
 `moduleResolution`, then the package and workspace rules that mode selects. A nested config that
@@ -341,12 +351,23 @@ leaks to sibling views. A dotted `this.name` bypasses a let declaration but reta
 binder behavior for references and older variable kinds. A keyed `this['name']` is always a
 component read. `$event` is local only to its event binding.
 
-The existing structural-directive adapter supplies embedded views to the same resolver. Its
-initializer expressions use the containing view, while its host and children use its embedded
-view. A plain template's host bindings use the containing view and its `let-` variables belong to
-the child view. Completing the structural grammar and general lexical/span conformance remains
-outside the built-in block scope contract; unmodeled inputs remain explicit refusals in the
-[oracle corpus](../../bench/angular-scope/README.md).
+Structural-directive microsyntax uses the containing view for each expression, before the new
+`let` and `as` locals apply. Thus `*ngIf="title as title"` reads the component's `title`, and
+`*ngFor="let item of item.children; trackBy: item.id"` reads the containing `item` at both
+expression sites. Export names such as `index as i` and `let item = $implicit` declare locals;
+they are not component reads. A visible enclosing local or reference still hides a component
+read in these expressions.
+
+The shorthand element's ordinary bindings and children use its embedded view:
+`<li *ngFor="let item of items" [title]="item">` binds its title to the new local. Explicit
+`ng-template` property and event bindings use the containing view, independent of attribute
+order, while its `let-` locals apply only to the inner body. For example,
+`<ng-template let-title [ngIf]="title">{{title}}</ng-template>` reads the component's `title`
+on the input and the local inside. Event-only `$event` and keyed `this` retain the rules above.
+Nested names restore the enclosing binding on exit; following text uses its containing view.
+These rules use the same Angular 18.2.x baseline and [oracle corpus](../../bench/angular-scope/README.md)
+as built-in blocks. General lexical/span conformance and unmodeled syntax retain their explicit
+refusal boundary.
 
 A site the index cannot bind is a `template_unsupported` row in graph.json, with one of six
 reasons: `control-flow-block`, `unparsed-expression`, `template-url-unresolved`,

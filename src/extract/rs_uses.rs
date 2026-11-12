@@ -1,3 +1,4 @@
+use super::text::{semantic_child, semantic_children, ChildMode};
 use std::collections::HashMap;
 
 use tree_sitter::Node;
@@ -63,8 +64,9 @@ pub(super) fn collect_uses(root: Node, src: &[u8]) -> UseFacts {
         if node.kind() == "mod_item" && frame.in_body {
             continue;
         }
-        let mut cursor = node.walk();
-        let children: Vec<Node> = node.named_children(&mut cursor).collect();
+        let children: Vec<Node> = semantic_children(node, ChildMode::Named)
+            .into_iter()
+            .collect();
         for child in children.into_iter().rev() {
             stack.push(Frame {
                 node: child,
@@ -110,9 +112,8 @@ fn child_context(frame: &Frame, src: &[u8], facts: &mut UseFacts) -> (String, Op
 }
 
 fn holds_use(block: Node) -> bool {
-    let mut cursor = block.walk();
-    let found = block
-        .named_children(&mut cursor)
+    let found = semantic_children(block, ChildMode::Named)
+        .into_iter()
         .any(|c| c.kind() == "use_declaration");
     found
 }
@@ -123,8 +124,9 @@ fn push_leaves(arg: Node, src: &[u8], scope: &str, block: Option<usize>, out: &m
     while let Some((node, prefix)) = stack.pop() {
         match node.kind() {
             "use_list" => {
-                let mut cursor = node.walk();
-                let children: Vec<Node> = node.named_children(&mut cursor).collect();
+                let children: Vec<Node> = semantic_children(node, ChildMode::Named)
+                    .into_iter()
+                    .collect();
                 for child in children.into_iter().rev() {
                     stack.push((child, prefix.clone()));
                 }
@@ -143,7 +145,7 @@ fn push_leaves(arg: Node, src: &[u8], scope: &str, block: Option<usize>, out: &m
             }
             "use_wildcard" => {
                 let mut path = prefix.clone();
-                if let Some(target) = node.named_child(0) {
+                if let Some(target) = semantic_child(node, 0, ChildMode::Named) {
                     match path_segments(target, src) {
                         Some(segs) => path.extend(segs),
                         None => continue,

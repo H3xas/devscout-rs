@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::ts_fragment_types::{TsBinding, TsDynamicImport, TsImport};
 use super::ts_string_value::{name_value, string_value};
 
@@ -25,7 +25,14 @@ pub(super) fn import_equals(stmt: Node, src: &[u8]) -> Option<TsImport> {
 }
 
 pub(super) fn export_equals(stmt: Node, src: &[u8]) -> Option<String> {
-    if stmt.kind() != "export_statement" || !text(stmt, src).starts_with("export =") {
+    let equals = if stmt.has_error() {
+        text(stmt, src).starts_with("export =")
+    } else {
+        let tokens = super::text::semantic_children(stmt, super::text::ChildMode::All);
+        tokens.first().is_some_and(|n| n.kind() == "export")
+            && tokens.get(1).is_some_and(|n| n.kind() == "=")
+    };
+    if stmt.kind() != "export_statement" || !equals {
         return None;
     }
     let value = stmt.child_by_field_name("value").or_else(|| {

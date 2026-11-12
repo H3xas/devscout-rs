@@ -11,6 +11,10 @@ use super::{
     LEVEL_IDS, MODIFIER_IDS, SCHEMA_VERSION, STATUS_IDS,
 };
 
+/// The characters a row id may hold, so the page anchor and every link to it
+/// need no escape.
+const ROW_ID_PATTERN: &str = "[a-z0-9-]+";
+
 pub(super) fn validate(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
     check_header(matrix, name)?;
     check_set(
@@ -163,6 +167,12 @@ fn check_groups(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
             ));
         }
         for row in &group.rows {
+            if !is_row_id(&row.id) {
+                return Err(Refusal::new(
+                    name,
+                    format!("row id {:?} does not match {}", row.id, ROW_ID_PATTERN),
+                ));
+            }
             if !rows.insert(row.id.as_str()) {
                 return Err(Refusal::new(name, format!("duplicate row {:?}", row.id)));
             }
@@ -170,6 +180,14 @@ fn check_groups(matrix: &SupportMatrix, name: &str) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// A row id the page can use as an anchor and a link target as it stands.
+fn is_row_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// One supporting-input descriptor: a stable id and label, exact suffixes no

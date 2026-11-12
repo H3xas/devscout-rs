@@ -36,6 +36,63 @@ pub(super) fn named_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
     node.named_children(&mut cursor).collect()
 }
 
+pub(super) fn csharp_arguments(argument_list: Node<'_>) -> Vec<Node<'_>> {
+    let mut cursor = argument_list.walk();
+    argument_list
+        .named_children(&mut cursor)
+        .filter(|child| child.kind() == "argument")
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ChildMode {
+    Named,
+    All,
+}
+
+pub(crate) fn semantic_children<'t>(parent: Node<'t>, mode: ChildMode) -> Vec<Node<'t>> {
+    let mut cursor = parent.walk();
+    let children: Vec<_> = match mode {
+        ChildMode::Named => parent.named_children(&mut cursor).collect(),
+        ChildMode::All => parent.children(&mut cursor).collect(),
+    };
+    if parent.has_error() || parent.is_missing() {
+        return children;
+    }
+    children
+        .into_iter()
+        .filter(|n| !comment_extra(*n))
+        .collect()
+}
+
+pub(crate) fn comment_extra(node: Node) -> bool {
+    node.is_extra() && matches!(node.kind(), "comment" | "line_comment" | "block_comment")
+}
+
+pub(crate) fn semantic_named_children(node: Node) -> Vec<Node> {
+    semantic_children(node, ChildMode::Named)
+}
+
+pub(crate) fn semantic_child(parent: Node, index: usize, mode: ChildMode) -> Option<Node> {
+    semantic_children(parent, mode).get(index).copied()
+}
+
+pub(super) fn semantic_comma_count(parent: Node, src: &[u8]) -> usize {
+    if parent.has_error() {
+        return text(parent, src).bytes().filter(|b| *b == b',').count();
+    }
+    let mut pending = vec![parent];
+    let mut commas = 0;
+    while let Some(node) = pending.pop() {
+        if node.child_count() == 0 {
+            commas += usize::from(node.kind() == ",");
+        } else {
+            pending.extend(semantic_children(node, ChildMode::All));
+        }
+    }
+    commas
+}
+
 pub(super) fn text(node: Node, src: &[u8]) -> String {
     crate::parse::node_text(node, src)
 }
@@ -64,7 +121,7 @@ pub(super) fn declared_name(node: Node, src: &[u8]) -> String {
 // that did not parse gets no token-built path, and its caller then keeps the
 // source text it recorded before, so a parse error can never earn a path the
 // raw text would not have matched.
-pub(super) fn token_path(node: Node, src: &[u8]) -> Option<String> {
+pub(crate) fn token_path(node: Node, src: &[u8]) -> Option<String> {
     // One gate for the whole subtree, checked before the walk for the reason
     // `push_path_tokens` gives below: this grammar reports an ERROR node as
     // an extra one, so a walk that decided per node would read a damaged
@@ -143,7 +200,7 @@ pub(super) fn namespace_level_types<'a>(root: Node<'a>) -> Vec<Node<'a>> {
 }
 
 fn collect_types<'a>(node: Node<'a>, types: &mut Vec<Node<'a>>) {
-    for child in named_children(node) {
+    for child in semantic_named_children(node) {
         if NAMESPACE_NODES.contains(&child.kind()) {
             let body = child.child_by_field_name("body").unwrap_or(child);
             collect_types(body, types);
@@ -156,18 +213,23 @@ fn collect_types<'a>(node: Node<'a>, types: &mut Vec<Node<'a>>) {
 }
 
 fn base_list_text(node: Node, src: &[u8]) -> String {
-    let Some(bases) = named_children(node)
+    let Some(bases) = semantic_named_children(node)
         .into_iter()
         .find(|c| c.kind() == "base_list")
     else {
         return String::new();
     };
-    let raw = text(bases, src);
+    let canonical = super::semantic_text::renderable(bases);
+    let raw = super::semantic_text::canonical_display(bases, src);
     let after_colon = match raw.strip_prefix(':') {
         Some(rest) => rest.trim_start(),
         None => raw.as_str(),
     };
-    collapse_whitespace(after_colon).trim().to_string()
+    if canonical {
+        after_colon.trim().to_string()
+    } else {
+        collapse_whitespace(after_colon).trim().to_string()
+    }
 }
 
 fn collapse_whitespace(s: &str) -> String {
@@ -188,7 +250,7 @@ fn collapse_whitespace(s: &str) -> String {
 }
 
 pub(super) fn is_private(node: Node, src: &[u8], kind: &str) -> bool {
-    let modifiers: Vec<String> = named_children(node)
+    let modifiers: Vec<String> = semantic_named_children(node)
         .into_iter()
         .filter(|c| c.kind() == "modifier")
         .map(|c| text(c, src))
@@ -203,13 +265,13 @@ pub(super) fn is_private(node: Node, src: &[u8], kind: &str) -> bool {
 }
 
 pub(super) fn is_public(node: Node, src: &[u8]) -> bool {
-    named_children(node)
+    semantic_named_children(node)
         .into_iter()
         .any(|c| c.kind() == "modifier" && text(c, src) == "public")
 }
 
 pub(super) fn is_override(node: Node, src: &[u8]) -> bool {
-    named_children(node)
+    semantic_named_children(node)
         .into_iter()
         .any(|c| c.kind() == "modifier" && text(c, src) == "override")
 }
@@ -217,7 +279,7 @@ pub(super) fn is_override(node: Node, src: &[u8]) -> bool {
 // `IFace.Member` declarations: member lookup on the declaring type never
 // finds them, only a receiver typed as the interface does.
 pub(super) fn is_explicit_implementation(node: Node) -> bool {
-    named_children(node)
+    semantic_named_children(node)
         .into_iter()
         .any(|c| c.kind() == "explicit_interface_specifier")
 }
@@ -234,7 +296,7 @@ fn public_method_names(node: Node, src: &[u8], kind: &str) -> Vec<String> {
     let Some(body) = node.child_by_field_name("body") else {
         return Vec::new();
     };
-    named_children(body)
+    semantic_named_children(body)
         .into_iter()
         .filter(|c| c.kind() == "method_declaration" && (kind == "interface" || is_public(*c, src)))
         .map(|c| strip_async_suffix(&declared_name(c, src)))

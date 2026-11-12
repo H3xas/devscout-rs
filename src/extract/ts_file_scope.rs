@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use super::point::{Extent, Point};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::ts_fragment_types::TsFragmentDef;
 use super::ts_purpose::{ts_declared_name, ts_pattern_names};
 use super::ts_string_value::string_value;
@@ -100,7 +100,9 @@ pub(super) fn require_spec(declarator: Node, src: &[u8]) -> Option<String> {
     if function.kind() != "identifier" || text(function, src) != "require" {
         return None;
     }
-    let first = value.child_by_field_name("arguments")?.named_child(0)?;
+    let first = named_children(value.child_by_field_name("arguments")?)
+        .into_iter()
+        .next()?;
     if first.kind() != "string" {
         return None;
     }
@@ -117,14 +119,14 @@ fn declaration_of(stmt: Node) -> Node {
 
 fn iife_body(mut expr: Node) -> Option<Node> {
     if expr.kind() == "parenthesized_expression" {
-        expr = expr.named_child(0)?;
+        expr = named_children(expr).into_iter().next()?;
     }
     if expr.kind() != "call_expression" {
         return None;
     }
     let mut callee = expr.child_by_field_name("function")?;
     if callee.kind() == "parenthesized_expression" {
-        callee = callee.named_child(0)?;
+        callee = named_children(callee).into_iter().next()?;
     }
     if !matches!(callee.kind(), "function_expression" | "arrow_function") {
         return None;
@@ -134,7 +136,7 @@ fn iife_body(mut expr: Node) -> Option<Node> {
 }
 
 fn statement_iife(stmt: Node) -> Option<Node> {
-    let expr = stmt.named_child(0)?;
+    let expr = named_children(stmt).into_iter().next()?;
     if expr.kind() == "assignment_expression" {
         iife_body(expr.child_by_field_name("right")?)
     } else {
@@ -164,39 +166,51 @@ fn bodies_at_level(container: Node) -> Vec<Node> {
     bodies
 }
 
-/// A literal `require` binding, scoped to the collected IIFE body that declares
-/// it. The binding never becomes a definition, and inside its own body it
-/// hides the bare name from a declaration elsewhere in the file.
-pub(super) struct RequireBindings {
-    ranges: HashMap<String, Vec<(usize, usize)>>,
+struct IifeBinding {
+    body: (usize, usize),
+    declaration: TsDecl,
 }
 
-impl RequireBindings {
+pub(super) struct IifeBindings {
+    by_name: HashMap<String, Vec<IifeBinding>>,
+}
+
+impl IifeBindings {
     fn new() -> Self {
         Self {
-            ranges: HashMap::new(),
+            by_name: HashMap::new(),
         }
     }
 
     fn record(&mut self, body: Node, src: &[u8]) {
-        let range = (body.start_byte(), body.end_byte());
+        let mut declarations = TsDecls::new();
+        for stmt in named_children(body) {
+            declarations.add_declaration(stmt, src, true);
+        }
+        // A repeated var declaration must not hide a literal require in the same body.
         for name in require_bound_names(body, src) {
-            let ranges = self.ranges.entry(name).or_default();
-            if !ranges.contains(&range) {
-                ranges.push(range);
+            if let Some(decl) = declarations.by_name.get_mut(&name) {
+                decl.require_bound = true;
             }
+        }
+        for (name, declaration) in declarations.by_name {
+            self.by_name.entry(name).or_default().push(IifeBinding {
+                body: (body.start_byte(), body.end_byte()),
+                declaration,
+            });
         }
     }
 
-    /// Whether `at` names a binding declared by a literal `require` in an IIFE
-    /// body that encloses it. Node offsets come from the same parse as the
-    /// recorded body ranges, so a same-line sibling is told apart from the
-    /// binding's own body.
-    pub(super) fn withholds(&self, name: &str, at: Node) -> bool {
-        let (start, end) = (at.start_byte(), at.end_byte());
-        self.ranges
-            .get(name)
-            .is_some_and(|ranges| ranges.iter().any(|&(s, e)| s <= start && end <= e))
+    pub(super) fn admits(&self, name: &str, at: Node, retained: Option<Extent>) -> bool {
+        let selected = self.by_name.get(name).and_then(|bindings| {
+            bindings
+                .iter()
+                .filter(|b| b.body.0 <= at.start_byte() && at.end_byte() <= b.body.1)
+                .max_by_key(|b| b.body.0)
+        });
+        selected.is_none_or(|binding| {
+            !binding.declaration.require_bound && retained == Some(binding.declaration.extent)
+        })
     }
 }
 
@@ -223,7 +237,7 @@ fn require_bound_names(body: Node, src: &[u8]) -> Vec<String> {
 pub(super) struct TsFileScope {
     pub program: TsDecls,
     pub iife: TsDecls,
-    pub require_bindings: RequireBindings,
+    pub iife_bindings: IifeBindings,
 }
 
 pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
@@ -232,12 +246,12 @@ pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
         top.add_declaration(declaration_of(stmt), src, true);
     }
     let mut iife = TsDecls::new();
-    let mut require_bindings = RequireBindings::new();
+    let mut iife_bindings = IifeBindings::new();
     let mut pending = bodies_at_level(program);
     while !pending.is_empty() {
         pending.sort_by_key(Node::start_byte);
         let body = pending.remove(0);
-        require_bindings.record(body, src);
+        iife_bindings.record(body, src);
         for stmt in named_children(body) {
             // A require-bound declarator never becomes a definition, so it
             // must not reserve the first-wins slot of a same-name concrete
@@ -249,7 +263,7 @@ pub(super) fn file_scope_decls(program: Node, src: &[u8]) -> TsFileScope {
     TsFileScope {
         program: top,
         iife,
-        require_bindings,
+        iife_bindings,
     }
 }
 

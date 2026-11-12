@@ -40,6 +40,18 @@ then runs the same live comparison;
 `--check-docs` checks the published baseline and scope rules. Contract rejection tests run
 with `node --test bench/angular-scope/check.test.mjs`.
 
+The structural-expression cohort is revision 2 in `corpus/structural-manifest.json` and
+`corpus/structural.json`. It extends the same live oracle with 20 positive shorthand and explicit
+`ng-template` cases, including same-name declarations, export identities, multiline reads,
+attribute ordering, enclosing declarations and scope exit. The original 151-template manifest,
+source hashes and baseline remain frozen. The combined digest binds both manifests; missing,
+modified or refused positive cases fail `--check` and `--check-ci`. The named Rust integration test
+`angular_expression_scope_ac_4_live_shared_check` invokes that same live check explicitly:
+
+```sh
+cargo test --test cli_angular_templates angular_expression_scope_ac_4_ -- --ignored
+```
+
 The refusal ledger lists individual inputs and regions by content digest, concrete internal
 reason and the existing `unparsed-expression` diagnostic. Refused regions emit no occurrences
 or member rows. Unmodeled defer triggers, ICU text and malformed/broader lexical forms stay
