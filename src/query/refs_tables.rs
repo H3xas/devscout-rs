@@ -198,7 +198,9 @@ impl<R> Default for Table<R> {
     }
 }
 
-/// The five TS-family tables of one direction, in their fixed order. Each is
+/// The five TS-family tables of one direction, in their fixed order.
+///
+/// Each is
 /// rendered, and joins `--json`, only when its own total is non-zero, so an
 /// answer with no TS edge keeps the bytes it had before these tables existed.
 #[derive(Debug, Clone, PartialEq)]

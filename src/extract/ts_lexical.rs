@@ -16,6 +16,7 @@ struct Collector<'a> {
     legacy: usize,
     iife_bodies: &'a HashSet<usize>,
     iife_scopes: HashSet<usize>,
+    opaque_scopes: HashSet<usize>,
 }
 
 impl Collector<'_> {
@@ -64,6 +65,29 @@ impl Collector<'_> {
         scope
     }
 
+    fn indexable(&self, mut scope: usize) -> bool {
+        loop {
+            if self.opaque_scopes.contains(&scope) {
+                return false;
+            }
+            match self.facts.scopes[scope].parent {
+                Some(parent) => scope = parent,
+                None => return true,
+            }
+        }
+    }
+
+    fn namespace(&mut self, node: Node, parent: usize, path: &str) {
+        if let Some(name) = node.child_by_field_name("name") {
+            self.bind(parent, text(name, self.src), TsLexicalTarget::Blocked);
+        }
+        let scope = self.frame(node, Some(parent), true);
+        self.opaque_scopes.insert(scope);
+        for child in children(node) {
+            self.visit(child, scope, path);
+        }
+    }
+
     fn declaration(
         &mut self,
         node: Node,
@@ -79,7 +103,7 @@ impl Collector<'_> {
             .iter()
             .position(|d| d.name == name && d.start_at == Some(start) && d.end_at == Some(end));
         let key = retained.or_else(|| {
-            if scope == 0 || name.is_empty() {
+            if scope == 0 || name.is_empty() || !self.indexable(scope) {
                 return None;
             }
             let key = self.defs.len();
@@ -134,7 +158,7 @@ impl Collector<'_> {
                     v.name == name && v.start_at == Some(start) && v.end_at == Some(end)
                 });
                 let key = retained.or_else(|| {
-                    if scope == 0 {
+                    if scope == 0 || !self.indexable(scope) {
                         return None;
                     }
                     let key = self.defs.len();
@@ -206,10 +230,11 @@ impl Collector<'_> {
     fn visit(&mut self, node: Node, mut scope: usize, path: &str) {
         let kind = node.kind();
         if matches!(kind, "internal_module" | "module") {
-            if let Some(name) = node.child_by_field_name("name") {
-                self.bind(scope, text(name, self.src), TsLexicalTarget::Blocked);
-            }
+            self.namespace(node, scope, path);
             return;
+        }
+        if kind == "import_statement" && !self.indexable(scope) {
+            self.facts.scopes[scope].uncertain = true;
         }
         if matches!(kind, "lexical_declaration" | "variable_declaration") {
             self.variables(node, scope, path);
@@ -402,6 +427,7 @@ pub(super) fn collect(
         legacy,
         iife_bodies,
         iife_scopes: HashSet::new(),
+        opaque_scopes: HashSet::new(),
     };
     c.frame(program, None, true);
     for import in imports {

@@ -223,3 +223,18 @@ fn nested_declarations_ac_6_uncertain_identifier_spelling_and_dynamic_scope_refu
     let f = fragment("function work() {} with (object) { work(); } work();");
     assert_eq!(targets(&f), vec![("call".into(), "work".into(), 1)]);
 }
+
+#[test]
+fn nested_declarations_ac_6_namespace_bindings_block_without_adding_definitions() {
+    let f = fragment("import {work} from './source'; namespace Box { const work = () => {}; work(); function Inner() { work(); } } namespace Other { work(); } work();");
+    assert!(f.defs.is_empty(), "{:?}", f.defs);
+    assert_eq!(
+        targets(&f),
+        vec![("call".into(), "import:work".into(), 1); 2]
+    );
+    let f = fragment(
+        "import {work} from './source'; namespace Box { { var work = () => {}; } work(); } work();",
+    );
+    assert!(f.defs.is_empty(), "{:?}", f.defs);
+    assert_eq!(targets(&f), vec![("call".into(), "import:work".into(), 1)]);
+}
