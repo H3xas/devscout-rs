@@ -6,6 +6,10 @@
 //! fixture directory is excluded from `--scan` itself, so its JSON content
 //! can stay realistic without tripping the checks it demonstrates.
 
+#[allow(dead_code)]
+#[path = "../src/test_process.rs"]
+mod test_process;
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -101,7 +105,7 @@ fn edit_naming_a_resolver_step_is_allowed() {
 
 fn run_scope_contract(case: &str) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let out = Command::new("python3")
+    let out = test_process::clean_command("python3")
         .arg("-B")
         .arg(root.join("tests/comment_hygiene_scope.py"))
         .arg("--scanner")
