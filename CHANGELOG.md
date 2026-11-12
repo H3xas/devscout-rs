@@ -33,6 +33,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Displayed source composites and type descriptors use stable token spacing across comments.
+  Tight and spaced descriptors retain the same graph answers
+  ([C# constructs](docs/reference/csharp-constructs.md#directives-and-trivia)).
+- C# chained invocation references retain stable spelling across comments and source spacing.
+  TypeScript class purposes include each extends value with its own type arguments and separators.
+
 - The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
   signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.
   An offline policy check requires each workflow-published file to have a tier row.
@@ -57,11 +63,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `supporting_inputs` collection, and the reader refuses schema version 1
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
 - **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
-  yield the same `bus-hop` rows as `a.M(…)`, and every existing row stays
+  follow `a.M(…)`'s `bus-hop` rules; existing rows stay except for the guard exclusions below
   ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
-- **`Handle` and `Bind` are guard words.** A publish-method name whose first word is `Handle`
-  or `Bind` no longer counts as a dispatch. A `Bind…Send…` setup call and a `Handle…` consume
-  helper emit no `bus-hop`.
+- **`Handle` and `Bind` are guard words.** They intentionally remove previously admitted member-call
+  hops such as `HandlePublish` and `BindSend`. `HandlerPublish` and `BindingSend` remain admitted
+  by the word rule ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
 
 ### Removed
 

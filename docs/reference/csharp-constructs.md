@@ -252,7 +252,7 @@ fixture must keep compiling) and re-measure every row whose node kind changed.
 | `#if` inside an expression chain | `preproc_if` inside an expression | none | must | produces | precise member | `fixtures/preproc` | asserted elsewhere (extractor unit tests) |
 | `#region` / `#endregion` | `preproc_region`, `preproc_endregion` | none | must-not | n-a (correct) | — | `Preprocessor.cs` | — |
 | `#nullable`, `#pragma`, `#line`, `#warning` | `preproc_nullable`, `preproc_pragma`, `preproc_line`, `preproc_warning` | none | must-not | n-a (correct; `#line` does not move attribution) | — | `Preprocessor.cs` | — |
-| Line, block, and XML doc comments | `comment` | none | must-not | n-a (correct) | — | `StringsAndTrivia.cs` | — |
+| Line, block, and XML doc comments | `comment` | none | must-not | asserted: ordinary interior comments and source spacing at supported token boundaries preserve facts; intentional purpose/documentation attachment is unchanged | [fixture insertion comparison](../../src/extract/tests/comment_extras/insertion.rs) | `StringsAndTrivia.cs`, `TypeKinds.cs` | [child streams and recovery](../../src/extract/tests/comment_extras/children.rs) |
 | `<see cref="X"/>` in doc comments | `comment` | none | may | n-a | — | `StringsAndTrivia.cs` | — |
 | Code inside a comment, string, or raw string | `comment`, `string_literal`, `raw_string_literal` | none | must-not | n-a (correct: no ghost symbol anywhere in the graph) | — | `StringsAndTrivia.cs` | — |
 | Verbatim, interpolated, raw, u8, char literals | `verbatim_string_literal`, `raw_string_literal`, `string_literal` | none | must-not | n-a (correct; holes are the row above) | — | `StringsAndTrivia.cs` | — |

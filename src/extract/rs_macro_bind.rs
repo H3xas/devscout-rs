@@ -1,3 +1,4 @@
+use super::text::{semantic_children, ChildMode};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -75,15 +76,15 @@ pub(super) fn is_statement(invocation: Node) -> bool {
 pub(super) fn tree_names(invocation: Node, src: &[u8]) -> TreeNames {
     let mut names = TreeNames::default();
     let mut stack: Vec<Node> = Vec::new();
-    let mut cursor = invocation.walk();
-    for child in invocation.named_children(&mut cursor) {
+    for child in semantic_children(invocation, ChildMode::Named).into_iter() {
         if child.kind() == "token_tree" {
             stack.push(child);
         }
     }
     while let Some(tree) = stack.pop() {
-        let mut cursor = tree.walk();
-        let tokens: Vec<Node> = tree.children(&mut cursor).collect();
+        let tokens: Vec<Node> = semantic_children(tree, ChildMode::All)
+            .into_iter()
+            .collect();
         let level = Level {
             tokens: &tokens,
             fields: struct_body(tree, src),
@@ -189,8 +190,7 @@ impl Level<'_, '_> {
                 self.add(names, text, false);
             }
             if node.kind() == "token_tree" {
-                let mut cursor = node.walk();
-                stack.extend(node.children(&mut cursor));
+                stack.extend(semantic_children(node, ChildMode::All));
             }
         }
     }

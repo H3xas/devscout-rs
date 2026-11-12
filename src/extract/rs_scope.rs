@@ -1,3 +1,4 @@
+use super::text::{semantic_child, semantic_children, ChildMode};
 use std::collections::HashSet;
 
 use tree_sitter::Node;
@@ -53,15 +54,13 @@ pub(super) fn body_locals(node: Node, src: &[u8]) -> HashSet<String> {
             }
         }
         if current.kind() == "closure_parameters" {
-            let mut cursor = current.walk();
-            for child in current.named_children(&mut cursor) {
+            for child in semantic_children(current, ChildMode::Named).into_iter() {
                 if child.kind() != "parameter" {
                     bindings(child, src, &mut names);
                 }
             }
         }
-        let mut cursor = current.walk();
-        for child in current.named_children(&mut cursor) {
+        for child in semantic_children(current, ChildMode::Named).into_iter() {
             if child.kind() != "function_item" {
                 stack.push(child);
             }
@@ -87,8 +86,7 @@ pub(super) fn bindings(pattern: Node, src: &[u8], names: &mut HashSet<String>) {
             "scoped_identifier" | "range_pattern" | "field_identifier" => {}
             "tuple_struct_pattern" | "struct_pattern" => {
                 let ty = node.child_by_field_name("type").map(|t| t.id());
-                let mut cursor = node.walk();
-                for child in node.named_children(&mut cursor) {
+                for child in semantic_children(node, ChildMode::Named).into_iter() {
                     if Some(child.id()) != ty {
                         stack.push(child);
                     }
@@ -96,16 +94,14 @@ pub(super) fn bindings(pattern: Node, src: &[u8], names: &mut HashSet<String>) {
             }
             "match_pattern" => {
                 let condition = node.child_by_field_name("condition").map(|c| c.id());
-                let mut cursor = node.walk();
-                for child in node.named_children(&mut cursor) {
+                for child in semantic_children(node, ChildMode::Named).into_iter() {
                     if Some(child.id()) != condition {
                         stack.push(child);
                     }
                 }
             }
             _ => {
-                let mut cursor = node.walk();
-                for child in node.named_children(&mut cursor) {
+                for child in semantic_children(node, ChildMode::Named).into_iter() {
                     stack.push(child);
                 }
             }
@@ -117,8 +113,7 @@ pub(super) fn bindings(pattern: Node, src: &[u8], names: &mut HashSet<String>) {
 /// import a statement macro of the block may expand to.
 pub(super) fn block_items(block: Node, src: &[u8]) -> Vec<String> {
     let mut out = macro_items(block, src);
-    let mut cursor = block.walk();
-    for child in block.named_children(&mut cursor) {
+    for child in semantic_children(block, ChildMode::Named).into_iter() {
         if BLOCK_ITEM_KINDS.contains(&child.kind()) {
             if let Some(name) = child.child_by_field_name("name") {
                 let text = parse::node_text(name, src);
@@ -134,12 +129,10 @@ pub(super) fn block_items(block: Node, src: &[u8]) -> Vec<String> {
 /// among them: only what a token tree may declare.
 pub(super) fn macro_items(container: Node, src: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
-    let mut cursor = container.walk();
-    for child in container.named_children(&mut cursor) {
+    for child in semantic_children(container, ChildMode::Named).into_iter() {
         let invocation = match child.kind() {
             "macro_invocation" => Some(child),
-            "expression_statement" => child
-                .named_child(0)
+            "expression_statement" => semantic_child(child, 0, ChildMode::Named)
                 .filter(|c| c.kind() == "macro_invocation"),
             _ => None,
         };
@@ -160,12 +153,10 @@ pub(super) fn macro_scopes(root: Node, src: &[u8]) -> Vec<String> {
     let mut stack = vec![(root, String::new())];
     while let Some((container, scope)) = stack.pop() {
         let mut opaque = false;
-        let mut cursor = container.walk();
-        for child in container.named_children(&mut cursor) {
+        for child in semantic_children(container, ChildMode::Named).into_iter() {
             let invocation = match child.kind() {
                 "macro_invocation" => Some(child),
-                "expression_statement" => child
-                    .named_child(0)
+                "expression_statement" => semantic_child(child, 0, ChildMode::Named)
                     .filter(|c| c.kind() == "macro_invocation"),
                 _ => None,
             };
@@ -200,8 +191,7 @@ pub(super) fn generic_names(item: Node, src: &[u8]) -> Vec<String> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    let mut cursor = params.walk();
-    for child in params.named_children(&mut cursor) {
+    for child in semantic_children(params, ChildMode::Named).into_iter() {
         if matches!(child.kind(), "type_parameter" | "const_parameter") {
             if let Some(name) = child.child_by_field_name("name") {
                 out.push(parse::node_text(name, src).to_string());

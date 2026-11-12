@@ -266,3 +266,52 @@ fn lossy_call_arguments_ac_3_unsupported_lambda_callees_still_abstain() {
         }
     }
 }
+
+#[test]
+fn lossy_call_arguments_ac_3_comments_and_error_siblings_keep_counts_and_slots() {
+    let source = String::from_utf8_lossy(b"class Host { Registrar reg; void Run() { reg.Register(\xff /* a */ 1, \xfe /* b */ x => x.Configure(), \xff /* c */ 2); } }");
+    let clean = extract_src(&source.replace('\u{fffd}', ""));
+    let damaged = extract_src(&source);
+    let clean_register = clean
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Register"))
+        .unwrap();
+    let damaged_register = damaged
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Register"))
+        .unwrap();
+    assert_eq!(clean_register.arg_count, Some(3));
+    assert_eq!(clean_register.arg_types.as_ref().unwrap().len(), 3);
+    assert_eq!(
+        clean_register.lambda_arg_arity,
+        Some(vec![None, Some(1), None])
+    );
+    assert_eq!(damaged_register.arg_count, clean_register.arg_count);
+    assert_eq!(damaged_register.arg_types, clean_register.arg_types);
+    assert_eq!(
+        damaged_register.lambda_arg_arity,
+        clean_register.lambda_arg_arity
+    );
+    assert_eq!(
+        damaged_register.lambda_arg_shape,
+        clean_register.lambda_arg_shape
+    );
+    let clean_configure = clean
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Configure"))
+        .unwrap();
+    let damaged_configure = damaged
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Configure"))
+        .unwrap();
+    let slot = clean_configure.receiver_lambda.as_ref().unwrap();
+    assert_eq!((slot.arg_count, slot.arg_index), (3, 1));
+    assert_eq!(
+        damaged_configure.receiver_lambda,
+        clean_configure.receiver_lambda
+    );
+}

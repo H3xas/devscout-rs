@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::qualifiers::MEMBER_SCOPE_NODES;
 use super::receivers::{add_fact, recovered_generic_fact, FactTable};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::types::Fact;
 
 // ---------------------------------------------------------------------------

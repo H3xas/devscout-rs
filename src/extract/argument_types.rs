@@ -2,7 +2,7 @@ use tree_sitter::Node;
 
 use super::qualifiers::{member_name_text, resolve_member_qualifier, Scope};
 use super::refs::{invocation_arguments, type_descriptor};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::types::{ArgTypeRecord, Fact, RefRecord};
 
 pub(super) fn stamp_arg_types(
@@ -39,10 +39,9 @@ fn argument_type(
     if argument.child_by_field_name("name").is_some() {
         return None;
     }
-    let raw = text(argument, src);
-    if ["ref ", "out ", "in "]
-        .iter()
-        .any(|prefix| raw.trim_start().starts_with(prefix))
+    if super::text::semantic_children(argument, super::text::ChildMode::All)
+        .first()
+        .is_some_and(|n| matches!(n.kind(), "ref" | "out" | "in"))
     {
         return None;
     }
@@ -119,7 +118,7 @@ fn fact_type(fact: Fact) -> Option<ArgTypeRecord> {
     let mut descriptor = fact.type_name;
     if let Some(args) = fact.args {
         descriptor.push('<');
-        descriptor.push_str(&args.join(","));
+        descriptor.push_str(&args.join(", "));
         descriptor.push('>');
     }
     if fact.is_array {

@@ -11,7 +11,10 @@ use super::refs::{
     base_type_identifier, generic_arg_descriptors, member_qualifier_info, type_descriptor,
     type_parameter_names,
 };
-use super::text::{declared_name, is_explicit_implementation, named_children, path_text, text};
+use super::text::{
+    declared_name, is_explicit_implementation, path_text,
+    semantic_named_children as named_children, text,
+};
 use super::types::Fact;
 
 // ---------------------------------------------------------------------------

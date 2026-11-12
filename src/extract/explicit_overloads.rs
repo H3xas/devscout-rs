@@ -1,6 +1,8 @@
 use tree_sitter::Node;
 
-use super::text::{declared_name, is_explicit_implementation, named_children};
+use super::text::{
+    declared_name, is_explicit_implementation, semantic_named_children as named_children,
+};
 
 /// Per method name, the ascending positions of this declaration's explicit
 /// interface implementations in that name's `methodParams` overload list.

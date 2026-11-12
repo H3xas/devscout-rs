@@ -16,8 +16,8 @@ use super::refs::{
     record_base_list, record_single_type, registration_fact, type_parameter_names,
 };
 use super::text::{
-    declared_name, format_segments, named_children, namespace_level_types, new_parser, path_text,
-    text, type_kind_label, type_segment_parts, SegmentParts,
+    declared_name, format_segments, namespace_level_types, new_parser, path_text,
+    semantic_named_children as named_children, type_kind_label, type_segment_parts, SegmentParts,
 };
 use super::type_arity_facts::stamp_written_type_args;
 use super::type_defs::{record_enum_members, record_type_def, record_using};
@@ -64,9 +64,8 @@ fn strip_null_forgiving(receiver: Node) -> Node {
         return receiver;
     }
     let has_bang = {
-        let mut cursor = receiver.walk();
-        let found = receiver
-            .children(&mut cursor)
+        let found = super::text::semantic_children(receiver, super::text::ChildMode::All)
+            .into_iter()
             .any(|c| !c.is_named() && c.kind() == "!");
         found
     };
@@ -476,20 +475,10 @@ fn walk<'a>(
                     {
                         push_member_ref(
                             &mut out.refs,
-                            // The qualifier's OWN source text ("a.B()",
-                            // "Repo.Load()", ...) rather than a name that
-                            // could coincidentally collide with a real
-                            // type: an invocation_expression's span always
-                            // ends at its own closing ')', a character no
-                            // C# identifier or dotted type name can ever
-                            // contain, so `push_member_ref`'s `name`/
-                            // `qualified` split can never accidentally
-                            // resolve as a real def. `receiver_type` stays
-                            // `None` (a call-shaped Fact, not a resolved
-                            // type) -- resolution goes through the same
-                            // one-hop `method_returns` path a `var x =
-                            // Q.M()` local already uses.
-                            &text(qn, src),
+                            // The closing ')' keeps the canonical invocation
+                            // and its last-dot suffix from binding as a type;
+                            // the structural call fact supplies the return hop.
+                            &super::semantic_text::canonical_call_surrogate(qn, src),
                             m.clone(),
                             Point::start_of(node),
                             ns.to_string(),

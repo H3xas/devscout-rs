@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use super::point::{Extent, Point};
-use super::text::{named_children, text};
+use super::text::{semantic_named_children as named_children, text};
 use super::ts_fragment_types::TsFragmentDef;
 use super::ts_purpose::{ts_declared_name, ts_pattern_names};
 use super::ts_string_value::string_value;
@@ -100,7 +100,9 @@ pub(super) fn require_spec(declarator: Node, src: &[u8]) -> Option<String> {
     if function.kind() != "identifier" || text(function, src) != "require" {
         return None;
     }
-    let first = value.child_by_field_name("arguments")?.named_child(0)?;
+    let first = named_children(value.child_by_field_name("arguments")?)
+        .into_iter()
+        .next()?;
     if first.kind() != "string" {
         return None;
     }
@@ -117,14 +119,14 @@ fn declaration_of(stmt: Node) -> Node {
 
 fn iife_body(mut expr: Node) -> Option<Node> {
     if expr.kind() == "parenthesized_expression" {
-        expr = expr.named_child(0)?;
+        expr = named_children(expr).into_iter().next()?;
     }
     if expr.kind() != "call_expression" {
         return None;
     }
     let mut callee = expr.child_by_field_name("function")?;
     if callee.kind() == "parenthesized_expression" {
-        callee = callee.named_child(0)?;
+        callee = named_children(callee).into_iter().next()?;
     }
     if !matches!(callee.kind(), "function_expression" | "arrow_function") {
         return None;
@@ -134,7 +136,7 @@ fn iife_body(mut expr: Node) -> Option<Node> {
 }
 
 fn statement_iife(stmt: Node) -> Option<Node> {
-    let expr = stmt.named_child(0)?;
+    let expr = named_children(stmt).into_iter().next()?;
     if expr.kind() == "assignment_expression" {
         iife_body(expr.child_by_field_name("right")?)
     } else {
