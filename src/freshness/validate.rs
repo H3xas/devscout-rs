@@ -388,7 +388,6 @@ fn budget(published: &Record, root: &Path) -> Validation {
 
 /// The manifest artifact's path, matching `manifest.json`'s own resolution
 /// beside the record.
-#[must_use]
 pub fn manifest_artifact_path(root: &Path) -> std::io::Result<PathBuf> {
     Ok(record::state_dir(root)?.join(layout::MANIFEST_FILE))
 }

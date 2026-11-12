@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::fixture::{self, Fixture};
 use devscout_rs::freshness::record::{sha256_hex, ArtifactIdentity};
 use std::{
