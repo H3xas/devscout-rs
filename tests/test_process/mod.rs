@@ -14,11 +14,10 @@ pub use shared::*;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
-use std::process::{Child, Command, Output};
+use std::process::Output;
 use std::time::{Duration, Instant};
 
-pub fn wait_with_output_deadline(mut child: Child, limit: Duration) -> Output {
+pub fn wait_with_output_deadline(mut child: TestChild, limit: Duration) -> Output {
     fn reader(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
@@ -44,10 +43,12 @@ pub fn wait_with_output_deadline(mut child: Child, limit: Duration) -> Output {
         std::thread::sleep(Duration::from_millis(20));
     };
     drop(stdin);
+    let stdout = stdout.join();
+    let stderr = stderr.join();
     let output = Output {
         status,
-        stdout: stdout.join().expect("join stdout reader"),
-        stderr: stderr.join().expect("join stderr reader"),
+        stdout: stdout.expect("join stdout reader"),
+        stderr: stderr.expect("join stderr reader"),
     };
     assert!(
         !timed_out,
@@ -58,27 +59,19 @@ pub fn wait_with_output_deadline(mut child: Child, limit: Duration) -> Output {
 }
 
 pub(crate) fn is_inherited_scout_name(name: &OsStr) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        name.as_bytes().starts_with(b"SCOUT_")
-    }
-    #[cfg(not(unix))]
-    {
-        name.to_str().is_some_and(|text| text.starts_with("SCOUT_"))
-    }
+    inherited_name_starts_with(name, b"SCOUT_")
 }
 
 /// An empty folder for the `HOME` of one start.
 ///
 /// The shared rule keeps two starts of one run apart, so no start reads a
 /// store that another start wrote.
-fn fresh_home() -> PathBuf {
+fn fresh_home() -> TestPath {
     shared::fresh_dir("devscout-test-home")
 }
 
 /// A devscout start with the inherited environment cleaned.
-pub fn devscout_command() -> Command {
+pub fn devscout_command() -> TestCommand {
     devscout_command_from(&env::vars_os().collect::<Vec<_>>())
 }
 
@@ -87,13 +80,12 @@ pub fn devscout_command() -> Command {
 ///
 /// A value that the caller sets on the returned command wins, because a later
 /// `env` call replaces the one set here.
-pub fn devscout_command_from(vars: &[(OsString, OsString)]) -> Command {
+pub fn devscout_command_from(vars: &[(OsString, OsString)]) -> TestCommand {
     let mut command = clean_command_from(env!("CARGO_BIN_EXE_devscout"), vars);
     for (name, _) in vars {
         if is_inherited_scout_name(name) {
             command.env_remove(name);
         }
     }
-    command.env("HOME", fresh_home());
-    command
+    TestCommand::new(command)
 }

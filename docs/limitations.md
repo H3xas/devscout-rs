@@ -2,14 +2,14 @@
 
 Known, rather than hidden. One line per limit; each links the page that details it.
 
-- TypeScript and JavaScript file-scope declarations and declarations in recursively collected IIFE bodies are indexed.
+- TypeScript and JavaScript file-scope declarations, recursively collected IIFE bodies and nested function/component declarations are indexed.
   The edges of one that its file does not export stay in the same file.
   A default import binds one that its file names in either default-export form.
   Only `export default <name>` leaves the declaration file-private by its own name;
   `export { <name> as default }` exports it, and an exported definition wins a bare-name tie:
   [TypeScript imports](explanation/resolution.md#typescript-imports).
-- A literal `require` binding in a collected IIFE body is not a definition. The innermost enclosing collected body that directly declares a bare name decides its references: a literal require withholds them, and a concrete declaration permits them only if it owns the file's retained definition. Parameter, block and ordinary-function shadowing remain outside coverage: [TypeScript imports](explanation/resolution.md#typescript-imports).
-- TypeScript references cover imports, calls, JSX tags and dispatches only; declared module modes resolve repository workspace packages, but external dependencies and unrecorded `require()` forms remain outside the graph, a change to a package `extends` or an array `extends` is not seen, after an edit of a configuration input that Git ignores a query before the next `map` can read `fresh`, `map` does not see an edit behind a configuration file that is a symbolic link, and JavaScript query answers have no separate parity measurement: [TypeScript modules](reference/typescript-modules.md).
+- A literal `require` binding in a collected IIFE body is not a definition. Lexical bindings decide references; parameters and uncertain or conflicting bindings block outer/import fallback. New member and namespace/module-body definitions remain outside coverage: [TypeScript imports](explanation/resolution.md#typescript-imports).
+- TypeScript references cover imports, calls, JSX tags, dispatches and direct identifier JSX/object values (`value-use`). Other reads, argument passing, spreads, qualified values and arbitrary JSX expressions remain outside coverage. Answers state `reference coverage: partial`; an empty resolved answer does not prove non-use: [TypeScript modules](reference/typescript-modules.md#nested-declarations-and-bounded-references).
 - Angular template reads are indexed only for an exported `@Component` class with a literal `templateUrl` or `template`. TypeScript member reads, inherited members, static members and ICU messages give no edge, and each refused template site is a `template_unsupported` row. Built-in block locals and references follow Angular 18.2.x, pinned to 18.2.10; uncertain scope regions produce no member edges: [Angular templates](explanation/resolution.md#angular-templates).
 - Rust edges come from path resolution only: a method call is never typed by its receiver, and trait dispatch, generics, macro expansion and `cfg` evaluation are not followed: [Rust known gaps](reference/rust-constructs.md#known-gaps).
 - In a mixed repository a Rust item shares the symbol lookup with C# and TypeScript definitions, so a shared bare name can become ambiguous: [Rust paths](explanation/resolution.md#rust-paths).

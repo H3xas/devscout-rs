@@ -4,7 +4,9 @@ use tree_sitter::Node;
 
 use super::delegate_args::delegate_argument_param_count;
 use super::point::Point;
-use super::text::{name_text, path_text, semantic_named_children as named_children, text};
+use super::text::{
+    csharp_arguments, name_text, path_text, semantic_named_children as named_children, text,
+};
 use super::types::{Fact, RefRecord, RegistrationRecord};
 
 // Unwraps nullable/array/alias-qualified wrappers,
@@ -383,7 +385,7 @@ pub(super) fn invocation_arguments(node: Node) -> Option<Vec<Node>> {
     if args.kind() != "argument_list" {
         return None;
     }
-    Some(named_children(args))
+    Some(csharp_arguments(args))
 }
 
 pub(super) fn invocation_arg_count(node: Node) -> Option<usize> {
@@ -443,6 +445,7 @@ pub(super) fn push_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at: Some(at),
     });
 }
@@ -486,6 +489,7 @@ pub(super) fn push_ctor_param_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at,
     });
 }
@@ -654,6 +658,7 @@ pub(super) fn push_member_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at: Some(at),
     });
 }
@@ -716,6 +721,7 @@ pub(super) fn record_single_type(
     }
     if let Some(last) = refs.last_mut() {
         last.type_arg_count = arity;
+        last.type_parameter = super::type_use::classify(node, src);
     }
 }
 

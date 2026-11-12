@@ -16,7 +16,7 @@ Playback uses a presentation pace. The visible graph is a selected task slice re
 
 ## Actual recording
 
-`cinematic-run.json` records a guided investigation performed by the Codex assistant on 2026-10-15: eight decisions and twelve actual tool calls. Public decision summaries were recorded before the associated calls, and observations after the results. The assistant already had fixture context from the earlier prototype. This is neither an independent benchmark nor live inference in the viewer's browser; it does not expose hidden model chain-of-thought.
+`cinematic-run.json` records a guided investigation performed by the Codex assistant on 2026-10-15: eight decisions and twelve actual tool calls. Public decision summaries were recorded before the associated calls, and observations after the results. The assistant already had fixture context from the earlier prototype. This is neither an independent nor a cold-start benchmark, and not live inference in the viewer's browser. It does not expose hidden model chain-of-thought.
 
 Run: `devscout-demo-db815a329833`. It uses the release commit and binary recorded below. A fresh scratch copy of the fixture was initialized with `git init` and mapped using that binary. The recording preserves command arguments, timestamps, durations, exit codes, stdout/stderr and twelve source files matching the pinned release. Only the scratch-root spelling in output is normalized to `<fixture-root>`. Source files remained unchanged.
 
@@ -34,7 +34,7 @@ node docs/prototypes/build-cinematic-demo.mjs
 
 The builder checks capture completion and decision/call/observation ordering. It does not make model calls or repeat the investigation. Replaying the commands described below reproduces tool evidence, not the original assistant decisions.
 
-Both embedded recordings match `cinematic-run.json`, and all twelve embedded source files match the pinned commit byte for byte. HTML structure, JavaScript syntax, capture ordering and graph evidence were inspected. No tests were written. On 2026-10-21, an independent review opened the page in Chrome at 1280 px and 390 px widths. It stepped through all eight scenes and every control. It found no horizontal scroll, no console error and no network request other than the page itself. Representative-user learning validation remains pending.
+Both embedded recordings match `cinematic-run.json`, and all twelve embedded source files match the pinned commit byte for byte. HTML structure, JavaScript syntax, capture ordering and graph evidence were inspected. No tests were written. On 2026-10-21, an independent review opened the page in Chrome at 1280 px and 390 px widths. It stepped through all eight scenes and every control. It found no horizontal scroll, no console error and no network request other than the page itself. That check covered the recorded scenes, the controls and those two viewport widths. It predates this wording revision, so it is not a fresh check of the current page and not a continuing compatibility guarantee. Representative-user learning validation remains pending.
 
 ## Earlier explorations
 

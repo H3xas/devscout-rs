@@ -59,7 +59,7 @@ kind writes them:
 | `ambiguous` | `origin`, `raw`, `candidates[{id,file}]`, `candidateCount` |
 | `ctor-di` | `to`, `candidates[{id,file}]`, `iface`, `resolution` (`plain`, `closed`, `open-generic`, `ambiguous`, `infra`, `unresolved`), `args` |
 | `import` | `toFile`, `target`, `via`, `boundDefs` |
-| `call`, `jsx-use`, `dispatch` | `to`, `toFile` |
+| `call`, `jsx-use`, `dispatch`, `value-use` | `to`, `toFile` |
 | `implements`, `overrides` | `to`, `toFile`, `member` |
 | `bus-hop` | `to`, `toFile`, `message`, `hopEvidence` |
 
@@ -453,3 +453,9 @@ sequence that the stream ends in the middle of. A literal `U+FFFD` in the text
 stays valid, because the bytes decide and not the decoded characters. A leading
 byte order mark is not stripped, so it keeps its existing refusal as a line that
 is not JSON.
+
+`value-use` exports the same targeted edge shape and `exact` evidence as calls and JSX tags.
+It records a direct identifier used as a JSX attribute or object-literal value, including shorthand
+and parentheses. It preserves source position and occurrence multiplicity and does not claim
+runtime invocation. The additive kind remains under schemaVersion 1; consumers use the matching
+schema/checker. JS/TS reference extraction remains partial.

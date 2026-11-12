@@ -41,6 +41,17 @@ pub(crate) fn string_value(node: Node, src: &[u8]) -> Option<String> {
     String::from_utf16(&out).ok()
 }
 
+/// A property identifier's value for syntax classification. Displayed names
+/// can keep their source spelling while escaped constructors keep their kind.
+pub(crate) fn identifier_value(node: Node, src: &[u8]) -> Option<String> {
+    if node.kind() != "property_identifier" || node.has_error() || node.is_missing() {
+        return None;
+    }
+    let mut out = Vec::new();
+    decode(&node_units(node, src), false, &mut out)?;
+    String::from_utf16(&out).ok()
+}
+
 /// The name a string-form part of an import, a re-export or a key spells. A
 /// `string` node takes [`string_value`]; any other node keeps its own text,
 /// which is an identifier's and carries no escape.

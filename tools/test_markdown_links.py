@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
+import test_temp
 import unittest
 from unittest.mock import patch
 
@@ -27,9 +27,9 @@ def isolated_env():
     return env
 
 
-class MarkdownLinks(unittest.TestCase):
+class MarkdownLinks(test_temp.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = test_temp.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.env = isolated_env()
@@ -345,10 +345,15 @@ class MarkdownLinks(unittest.TestCase):
         self.assertIn('absent', result.stderr)
 
     def test_ac_5_ci_registration(self):
+        from preflight import GATES
         workflow = (TOOLS.parent / '.github/workflows/ci.yml').read_text()
-        self.assertIn('python3 -m unittest discover -s tools -p test_markdown_links.py', workflow)
-        self.assertEqual(2, workflow.count("branches: [main, 'release/**']"))
-        self.assertIn('sh tools/check-docs-hygiene-selftest.sh', workflow)
+        self.assertIn('sh tools/preflight.sh --base "$BASE"', workflow)
+        self.assertIn("branches: [main, 'release/**']", workflow)
+        self.assertIn("branches: [main, 'release/**', fix/test-temp-directory-cleanup]", workflow)
+        commands = {gate.name: gate.argv for gate in GATES}
+        self.assertEqual(('python3', '-m', 'unittest', 'discover', '-s', 'tools', '-p',
+                          'test_markdown_links.py'), commands['links-selftest'])
+        self.assertEqual(('sh', 'tools/check-docs-hygiene-selftest.sh'), commands['docs-selftest'])
 
 
 if __name__ == '__main__':

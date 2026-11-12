@@ -176,6 +176,9 @@ pub struct TsFragment {
     /// file declares none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<super::ts_component::TsComponent>,
+    /// Lexical identity evidence required by the current cache payload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lexical: Option<super::ts_lexical_types::TsLexical>,
 }
 
 fn is_zero(value: &usize) -> bool {
@@ -199,6 +202,7 @@ impl Default for TsFragment {
             dynamic_imports: Vec::new(),
             non_literal_dynamic_imports: 0,
             components: Vec::new(),
+            lexical: None,
         }
     }
 }

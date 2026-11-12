@@ -633,6 +633,20 @@ pub struct FragRef {
     /// The parser start point of the reference, from the v52 cache on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
+    /// Absence and invalid optional data retain unknown lexical authority.
+    #[serde(
+        default,
+        rename = "typeParameter",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_type_parameter"
+    )]
+    pub type_parameter: Option<bool>,
+}
+
+fn optional_type_parameter<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<bool>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_bool())
 }
 
 pub(crate) fn is_false(b: &bool) -> bool {

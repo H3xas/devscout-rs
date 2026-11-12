@@ -31,6 +31,7 @@ mod declared;
 mod disclosure;
 mod extend;
 mod inputs;
+pub(crate) mod lexical;
 mod modes;
 mod package_map;
 mod package_path;
@@ -630,7 +631,7 @@ pub fn resolve_specifier(
     None
 }
 
-/// The four TS edge kinds' counts, appended to `stats.edges_by_kind` in this
+/// The five TS edge kinds' counts, appended to `stats.edges_by_kind` in this
 /// order and only when the repo carries a TS fragment at all.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TsEdgeCounts {
@@ -642,6 +643,8 @@ pub struct TsEdgeCounts {
     pub jsx_use: usize,
     /// The dispatch value.
     pub dispatch: usize,
+    /// Direct identifier value dependencies.
+    pub value_use: usize,
 }
 
 /// `stats.ts` -- appended inside `stats` after `test_def_count`, and only when
@@ -723,11 +726,12 @@ pub fn resolve_ts_graph_in(
     for (file, frag) in fragments {
         let mut scope: HashMap<String, usize> = HashMap::new();
         let mut importable: HashMap<String, usize> = HashMap::new();
-        for d in &frag.defs {
-            if scope.contains_key(&d.name) {
+        for (decl_index, d) in frag.defs.iter().enumerate() {
+            let path = lexical::path(frag, decl_index);
+            if scope.contains_key(path) {
                 continue;
             }
-            scope.insert(d.name.clone(), defs.len());
+            scope.insert(path.to_string(), defs.len());
             if !d.local {
                 importable.insert(d.name.clone(), defs.len());
             }
@@ -739,7 +743,7 @@ pub fn resolve_ts_graph_in(
                 owner: String::new(),
             });
             defs.push(Def {
-                id: ts_def_id(file, &d.name),
+                id: ts_def_id(file, path),
                 name: d.name.clone(),
                 namespace: dir_of(file).to_string(),
                 kind: d.kind.clone(),
@@ -790,22 +794,38 @@ pub fn resolve_ts_graph_in(
         unresolved_imports.extend(imports.unresolved);
         edges.extend(imports.edges);
         let bindings = imports.bindings;
+        let lexical_refs = lexical::References::new(frag, &scope_by_file[file.as_str()]);
 
-        for r in &frag.refs {
-            let target = match bindings.get(&r.name) {
-                // A namespace binding (`* as ns`, or a whole-module `require`)
-                // carries no name of its own -- only `ns.member` says which
-                // export is meant.
-                Some((to, imported)) if imported == "*" => match &r.member {
-                    Some(m) => exports.lookup(to, m),
-                    None => exports.lookup(to, "export="),
+        for (ref_index, r) in frag.refs.iter().enumerate() {
+            let selection = lexical_refs.select(ref_index);
+            let name = match selection {
+                lexical::Selection::Import(name) => name,
+                _ => r.name.as_str(),
+            };
+            let target = match selection {
+                lexical::Selection::Local(target) => Some(target),
+                lexical::Selection::Refused => None,
+                _ => match bindings.get(name) {
+                    // A namespace binding (`* as ns`, or a whole-module `require`)
+                    // carries no name of its own -- only `ns.member` says which
+                    // export is meant.
+                    Some((to, imported)) if imported == "*" => match &r.member {
+                        Some(m) => exports.lookup(to, m),
+                        None => exports.lookup(to, "export="),
+                    },
+                    Some((to, imported)) => {
+                        exports.lookup_member(to, imported, r.member.as_deref())
+                    }
+                    None if matches!(selection, lexical::Selection::Legacy)
+                        && r.member.is_none() =>
+                    {
+                        scope_by_file
+                            .get(file.as_str())
+                            .and_then(|m| m.get(&r.name))
+                            .copied()
+                    }
+                    None => None,
                 },
-                Some((to, imported)) => exports.lookup_member(to, imported, r.member.as_deref()),
-                None if r.member.is_none() => scope_by_file
-                    .get(file.as_str())
-                    .and_then(|m| m.get(&r.name))
-                    .copied(),
-                None => None,
             };
             let Some(target) = target else {
                 unresolved_refs += 1;
@@ -824,6 +844,7 @@ pub fn resolve_ts_graph_in(
             match edge {
                 Edge::Call { .. } => counts.call += 1,
                 Edge::JsxUse { .. } => counts.jsx_use += 1,
+                Edge::ValueUse { .. } => counts.value_use += 1,
                 _ => counts.dispatch += 1,
             }
             edges.push(edge.at(r.at));
@@ -980,7 +1001,7 @@ mod tests {
     // else in this module touches disk. Named and counted the same way every
     // other `src/*.rs` test's temp-dir helper is (see e.g. `mapcmd.rs`'s),
     // and removed on drop so a panicking assertion still cleans up.
-    struct TmpDir(std::path::PathBuf);
+    struct TmpDir(crate::test_process::TestPath);
 
     impl TmpDir {
         fn new(label: &str) -> Self {
@@ -997,87 +1018,84 @@ mod tests {
         }
     }
 
-    impl Drop for TmpDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn a_root_tsconfig_alias_resolves_a_bare_specifier() {
-        let tmp = TmpDir::new("root-alias");
-        tmp.write(
-            "tsconfig.base.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            let tmp = TmpDir::new("root-alias");
+            tmp.write(
+                "tsconfig.base.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@core/*": ["packages/core/src/*"] }
   }
 }"#,
-        );
-        let files = ["apps/api/src/handler.ts"];
-        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
-        let file_set: HashSet<&str> = [
-            "apps/api/src/handler.ts",
-            "packages/core/src/formatLabel.ts",
-        ]
-        .into_iter()
-        .collect();
-        assert_eq!(
-            resolve_specifier(
+            );
+            let files = ["apps/api/src/handler.ts"];
+            let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
+            let file_set: HashSet<&str> = [
                 "apps/api/src/handler.ts",
-                "@core/formatLabel",
-                &file_set,
-                &scopes
-            ),
-            Some("packages/core/src/formatLabel.ts".to_string())
-        );
+                "packages/core/src/formatLabel.ts",
+            ]
+            .into_iter()
+            .collect();
+            assert_eq!(
+                resolve_specifier(
+                    "apps/api/src/handler.ts",
+                    "@core/formatLabel",
+                    &file_set,
+                    &scopes
+                ),
+                Some("packages/core/src/formatLabel.ts".to_string())
+            );
+        })
     }
 
     #[test]
     fn a_nested_tsconfig_owns_the_files_beneath_it() {
-        let tmp = TmpDir::new("nested-owns");
-        tmp.write(
-            "tsconfig.base.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            let tmp = TmpDir::new("nested-owns");
+            tmp.write(
+                "tsconfig.base.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@core/*": ["packages/core/src/*"] }
   }
 }"#,
-        );
-        tmp.write(
-            "apps/web/tsconfig.json",
-            r#"{
+            );
+            tmp.write(
+                "apps/web/tsconfig.json",
+                r#"{
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   }
 }"#,
-        );
-        let files = ["apps/web/src/pages/Home.tsx", "apps/api/src/handler.ts"];
-        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
-        let file_set: HashSet<&str> = [
-            "apps/web/src/pages/Home.tsx",
-            "apps/api/src/handler.ts",
-            "packages/core/src/formatLabel.ts",
-            "apps/web/src/components/Button.tsx",
-        ]
-        .into_iter()
-        .collect();
-
-        assert_eq!(
-            resolve_specifier(
+            );
+            let files = ["apps/web/src/pages/Home.tsx", "apps/api/src/handler.ts"];
+            let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
+            let file_set: HashSet<&str> = [
                 "apps/web/src/pages/Home.tsx",
-                "@/components/Button",
-                &file_set,
-                &scopes
-            ),
-            Some("apps/web/src/components/Button.tsx".to_string()),
-            "the nested config's own @/ alias resolves"
-        );
-        assert_eq!(
+                "apps/api/src/handler.ts",
+                "packages/core/src/formatLabel.ts",
+                "apps/web/src/components/Button.tsx",
+            ]
+            .into_iter()
+            .collect();
+
+            assert_eq!(
+                resolve_specifier(
+                    "apps/web/src/pages/Home.tsx",
+                    "@/components/Button",
+                    &file_set,
+                    &scopes
+                ),
+                Some("apps/web/src/components/Button.tsx".to_string()),
+                "the nested config's own @/ alias resolves"
+            );
+            assert_eq!(
             resolve_specifier(
                 "apps/web/src/pages/Home.tsx",
                 "@core/formatLabel",
@@ -1087,93 +1105,98 @@ mod tests {
             None,
             "the nested paths override is whole-property: it turns off the root's @core alias too"
         );
-        assert_eq!(
-            resolve_specifier(
-                "apps/api/src/handler.ts",
-                "@core/formatLabel",
-                &file_set,
-                &scopes
-            ),
-            Some("packages/core/src/formatLabel.ts".to_string()),
-            "a file with no nested owner still resolves through the root chain"
-        );
+            assert_eq!(
+                resolve_specifier(
+                    "apps/api/src/handler.ts",
+                    "@core/formatLabel",
+                    &file_set,
+                    &scopes
+                ),
+                Some("packages/core/src/formatLabel.ts".to_string()),
+                "a file with no nested owner still resolves through the root chain"
+            );
+        })
     }
 
     #[test]
     fn a_nested_paths_entry_shadows_the_root_entry_with_the_same_pattern() {
-        let tmp = TmpDir::new("shadow");
-        tmp.write(
-            "tsconfig.base.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            let tmp = TmpDir::new("shadow");
+            tmp.write(
+                "tsconfig.base.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@shared/*": ["packages/shared/src/*"] }
   }
 }"#,
-        );
-        tmp.write(
-            "apps/web/tsconfig.json",
-            r#"{
+            );
+            tmp.write(
+                "apps/web/tsconfig.json",
+                r#"{
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@shared/*": ["./vendor/shared/*"] }
   }
 }"#,
-        );
-        let files = ["apps/web/src/index.ts", "apps/other/src/index.ts"];
-        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
-        let file_set: HashSet<&str> = [
-            "apps/web/src/index.ts",
-            "apps/other/src/index.ts",
-            "packages/shared/src/thing.ts",
-            "apps/web/vendor/shared/thing.ts",
-        ]
-        .into_iter()
-        .collect();
-
-        assert_eq!(
-            resolve_specifier("apps/web/src/index.ts", "@shared/thing", &file_set, &scopes),
-            Some("apps/web/vendor/shared/thing.ts".to_string()),
-            "the file under the nested config resolves to the nested target"
-        );
-        assert_eq!(
-            resolve_specifier(
+            );
+            let files = ["apps/web/src/index.ts", "apps/other/src/index.ts"];
+            let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
+            let file_set: HashSet<&str> = [
+                "apps/web/src/index.ts",
                 "apps/other/src/index.ts",
-                "@shared/thing",
-                &file_set,
-                &scopes
-            ),
-            Some("packages/shared/src/thing.ts".to_string()),
-            "a file outside the nested config still resolves to the root target"
-        );
+                "packages/shared/src/thing.ts",
+                "apps/web/vendor/shared/thing.ts",
+            ]
+            .into_iter()
+            .collect();
+
+            assert_eq!(
+                resolve_specifier("apps/web/src/index.ts", "@shared/thing", &file_set, &scopes),
+                Some("apps/web/vendor/shared/thing.ts".to_string()),
+                "the file under the nested config resolves to the nested target"
+            );
+            assert_eq!(
+                resolve_specifier(
+                    "apps/other/src/index.ts",
+                    "@shared/thing",
+                    &file_set,
+                    &scopes
+                ),
+                Some("packages/shared/src/thing.ts".to_string()),
+                "a file outside the nested config still resolves to the root target"
+            );
+        })
     }
 
     #[test]
     fn a_nested_tsconfig_without_paths_or_base_url_falls_back_to_the_root_scope() {
-        let tmp = TmpDir::new("silent-nested");
-        tmp.write(
-            "tsconfig.base.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            let tmp = TmpDir::new("silent-nested");
+            tmp.write(
+                "tsconfig.base.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@core/*": ["packages/core/src/*"] }
   }
 }"#,
-        );
-        tmp.write(
-            "apps/web/tsconfig.json",
-            r#"{
+            );
+            tmp.write(
+                "apps/web/tsconfig.json",
+                r#"{
   "compilerOptions": { "strict": true }
 }"#,
-        );
-        let files = ["apps/web/src/index.ts"];
-        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
-        let file_set: HashSet<&str> = ["apps/web/src/index.ts", "packages/core/src/formatLabel.ts"]
-            .into_iter()
-            .collect();
+            );
+            let files = ["apps/web/src/index.ts"];
+            let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
+            let file_set: HashSet<&str> =
+                ["apps/web/src/index.ts", "packages/core/src/formatLabel.ts"]
+                    .into_iter()
+                    .collect();
 
-        assert_eq!(
+            assert_eq!(
             resolve_specifier(
                 "apps/web/src/index.ts",
                 "@core/formatLabel",
@@ -1183,482 +1206,523 @@ mod tests {
             Some("packages/core/src/formatLabel.ts".to_string()),
             "a nested config declaring neither paths nor baseUrl does not switch the root alias off"
         );
+        })
     }
 
     #[test]
     fn a_silent_nested_tsconfig_is_stepped_over_to_the_next_owner_above_it() {
-        // `apps/` owns an alias; `apps/web/` carries a config that declares
-        // nothing. A file under `apps/web/` resolves through `apps/` -- and
-        // gets the same answer whether or not some sibling file elsewhere
-        // under `apps/` happens to exist to register that owner.
-        let tmp = TmpDir::new("stepped-over");
-        tmp.write(
-            "apps/tsconfig.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            // `apps/` owns an alias; `apps/web/` carries a config that declares
+            // nothing. A file under `apps/web/` resolves through `apps/` -- and
+            // gets the same answer whether or not some sibling file elsewhere
+            // under `apps/` happens to exist to register that owner.
+            let tmp = TmpDir::new("stepped-over");
+            tmp.write(
+                "apps/tsconfig.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@app/*": ["shared/*"] }
   }
 }"#,
-        );
-        tmp.write(
-            "apps/web/tsconfig.json",
-            r#"{
+            );
+            tmp.write(
+                "apps/web/tsconfig.json",
+                r#"{
   "compilerOptions": { "strict": true }
 }"#,
-        );
-        let file_set: HashSet<&str> = [
-            "apps/web/src/x.ts",
-            "apps/tool/y.ts",
-            "apps/shared/label.ts",
-        ]
-        .into_iter()
-        .collect();
-        let reader = InputReader::new(&tmp.0);
-        let alone = read_ts_alias_scopes(&reader, ["apps/web/src/x.ts"]);
-        let with_sibling = read_ts_alias_scopes(&reader, ["apps/web/src/x.ts", "apps/tool/y.ts"]);
-        for scopes in [&alone, &with_sibling] {
-            assert_eq!(
-                resolve_specifier("apps/web/src/x.ts", "@app/label", &file_set, scopes),
-                Some("apps/shared/label.ts".to_string()),
-                "the next owner above a silent config answers, sibling or no sibling"
             );
-        }
+            let file_set: HashSet<&str> = [
+                "apps/web/src/x.ts",
+                "apps/tool/y.ts",
+                "apps/shared/label.ts",
+            ]
+            .into_iter()
+            .collect();
+            let reader = InputReader::new(&tmp.0);
+            let alone = read_ts_alias_scopes(&reader, ["apps/web/src/x.ts"]);
+            let with_sibling =
+                read_ts_alias_scopes(&reader, ["apps/web/src/x.ts", "apps/tool/y.ts"]);
+            for scopes in [&alone, &with_sibling] {
+                assert_eq!(
+                    resolve_specifier("apps/web/src/x.ts", "@app/label", &file_set, scopes),
+                    Some("apps/shared/label.ts".to_string()),
+                    "the next owner above a silent config answers, sibling or no sibling"
+                );
+            }
+        })
     }
 
     #[test]
     fn nested_scopes_are_ordered_longest_directory_first() {
-        let tmp = TmpDir::new("nested-order");
-        tmp.write(
-            "apps/web/tsconfig.json",
-            r#"{
+        crate::test_process::run_test(None, || {
+            let tmp = TmpDir::new("nested-order");
+            tmp.write(
+                "apps/web/tsconfig.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@/*": ["./from-web/*"] }
   }
 }"#,
-        );
-        tmp.write(
-            "apps/web/admin/tsconfig.json",
-            r#"{
+            );
+            tmp.write(
+                "apps/web/admin/tsconfig.json",
+                r#"{
   "compilerOptions": {
     "baseUrl": ".",
     "paths": { "@/*": ["./from-admin/*"] }
   }
 }"#,
-        );
-        let files = ["apps/web/other/file.ts", "apps/web/admin/src/page.ts"];
-        let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
-        let file_set: HashSet<&str> = [
-            "apps/web/other/file.ts",
-            "apps/web/admin/src/page.ts",
-            "apps/web/from-web/thing.ts",
-            "apps/web/admin/from-admin/thing.ts",
-        ]
-        .into_iter()
-        .collect();
+            );
+            let files = ["apps/web/other/file.ts", "apps/web/admin/src/page.ts"];
+            let scopes = read_ts_alias_scopes(&InputReader::new(&tmp.0), files.iter().copied());
+            let file_set: HashSet<&str> = [
+                "apps/web/other/file.ts",
+                "apps/web/admin/src/page.ts",
+                "apps/web/from-web/thing.ts",
+                "apps/web/admin/from-admin/thing.ts",
+            ]
+            .into_iter()
+            .collect();
 
-        assert_eq!(
-            resolve_specifier("apps/web/admin/src/page.ts", "@/thing", &file_set, &scopes),
-            Some("apps/web/admin/from-admin/thing.ts".to_string()),
-            "the deeper nested config owns files beneath it, not the shallower one"
-        );
-        assert_eq!(
-            resolve_specifier("apps/web/other/file.ts", "@/thing", &file_set, &scopes),
-            Some("apps/web/from-web/thing.ts".to_string()),
-            "a file outside the deeper config still resolves through the shallower one"
-        );
+            assert_eq!(
+                resolve_specifier("apps/web/admin/src/page.ts", "@/thing", &file_set, &scopes),
+                Some("apps/web/admin/from-admin/thing.ts".to_string()),
+                "the deeper nested config owns files beneath it, not the shallower one"
+            );
+            assert_eq!(
+                resolve_specifier("apps/web/other/file.ts", "@/thing", &file_set, &scopes),
+                Some("apps/web/from-web/thing.ts".to_string()),
+                "a file outside the deeper config still resolves through the shallower one"
+            );
+        })
     }
 
     #[test]
     fn join_rel_refuses_to_climb_above_the_repo_root() {
-        assert_eq!(
-            join_rel("src", "../util/format"),
-            Some("util/format".to_string())
-        );
-        assert_eq!(join_rel("", "../escape"), None);
+        crate::test_process::run_test(None, || {
+            assert_eq!(
+                join_rel("src", "../util/format"),
+                Some("util/format".to_string())
+            );
+            assert_eq!(join_rel("", "../escape"), None);
+        })
     }
 
     #[test]
     fn probe_order_prefers_a_typescript_source_over_a_built_js_sibling() {
-        let files: HashSet<&str> = ["src/x.ts", "src/x.js"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x"), &files),
-            Some("src/x.ts".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/x.ts", "src/x.js"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x"), &files),
+                Some("src/x.ts".to_string())
+            );
+        })
     }
 
     #[test]
     fn an_esm_js_specifier_resolves_to_the_ts_source_it_compiles_from() {
-        let files: HashSet<&str> = ["src/x.ts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x.js"), &files),
-            Some("src/x.ts".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/x.ts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x.js"), &files),
+                Some("src/x.ts".to_string())
+            );
+        })
     }
 
     #[test]
     fn a_directory_specifier_resolves_through_its_index_file() {
-        let files: HashSet<&str> = ["src/hooks/index.ts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/hooks"), &files),
-            Some("src/hooks/index.ts".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/hooks/index.ts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/hooks"), &files),
+                Some("src/hooks/index.ts".to_string())
+            );
+        })
     }
 
     #[test]
     fn probe_order_prefers_a_typescript_module_over_its_emitted_javascript() {
-        let files: HashSet<&str> = ["src/x.mjs", "src/x.mts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x"), &files),
-            Some("src/x.mts".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/x.mjs", "src/x.mts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x"), &files),
+                Some("src/x.mts".to_string())
+            );
+        })
     }
 
     #[test]
     fn an_extensionless_specifier_reaches_a_commonjs_module() {
-        let files: HashSet<&str> = ["src/x.cjs"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x"), &files),
-            Some("src/x.cjs".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/x.cjs"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x"), &files),
+                Some("src/x.cjs".to_string())
+            );
+        })
     }
 
     #[test]
     fn a_literal_module_file_beats_the_source_its_specifier_compiles_from() {
-        let files: HashSet<&str> = ["src/x.mjs", "src/x.mts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x.mjs"), &files),
-            Some("src/x.mjs".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/x.mjs", "src/x.mts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x.mjs"), &files),
+                Some("src/x.mjs".to_string())
+            );
+        })
     }
 
     #[test]
     fn a_module_specifier_resolves_to_the_typescript_source_it_compiles_from() {
-        let esm: HashSet<&str> = ["src/x.mts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x.mjs"), &esm),
-            Some("src/x.mts".to_string())
-        );
-        let cjs: HashSet<&str> = ["src/x.cts"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/x.cjs"), &cjs),
-            Some("src/x.cts".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let esm: HashSet<&str> = ["src/x.mts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x.mjs"), &esm),
+                Some("src/x.mts".to_string())
+            );
+            let cjs: HashSet<&str> = ["src/x.cts"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/x.cjs"), &cjs),
+                Some("src/x.cts".to_string())
+            );
+        })
     }
 
     #[test]
     fn a_directory_specifier_resolves_through_its_esm_index_file() {
-        let files: HashSet<&str> = ["src/util/index.mjs"].into_iter().collect();
-        assert_eq!(
-            probe_file(Some("src/util"), &files),
-            Some("src/util/index.mjs".to_string())
-        );
+        crate::test_process::run_test(None, || {
+            let files: HashSet<&str> = ["src/util/index.mjs"].into_iter().collect();
+            assert_eq!(
+                probe_file(Some("src/util"), &files),
+                Some("src/util/index.mjs".to_string())
+            );
+        })
     }
 
     #[test]
     fn strip_jsonc_drops_comments_and_one_trailing_comma_per_closer() {
-        let text = "{\n // a\n \"a\": 1, /* b */\n \"b\": [1, 2,],\n}";
-        let value: Value = serde_json::from_str(&strip_jsonc(text)).expect("parses");
-        assert_eq!(value["a"], serde_json::json!(1));
-        assert_eq!(value["b"], serde_json::json!([1, 2]));
+        crate::test_process::run_test(None, || {
+            let text = "{\n // a\n \"a\": 1, /* b */\n \"b\": [1, 2,],\n}";
+            let value: Value = serde_json::from_str(&strip_jsonc(text)).expect("parses");
+            assert_eq!(value["a"], serde_json::json!(1));
+            assert_eq!(value["b"], serde_json::json!([1, 2]));
+        })
     }
 
     #[test]
     fn a_relative_import_becomes_one_import_edge_and_a_resolved_call() {
-        let fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("go", "go")])],
-                    vec![],
-                    vec![call_ref("go", 3)],
+        crate::test_process::run_test(None, || {
+            let fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("go", "go")])],
+                        vec![],
+                        vec![call_ref("go", 3)],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
-            ),
-        ];
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert_eq!(
-            g.edges_by_kind,
-            TsEdgeCounts {
-                import: 1,
-                call: 1,
-                jsx_use: 0,
-                dispatch: 0
-            }
-        );
-        assert_eq!(g.stats.ts_def_count, 1);
-        assert_eq!(g.stats.unresolved_ref_count, 0);
+                (
+                    "src/b.ts".to_string(),
+                    frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
+                ),
+            ];
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert_eq!(
+                g.edges_by_kind,
+                TsEdgeCounts {
+                    import: 1,
+                    call: 1,
+                    jsx_use: 0,
+                    value_use: 0,
+                    dispatch: 0
+                }
+            );
+            assert_eq!(g.stats.ts_def_count, 1);
+            assert_eq!(g.stats.unresolved_ref_count, 0);
+        })
     }
 
     #[test]
     fn an_unresolvable_specifier_is_external_and_never_an_edge() {
-        let fragments = vec![(
-            "src/a.ts".to_string(),
-            frag(
-                vec![],
-                vec![import("./nowhere", 1, &[("go", "go")])],
-                vec![],
-                vec![call_ref("go", 3)],
-            ),
-        )];
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert_eq!(g.edges.len(), 0);
-        assert_eq!(g.stats.external_import_count, 1);
-        assert_eq!(g.stats.unresolved_ref_count, 1);
+        crate::test_process::run_test(None, || {
+            let fragments = vec![(
+                "src/a.ts".to_string(),
+                frag(
+                    vec![],
+                    vec![import("./nowhere", 1, &[("go", "go")])],
+                    vec![],
+                    vec![call_ref("go", 3)],
+                ),
+            )];
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert_eq!(g.edges.len(), 0);
+            assert_eq!(g.stats.external_import_count, 1);
+            assert_eq!(g.stats.unresolved_ref_count, 1);
+        })
     }
 
     #[test]
     fn chained_barrels_resolve_to_the_declaring_file_within_the_hop_cap() {
-        let fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("go", "go")])],
-                    vec![],
-                    vec![call_ref("go", 3)],
+        crate::test_process::run_test(None, || {
+            let fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("go", "go")])],
+                        vec![],
+                        vec![call_ref("go", 3)],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(vec![], vec![], vec![named_barrel("./c", "go")], vec![]),
-            ),
-            (
-                "src/c.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./d")], vec![]),
-            ),
-            (
-                "src/d.ts".to_string(),
-                frag(vec![], vec![], vec![named_barrel("./e", "go")], vec![]),
-            ),
-            (
-                "src/e.ts".to_string(),
-                frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
-            ),
-        ];
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert!(matches!(
-            g.edges.iter().find(|e| matches!(
-                e,
-                Edge::Import { via: Some(v), .. } if v == "src/b.ts"
-            )),
-            Some(Edge::Import { to_file, .. }) if to_file == "src/e.ts"
-        ));
-        assert!(matches!(
-            g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
-            Some(Edge::Call { to_file, .. }) if to_file == "src/e.ts"
-        ));
-
-        // One barrel more than the cap allows: the walk gives up one hop
-        // short of the file that finally declares the name, so it resolves
-        // to nothing.
-        let mut deep = vec![(
-            "src/deep_a.ts".to_string(),
-            frag(
-                vec![],
-                vec![import("./deep0", 1, &[("go", "go")])],
-                vec![],
-                vec![],
-            ),
-        )];
-        for i in 0..=BARREL_HOPS {
-            let next = if i == BARREL_HOPS {
-                "deep_decl".to_string()
-            } else {
-                format!("deep{}", i + 1)
-            };
-            deep.push((
-                format!("src/deep{i}.ts"),
-                frag(
-                    vec![],
-                    vec![],
-                    vec![named_barrel(&format!("./{next}"), "go")],
-                    vec![],
+                (
+                    "src/b.ts".to_string(),
+                    frag(vec![], vec![], vec![named_barrel("./c", "go")], vec![]),
                 ),
+                (
+                    "src/c.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./d")], vec![]),
+                ),
+                (
+                    "src/d.ts".to_string(),
+                    frag(vec![], vec![], vec![named_barrel("./e", "go")], vec![]),
+                ),
+                (
+                    "src/e.ts".to_string(),
+                    frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
+                ),
+            ];
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert!(matches!(
+                g.edges.iter().find(|e| matches!(
+                    e,
+                    Edge::Import { via: Some(v), .. } if v == "src/b.ts"
+                )),
+                Some(Edge::Import { to_file, .. }) if to_file == "src/e.ts"
             ));
-        }
-        deep.push((
-            "src/deep_decl.ts".to_string(),
-            frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
-        ));
-        let g2 = resolve_ts_graph(&deep, &no_alias());
-        assert!(
-            !g2.edges
-                .iter()
-                .any(|e| matches!(e, Edge::Import { via: Some(_), .. })),
-            "a chain one barrel past the hop cap resolves to nothing"
-        );
+            assert!(matches!(
+                g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
+                Some(Edge::Call { to_file, .. }) if to_file == "src/e.ts"
+            ));
+
+            // One barrel more than the cap allows: the walk gives up one hop
+            // short of the file that finally declares the name, so it resolves
+            // to nothing.
+            let mut deep = vec![(
+                "src/deep_a.ts".to_string(),
+                frag(
+                    vec![],
+                    vec![import("./deep0", 1, &[("go", "go")])],
+                    vec![],
+                    vec![],
+                ),
+            )];
+            for i in 0..=BARREL_HOPS {
+                let next = if i == BARREL_HOPS {
+                    "deep_decl".to_string()
+                } else {
+                    format!("deep{}", i + 1)
+                };
+                deep.push((
+                    format!("src/deep{i}.ts"),
+                    frag(
+                        vec![],
+                        vec![],
+                        vec![named_barrel(&format!("./{next}"), "go")],
+                        vec![],
+                    ),
+                ));
+            }
+            deep.push((
+                "src/deep_decl.ts".to_string(),
+                frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
+            ));
+            let g2 = resolve_ts_graph(&deep, &no_alias());
+            assert!(
+                !g2.edges
+                    .iter()
+                    .any(|e| matches!(e, Edge::Import { via: Some(_), .. })),
+                "a chain one barrel past the hop cap resolves to nothing"
+            );
+        })
     }
 
     #[test]
     fn a_cyclic_star_reexport_pair_terminates_and_resolves_nothing_for_an_absent_name() {
-        let fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("missing", "missing")])],
-                    vec![],
-                    vec![call_ref("missing", 3)],
+        crate::test_process::run_test(None, || {
+            let fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("missing", "missing")])],
+                        vec![],
+                        vec![call_ref("missing", 3)],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./c")], vec![]),
-            ),
-            (
-                "src/c.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./b")], vec![]),
-            ),
-        ];
-        // The assertion below is the point of the test, but so is simply
-        // reaching it: a cyclic `export *` pair with no bound would recurse
-        // forever over a name neither file ever declares.
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert!(
-            !g.edges
-                .iter()
-                .any(|e| matches!(e, Edge::Import { via: Some(_), .. })),
-            "a name absent from a cyclic star-reexport pair carries no via edge"
-        );
-        assert!(
-            !g.edges.iter().any(|e| matches!(e, Edge::Call { .. })),
-            "a name absent from a cyclic star-reexport pair resolves no call"
-        );
+                (
+                    "src/b.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./c")], vec![]),
+                ),
+                (
+                    "src/c.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./b")], vec![]),
+                ),
+            ];
+            // The assertion below is the point of the test, but so is simply
+            // reaching it: a cyclic `export *` pair with no bound would recurse
+            // forever over a name neither file ever declares.
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert!(
+                !g.edges
+                    .iter()
+                    .any(|e| matches!(e, Edge::Import { via: Some(_), .. })),
+                "a name absent from a cyclic star-reexport pair carries no via edge"
+            );
+            assert!(
+                !g.edges.iter().any(|e| matches!(e, Edge::Call { .. })),
+                "a name absent from a cyclic star-reexport pair resolves no call"
+            );
+        })
     }
 
     #[test]
     fn a_cycle_still_resolves_a_name_one_of_its_members_declares() {
-        let fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("go", "go")])],
-                    vec![],
-                    vec![call_ref("go", 3)],
+        crate::test_process::run_test(None, || {
+            let fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("go", "go")])],
+                        vec![],
+                        vec![call_ref("go", 3)],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./c")], vec![]),
-            ),
-            (
-                "src/c.ts".to_string(),
-                frag(
-                    vec![("go", "function", 1)],
-                    vec![],
-                    vec![star_barrel("./b")],
-                    vec![],
+                (
+                    "src/b.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./c")], vec![]),
                 ),
-            ),
-        ];
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert!(matches!(
-            g.edges.iter().find(|e| matches!(e, Edge::Import { via: Some(_), .. })),
-            Some(Edge::Import { to_file, .. }) if to_file == "src/c.ts"
-        ));
-        assert!(matches!(
-            g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
-            Some(Edge::Call { to_file, .. }) if to_file == "src/c.ts"
-        ));
+                (
+                    "src/c.ts".to_string(),
+                    frag(
+                        vec![("go", "function", 1)],
+                        vec![],
+                        vec![star_barrel("./b")],
+                        vec![],
+                    ),
+                ),
+            ];
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert!(matches!(
+                g.edges.iter().find(|e| matches!(e, Edge::Import { via: Some(_), .. })),
+                Some(Edge::Import { to_file, .. }) if to_file == "src/c.ts"
+            ));
+            assert!(matches!(
+                g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
+                Some(Edge::Call { to_file, .. }) if to_file == "src/c.ts"
+            ));
+        })
     }
 
     #[test]
     fn a_pair_first_cut_by_the_cap_is_walked_again_from_a_shorter_path() {
-        // `b` fans out to a long chain first and a short one second, both
-        // reaching `deep`, which alone re-exports the declaring file. Down
-        // the long chain `deep` is entered exactly at the cap, so its own
-        // re-export is never followed; the short chain then reaches it with
-        // hops to spare and must be allowed to walk it again.
-        let long_links = BARREL_HOPS - 1;
-        let mut fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("go", "go")])],
-                    vec![],
-                    vec![call_ref("go", 3)],
+        crate::test_process::run_test(None, || {
+            // `b` fans out to a long chain first and a short one second, both
+            // reaching `deep`, which alone re-exports the declaring file. Down
+            // the long chain `deep` is entered exactly at the cap, so its own
+            // re-export is never followed; the short chain then reaches it with
+            // hops to spare and must be allowed to walk it again.
+            let long_links = BARREL_HOPS - 1;
+            let mut fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("go", "go")])],
+                        vec![],
+                        vec![call_ref("go", 3)],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![],
-                    vec![star_barrel("./long1"), star_barrel("./short")],
-                    vec![],
+                (
+                    "src/b.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![],
+                        vec![star_barrel("./long1"), star_barrel("./short")],
+                        vec![],
+                    ),
                 ),
-            ),
-            (
-                "src/short.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./deep")], vec![]),
-            ),
-            (
-                "src/deep.ts".to_string(),
-                frag(vec![], vec![], vec![star_barrel("./x")], vec![]),
-            ),
-            (
-                "src/x.ts".to_string(),
-                frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
-            ),
-        ];
-        for i in 1..=long_links {
-            let next = if i == long_links {
-                "./deep".to_string()
-            } else {
-                format!("./long{}", i + 1)
-            };
-            fragments.push((
-                format!("src/long{i}.ts"),
-                frag(vec![], vec![], vec![star_barrel(&next)], vec![]),
-            ));
-        }
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert!(
-            matches!(
-                g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
-                Some(Edge::Call { to_file, .. }) if to_file == "src/x.ts"
-            ),
-            "the short chain must still reach src/x.ts: {:?}",
-            g.edges
-        );
+                (
+                    "src/short.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./deep")], vec![]),
+                ),
+                (
+                    "src/deep.ts".to_string(),
+                    frag(vec![], vec![], vec![star_barrel("./x")], vec![]),
+                ),
+                (
+                    "src/x.ts".to_string(),
+                    frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
+                ),
+            ];
+            for i in 1..=long_links {
+                let next = if i == long_links {
+                    "./deep".to_string()
+                } else {
+                    format!("./long{}", i + 1)
+                };
+                fragments.push((
+                    format!("src/long{i}.ts"),
+                    frag(vec![], vec![], vec![star_barrel(&next)], vec![]),
+                ));
+            }
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert!(
+                matches!(
+                    g.edges.iter().find(|e| matches!(e, Edge::Call { .. })),
+                    Some(Edge::Call { to_file, .. }) if to_file == "src/x.ts"
+                ),
+                "the short chain must still reach src/x.ts: {:?}",
+                g.edges
+            );
+        })
     }
 
     #[test]
     fn a_namespace_binding_resolves_only_through_a_member() {
-        let fragments = vec![
-            (
-                "src/a.ts".to_string(),
-                frag(
-                    vec![],
-                    vec![import("./b", 1, &[("ns", "*")])],
-                    vec![],
-                    vec![
-                        TsRef {
-                            kind: "call".into(),
-                            name: "ns".into(),
-                            member: Some("go".into()),
-                            line: 3,
-                            at: None,
-                        },
-                        call_ref("ns", 4),
-                    ],
+        crate::test_process::run_test(None, || {
+            let fragments = vec![
+                (
+                    "src/a.ts".to_string(),
+                    frag(
+                        vec![],
+                        vec![import("./b", 1, &[("ns", "*")])],
+                        vec![],
+                        vec![
+                            TsRef {
+                                kind: "call".into(),
+                                name: "ns".into(),
+                                member: Some("go".into()),
+                                line: 3,
+                                at: None,
+                            },
+                            call_ref("ns", 4),
+                        ],
+                    ),
                 ),
-            ),
-            (
-                "src/b.ts".to_string(),
-                frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
-            ),
-        ];
-        let g = resolve_ts_graph(&fragments, &no_alias());
-        assert_eq!(g.edges_by_kind.call, 1);
-        assert_eq!(g.stats.unresolved_ref_count, 1);
+                (
+                    "src/b.ts".to_string(),
+                    frag(vec![("go", "function", 1)], vec![], vec![], vec![]),
+                ),
+            ];
+            let g = resolve_ts_graph(&fragments, &no_alias());
+            assert_eq!(g.edges_by_kind.call, 1);
+            assert_eq!(g.stats.unresolved_ref_count, 1);
+        })
     }
 }

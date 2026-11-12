@@ -1,6 +1,6 @@
 use super::*;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::refs_tables::edge_loc;
 use crate::graph;
@@ -33,7 +33,7 @@ mod symbol;
 mod test_path;
 mod ts_edges;
 
-fn temp_repo_root(label: &str) -> PathBuf {
+fn temp_repo_root(label: &str) -> crate::test_process::TestPath {
     let dir = crate::test_process::fresh_dir(&format!("scout-query-test-{label}"));
     fs::create_dir_all(dir.join(".git")).unwrap();
     dir
@@ -93,6 +93,7 @@ fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
+        external_type_uses: Vec::new(),
     };
     graph::mark_inside(&mut g);
     g
@@ -428,7 +429,7 @@ fn base_fixture_graph() -> graph::Graph {
     )
 }
 
-fn base_fixture_root() -> PathBuf {
+fn base_fixture_root() -> crate::test_process::TestPath {
     let root = temp_repo_root("base");
     write_manifest_fixture(&root, BASE_MANIFEST_FILES);
     root
@@ -495,7 +496,7 @@ fn enum_fixture_graph() -> graph::Graph {
     )
 }
 
-fn enum_fixture_root() -> PathBuf {
+fn enum_fixture_root() -> crate::test_process::TestPath {
     let root = temp_repo_root("enum");
     write_manifest_fixture(
         &root,
@@ -622,7 +623,7 @@ fn hub_fixture_graph() -> graph::Graph {
     make_graph(defs, edges)
 }
 
-fn hub_fixture_root() -> PathBuf {
+fn hub_fixture_root() -> crate::test_process::TestPath {
     let root = temp_repo_root("hub-file");
     let mut files: Vec<String> = vec![
         "Core/Widget.cs".into(),
@@ -658,7 +659,11 @@ fn hub_fixture_root() -> PathBuf {
 
 /// A manifest listing every def file and every edge's from_file, so
 /// `manifest_gap` stays 0 and the rendered bytes carry no trailing gap line.
-fn stage4_root(defs: &[graph::Def], edges: &[graph::Edge], label: &str) -> PathBuf {
+fn stage4_root(
+    defs: &[graph::Def],
+    edges: &[graph::Edge],
+    label: &str,
+) -> crate::test_process::TestPath {
     let root = temp_repo_root(label);
     let mut files: Vec<String> = Vec::new();
     for d in defs {
@@ -783,7 +788,7 @@ fn tests_fixture_graph() -> graph::Graph {
     )
 }
 
-fn tests_fixture_root() -> PathBuf {
+fn tests_fixture_root() -> crate::test_process::TestPath {
     let root = temp_repo_root("tests-model");
     write_manifest_fixture(&root, TESTS_MANIFEST_FILES);
     root

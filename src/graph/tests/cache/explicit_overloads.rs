@@ -87,36 +87,38 @@ fn rebuild(dir: &std::path::Path) -> Graph {
 
 #[test]
 fn explicit_overloads_ac_7_a_previous_generation_cache_is_re_extracted_once() {
-    let index = r#"{"Domain/Pick.cs":7,"Use/Run.cs":7}"#;
-    let stale = payload_without_the_mark();
+    crate::test_process::run_test(None, || {
+        let index = r#"{"Domain/Pick.cs":7,"Use/Run.cs":7}"#;
+        let stale = payload_without_the_mark();
 
-    let warm = temp_dir("explicit-overloads-warm-v55-cache");
-    fs::create_dir_all(graph_dir(&warm)).unwrap();
-    plant_cache_pair(&warm, &stale, index, "-v55");
-    let warm_graph = rebuild(&warm);
-    assert_eq!(
-        choose_targets(&warm_graph),
-        vec!["App.Pick"],
-        "the previous-generation payload is not read, so this run re-parses and holds the mark"
-    );
-    assert!(!graph_dir(&warm).join("fragments-v55.json").exists());
-    assert!(graph_dir(&warm).join("fragments-v65.json").exists());
+        let warm = temp_dir("explicit-overloads-warm-v55-cache");
+        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        plant_cache_pair(&warm, &stale, index, "-v55");
+        let warm_graph = rebuild(&warm);
+        assert_eq!(
+            choose_targets(&warm_graph),
+            vec!["App.Pick"],
+            "the previous-generation payload is not read, so this run re-parses and holds the mark"
+        );
+        assert!(!graph_dir(&warm).join("fragments-v55.json").exists());
+        assert!(graph_dir(&warm).join("fragments-v65.json").exists());
 
-    let cold = temp_dir("explicit-overloads-cold-cache");
-    fs::create_dir_all(graph_dir(&cold)).unwrap();
-    assert_eq!(
-        choose_targets(&warm_graph),
-        choose_targets(&rebuild(&cold)),
-        "a run that ignored a previous-generation cache agrees with a cold one"
-    );
+        let cold = temp_dir("explicit-overloads-cold-cache");
+        fs::create_dir_all(graph_dir(&cold)).unwrap();
+        assert_eq!(
+            choose_targets(&warm_graph),
+            choose_targets(&rebuild(&cold)),
+            "a run that ignored a previous-generation cache agrees with a cold one"
+        );
 
-    // The same payload at the current generation is reused on its matching
-    // mtime, so this half fails the moment the generation move is reverted.
-    let reused = temp_dir("explicit-overloads-current-generation-cache");
-    fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v65");
-    assert!(
-        choose_targets(&rebuild(&reused)).is_empty(),
-        "reusing the unmarked entry at the current generation loses the precise edge"
-    );
+        // The same payload at the current generation is reused on its matching
+        // mtime, so this half fails the moment the generation move is reverted.
+        let reused = temp_dir("explicit-overloads-current-generation-cache");
+        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        plant_cache_pair(&reused, &stale, index, "-v65");
+        assert!(
+            choose_targets(&rebuild(&reused)).is_empty(),
+            "reusing the unmarked entry at the current generation loses the precise edge"
+        );
+    })
 }

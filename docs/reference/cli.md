@@ -343,7 +343,9 @@ usage: devscout find <query> [--resources]
 
 `refs`, `read`, `impact`, and `tests` also take `--json` (machine-readable) or `--compact` (one line per hit, for piping). A zero-hit query is reported as a zero hit, not as an error — the tool never guesses a different symbol on your behalf, and an ambiguous name prints every candidate instead of picking one. See [JSON output](json-output.md) for the full contract.
 
-A text or `--compact` answer to `refs`, `read`, `impact` and `tests` opens with the **full** count before any row cap applies: `N inbound (showing M)` on `refs` and `read`, `N files (showing M)` on `impact` and `tests`. A table that was truncated can therefore never be mistaken for the whole answer. On `refs`/`read`, N counts the five reference kinds and the four TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`) and excludes the `bus-hop` rows, which are possible routes rather than references; on `impact`, N is the number of files the walk reached, whether or not the row cap printed them; on `tests`, no row cap applies and the two numbers agree. A resolved answer that reached nothing states `0 inbound (showing 0)` or `0 files (showing 0)`. The line belongs to those four verbs and those two formats: `--json` carries the same numbers as its own table fields instead, `find` has neither the line nor a JSON shape, and an ambiguous, not-found or fallback answer states no count at all.
+A text or `--compact` answer to `refs`, `read`, `impact` and `tests` opens with the **full** count before any row cap applies: `N inbound (showing M)` on `refs` and `read`, `N files (showing M)` on `impact` and `tests`. A table that was truncated can therefore never be mistaken for the whole answer. On `refs`/`read`, N counts the five reference kinds and the five TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`, `value-use`) and excludes the `bus-hop` rows, which are possible routes rather than references; on `impact`, N is the number of files the walk reached, whether or not the row cap printed them; on `tests`, no row cap applies and the two numbers agree. A resolved answer that reached nothing states `0 inbound (showing 0)` or `0 files (showing 0)`. The line belongs to those four verbs and those two formats: `--json` carries the same numbers as its own table fields instead, `find` has neither the line nor a JSON shape, and an ambiguous, not-found or fallback answer states no count at all.
+
+JS/TS `refs` answers disclose `reference coverage: partial`. An empty resolved answer exits 3 and says `no indexed references; this does not mean the symbol is unused.`; a missing symbol keeps the separate not-found/fallback outcome. `read` qualifies its reference tables and retains its declaration success. See [nested declarations](typescript-modules.md#nested-declarations-and-bounded-references).
 
 A text or `--compact` answer to `refs`, `read`, `tests` and `impact`, and a text answer to `find` — which has no format flag — ends with a `next:` line naming the cheapest verb to run next:
 
@@ -356,6 +358,15 @@ The line is written to be pasted, so an argument a shell would read as its own �
 ## Exit codes
 
 Every status a verb returns is one of four named constants; [Exit codes](exit-codes.md) lists them, what produces each, and the statuses of the plumbing verbs that differ from the query verbs' convention. On `refs`, `read`, `impact` and `tests` the exit code follows the answer's outcome, as [JSON output](json-output.md#outcome) describes.
+
+For an unresolved C# named type, `read` and `refs` can add “outside this index” on stderr
+with one repository-relative source-use location. The type must have an exact, unambiguous
+ordinary named-type use in the same fresh graph; a generic method's bound type parameter is
+excluded. An explicitly qualified query needs that written qualification. `Type.Member` explains
+only the owner type, without asserting that the member exists. The explanation replaces nearest-name
+suggestions; otherwise existing advice remains. Stdout, JSON fields and exit 3 stay unchanged.
+This establishes no package, assembly or external declaration identity. Run `devscout map` after
+upgrading to refresh older indexes, which remain readable with their existing advice.
 
 ## read
 

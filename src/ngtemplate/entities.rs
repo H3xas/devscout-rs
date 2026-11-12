@@ -54,6 +54,16 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    pub(super) fn at(&self, pos: usize, line: usize) -> Self {
+        let mut cursor = self.clone();
+        cursor.pos = pos;
+        cursor.line = line;
+        cursor.semi = self.semicolons.partition_point(|offset| *offset < pos);
+        cursor.pending = "";
+        cursor.opaque_end = 0;
+        cursor
+    }
+
     pub(super) fn position(&self) -> usize {
         self.pos
     }

@@ -23,7 +23,8 @@ public sealed class ContextWriterTests
     [Fact]
     public void a_violation_anywhere_in_the_batch_writes_nothing_even_when_it_is_the_last_record()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var path = Path.Combine(TestTemp.Root, $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
         const string sentinel = "sentinel: pre-existing file, must survive a failed write untouched";
         File.WriteAllText(path, sentinel);
         try
@@ -52,14 +53,17 @@ public sealed class ContextWriterTests
         }
         finally
         {
-            File.Delete(path);
+            TestTemp.Release(path);
         }
+
+        });
     }
 
     [Fact]
     public void a_fully_valid_batch_writes_the_envelope()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var path = Path.Combine(TestTemp.Root, $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
         try
         {
             var envelope = new ContextEnvelope
@@ -81,14 +85,17 @@ public sealed class ContextWriterTests
         }
         finally
         {
-            File.Delete(path);
+            TestTemp.Release(path);
         }
+
+        });
     }
 
     [Fact]
     public void a_record_with_no_versions_writes_an_explicit_null_rather_than_omitting_the_key()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var path = Path.Combine(TestTemp.Root, $"scout-semantic-context-writer-test-{Guid.NewGuid():N}.json");
         try
         {
             var envelope = new ContextEnvelope
@@ -116,7 +123,9 @@ public sealed class ContextWriterTests
         }
         finally
         {
-            File.Delete(path);
+            TestTemp.Release(path);
         }
+
+        });
     }
 }

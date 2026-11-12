@@ -28,8 +28,7 @@ sh_path=$(command -v sh)
 clean_prose='Clean prose with neither a tracker id nor an acceptance label.'
 near_miss_prose='Near misses: a two-digit suffix ZZ-12, a lowercase prefix zz-123, a single-letter prefix A-123, and an oversized acceptance number AC-12345.'
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+. tools/test-temp.sh
 
 success_line='no tracker ids or acceptance-check labels in tracked Markdown'
 fail=0

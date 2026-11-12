@@ -7,9 +7,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -107,12 +107,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn from_file<'a>(
     hops: &'a [(String, String, String)],
     file: &str,
@@ -122,28 +116,32 @@ fn from_file<'a>(
 
 #[test]
 fn rooted_house_verb_reaches_its_handler() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    for file in ["TryRoot.cs", "MoreRoot.cs"] {
-        let matching = from_file(&hops, file);
-        assert_eq!(matching.len(), 3, "{file}: {matching:?}");
-        for (_, message, handler) in matching {
-            assert!(message.ends_with(".ParcelNotice"), "{file}: {message}");
-            assert!(handler.ends_with(".ParcelWorker"), "{file}: {handler}");
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        for file in ["TryRoot.cs", "MoreRoot.cs"] {
+            let matching = from_file(&hops, file);
+            assert_eq!(matching.len(), 3, "{file}: {matching:?}");
+            for (_, message, handler) in matching {
+                assert!(message.ends_with(".ParcelNotice"), "{file}: {message}");
+                assert!(handler.ends_with(".ParcelWorker"), "{file}: {handler}");
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn guarded_verb_emits_no_hop() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let matching = from_file(&hops, "Guarded.cs");
-    assert_eq!(
-        matching.len(),
-        0,
-        "Guarded.cs must not reach a registered handler: {matching:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let matching = from_file(&hops, "Guarded.cs");
+        assert_eq!(
+            matching.len(),
+            0,
+            "Guarded.cs must not reach a registered handler: {matching:?}"
+        );
+    })
 }
 
 const GUARDED_GUARDS: [&str; 6] = ["Get", "Cancel", "Connect", "Can", "Is", "Has"];
@@ -165,98 +163,106 @@ impl MessageShape {
 
 #[test]
 fn guarded_verb_named_message_matrix_is_extracted() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-verb-morphology/Guarded.cs");
-    let source = fs::read_to_string(&path).unwrap();
-    let lines: Vec<&str> = source.lines().map(str::trim).collect();
-    let extraction = devscout_rs::extract::extract(&source);
+    crate::test_process::run_test(None, || {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-verb-morphology/Guarded.cs");
+        let source = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = source.lines().map(str::trim).collect();
+        let extraction = devscout_rs::extract::extract(&source);
 
-    let mut expected = Vec::new();
-    for guard in GUARDED_GUARDS {
-        for prefix in ["", "Try"] {
-            let verb = format!("{prefix}{guard}Publish");
-            for shape in [MessageShape::Generic, MessageShape::Constructed] {
-                expected.push((verb.clone(), shape));
+        let mut expected = Vec::new();
+        for guard in GUARDED_GUARDS {
+            for prefix in ["", "Try"] {
+                let verb = format!("{prefix}{guard}Publish");
+                for shape in [MessageShape::Generic, MessageShape::Constructed] {
+                    expected.push((verb.clone(), shape));
+                }
             }
         }
-    }
 
-    let mut seen = HashSet::new();
-    let mut publish_lines = HashSet::new();
-    for publish in &extraction.publishes {
-        let line = *lines
-            .get(publish.line - 1)
-            .unwrap_or_else(|| panic!("publish line {} is outside the fixture", publish.line));
-        let (verb, shape) = expected
-            .iter()
-            .find(|(verb, shape)| *verb == publish.verb && shape.call(verb) == line)
-            .unwrap_or_else(|| {
-                panic!(
-                    "unexpected publish site: {publish:?} at line {}: {line}",
-                    publish.line
-                )
-            });
-        assert_eq!(publish.message, "QuietNotice", "{publish:?}");
-        assert_eq!(publish.arg_count, 1, "{publish:?}");
-        assert!(publish.enclosing_method.is_none(), "{publish:?}");
-        assert!(publish.enclosing_call.is_none(), "{publish:?}");
-        assert!(
-            seen.insert((verb.clone(), *shape)),
-            "duplicate matrix cell: {publish:?} at line {}: {line}",
-            publish.line
-        );
-        assert!(publish_lines.insert(line), "duplicate publish line: {line}");
-    }
-
-    assert_eq!(
-        seen.len(),
-        expected.len(),
-        "missing matrix cells: {:?}",
-        expected
-            .iter()
-            .filter(|cell| !seen.contains(*cell))
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(extraction.publishes.len(), expected.len());
-
-    for guard in GUARDED_GUARDS {
-        for prefix in ["", "Try"] {
-            let verb = format!("{prefix}{guard}Publish");
-            let identifier = format!("_bus.{verb}(notice);");
+        let mut seen = HashSet::new();
+        let mut publish_lines = HashSet::new();
+        for publish in &extraction.publishes {
+            let line = *lines
+                .get(publish.line - 1)
+                .unwrap_or_else(|| panic!("publish line {} is outside the fixture", publish.line));
+            let (verb, shape) = expected
+                .iter()
+                .find(|(verb, shape)| *verb == publish.verb && shape.call(verb) == line)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "unexpected publish site: {publish:?} at line {}: {line}",
+                        publish.line
+                    )
+                });
+            assert_eq!(publish.message, "QuietNotice", "{publish:?}");
+            assert_eq!(publish.arg_count, 1, "{publish:?}");
+            assert!(publish.enclosing_method.is_none(), "{publish:?}");
+            assert!(publish.enclosing_call.is_none(), "{publish:?}");
             assert!(
-                !publish_lines.contains(identifier.as_str()),
-                "the identifier site must stay outside the extracted set: {identifier}"
+                seen.insert((verb.clone(), *shape)),
+                "duplicate matrix cell: {publish:?} at line {}: {line}",
+                publish.line
             );
+            assert!(publish_lines.insert(line), "duplicate publish line: {line}");
         }
-    }
+
+        assert_eq!(
+            seen.len(),
+            expected.len(),
+            "missing matrix cells: {:?}",
+            expected
+                .iter()
+                .filter(|cell| !seen.contains(*cell))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(extraction.publishes.len(), expected.len());
+
+        for guard in GUARDED_GUARDS {
+            for prefix in ["", "Try"] {
+                let verb = format!("{prefix}{guard}Publish");
+                let identifier = format!("_bus.{verb}(notice);");
+                assert!(
+                    !publish_lines.contains(identifier.as_str()),
+                    "the identifier site must stay outside the extracted set: {identifier}"
+                );
+            }
+        }
+    })
 }
 
 #[test]
 fn root_inside_a_longer_word_emits_no_hop() {
-    let fixture = Fixture::new();
-    assert!(from_file(&fixture.hops(), "EmbeddedRoot.cs").is_empty());
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        assert!(from_file(&fixture.hops(), "EmbeddedRoot.cs").is_empty());
+    })
 }
 
 #[test]
 fn rootless_generic_call_emits_no_hop() {
-    let fixture = Fixture::new();
-    assert!(from_file(&fixture.hops(), "Rootless.cs").is_empty());
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        assert!(from_file(&fixture.hops(), "Rootless.cs").is_empty());
+    })
 }
 
 #[test]
 fn wrapper_around_a_rooted_house_verb_is_not_promoted() {
-    let fixture = Fixture::new();
-    let publishes = fixture.publishes("Wrapper.cs");
-    let forwards: Vec<_> = publishes
-        .iter()
-        .filter(|(verb, _, _)| verb == "Forward")
-        .collect();
-    assert_eq!(
-        forwards,
-        [&("Forward".to_string(), "QuietNotice".to_string(), 11)],
-        "the wrapper call must be a recorded publish site: {publishes:?}"
-    );
-    let hops = fixture.hops();
-    let wrapper = from_file(&hops, "Wrapper.cs");
-    assert!(wrapper.is_empty(), "Wrapper.cs hops: {wrapper:?}");
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let publishes = fixture.publishes("Wrapper.cs");
+        let forwards: Vec<_> = publishes
+            .iter()
+            .filter(|(verb, _, _)| verb == "Forward")
+            .collect();
+        assert_eq!(
+            forwards,
+            [&("Forward".to_string(), "QuietNotice".to_string(), 11)],
+            "the wrapper call must be a recorded publish site: {publishes:?}"
+        );
+        let hops = fixture.hops();
+        let wrapper = from_file(&hops, "Wrapper.cs");
+        assert!(wrapper.is_empty(), "Wrapper.cs hops: {wrapper:?}");
+    })
 }

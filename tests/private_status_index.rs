@@ -2,6 +2,8 @@
 //! and `map` callers, and parallel processes that read one stale tree while
 //! its real index is rewritten.
 
+#![cfg(unix)]
+
 mod test_process;
 
 #[path = "freshness_fixture/mod.rs"]
@@ -106,13 +108,14 @@ fn diff_files(root: &Path, index: &Path) -> String {
     let out = test_process::git_command()
         .args(["diff-files", "--name-only"])
         .current_dir(root)
-        .env("GIT_INDEX_FILE", extracted.as_deref().unwrap_or(index))
+        .env(
+            "GIT_INDEX_FILE",
+            extracted.as_ref().map(|p| p.as_path()).unwrap_or(index),
+        )
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    if let Some(path) = extracted {
-        fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
+    drop(extracted);
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
@@ -128,25 +131,29 @@ fn assert_copy_refreshed(fx: &Fixture) {
 
 #[test]
 fn private_status_index_ac_1_a_query_refreshes_the_copy() {
-    let (fx, _) = Fixture::mapped("psi-ac1-query", BASELINE);
-    touch(&fx.root, &TRACKED);
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("psi-ac1-query", BASELINE);
+        touch(&fx.root, &TRACKED);
 
-    let out = fx.run(&["refs", "IWidget", "--json"]);
+        let out = fx.run(&["refs", "IWidget", "--json"]);
 
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(state_of(&out), "fresh");
-    assert_copy_refreshed(&fx);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(state_of(&out), "fresh");
+        assert_copy_refreshed(&fx);
+    })
 }
 
 #[test]
 fn private_status_index_ac_1_a_map_refreshes_the_copy() {
-    let (fx, _) = Fixture::mapped("psi-ac1-map", BASELINE);
-    touch(&fx.root, &TRACKED);
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("psi-ac1-map", BASELINE);
+        touch(&fx.root, &TRACKED);
 
-    let out = fx.run(&["map", "."]);
+        let out = fx.run(&["map", "."]);
 
-    assert!(out.status.success(), "{out:?}");
-    assert_copy_refreshed(&fx);
+        assert!(out.status.success(), "{out:?}");
+        assert_copy_refreshed(&fx);
+    })
 }
 
 fn run_with_env(fx: &Fixture, envs: &[(&str, &str)], args: &[&str]) -> Output {
@@ -165,92 +172,98 @@ fn run_with_env(fx: &Fixture, envs: &[(&str, &str)], args: &[&str]) -> Output {
 
 #[test]
 fn private_status_index_ac_5_a_caller_chosen_index_takes_the_shared_read() {
-    let (fx, _) = Fixture::mapped("psi-ac5-env", BASELINE);
-    fs::remove_dir_all(status_dir(&fx.root)).unwrap();
-    fx.write("src/WidgetImpl.cs", "namespace App.Widgets.Impl { }\n");
-    let index = fx.root.join(".git/index");
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("psi-ac5-env", BASELINE);
+        fs::remove_dir_all(status_dir(&fx.root)).unwrap();
+        fx.write("src/WidgetImpl.cs", "namespace App.Widgets.Impl { }\n");
+        let index = fx.root.join(".git/index");
 
-    let chosen = run_with_env(
-        &fx,
-        &[("GIT_INDEX_FILE", index.to_str().unwrap())],
-        &["refs", "IWidget", "--json"],
-    );
+        let chosen = run_with_env(
+            &fx,
+            &[("GIT_INDEX_FILE", index.to_str().unwrap())],
+            &["refs", "IWidget", "--json"],
+        );
 
-    assert!(!status_dir(&fx.root).exists(), "no status entry is created");
-    let plain = fx.run(&["refs", "IWidget", "--json"]);
-    assert_eq!(stdout_of(&chosen), stdout_of(&plain));
-    assert_eq!(state_of(&chosen), "stale");
+        assert!(!status_dir(&fx.root).exists(), "no status entry is created");
+        let plain = fx.run(&["refs", "IWidget", "--json"]);
+        assert_eq!(stdout_of(&chosen), stdout_of(&plain));
+        assert_eq!(state_of(&chosen), "stale");
+    })
 }
 
 #[test]
 fn private_status_index_ac_5_an_unparsable_private_answer_takes_the_shared_read() {
-    let (fx, _) = Fixture::mapped("psi-ac5-parse", BASELINE);
-    fx.write("src/WidgetImpl.cs", "namespace App.Widgets.Impl { }\n");
-    let plain = fx.run(&["refs", "IWidget", "--json"]);
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("psi-ac5-parse", BASELINE);
+        fx.write("src/WidgetImpl.cs", "namespace App.Widgets.Impl { }\n");
+        let plain = fx.run(&["refs", "IWidget", "--json"]);
 
-    let real = Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output()
-        .unwrap();
-    let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
-    let shim_dir = fx.base.join("parse-shim");
-    fs::create_dir_all(&shim_dir).unwrap();
-    let shim = shim_dir.join("git");
-    fs::write(
+        let real = Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap();
+        let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
+        let shim_dir = fx.base.join("parse-shim");
+        fs::create_dir_all(&shim_dir).unwrap();
+        let shim = shim_dir.join("git");
+        fs::write(
         &shim,
         format!(
             "#!/bin/sh\nif [ -n \"$GIT_INDEX_FILE\" ]; then\n  for a in \"$@\"; do\n    if [ \"$a\" = \"status\" ]; then\n      printf 'not a record'\n      exit 0\n    fi\n  done\nfi\nexec '{real}' \"$@\"\n"
         ),
     )
     .unwrap();
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!(
-        "{}:{}",
-        shim_dir.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!(
+            "{}:{}",
+            shim_dir.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
 
-    let shimmed = run_with_env(&fx, &[("PATH", &path)], &["refs", "IWidget", "--json"]);
+        let shimmed = run_with_env(&fx, &[("PATH", &path)], &["refs", "IWidget", "--json"]);
 
-    assert_eq!(stdout_of(&shimmed), stdout_of(&plain));
-    assert_eq!(state_of(&shimmed), "stale");
-    assert_eq!(
-        copies(&fx.root),
-        Vec::<PathBuf>::new(),
-        "the copy is dropped"
-    );
+        assert_eq!(stdout_of(&shimmed), stdout_of(&plain));
+        assert_eq!(state_of(&shimmed), "stale");
+        assert_eq!(
+            copies(&fx.root),
+            Vec::<PathBuf>::new(),
+            "the copy is dropped"
+        );
+    })
 }
 
 #[test]
 fn private_status_index_ac_5_a_query_after_the_shared_index_is_removed_answers_as_the_shared_read()
 {
-    let (fx, _) = Fixture::mapped("psi-ac5-shared", BASELINE);
-    git(&fx.root, &["update-index", "--split-index"]);
-    let warm = fx.run(&["refs", "IWidget", "--json"]);
-    assert_eq!(state_of(&warm), "fresh", "{warm:?}");
-    for entry in fs::read_dir(fx.root.join(".git")).unwrap() {
-        let path = entry.unwrap().path();
-        if path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("sharedindex.")
-        {
-            fs::remove_file(path).unwrap();
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("psi-ac5-shared", BASELINE);
+        git(&fx.root, &["update-index", "--split-index"]);
+        let warm = fx.run(&["refs", "IWidget", "--json"]);
+        assert_eq!(state_of(&warm), "fresh", "{warm:?}");
+        for entry in fs::read_dir(fx.root.join(".git")).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("sharedindex.")
+            {
+                fs::remove_file(path).unwrap();
+            }
         }
-    }
-    let index = fx.root.join(".git/index");
+        let index = fx.root.join(".git/index");
 
-    let private = fx.run(&["refs", "IWidget", "--json"]);
-    let shared = run_with_env(
-        &fx,
-        &[("GIT_INDEX_FILE", index.to_str().unwrap())],
-        &["refs", "IWidget", "--json"],
-    );
+        let private = fx.run(&["refs", "IWidget", "--json"]);
+        let shared = run_with_env(
+            &fx,
+            &[("GIT_INDEX_FILE", index.to_str().unwrap())],
+            &["refs", "IWidget", "--json"],
+        );
 
-    assert_eq!(freshness_of(&private), freshness_of(&shared));
-    assert_eq!(state_of(&private), "unknown");
-    assert_eq!(freshness_of(&private)["reason"], "git-unavailable");
+        assert_eq!(freshness_of(&private), freshness_of(&shared));
+        assert_eq!(state_of(&private), "unknown");
+        assert_eq!(freshness_of(&private)["reason"], "git-unavailable");
+    })
 }
 
 const CHILD_ROOT: &str = "SCOUT_PRIVATE_STATUS_INDEX_CHILD_ROOT";
@@ -264,18 +277,23 @@ const DIRTY: [&str; 3] = ["many/f0.txt", "many/f999.txt", "many/f1999.txt"];
 /// the variable it does nothing, so the ordinary run passes it.
 #[test]
 fn stat_only_refresh_ac_6_child_read() {
-    let Some(root) = std::env::var_os(CHILD_ROOT) else {
-        return;
-    };
-    let paths =
-        git_status_paths(Path::new(&root), &[".".to_string()], None).expect("the read answers");
-    for path in paths.utf8.iter().chain(&paths.lossy) {
-        println!("{CHILD_MARK}{path}");
-    }
+    crate::test_process::run_test(None, || {
+        let Some(root) = std::env::var_os(CHILD_ROOT) else {
+            return;
+        };
+        let paths =
+            git_status_paths(Path::new(&root), &[".".to_string()], None).expect("the read answers");
+        for path in paths.utf8.iter().chain(&paths.lossy) {
+            println!("{CHILD_MARK}{path}");
+        }
+    })
 }
 
-fn spawn_child(root: &Path, home: &Path) -> std::process::Child {
-    Command::new(std::env::current_exe().unwrap())
+fn spawn_child(
+    root: &test_process::TestPath,
+    home: &test_process::TestPath,
+) -> test_process::TestChild {
+    let child = Command::new(std::env::current_exe().unwrap())
         .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -288,7 +306,8 @@ fn spawn_child(root: &Path, home: &Path) -> std::process::Child {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("start the child test executable")
+        .expect("start the child test executable");
+    test_process::TestChild::new(child, vec![root.clone(), home.clone()])
 }
 
 // The test harness prints the child test's name without a line end, so the
@@ -304,87 +323,91 @@ fn printed_paths(out: &Output) -> BTreeSet<String> {
 
 #[test]
 fn stat_only_refresh_ac_6_parallel_reads_agree_while_the_index_is_rewritten() {
-    let fx = Fixture::empty("psi-ac6");
-    let names: Vec<String> = (0..FILE_COUNT).map(|i| format!("many/f{i}.txt")).collect();
-    for name in &names {
-        fx.write(name, "same bytes\n");
-    }
-    fx.commit_all("init");
-    fs::create_dir(fx.root.join(".git/scout")).unwrap();
-    for name in DIRTY {
-        fx.write(name, "changed bytes\n");
-    }
-    let expected: BTreeSet<String> = DIRTY.iter().map(|s| (*s).to_string()).collect();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::empty("psi-ac6");
+        let names: Vec<String> = (0..FILE_COUNT).map(|i| format!("many/f{i}.txt")).collect();
+        for name in &names {
+            fx.write(name, "same bytes\n");
+        }
+        fx.commit_all("init");
+        fs::create_dir(fx.root.join(".git/scout")).unwrap();
+        for name in DIRTY {
+            fx.write(name, "changed bytes\n");
+        }
+        let expected: BTreeSet<String> = DIRTY.iter().map(|s| (*s).to_string()).collect();
 
-    for round in 0..3 {
-        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        touch(&fx.root, &refs);
-        let mut children = Vec::new();
-        for reader in 0..READERS {
-            children.push(spawn_child(&fx.root, &fx.home));
-            git(&fx.root, &["update-index", "-q", "--refresh"]);
-            touch_ago(&fx.root, &refs[..10], 100 + 2 * reader as u64);
+        for round in 0..3 {
+            let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+            touch(&fx.root, &refs);
+            let mut children = Vec::new();
+            for reader in 0..READERS {
+                children.push(spawn_child(&fx.root, &fx.home));
+                git(&fx.root, &["update-index", "-q", "--refresh"]);
+                touch_ago(&fx.root, &refs[..10], 100 + 2 * reader as u64);
+            }
+            for child in children {
+                let out = child.wait_with_output().unwrap();
+                assert_eq!(printed_paths(&out), expected, "round {round}");
+            }
+            assert!(
+                copies(&fx.root).len() <= 1,
+                "round {round}: {:?}",
+                entries(&fx.root)
+            );
+            assert_eq!(leftovers(&fx.root), Vec::<String>::new(), "round {round}");
         }
-        for child in children {
-            let out = child.wait_with_output().unwrap();
-            assert_eq!(printed_paths(&out), expected, "round {round}");
-        }
-        assert!(
-            copies(&fx.root).len() <= 1,
-            "round {round}: {:?}",
-            entries(&fx.root)
-        );
-        assert_eq!(leftovers(&fx.root), Vec::<String>::new(), "round {round}");
-    }
+    })
 }
 
 #[test]
 fn attribute_inputs_ac_10_parallel_reads_keep_one_pair() {
-    let fx = Fixture::empty("attribute-parallel");
-    for n in 0..FILE_COUNT {
-        fx.write(&format!("many/f{n}.txt"), "same bytes\r\n");
-    }
-    fx.write(".gitattributes", "# no rule\n");
-    fx.commit_all("initial");
-    fs::create_dir(fx.root.join(".git/scout")).unwrap();
-    let names: Vec<_> = (0..FILE_COUNT).map(|n| format!("many/f{n}.txt")).collect();
-    let refs: Vec<_> = names.iter().map(String::as_str).collect();
-    touch(&fx.root, &refs);
-    touch(&fx.root, &[".git/config", ".gitattributes"]);
-    let first = spawn_child(&fx.root, &fx.home).wait_with_output().unwrap();
-    assert!(printed_paths(&first).is_empty());
-    let mut children = Vec::new();
-    for reader in 0..READERS {
-        children.push(spawn_child(&fx.root, &fx.home));
-        if reader == READERS / 2 {
-            fx.write(".gitattributes", "* text\n");
-            let output = test_process::git_command()
-                .args(["update-index", "-q", "--refresh"])
-                .current_dir(&fx.root)
-                .output()
-                .unwrap();
-            assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::empty("attribute-parallel");
+        for n in 0..FILE_COUNT {
+            fx.write(&format!("many/f{n}.txt"), "same bytes\r\n");
         }
-    }
-    for child in children {
-        printed_paths(&child.wait_with_output().unwrap());
-    }
-    let last = printed_paths(&spawn_child(&fx.root, &fx.home).wait_with_output().unwrap());
-    let shared = test_process::clean_command(std::env::current_exe().unwrap())
-        .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("HOME", &fx.home)
-        .env("XDG_CONFIG_HOME", &fx.home)
-        .env("SCOUT_REGISTRY", fx.home.join("registry.json"))
-        .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
-        .env(CHILD_ROOT, &fx.root)
-        .env("GIT_INDEX_FILE", fx.root.join(".git/index"))
-        .output()
-        .unwrap();
-    assert_eq!(last, printed_paths(&shared));
-    assert!(copies(&fx.root).len() <= 1);
-    assert!(leftovers(&fx.root).is_empty());
+        fx.write(".gitattributes", "# no rule\n");
+        fx.commit_all("initial");
+        fs::create_dir(fx.root.join(".git/scout")).unwrap();
+        let names: Vec<_> = (0..FILE_COUNT).map(|n| format!("many/f{n}.txt")).collect();
+        let refs: Vec<_> = names.iter().map(String::as_str).collect();
+        touch(&fx.root, &refs);
+        touch(&fx.root, &[".git/config", ".gitattributes"]);
+        let first = spawn_child(&fx.root, &fx.home).wait_with_output().unwrap();
+        assert!(printed_paths(&first).is_empty());
+        let mut children = Vec::new();
+        for reader in 0..READERS {
+            children.push(spawn_child(&fx.root, &fx.home));
+            if reader == READERS / 2 {
+                fx.write(".gitattributes", "* text\n");
+                let output = test_process::git_command()
+                    .args(["update-index", "-q", "--refresh"])
+                    .current_dir(&fx.root)
+                    .output()
+                    .unwrap();
+                assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
+            }
+        }
+        for child in children {
+            printed_paths(&child.wait_with_output().unwrap());
+        }
+        let last = printed_paths(&spawn_child(&fx.root, &fx.home).wait_with_output().unwrap());
+        let shared = test_process::clean_command(std::env::current_exe().unwrap())
+            .args([CHILD_TEST, "--exact", "--nocapture", "--test-threads=1"])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", &fx.home)
+            .env("XDG_CONFIG_HOME", &fx.home)
+            .env("SCOUT_REGISTRY", fx.home.join("registry.json"))
+            .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+            .env(CHILD_ROOT, &fx.root)
+            .env("GIT_INDEX_FILE", fx.root.join(".git/index"))
+            .output()
+            .unwrap();
+        assert_eq!(last, printed_paths(&shared));
+        assert!(copies(&fx.root).len() <= 1);
+        assert!(leftovers(&fx.root).is_empty());
+    })
 }
 
 fn split_boundary_fixture(count: usize) -> Fixture {
@@ -449,40 +472,58 @@ fn split_input_state(root: &Path) -> SplitInputState {
 
 #[test]
 fn split_ewah_ac_2_boundary_queries_retain_the_refreshed_pair_on_round_two() {
-    for count in [64, 65] {
-        let fx = split_boundary_fixture(count);
-        let before = split_input_state(&fx.root);
-        assert!(!diff_files(&fx.root, &fx.root.join(".git/index")).is_empty());
-        let mut retained = Vec::new();
-        for round in 1..=2 {
-            let private = fx.run(&["refs", "IWidget", "--json"]);
-            assert!(
-                private.status.success(),
-                "{count} round {round}: {private:?}"
-            );
-            let found = copies(&fx.root);
-            assert_eq!(
-                found.len(),
-                1,
-                "{count} round {round}: refreshed pair must be retained"
-            );
-            if round == 1 {
-                retained = found;
-            } else {
-                assert_eq!(
-                    found, retained,
-                    "{count}: round two must retain the same copy path"
+    crate::test_process::run_test(None, || {
+        for count in [64, 65] {
+            let fx = split_boundary_fixture(count);
+            let before = split_input_state(&fx.root);
+            assert!(!diff_files(&fx.root, &fx.root.join(".git/index")).is_empty());
+            let mut retained = Vec::new();
+            for round in 1..=2 {
+                let private = fx.run(&["refs", "IWidget", "--json"]);
+                assert!(
+                    private.status.success(),
+                    "{count} round {round}: {private:?}"
                 );
+                let found = copies(&fx.root);
+                assert_eq!(
+                    found.len(),
+                    1,
+                    "{count} round {round}: refreshed pair must be retained"
+                );
+                if round == 1 {
+                    retained = found;
+                } else {
+                    assert_eq!(
+                        found, retained,
+                        "{count}: round two must retain the same copy path"
+                    );
+                }
+                assert_eq!(diff_files(&fx.root, &retained[0]), "");
+                let index = fx.root.join(".git/index");
+                let shared = run_with_env(
+                    &fx,
+                    &[("GIT_INDEX_FILE", index.to_str().unwrap())],
+                    &["refs", "IWidget", "--json"],
+                );
+                assert_eq!(stdout_of(&private), stdout_of(&shared));
+                assert_eq!(split_input_state(&fx.root), before, "{count} round {round}");
             }
-            assert_eq!(diff_files(&fx.root, &retained[0]), "");
-            let index = fx.root.join(".git/index");
-            let shared = run_with_env(
-                &fx,
-                &[("GIT_INDEX_FILE", index.to_str().unwrap())],
-                &["refs", "IWidget", "--json"],
-            );
-            assert_eq!(stdout_of(&private), stdout_of(&shared));
-            assert_eq!(split_input_state(&fx.root), before, "{count} round {round}");
         }
-    }
+    })
+}
+
+#[test]
+fn fixture_cleanup_ac_2_raw_reader_retains_fixture_until_reaped() {
+    test_process::run_test(None, || {
+        let (child, base) = {
+            let (fixture, _) = Fixture::mapped("leased-reader", BASELINE);
+            let base = fixture.base.as_path().to_path_buf();
+            (spawn_child(&fixture.root, &fixture.home), base)
+        };
+        let live = base.is_dir();
+        let output = child.wait_with_output().unwrap();
+        assert!(live);
+        assert!(printed_paths(&output).is_empty());
+        assert!(!base.exists());
+    });
 }

@@ -2,6 +2,7 @@
 
 #[path = "transport_usings_map/mod.rs"]
 mod map;
+mod test_process;
 mod transport_usings_support;
 use transport_usings_support::{
     usings::{Read, UsingsEvidence},

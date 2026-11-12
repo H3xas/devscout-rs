@@ -163,5 +163,15 @@
     "path": "docs/reference/support-matrix.md",
     "kind": "description",
     "template": "| <a id=\"row-bus-hop\"></a>Message-bus publish to handler (`{bus}`) | ● Supported `candidate` since 0.8 (A possible route, not a verified one; `{bus_flag}` removes it.) | – N/A | – N/A | – N/A |"
+  },
+  {
+    "path": "README.md",
+    "kind": "description",
+    "template": "- **C# interface callers.** `read` and `refs` on an implementing member show recorded interface members and their possible callers separately from direct inbound references. These are possible dispatch routes; `{dispatch_flag}` removes the addition. JSON exposes the same provenance as `interfaceCallers`."
+  },
+  {
+    "path": "docs/reference/json-output.md",
+    "kind": "description",
+    "template": "Direct inbound counts remain unchanged. One separate per-answer budget equal to the inbound cap is spent across groups in canonical interface-member order, then existing caller order. Every group's total equals shown rows plus dropped rows; totals count graph occurrences per interface provenance group. Duplicate relation facts do not multiply callers. A linked interface without callers retains an empty table. A positive possible-caller total yields `hit` even when its rows are capped away; a counterpart alone does not change `zero-hit`. `refs --all` lifts the possible-caller budget. `read` adds no flag. `{dispatch_flag}` removes the projection and `{guess_flag}` applies the existing caller-edge tier filtering."
   }
 ]

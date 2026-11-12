@@ -1,6 +1,8 @@
 //! The shared rule that claims each test fixture directory, and the scan that
 //! keeps every read of the system temporary folder inside that rule.
 
+#[path = "fixture_dir_claim/owner_scan.rs"]
+mod owner_scan;
 mod test_process;
 
 use std::collections::BTreeSet;
@@ -76,139 +78,148 @@ fn variant(wanted: &Path, attempt: u32) -> PathBuf {
 
 #[test]
 fn fixture_dir_claim_ac_1_a_taken_directory_that_holds_a_repository_is_kept() {
-    let parent = fresh_dir(&unique_label("claim-repo"));
-    let wanted = parent.join("taken-repo");
-    fs::create_dir(&wanted).expect("create the taken directory");
-    let head = commit_repo(&wanted);
+    crate::test_process::run_test(None, || {
+        let parent = fresh_dir(&unique_label("claim-repo"));
+        let wanted = parent.join("taken-repo");
+        fs::create_dir(&wanted).expect("create the taken directory");
+        let head = commit_repo(&wanted);
 
-    let first = claim_dir(wanted.clone());
-    let second = claim_dir(wanted.clone());
-    assert_eq!(first, variant(&wanted, 1));
-    assert_eq!(second, variant(&wanted, 2));
-    assert_new_empty_dir(&first);
-    assert_new_empty_dir(&second);
+        let first = claim_dir(wanted.clone());
+        let second = claim_dir(wanted.clone());
+        assert_eq!(first, variant(&wanted, 1));
+        assert_eq!(second, variant(&wanted, 2));
+        assert_new_empty_dir(&first);
+        assert_new_empty_dir(&second);
 
-    assert_eq!(
-        run_git(&wanted, &["rev-parse", "HEAD"]),
-        head,
-        "the taken repository lost its head"
-    );
-    assert_eq!(
-        run_git(&wanted, &["status", "--porcelain"]),
-        "",
-        "the taken repository is not clean"
-    );
+        assert_eq!(
+            run_git(&wanted, &["rev-parse", "HEAD"]),
+            head,
+            "the taken repository lost its head"
+        );
+        assert_eq!(
+            run_git(&wanted, &["status", "--porcelain"]),
+            "",
+            "the taken repository is not clean"
+        );
+    })
 }
 
 #[test]
 fn fixture_dir_claim_ac_1_a_taken_regular_file_is_kept() {
-    let parent = fresh_dir(&unique_label("claim-file"));
-    let wanted = parent.join("taken-file");
-    fs::write(&wanted, "earlier run\n").expect("write the taken file");
+    crate::test_process::run_test(None, || {
+        let parent = fresh_dir(&unique_label("claim-file"));
+        let wanted = parent.join("taken-file");
+        fs::write(&wanted, "earlier run\n").expect("write the taken file");
 
-    let first = claim_dir(wanted.clone());
-    let second = claim_dir(wanted.clone());
-    assert_eq!(first, variant(&wanted, 1));
-    assert_eq!(second, variant(&wanted, 2));
-    assert_new_empty_dir(&first);
-    assert_new_empty_dir(&second);
-    assert_eq!(
-        fs::read(&wanted).expect("read the taken file"),
-        b"earlier run\n",
-        "the taken file changed"
-    );
+        let first = claim_dir(wanted.clone());
+        let second = claim_dir(wanted.clone());
+        assert_eq!(first, variant(&wanted, 1));
+        assert_eq!(second, variant(&wanted, 2));
+        assert_new_empty_dir(&first);
+        assert_new_empty_dir(&second);
+        assert_eq!(
+            fs::read(&wanted).expect("read the taken file"),
+            b"earlier run\n",
+            "the taken file changed"
+        );
+    })
 }
 
 #[cfg(unix)]
 #[test]
 fn fixture_dir_claim_ac_1_a_taken_link_to_a_directory_keeps_its_target() {
-    let parent = fresh_dir(&unique_label("claim-link"));
-    let target = parent.join("target");
-    fs::create_dir(&target).expect("create the link target");
-    fs::write(target.join("planted.txt"), "earlier run\n").expect("write the target file");
-    let wanted = parent.join("taken-link");
-    std::os::unix::fs::symlink(&target, &wanted).expect("create the taken link");
+    crate::test_process::run_test(None, || {
+        let parent = fresh_dir(&unique_label("claim-link"));
+        let target = parent.join("target");
+        fs::create_dir(&target).expect("create the link target");
+        fs::write(target.join("planted.txt"), "earlier run\n").expect("write the target file");
+        let wanted = parent.join("taken-link");
+        std::os::unix::fs::symlink(&target, &wanted).expect("create the taken link");
 
-    let first = claim_dir(wanted.clone());
-    let second = claim_dir(wanted.clone());
-    assert_eq!(first, variant(&wanted, 1));
-    assert_eq!(second, variant(&wanted, 2));
-    assert_new_empty_dir(&first);
-    assert_new_empty_dir(&second);
+        let first = claim_dir(wanted.clone());
+        let second = claim_dir(wanted.clone());
+        assert_eq!(first, variant(&wanted, 1));
+        assert_eq!(second, variant(&wanted, 2));
+        assert_new_empty_dir(&first);
+        assert_new_empty_dir(&second);
 
-    assert_eq!(
-        fs::read_link(&wanted).expect("read the taken link"),
-        target,
-        "the taken link changed its target"
-    );
-    assert_eq!(
-        fs::read(target.join("planted.txt")).expect("read the target file"),
-        b"earlier run\n",
-        "the link target changed"
-    );
+        assert_eq!(
+            fs::read_link(&wanted).expect("read the taken link"),
+            target,
+            "the taken link changed its target"
+        );
+        assert_eq!(
+            fs::read(target.join("planted.txt")).expect("read the target file"),
+            b"earlier run\n",
+            "the link target changed"
+        );
+    })
 }
 
 #[test]
 fn fixture_dir_claim_ac_1_parallel_claims_of_one_name_get_distinct_directories() {
-    let parent = fresh_dir(&unique_label("claim-race"));
-    let wanted = parent.join("shared");
-    let claims: Vec<PathBuf> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..8)
-            .map(|_| scope.spawn(|| claim_dir(wanted.clone())))
-            .collect();
-        workers
-            .into_iter()
-            .map(|worker| worker.join().expect("a claim thread"))
-            .collect()
-    });
+    crate::test_process::run_test(None, || {
+        let parent = fresh_dir(&unique_label("claim-race"));
+        let wanted = parent.join("shared");
+        let context = test_process::TestScope::current();
+        let claims: Vec<test_process::TestPath> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| context.attach(|| claim_dir(wanted.clone()))))
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().expect("a claim thread"))
+                .collect()
+        });
 
-    let names: BTreeSet<String> = claims
-        .iter()
-        .map(|claim| {
-            claim
-                .file_name()
-                .expect("a claimed name")
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    assert_eq!(claims.len(), 8, "a claim is missing");
-    assert_eq!(names.len(), 8, "two claims share one directory");
-    for claim in &claims {
-        assert_new_empty_dir(claim);
-    }
+        let names: BTreeSet<String> = claims
+            .iter()
+            .map(|claim| {
+                claim
+                    .file_name()
+                    .expect("a claimed name")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(claims.len(), 8, "a claim is missing");
+        assert_eq!(names.len(), 8, "two claims share one directory");
+        for claim in &claims {
+            assert_new_empty_dir(claim);
+        }
+    })
 }
 
 #[test]
 fn fixture_dir_claim_ac_2_the_integration_seam_skips_a_taken_base_name() {
-    let label = unique_label("claim-integration");
-    let probe = fresh_dir("devscout-claim-integration-probe");
-    let temp_root = probe.parent().expect("a claimed directory has a parent");
-    let first = temp_root.join(format!("{label}-{}-0", std::process::id()));
-    fs::create_dir(&first).expect("the first base name of the label is free");
-    let head = commit_repo(&first);
+    crate::test_process::run_test(None, || {
+        let parent = fresh_dir("integration-claims");
+        let first = parent.as_path().join("taken");
+        fs::create_dir(&first).expect("create the taken directory");
+        let head = commit_repo(&first);
 
-    let claimed = fresh_dir(&label);
-    let expected = first.with_file_name(format!(
-        "{}-1",
-        first.file_name().expect("a base name").to_string_lossy()
-    ));
-    assert_eq!(claimed, expected, "the taken base name is not skipped");
-    assert_new_empty_dir(&claimed);
-    assert_eq!(
-        run_git(&first, &["rev-parse", "HEAD"]),
-        head,
-        "the planted repository lost its head"
-    );
-    assert_eq!(
-        run_git(&first, &["status", "--porcelain"]),
-        "",
-        "the planted repository is not clean"
-    );
+        let claimed = claim_dir(&first);
+        let expected = first.with_file_name(format!(
+            "{}-1",
+            first.file_name().expect("a base name").to_string_lossy()
+        ));
+        assert_eq!(claimed, expected, "the taken base name is not skipped");
+        assert_new_empty_dir(&claimed);
+        assert_eq!(
+            run_git(&first, &["rev-parse", "HEAD"]),
+            head,
+            "the planted repository lost its head"
+        );
+        assert_eq!(
+            run_git(&first, &["status", "--porcelain"]),
+            "",
+            "the planted repository is not clean"
+        );
+    })
 }
 
-const SCAN_ALLOWED: [&str; 2] = ["src/test_process.rs", "src/test_process_tests.rs"];
-const SCAN_HELPER: &str = "src/test_process.rs";
+const SCAN_ALLOWED: [&str; 1] = ["src/test_process/inputs.rs"];
+const SCAN_HELPER: &str = "src/test_process/inputs.rs";
 
 fn temporary_name() -> String {
     ["temp", "dir"].join("_")
@@ -390,10 +401,7 @@ fn tree_sources() -> Vec<(String, Vec<u8>)> {
 }
 
 fn collect_sources(directory: &Path, root: &Path, sources: &mut Vec<(String, Vec<u8>)>) {
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(_) => return,
-    };
+    let entries = fs::read_dir(directory).expect("read source directory");
     for entry in entries {
         let entry = entry.expect("source entry");
         let path = entry.path();
@@ -413,113 +421,113 @@ fn collect_sources(directory: &Path, root: &Path, sources: &mut Vec<(String, Vec
 
 #[test]
 fn fixture_dir_claim_ac_3_each_read_form_is_refused() {
-    let needle = temporary_name();
-    let module = env_module();
-    let cases: Vec<(&str, String)> = vec![
-        ("a raw read", format!("let p = {module}::{needle}();")),
-        (
-            "a read with a path prefix",
-            format!("let p = ::{module}::{needle}();"),
-        ),
-        (
-            "a read across lines",
-            format!("let p = {module}\n    ::{needle}();"),
-        ),
-        (
-            "an uncalled path",
-            format!("let p: PathBuf = {module}::{needle};"),
-        ),
-        ("an import", format!("use {module}::{needle};")),
-        (
-            "an import in a group",
-            format!("use {module}::{{{needle}, var}};"),
-        ),
-        ("a glob import", format!("use {module}::*;")),
-        ("an aliased import", format!("use {module} as environment;")),
-    ];
-    for (label, source) in cases {
-        let problems = scan_one(&source);
-        assert_eq!(problems.len(), 1, "{label}: {problems:?}");
-        assert!(
-            problems[0].contains("src/example.rs:1"),
-            "{label} names no file and line: {}",
-            problems[0]
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let needle = temporary_name();
+        let module = env_module();
+        let cases: Vec<(&str, String)> = vec![
+            ("a raw read", format!("let p = {module}::{needle}();")),
+            (
+                "a read with a path prefix",
+                format!("let p = ::{module}::{needle}();"),
+            ),
+            (
+                "a read across lines",
+                format!("let p = {module}\n    ::{needle}();"),
+            ),
+            (
+                "an uncalled path",
+                format!("let p: PathBuf = {module}::{needle};"),
+            ),
+            ("an import", format!("use {module}::{needle};")),
+            (
+                "an import in a group",
+                format!("use {module}::{{{needle}, var}};"),
+            ),
+            ("a glob import", format!("use {module}::*;")),
+            ("an aliased import", format!("use {module} as environment;")),
+        ];
+        for (label, source) in cases {
+            let problems = scan_one(&source);
+            assert_eq!(problems.len(), 1, "{label}: {problems:?}");
+            assert!(
+                problems[0].contains("src/example.rs:1"),
+                "{label} names no file and line: {}",
+                problems[0]
+            );
+        }
 
-    let var = tmpdir_name();
-    for (label, source) in [
-        (
-            "a read through var",
-            format!("let x = env::var(\"{var}\");"),
-        ),
-        (
-            "a read through var_os",
-            format!("let x = env::var_os(\"{var}\");"),
-        ),
-        ("a compile-time read", format!("let x = env!(\"{var}\");")),
-    ] {
-        let problems = scan_one(&source);
-        assert_eq!(problems.len(), 1, "{label}: {problems:?}");
-        assert!(
-            problems[0].contains("src/example.rs:1"),
-            "{label} names no file and line: {}",
-            problems[0]
-        );
-    }
+        let var = tmpdir_name();
+        for (label, source) in [
+            (
+                "a read through var",
+                format!("let x = env::var(\"{var}\");"),
+            ),
+            (
+                "a read through var_os",
+                format!("let x = env::var_os(\"{var}\");"),
+            ),
+            ("a compile-time read", format!("let x = env!(\"{var}\");")),
+        ] {
+            let problems = scan_one(&source);
+            assert_eq!(problems.len(), 1, "{label}: {problems:?}");
+            assert!(
+                problems[0].contains("src/example.rs:1"),
+                "{label} names no file and line: {}",
+                problems[0]
+            );
+        }
 
-    for (label, source) in [
-        ("a set", format!("command.env(\"{var}\", \"/tmp\");")),
-        ("a removal", format!("command.env_remove(\"{var}\");")),
-    ] {
-        let problems = scan_one(&source);
-        assert!(problems.is_empty(), "{label}: {problems:?}");
-    }
+        for (label, source) in [
+            ("a set", format!("command.env(\"{var}\", \"/tmp\");")),
+            ("a removal", format!("command.env_remove(\"{var}\");")),
+        ] {
+            let problems = scan_one(&source);
+            assert!(problems.is_empty(), "{label}: {problems:?}");
+        }
+    })
 }
 
 #[test]
 fn fixture_dir_claim_ac_3_a_broken_tree_is_refused() {
-    let non_utf8 = [
-        (SCAN_HELPER.to_string(), helper_source().into_bytes()),
-        ("src/example.rs".to_string(), vec![0xff, 0xfe, b'\n']),
-    ];
-    let problems = scan_sources(&non_utf8);
-    assert_eq!(problems.len(), 1, "a non-utf-8 source is not refused");
-    assert!(
-        problems[0].contains("not UTF-8"),
-        "the source refusal reads {problems:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let non_utf8 = [
+            (SCAN_HELPER.to_string(), helper_source().into_bytes()),
+            ("src/example.rs".to_string(), vec![0xff, 0xfe, b'\n']),
+        ];
+        let problems = scan_sources(&non_utf8);
+        assert_eq!(problems.len(), 1, "a non-utf-8 source is not refused");
+        assert!(
+            problems[0].contains("not UTF-8"),
+            "the source refusal reads {problems:?}"
+        );
 
-    let empty = [(SCAN_HELPER.to_string(), b"fn f() {}\n".to_vec())];
-    let problems = scan_sources(&empty);
-    assert_eq!(problems.len(), 1, "a tree without the rule is not refused");
-    assert!(
-        problems[0].contains("no read"),
-        "the empty-tree refusal reads {problems:?}"
-    );
+        let empty = [(SCAN_HELPER.to_string(), b"fn f() {}\n".to_vec())];
+        let problems = scan_sources(&empty);
+        assert_eq!(problems.len(), 1, "a tree without the rule is not refused");
+        assert!(
+            problems[0].contains("no read"),
+            "the empty-tree refusal reads {problems:?}"
+        );
 
-    let allowed = [
-        (SCAN_HELPER.to_string(), helper_source().into_bytes()),
-        (
-            "src/test_process_tests.rs".to_string(),
-            helper_source().into_bytes(),
-        ),
-    ];
-    let problems = scan_sources(&allowed);
-    assert!(
-        problems.is_empty(),
-        "the allowed files are refused: {problems:?}"
-    );
+        let allowed = [(SCAN_HELPER.to_string(), helper_source().into_bytes())];
+        let problems = scan_sources(&allowed);
+        assert!(
+            problems.is_empty(),
+            "the allowed files are refused: {problems:?}"
+        );
+    })
 }
 
 #[test]
 fn fixture_dir_claim_ac_3_the_tree_reads_the_temporary_folder_only_in_the_rule() {
-    let sources = tree_sources();
-    assert!(sources.len() > 100, "the scan read too few sources");
-    let problems = scan_sources(&sources);
-    assert!(
-        problems.is_empty(),
-        "the tree reads the system temporary folder outside the rule:\n{}",
-        problems.join("\n")
-    );
+    crate::test_process::run_test(None, || {
+        let sources = tree_sources();
+        assert!(sources.len() > 100, "the scan read too few sources");
+        let problems = scan_sources(&sources);
+        assert!(
+            problems.is_empty(),
+            "the tree reads the system temporary folder outside the rule:\n{}",
+            problems.join("\n")
+        );
+    })
 }

@@ -141,6 +141,7 @@ fn name_hint_row(index: &GraphIndex, file: &str) -> NameHintRow {
             .chain(&out.overrides)
             .chain(&out.ts.call)
             .chain(&out.ts.jsx_use)
+            .chain(&out.ts.value_use)
             .chain(&out.ts.dispatch)
             .chain(&out.ts.import);
         for &i in precise {

@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TextDecoder } from "node:util";
 
+import { withTestTemps } from "../test-temp.mjs";
 import { runUtf8Selftest } from "./utf8-selftest.mjs";
 import { runDiagnosticSelftest } from "./diagnostic-selftest.mjs";
 
@@ -382,7 +383,7 @@ const PIN_COUNTS = {
   "csharp.ndjson": 86,
   "rust.ndjson": 24,
   "transport.ndjson": 35,
-  "typescript.ndjson": 18,
+  "typescript.ndjson": 19,
 };
 
 // A fixture directory and its table must name the same files: a file with no
@@ -582,7 +583,7 @@ async function main(argv) {
   const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
   assertSubset(schema, "schema");
   if (argv.includes("--selftest")) {
-    await selftest(schema);
+    await withTestTemps(() => selftest(schema));
     return 0;
   }
   if (!argv.length) {

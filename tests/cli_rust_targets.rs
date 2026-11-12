@@ -8,7 +8,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 // The default-rule files a `#[path]` attribute bypasses: rustc never
@@ -27,11 +27,10 @@ const BYPASSED: [&str; 9] = [
 
 const NESTED: [&str; 3] = ["tests/flight", "examples/glide", "benches/lift"];
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-cli-rust-targets-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-cli-rust-targets-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -48,8 +47,8 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -88,7 +87,7 @@ impl Fixture {
         serde_json::from_str(&self.stdout(args)).expect("json answer")
     }
 
-    fn scout(&self, rel: &str) -> PathBuf {
+    fn scout(&self, rel: &str) -> test_process::TestPath {
         self.root.join(".scout").join(rel)
     }
 
@@ -149,198 +148,210 @@ fn test_rows(answer: &serde_json::Value) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn nested_targets_call_the_library_by_name_and_their_siblings_resolve() {
-    let fx = Fixture::with_package("nested");
-    for (target, fly, kite, sibling) in [
-        ("tests/flight", 7, 8, "check"),
-        ("examples/glide", 4, 5, "trim"),
-        ("benches/lift", 4, 5, "pull"),
-    ] {
-        for want in [
-            format!(
-                r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{fly},"to":"src/lib.rs#fly","to_file":"src/lib.rs","member":"fly"}}"#
-            ),
-            format!(
-                r#"{{"kind":"uses-type","from_file":"{target}/main.rs","from_line":{kite},"to":"src/lib.rs#Kite","to_file":"src/lib.rs"}}"#
-            ),
-            format!(
-                r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{kite},"to":"src/lib.rs#Kite::new","to_file":"src/lib.rs","member":"new"}}"#
-            ),
-            format!(
-                r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{},"to":"{target}/part.rs#{sibling}","to_file":"{target}/part.rs","member":"{sibling}"}}"#,
-                kite + 1
-            ),
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("nested");
+        for (target, fly, kite, sibling) in [
+            ("tests/flight", 7, 8, "check"),
+            ("examples/glide", 4, 5, "trim"),
+            ("benches/lift", 4, 5, "pull"),
         ] {
-            assert!(fx.has_edge(&want), "{want} missing");
+            for want in [
+                format!(
+                    r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{fly},"to":"src/lib.rs#fly","to_file":"src/lib.rs","member":"fly"}}"#
+                ),
+                format!(
+                    r#"{{"kind":"uses-type","from_file":"{target}/main.rs","from_line":{kite},"to":"src/lib.rs#Kite","to_file":"src/lib.rs"}}"#
+                ),
+                format!(
+                    r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{kite},"to":"src/lib.rs#Kite::new","to_file":"src/lib.rs","member":"new"}}"#
+                ),
+                format!(
+                    r#"{{"kind":"uses-member","from_file":"{target}/main.rs","from_line":{},"to":"{target}/part.rs#{sibling}","to_file":"{target}/part.rs","member":"{sibling}"}}"#,
+                    kite + 1
+                ),
+            ] {
+                assert!(fx.has_edge(&want), "{want} missing");
+            }
         }
-    }
-    assert!(fx.has_edge(
+        assert!(fx.has_edge(
         r#"{"kind":"uses-member","from_file":"tests/flight/part.rs","from_line":2,"to":"tests/flight/main.rs#helper","to_file":"tests/flight/main.rs","member":"helper"}"#
     ));
 
-    let nested_calls = vec![
-        "benches/lift/main.rs:4",
-        "examples/glide/main.rs:4",
-        "tests/flight/main.rs:7",
-        "tests/flight/part.rs:3",
-    ];
-    let text = fx.stdout(&["refs", "fly"]);
-    let rows = text_rows(&text, "uses-member");
-    assert_eq!(rows[5..].to_vec(), nested_calls, "{text}");
-    let answer = fx.json_out(&["refs", "fly", "--json"]);
-    assert_eq!(
-        json_rows(&answer, "uses-member")[5..].to_vec(),
-        nested_calls
-    );
+        let nested_calls = vec![
+            "benches/lift/main.rs:4",
+            "examples/glide/main.rs:4",
+            "tests/flight/main.rs:7",
+            "tests/flight/part.rs:3",
+        ];
+        let text = fx.stdout(&["refs", "fly"]);
+        let rows = text_rows(&text, "uses-member");
+        assert_eq!(rows[5..].to_vec(), nested_calls, "{text}");
+        let answer = fx.json_out(&["refs", "fly", "--json"]);
+        assert_eq!(
+            json_rows(&answer, "uses-member")[5..].to_vec(),
+            nested_calls
+        );
 
-    let tests = test_rows(&fx.json_out(&["tests", "fly", "--json"]));
-    assert!(tests.contains(&(
-        "tests/flight/main.rs".to_string(),
-        vec!["tests/flight/main.rs#flight_reaches_the_library".to_string()]
-    )));
+        let tests = test_rows(&fx.json_out(&["tests", "fly", "--json"]));
+        assert!(tests.contains(&(
+            "tests/flight/main.rs".to_string(),
+            vec!["tests/flight/main.rs#flight_reaches_the_library".to_string()]
+        )));
+    })
 }
 
 #[test]
 fn cfg_attr_tests_carry_their_names_and_are_counted() {
-    let fx = Fixture::with_package("cfg-attr");
-    let graph = fx.graph();
-    let defs = graph["defs"].as_array().unwrap();
-    let names = [
-        "flies_under_test",
-        "flies_under_any",
-        "flies_nested",
-        "flies_ignored",
-    ];
-    for name in names {
-        let id = format!("src/checks.rs#{name}");
-        let def = defs.iter().find(|d| d["id"] == id.as_str()).unwrap();
-        assert_eq!(def["testMethods"], serde_json::json!([name]), "{id}");
-    }
-    let plain = defs
-        .iter()
-        .find(|d| d["id"] == "src/checks.rs#not_a_test")
-        .unwrap();
-    assert!(plain.get("testMethods").is_none());
-    let marked = defs
-        .iter()
-        .filter(|d| d.get("testMethods").is_some())
-        .count();
-    assert_eq!(graph["stats"]["test_def_count"], marked);
-    assert_eq!(marked, 20);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("cfg-attr");
+        let graph = fx.graph();
+        let defs = graph["defs"].as_array().unwrap();
+        let names = [
+            "flies_under_test",
+            "flies_under_any",
+            "flies_nested",
+            "flies_ignored",
+        ];
+        for name in names {
+            let id = format!("src/checks.rs#{name}");
+            let def = defs.iter().find(|d| d["id"] == id.as_str()).unwrap();
+            assert_eq!(def["testMethods"], serde_json::json!([name]), "{id}");
+        }
+        let plain = defs
+            .iter()
+            .find(|d| d["id"] == "src/checks.rs#not_a_test")
+            .unwrap();
+        assert!(plain.get("testMethods").is_none());
+        let marked = defs
+            .iter()
+            .filter(|d| d.get("testMethods").is_some())
+            .count();
+        assert_eq!(graph["stats"]["test_def_count"], marked);
+        assert_eq!(marked, 20);
 
-    let tests = test_rows(&fx.json_out(&["tests", "fly", "--json"]));
-    let checks = tests
-        .iter()
-        .find(|(file, _)| file == "src/checks.rs")
-        .expect("src/checks.rs is a test file");
-    let want: Vec<String> = names.iter().map(|n| format!("src/checks.rs#{n}")).collect();
-    assert_eq!(checks.1, want);
+        let tests = test_rows(&fx.json_out(&["tests", "fly", "--json"]));
+        let checks = tests
+            .iter()
+            .find(|(file, _)| file == "src/checks.rs")
+            .expect("src/checks.rs is a test file");
+        let want: Vec<String> = names.iter().map(|n| format!("src/checks.rs#{n}")).collect();
+        assert_eq!(checks.1, want);
+    })
 }
 
 #[test]
 fn path_modules_reach_the_named_file_and_no_bypassed_default_file() {
-    let fx = Fixture::with_package("path");
-    for (line, to, member) in [
-        (29, "src/real.rs", "f"),
-        (30, "src/deep/hub.rs", "center"),
-        (31, "src/deep/spoke.rs", "spin"),
-        (32, "src/bay/dock.rs", "moor"),
-    ] {
-        let want = format!(
-            r#"{{"kind":"uses-member","from_file":"src/lib.rs","from_line":{line},"to":"{to}#{member}","to_file":"{to}","member":"{member}"}}"#
-        );
-        assert!(fx.has_edge(&want), "{want} missing");
-    }
-    for (line, to, member) in [
-        (10, "gear/cog.rs", "turn"),
-        (11, "src/reel/spool/thread.rs", "wind"),
-    ] {
-        let want = format!(
-            r#"{{"kind":"uses-member","from_file":"src/reel.rs","from_line":{line},"to":"{to}#{member}","to_file":"{to}","member":"{member}"}}"#
-        );
-        assert!(fx.has_edge(&want), "{want} missing");
-    }
-    for edge in fx.edges() {
-        let from = edge["from_file"].as_str().unwrap();
-        if BYPASSED.contains(&from) {
-            continue;
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("path");
+        for (line, to, member) in [
+            (29, "src/real.rs", "f"),
+            (30, "src/deep/hub.rs", "center"),
+            (31, "src/deep/spoke.rs", "spin"),
+            (32, "src/bay/dock.rs", "moor"),
+        ] {
+            let want = format!(
+                r#"{{"kind":"uses-member","from_file":"src/lib.rs","from_line":{line},"to":"{to}#{member}","to_file":"{to}","member":"{member}"}}"#
+            );
+            assert!(fx.has_edge(&want), "{want} missing");
         }
-        let to_file = edge["to_file"].as_str().unwrap_or("");
-        assert!(!BYPASSED.contains(&to_file), "{edge}");
-    }
-    let alias = fx.json_out(&["refs", "src/alias.rs#f", "--json"]);
-    assert_eq!(
-        json_rows(&alias, "uses-member"),
-        vec!["src/alias.rs:5"],
-        "only the uncompiled file's own call"
-    );
+        for (line, to, member) in [
+            (10, "gear/cog.rs", "turn"),
+            (11, "src/reel/spool/thread.rs", "wind"),
+        ] {
+            let want = format!(
+                r#"{{"kind":"uses-member","from_file":"src/reel.rs","from_line":{line},"to":"{to}#{member}","to_file":"{to}","member":"{member}"}}"#
+            );
+            assert!(fx.has_edge(&want), "{want} missing");
+        }
+        for edge in fx.edges() {
+            let from = edge["from_file"].as_str().unwrap();
+            if BYPASSED.contains(&from) {
+                continue;
+            }
+            let to_file = edge["to_file"].as_str().unwrap_or("");
+            assert!(!BYPASSED.contains(&to_file), "{edge}");
+        }
+        let alias = fx.json_out(&["refs", "src/alias.rs#f", "--json"]);
+        assert_eq!(
+            json_rows(&alias, "uses-member"),
+            vec!["src/alias.rs:5"],
+            "only the uncompiled file's own call"
+        );
+    })
 }
 
 #[test]
 fn an_unchanged_map_reuses_everything() {
-    let fx = Fixture::with_package("reuse");
-    let artifacts = [
-        "graph/graph.json",
-        "manifest.json",
-        "graph/fragments-v65.json",
-        "graph/fragments-index-v65.json",
-        "graph/rust-crates.json",
-    ];
-    let before: Vec<Vec<u8>> = artifacts
-        .iter()
-        .map(|a| fs::read(fx.scout(a)).expect("artifact present"))
-        .collect();
-    let again = fx.stdout(&["map", "."]);
-    assert!(again.contains("graph unchanged"), "{again}");
-    for (a, bytes) in artifacts.iter().zip(before) {
-        assert_eq!(fs::read(fx.scout(a)).unwrap(), bytes, "{a} changed");
-    }
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("reuse");
+        let artifacts = [
+            "graph/graph.json",
+            "manifest.json",
+            "graph/fragments-v65.json",
+            "graph/fragments-index-v65.json",
+            "graph/rust-crates.json",
+        ];
+        let before: Vec<Vec<u8>> = artifacts
+            .iter()
+            .map(|a| fs::read(fx.scout(a)).expect("artifact present"))
+            .collect();
+        let again = fx.stdout(&["map", "."]);
+        assert!(again.contains("graph unchanged"), "{again}");
+        for (a, bytes) in artifacts.iter().zip(before) {
+            assert_eq!(fs::read(fx.scout(a)).unwrap(), bytes, "{a} changed");
+        }
+    })
 }
 
 #[test]
 fn editing_a_path_literal_moves_that_modules_edges_to_the_new_file() {
-    let fx = Fixture::with_package("path-edit");
-    let lib = fx.root.join("src/lib.rs");
-    let body = fs::read_to_string(&lib).unwrap();
-    fs::write(
-        &lib,
-        body.replace("#[path = \"real.rs\"]", "#[path = \"alias.rs\"]"),
-    )
-    .unwrap();
-    let map = fx.stdout(&["map", "."]);
-    assert!(map.contains("graph rebuilt"), "{map}");
-    assert!(fx.has_edge(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("path-edit");
+        let lib = fx.root.join("src/lib.rs");
+        let body = fs::read_to_string(&lib).unwrap();
+        fs::write(
+            &lib,
+            body.replace("#[path = \"real.rs\"]", "#[path = \"alias.rs\"]"),
+        )
+        .unwrap();
+        let map = fx.stdout(&["map", "."]);
+        assert!(map.contains("graph rebuilt"), "{map}");
+        assert!(fx.has_edge(
         r#"{"kind":"uses-member","from_file":"src/lib.rs","from_line":29,"to":"src/alias.rs#f","to_file":"src/alias.rs","member":"f"}"#
     ));
-    for edge in fx.edges() {
-        if edge["to_file"] == "src/real.rs" {
-            assert_eq!(edge["from_file"], "src/real.rs", "{edge}");
+        for edge in fx.edges() {
+            if edge["to_file"] == "src/real.rs" {
+                assert_eq!(edge["from_file"], "src/real.rs", "{edge}");
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn adding_a_nested_test_target_adds_its_root() {
-    let fx = Fixture::with_package("add-root");
-    let path = fx.root.join("tests/climb/main.rs");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(
-        &path,
-        "#[test]\nfn climbs() {\n    rust_targets::fly();\n}\n",
-    )
-    .unwrap();
-    let map = fx.stdout(&["map", "."]);
-    assert!(map.contains("graph rebuilt"), "{map}");
-    let crates = fs::read_to_string(fx.scout("graph/rust-crates.json")).unwrap();
-    assert!(
-        crates.contains(r#"{"file":"tests/climb/main.rs","kind":"test"}"#),
-        "{crates}"
-    );
-    for target in NESTED {
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::with_package("add-root");
+        let path = fx.root.join("tests/climb/main.rs");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "#[test]\nfn climbs() {\n    rust_targets::fly();\n}\n",
+        )
+        .unwrap();
+        let map = fx.stdout(&["map", "."]);
+        assert!(map.contains("graph rebuilt"), "{map}");
+        let crates = fs::read_to_string(fx.scout("graph/rust-crates.json")).unwrap();
         assert!(
-            crates.contains(&format!("\"{target}/main.rs\"")),
+            crates.contains(r#"{"file":"tests/climb/main.rs","kind":"test"}"#),
             "{crates}"
         );
-    }
-    let answer = fx.json_out(&["refs", "fly", "--json"]);
-    assert!(json_rows(&answer, "uses-member").contains(&"tests/climb/main.rs:3".to_string()));
+        for target in NESTED {
+            assert!(
+                crates.contains(&format!("\"{target}/main.rs\"")),
+                "{crates}"
+            );
+        }
+        let answer = fx.json_out(&["refs", "fly", "--json"]);
+        assert!(json_rows(&answer, "uses-member").contains(&"tests/climb/main.rs:3".to_string()));
+    })
 }

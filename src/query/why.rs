@@ -64,6 +64,8 @@ pub enum Why {
     Call,
     /// A TS/TSX `jsx-use` edge: a JSX tag naming the component.
     JsxUse,
+    /// A direct identifier in a JSX or object value position.
+    ValueUse,
     /// A TS/TSX `dispatch` edge: an action creator handed to a dispatching
     /// call.
     Dispatch,
@@ -76,7 +78,7 @@ pub enum Why {
 
 impl Why {
     /// Every value, in the order the doc comment above lists them.
-    pub const ALL: [Why; 19] = [
+    pub const ALL: [Why; 20] = [
         Why::Inherits,
         Why::UsesType,
         Why::UsesMemberPrecise,
@@ -93,6 +95,7 @@ impl Why {
         Why::BusHop,
         Why::Call,
         Why::JsxUse,
+        Why::ValueUse,
         Why::Dispatch,
         Why::Import,
         Why::TestPath,
@@ -117,6 +120,7 @@ impl Why {
             Why::BusHop => "bus-hop",
             Why::Call => "call",
             Why::JsxUse => "jsx-use",
+            Why::ValueUse => "value-use",
             Why::Dispatch => "dispatch",
             Why::Import => "import",
             Why::TestPath => "test-path",
@@ -157,6 +161,7 @@ pub(crate) fn why_for_edge(edge: &graph::Edge) -> Why {
         graph::Edge::BusHop { .. } => Why::BusHop,
         graph::Edge::Call { .. } => Why::Call,
         graph::Edge::JsxUse { .. } => Why::JsxUse,
+        graph::Edge::ValueUse { .. } => Why::ValueUse,
         graph::Edge::Dispatch { .. } => Why::Dispatch,
         graph::Edge::Import { .. } => Why::Import,
         // An ambiguous edge's `origin` is the same ref-kind string the ladder
@@ -198,6 +203,7 @@ mod tests {
             "bus-hop",
             "call",
             "jsx-use",
+            "value-use",
             "dispatch",
             "import",
             "test-path",

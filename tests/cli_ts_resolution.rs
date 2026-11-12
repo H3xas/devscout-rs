@@ -28,11 +28,10 @@ use std::process::Output;
 
 use serde_json::Value;
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-ts-resolution-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-ts-resolution-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn fixture_root() -> PathBuf {
@@ -64,15 +63,9 @@ const API_HANDLER: &str = "apps/api/src/handler.ts";
 const FORMAT_LABEL: &str = "packages/core/src/formatLabel.ts";
 
 struct Fixture {
-    base: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
-    }
+    base: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -91,6 +84,7 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         test_process::devscout_command()
+            .lease(&self.base)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -147,124 +141,136 @@ fn import_edges_from<'a>(all: &'a [Value], from_file: &str) -> Vec<&'a Value> {
 
 #[test]
 fn a_nested_tsconfig_alias_resolves_through_chained_barrels_to_the_declaring_file() {
-    let fx = Fixture::build("nested-alias");
-    let graph = fx.graph();
-    let all = edges(&graph);
-    let from_home = import_edges_from(all, HOME_PAGE);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("nested-alias");
+        let graph = fx.graph();
+        let all = edges(&graph);
+        let from_home = import_edges_from(all, HOME_PAGE);
 
-    let direct = from_home.iter().find(|e| {
-        e["target"] == "@/components" && e["to_file"] == COMPONENTS_BARREL && e.get("via").is_none()
-    });
-    assert!(
+        let direct = from_home.iter().find(|e| {
+            e["target"] == "@/components"
+                && e["to_file"] == COMPONENTS_BARREL
+                && e.get("via").is_none()
+        });
+        assert!(
         direct.is_some(),
         "no direct import edge from {HOME_PAGE} naming \"@/components\" -> {COMPONENTS_BARREL} \
          among: {:#?}",
         from_home
     );
 
-    let via_barrel = from_home
-        .iter()
-        .find(|e| e["via"] == COMPONENTS_BARREL && e["to_file"] == PRIMARY_BUTTON);
-    assert!(
-        via_barrel.is_some(),
-        "no barrel-followed import edge from {HOME_PAGE} with via={COMPONENTS_BARREL} -> \
+        let via_barrel = from_home
+            .iter()
+            .find(|e| e["via"] == COMPONENTS_BARREL && e["to_file"] == PRIMARY_BUTTON);
+        assert!(
+            via_barrel.is_some(),
+            "no barrel-followed import edge from {HOME_PAGE} with via={COMPONENTS_BARREL} -> \
          {PRIMARY_BUTTON} among: {:#?}",
-        from_home
-    );
+            from_home
+        );
+    })
 }
 
 #[test]
 fn a_jsx_tag_bound_through_a_barrel_becomes_a_jsx_use_edge() {
-    let fx = Fixture::build("jsx-use");
-    let graph = fx.graph();
-    let all = edges(&graph);
-    let jsx_uses = edges_of_kind(all, "jsx-use");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("jsx-use");
+        let graph = fx.graph();
+        let all = edges(&graph);
+        let jsx_uses = edges_of_kind(all, "jsx-use");
 
-    // Line 6 of fixtures/ts-resolution/apps/web/src/pages/HomePage.tsx is the
-    // `<PrimaryButton label="Continue" />` tag.
-    const TAG_LINE: u64 = 6;
-    let tag_edge = jsx_uses.iter().find(|e| {
-        e["from_file"] == HOME_PAGE && e["to_file"] == PRIMARY_BUTTON && e["from_line"] == TAG_LINE
-    });
-    assert!(
-        tag_edge.is_some(),
-        "no jsx-use edge from {HOME_PAGE}:{TAG_LINE} -> {PRIMARY_BUTTON} among: {:#?}",
-        jsx_uses
-    );
+        // Line 6 of fixtures/ts-resolution/apps/web/src/pages/HomePage.tsx is the
+        // `<PrimaryButton label="Continue" />` tag.
+        const TAG_LINE: u64 = 6;
+        let tag_edge = jsx_uses.iter().find(|e| {
+            e["from_file"] == HOME_PAGE
+                && e["to_file"] == PRIMARY_BUTTON
+                && e["from_line"] == TAG_LINE
+        });
+        assert!(
+            tag_edge.is_some(),
+            "no jsx-use edge from {HOME_PAGE}:{TAG_LINE} -> {PRIMARY_BUTTON} among: {:#?}",
+            jsx_uses
+        );
 
-    // `refs` is checked here for the definition it resolves the name to; the
-    // JSX row it lists for that site is pinned with the other TS query rows.
-    let refs = fx.json(&["refs", "PrimaryButton", "--json"]);
-    assert_eq!(
-        refs["id"],
-        format!("{PRIMARY_BUTTON}#PrimaryButton"),
-        "refs PrimaryButton --json resolves to a different definition: {refs:#?}"
-    );
+        // `refs` is checked here for the definition it resolves the name to; the
+        // JSX row it lists for that site is pinned with the other TS query rows.
+        let refs = fx.json(&["refs", "PrimaryButton", "--json"]);
+        assert_eq!(
+            refs["id"],
+            format!("{PRIMARY_BUTTON}#PrimaryButton"),
+            "refs PrimaryButton --json resolves to a different definition: {refs:#?}"
+        );
+    })
 }
 
 #[test]
 fn every_barrel_hop_is_an_import_edge_and_nothing_falls_out_external() {
-    let fx = Fixture::build("barrel-hops");
-    let graph = fx.graph();
-    let all = edges(&graph);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("barrel-hops");
+        let graph = fx.graph();
+        let all = edges(&graph);
 
-    // Each barrel's own re-export is an import edge of its own, so a file
-    // walk from the declaring file reaches the page hop by hop as well as
-    // through the `via` edge.
-    for (from, to) in [
-        (COMPONENTS_BARREL, BUTTONS_BARREL),
-        (BUTTONS_BARREL, PRIMARY_BUTTON),
-    ] {
-        let hop = import_edges_from(all, from)
-            .into_iter()
-            .find(|e| e["to_file"] == to && e["via"].is_null());
-        assert!(
-            hop.is_some(),
-            "no import edge {from} -> {to} among: {:#?}",
-            import_edges_from(all, from)
+        // Each barrel's own re-export is an import edge of its own, so a file
+        // walk from the declaring file reaches the page hop by hop as well as
+        // through the `via` edge.
+        for (from, to) in [
+            (COMPONENTS_BARREL, BUTTONS_BARREL),
+            (BUTTONS_BARREL, PRIMARY_BUTTON),
+        ] {
+            let hop = import_edges_from(all, from)
+                .into_iter()
+                .find(|e| e["to_file"] == to && e["via"].is_null());
+            assert!(
+                hop.is_some(),
+                "no import edge {from} -> {to} among: {:#?}",
+                import_edges_from(all, from)
+            );
+        }
+
+        // Every specifier in the fixture names a file the repo carries, and every
+        // reference binds: an alias or a barrel that fell out would show up here
+        // as an external import or an unresolved reference.
+        let ts = &graph["stats"]["ts"];
+        assert_eq!(
+            (
+                ts["external_import_count"].as_u64(),
+                ts["unresolved_ref_count"].as_u64()
+            ),
+            (Some(0), Some(0)),
+            "stats.ts reports something external or unresolved: {ts:#?}"
         );
-    }
-
-    // Every specifier in the fixture names a file the repo carries, and every
-    // reference binds: an alias or a barrel that fell out would show up here
-    // as an external import or an unresolved reference.
-    let ts = &graph["stats"]["ts"];
-    assert_eq!(
-        (
-            ts["external_import_count"].as_u64(),
-            ts["unresolved_ref_count"].as_u64()
-        ),
-        (Some(0), Some(0)),
-        "stats.ts reports something external or unresolved: {ts:#?}"
-    );
+    })
 }
 
 #[test]
 fn a_root_alias_resolves_for_a_file_with_no_nested_tsconfig() {
-    let fx = Fixture::build("root-alias");
-    let graph = fx.graph();
-    let all = edges(&graph);
-    let from_handler = import_edges_from(all, API_HANDLER);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("root-alias");
+        let graph = fx.graph();
+        let all = edges(&graph);
+        let from_handler = import_edges_from(all, API_HANDLER);
 
-    let import_edge = from_handler
-        .iter()
-        .find(|e| e["target"] == "@core/formatLabel" && e["to_file"] == FORMAT_LABEL);
-    assert!(
+        let import_edge = from_handler
+            .iter()
+            .find(|e| e["target"] == "@core/formatLabel" && e["to_file"] == FORMAT_LABEL);
+        assert!(
         import_edge.is_some(),
         "no import edge from {API_HANDLER} naming \"@core/formatLabel\" -> {FORMAT_LABEL} among: \
          {:#?}",
         from_handler
     );
 
-    let calls = edges_of_kind(all, "call");
-    let call_edge = calls
-        .iter()
-        .find(|e| e["from_file"] == API_HANDLER && e["to_file"] == FORMAT_LABEL);
-    assert!(
-        call_edge.is_some(),
-        "no call edge from {API_HANDLER} -> {FORMAT_LABEL} among: {:#?}",
-        calls
-    );
+        let calls = edges_of_kind(all, "call");
+        let call_edge = calls
+            .iter()
+            .find(|e| e["from_file"] == API_HANDLER && e["to_file"] == FORMAT_LABEL);
+        assert!(
+            call_edge.is_some(),
+            "no call edge from {API_HANDLER} -> {FORMAT_LABEL} among: {:#?}",
+            calls
+        );
+    })
 }
 
 // A `System.Nullable<T>` receiver's own CLR unwrap (`Entry? found;
@@ -278,68 +284,71 @@ fn a_root_alias_resolves_for_a_file_with_no_nested_tsconfig() {
 // no such fact.
 #[test]
 fn a_nullable_value_type_receiver_never_binds_the_underlying_types_own_value_member() {
-    let base = temp_dir("nullable-unwrap");
-    let repo = base.join("repo");
-    let home = base.join("home");
-    fs::create_dir_all(&home).expect("create home dir");
-    fs::create_dir_all(&repo).expect("create repo dir");
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-nullable-unwrap/Entry.cs"),
-        repo.join("Entry.cs"),
-    )
-    .expect("copy fixture file");
+    crate::test_process::run_test(None, || {
+        let base = temp_dir("nullable-unwrap");
+        let repo = base.join("repo");
+        let home = base.join("home");
+        fs::create_dir_all(&home).expect("create home dir");
+        fs::create_dir_all(&repo).expect("create repo dir");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-nullable-unwrap/Entry.cs"),
+            repo.join("Entry.cs"),
+        )
+        .expect("copy fixture file");
 
-    let run = |args: &[&str]| -> Output {
-        test_process::devscout_command()
-            .args(args)
-            .current_dir(&repo)
-            .env("HOME", &home)
-            .env("SCOUT_REGISTRY", home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", home.join("content.db"))
-            .output()
-            .expect("devscout must run")
-    };
-    let out = run(&["init", "--no-hooks"]);
-    assert!(
-        out.status.success(),
-        "devscout init failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+        let run = |args: &[&str]| -> Output {
+            test_process::devscout_command()
+                .args(args)
+                .current_dir(&repo)
+                .env("HOME", &home)
+                .env("SCOUT_REGISTRY", home.join("repos.json"))
+                .env("SCOUT_CONTENT_DB", home.join("content.db"))
+                .output()
+                .expect("devscout must run")
+        };
+        let out = run(&["init", "--no-hooks"]);
+        assert!(
+            out.status.success(),
+            "devscout init failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
 
-    let graph: Value = serde_json::from_str(
-        &fs::read_to_string(repo.join(".scout/graph/graph.json")).expect("graph.json must exist"),
-    )
-    .expect("graph.json is valid JSON");
-    let member_edges: Vec<&Value> = edges(&graph)
-        .iter()
-        .filter(|e| e["kind"] == "uses-member" && e["from_file"] == "Entry.cs")
-        .collect();
+        let graph: Value = serde_json::from_str(
+            &fs::read_to_string(repo.join(".scout/graph/graph.json"))
+                .expect("graph.json must exist"),
+        )
+        .expect("graph.json is valid JSON");
+        let member_edges: Vec<&Value> = edges(&graph)
+            .iter()
+            .filter(|e| e["kind"] == "uses-member" && e["from_file"] == "Entry.cs")
+            .collect();
 
-    // `found.Value.Page` (line 16): the first `.Value` window is the CLR's
-    // own `Nullable<Entry>.Value` unwrap and must stay fully external --
-    // never bound to the struct's own same-named `Value` property.
-    assert!(
+        // `found.Value.Page` (line 16): the first `.Value` window is the CLR's
+        // own `Nullable<Entry>.Value` unwrap and must stay fully external --
+        // never bound to the struct's own same-named `Value` property.
+        assert!(
         !member_edges
             .iter()
             .any(|e| e["from_line"] == 16 && e["member"] == "Value"),
         "the nullable unwrap's own .Value must not bind Entry's own Value property: {member_edges:#?}"
     );
-    // The window after the unwrap keeps resolving precisely -- only the
-    // unwrap itself is refused, not the rest of the chain.
-    assert!(
+        // The window after the unwrap keeps resolving precisely -- only the
+        // unwrap itself is refused, not the rest of the chain.
+        assert!(
         member_edges
             .iter()
             .any(|e| e["from_line"] == 16 && e["member"] == "Page" && e["heuristic"].is_null()),
         "the member after the unwrap must still resolve precisely to Entry.Page: {member_edges:#?}"
     );
-    // `present.Value` (line 23): a NON-nullable receiver's own `Value`
-    // property must keep its ordinary precise edge -- the guard that the
-    // veto is scoped to a nullable-annotated receiver, not every struct
-    // that happens to declare a member named `Value`.
-    assert!(
+        // `present.Value` (line 23): a NON-nullable receiver's own `Value`
+        // property must keep its ordinary precise edge -- the guard that the
+        // veto is scoped to a nullable-annotated receiver, not every struct
+        // that happens to declare a member named `Value`.
+        assert!(
         member_edges
             .iter()
             .any(|e| e["from_line"] == 23 && e["member"] == "Value" && e["heuristic"].is_null()),
         "a non-nullable receiver's own Value member must still resolve precisely: {member_edges:#?}"
     );
+    })
 }

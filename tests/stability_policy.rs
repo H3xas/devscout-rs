@@ -1292,160 +1292,166 @@ fn in_memory_row(surface: &str, tier: &str, since: &str, due: &str, status: &str
 
 #[test]
 fn stability_policy_ac_1_page_has_the_tier_and_ledger_sections() {
-    let stability = read_file("docs/reference/stability.md");
-    for heading in [
-        "## Stable",
-        "## Preview",
-        "## Experimental",
-        "## Internal",
-        "## Deprecation ledger",
-    ] {
-        let count = stability
-            .lines()
-            .filter(|line| line.trim_end() == heading)
-            .count();
-        assert_eq!(count, 1, "`{heading}` must appear exactly once");
-    }
-    for tier in ["Stable", "Preview", "Internal"] {
-        let body = section(&stability, &format!("## {tier}"))
-            .unwrap_or_else(|| panic!("the {tier} section is missing"));
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        for heading in [
+            "## Stable",
+            "## Preview",
+            "## Experimental",
+            "## Internal",
+            "## Deprecation ledger",
+        ] {
+            let count = stability
+                .lines()
+                .filter(|line| line.trim_end() == heading)
+                .count();
+            assert_eq!(count, 1, "`{heading}` must appear exactly once");
+        }
+        for tier in ["Stable", "Preview", "Internal"] {
+            let body = section(&stability, &format!("## {tier}"))
+                .unwrap_or_else(|| panic!("the {tier} section is missing"));
+            assert!(
+                prose_before_table(body),
+                "the {tier} section states no rule before its table"
+            );
+        }
+        let stable = section(&stability, "## Stable").expect("the Stable section is missing");
+        let preview = section(&stability, "## Preview").expect("the Preview section is missing");
+        let experimental =
+            section(&stability, "## Experimental").expect("the Experimental section is missing");
+        let internal = section(&stability, "## Internal").expect("the Internal section is missing");
         assert!(
-            prose_before_table(body),
-            "the {tier} section states no rule before its table"
+            stable.to_lowercase().contains("two minor releases"),
+            "the Stable rule does not name its two-minor-release window"
         );
-    }
-    let stable = section(&stability, "## Stable").expect("the Stable section is missing");
-    let preview = section(&stability, "## Preview").expect("the Preview section is missing");
-    let experimental =
-        section(&stability, "## Experimental").expect("the Experimental section is missing");
-    let internal = section(&stability, "## Internal").expect("the Internal section is missing");
-    assert!(
-        stable.to_lowercase().contains("two minor releases"),
-        "the Stable rule does not name its two-minor-release window"
-    );
-    assert!(
-        preview.to_lowercase().contains("one minor release"),
-        "the Preview rule does not name its one-minor-release window"
-    );
-    let experimental_folded = folded(experimental);
-    assert!(
-        experimental_folded.contains("Go"),
-        "the Experimental rule omits Go"
-    );
-    assert!(
-        experimental_folded.contains("Drop"),
-        "the Experimental rule omits Drop"
-    );
-    assert!(
-        internal.to_lowercase().contains("no promise"),
-        "the Internal rule does not state that it makes no promise"
-    );
-    let (tiers, tier_failures) = tier_rows(&stability);
-    assert!(
-        tier_failures.is_empty(),
-        "the tier tables could not be read:\n  {}",
-        tier_failures.join("\n  ")
-    );
-    let (ledger, ledger_failures) = ledger_rows(&stability);
-    assert!(
-        ledger_failures.is_empty(),
-        "the ledger could not be read:\n  {}",
-        ledger_failures.join("\n  ")
-    );
-    let trial = trial_agreement(&ledger, &tiers);
-    assert!(
-        trial.is_empty(),
-        "an Experimental surface and the ledger disagree:\n  {}",
-        trial.join("\n  ")
-    );
-    assert!(
+        assert!(
+            preview.to_lowercase().contains("one minor release"),
+            "the Preview rule does not name its one-minor-release window"
+        );
+        let experimental_folded = folded(experimental);
+        assert!(
+            experimental_folded.contains("Go"),
+            "the Experimental rule omits Go"
+        );
+        assert!(
+            experimental_folded.contains("Drop"),
+            "the Experimental rule omits Drop"
+        );
+        assert!(
+            internal.to_lowercase().contains("no promise"),
+            "the Internal rule does not state that it makes no promise"
+        );
+        let (tiers, tier_failures) = tier_rows(&stability);
+        assert!(
+            tier_failures.is_empty(),
+            "the tier tables could not be read:\n  {}",
+            tier_failures.join("\n  ")
+        );
+        let (ledger, ledger_failures) = ledger_rows(&stability);
+        assert!(
+            ledger_failures.is_empty(),
+            "the ledger could not be read:\n  {}",
+            ledger_failures.join("\n  ")
+        );
+        let trial = trial_agreement(&ledger, &tiers);
+        assert!(
+            trial.is_empty(),
+            "an Experimental surface and the ledger disagree:\n  {}",
+            trial.join("\n  ")
+        );
+        assert!(
         experimental_folded.contains(
             "A new edge kind or capability ships as Experimental first. Surfaces on by default in 0.11.0 or earlier keep the tier this page gives them."
         ),
         "the Experimental section does not hold the public sentence"
     );
+    })
 }
 
 #[test]
 fn stability_policy_ac_1_docs_link_the_page() {
-    let docs_readme = read_file("docs/README.md");
-    let mut task_row = false;
-    let mut reference_item = false;
-    for line in docs_readme.lines() {
-        if line.contains("reference/stability.md") {
-            if line.trim_start().starts_with('|') {
-                task_row = true;
-            }
-            if line.trim_start().starts_with("- [") {
-                reference_item = true;
+    crate::test_process::run_test(None, || {
+        let docs_readme = read_file("docs/README.md");
+        let mut task_row = false;
+        let mut reference_item = false;
+        for line in docs_readme.lines() {
+            if line.contains("reference/stability.md") {
+                if line.trim_start().starts_with('|') {
+                    task_row = true;
+                }
+                if line.trim_start().starts_with("- [") {
+                    reference_item = true;
+                }
             }
         }
-    }
-    assert!(
-        task_row,
-        "docs/README.md has no task-table row for the page"
-    );
-    assert!(
-        reference_item,
-        "docs/README.md has no Reference item for the page"
-    );
+        assert!(
+            task_row,
+            "docs/README.md has no task-table row for the page"
+        );
+        assert!(
+            reference_item,
+            "docs/README.md has no Reference item for the page"
+        );
 
-    let readme = read_file("README.md");
-    let status =
-        section(&readme, "## Project status").expect("README has no Project status section");
-    assert!(
-        status.contains("docs/reference/stability.md"),
-        "Project status does not link the page"
-    );
-    assert!(
-        !status.contains("minor release may change the artifact layout"),
-        "Project status still holds the old artifact-layout clause"
-    );
+        let readme = read_file("README.md");
+        let status =
+            section(&readme, "## Project status").expect("README has no Project status section");
+        assert!(
+            status.contains("docs/reference/stability.md"),
+            "Project status does not link the page"
+        );
+        assert!(
+            !status.contains("minor release may change the artifact layout"),
+            "Project status still holds the old artifact-layout clause"
+        );
 
-    let upgrading = read_file("docs/guides/upgrading.md");
-    let layout = section(&upgrading, "## Artifact layout before 1.0")
-        .expect("Upgrading has no artifact-layout section");
-    assert!(
-        layout.contains("../reference/stability.md"),
-        "the 0.x artifact rule does not link the page"
-    );
+        let upgrading = read_file("docs/guides/upgrading.md");
+        let layout = section(&upgrading, "## Artifact layout before 1.0")
+            .expect("Upgrading has no artifact-layout section");
+        assert!(
+            layout.contains("../reference/stability.md"),
+            "the 0.x artifact rule does not link the page"
+        );
 
-    let troubleshooting = read_file("docs/guides/troubleshooting.md");
-    let wrong = section(
-        &troubleshooting,
-        "## After an upgrade, answers or artifacts look wrong",
-    )
-    .expect("Troubleshooting has no upgrade section");
-    assert!(
-        wrong.contains("../reference/stability.md"),
-        "the 0.x artifact rule does not link the page"
-    );
+        let troubleshooting = read_file("docs/guides/troubleshooting.md");
+        let wrong = section(
+            &troubleshooting,
+            "## After an upgrade, answers or artifacts look wrong",
+        )
+        .expect("Troubleshooting has no upgrade section");
+        assert!(
+            wrong.contains("../reference/stability.md"),
+            "the 0.x artifact rule does not link the page"
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_2_every_named_surface_has_one_tier() {
-    let cli = read_file("docs/reference/cli.md");
-    let environment = read_file("docs/reference/environment.md");
-    let exit_codes = read_file("docs/reference/exit-codes.md");
-    let stability = read_file("docs/reference/stability.md");
-    let (pages, page_failures) = read_pages(&cli, &environment, &exit_codes);
-    assert!(
-        page_failures.is_empty(),
-        "the reference pages could not be read:\n  {}",
-        page_failures.join("\n  ")
-    );
-    let (tiers, tier_failures) = tier_rows(&stability);
-    assert!(
-        tier_failures.is_empty(),
-        "the tier tables could not be read:\n  {}",
-        tier_failures.join("\n  ")
-    );
-    let failures = coverage_failures(&pages, &tiers);
-    assert!(
-        failures.is_empty(),
-        "a named surface has no single tier:\n  {}",
-        failures.join("\n  ")
-    );
+    crate::test_process::run_test(None, || {
+        let cli = read_file("docs/reference/cli.md");
+        let environment = read_file("docs/reference/environment.md");
+        let exit_codes = read_file("docs/reference/exit-codes.md");
+        let stability = read_file("docs/reference/stability.md");
+        let (pages, page_failures) = read_pages(&cli, &environment, &exit_codes);
+        assert!(
+            page_failures.is_empty(),
+            "the reference pages could not be read:\n  {}",
+            page_failures.join("\n  ")
+        );
+        let (tiers, tier_failures) = tier_rows(&stability);
+        assert!(
+            tier_failures.is_empty(),
+            "the tier tables could not be read:\n  {}",
+            tier_failures.join("\n  ")
+        );
+        let failures = coverage_failures(&pages, &tiers);
+        assert!(
+            failures.is_empty(),
+            "a named surface has no single tier:\n  {}",
+            failures.join("\n  ")
+        );
+    })
 }
 
 fn tier(surface: &str, kind: &str, tier: &str) -> TierRow {
@@ -1469,448 +1475,471 @@ fn assert_named(failures: &[String], surface: &str, phrase: &str) {
 
 #[test]
 fn stability_policy_ac_2_surface_failures_name_the_surface() {
-    let pages = PageSurfaces {
-        verbs: vec!["find".to_string()],
-        help_text: "usage: devscout find <query>\n".to_string(),
-        ..PageSurfaces::default()
-    };
-    assert_named(&coverage_failures(&pages, &[]), "find", "no tier");
+    crate::test_process::run_test(None, || {
+        let pages = PageSurfaces {
+            verbs: vec!["find".to_string()],
+            help_text: "usage: devscout find <query>\n".to_string(),
+            ..PageSurfaces::default()
+        };
+        assert_named(&coverage_failures(&pages, &[]), "find", "no tier");
 
-    let pages = PageSurfaces {
-        variables: vec!["SCOUT_DEBUG".to_string()],
-        ..PageSurfaces::default()
-    };
-    let tiers = vec![
-        tier("`SCOUT_DEBUG`", "variable", "Preview"),
-        tier("`SCOUT_DEBUG`", "variable", "Internal"),
-    ];
-    assert_named(&coverage_failures(&pages, &tiers), "SCOUT_DEBUG", "2 tiers");
+        let pages = PageSurfaces {
+            variables: vec!["SCOUT_DEBUG".to_string()],
+            ..PageSurfaces::default()
+        };
+        let tiers = vec![
+            tier("`SCOUT_DEBUG`", "variable", "Preview"),
+            tier("`SCOUT_DEBUG`", "variable", "Internal"),
+        ];
+        assert_named(&coverage_failures(&pages, &tiers), "SCOUT_DEBUG", "2 tiers");
 
-    let pages = PageSurfaces {
-        verbs: vec!["find".to_string()],
-        ..PageSurfaces::default()
-    };
-    let tiers = vec![
-        tier("find", "verb", "Stable"),
-        tier("ghost", "verb", "Preview"),
-    ];
-    assert_named(&coverage_failures(&pages, &tiers), "ghost", "does not name");
+        let pages = PageSurfaces {
+            verbs: vec!["find".to_string()],
+            ..PageSurfaces::default()
+        };
+        let tiers = vec![
+            tier("find", "verb", "Stable"),
+            tier("ghost", "verb", "Preview"),
+        ];
+        assert_named(&coverage_failures(&pages, &tiers), "ghost", "does not name");
 
-    let pages = PageSurfaces {
-        variables: vec!["HOME".to_string()],
-        ..PageSurfaces::default()
-    };
-    assert_named(
-        &coverage_failures(&pages, &[tier("`HOME`", "variable", "Stable")]),
-        "HOME",
-        "no tier",
-    );
+        let pages = PageSurfaces {
+            variables: vec!["HOME".to_string()],
+            ..PageSurfaces::default()
+        };
+        assert_named(
+            &coverage_failures(&pages, &[tier("`HOME`", "variable", "Stable")]),
+            "HOME",
+            "no tier",
+        );
 
-    let pages = PageSurfaces {
-        help_text: "usage: devscout find <query>\n".to_string(),
-        ..PageSurfaces::default()
-    };
-    assert_named(
-        &coverage_failures(&pages, &[tier("`--compact`", "flag", "Preview")]),
-        "--compact",
-        "help text",
-    );
+        let pages = PageSurfaces {
+            help_text: "usage: devscout find <query>\n".to_string(),
+            ..PageSurfaces::default()
+        };
+        assert_named(
+            &coverage_failures(&pages, &[tier("`--compact`", "flag", "Preview")]),
+            "--compact",
+            "help text",
+        );
 
-    let bad_kind =
+        let bad_kind =
         "## Stable\n\nA rule.\n\n| Surface | Kind | Note |\n| --- | --- | --- |\n| `find` | mystery | none |\n";
-    assert_named(&tier_rows(bad_kind).1, "find", "mystery");
+        assert_named(&tier_rows(bad_kind).1, "find", "mystery");
 
-    let bad_header =
+        let bad_header =
         "## Stable\n\nA rule.\n\n| Surface | Type | Note |\n| --- | --- | --- |\n| `find` | verb | none |\n";
-    assert!(
-        tier_rows(bad_header)
-            .1
-            .iter()
-            .any(|failure| failure.contains("header")),
-        "a wrong tier table header is not refused"
-    );
+        assert!(
+            tier_rows(bad_header)
+                .1
+                .iter()
+                .any(|failure| failure.contains("header")),
+            "a wrong tier table header is not refused"
+        );
 
-    let (_, failures) = read_pages(
+        let (_, failures) = read_pages(
         "# CLI reference\n\n## Plumbing verbs\n\n| Command | What it does |\n| --- | --- |\n| `devscout parse <file>` | Dump |\n",
         "",
         "",
     );
-    assert_named(&failures, "cli.md", "## Commands");
+        assert_named(&failures, "cli.md", "## Commands");
+    })
 }
 
 #[test]
 fn stability_policy_ac_2_each_surface_has_its_decided_tier() {
-    let stability = read_file("docs/reference/stability.md");
-    let (tiers, failures) = tier_rows(&stability);
-    assert!(
-        failures.is_empty(),
-        "the tier tables could not be read:\n  {}",
-        failures.join("\n  ")
-    );
-    let decided = decided_tier_failures(&tiers);
-    assert!(
-        decided.is_empty(),
-        "a surface is not in its decided tier:\n  {}",
-        decided.join("\n  ")
-    );
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        let (tiers, failures) = tier_rows(&stability);
+        assert!(
+            failures.is_empty(),
+            "the tier tables could not be read:\n  {}",
+            failures.join("\n  ")
+        );
+        let decided = decided_tier_failures(&tiers);
+        assert!(
+            decided.is_empty(),
+            "a surface is not in its decided tier:\n  {}",
+            decided.join("\n  ")
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_3_the_ledger_rows_parse_and_keep_their_windows() {
-    let stability = read_file("docs/reference/stability.md");
-    let (rows, failures) = ledger_rows(&stability);
-    assert!(
-        failures.is_empty(),
-        "the ledger holds a row that does not parse:\n  {}",
-        failures.join("\n  ")
-    );
-    assert!(!rows.is_empty(), "the ledger holds no rows");
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        let (rows, failures) = ledger_rows(&stability);
+        assert!(
+            failures.is_empty(),
+            "the ledger holds a row that does not parse:\n  {}",
+            failures.join("\n  ")
+        );
+        assert!(!rows.is_empty(), "the ledger holds no rows");
+    })
 }
 
 #[test]
 fn enclosing_declaration_ac_12_the_experimental_section_names_its_only_surface() {
-    let stability = read_file("docs/reference/stability.md");
-    let experimental = section(&stability, "## Experimental").expect("the Experimental section");
-    assert!(
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        let experimental =
+            section(&stability, "## Experimental").expect("the Experimental section");
+        assert!(
         folded(experimental)
             .contains("`at` and `batch` are the only Experimental surfaces in 0.11.0."),
         "the Experimental section does not name `at` and `batch` as its only surfaces in 0.11.0"
     );
-    assert!(
-        !stability.contains("No surface is Experimental in 0.11.0."),
-        "the page still says that no surface is Experimental in 0.11.0"
-    );
-    let (tiers, failures) = tier_rows(&stability);
-    assert!(failures.is_empty(), "the tier tables could not be read");
-    let matching: Vec<&TierRow> = tiers
-        .iter()
-        .filter(|row| row.kind == "variable" && strip_code(&row.surface) == "SCOUT_EXPERIMENTAL")
-        .collect();
-    assert_eq!(
-        matching.len(),
-        1,
-        "the variable is named by {} tier rows",
-        matching.len()
-    );
-    assert_eq!(matching[0].tier, "Preview");
+        assert!(
+            !stability.contains("No surface is Experimental in 0.11.0."),
+            "the page still says that no surface is Experimental in 0.11.0"
+        );
+        let (tiers, failures) = tier_rows(&stability);
+        assert!(failures.is_empty(), "the tier tables could not be read");
+        let matching: Vec<&TierRow> = tiers
+            .iter()
+            .filter(|row| {
+                row.kind == "variable" && strip_code(&row.surface) == "SCOUT_EXPERIMENTAL"
+            })
+            .collect();
+        assert_eq!(
+            matching.len(),
+            1,
+            "the variable is named by {} tier rows",
+            matching.len()
+        );
+        assert_eq!(matching[0].tier, "Preview");
+    })
 }
 
 #[test]
 fn stability_policy_ac_3_malformed_rows_are_refused() {
-    let cases: [(&str, &str, &str); 12] = [
-        (
-            "| widget | Stable | 0.9.0 | 0.11.0 | deprecated |",
-            "widget",
-            "5 columns",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 0.11.0 | deprecated | note | extra |",
-            "widget",
-            "7 columns",
-        ),
-        (
-            "| widget | Beta | 0.9.0 | 0.11.0 | deprecated | note |",
-            "widget",
-            "Beta",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 0.11.0 | gone | note |",
-            "widget",
-            "gone",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 0.11.0 | trial | note |",
-            "widget",
-            "trial",
-        ),
-        (
-            "| widget | Stable | 0.9 | 0.11.0 | deprecated | note |",
-            "widget",
-            "0.9",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 1.0.0 | deprecated | note |",
-            "widget",
-            "1.0.0",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 0.10.1 | deprecated | note |",
-            "widget",
-            "0.10.1",
-        ),
-        (
-            "| widget | Stable | `0.9.0` | 0.11.0 | deprecated | note |",
-            "widget",
-            "`0.9.0`",
-        ),
-        (
-            "| widget | Stable | 0.9.0 | 0.10.0 | deprecated | note |",
-            "widget",
-            "0.10.0",
-        ),
-        (
-            "| widget | Preview | 0.10.0 | 0.10.0 | deprecated | note |",
-            "widget",
-            "0.10.0",
-        ),
-        (
-            "| widget | Experimental | 0.8.0 | 0.11.0 | trial | note |",
-            "widget",
-            "0.11.0",
-        ),
-    ];
-    for (row, surface, value) in cases {
-        let text = single_row_ledger(row);
-        let (_, failures) = ledger_rows(&text);
-        assert_eq!(
-            failures.len(),
-            1,
-            "the row `{row}` gave {failures:?}; it must give one refusal"
-        );
+    crate::test_process::run_test(None, || {
+        let cases: [(&str, &str, &str); 12] = [
+            (
+                "| widget | Stable | 0.9.0 | 0.11.0 | deprecated |",
+                "widget",
+                "5 columns",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 0.11.0 | deprecated | note | extra |",
+                "widget",
+                "7 columns",
+            ),
+            (
+                "| widget | Beta | 0.9.0 | 0.11.0 | deprecated | note |",
+                "widget",
+                "Beta",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 0.11.0 | gone | note |",
+                "widget",
+                "gone",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 0.11.0 | trial | note |",
+                "widget",
+                "trial",
+            ),
+            (
+                "| widget | Stable | 0.9 | 0.11.0 | deprecated | note |",
+                "widget",
+                "0.9",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 1.0.0 | deprecated | note |",
+                "widget",
+                "1.0.0",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 0.10.1 | deprecated | note |",
+                "widget",
+                "0.10.1",
+            ),
+            (
+                "| widget | Stable | `0.9.0` | 0.11.0 | deprecated | note |",
+                "widget",
+                "`0.9.0`",
+            ),
+            (
+                "| widget | Stable | 0.9.0 | 0.10.0 | deprecated | note |",
+                "widget",
+                "0.10.0",
+            ),
+            (
+                "| widget | Preview | 0.10.0 | 0.10.0 | deprecated | note |",
+                "widget",
+                "0.10.0",
+            ),
+            (
+                "| widget | Experimental | 0.8.0 | 0.11.0 | trial | note |",
+                "widget",
+                "0.11.0",
+            ),
+        ];
+        for (row, surface, value) in cases {
+            let text = single_row_ledger(row);
+            let (_, failures) = ledger_rows(&text);
+            assert_eq!(
+                failures.len(),
+                1,
+                "the row `{row}` gave {failures:?}; it must give one refusal"
+            );
+            assert!(
+                failures[0].contains(surface),
+                "the refusal for `{row}` does not name the surface: {}",
+                failures[0]
+            );
+            assert!(
+                failures[0].contains(value),
+                "the refusal for `{row}` does not name `{value}`: {}",
+                failures[0]
+            );
+        }
+
+        let text = "## Deprecation ledger\n\n| Surface | Tier | Since | Due | State | Note |\n| --- | --- | --- | --- | --- | --- |\n| widget | Stable | 0.9.0 | 0.11.0 | deprecated | note |\n";
+        let (_, failures) = ledger_rows(text);
+        assert_eq!(failures.len(), 1, "a wrong header gave {failures:?}");
         assert!(
-            failures[0].contains(surface),
-            "the refusal for `{row}` does not name the surface: {}",
+            failures[0].contains("header"),
+            "a wrong header is not refused: {}",
             failures[0]
         );
+
+        let (rows, failures) = ledger_rows(&good_ledger());
         assert!(
-            failures[0].contains(value),
-            "the refusal for `{row}` does not name `{value}`: {}",
-            failures[0]
+            failures.is_empty(),
+            "a good ledger was refused: {failures:?}"
         );
-    }
-
-    let text = "## Deprecation ledger\n\n| Surface | Tier | Since | Due | State | Note |\n| --- | --- | --- | --- | --- | --- |\n| widget | Stable | 0.9.0 | 0.11.0 | deprecated | note |\n";
-    let (_, failures) = ledger_rows(text);
-    assert_eq!(failures.len(), 1, "a wrong header gave {failures:?}");
-    assert!(
-        failures[0].contains("header"),
-        "a wrong header is not refused: {}",
-        failures[0]
-    );
-
-    let (rows, failures) = ledger_rows(&good_ledger());
-    assert!(
-        failures.is_empty(),
-        "a good ledger was refused: {failures:?}"
-    );
-    assert_eq!(rows.len(), 4, "a good ledger lost a row");
+        assert_eq!(rows.len(), 4, "a good ledger lost a row");
+    })
 }
 
 #[test]
 fn stability_policy_ac_3_trial_rows_and_the_experimental_tier_agree() {
-    let stability = read_file("docs/reference/stability.md");
-    let (ledger, ledger_failures) = ledger_rows(&stability);
-    assert!(
-        ledger_failures.is_empty(),
-        "the ledger could not be read:\n  {}",
-        ledger_failures.join("\n  ")
-    );
-    let (tiers, tier_failures) = tier_rows(&stability);
-    assert!(
-        tier_failures.is_empty(),
-        "the tier tables could not be read:\n  {}",
-        tier_failures.join("\n  ")
-    );
-    let failures = trial_agreement(&ledger, &tiers);
-    assert!(
-        failures.is_empty(),
-        "a trial row and the Experimental tier disagree:\n  {}",
-        failures.join("\n  ")
-    );
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        let (ledger, ledger_failures) = ledger_rows(&stability);
+        assert!(
+            ledger_failures.is_empty(),
+            "the ledger could not be read:\n  {}",
+            ledger_failures.join("\n  ")
+        );
+        let (tiers, tier_failures) = tier_rows(&stability);
+        assert!(
+            tier_failures.is_empty(),
+            "the tier tables could not be read:\n  {}",
+            tier_failures.join("\n  ")
+        );
+        let failures = trial_agreement(&ledger, &tiers);
+        assert!(
+            failures.is_empty(),
+            "a trial row and the Experimental tier disagree:\n  {}",
+            failures.join("\n  ")
+        );
 
-    let orphan = in_memory_row("trial-edge", "Experimental", "0.9.0", "0.11.0", "trial");
-    let failures = trial_agreement(&[orphan], &[]);
-    assert!(
-        failures
-            .iter()
-            .any(|failure| failure.contains("trial-edge") && failure.contains("no Experimental")),
-        "a trial row without a tier row is not refused: {failures:?}"
-    );
+        let orphan = in_memory_row("trial-edge", "Experimental", "0.9.0", "0.11.0", "trial");
+        let failures = trial_agreement(&[orphan], &[]);
+        assert!(
+            failures.iter().any(
+                |failure| failure.contains("trial-edge") && failure.contains("no Experimental")
+            ),
+            "a trial row without a tier row is not refused: {failures:?}"
+        );
 
-    let tiers = vec![TierRow {
-        surface: "`trial-edge`".to_string(),
-        kind: "edge".to_string(),
-        tier: "Experimental".to_string(),
-        note: String::new(),
-        location: "in-memory row".to_string(),
-    }];
-    let failures = trial_agreement(&[], &tiers);
-    assert!(
-        failures
-            .iter()
-            .any(|failure| failure.contains("trial-edge") && failure.contains("no trial")),
-        "a tier row without a trial row is not refused: {failures:?}"
-    );
+        let tiers = vec![TierRow {
+            surface: "`trial-edge`".to_string(),
+            kind: "edge".to_string(),
+            tier: "Experimental".to_string(),
+            note: String::new(),
+            location: "in-memory row".to_string(),
+        }];
+        let failures = trial_agreement(&[], &tiers);
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.contains("trial-edge") && failure.contains("no trial")),
+            "a tier row without a trial row is not refused: {failures:?}"
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_4_no_open_row_is_due() {
-    let stability = read_file("docs/reference/stability.md");
-    let (ledger, failures) = ledger_rows(&stability);
-    assert!(
-        failures.is_empty(),
-        "the ledger could not be read:\n  {}",
-        failures.join("\n  ")
-    );
-    let due = due_failures(&ledger, env!("CARGO_PKG_VERSION"));
-    assert!(
-        due.is_empty(),
-        "an open ledger row is due:\n  {}",
-        due.join("\n  ")
-    );
+    crate::test_process::run_test(None, || {
+        let stability = read_file("docs/reference/stability.md");
+        let (ledger, failures) = ledger_rows(&stability);
+        assert!(
+            failures.is_empty(),
+            "the ledger could not be read:\n  {}",
+            failures.join("\n  ")
+        );
+        let due = due_failures(&ledger, env!("CARGO_PKG_VERSION"));
+        assert!(
+            due.is_empty(),
+            "an open ledger row is due:\n  {}",
+            due.join("\n  ")
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_4_an_open_row_at_its_due_version_fails() {
-    let current = env!("CARGO_PKG_VERSION");
-    let now = in_memory_row("widget", "Stable", "0.8.0", current, "deprecated");
-    let failures = due_failures(&[now], current);
-    assert!(
-        failures
-            .iter()
-            .any(|failure| failure.contains("widget") && failure.contains(current)),
-        "a deprecated row due now is not refused: {failures:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let current = env!("CARGO_PKG_VERSION");
+        let now = in_memory_row("widget", "Stable", "0.8.0", current, "deprecated");
+        let failures = due_failures(&[now], current);
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.contains("widget") && failure.contains(current)),
+            "a deprecated row due now is not refused: {failures:?}"
+        );
 
-    let trial = in_memory_row("trial-edge", "Experimental", "0.8.0", current, "trial");
-    let failures = due_failures(&[trial], current);
-    assert!(
-        failures
-            .iter()
-            .any(|failure| failure.contains("trial-edge")),
-        "a trial row due now is not refused: {failures:?}"
-    );
+        let trial = in_memory_row("trial-edge", "Experimental", "0.8.0", current, "trial");
+        let failures = due_failures(&[trial], current);
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.contains("trial-edge")),
+            "a trial row due now is not refused: {failures:?}"
+        );
 
-    let removed = in_memory_row("widget", "Stable", "0.8.0", current, "removed");
-    let failures = due_failures(&[removed], current);
-    assert!(
-        failures.is_empty(),
-        "a removed row due now was refused: {failures:?}"
-    );
+        let removed = in_memory_row("widget", "Stable", "0.8.0", current, "removed");
+        let failures = due_failures(&[removed], current);
+        assert!(
+            failures.is_empty(),
+            "a removed row due now was refused: {failures:?}"
+        );
 
-    let later_version = next_minor(current).expect("the package version has no next minor");
-    let later = in_memory_row("widget", "Stable", "0.8.0", &later_version, "deprecated");
-    let failures = due_failures(&[later], current);
-    assert!(
-        failures.is_empty(),
-        "a row due at the next minor was refused: {failures:?}"
-    );
+        let later_version = next_minor(current).expect("the package version has no next minor");
+        let later = in_memory_row("widget", "Stable", "0.8.0", &later_version, "deprecated");
+        let failures = due_failures(&[later], current);
+        assert!(
+            failures.is_empty(),
+            "a row due at the next minor was refused: {failures:?}"
+        );
 
-    let failures = due_failures(&[], "1.0.0");
-    assert!(
-        failures
-            .iter()
-            .any(|failure| failure.contains("1.0.0") && failure.contains("0.N.P")),
-        "a package version outside 0.N.P is not refused with the version: {failures:?}"
-    );
+        let failures = due_failures(&[], "1.0.0");
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.contains("1.0.0") && failure.contains("0.N.P")),
+            "a package version outside 0.N.P is not refused with the version: {failures:?}"
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_5_the_moved_page_stubs_are_gone() {
-    for path in OLD_PAGES {
+    crate::test_process::run_test(None, || {
+        for path in OLD_PAGES {
+            assert!(
+                !manifest_dir().join(path).exists(),
+                "{path} was not deleted"
+            );
+        }
+        let stability = read_file("docs/reference/stability.md");
+        let (ledger, failures) = ledger_rows(&stability);
         assert!(
-            !manifest_dir().join(path).exists(),
-            "{path} was not deleted"
+            failures.is_empty(),
+            "the ledger could not be read:\n  {}",
+            failures.join("\n  ")
         );
-    }
-    let stability = read_file("docs/reference/stability.md");
-    let (ledger, failures) = ledger_rows(&stability);
-    assert!(
-        failures.is_empty(),
-        "the ledger could not be read:\n  {}",
-        failures.join("\n  ")
-    );
-    for (old, new_page) in OLD_PAGES.iter().zip(NEW_PAGES) {
-        let row = ledger
+        for (old, new_page) in OLD_PAGES.iter().zip(NEW_PAGES) {
+            let row = ledger
+                .iter()
+                .find(|row| row.surface == *old)
+                .unwrap_or_else(|| panic!("the ledger has no row for {old}"));
+            assert_eq!(
+                row.tier, "Docs path",
+                "the row for {old} has the wrong tier"
+            );
+            assert_eq!(row.since, "0.9.0", "the row for {old} has the wrong Since");
+            assert_eq!(row.due, "0.10.0", "the row for {old} has the wrong Due");
+            assert_eq!(
+                row.status, "removed",
+                "the row for {old} has the wrong status"
+            );
+            let sibling = new_page.strip_prefix("reference/").unwrap();
+            assert!(
+                row.note.contains(&format!("]({sibling})")),
+                "the note for {old} does not link to sibling {sibling}: {}",
+                row.note
+            );
+        }
+
+        let upgrading = read_file("docs/guides/upgrading.md");
+        let moved = section(&upgrading, "## Moved documentation pages")
+            .expect("Upgrading has no moved-pages section");
+        assert!(
+            moved.contains("removed in 0.11.0"),
+            "the moved-pages section does not say the old paths are gone"
+        );
+        for old in OLD_PAGES {
+            assert!(
+                moved.contains(old),
+                "the moved-pages section does not name {old}"
+            );
+        }
+        for new_page in NEW_PAGES {
+            assert!(
+                moved.contains(new_page),
+                "the moved-pages section does not name {new_page}"
+            );
+        }
+
+        let bench = read_file("bench/ts_parity.py");
+        assert!(
+            !bench.contains("docs/answer-contract.md"),
+            "the bench comment still names the old path"
+        );
+        assert!(
+            bench.contains("docs/reference/json-output.md"),
+            "the bench comment does not name the new path"
+        );
+
+        let changelog = read_file("CHANGELOG.md");
+        let (sections, _, parse_failures) = parse_changelog(&changelog);
+        assert!(
+            parse_failures.is_empty(),
+            "the CHANGELOG could not be read:\n  {}",
+            parse_failures.join("\n  ")
+        );
+        let holders = removal_holders(&sections, &OLD_PAGES);
+        assert_eq!(
+            holders.len(),
+            1,
+            "the removal note is in {holders:?}; it must be in exactly one ruled section"
+        );
+        let holder_body = sections
             .iter()
-            .find(|row| row.surface == *old)
-            .unwrap_or_else(|| panic!("the ledger has no row for {old}"));
-        assert_eq!(
-            row.tier, "Docs path",
-            "the row for {old} has the wrong tier"
-        );
-        assert_eq!(row.since, "0.9.0", "the row for {old} has the wrong Since");
-        assert_eq!(row.due, "0.10.0", "the row for {old} has the wrong Due");
-        assert_eq!(
-            row.status, "removed",
-            "the row for {old} has the wrong status"
-        );
-        let sibling = new_page.strip_prefix("reference/").unwrap();
-        assert!(
-            row.note.contains(&format!("]({sibling})")),
-            "the note for {old} does not link to sibling {sibling}: {}",
-            row.note
-        );
-    }
-
-    let upgrading = read_file("docs/guides/upgrading.md");
-    let moved = section(&upgrading, "## Moved documentation pages")
-        .expect("Upgrading has no moved-pages section");
-    assert!(
-        moved.contains("removed in 0.11.0"),
-        "the moved-pages section does not say the old paths are gone"
-    );
-    for old in OLD_PAGES {
-        assert!(
-            moved.contains(old),
-            "the moved-pages section does not name {old}"
-        );
-    }
-    for new_page in NEW_PAGES {
-        assert!(
-            moved.contains(new_page),
-            "the moved-pages section does not name {new_page}"
-        );
-    }
-
-    let bench = read_file("bench/ts_parity.py");
-    assert!(
-        !bench.contains("docs/answer-contract.md"),
-        "the bench comment still names the old path"
-    );
-    assert!(
-        bench.contains("docs/reference/json-output.md"),
-        "the bench comment does not name the new path"
-    );
-
-    let changelog = read_file("CHANGELOG.md");
-    let (sections, _, parse_failures) = parse_changelog(&changelog);
-    assert!(
-        parse_failures.is_empty(),
-        "the CHANGELOG could not be read:\n  {}",
-        parse_failures.join("\n  ")
-    );
-    let holders = removal_holders(&sections, &OLD_PAGES);
-    assert_eq!(
-        holders.len(),
-        1,
-        "the removal note is in {holders:?}; it must be in exactly one ruled section"
-    );
-    let holder_body = sections
-        .iter()
-        .find(|section| section.label == holders[0])
-        .expect("the removal section vanished")
-        .body
-        .join("\n");
-    let removed = subsection(&holder_body, "### Removed")
-        .expect("the removal section has no Removed subsection");
-    for old in OLD_PAGES {
-        assert!(
-            removed.contains(old),
-            "the Removed bullet does not name {old}"
-        );
-    }
+            .find(|section| section.label == holders[0])
+            .expect("the removal section vanished")
+            .body
+            .join("\n");
+        let removed = subsection(&holder_body, "### Removed")
+            .expect("the removal section has no Removed subsection");
+        for old in OLD_PAGES {
+            assert!(
+                removed.contains(old),
+                "the Removed bullet does not name {old}"
+            );
+        }
+    })
 }
 
 #[test]
 fn stability_policy_ac_6_the_changelog_keeps_its_rules() {
-    let changelog = read_file("CHANGELOG.md");
-    let failures = changelog_failures(&changelog, env!("CARGO_PKG_REPOSITORY"));
-    assert!(
-        failures.is_empty(),
-        "the CHANGELOG breaks its rules:\n  {}",
-        failures.join("\n  ")
-    );
+    crate::test_process::run_test(None, || {
+        let changelog = read_file("CHANGELOG.md");
+        let failures = changelog_failures(&changelog, env!("CARGO_PKG_REPOSITORY"));
+        assert!(
+            failures.is_empty(),
+            "the CHANGELOG breaks its rules:\n  {}",
+            failures.join("\n  ")
+        );
+    })
 }
 
 fn expect_changelog_failure(text: &str, phrase: &str, context: &str) {
@@ -2009,108 +2038,114 @@ fn changelog_link_cases(good: &str) {
 
 #[test]
 fn stability_policy_ac_6_the_release_edit_keeps_the_rules_green() {
-    let repository = env!("CARGO_PKG_REPOSITORY");
-    let current = env!("CARGO_PKG_VERSION");
-    let version = next_minor(current).expect("the package version has no next minor");
-    let released = released_changelog(
-        &read_file("CHANGELOG.md"),
-        &version,
-        "2026-10-20",
-        repository,
-    );
+    crate::test_process::run_test(None, || {
+        let repository = env!("CARGO_PKG_REPOSITORY");
+        let current = env!("CARGO_PKG_VERSION");
+        let version = next_minor(current).expect("the package version has no next minor");
+        let released = released_changelog(
+            &read_file("CHANGELOG.md"),
+            &version,
+            "2026-10-20",
+            repository,
+        );
 
-    let failures = changelog_failures(&released, repository);
-    assert!(
-        failures.is_empty(),
-        "a valid release edit breaks the CHANGELOG rules:\n  {}",
-        failures.join("\n  ")
-    );
-
-    let (sections, _, parse_failures) = parse_changelog(&released);
-    assert!(
-        parse_failures.is_empty(),
-        "the released CHANGELOG could not be read:\n  {}",
-        parse_failures.join("\n  ")
-    );
-    let holders = removal_holders(&sections, &OLD_PAGES);
-    assert_eq!(
-        holders.len(),
-        1,
-        "the release edit leaves the removal note in {holders:?}"
-    );
-
-    let (ledger, ledger_failures) = ledger_rows(&read_file("docs/reference/stability.md"));
-    assert!(
-        ledger_failures.is_empty(),
-        "the ledger could not be read:\n  {}",
-        ledger_failures.join("\n  ")
-    );
-    let settled = settled_ledger(&ledger, &version).unwrap_or_else(|failure| {
-        panic!("the {version} release cannot settle the ledger: {failure}")
-    });
-    let due = due_failures(&settled, &version);
-    assert!(
-        due.is_empty(),
-        "the {version} release leaves an open ledger row due:\n  {}",
-        due.join("\n  ")
-    );
-
-    let after = next_minor(&version).expect("the release version has no next minor");
-    let two_after = next_minor(&after).expect("the next release version has no next minor");
-
-    // A row due at this release stays refused until the release edit settles it.
-    let closing = in_memory_row("sprocket", "Preview", current, &version, "deprecated");
-    let unsettled = due_failures(std::slice::from_ref(&closing), &version);
-    assert!(
-        unsettled.iter().any(|failure| failure.contains("sprocket")),
-        "a row due at {version} is not refused before its release settles it: {unsettled:?}"
-    );
-    let settled_row = settled_ledger(std::slice::from_ref(&closing), &version)
-        .expect("the release version is readable");
-    let due = due_failures(&settled_row, &version);
-    assert!(
-        due.is_empty(),
-        "the settled row is still due at {version}: {due:?}"
-    );
-
-    // Each tier keeps its whole window: a row recorded by this release is still
-    // pending at it, so the release must not fail its own policy suite.
-    let preview = in_memory_row("stats", "Preview", &version, &after, "deprecated");
-    let stable = in_memory_row("init", "Stable", &version, &two_after, "deprecated");
-    let trial = in_memory_row("bus-hop", "Experimental", &version, &two_after, "trial");
-    for row in [&preview, &stable, &trial] {
-        let failures = due_failures(std::slice::from_ref(row), &version);
+        let failures = changelog_failures(&released, repository);
         assert!(
             failures.is_empty(),
-            "the {} row `{}` is refused at its deprecating release {version}: {failures:?}",
-            row.tier,
-            row.surface
+            "a valid release edit breaks the CHANGELOG rules:\n  {}",
+            failures.join("\n  ")
         );
-    }
 
-    let due = due_failures(std::slice::from_ref(&preview), &after);
-    assert!(
-        due.iter().any(|failure| failure.contains("stats")),
-        "a one-minor Preview deprecation is not due at {after}: {due:?}"
-    );
-    let settled_row = settled_ledger(std::slice::from_ref(&preview), &after)
-        .expect("the release version is readable");
-    let due = due_failures(&settled_row, &after);
-    assert!(
-        due.is_empty(),
-        "the {after} release leaves the settled Preview row due: {due:?}"
-    );
+        let (sections, _, parse_failures) = parse_changelog(&released);
+        assert!(
+            parse_failures.is_empty(),
+            "the released CHANGELOG could not be read:\n  {}",
+            parse_failures.join("\n  ")
+        );
+        let holders = removal_holders(&sections, &OLD_PAGES);
+        assert_eq!(
+            holders.len(),
+            1,
+            "the release edit leaves the removal note in {holders:?}"
+        );
+
+        let (ledger, ledger_failures) = ledger_rows(&read_file("docs/reference/stability.md"));
+        assert!(
+            ledger_failures.is_empty(),
+            "the ledger could not be read:\n  {}",
+            ledger_failures.join("\n  ")
+        );
+        let settled = settled_ledger(&ledger, &version).unwrap_or_else(|failure| {
+            panic!("the {version} release cannot settle the ledger: {failure}")
+        });
+        let due = due_failures(&settled, &version);
+        assert!(
+            due.is_empty(),
+            "the {version} release leaves an open ledger row due:\n  {}",
+            due.join("\n  ")
+        );
+
+        let after = next_minor(&version).expect("the release version has no next minor");
+        let two_after = next_minor(&after).expect("the next release version has no next minor");
+
+        // A row due at this release stays refused until the release edit settles it.
+        let closing = in_memory_row("sprocket", "Preview", current, &version, "deprecated");
+        let unsettled = due_failures(std::slice::from_ref(&closing), &version);
+        assert!(
+            unsettled.iter().any(|failure| failure.contains("sprocket")),
+            "a row due at {version} is not refused before its release settles it: {unsettled:?}"
+        );
+        let settled_row = settled_ledger(std::slice::from_ref(&closing), &version)
+            .expect("the release version is readable");
+        let due = due_failures(&settled_row, &version);
+        assert!(
+            due.is_empty(),
+            "the settled row is still due at {version}: {due:?}"
+        );
+
+        // Each tier keeps its whole window: a row recorded by this release is still
+        // pending at it, so the release must not fail its own policy suite.
+        let preview = in_memory_row("stats", "Preview", &version, &after, "deprecated");
+        let stable = in_memory_row("init", "Stable", &version, &two_after, "deprecated");
+        let trial = in_memory_row("bus-hop", "Experimental", &version, &two_after, "trial");
+        for row in [&preview, &stable, &trial] {
+            let failures = due_failures(std::slice::from_ref(row), &version);
+            assert!(
+                failures.is_empty(),
+                "the {} row `{}` is refused at its deprecating release {version}: {failures:?}",
+                row.tier,
+                row.surface
+            );
+        }
+
+        let due = due_failures(std::slice::from_ref(&preview), &after);
+        assert!(
+            due.iter().any(|failure| failure.contains("stats")),
+            "a one-minor Preview deprecation is not due at {after}: {due:?}"
+        );
+        let settled_row = settled_ledger(std::slice::from_ref(&preview), &after)
+            .expect("the release version is readable");
+        let due = due_failures(&settled_row, &after);
+        assert!(
+            due.is_empty(),
+            "the {after} release leaves the settled Preview row due: {due:?}"
+        );
+    })
 }
 
 #[test]
 fn stability_policy_ac_6_malformed_changelogs_fail() {
-    let good = good_changelog();
-    let failures = changelog_failures(&good, "https://example.test");
-    assert!(
-        failures.is_empty(),
-        "a good in-memory CHANGELOG was refused: {failures:?}"
-    );
-    changelog_shape_cases(&good);
-    changelog_heading_cases(&good);
-    changelog_link_cases(&good);
+    crate::test_process::run_test(None, || {
+        let good = good_changelog();
+        let failures = changelog_failures(&good, "https://example.test");
+        assert!(
+            failures.is_empty(),
+            "a good in-memory CHANGELOG was refused: {failures:?}"
+        );
+        changelog_shape_cases(&good);
+        changelog_heading_cases(&good);
+        changelog_link_cases(&good);
+    })
 }
+
+mod test_process;

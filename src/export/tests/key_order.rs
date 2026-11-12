@@ -269,6 +269,14 @@ fn sample(edge: &Edge) -> Edge {
         Edge::Import { .. } => import_sample(),
         Edge::Call { .. } => call_sample(),
         Edge::JsxUse { .. } => jsx_use_sample(),
+        Edge::ValueUse { .. } => Edge::ts_reference(
+            "value-use",
+            "a.ts".into(),
+            1,
+            "b.ts#target".into(),
+            "b.ts".into(),
+        )
+        .unwrap(),
         Edge::Dispatch { .. } => dispatch_sample(),
         Edge::Implements { .. } => implements_sample(),
         Edge::Overrides { .. } => overrides_sample(),
@@ -387,6 +395,14 @@ fn bare_flow_edges() -> Vec<Edge> {
             to_file: String::new(),
             evidence: String::new(),
         },
+        Edge::ts_reference(
+            "value-use",
+            "a.ts".into(),
+            1,
+            "b.ts#target".into(),
+            "b.ts".into(),
+        )
+        .unwrap(),
     ]
 }
 
@@ -557,84 +573,92 @@ const BUS_HOP_ROW: &str = "| `bus-hop` | `to`, `toFile`, `message`, `hopEvidence
 
 #[test]
 fn fact_export_key_order_ac_1_the_edge_table_states_the_written_order() {
-    let page = page_text();
+    crate::test_process::run_test(None, || {
+        let page = page_text();
 
-    check(&page).unwrap_or_else(|failure| panic!("{failure}"));
+        check(&page).unwrap_or_else(|failure| panic!("{failure}"));
+    })
 }
 
 #[test]
 fn fact_export_key_order_ac_2_a_drifted_row_fails_the_guard() {
-    let page = page_text();
-    let line = page_line(&page, BUS_HOP_ROW);
-    let drifted = page.replacen(
-        BUS_HOP_ROW,
-        "| `bus-hop` | `message`, `to`, `toFile`, `hopEvidence` |",
-        1,
-    );
+    crate::test_process::run_test(None, || {
+        let page = page_text();
+        let line = page_line(&page, BUS_HOP_ROW);
+        let drifted = page.replacen(
+            BUS_HOP_ROW,
+            "| `bus-hop` | `message`, `to`, `toFile`, `hopEvidence` |",
+            1,
+        );
 
-    let failure = check(&drifted).expect_err("a drifted row fails the guard");
+        let failure = check(&drifted).expect_err("a drifted row fails the guard");
 
-    assert!(failure.contains("bus-hop"), "{failure}");
-    assert!(failure.contains(&format!(":{line}:")), "{failure}");
-    assert!(failure.contains("`message`"), "{failure}");
+        assert!(failure.contains("bus-hop"), "{failure}");
+        assert!(failure.contains(&format!(":{line}:")), "{failure}");
+        assert!(failure.contains("`message`"), "{failure}");
+    })
 }
 
 #[test]
 fn fact_export_key_order_ac_3_each_kind_has_one_row() {
-    let page = page_text();
+    crate::test_process::run_test(None, || {
+        let page = page_text();
 
-    let missing = page
-        .lines()
-        .filter(|line| !line.starts_with("| `bus-hop` |"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let failure = check(&missing).expect_err("a kind with no row fails the guard");
-    assert!(failure.contains("bus-hop"), "{failure}");
-    assert!(failure.contains("no row"), "{failure}");
+        let missing = page
+            .lines()
+            .filter(|line| !line.starts_with("| `bus-hop` |"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let failure = check(&missing).expect_err("a kind with no row fails the guard");
+        assert!(failure.contains("bus-hop"), "{failure}");
+        assert!(failure.contains("no row"), "{failure}");
 
-    let twice = page.replacen(BUS_HOP_ROW, &format!("{BUS_HOP_ROW}\n{BUS_HOP_ROW}"), 1);
-    let failure = check(&twice).expect_err("a kind in two rows fails the guard");
-    assert!(failure.contains("bus-hop"), "{failure}");
-    assert!(failure.contains("second row"), "{failure}");
+        let twice = page.replacen(BUS_HOP_ROW, &format!("{BUS_HOP_ROW}\n{BUS_HOP_ROW}"), 1);
+        let failure = check(&twice).expect_err("a kind in two rows fails the guard");
+        assert!(failure.contains("bus-hop"), "{failure}");
+        assert!(failure.contains("second row"), "{failure}");
 
-    let planted = page.replacen(
-        BUS_HOP_ROW,
-        &format!("{BUS_HOP_ROW}\n| `teleports` | `to` |"),
-        1,
-    );
-    let failure = check(&planted).expect_err("a row for a kind the writer never emits fails");
-    assert!(failure.contains("teleports"), "{failure}");
+        let planted = page.replacen(
+            BUS_HOP_ROW,
+            &format!("{BUS_HOP_ROW}\n| `teleports` | `to` |"),
+            1,
+        );
+        let failure = check(&planted).expect_err("a row for a kind the writer never emits fails");
+        assert!(failure.contains("teleports"), "{failure}");
+    })
 }
 
 #[test]
 fn fact_export_key_order_ac_4_an_unreadable_table_fails() {
-    let page = page_text();
+    crate::test_process::run_test(None, || {
+        let page = page_text();
 
-    let no_heading = page.replacen(&format!("{HEADING}\n"), "", 1);
-    assert!(!no_heading.contains(HEADING));
-    let failure = check(&no_heading).expect_err("a page with no heading fails the guard");
-    assert!(failure.contains(HEADING), "{failure}");
+        let no_heading = page.replacen(&format!("{HEADING}\n"), "", 1);
+        assert!(!no_heading.contains(HEADING));
+        let failure = check(&no_heading).expect_err("a page with no heading fails the guard");
+        assert!(failure.contains(HEADING), "{failure}");
 
-    let no_table = without_table(&page);
-    let failure = check(&no_table).expect_err("a heading with no table fails the guard");
-    assert!(failure.contains("no table"), "{failure}");
+        let no_table = without_table(&page);
+        let failure = check(&no_table).expect_err("a heading with no table fails the guard");
+        assert!(failure.contains("no table"), "{failure}");
 
-    let line = page_line(&page, BUS_HOP_ROW);
-    let no_kind = page.replacen(
-        BUS_HOP_ROW,
-        "| bus-hop | `to`, `toFile`, `message`, `hopEvidence` |",
-        1,
-    );
-    let failure = check(&no_kind).expect_err("a row with no backticked kind fails the guard");
-    assert!(failure.contains(&format!(":{line}:")), "{failure}");
+        let line = page_line(&page, BUS_HOP_ROW);
+        let no_kind = page.replacen(
+            BUS_HOP_ROW,
+            "| bus-hop | `to`, `toFile`, `message`, `hopEvidence` |",
+            1,
+        );
+        let failure = check(&no_kind).expect_err("a row with no backticked kind fails the guard");
+        assert!(failure.contains(&format!(":{line}:")), "{failure}");
 
-    let no_key = page.replacen(
-        BUS_HOP_ROW,
-        "| `bus-hop` | the keys in the order the line writes them |",
-        1,
-    );
-    let failure = check(&no_key).expect_err("a row with no readable key fails the guard");
-    assert!(failure.contains(&format!(":{line}:")), "{failure}");
+        let no_key = page.replacen(
+            BUS_HOP_ROW,
+            "| `bus-hop` | the keys in the order the line writes them |",
+            1,
+        );
+        let failure = check(&no_key).expect_err("a row with no readable key fails the guard");
+        assert!(failure.contains(&format!(":{line}:")), "{failure}");
+    })
 }
 
 /// The page with the first table after the heading removed.

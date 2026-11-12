@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::process::Stdio;
 
 use super::fixtures::*;
 use super::test_support::{force, take_source, Source, Step};
@@ -15,9 +15,9 @@ const CHILD: &str = "freshness::status_index::attribute_tests::attribute_inputs_
 const MARK: &str = "ATTRIBUTE_RESULT:";
 
 pub(super) struct Tree {
-    pub(super) root: PathBuf,
-    pub(super) home: PathBuf,
-    pub(super) xdg: PathBuf,
+    pub(super) root: crate::test_process::TestPath,
+    pub(super) home: crate::test_process::TestPath,
+    pub(super) xdg: crate::test_process::TestPath,
 }
 
 impl Tree {
@@ -42,7 +42,11 @@ impl Tree {
         Self { root, home, xdg }
     }
 
-    pub(super) fn command(&self, shared: bool, env: &[(&str, OsString)]) -> Command {
+    pub(super) fn command(
+        &self,
+        shared: bool,
+        env: &[(&str, OsString)],
+    ) -> crate::test_process::TestCommand {
         let mut command = crate::test_process::clean_command(std::env::current_exe().unwrap());
         command
             .args([CHILD, "--exact", "--nocapture", "--test-threads=1"])
@@ -112,37 +116,39 @@ pub(super) struct Answer {
 
 #[test]
 fn attribute_inputs_child_read() {
-    let Some(root) = std::env::var_os("SCOUT_ATTRIBUTE_ROOT") else {
-        return;
-    };
-    let root = Path::new(&root);
-    if std::env::var_os("SCOUT_ATTRIBUTE_FORCE_RECORD").is_some() {
-        force(Some(Step::Record));
-    }
-    let outcome = read(root, &all(), None, &|name| std::env::var_os(name));
-    let source = take_source();
-    let (private, cause, paths) = match outcome {
-        Outcome::Private(paths) => (true, String::new(), paths.unwrap()),
-        Outcome::Fallback(cause) => (
-            false,
-            format!("{cause:?}"),
-            shared_status_paths(root, &all(), None).unwrap(),
-        ),
-    };
-    let paths = paths.utf8.into_iter().chain(paths.lossy).collect();
-    println!(
-        "{MARK}{}",
-        serde_json::to_string(&Answer {
-            private,
-            source,
-            cause,
-            paths
-        })
-        .unwrap()
-    );
+    crate::test_process::run_test(None, || {
+        let Some(root) = std::env::var_os("SCOUT_ATTRIBUTE_ROOT") else {
+            return;
+        };
+        let root = Path::new(&root);
+        if std::env::var_os("SCOUT_ATTRIBUTE_FORCE_RECORD").is_some() {
+            force(Some(Step::Record));
+        }
+        let outcome = read(root, &all(), None, &|name| std::env::var_os(name));
+        let source = take_source();
+        let (private, cause, paths) = match outcome {
+            Outcome::Private(paths) => (true, String::new(), paths.unwrap()),
+            Outcome::Fallback(cause) => (
+                false,
+                format!("{cause:?}"),
+                shared_status_paths(root, &all(), None).unwrap(),
+            ),
+        };
+        let paths = paths.utf8.into_iter().chain(paths.lossy).collect();
+        println!(
+            "{MARK}{}",
+            serde_json::to_string(&Answer {
+                private,
+                source,
+                cause,
+                paths
+            })
+            .unwrap()
+        );
+    })
 }
 
-fn location(tree: &Tree, case: &str) -> PathBuf {
+fn location(tree: &Tree, case: &str) -> crate::test_process::TestPath {
     match case {
         "tracked_attr" | "unset_text" => tree.root.join(".gitattributes"),
         "nested_attr" => tree.root.join("sub/.gitattributes"),
@@ -204,47 +210,65 @@ fn matrix(case: &str, control: bool) {
 
 #[test]
 fn attribute_inputs_ac_1_tracked_attr() {
-    matrix("tracked_attr", false);
+    crate::test_process::run_test(None, || {
+        matrix("tracked_attr", false);
+    })
 }
 #[test]
 fn attribute_inputs_ac_1_nested_attr() {
-    matrix("nested_attr", false);
+    crate::test_process::run_test(None, || {
+        matrix("nested_attr", false);
+    })
 }
 #[test]
 fn attribute_inputs_ac_1_info_attr() {
-    matrix("info_attr", false);
+    crate::test_process::run_test(None, || {
+        matrix("info_attr", false);
+    })
 }
 #[test]
 fn attribute_inputs_ac_1_global_attr() {
-    matrix("global_attr", false);
+    crate::test_process::run_test(None, || {
+        matrix("global_attr", false);
+    })
 }
 #[test]
 fn attribute_inputs_ac_1_filter_cfg() {
-    matrix("filter_cfg", false);
+    crate::test_process::run_test(None, || {
+        matrix("filter_cfg", false);
+    })
 }
 #[test]
 fn attribute_inputs_ac_2_unset_text() {
-    matrix("unset_text", true);
+    crate::test_process::run_test(None, || {
+        matrix("unset_text", true);
+    })
 }
 #[test]
 fn attribute_inputs_ac_2_autocrlf() {
-    matrix("autocrlf", true);
+    crate::test_process::run_test(None, || {
+        matrix("autocrlf", true);
+    })
 }
 #[test]
 fn attribute_inputs_ac_2_eol_cfg() {
-    matrix("eol_cfg", true);
+    crate::test_process::run_test(None, || {
+        matrix("eol_cfg", true);
+    })
 }
 #[test]
 fn attribute_inputs_ac_11_user_git_state_is_untouched() {
-    for case in [
-        "tracked_attr",
-        "nested_attr",
-        "info_attr",
-        "global_attr",
-        "filter_cfg",
-    ] {
-        matrix(case, false);
-    }
+    crate::test_process::run_test(None, || {
+        for case in [
+            "tracked_attr",
+            "nested_attr",
+            "info_attr",
+            "global_attr",
+            "filter_cfg",
+        ] {
+            matrix(case, false);
+        }
+    })
 }
 
 pub(super) fn captured(tree: &Tree) -> super::inputs::Record {

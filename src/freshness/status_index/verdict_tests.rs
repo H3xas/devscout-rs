@@ -54,7 +54,10 @@ fn refreshed(root: &Path, source: &[u8]) -> Vec<u8> {
     fs::read(&snapshot).unwrap()
 }
 
-fn pair(label: &str, prepare: impl FnOnce(&Path)) -> (PathBuf, Vec<u8>, Vec<u8>) {
+fn pair(
+    label: &str,
+    prepare: impl FnOnce(&Path),
+) -> (crate::test_process::TestPath, Vec<u8>, Vec<u8>) {
     let root = repo(label);
     prepare(&root);
     let source = fs::read(root.join(".git/index")).unwrap();
@@ -79,7 +82,12 @@ fn permitted(root: &Path) {
     stale(root);
 }
 
-fn fixtures() -> Vec<(&'static str, PathBuf, Vec<u8>, Vec<u8>)> {
+fn fixtures() -> Vec<(
+    &'static str,
+    crate::test_process::TestPath,
+    Vec<u8>,
+    Vec<u8>,
+)> {
     let mut out = vec![
         {
             let (root, source, snapshot) = pair("pair-v2", stale);
@@ -154,58 +162,62 @@ fn rehash(bytes: &mut [u8]) {
 
 #[test]
 fn stat_only_refresh_ac_3_each_fixture_keeps_its_snapshot() {
-    for (label, root, source, snapshot) in fixtures() {
-        assert!(
-            matches!(
-                verdict::compare(&source, &snapshot, &root.join(".git")),
-                Verdict::StatOnly | Verdict::PermittedExtension
-            ),
-            "{label}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for (label, root, source, snapshot) in fixtures() {
+            assert!(
+                matches!(
+                    verdict::compare(&source, &snapshot, &root.join(".git")),
+                    Verdict::StatOnly | Verdict::PermittedExtension
+                ),
+                "{label}"
+            );
+        }
+    })
 }
 
 #[test]
 fn stat_only_refresh_ac_3_no_change_outside_the_stat_fields_is_stat_only() {
-    for (label, root, source, snapshot) in fixtures() {
-        let common = root.join(".git");
-        let index = frame::parse(&snapshot).expect("the snapshot frames");
-        let stat = stat_positions(&index);
-        let permitted = permitted_positions(&index);
-        let unchanged = verdict::compare(&source, &snapshot, &common);
-        let mut checked = 0usize;
-        for at in 0..snapshot.len() - TRAILER_LEN {
-            if stat.contains(&at) {
-                continue;
-            }
-            for value in seeds(snapshot[at]) {
-                let mut changed = snapshot.clone();
-                changed[at] = value;
-                rehash(&mut changed);
-                let got = verdict::compare(&source, &changed, &common);
-                if permitted.contains(&at) {
-                    assert_eq!(got, Verdict::PermittedExtension, "{label} byte {at}");
-                } else {
-                    assert!(
-                        !matches!(got, Verdict::StatOnly),
-                        "{label} byte {at} answered {got:?}"
-                    );
+    crate::test_process::run_test(None, || {
+        for (label, root, source, snapshot) in fixtures() {
+            let common = root.join(".git");
+            let index = frame::parse(&snapshot).expect("the snapshot frames");
+            let stat = stat_positions(&index);
+            let permitted = permitted_positions(&index);
+            let unchanged = verdict::compare(&source, &snapshot, &common);
+            let mut checked = 0usize;
+            for at in 0..snapshot.len() - TRAILER_LEN {
+                if stat.contains(&at) {
+                    continue;
                 }
-                checked += 1;
+                for value in seeds(snapshot[at]) {
+                    let mut changed = snapshot.clone();
+                    changed[at] = value;
+                    rehash(&mut changed);
+                    let got = verdict::compare(&source, &changed, &common);
+                    if permitted.contains(&at) {
+                        assert_eq!(got, Verdict::PermittedExtension, "{label} byte {at}");
+                    } else {
+                        assert!(
+                            !matches!(got, Verdict::StatOnly),
+                            "{label} byte {at} answered {got:?}"
+                        );
+                    }
+                    checked += 1;
+                }
+            }
+            assert!(checked > 0, "{label}");
+            for at in &stat {
+                let mut changed = snapshot.clone();
+                changed[*at] ^= 0xFF;
+                rehash(&mut changed);
+                assert_eq!(
+                    verdict::compare(&source, &changed, &common),
+                    unchanged,
+                    "{label} stat byte {at}"
+                );
             }
         }
-        assert!(checked > 0, "{label}");
-        for at in &stat {
-            let mut changed = snapshot.clone();
-            changed[*at] ^= 0xFF;
-            rehash(&mut changed);
-            assert_eq!(
-                verdict::compare(&source, &changed, &common),
-                unchanged,
-                "{label} stat byte {at}"
-            );
-        }
-    }
+    })
 }
 
 fn with_version(snapshot: &[u8], version: u32) -> Vec<u8> {
@@ -235,110 +247,116 @@ fn with_unknown_extension(snapshot: &[u8]) -> Vec<u8> {
 
 #[test]
 fn stat_only_refresh_ac_4_unreadable_inputs_stop() {
-    let (root, source, snapshot) = pair("pair-refuse", stale);
-    let common = root.join(".git");
-    let mut short = snapshot.clone();
-    short.pop();
-    let mut wrong_signature = snapshot.clone();
-    wrong_signature[0] = b'X';
-    let mut wrong_trailer = snapshot.clone();
-    let last = wrong_trailer.len() - 1;
-    wrong_trailer[last] ^= 0xFF;
-    let cases: Vec<(&str, Vec<u8>)> = vec![
-        ("empty", Vec::new()),
-        ("eleven bytes", snapshot[..11].to_vec()),
-        ("header only", snapshot[..12].to_vec()),
-        ("cut in an entry", snapshot[..snapshot.len() / 2].to_vec()),
-        ("one byte short", short),
-        ("wrong signature", wrong_signature),
-        ("version 1", with_version(&snapshot, 1)),
-        ("version 5", with_version(&snapshot, 5)),
-        ("wrong trailer", wrong_trailer),
-        ("an entry past the end", with_extra_entry(&snapshot)),
-        (
-            "an unknown required extension",
-            with_unknown_extension(&snapshot),
-        ),
-    ];
-    for (label, bytes) in cases {
-        assert_eq!(
-            verdict::compare(&source, &bytes, &common),
-            Verdict::Stop,
-            "{label}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let (root, source, snapshot) = pair("pair-refuse", stale);
+        let common = root.join(".git");
+        let mut short = snapshot.clone();
+        short.pop();
+        let mut wrong_signature = snapshot.clone();
+        wrong_signature[0] = b'X';
+        let mut wrong_trailer = snapshot.clone();
+        let last = wrong_trailer.len() - 1;
+        wrong_trailer[last] ^= 0xFF;
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("empty", Vec::new()),
+            ("eleven bytes", snapshot[..11].to_vec()),
+            ("header only", snapshot[..12].to_vec()),
+            ("cut in an entry", snapshot[..snapshot.len() / 2].to_vec()),
+            ("one byte short", short),
+            ("wrong signature", wrong_signature),
+            ("version 1", with_version(&snapshot, 1)),
+            ("version 5", with_version(&snapshot, 5)),
+            ("wrong trailer", wrong_trailer),
+            ("an entry past the end", with_extra_entry(&snapshot)),
+            (
+                "an unknown required extension",
+                with_unknown_extension(&snapshot),
+            ),
+        ];
+        for (label, bytes) in cases {
+            assert_eq!(
+                verdict::compare(&source, &bytes, &common),
+                Verdict::Stop,
+                "{label}"
+            );
+        }
+    })
 }
 
 #[test]
 fn stat_only_refresh_ac_4_unreadable_split_inputs_stop() {
-    let (root, source, _) = pair("pair-split-refuse", |root| {
-        git(root, &["update-index", "--split-index"]);
-        stale(root);
-    });
-    let common = root.join(".git");
-    let shared: Vec<PathBuf> = fs::read_dir(&common)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            path.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("sharedindex.")
-        })
-        .collect();
-    assert_eq!(shared.len(), 1, "{shared:?}");
-    let bytes = fs::read(&shared[0]).unwrap();
+    crate::test_process::run_test(None, || {
+        let (root, source, _) = pair("pair-split-refuse", |root| {
+            git(root, &["update-index", "--split-index"]);
+            stale(root);
+        });
+        let common = root.join(".git");
+        let shared: Vec<PathBuf> = fs::read_dir(&common)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("sharedindex.")
+            })
+            .collect();
+        assert_eq!(shared.len(), 1, "{shared:?}");
+        let bytes = fs::read(&shared[0]).unwrap();
 
-    fs::remove_file(&shared[0]).unwrap();
-    assert_eq!(
-        verdict::compare(&source, &source, &common),
-        Verdict::Stop,
-        "a split original whose shared index is missing"
-    );
+        fs::remove_file(&shared[0]).unwrap();
+        assert_eq!(
+            verdict::compare(&source, &source, &common),
+            Verdict::Stop,
+            "a split original whose shared index is missing"
+        );
 
-    let mut bad = bytes.clone();
-    let last = bad.len() - 1;
-    bad[last] ^= 0xFF;
-    fs::write(&shared[0], bad).unwrap();
-    assert_eq!(
-        verdict::compare(&source, &source, &common),
-        Verdict::Stop,
-        "a shared index with a wrong checksum"
-    );
+        let mut bad = bytes.clone();
+        let last = bad.len() - 1;
+        bad[last] ^= 0xFF;
+        fs::write(&shared[0], bad).unwrap();
+        assert_eq!(
+            verdict::compare(&source, &source, &common),
+            Verdict::Stop,
+            "a shared index with a wrong checksum"
+        );
 
-    fs::write(&shared[0], bytes).unwrap();
-    assert_eq!(
-        verdict::compare(&source, &source, &common),
-        Verdict::StatOnly
-    );
+        fs::write(&shared[0], bytes).unwrap();
+        assert_eq!(
+            verdict::compare(&source, &source, &common),
+            Verdict::StatOnly
+        );
+    })
 }
 
 #[test]
 fn stat_only_refresh_ac_4_a_sha256_repository_stops() {
-    let (root, source, snapshot) = pair("pair-sha256", stale);
-    let common = root.join(".git");
-    let config = common.join("config");
-    let before = fs::read_to_string(&config).unwrap();
+    crate::test_process::run_test(None, || {
+        let (root, source, snapshot) = pair("pair-sha256", stale);
+        let common = root.join(".git");
+        let config = common.join("config");
+        let before = fs::read_to_string(&config).unwrap();
 
-    fs::write(
-        &config,
-        format!("{before}\n[extensions]\n\tobjectFormat = sha256\n"),
-    )
-    .unwrap();
-    assert_eq!(
-        verdict::compare(&source, &snapshot, &common),
-        Verdict::Stop,
-        "a sha256 repository"
-    );
+        fs::write(
+            &config,
+            format!("{before}\n[extensions]\n\tobjectFormat = sha256\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            verdict::compare(&source, &snapshot, &common),
+            Verdict::Stop,
+            "a sha256 repository"
+        );
 
-    fs::write(
-        &config,
-        format!("{before}\n[extensions]\n\tobjectFormat = sha1\n"),
-    )
-    .unwrap();
-    assert_eq!(
-        verdict::compare(&source, &snapshot, &common),
-        Verdict::StatOnly,
-        "a sha1 repository that states its format"
-    );
+        fs::write(
+            &config,
+            format!("{before}\n[extensions]\n\tobjectFormat = sha1\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            verdict::compare(&source, &snapshot, &common),
+            Verdict::StatOnly,
+            "a sha1 repository that states its format"
+        );
+    })
 }

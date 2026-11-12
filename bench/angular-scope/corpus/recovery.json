@@ -1,0 +1,134 @@
+[
+  {
+    "id": "recovery-void-reference",
+    "template": "{{ 'a }}\nπ😀 <input #ref>{{ ref }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "void-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-balanced-reference",
+    "template": "{{ \"a }}\nπ😀 <div #ref></div>{{ ref }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "balanced-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-template-reference",
+    "template": "{{ 'a }}\nπ😀 <ng-template #ref />{{ ref }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "template-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-let",
+    "template": "{{ \"a }}\nπ😀 @let later = title; {{ later }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "let",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-comment",
+    "template": "{{ 'a }}\nπ😀 <!-- {{ hidden }} -->{{ title }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "comment",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-raw-text",
+    "template": "{{ \"a }}\nπ😀 <script>{{ hidden }}</script>{{ title }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "raw-text",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-if",
+    "template": "{{ 'a }}\nπ😀 @if (ready) { {{ title }} }",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "if",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-for",
+    "template": "{{ \"a }}\nπ😀 @for (item of items; track item) { {{ item }} }",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "for",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-prefix-reference",
+    "template": "{{ 'a <input #ref> }} {{ ref }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "prefix-reference",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-prefix-comment",
+    "template": "{{ 'a <!-- }} {{ hidden }} -->{{ title }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "prefix-comment",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-prefix-raw-text",
+    "template": "{{ 'a <script> }} {{ hidden }}</script>{{ title }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "prefix-raw-text",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "recovery-prefix-let",
+    "template": "{{ 'a @let later = title; }} {{ later }}",
+    "source": "recovery",
+    "group": "recovery",
+    "origin": {
+      "path": "recovery.json",
+      "case": "prefix-let",
+      "transform": "identity"
+    }
+  }
+]

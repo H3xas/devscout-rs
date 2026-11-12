@@ -21,8 +21,8 @@ use std::process::Output;
 const CORE: [&str; 4] = ["Press.cs", "Messages.cs", "Handlers.cs", "Publishers.cs"];
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -129,13 +129,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 fn simple(id: &str) -> String {
     id.rsplit_once('.').map_or(id, |(_, t)| t).to_string()
 }
@@ -151,34 +144,38 @@ fn hop(file: &str, to: &str) -> (String, String, String, String) {
 
 #[test]
 fn registration_without_generic_base_contributes_nothing() {
-    let fx = Fixture::subset(&["RegistrationTargets.cs", "RegisterTargetWithoutBase.cs"]);
-    assert_eq!(
-        fx.registrations("RegisterTargetWithoutBase.cs"),
-        vec![("LooseHandler".to_string(), 7)],
-        "the call is admitted by its name, so the registration fact exists"
-    );
-    assert!(fx.hops().is_empty(), "{:?}", fx.hops());
-    assert_eq!(fx.derived(), None, "no base, so no hop and no claim");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&["RegistrationTargets.cs", "RegisterTargetWithoutBase.cs"]);
+        assert_eq!(
+            fx.registrations("RegisterTargetWithoutBase.cs"),
+            vec![("LooseHandler".to_string(), 7)],
+            "the call is admitted by its name, so the registration fact exists"
+        );
+        assert!(fx.hops().is_empty(), "{:?}", fx.hops());
+        assert_eq!(fx.derived(), None, "no base, so no hop and no claim");
+    })
 }
 
 #[test]
 fn middleware_shaped_registration_of_unsent_argument_adds_no_base() {
-    let fx = Fixture::subset(&[
-        "RegistrationTargets.cs",
-        "RegisterMiddlewareOnUnsentArgument.cs",
-    ]);
-    assert_eq!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&[
+            "RegistrationTargets.cs",
+            "RegisterMiddlewareOnUnsentArgument.cs",
+        ]);
+        assert_eq!(
         fx.registrations("RegisterMiddlewareOnUnsentArgument.cs"),
         vec![("LedgerBridge".to_string(), 7)],
         "an install-named one-type-argument call is a registration however the named type is shaped"
     );
-    assert!(
+        assert!(
         fx.hops().is_empty(),
         "LedgerBridge's own argument is never sent, and the same base on a type whose argument \
          is sent earns nothing while the base is unadmitted: {:?}",
         fx.hops()
     );
-    assert_eq!(fx.derived(), None);
+        assert_eq!(fx.derived(), None);
+    })
 }
 
 // The registration admits a base only when the registered type RECEIVES the
@@ -186,61 +183,67 @@ fn middleware_shaped_registration_of_unsent_argument_adds_no_base() {
 // satisfies the base's own unrelated member never does.
 #[test]
 fn middleware_shaped_registration_without_receiver_adds_no_base() {
-    let fx = Fixture::subset(&[
-        "RegistrationTargets.cs",
-        "RegisterMiddlewareOnUnreceivedArgument.cs",
-    ]);
-    assert_eq!(
-        fx.registrations("RegisterMiddlewareOnUnreceivedArgument.cs"),
-        vec![("QuietBridge".to_string(), 7)]
-    );
-    assert!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&[
+            "RegistrationTargets.cs",
+            "RegisterMiddlewareOnUnreceivedArgument.cs",
+        ]);
+        assert_eq!(
+            fx.registrations("RegisterMiddlewareOnUnreceivedArgument.cs"),
+            vec![("QuietBridge".to_string(), 7)]
+        );
+        assert!(
         fx.hops().is_empty(),
         "the argument is sent, but no declaration of QuietBridge takes it, so the base stays out \
          of the vocabulary and the same base on a receiving type stays out with it: {:?}",
         fx.hops()
     );
-    assert_eq!(fx.derived(), None);
+        assert_eq!(fx.derived(), None);
+    })
 }
 
 #[test]
 fn middleware_shaped_registration_of_sent_and_received_argument_is_admitted() {
-    let fx = Fixture::subset(&[
-        "RegistrationTargets.cs",
-        "RegisterMiddlewareOnReceivedArgument.cs",
-    ]);
-    let hops = fx.hops();
-    assert_eq!(
-        hops,
-        vec![
-            hop("Publishers.cs", "EagerBridge"),
-            hop("Publishers.cs", "EditionBridge"),
-            hop("Publishers.cs", "QuietBridge"),
-        ],
-        "admitting the base is base-wide: every carrier of it becomes a handler, whatever the \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&[
+            "RegistrationTargets.cs",
+            "RegisterMiddlewareOnReceivedArgument.cs",
+        ]);
+        let hops = fx.hops();
+        assert_eq!(
+            hops,
+            vec![
+                hop("Publishers.cs", "EagerBridge"),
+                hop("Publishers.cs", "EditionBridge"),
+                hop("Publishers.cs", "QuietBridge"),
+            ],
+            "admitting the base is base-wide: every carrier of it becomes a handler, whatever the \
          registered type's own declaration happened to be"
-    );
-    assert!(
-        hops.iter().all(|(file, ..)| file == "Publishers.cs"),
-        "every hop starts at the message's own publish site: {hops:?}"
-    );
-    assert_eq!(fx.derived(), Some(true));
+        );
+        assert!(
+            hops.iter().all(|(file, ..)| file == "Publishers.cs"),
+            "every hop starts at the message's own publish site: {hops:?}"
+        );
+        assert_eq!(fx.derived(), Some(true));
+    })
 }
 
 #[test]
 fn method_type_parameter_registration_contributes_nothing() {
-    let fx = Fixture::subset(&["RegisterMethodTypeParameter.cs"]);
-    assert_eq!(
-        fx.registrations("RegisterMethodTypeParameter.cs"),
-        vec![("TShelf".to_string(), 7)],
-        "the enclosing method's own type parameter is recorded as its name, not as a wildcard"
-    );
-    assert!(
-        fx.hops().is_empty(),
-        "no type of that name is declared, so the registration teaches no base: {:?}",
-        fx.hops()
-    );
-    assert_eq!(fx.derived(), None);
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&["RegisterMethodTypeParameter.cs"]);
+        assert_eq!(
+            fx.registrations("RegisterMethodTypeParameter.cs"),
+            vec![("TShelf".to_string(), 7)],
+            "the enclosing method's own type parameter is recorded as its name, not as a wildcard"
+        );
+        assert!(
+            fx.hops().is_empty(),
+            "no type of that name is declared, so the registration teaches no base: {:?}",
+            fx.hops()
+        );
+        assert_eq!(fx.derived(), None);
+    })
 }
 
 // The nine spellings below each register the core handler, which does carry
@@ -250,27 +253,31 @@ fn method_type_parameter_registration_contributes_nothing() {
 
 #[test]
 fn control_registration_derives_the_vocabulary() {
-    let fx = Fixture::subset(&["RegisterControl.cs"]);
-    assert_eq!(fx.hops(), vec![hop("Publishers.cs", "EditionHandler")]);
-    assert_eq!(fx.derived(), Some(true));
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::subset(&["RegisterControl.cs"]);
+        assert_eq!(fx.hops(), vec![hop("Publishers.cs", "EditionHandler")]);
+        assert_eq!(fx.derived(), Some(true));
+    })
 }
 
 #[test]
 fn unseen_registration_spelling_derives_nothing() {
-    for file in [
-        "RegisterNonGenericInstall.cs",
-        "RegisterPluralRoleCall.cs",
-        "RegisterWithName.cs",
-        "RegisterEndpointName.cs",
-        "RegisterTwoTypeArguments.cs",
-        "RegisterFromAssembly.cs",
-        "RegisterTypesFromAssembly.cs",
-        "RegisterReceiverlessCall.cs",
-        "RegisterConditionalAccessCall.cs",
-    ] {
-        let fx = Fixture::subset(&[file]);
-        let hops = fx.hops();
-        assert!(hops.is_empty(), "{file}: {hops:?}");
-        assert_eq!(fx.derived(), None, "{file}");
-    }
+    crate::test_process::run_test(None, || {
+        for file in [
+            "RegisterNonGenericInstall.cs",
+            "RegisterPluralRoleCall.cs",
+            "RegisterWithName.cs",
+            "RegisterEndpointName.cs",
+            "RegisterTwoTypeArguments.cs",
+            "RegisterFromAssembly.cs",
+            "RegisterTypesFromAssembly.cs",
+            "RegisterReceiverlessCall.cs",
+            "RegisterConditionalAccessCall.cs",
+        ] {
+            let fx = Fixture::subset(&[file]);
+            let hops = fx.hops();
+            assert!(hops.is_empty(), "{file}: {hops:?}");
+            assert_eq!(fx.derived(), None, "{file}");
+        }
+    })
 }

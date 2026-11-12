@@ -3,14 +3,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
 
 use serde_json::Value;
 
 struct Project {
-    root: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Project {
@@ -32,6 +31,7 @@ impl Project {
 
     fn run(&self, args: &[&str]) {
         let output = test_process::devscout_command()
+            .lease(&self.root)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -52,12 +52,6 @@ impl Project {
             &fs::read_to_string(self.repo.join(".scout/graph/graph.json")).unwrap(),
         )
         .unwrap()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -99,65 +93,69 @@ fn utils(mode: &str, manifest: &str) -> Project {
 
 #[test]
 fn dot_directories_ac_6_bundler_directory_import_binds_the_index() {
-    let graph = utils("bundler", "{}").graph();
-    for from in ["src/utils/a.ts", "src/utils/b.ts", "src/utils/c.ts"] {
+    crate::test_process::run_test(None, || {
+        let graph = utils("bundler", "{}").graph();
+        for from in ["src/utils/a.ts", "src/utils/b.ts", "src/utils/c.ts"] {
+            assert!(
+                edge(&graph, "import", from, INDEX),
+                "{from} {}",
+                graph["edges"]
+            );
+        }
+        for from in ["src/utils/a.ts", "src/utils/c.ts", "src/use.ts"] {
+            assert!(
+                edge(&graph, "call", from, INDEX),
+                "{from} {}",
+                graph["edges"]
+            );
+        }
         assert!(
-            edge(&graph, "import", from, INDEX),
-            "{from} {}",
+            !graph["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|edge| edge["to_file"] == SIBLING),
+            "{}",
             graph["edges"]
         );
-    }
-    for from in ["src/utils/a.ts", "src/utils/c.ts", "src/use.ts"] {
-        assert!(
-            edge(&graph, "call", from, INDEX),
-            "{from} {}",
-            graph["edges"]
-        );
-    }
-    assert!(
-        !graph["edges"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|edge| edge["to_file"] == SIBLING),
-        "{}",
-        graph["edges"]
-    );
+    })
 }
 
 #[test]
 fn dot_directories_ac_6_node16_esm_directory_import_gives_no_edge() {
-    let graph = utils("node16", r#"{"type":"module"}"#).graph();
-    for to in [SIBLING, INDEX] {
+    crate::test_process::run_test(None, || {
+        let graph = utils("node16", r#"{"type":"module"}"#).graph();
+        for to in [SIBLING, INDEX] {
+            assert!(
+                !edge(&graph, "import", "src/utils/a.ts", to),
+                "{}",
+                graph["edges"]
+            );
+            assert!(
+                !edge(&graph, "call", "src/utils/a.ts", to),
+                "{}",
+                graph["edges"]
+            );
+        }
+        let unresolved = graph["unresolved_imports"].as_array().unwrap();
+        for from in ["src/utils/a.ts", "src/utils/b.ts"] {
+            assert!(
+                unresolved.iter().any(|entry| entry["from_file"] == from
+                    && entry["from_line"] == 1
+                    && entry["target"] == "."
+                    && entry["reason"] == "directory-import-not-allowed"),
+                "{from} {unresolved:?}"
+            );
+        }
+        assert_eq!(
+            graph["stats"]["ts"]["unresolved_import_reasons"]["directory-import-not-allowed"], 2,
+            "{}",
+            graph["stats"]["ts"]
+        );
         assert!(
-            !edge(&graph, "import", "src/utils/a.ts", to),
+            edge(&graph, "import", "src/utils/c.ts", INDEX),
             "{}",
             graph["edges"]
         );
-        assert!(
-            !edge(&graph, "call", "src/utils/a.ts", to),
-            "{}",
-            graph["edges"]
-        );
-    }
-    let unresolved = graph["unresolved_imports"].as_array().unwrap();
-    for from in ["src/utils/a.ts", "src/utils/b.ts"] {
-        assert!(
-            unresolved.iter().any(|entry| entry["from_file"] == from
-                && entry["from_line"] == 1
-                && entry["target"] == "."
-                && entry["reason"] == "directory-import-not-allowed"),
-            "{from} {unresolved:?}"
-        );
-    }
-    assert_eq!(
-        graph["stats"]["ts"]["unresolved_import_reasons"]["directory-import-not-allowed"], 2,
-        "{}",
-        graph["stats"]["ts"]
-    );
-    assert!(
-        edge(&graph, "import", "src/utils/c.ts", INDEX),
-        "{}",
-        graph["edges"]
-    );
+    })
 }

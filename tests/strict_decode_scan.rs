@@ -193,139 +193,149 @@ fn padded(source: (&str, Vec<u8>)) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn strict_decode_scan_ac_5_each_refusal_names_its_file() {
-    let unlisted = padded((
-        "src/query/example.rs",
-        b"fn f() {\n    let _ = read_to_string;\n}\n".to_vec(),
-    ));
-    let problems = scan_sources(&unlisted, &[]);
-    assert_eq!(
-        problems.len(),
-        1,
-        "an unlisted use is not refused: {problems:?}"
-    );
-    assert!(
-        problems[0].contains("src/query/example.rs:2"),
-        "the refusal names no file and line: {}",
-        problems[0]
-    );
+    crate::test_process::run_test(None, || {
+        let unlisted = padded((
+            "src/query/example.rs",
+            b"fn f() {\n    let _ = read_to_string;\n}\n".to_vec(),
+        ));
+        let problems = scan_sources(&unlisted, &[]);
+        assert_eq!(
+            problems.len(),
+            1,
+            "an unlisted use is not refused: {problems:?}"
+        );
+        assert!(
+            problems[0].contains("src/query/example.rs:2"),
+            "the refusal names no file and line: {}",
+            problems[0]
+        );
 
-    let wrong_count = padded((
-        "src/query/example.rs",
-        b"fn f() {\n    from_utf8(x);\n}\n".to_vec(),
-    ));
-    let too_many = [AllowedDecode {
-        file: "src/query/example.rs",
-        name: "from_utf8",
-        count: 2,
-        reason: "a synthetic entry",
-    }];
-    let problems = scan_sources(&wrong_count, &too_many);
-    assert_eq!(
-        problems.len(),
-        1,
-        "a wrong count is not refused: {problems:?}"
-    );
-    assert!(
-        problems[0].contains("src/query/example.rs"),
-        "the count refusal names no file: {}",
-        problems[0]
-    );
+        let wrong_count = padded((
+            "src/query/example.rs",
+            b"fn f() {\n    from_utf8(x);\n}\n".to_vec(),
+        ));
+        let too_many = [AllowedDecode {
+            file: "src/query/example.rs",
+            name: "from_utf8",
+            count: 2,
+            reason: "a synthetic entry",
+        }];
+        let problems = scan_sources(&wrong_count, &too_many);
+        assert_eq!(
+            problems.len(),
+            1,
+            "a wrong count is not refused: {problems:?}"
+        );
+        assert!(
+            problems[0].contains("src/query/example.rs"),
+            "the count refusal names no file: {}",
+            problems[0]
+        );
 
-    let not_utf8 = padded(("src/query/example.rs", vec![0xff, 0xfe, b'\n']));
-    let problems = scan_sources(&not_utf8, &[]);
-    assert_eq!(
-        problems.len(),
-        1,
-        "a source that is not UTF-8 is not refused: {problems:?}"
-    );
-    assert!(
-        problems[0].contains("src/query/example.rs"),
-        "the source refusal names no file: {}",
-        problems[0]
-    );
+        let not_utf8 = padded(("src/query/example.rs", vec![0xff, 0xfe, b'\n']));
+        let problems = scan_sources(&not_utf8, &[]);
+        assert_eq!(
+            problems.len(),
+            1,
+            "a source that is not UTF-8 is not refused: {problems:?}"
+        );
+        assert!(
+            problems[0].contains("src/query/example.rs"),
+            "the source refusal names no file: {}",
+            problems[0]
+        );
 
-    let short = [("src/query/example.rs".to_string(), b"fn f() {}\n".to_vec())];
-    let problems = scan_sources(&short, &[]);
-    assert_eq!(
-        problems.len(),
-        1,
-        "a short scan is not refused: {problems:?}"
-    );
-    assert!(
-        problems[0].contains("fewer than"),
-        "the short-scan refusal reads {problems:?}"
-    );
+        let short = [("src/query/example.rs".to_string(), b"fn f() {}\n".to_vec())];
+        let problems = scan_sources(&short, &[]);
+        assert_eq!(
+            problems.len(),
+            1,
+            "a short scan is not refused: {problems:?}"
+        );
+        assert!(
+            problems[0].contains("fewer than"),
+            "the short-scan refusal reads {problems:?}"
+        );
+    })
 }
 
 #[test]
 fn strict_decode_scan_ac_5_the_lossy_reader_is_a_different_name() {
-    let lossy = padded((
-        "src/query/example.rs",
-        b"fn f() {\n    let _ = String::from_utf8_lossy;\n    let _ = from_utf16_lossy;\n}\n"
-            .to_vec(),
-    ));
-    let problems = scan_sources(&lossy, &[]);
-    assert!(
-        problems.is_empty(),
-        "a lossy decode is refused as if it were strict: {problems:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let lossy = padded((
+            "src/query/example.rs",
+            b"fn f() {\n    let _ = String::from_utf8_lossy;\n    let _ = from_utf16_lossy;\n}\n"
+                .to_vec(),
+        ));
+        let problems = scan_sources(&lossy, &[]);
+        assert!(
+            problems.is_empty(),
+            "a lossy decode is refused as if it were strict: {problems:?}"
+        );
+    })
 }
 
 #[test]
 fn strict_decode_scan_ac_5_a_bad_list_entry_is_refused_once() {
-    let source = padded(("src/query/example.rs", b"fn f() {}\n".to_vec()));
-    let entries = [
-        AllowedDecode {
-            file: "",
-            name: "from_utf8",
-            count: 1,
-            reason: "no file",
-        },
-        AllowedDecode {
-            file: "src/query/example.rs",
-            name: "read_to_end",
-            count: 1,
-            reason: "no such name",
-        },
-        AllowedDecode {
-            file: "src/query/example.rs",
-            name: "from_utf8",
-            count: 0,
-            reason: "no count",
-        },
-        AllowedDecode {
-            file: "src/query/example.rs",
-            name: "from_utf8",
-            count: 1,
-            reason: " ",
-        },
-    ];
-    let problems = scan_sources(&source, &entries);
-    assert_eq!(
-        problems.len(),
-        4,
-        "a bad entry is not refused once each: {problems:?}"
-    );
-    for problem in problems {
-        assert!(
-            problem.contains("malformed entry"),
-            "the refusal reads {problem:?}"
+    crate::test_process::run_test(None, || {
+        let source = padded(("src/query/example.rs", b"fn f() {}\n".to_vec()));
+        let entries = [
+            AllowedDecode {
+                file: "",
+                name: "from_utf8",
+                count: 1,
+                reason: "no file",
+            },
+            AllowedDecode {
+                file: "src/query/example.rs",
+                name: "read_to_end",
+                count: 1,
+                reason: "no such name",
+            },
+            AllowedDecode {
+                file: "src/query/example.rs",
+                name: "from_utf8",
+                count: 0,
+                reason: "no count",
+            },
+            AllowedDecode {
+                file: "src/query/example.rs",
+                name: "from_utf8",
+                count: 1,
+                reason: " ",
+            },
+        ];
+        let problems = scan_sources(&source, &entries);
+        assert_eq!(
+            problems.len(),
+            4,
+            "a bad entry is not refused once each: {problems:?}"
         );
-    }
+        for problem in problems {
+            assert!(
+                problem.contains("malformed entry"),
+                "the refusal reads {problem:?}"
+            );
+        }
+    })
 }
 
 #[test]
 fn strict_decode_scan_ac_5_the_tree_has_no_unlisted_strict_decode() {
-    let sources = tree_sources();
-    assert!(
-        sources.len() >= MINIMUM_SOURCES,
-        "the scan read {} sources",
-        sources.len()
-    );
-    let problems = scan_sources(&sources, ALLOWED_DECODES);
-    assert!(
-        problems.is_empty(),
-        "the tree holds a strict decode outside the closed list:\n{}",
-        problems.join("\n")
-    );
+    crate::test_process::run_test(None, || {
+        let sources = tree_sources();
+        assert!(
+            sources.len() >= MINIMUM_SOURCES,
+            "the scan read {} sources",
+            sources.len()
+        );
+        let problems = scan_sources(&sources, ALLOWED_DECODES);
+        assert!(
+            problems.is_empty(),
+            "the tree holds a strict decode outside the closed list:\n{}",
+            problems.join("\n")
+        );
+    })
 }
+
+mod test_process;

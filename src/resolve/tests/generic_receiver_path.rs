@@ -78,7 +78,7 @@ namespace App
 }
 "#;
 
-fn site_graph() -> Graph {
+fn site_graph() -> OwnedValue<Graph> {
     let mut files = fragments_for(BOX_TWINS);
     files.push((
         "App/Site.cs".to_string(),
@@ -89,42 +89,46 @@ fn site_graph() -> Graph {
 
 #[test]
 fn generic_receiver_path_ac_1_site_declared_receivers_take_the_namespace_walk() {
-    let g = site_graph();
-    assert_eq!(
-        site_edges(&g, "App/Site.cs"),
-        vec![
-            ("App.Widgets.Box", line_of(SITE, "local.Render()")),
-            ("App.Widgets.Box", line_of(SITE, "parameter.Render()")),
-            ("App.Widgets.Box", line_of(SITE, "nullable.Render()")),
-            ("App.Widgets.Box", line_of(SITE, "pattern.Render()")),
-            ("App.Widgets.Gadget", line_of(SITE, "gadget.Render()")),
-            ("App.Widgets.Pair", line_of(SITE, "pair.Render()")),
-        ],
-        "every declared receiver binds the App-rooted twin, as the non-generic local does"
-    );
+    crate::test_process::run_test(None, || {
+        let g = site_graph();
+        assert_eq!(
+            site_edges(&g, "App/Site.cs"),
+            vec![
+                ("App.Widgets.Box", line_of(SITE, "local.Render()")),
+                ("App.Widgets.Box", line_of(SITE, "parameter.Render()")),
+                ("App.Widgets.Box", line_of(SITE, "nullable.Render()")),
+                ("App.Widgets.Box", line_of(SITE, "pattern.Render()")),
+                ("App.Widgets.Gadget", line_of(SITE, "gadget.Render()")),
+                ("App.Widgets.Pair", line_of(SITE, "pair.Render()")),
+            ],
+            "every declared receiver binds the App-rooted twin, as the non-generic local does"
+        );
+    })
 }
 
 #[test]
 fn generic_receiver_path_ac_1_binds_precisely_and_never_the_lib_twin() {
-    let g = site_graph();
-    let tiers: Vec<Option<HeuristicTier>> = member_edges_with_file(&g, "App/Site.cs")
-        .into_iter()
-        .map(|(_, _, _, tier)| tier)
-        .collect();
-    assert!(
-        tiers.iter().all(Option::is_none),
-        "each read is precise -- the tier the non-generic local gets in the same fixture"
-    );
-    assert!(
-        heuristic_member_edges_from(&g, "App/Site.cs").is_empty(),
-        "no receiver here reaches a guess tier"
-    );
-    for twin in ["Lib.Widgets.Box", "Lib.Widgets.Pair", "Lib.Widgets.Gadget"] {
+    crate::test_process::run_test(None, || {
+        let g = site_graph();
+        let tiers: Vec<Option<HeuristicTier>> = member_edges_with_file(&g, "App/Site.cs")
+            .into_iter()
+            .map(|(_, _, _, tier)| tier)
+            .collect();
         assert!(
-            !any_member_edge_targets(&g, twin),
-            "the sibling root earns no edge at all, precise or guessed"
+            tiers.iter().all(Option::is_none),
+            "each read is precise -- the tier the non-generic local gets in the same fixture"
         );
-    }
+        assert!(
+            heuristic_member_edges_from(&g, "App/Site.cs").is_empty(),
+            "no receiver here reaches a guess tier"
+        );
+        for twin in ["Lib.Widgets.Box", "Lib.Widgets.Pair", "Lib.Widgets.Gadget"] {
+            assert!(
+                !any_member_edge_targets(&g, twin),
+                "the sibling root earns no edge at all, precise or guessed"
+            );
+        }
+    })
 }
 
 const OTHER_DECLARATION_SHAPES: &str = r#"
@@ -164,27 +168,31 @@ namespace App
 
 #[test]
 fn generic_receiver_path_ac_1_foreach_catch_using_and_out_receivers_take_the_walk_too() {
-    let mut files = fragments_for(BOX_TWINS);
-    files.push((
-        "App/Site.cs".to_string(),
-        crate::graph::fragment_from_extraction(&crate::extract::extract(OTHER_DECLARATION_SHAPES)),
-    ));
-    let g = resolve_graph(&no_git_root(), &files);
-    let mut expected: Vec<(&str, usize)> = [
-        "item.Render()",
-        "fault.Render()",
-        "scoped.Render()",
-        "produced.Render()",
-    ]
-    .iter()
-    .map(|marker| ("App.Widgets.Box", line_of(OTHER_DECLARATION_SHAPES, marker)))
-    .collect();
-    expected.sort_unstable();
-    assert_eq!(
-        site_edges(&g, "App/Site.cs"),
-        expected,
-        "every declaration a receiver may be written on reaches the same walk"
-    );
+    crate::test_process::run_test(None, || {
+        let mut files = fragments_for(BOX_TWINS);
+        files.push((
+            "App/Site.cs".to_string(),
+            crate::graph::fragment_from_extraction(&crate::extract::extract(
+                OTHER_DECLARATION_SHAPES,
+            )),
+        ));
+        let g = resolve_graph(&no_git_root(), &files);
+        let mut expected: Vec<(&str, usize)> = [
+            "item.Render()",
+            "fault.Render()",
+            "scoped.Render()",
+            "produced.Render()",
+        ]
+        .iter()
+        .map(|marker| ("App.Widgets.Box", line_of(OTHER_DECLARATION_SHAPES, marker)))
+        .collect();
+        expected.sort_unstable();
+        assert_eq!(
+            site_edges(&g, "App/Site.cs"),
+            expected,
+            "every declaration a receiver may be written on reaches the same walk"
+        );
+    })
 }
 
 const SIBLING_DECLARING: &str = r#"
@@ -239,30 +247,32 @@ namespace App
 // argument count is the only gate available to them.
 #[test]
 fn generic_receiver_path_ac_2_field_and_property_fallbacks_bind_the_namespace_walk() {
-    let source =
-        |text: &str| crate::graph::fragment_from_extraction(&crate::extract::extract(text));
-    let mut files = fragments_for(BOX_TWINS);
-    files.push((
-        "App/Host.Declaring.cs".to_string(),
-        source(SIBLING_DECLARING),
-    ));
-    files.push(("App/Host.Sibling.cs".to_string(), source(SIBLING_READING)));
-    files.push(("App/Base.cs".to_string(), source(BASE_DECLARING)));
-    files.push(("App/Derived.cs".to_string(), source(DERIVED_READING)));
-    let g = resolve_graph(&no_git_root(), &files);
-    assert_eq!(
-        site_edges(&g, "App/Host.Sibling.cs"),
-        vec![("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))],
-        "a field read from a partial sibling file binds the namespace walk"
-    );
-    assert_eq!(
-        site_edges(&g, "App/Derived.cs"),
-        vec![(
-            "App.Widgets.Box",
-            line_of(DERIVED_READING, "Current.Render()")
-        )],
-        "a property declared on a base class and read from a derived one binds it too"
-    );
+    crate::test_process::run_test(None, || {
+        let source =
+            |text: &str| crate::graph::fragment_from_extraction(&crate::extract::extract(text));
+        let mut files = fragments_for(BOX_TWINS);
+        files.push((
+            "App/Host.Declaring.cs".to_string(),
+            source(SIBLING_DECLARING),
+        ));
+        files.push(("App/Host.Sibling.cs".to_string(), source(SIBLING_READING)));
+        files.push(("App/Base.cs".to_string(), source(BASE_DECLARING)));
+        files.push(("App/Derived.cs".to_string(), source(DERIVED_READING)));
+        let g = resolve_graph(&no_git_root(), &files);
+        assert_eq!(
+            site_edges(&g, "App/Host.Sibling.cs"),
+            vec![("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))],
+            "a field read from a partial sibling file binds the namespace walk"
+        );
+        assert_eq!(
+            site_edges(&g, "App/Derived.cs"),
+            vec![(
+                "App.Widgets.Box",
+                line_of(DERIVED_READING, "Current.Render()")
+            )],
+            "a property declared on a base class and read from a derived one binds it too"
+        );
+    })
 }
 
 const BOX_PLAIN: (&str, &str) = (
@@ -325,7 +335,7 @@ namespace App
 /// The same fixture with the non-generic and the generic `Box` swapped in the
 /// file order, so neither declaration order can decide which def an arity-blind
 /// lookup would find.
-fn arity_graph(plain_first: bool) -> Graph {
+fn arity_graph(plain_first: bool) -> OwnedValue<Graph> {
     let source =
         |text: &str| crate::graph::fragment_from_extraction(&crate::extract::extract(text));
     let order = if plain_first {
@@ -365,60 +375,64 @@ fn edges_with_file<'a>(g: &'a Graph, file: &str) -> Vec<(&'a str, &'a str, usize
 // the declaration names and binding whichever sibling the index met first.
 #[test]
 fn generic_receiver_path_ac_3_the_declared_arity_selects_the_sibling() {
-    for plain_first in [true, false] {
-        let g = arity_graph(plain_first);
-        assert_eq!(
-            edges_with_file(&g, "App/Site.cs"),
-            vec![
-                (
-                    "App.Widgets.Box",
-                    "App/Widgets/BoxGeneric.cs",
-                    line_of(ARITY_SITE, "generic.Render()")
-                ),
-                (
-                    "App.Widgets.Box",
-                    "App/Widgets/BoxPlain.cs",
-                    line_of(ARITY_SITE, "plain.Render()")
-                ),
-            ],
-            "`Box<int>` takes the one-parameter def and bare `Box` the arity-zero one, \
+    crate::test_process::run_test(None, || {
+        for plain_first in [true, false] {
+            let g = arity_graph(plain_first);
+            assert_eq!(
+                edges_with_file(&g, "App/Site.cs"),
+                vec![
+                    (
+                        "App.Widgets.Box",
+                        "App/Widgets/BoxGeneric.cs",
+                        line_of(ARITY_SITE, "generic.Render()")
+                    ),
+                    (
+                        "App.Widgets.Box",
+                        "App/Widgets/BoxPlain.cs",
+                        line_of(ARITY_SITE, "plain.Render()")
+                    ),
+                ],
+                "`Box<int>` takes the one-parameter def and bare `Box` the arity-zero one, \
              whichever order the two were declared in"
-        );
-        assert!(
-            !edges_with_file(&g, "App/Site.cs")
-                .iter()
-                .any(|(_, _, line)| *line == line_of(ARITY_SITE, "unmatched.Render()")),
-            "no two-parameter `Box` is declared, so `Box<int, string>` earns no precise edge"
-        );
-    }
+            );
+            assert!(
+                !edges_with_file(&g, "App/Site.cs")
+                    .iter()
+                    .any(|(_, _, line)| *line == line_of(ARITY_SITE, "unmatched.Render()")),
+                "no two-parameter `Box` is declared, so `Box<int, string>` earns no precise edge"
+            );
+        }
+    })
 }
 
 #[test]
 fn generic_receiver_path_ac_3_the_written_count_gates_the_arity_less_fallback() {
-    for plain_first in [true, false] {
-        let g = arity_graph(plain_first);
-        assert_eq!(
-            edges_with_file(&g, "App/Shapes.Reading.cs")
-                .into_iter()
-                .map(|(to, to_file, line)| (to, to_file, line))
+    crate::test_process::run_test(None, || {
+        for plain_first in [true, false] {
+            let g = arity_graph(plain_first);
+            assert_eq!(
+                edges_with_file(&g, "App/Shapes.Reading.cs")
+                    .into_iter()
+                    .map(|(to, to_file, line)| (to, to_file, line))
+                    .collect::<Vec<_>>(),
+                [
+                    "_one.Render()",
+                    "_nested.Render()",
+                    "_tuple.Render()",
+                    "_array.Render()"
+                ]
+                .iter()
+                .map(|marker| (
+                    "App.Widgets.Box",
+                    "App/Widgets/BoxGeneric.cs",
+                    line_of(SHAPES_READING, marker)
+                ))
                 .collect::<Vec<_>>(),
-            [
-                "_one.Render()",
-                "_nested.Render()",
-                "_tuple.Render()",
-                "_array.Render()"
-            ]
-            .iter()
-            .map(|marker| (
-                "App.Widgets.Box",
-                "App/Widgets/BoxGeneric.cs",
-                line_of(SHAPES_READING, marker)
-            ))
-            .collect::<Vec<_>>(),
-            "with no recorded arity the written count decides, and a nested list, a tuple \
+                "with no recorded arity the written count decides, and a nested list, a tuple \
              and an array each count one argument"
-        );
-    }
+            );
+        }
+    })
 }
 
 const QUALIFIED_TWINS: &[(&str, &str)] = &[BOX_TWINS[0], BOX_TWINS[3]];
@@ -432,7 +446,7 @@ fn qualified_receiver_ref(text: &str, args: Option<&[&str]>) -> FragRef {
     }
 }
 
-fn probe_graph(text: &str, args: Option<&[&str]>) -> Graph {
+fn probe_graph(text: &str, args: Option<&[&str]>) -> OwnedValue<Graph> {
     let mut files = fragments_for(QUALIFIED_TWINS);
     files.push((
         "App/Site.cs".to_string(),
@@ -452,22 +466,24 @@ fn probe_graph(text: &str, args: Option<&[&str]>) -> Graph {
 // it were accepted, which is what makes "the base's answer" falsifiable.
 #[test]
 fn generic_receiver_path_ac_4_every_refused_shape_keeps_the_base_answer() {
-    for (text, args) in [
-        ("Widgets.Box<>", Some(&[][..])),
-        ("Widgets.Box<int,>", Some(&["int"][..])),
-        ("Widgets.Box<(int, string>", Some(&["*"][..])),
-        ("Widgets.Box<int>>", Some(&["int"][..])),
-        ("Widgets.Box<int]>", Some(&["int"][..])),
-        ("Widgets.Box<[int", Some(&["int"][..])),
-        ("global::App.Widgets.Box<int>", None),
-    ] {
-        assert_eq!(
-            member_edge_targets(&probe_graph(text, args)),
-            Vec::<&str>::new(),
-            "`{text}` is not one well-formed list closing the final segment, so step 1 \
+    crate::test_process::run_test(None, || {
+        for (text, args) in [
+            ("Widgets.Box<>", Some(&[][..])),
+            ("Widgets.Box<int,>", Some(&["int"][..])),
+            ("Widgets.Box<(int, string>", Some(&["*"][..])),
+            ("Widgets.Box<int>>", Some(&["int"][..])),
+            ("Widgets.Box<int]>", Some(&["int"][..])),
+            ("Widgets.Box<[int", Some(&["int"][..])),
+            ("global::App.Widgets.Box<int>", None),
+        ] {
+            assert_eq!(
+                member_edge_targets(&probe_graph(text, args)),
+                Vec::<&str>::new(),
+                "`{text}` is not one well-formed list closing the final segment, so step 1 \
              keeps the verbatim lookup the base answers with"
-        );
-    }
+            );
+        }
+    })
 }
 
 // Every index the list is read at is an ASCII delimiter byte, so no slice can
@@ -475,42 +491,46 @@ fn generic_receiver_path_ac_4_every_refused_shape_keeps_the_base_answer() {
 // decl it could name still only fails to match.
 #[test]
 fn generic_receiver_path_ac_4_a_non_ascii_or_over_long_path_answers_empty() {
-    for (text, args) in [
-        ("Wîdgets.Box<int>", Some(&["int"][..])),
-        ("Widgets.Box<int, string, bool>", Some(&["*", "*", "*"][..])),
-    ] {
-        assert_eq!(
-            member_edge_targets(&probe_graph(text, args)),
-            Vec::<&str>::new(),
-            "`{text}` names nothing this graph declares"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        for (text, args) in [
+            ("Wîdgets.Box<int>", Some(&["int"][..])),
+            ("Widgets.Box<int, string, bool>", Some(&["*", "*", "*"][..])),
+        ] {
+            assert_eq!(
+                member_edge_targets(&probe_graph(text, args)),
+                Vec::<&str>::new(),
+                "`{text}` names nothing this graph declares"
+            );
+        }
+    })
 }
 
 #[test]
 fn generic_receiver_path_ac_3_the_recorded_arity_outranks_the_written_count() {
-    assert_eq!(
-        member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&["int"]))),
-        vec!["App.Widgets.Box"],
-        "the control the three cases below are read against: one well-formed list \
+    crate::test_process::run_test(None, || {
+        assert_eq!(
+            member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&["int"]))),
+            vec!["App.Widgets.Box"],
+            "the control the three cases below are read against: one well-formed list \
          closing the final segment takes the namespace walk"
-    );
-    assert_eq!(
-        member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&[]))),
-        vec!["App.Widgets.Box"],
-        "a recorded zero is the extractor's sentinel for an argument shape it could not \
+        );
+        assert_eq!(
+            member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&[]))),
+            vec!["App.Widgets.Box"],
+            "a recorded zero is the extractor's sentinel for an argument shape it could not \
          read, so the written list's own count decides"
-    );
-    assert_eq!(
-        member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&["*", "*"]))),
-        Vec::<&str>::new(),
-        "a probe recorded with two arguments is never answered by a one-parameter def"
-    );
-    assert_eq!(
-        member_edge_targets(&probe_graph("Widgets.Box<int, string>", Some(&["*", "*"]))),
-        Vec::<&str>::new(),
-        "and no two-parameter `Box` is declared for it to reach"
-    );
+        );
+        assert_eq!(
+            member_edge_targets(&probe_graph("Widgets.Box<int>", Some(&["*", "*"]))),
+            Vec::<&str>::new(),
+            "a probe recorded with two arguments is never answered by a one-parameter def"
+        );
+        assert_eq!(
+            member_edge_targets(&probe_graph("Widgets.Box<int, string>", Some(&["*", "*"]))),
+            Vec::<&str>::new(),
+            "and no two-parameter `Box` is declared for it to reach"
+        );
+    })
 }
 
 const NESTED_DECLARED: &[(&str, &str)] = &[
@@ -544,18 +564,20 @@ namespace App
 // both are declared here so the wrong lookup would find exactly the wrong one.
 #[test]
 fn generic_receiver_path_ac_4_a_list_on_an_earlier_segment_keeps_the_verbatim_lookup() {
-    let mut files = fragments_for(NESTED_DECLARED);
-    files.push((
-        "App/Site.cs".to_string(),
-        crate::graph::fragment_from_extraction(&crate::extract::extract(NESTED_SITE)),
-    ));
-    let g = resolve_graph(&no_git_root(), &files);
-    assert_eq!(
-        site_edges(&g, "App/Site.cs"),
-        Vec::<(&str, usize)>::new(),
-        "the non-final-segment list is not stripped into a lookup that finds the \
+    crate::test_process::run_test(None, || {
+        let mut files = fragments_for(NESTED_DECLARED);
+        files.push((
+            "App/Site.cs".to_string(),
+            crate::graph::fragment_from_extraction(&crate::extract::extract(NESTED_SITE)),
+        ));
+        let g = resolve_graph(&no_git_root(), &files);
+        assert_eq!(
+            site_edges(&g, "App/Site.cs"),
+            Vec::<(&str, usize)>::new(),
+            "the non-final-segment list is not stripped into a lookup that finds the \
          namespace-level `Inner`"
-    );
+        );
+    })
 }
 
 const ALIAS_SITE: &str = r#"
@@ -576,15 +598,17 @@ namespace App
 // answer it exactly as before.
 #[test]
 fn generic_receiver_path_ac_4_an_alias_qualified_receiver_keeps_its_answer() {
-    let mut files = fragments_for(QUALIFIED_TWINS);
-    files.push((
-        "App/Site.cs".to_string(),
-        crate::graph::fragment_from_extraction(&crate::extract::extract(ALIAS_SITE)),
-    ));
-    let g = resolve_graph(&no_git_root(), &files);
-    assert_eq!(
-        site_edges(&g, "App/Site.cs"),
-        vec![("App.Widgets.Box", line_of(ALIAS_SITE, "box.Render()"))],
-        "the alias qualifier is dropped by the alias-aware step, not by this rule"
-    );
+    crate::test_process::run_test(None, || {
+        let mut files = fragments_for(QUALIFIED_TWINS);
+        files.push((
+            "App/Site.cs".to_string(),
+            crate::graph::fragment_from_extraction(&crate::extract::extract(ALIAS_SITE)),
+        ));
+        let g = resolve_graph(&no_git_root(), &files);
+        assert_eq!(
+            site_edges(&g, "App/Site.cs"),
+            vec![("App.Widgets.Box", line_of(ALIAS_SITE, "box.Render()"))],
+            "the alias qualifier is dropped by the alias-aware step, not by this rule"
+        );
+    })
 }

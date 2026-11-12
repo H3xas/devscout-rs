@@ -21,6 +21,7 @@ mod compiler_facts;
 mod coverage;
 mod dispatch;
 mod export;
+mod external_type_hint;
 mod find;
 mod impact;
 mod import_edges;

@@ -14,9 +14,8 @@ and commit messages.
 
 Bad:  `// Case a: Widget shares a name with Gadget -- probes bare-name lookup`
 Good: `// Bare-name lookup must skip nested types to avoid Widget/Gadget collisions`
-Scan: `python3 .claude/hooks/comment-hygiene.py --scan`
-Scan commits: `python3 .claude/hooks/comment-hygiene.py --scan-commits origin/main..HEAD`
-Selfcheck: `python3 .claude/hooks/comment-hygiene.py --selfcheck`
+Authoritative scan: `python3 tools/check-comment-hygiene.py`. The policy preflight includes
+source/commit scans and the unchanged vendored classifier selfcheck.
 
 ## Fixtures
 
@@ -25,9 +24,13 @@ Fixture sources carry no narrative headers. Case notes live in the fixture direc
 
 ## Size and complexity
 
-`tools/size-ratchet.toml` caps every file under `src/` and the exemptions the tree can carry. A new
-file over the limit is split, not added to the list. Run
-`sh tools/check-size-and-complexity.sh`.
+File length and the historical summaries in `tools/size-ratchet.toml` are advisory. Review module
+cohesion and dependencies; a file over 800 lines alone does not require splitting or a new list
+entry. Shipped-code function length (100) and cognitive complexity (25) remain denied under
+`not(test)`; refactor failing behavior boundaries. The explicit comparison base owns reasoned
+exceptions and suppressions. New/replaced or broadened exemptions and raised enforcing thresholds
+require separate target-policy review; candidate counts, reasons and approval fields grant none.
+Run `sh tools/check-size-and-complexity.sh --base <intended-target>`.
 
 ## Tests that start the binary
 
@@ -36,8 +39,8 @@ Each test that starts the binary uses a fresh temporary `HOME`, `SCOUT_REGISTRY`
 
 ## Commits
 
-Every commit carries the sign-off: run `git commit -s`. Run `sh tools/check-dco.sh` on the range
-before a pull request.
+Every commit carries the sign-off: run `git commit -s`. Preflight with submitted context checks
+the actual submitted commits; the standalone delegate is `sh tools/check-dco.sh <base-sha> <head-sha>`.
 
 ## Public prose
 
@@ -84,7 +87,20 @@ not the size of one diff. Added complexity must serve an evidenced use case: nam
 test or fixture that shows it. These choices stay inside the
 [stability policy](docs/reference/stability.md), which still decides what each release can change.
 
-## Full gate list
+## Policy and separate CI lanes
 
-[CONTRIBUTING.md](CONTRIBUTING.md) lists every gate, the build and test commands, and the sign-off
-rule.
+Run `sh tools/preflight.sh --base <intended-target> --submitted-head "$(git rev-parse HEAD)"`
+before a PR. `--base` requires shared target history; `--list` prints the authoritative inventory.
+macOS/Linux prerequisites are POSIX shell, Git with release tags, Python 3.11+ and rustup with
+Rust 1.97.1, Clippy and rustfmt as pinned in `tools/preflight-toolchain.toml`. Stage additions;
+untracked/ignored source is outside the scan. Keep inputs stable. Missing submitted context is
+visibly not applicable; malformed/unsupported inputs refuse with exit 2 and no clean summary.
+Policy violations exit 1; completed applicable inventory exits 0.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#building-and-testing) is the shared contract for the inventory,
+producer installation and permitted repairs, plus the exact commands/prerequisites/applicability
+of the separate build/test, fact-export, native compile, package dry-run, semantic/oracle,
+supply-chain and additional workflow lanes. Read that table before reporting full CI coverage.
+Policy CI runs on pushes to `main`/`release/**` and PRs targeting them. Its PR range uses the event
+submitted head; push policy uses the before commit without submitted context. The separate DCO
+workflow remains. Native Windows compilation does not imply Windows shell preflight support.

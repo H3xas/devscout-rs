@@ -59,102 +59,116 @@ fn check_rows(select: impl Fn(&str) -> bool) -> usize {
 
 #[test]
 fn workspace_member_exports_ac_1_recorded_rooted_remainders() {
-    assert_eq!(check_rows(|case| case.starts_with("rooted-")), 9);
-    for name in ["@probe/lib", "lib"] {
-        for mode in ["bundler", "node16", "nodenext"] {
-            let root = segments_workspace(
-                mode,
-                &format!(r#"{{"name":"{name}","exports":{{"./*":"./src/*.ts"}}}}"#),
-            );
-            let files = ["app/main.ts", "packages/lib/src/x.ts", "packages/lib/x.ts"];
-            for rest in ["/x", "//../x"] {
-                for (usage_name, usage) in [("import", Usage::Import), ("require", Usage::Require)]
-                {
-                    assert!(
-                        matches!(
-                            resolve(&root, &files, &format!("{name}/{rest}"), usage),
-                            Resolution::Unresolved(Reason::ExportsSubpathNotMatched)
-                        ),
-                        "{name}/{rest} {mode} {usage_name}"
-                    );
+    crate::test_process::run_test(None, || {
+        assert_eq!(check_rows(|case| case.starts_with("rooted-")), 9);
+        for name in ["@probe/lib", "lib"] {
+            for mode in ["bundler", "node16", "nodenext"] {
+                let root = segments_workspace(
+                    mode,
+                    &format!(r#"{{"name":"{name}","exports":{{"./*":"./src/*.ts"}}}}"#),
+                );
+                let files = ["app/main.ts", "packages/lib/src/x.ts", "packages/lib/x.ts"];
+                for rest in ["/x", "//../x"] {
+                    for (usage_name, usage) in
+                        [("import", Usage::Import), ("require", Usage::Require)]
+                    {
+                        assert!(
+                            matches!(
+                                resolve(&root, &files, &format!("{name}/{rest}"), usage),
+                                Resolution::Unresolved(Reason::ExportsSubpathNotMatched)
+                            ),
+                            "{name}/{rest} {mode} {usage_name}"
+                        );
+                    }
                 }
             }
         }
-    }
+    })
 }
 
 #[test]
 fn workspace_member_exports_ac_2_roots_and_backslashes() {
-    assert_eq!(check_rows(|case| case.contains("exports-backslash")), 42);
-    for name in ["@probe/lib", "lib"] {
-        for mode in ["bundler", "node16", "nodenext"] {
-            let root = segments_workspace(
-                mode,
-                &format!(
-                    r#"{{"name":"{name}","exports":{{".":"./src/index.ts","./*":"./src/*.ts"}}}}"#
-                ),
-            );
-            let files = [
-                "app/main.ts",
-                "packages/lib/src/index.ts",
-                "packages/lib/src/x.ts",
-                "packages/lib/src/a/b.ts",
-                "packages/lib/x.ts",
-            ];
-            for (rest, expected) in [
-                ("", Some("packages/lib/src/index.ts")),
-                ("x", Some("packages/lib/src/x.ts")),
-                (r"\x", None),
-                (r"a\b", Some("packages/lib/src/a/b.ts")),
-                ("a///../x", None),
-                ("a//../x", None),
-            ] {
-                for (usage_name, usage) in [("import", Usage::Import), ("require", Usage::Require)]
-                {
-                    assert_eq!(
-                        target(resolve(&root, &files, &format!("{name}/{rest}"), usage)).as_deref(),
-                        expected,
-                        "{name}/{rest} {mode} {usage_name}"
-                    );
+    crate::test_process::run_test(None, || {
+        assert_eq!(check_rows(|case| case.contains("exports-backslash")), 42);
+        for name in ["@probe/lib", "lib"] {
+            for mode in ["bundler", "node16", "nodenext"] {
+                let root = segments_workspace(
+                    mode,
+                    &format!(
+                        r#"{{"name":"{name}","exports":{{".":"./src/index.ts","./*":"./src/*.ts"}}}}"#
+                    ),
+                );
+                let files = [
+                    "app/main.ts",
+                    "packages/lib/src/index.ts",
+                    "packages/lib/src/x.ts",
+                    "packages/lib/src/a/b.ts",
+                    "packages/lib/x.ts",
+                ];
+                for (rest, expected) in [
+                    ("", Some("packages/lib/src/index.ts")),
+                    ("x", Some("packages/lib/src/x.ts")),
+                    (r"\x", None),
+                    (r"a\b", Some("packages/lib/src/a/b.ts")),
+                    ("a///../x", None),
+                    ("a//../x", None),
+                ] {
+                    for (usage_name, usage) in
+                        [("import", Usage::Import), ("require", Usage::Require)]
+                    {
+                        assert_eq!(
+                            target(resolve(&root, &files, &format!("{name}/{rest}"), usage))
+                                .as_deref(),
+                            expected,
+                            "{name}/{rest} {mode} {usage_name}"
+                        );
+                    }
                 }
             }
         }
-    }
+    })
 }
 
 #[test]
 fn workspace_member_exports_ac_3_self_imports_and_captures() {
-    assert_eq!(
-        check_rows(|case| case.starts_with("workspace-capture")
-            || case.starts_with("self-")
-            || case.starts_with("imports-capture")),
-        18
-    );
-    for name in ["@probe/lib", "lib"] {
-        for mode in ["bundler", "node16", "nodenext"] {
-            let root = segments_workspace(
-                mode,
-                &format!(r#"{{"name":"{name}","exports":{{"./a/*":"./src/*.ts"}}}}"#),
-            );
-            let files = ["app/main.ts", "packages/lib/src/x.ts", "packages/lib/x.ts"];
-            for (rest, expected) in [("a///../x", Some("packages/lib/x.ts")), ("a//../x", None)] {
-                for (usage_name, usage) in [("import", Usage::Import), ("require", Usage::Require)]
+    crate::test_process::run_test(None, || {
+        assert_eq!(
+            check_rows(|case| case.starts_with("workspace-capture")
+                || case.starts_with("self-")
+                || case.starts_with("imports-capture")),
+            18
+        );
+        for name in ["@probe/lib", "lib"] {
+            for mode in ["bundler", "node16", "nodenext"] {
+                let root = segments_workspace(
+                    mode,
+                    &format!(r#"{{"name":"{name}","exports":{{"./a/*":"./src/*.ts"}}}}"#),
+                );
+                let files = ["app/main.ts", "packages/lib/src/x.ts", "packages/lib/x.ts"];
+                for (rest, expected) in [("a///../x", Some("packages/lib/x.ts")), ("a//../x", None)]
                 {
-                    assert_eq!(
-                        target(resolve(&root, &files, &format!("{name}/{rest}"), usage)).as_deref(),
-                        expected,
-                        "{name}/{rest} {mode} {usage_name}"
-                    );
+                    for (usage_name, usage) in
+                        [("import", Usage::Import), ("require", Usage::Require)]
+                    {
+                        assert_eq!(
+                            target(resolve(&root, &files, &format!("{name}/{rest}"), usage))
+                                .as_deref(),
+                            expected,
+                            "{name}/{rest} {mode} {usage_name}"
+                        );
+                    }
                 }
             }
         }
-    }
+    })
 }
 
 #[test]
 fn workspace_member_exports_ac_4_no_exports_and_node10_controls() {
-    assert_eq!(
-        check_rows(|case| case.contains("no-exports") || case.ends_with("-node10")),
-        56
-    );
+    crate::test_process::run_test(None, || {
+        assert_eq!(
+            check_rows(|case| case.contains("no-exports") || case.ends_with("-node10")),
+            56
+        );
+    })
 }

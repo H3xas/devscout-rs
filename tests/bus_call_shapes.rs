@@ -3,7 +3,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone)]
 struct Hop {
@@ -15,9 +15,9 @@ struct Hop {
 }
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -87,12 +87,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn from_file<'a>(hops: &'a [Hop], file: &str) -> Vec<&'a Hop> {
     hops.iter().filter(|hop| hop.file == file).collect()
 }
@@ -155,93 +149,107 @@ fn assert_control_evidence(hops: &[Hop], sites: &[&Hop]) {
 
 #[test]
 fn bare_call_reaches_its_handler() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let sites = from_file(&hops, "BareCalls.cs");
-    assert_eq!(sites.len(), 6, "{sites:?}");
-    let mut lines: Vec<u64> = sites.iter().map(|hop| hop.line).collect();
-    lines.sort_unstable();
-    lines.dedup();
-    assert_eq!(lines.len(), 6, "one line per site: {sites:?}");
-    assert_site_pairs(&sites);
-    assert_control_evidence(&hops, &sites);
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let sites = from_file(&hops, "BareCalls.cs");
+        assert_eq!(sites.len(), 6, "{sites:?}");
+        let mut lines: Vec<u64> = sites.iter().map(|hop| hop.line).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), 6, "one line per site: {sites:?}");
+        assert_site_pairs(&sites);
+        assert_control_evidence(&hops, &sites);
+    })
 }
 
 #[test]
 fn conditional_access_call_reaches_its_handler() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let sites = from_file(&hops, "ConditionalCalls.cs");
-    assert_eq!(sites.len(), 6, "{sites:?}");
-    let mut lines: Vec<u64> = sites.iter().map(|hop| hop.line).collect();
-    lines.sort_unstable();
-    lines.dedup();
-    assert_eq!(lines.len(), 6, "one line per site: {sites:?}");
-    assert_site_pairs(&sites);
-    assert_control_evidence(&hops, &sites);
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let sites = from_file(&hops, "ConditionalCalls.cs");
+        assert_eq!(sites.len(), 6, "{sites:?}");
+        let mut lines: Vec<u64> = sites.iter().map(|hop| hop.line).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), 6, "one line per site: {sites:?}");
+        assert_site_pairs(&sites);
+        assert_control_evidence(&hops, &sites);
+    })
 }
 
 #[test]
 fn bare_pass_through_promotes_its_wrapper() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let sites = from_file(&hops, "Wrapper.cs");
-    assert_eq!(
-        sites.len(),
-        2,
-        "a member-access call and a bare call of the wrapper both reach the handler: {sites:?}"
-    );
-    for hop in &sites {
-        assert_eq!(message_name(hop), "CrateReturned", "{hop:?}");
-        assert!(hop.handler.ends_with(".ReturnedWorker"), "{hop:?}");
-    }
-    assert_ne!(sites[0].line, sites[1].line, "{sites:?}");
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let sites = from_file(&hops, "Wrapper.cs");
+        assert_eq!(
+            sites.len(),
+            2,
+            "a member-access call and a bare call of the wrapper both reach the handler: {sites:?}"
+        );
+        for hop in &sites {
+            assert_eq!(message_name(hop), "CrateReturned", "{hop:?}");
+            assert!(hop.handler.ends_with(".ReturnedWorker"), "{hop:?}");
+        }
+        assert_ne!(sites[0].line, sites[1].line, "{sites:?}");
+    })
 }
 
 #[test]
 fn guarded_bare_and_conditional_calls_emit_no_hop() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let refused = from_file(&hops, "RefusedGuarded.cs");
-    assert!(refused.is_empty(), "{refused:?}");
-    assert!(
-        !from_file(&hops, "ControlSites.cs").is_empty(),
-        "the refused sites name messages a handler does receive, so no hop is not vacuous"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let refused = from_file(&hops, "RefusedGuarded.cs");
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(
+            !from_file(&hops, "ControlSites.cs").is_empty(),
+            "the refused sites name messages a handler does receive, so no hop is not vacuous"
+        );
+    })
 }
 
 #[test]
 fn rootless_bare_and_conditional_calls_emit_no_hop() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let refused = from_file(&hops, "RefusedRootless.cs");
-    assert!(refused.is_empty(), "{refused:?}");
-    assert!(
-        !from_file(&hops, "ControlSites.cs").is_empty(),
-        "the refused sites name messages a handler does receive, so no hop is not vacuous"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let refused = from_file(&hops, "RefusedRootless.cs");
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(
+            !from_file(&hops, "ControlSites.cs").is_empty(),
+            "the refused sites name messages a handler does receive, so no hop is not vacuous"
+        );
+    })
 }
 
 #[test]
 fn handle_and_bind_first_words_emit_no_hop() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let refused = from_file(&hops, "RefusedHandleBind.cs");
-    assert!(refused.is_empty(), "{refused:?}");
-    assert!(
-        !from_file(&hops, "ControlSites.cs").is_empty(),
-        "the refused sites name messages a handler does receive, so no hop is not vacuous"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let refused = from_file(&hops, "RefusedHandleBind.cs");
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(
+            !from_file(&hops, "ControlSites.cs").is_empty(),
+            "the refused sites name messages a handler does receive, so no hop is not vacuous"
+        );
+    })
 }
 
 #[test]
 fn bare_wrapper_around_a_rooted_house_verb_is_not_promoted() {
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-    let refused = from_file(&hops, "RefusedRelay.cs");
-    assert!(refused.is_empty(), "{refused:?}");
-    assert!(
-        !from_file(&hops, "Wrapper.cs").is_empty(),
-        "a seed-verb wrapper in the same fixture is promoted, so no hop is not vacuous"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
+        let refused = from_file(&hops, "RefusedRelay.cs");
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(
+            !from_file(&hops, "Wrapper.cs").is_empty(),
+            "a seed-verb wrapper in the same fixture is promoted, so no hop is not vacuous"
+        );
+    })
 }

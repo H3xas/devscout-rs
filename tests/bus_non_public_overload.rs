@@ -8,12 +8,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -75,25 +75,20 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 #[test]
 fn a_mocking_setup_lambda_emits_no_hop_when_an_unrelated_class_declares_a_private_setup_taking_a_plain_delegate(
 ) {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
         !files.iter().any(|f| f.contains("LibrarySetupLambda.cs")),
         "a private `Setup(Action<…>)` on an unrelated class is not an overload of the library's \
          `Setup` call, so the setup lambda must stay refused: {files:?}"
     );
-    assert!(
-        files.iter().any(|f| f.contains("FlareWatch.cs")),
-        "the real publish in the same fixture must keep its hop: {files:?}"
-    );
+        assert!(
+            files.iter().any(|f| f.contains("FlareWatch.cs")),
+            "the real publish in the same fixture must keep its hop: {files:?}"
+        );
+    })
 }
