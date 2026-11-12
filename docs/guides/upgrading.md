@@ -80,8 +80,9 @@ Two consequences follow for an upgrade, and one for a downgrade:
   neither the owning worktree nor content digests, so queries answer `unknown` with reason
   `no-index-state` and a note to re-run `map` until one runs. That `map` also re-extracts every
   file at the new cache generation.
-- **A query from a linked worktree reads `unknown` with reason `other-worktree`** until that
-  worktree runs its own `map`. Each worktree maps and certifies its own local index.
+- **Map each worktree after the layout upgrade.** A linked checkout without a local index is
+  unmapped until it runs its own `map`; it does not read the legacy shared index. A copied
+  foreign-owner record still cannot certify the reading worktree.
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
   Leftover files the older build does not know about (`index-digests.json`, `map.lock`,

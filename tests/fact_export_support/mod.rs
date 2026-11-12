@@ -327,8 +327,7 @@ fn git_admin_dir(root: &Path) -> PathBuf {
         .find_map(|line| line.trim().strip_prefix("gitdir:"))
         .expect("a gitdir line")
         .trim();
-    let dir = root.join(target);
-    dir
+    root.join(target)
 }
 
 fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
