@@ -30,15 +30,16 @@ pub(crate) fn text(node: Node, src: &[u8]) -> String {
 /// The text with every whitespace character removed, the form a written
 /// type name is compared in.
 pub(crate) fn compact(node: Node, src: &[u8]) -> String {
-    text(node, src)
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect()
+    crate::extract::text::token_path(node, src).unwrap_or_else(|| {
+        text(node, src)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    })
 }
 
 pub(crate) fn named<'t>(node: Node<'t>) -> Vec<Node<'t>> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
+    crate::extract::text::semantic_named_children(node)
 }
 
 pub(crate) fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {

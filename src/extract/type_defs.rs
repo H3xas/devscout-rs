@@ -12,7 +12,7 @@ use super::members::{
 };
 use super::point::{Extent, Point};
 use super::refs::{push_ref, type_parameter_names_ordered};
-use super::text::{declared_name, named_children, path_text, text};
+use super::text::{declared_name, path_text, semantic_named_children as named_children, text};
 use super::type_arity_facts::raw_method_type_arities;
 use super::type_param_sites::{delegate_signature, raw_method_type_param_sites};
 use super::types::{DefRecord, NameRecord, RefRecord, UsingRecord};
@@ -262,7 +262,9 @@ pub(super) fn record_using(
 ) {
     // `global using ...;` is parsed with a leading unnamed `global` token --
     // it's not a field, so child_by_field_name can't see it; child(0) can.
-    let is_global = node.child(0).map(|n| n.kind()) == Some("global");
+    let is_global = super::text::semantic_child(node, 0, super::text::ChildMode::All)
+        .map(|n| n.kind())
+        == Some("global");
     // Covers `using X.Y;`, `using static X.Y.Z;`, and `using Alias = X.Y.Z;`
     // -- in every case the last named child is the actual imported path.
     // Alias directives are kept distinct from plain/static imports because
@@ -276,10 +278,7 @@ pub(super) fn record_using(
     // target] by count: the grammar reports an ERROR node as an extra, and
     // skipping it would turn `using W = ;` into a plain using `W`.
     let clean = !node.has_error();
-    let kids: Vec<Node> = named_children(node)
-        .into_iter()
-        .filter(|kid| !clean || !kid.is_extra())
-        .collect();
+    let kids = named_children(node);
     let Some(target) = kids.last() else {
         return;
     };

@@ -635,6 +635,12 @@ A publish site is a call whose callee is a member access (`a.M(…)`, `this.M(�
 bare identifier or generic name (`M(…)`, `M<T>(…)`), or a conditional member binding
 (`a?.M(…)`). All three callee kinds follow the same verb and message rules.
 
+A publish-method name whose first word is `Handle` or `Bind` is excluded by the word rule,
+including for member-access calls. These guard words intentionally remove previously admitted
+member-call `bus-hop` rows such as `HandlePublish` and `BindSend`. `HandlerPublish` and
+`BindingSend` remain admitted by the word rule: `Handle` and `Bind` are not whole words at the
+start of those names.
+
 `refs`/`read`'s `bus` table is a separate, always-built table (`RefsModel.bus`, after `memberRefs`
 and before `outcome` on the top-level JSON object) combining every inbound (this symbol is the
 handler) and outbound (this symbol's own file publishes) `bus-hop` row for the resolved symbol.

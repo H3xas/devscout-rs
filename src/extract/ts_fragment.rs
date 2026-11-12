@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use super::point::{Extent, Point};
-use super::text::{named_children, text, truncate};
+use super::text::{semantic_named_children as named_children, text, truncate};
 use super::ts_file_scope::{
     file_scope_decls, local_defs, require_spec, ts_decl_kind, TsDecl, TsFileScope,
 };
