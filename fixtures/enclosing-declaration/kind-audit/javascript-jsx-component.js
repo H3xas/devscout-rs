@@ -1,0 +1,1 @@
+function Panel() { return <div/>; }
