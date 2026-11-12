@@ -35,7 +35,7 @@ pub(crate) const ZERO_HIT_TESTS: &str = "devscout tests: zero hits — the graph
 pub(crate) fn emit_zero_hit_note(
     stderr: &mut String,
     code: i32,
-    note: Option<&str>,
+    note: Option<&super::external_type_hint::ZeroHitAdvice>,
     cwd: &Path,
     query: Option<&str>,
 ) {
@@ -43,8 +43,16 @@ pub(crate) fn emit_zero_hit_note(
     if code != EXIT_NO_RESULT {
         return;
     }
-    let mut text = String::from(note);
-    let rows = query.map(|q| nearest_names(cwd, q)).unwrap_or_default();
+    let mut text = String::from(note.note);
+    if let Some(hint) = &note.hint {
+        text.push('\n');
+        text.push_str(hint);
+    }
+    let rows = if note.hint.is_none() {
+        query.map(|q| nearest_names(cwd, q)).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     if !rows.is_empty() {
         text.push_str("\ndid you mean:");
         for row in rows {

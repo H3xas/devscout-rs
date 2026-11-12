@@ -374,7 +374,7 @@ fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
             ],
         );
         let text = fx.graph_text();
-        assert!(text.starts_with(r#"{"schema_version":5,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":6,"#), "{text}");
         let mut marked = marked_edges(&fx.graph());
         marked.sort();
         assert_eq!(
@@ -474,7 +474,7 @@ fn read_containment_ac_6_a_previous_generation_gains_the_marker_on_the_next_map(
         assert!(dir.join("fragments-index-v65.json").exists());
         assert!(!dir.join("fragments-v53.json").exists());
         assert!(!dir.join("fragments-index-v53.json").exists());
-        assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
+        assert!(fx.graph_text().starts_with(r#"{"schema_version":6,"#));
         assert_eq!(marked_edges(&fx.graph()).len(), 3);
         assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
     })
@@ -486,7 +486,7 @@ fn write_schema_3(fx: &Fixture) {
     let path = fx.graph_dir().join("graph.json");
     let text = fx.graph_text();
     let old = text
-        .replacen(r#"{"schema_version":5,"#, r#"{"schema_version":3,"#, 1)
+        .replacen(r#"{"schema_version":6,"#, r#"{"schema_version":3,"#, 1)
         .replace(r#","inside":"target""#, "")
         .replace(r#","inside":"enum""#, "");
     assert!(old.starts_with(r#"{"schema_version":3,"#));
@@ -506,7 +506,7 @@ fn read_containment_ac_7_an_older_graph_requires_a_rebuild() {
         assert_ne!(refused.status.code(), Some(0), "{refused:?}");
 
         fx.map();
-        assert!(fx.graph_text().starts_with(r#"{"schema_version":5,"#));
+        assert!(fx.graph_text().starts_with(r#"{"schema_version":6,"#));
         assert_read_rows(&fx, "src/rec.js#nine", &["call src/rec.js:5"], 2);
         assert_read_rows(&fx, "src/rec.js#seven", &[], 1);
     })

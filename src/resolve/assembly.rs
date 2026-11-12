@@ -136,6 +136,7 @@ pub(crate) fn resolve_graph_with_read(
     let mut edges_by_kind = EdgesByKind::default();
     let mut ambiguous_count: usize = 0;
     let mut unresolved_external: usize = 0;
+    let mut external_type_uses = Vec::new();
     // Heuristic edges are counted HERE and nowhere else. `edges_by_kind` stays a
     // count of PRECISE edges only, so a consumer reading
     // `edges_by_kind['uses-member']` never has a guess folded into a fact. The
@@ -1215,11 +1216,13 @@ pub(crate) fn resolve_graph_with_read(
                 continue;
             }
 
-            match narrow_by_reachability(
-                resolve_ref(r, usings, ns, &index, &file_contexts),
-                site_unit,
-                &admission,
-            ) {
+            let original = resolve_ref(r, usings, ns, &index, &file_contexts);
+            let was_external = matches!(original, Resolution::External);
+            let resolution = narrow_by_reachability(original, site_unit, &admission);
+            if was_external && matches!(resolution, Resolution::External) {
+                super::external_type_uses::collect(file, r, &index, &mut external_type_uses);
+            }
+            match resolution {
                 Resolution::Resolved(idx, _) => {
                     edges.push(type_edge(&r.kind, file, r.line, &index.defs[idx]).at(r.at));
                     match r.kind.as_str() {
@@ -1284,6 +1287,8 @@ pub(crate) fn resolve_graph_with_read(
     provenance::flush(&edges);
     let type_ref_attempts = edges_by_kind.inherits + edges_by_kind.uses_type + ambiguous_count;
 
+    external_type_uses.sort();
+    external_type_uses.dedup();
     let mut graph = Graph {
         schema_version: GRAPH_SCHEMA_VERSION,
         built_at_head: manifest::git_head(root),
@@ -1322,6 +1327,7 @@ pub(crate) fn resolve_graph_with_read(
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
+        external_type_uses,
     };
     crate::tsgraph::extend_graph(root, ts_fragments_by_file, ts_read, &mut graph);
     graph

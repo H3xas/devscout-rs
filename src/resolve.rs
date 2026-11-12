@@ -67,6 +67,7 @@ mod descriptor_input;
 mod dispatch;
 mod edges;
 mod explicit_overloads;
+mod external_type_uses;
 mod index;
 mod ladder;
 mod lambda_arity;

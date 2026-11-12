@@ -93,7 +93,7 @@ fn hex_sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-const SCHEMA_PREFIX: &str = r#"{"schema_version":5,"#;
+const SCHEMA_PREFIX: &str = r#"{"schema_version":6,"#;
 
 // Reference bytes re-derived from the release/0.7.0 base binary (commit
 // 771d5b6d49e07968362a447416cc2338ef5fc9e2), the last point before any
@@ -137,7 +137,7 @@ fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
         );
         assert!(
             bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-            "schema_version must stay 5"
+            "schema_version must stay 6"
         );
     })
 }
@@ -159,7 +159,7 @@ fn graph_json_stays_byte_identical_on_csharp_direction_which_has_no_bus_site() {
         );
         assert!(
             bytes.starts_with(SCHEMA_PREFIX.as_bytes()),
-            "schema_version must stay 5"
+            "schema_version must stay 6"
         );
     })
 }

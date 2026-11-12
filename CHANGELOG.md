@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- C# `read` and `refs` explain evidenced types “outside this index” with one source-use location.
+  Advice stays on stderr without package attribution ([CLI reference](docs/reference/cli.md)).
+
 - A tested [getting-started tutorial](docs/getting-started.md) indexes the new `docs/sample/`
   repository, and `cargo test` runs every `console` block of the README, the tutorial and the
   guides.
@@ -311,7 +314,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading: fragment generation 64 rebuilds the cache and schema-4 graph.
+- Run `map` once after upgrading to re-extract unchanged source and rebuild the schema-6 graph.
+  Older native-path graphs stay query-readable until refresh ([Storage](docs/reference/storage.md)).
   This applies all extraction fixes above; until then, `read` keeps its prior line rule
   ([Upgrading](docs/guides/upgrading.md)).
 
