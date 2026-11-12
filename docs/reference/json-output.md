@@ -515,7 +515,7 @@ None of these additions changes the query-answer [schema_version](#schema_versio
 its kind, and, for a `uses-member` edge, its `tier` (`ext`, `guess`, or absent, meaning precise).
 An `impact` row can fold more than one edge kind into a single per-file summary; when it does,
 the strongest evidence wins -- an explicit `ctor-di` site over a plain resolved reference, over
-the broader interface hop, over a guess, in that order. The four TS kinds are resolved references;
+the broader interface hop, over a guess, in that order. The TS kinds are resolved references;
 within that slot the lowest referencing line wins, so a TS row usually reports `import`.
 
 A `bus-hop` joins that same fold, one step past a guess: `ctor-di`, then a resolved reference, then
