@@ -351,6 +351,9 @@ selects one. Existing file-scope and IIFE IDs keep their meaning.
 An admitted reference selects the nearest visible value binding. Parameters, catch/loop bindings,
 later declarations, function-scoped `var`, imports and anonymous callable captures participate.
 A shadowing non-definition or uncertain/recovered binding withholds the edge without fallback.
+A parse error or missing syntax node makes the whole file uncertain: all lexical references in
+that file are withheld, including those in otherwise valid functions. Fix the syntax and run `map`
+again to restore references; an empty answer during an edit does not establish that a symbol is unused.
 Type-only declarations remain readable without creating runtime dependencies. New class/object
 member definitions and namespace/module-body declarations are outside this declaration coverage.
 

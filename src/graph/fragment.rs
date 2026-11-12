@@ -228,6 +228,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                         })
                         .collect()
                 }),
+                type_parameter: r.type_parameter,
                 arg_types: r.arg_types.as_ref().map(|types| {
                     types
                         .iter()
@@ -403,6 +404,7 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 lambda_arg_shape: None,
                 receiver_type_qualified: None,
                 arg_types: None,
+                type_parameter: None,
                 at: None,
             })
             .collect(),

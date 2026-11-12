@@ -503,6 +503,8 @@ pub struct RefRecord {
     pub arg_types: Option<Vec<Option<ArgTypeRecord>>>,
     /// The parser start point of the node that gives `line`.
     pub at: Option<Point>,
+    /// Unknown classification must not establish an ordinary named-type use.
+    pub type_parameter: Option<bool>,
 }
 
 /// The descriptor an interpolated string argument records instead of `string`.

@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 
 // --- test-coverage stage: stats gains test_def_count, LAST -------------
 
@@ -119,10 +120,11 @@ fn graph_omits_units_when_empty_and_appends_them_after_names_otherwise() {
             unresolved_imports: Vec::new(),
             transport: Vec::new(),
             template_unsupported: Vec::new(),
+            external_type_uses: Vec::new(),
         };
 
         const WITHOUT_UNITS: &str = concat!(
-            r#"{"schema_version":5,"built_at_head":null,"defs":[],"edges":[],"stats":{"def_count":0,"#,
+            r#"{"schema_version":6,"built_at_head":null,"defs":[],"edges":[],"stats":{"def_count":0,"#,
             r#""file_count":0,"edges_by_kind":{"inherits":0,"uses-type":0,"imports":0,"uses-member":0,"#,
             r#""ctor-di":0,"implements":0,"overrides":0},"ambiguous_count":0,"ambiguous_pct":0,"#,
             r#""unresolved_external_count":0,"#,
@@ -200,6 +202,7 @@ fn module_resolution_ac_6_unresolved_imports_append_after_units_and_default_empt
             unresolved_imports: Vec::new(),
             transport: Vec::new(),
             template_unsupported: Vec::new(),
+            external_type_uses: Vec::new(),
         };
         let without = serde_json::to_string(&graph).unwrap();
         assert!(!without.contains("unresolved_imports"));
@@ -245,5 +248,42 @@ fn stats_omits_lane_when_absent_and_appends_it_last_otherwise() {
         );
         let reparsed: Stats = serde_json::from_str(&without).unwrap();
         assert_eq!(reparsed.lane, None);
+    })
+}
+
+#[test]
+fn external_type_hint_ac4_query_recovery_preserves_strict_core_and_reuse() {
+    crate::test_process::run_test(None, || {
+        let root = temp_dir("outside-index-graph-read");
+        let mut graph = crate::resolve::resolve_graph(
+            &root,
+            &[(
+                "Use.cs".into(),
+                crate::graph::fragment_from_extraction(&crate::extract::extract(
+                    "class Holder { Absent field; }",
+                )),
+            )],
+        );
+        write_graph(&root, &graph).unwrap();
+        assert!(crate::graph::read_graph_for_reuse(&root).unwrap().is_some());
+        assert!(!read_graph(&root).unwrap().external_type_uses.is_empty());
+        graph.schema_version = 5;
+        write_graph(&root, &graph).unwrap();
+        assert!(crate::graph::read_graph_for_reuse(&root).unwrap().is_none());
+        assert!(read_graph(&root).unwrap().external_type_uses.is_empty());
+        graph.schema_version = GRAPH_SCHEMA_VERSION;
+        let text = serde_json::to_string(&graph).unwrap();
+        let duplicate = text.replacen("\"defs\":", "\"defs\":[],\"defs\":", 1);
+        fs::write(graph_json_path(&root), duplicate).unwrap();
+        assert!(read_graph(&root).is_none());
+        let mut bad: serde_json::Value = serde_json::from_str(&text).unwrap();
+        bad["external_type_uses"] = serde_json::json!([{"name":"Absent","file":"Use.cs","line":0}]);
+        fs::write(graph_json_path(&root), serde_json::to_vec(&bad).unwrap()).unwrap();
+        assert!(read_graph(&root).unwrap().external_type_uses.is_empty());
+        assert!(crate::graph::read_graph_for_reuse(&root).unwrap().is_none());
+        bad["defs"][0]["file"] = "../bad.cs".into();
+        fs::write(graph_json_path(&root), serde_json::to_vec(&bad).unwrap()).unwrap();
+        assert!(read_graph(&root).is_none());
+        assert!(crate::graph::read_graph_for_reuse(&root).is_err());
     })
 }

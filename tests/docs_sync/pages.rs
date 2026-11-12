@@ -754,6 +754,18 @@ pub fn cli_page(help: &str) -> String {
          [JSON output](json-output.md#outcome) describes.\n\n",
     );
 
+    page.push_str(
+        r#"For an unresolved C# named type, `read` and `refs` can add “outside this index” on stderr
+with one repository-relative source-use location. The type must have an exact, unambiguous
+ordinary named-type use in the same fresh graph; a generic method's bound type parameter is
+excluded. An explicitly qualified query needs that written qualification. `Type.Member` explains
+only the owner type, without asserting that the member exists. The explanation replaces nearest-name
+suggestions; otherwise existing advice remains. Stdout, JSON fields and exit 3 stay unchanged.
+This establishes no package, assembly or external declaration identity. Run `devscout map` after
+upgrading to refresh older indexes, which remain readable with their existing advice.
+
+"#,
+    );
     page.push_str("## read\n\n");
     page.push_str(
         "`devscout read <symbol>` returns the indexed declaration's start and end lines, the \
@@ -1016,6 +1028,23 @@ pub fn storage_page() -> String {
     ));
 
     page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
+    page.push_str(
+        r#"Graph schema 6 appends an optional `external_type_uses` collection after existing fields.
+Each record carries `name`, optional source-written `qualified`, repository-relative `file` and
+positive `line`. It is explanatory metadata, separate from definitions and edges. Empty collections
+are omitted. Queries still read native-path schema 5 without this advice; map and export require
+the current schema. Invalid optional evidence supplies no hint while valid core query data stays
+readable. Public query JSON remains schema 2.
+
+C# fragment references append optional `typeParameter` after existing fields. `true` identifies a
+lexically bound type parameter, `false` positively identifies an ordinary named type, and omitted,
+null or invalid values are unknown. Only known ordinary uses can support outside-index advice.
+The changed source-content build identity rejects older fragment pairs even with unchanged source
+mtimes: a normal map re-extracts source and rebuilds the graph. A further map can reuse the new
+compatible fragments. Numeric fragment generation remains 65.
+
+"#,
+    );
     page.push_str("## Fragment release generation and build identity\n\n");
     page.push_str(
         "After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. \

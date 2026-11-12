@@ -87,6 +87,7 @@ mod ts_value_use;
 mod type_arity_facts;
 mod type_defs;
 mod type_param_sites;
+mod type_use;
 mod types;
 mod walk;
 

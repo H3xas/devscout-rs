@@ -83,6 +83,7 @@ pub(super) fn indexed_root(label: &str) -> crate::test_process::TestPath {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
+        external_type_uses: Vec::new(),
     };
     crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())

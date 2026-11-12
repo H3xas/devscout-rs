@@ -114,7 +114,14 @@ pub(crate) fn member_models_out(
 // `require_repo`, THEN the graph-present check -- a query run with no repo
 // present reports the missing-repo error even if the query itself is also
 // absent-adjacent.
-pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'static str>) {
+pub(crate) fn cmd_refs(
+    cwd: &Path,
+    args: &[String],
+) -> (
+    i32,
+    String,
+    Option<super::external_type_hint::ZeroHitAdvice>,
+) {
     let start = Instant::now();
     let (json, compact) = match output_flags("refs", args) {
         Ok(v) => v,
@@ -188,7 +195,8 @@ pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         (_, result) => refs_answer(&index, q, json, compact, result),
     };
 
-    let note = (answer.outcome != query::Outcome::ZeroHit).then_some(ZERO_HIT_REFS);
+    let note = (answer.outcome != query::Outcome::ZeroHit)
+        .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_REFS));
     let (code, out) = finish_query(&root, "refs", q, start, json, answer.into_tuple());
     (code, out, note)
 }
