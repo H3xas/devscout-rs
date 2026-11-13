@@ -94,28 +94,30 @@ fn collect_defects(node: Node, defects: &mut Vec<String>) {
 
 #[test]
 fn every_fixture_file_parses_without_error_or_missing_nodes() {
-    let mut report = Vec::new();
-    for path in fixture_files() {
-        let name = file_name(&path);
-        let source = fs::read_to_string(&path).unwrap();
-        let defects = parse_defects(&source);
-        let allowed = GRAMMAR_GAPS
-            .iter()
-            .find(|(file, _)| *file == name)
-            .map_or(0, |(_, count)| *count);
-        if defects.len() != allowed {
-            report.push(format!(
-                "{name}: {} defect(s), {allowed} documented:\n    {}",
-                defects.len(),
-                defects.join("\n    ")
-            ));
+    crate::test_process::run_test(None, || {
+        let mut report = Vec::new();
+        for path in fixture_files() {
+            let name = file_name(&path);
+            let source = fs::read_to_string(&path).unwrap();
+            let defects = parse_defects(&source);
+            let allowed = GRAMMAR_GAPS
+                .iter()
+                .find(|(file, _)| *file == name)
+                .map_or(0, |(_, count)| *count);
+            if defects.len() != allowed {
+                report.push(format!(
+                    "{name}: {} defect(s), {allowed} documented:\n    {}",
+                    defects.len(),
+                    defects.join("\n    ")
+                ));
+            }
         }
-    }
-    assert!(
-        report.is_empty(),
-        "grammar pin failed:\n{}",
-        report.join("\n")
-    );
+        assert!(
+            report.is_empty(),
+            "grammar pin failed:\n{}",
+            report.join("\n")
+        );
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -124,32 +126,34 @@ fn every_fixture_file_parses_without_error_or_missing_nodes() {
 
 #[test]
 fn the_catalogue_names_every_fixture_file_and_every_named_fixture_exists() {
-    let catalogue =
-        fs::read_to_string(catalogue_path()).expect("docs/reference/csharp-constructs.md exists");
-    let on_disk: BTreeSet<String> = fixture_files().iter().map(|p| file_name(p)).collect();
+    crate::test_process::run_test(None, || {
+        let catalogue = fs::read_to_string(catalogue_path())
+            .expect("docs/reference/csharp-constructs.md exists");
+        let on_disk: BTreeSet<String> = fixture_files().iter().map(|p| file_name(p)).collect();
 
-    let unlisted: Vec<&String> = on_disk
-        .iter()
-        .filter(|name| !catalogue.contains(name.as_str()))
-        .collect();
-    assert!(
-        unlisted.is_empty(),
-        "fixture files missing from docs/reference/csharp-constructs.md: {unlisted:?}"
-    );
+        let unlisted: Vec<&String> = on_disk
+            .iter()
+            .filter(|name| !catalogue.contains(name.as_str()))
+            .collect();
+        assert!(
+            unlisted.is_empty(),
+            "fixture files missing from docs/reference/csharp-constructs.md: {unlisted:?}"
+        );
 
-    let named: BTreeSet<String> = catalogue
-        .split(|c: char| c.is_whitespace() || matches!(c, '|' | '`' | ',' | ';' | '(' | ')'))
-        .filter(|token| token.ends_with(".cs"))
-        .map(str::to_string)
-        .collect();
-    let missing: Vec<&String> = named
-        .iter()
-        .filter(|name| !on_disk.contains(*name))
-        .collect();
-    assert!(
+        let named: BTreeSet<String> = catalogue
+            .split(|c: char| c.is_whitespace() || matches!(c, '|' | '`' | ',' | ';' | '(' | ')'))
+            .filter(|token| token.ends_with(".cs"))
+            .map(str::to_string)
+            .collect();
+        let missing: Vec<&String> = named
+            .iter()
+            .filter(|name| !on_disk.contains(*name))
+            .collect();
+        assert!(
         missing.is_empty(),
         "docs/reference/csharp-constructs.md names fixture files that do not exist: {missing:?}"
     );
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -157,8 +161,8 @@ fn the_catalogue_names_every_fixture_file_and_every_named_fixture_exists() {
 // ---------------------------------------------------------------------------
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -197,12 +201,6 @@ impl Fixture {
     fn graph(&self) -> serde_json::Value {
         let path = self.root.join(".scout/graph/graph.json");
         serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -564,74 +562,78 @@ const EDGES: &[Edge] = &[
 
 #[test]
 fn every_must_row_that_produces_at_base_keeps_producing() {
-    let fixture = Fixture::new();
-    let graph = fixture.graph();
-    let defs = graph["defs"].as_array().unwrap();
-    let names = graph["names"].as_array().unwrap();
-    let edges = graph["edges"].as_array().unwrap();
-    let mut missing = Vec::new();
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let graph = fixture.graph();
+        let defs = graph["defs"].as_array().unwrap();
+        let names = graph["names"].as_array().unwrap();
+        let edges = graph["edges"].as_array().unwrap();
+        let mut missing = Vec::new();
 
-    for (file, id, kind) in DEFS {
-        let found = defs.iter().any(|def| {
-            str_field(def, "file") == *file
-                && str_field(def, "id") == *id
-                && str_field(def, "kind") == *kind
-        });
-        if !found {
-            missing.push(format!("def {file} {id} ({kind})"));
+        for (file, id, kind) in DEFS {
+            let found = defs.iter().any(|def| {
+                str_field(def, "file") == *file
+                    && str_field(def, "id") == *id
+                    && str_field(def, "kind") == *kind
+            });
+            if !found {
+                missing.push(format!("def {file} {id} ({kind})"));
+            }
         }
-    }
 
-    for (file, owner, name, kind) in NAMES {
-        let found = names.iter().any(|entry| {
-            str_field(entry, "file") == *file
-                && str_field(entry, "owner") == *owner
-                && str_field(entry, "name") == *name
-                && str_field(entry, "kind") == *kind
-        });
-        if !found {
-            missing.push(format!("name {file} {owner}::{name} ({kind})"));
+        for (file, owner, name, kind) in NAMES {
+            let found = names.iter().any(|entry| {
+                str_field(entry, "file") == *file
+                    && str_field(entry, "owner") == *owner
+                    && str_field(entry, "name") == *name
+                    && str_field(entry, "kind") == *kind
+            });
+            if !found {
+                missing.push(format!("name {file} {owner}::{name} ({kind})"));
+            }
         }
-    }
 
-    for want in EDGES {
-        if !edges.iter().any(|edge| edge_matches(edge, want)) {
-            missing.push(format!("edge {}", describe_edge(want)));
+        for want in EDGES {
+            if !edges.iter().any(|edge| edge_matches(edge, want)) {
+                missing.push(format!("edge {}", describe_edge(want)));
+            }
         }
-    }
 
-    assert!(
-        missing.is_empty(),
-        "{} catalogue row(s) stopped producing their fact:\n  {}",
-        missing.len(),
-        missing.join("\n  ")
-    );
+        assert!(
+            missing.is_empty(),
+            "{} catalogue row(s) stopped producing their fact:\n  {}",
+            missing.len(),
+            missing.join("\n  ")
+        );
+    })
 }
 
 #[test]
 fn partial_types_merge_into_one_declaration_with_every_site() {
-    let fixture = Fixture::new();
-    let graph = fixture.graph();
-    let host = graph["defs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|def| str_field(def, "id") == "Syntax.Partial.PartialHost")
-        .expect("PartialHost is declared");
-    assert_eq!(str_field(host, "file"), "PartialTypesA.cs");
-    assert_eq!(
-        host["also_in"][0]["file"].as_str(),
-        Some("PartialTypesB.cs"),
-        "{host}"
-    );
-    let methods: Vec<&str> = host["methods"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|m| m.as_str())
-        .collect();
-    assert!(
-        methods.contains(&"Alpha") && methods.contains(&"Beta"),
-        "{methods:?}"
-    );
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let graph = fixture.graph();
+        let host = graph["defs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|def| str_field(def, "id") == "Syntax.Partial.PartialHost")
+            .expect("PartialHost is declared");
+        assert_eq!(str_field(host, "file"), "PartialTypesA.cs");
+        assert_eq!(
+            host["also_in"][0]["file"].as_str(),
+            Some("PartialTypesB.cs"),
+            "{host}"
+        );
+        let methods: Vec<&str> = host["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m.as_str())
+            .collect();
+        assert!(
+            methods.contains(&"Alpha") && methods.contains(&"Beta"),
+            "{methods:?}"
+        );
+    })
 }

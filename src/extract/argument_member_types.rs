@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::refs::{base_type_identifier, type_descriptor, type_parameter_names};
-use super::text::{declared_name, is_explicit_implementation, named_children, text};
+use super::text::{
+    declared_name, is_explicit_implementation, semantic_named_children as named_children, text,
+};
 use super::types::INTERPOLATED_HANDLER_MARK;
 
 // Additional methodParams entries support argument-type proof without changing
@@ -21,9 +23,8 @@ pub(super) fn append_argument_member_types(
         .find(|c| c.kind() == "type_parameter_list")
         .is_some_and(|list| {
             named_children(list).into_iter().any(|param| {
-                let mut cursor = param.walk();
-                let variant = param
-                    .children(&mut cursor)
+                let variant = super::text::semantic_children(param, super::text::ChildMode::All)
+                    .into_iter()
                     .any(|token| matches!(token.kind(), "in" | "out"));
                 variant
             })
@@ -104,9 +105,8 @@ fn is_implicit_conversion(node: Node) -> bool {
     if node.kind() != "conversion_operator_declaration" {
         return false;
     }
-    let mut cursor = node.walk();
-    let found = node
-        .children(&mut cursor)
+    let found = super::text::semantic_children(node, super::text::ChildMode::All)
+        .into_iter()
         .any(|token| token.kind() == "implicit");
     found
 }

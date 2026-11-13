@@ -13,12 +13,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -102,53 +102,50 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 fn simple(id: &str) -> String {
     id.rsplit_once('.').map_or(id, |(_, t)| t).to_string()
 }
 
 #[test]
 fn an_explicit_array_creation_with_an_initializer_never_reaches_a_single_message_consumer() {
-    let fx = Fixture::new();
-    let array_handlers = fx.handlers_of("BeaconSighting[]");
-    assert_eq!(
-        array_handlers,
-        vec!["BeaconBulletin".to_string()],
-        "the explicit array creation with an initializer must reach the array consumer, \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let array_handlers = fx.handlers_of("BeaconSighting[]");
+        assert_eq!(
+            array_handlers,
+            vec!["BeaconBulletin".to_string()],
+            "the explicit array creation with an initializer must reach the array consumer, \
          suffix included: {array_handlers:?}"
-    );
-    let single_handlers = fx.handlers_of("BeaconSighting");
-    assert_eq!(
-        single_handlers,
-        vec!["BeaconOfficer".to_string()],
-        "the array creation must never reach the single-message consumer, and the plain \
+        );
+        let single_handlers = fx.handlers_of("BeaconSighting");
+        assert_eq!(
+            single_handlers,
+            vec!["BeaconOfficer".to_string()],
+            "the array creation must never reach the single-message consumer, and the plain \
          single publish in the same fixture must still reach its own consumer: \
          {single_handlers:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn an_implicitly_typed_array_creation_never_reaches_a_single_message_consumer() {
-    let fx = Fixture::new();
-    let array_handlers = fx.handlers_of("TideGauge[]");
-    assert_eq!(
-        array_handlers,
-        vec!["TideGaugeBulletin".to_string()],
-        "the implicitly typed array creation must reach the array consumer, suffix \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let array_handlers = fx.handlers_of("TideGauge[]");
+        assert_eq!(
+            array_handlers,
+            vec!["TideGaugeBulletin".to_string()],
+            "the implicitly typed array creation must reach the array consumer, suffix \
          included: {array_handlers:?}"
-    );
-    let single_handlers = fx.handlers_of("TideGauge");
-    assert_eq!(
-        single_handlers,
-        vec!["TideOfficer".to_string()],
-        "the array creation must never reach the single-message consumer, and the plain \
+        );
+        let single_handlers = fx.handlers_of("TideGauge");
+        assert_eq!(
+            single_handlers,
+            vec!["TideOfficer".to_string()],
+            "the array creation must never reach the single-message consumer, and the plain \
          single publish in the same fixture must still reach its own consumer: \
          {single_handlers:?}"
-    );
+        );
+    })
 }

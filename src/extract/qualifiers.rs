@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use super::member_scope::MemberTable;
 use super::receivers::{collect_member_facts, collect_type_facts, FactTable};
 use super::refs::{member_qualifier_info, type_parameter_names};
-use super::text::{declared_name, named_children, text};
+use super::text::{declared_name, semantic_named_children as named_children, text};
 use super::types::Fact;
 
 // Declarations that own a body a local can be declared in. A local function
@@ -210,9 +210,8 @@ fn qualifier_leaf_arity(node: Node) -> Option<usize> {
     let list = named_children(leaf)
         .into_iter()
         .find(|c| c.kind() == "type_argument_list")?;
-    let mut cursor = list.walk();
-    let commas = list
-        .children(&mut cursor)
+    let commas = super::text::semantic_children(list, super::text::ChildMode::All)
+        .into_iter()
         .filter(|c| c.kind() == ",")
         .count();
     Some(commas + 1)

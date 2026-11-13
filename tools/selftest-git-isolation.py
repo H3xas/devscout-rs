@@ -8,7 +8,7 @@ import signal
 import stat
 import subprocess
 import sys
-import tempfile
+import test_temp
 import time
 
 
@@ -18,7 +18,8 @@ DEPENDENCIES = {
     "check-support-matrix-since-selftest.sh": ["tools/check-support-matrix-since.sh"],
     "check-clippy-baseline-selftest.sh": ["tools/check-clippy-baseline.sh", "tools/clippy-baseline-compare.py"],
 }
-HELPERS = ["tools/selftest-git-environment.sh", "tools/selftest-git-isolation.py"]
+HELPERS = ["tools/selftest-git-environment.sh", "tools/selftest-git-isolation.py",
+           "tools/test-temp.sh", "tools/test_temp.py"]
 SENTINEL = "SELFTEST_LOCAL_SENTINEL"
 BOUNDARY_EXIT = 86
 
@@ -75,7 +76,7 @@ class Isolation:
         self.names = subprocess.check_output([self.git, "rev-parse", "--local-env-vars"], text=True).splitlines()
         if not self.names or any(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", n) is None for n in self.names):
             raise AssertionError("unreadable git rev-parse --local-env-vars")
-        self.temp = tempfile.TemporaryDirectory(prefix="git-isolation-")
+        self.temp = test_temp.TemporaryDirectory(prefix="git-isolation-")
         self.root = Path(self.temp.name).resolve()
         self.tree = self.root / "copy [tree] ü"
         self.tree.mkdir()
@@ -279,11 +280,12 @@ def main():
         check.full()
     finally:
         check.close()
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(test_temp.run_main(main))
     except (AssertionError, OSError, subprocess.SubprocessError) as error:
         print(f"selftest Git isolation: {error}", file=sys.stderr)
         sys.exit(1)

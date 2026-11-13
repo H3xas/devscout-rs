@@ -5,56 +5,56 @@
 //! that inherits them can read or write another repository, so every test
 //! start removes those names first and then sets the fixture identity.
 
-use std::collections::HashMap;
+#![allow(dead_code)]
+
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
 
-/// A new directory at `wanted`, or at the first free `wanted-<n>` variant.
-///
-/// A path that already exists is skipped and keeps its content, so a run
-/// whose process id and counter repeat an earlier run's never reopens that
-/// run's directory.
-pub fn claim_dir(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match std::fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => panic!("cannot create {}: {error}", candidate.display()),
-        }
-    }
-    panic!("no free directory name for {}", wanted.display());
+#[path = "test_process/command.rs"]
+mod command;
+#[path = "test_process/directory.rs"]
+mod directory;
+#[path = "test_process/inputs.rs"]
+mod inputs;
+#[path = "test_process/scope.rs"]
+mod scope;
+#[allow(unused_imports)]
+pub use command::{TestChild, TestCommand};
+#[allow(unused_imports)]
+pub use directory::{claim_dir, fresh_dir, TestPath};
+pub use inputs::{inputs_from, Inputs};
+#[allow(unused_imports)]
+pub use scope::{run_test, TestScope};
+
+pub struct OwnedValue<T> {
+    value: T,
+    _owner: TestPath,
 }
 
-/// A new, empty directory under the system temporary folder.
-///
-/// The base name is `<label>-<pid>-<serial>`, where `serial` counts the calls
-/// with that label in this process from 0.
-pub fn fresh_dir(label: &str) -> PathBuf {
-    static SERIALS: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
-    let serial = {
-        let mut serials = SERIALS
-            .get_or_init(|| Mutex::new(HashMap::new()))
-            .lock()
-            .expect("the directory counters are not poisoned");
-        let serial = serials.entry(label.to_string()).or_insert(0);
-        let value = *serial;
-        *serial += 1;
-        value
-    };
-    let wanted = env::temp_dir().join(format!("{label}-{}-{serial}", std::process::id()));
-    claim_dir(wanted)
+impl<T> OwnedValue<T> {
+    pub fn new(value: T, owner: TestPath) -> Self {
+        Self {
+            value,
+            _owner: owner,
+        }
+    }
+}
+impl<T> std::ops::Deref for OwnedValue<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+impl<T> std::ops::DerefMut for OwnedValue<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.value
+    }
+}
+impl<T: serde::Serialize> serde::Serialize for OwnedValue<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.value.serialize(serializer)
+    }
 }
 
 /// The author and committer name every fixture commit carries.
@@ -63,15 +63,26 @@ pub const FIXTURE_NAME: &str = "devscout-test";
 /// The author and committer address every fixture commit carries.
 pub const FIXTURE_EMAIL: &str = "devscout-test@example.com";
 
-fn is_inherited_git_name(name: &OsStr) -> bool {
+pub fn inherited_name_starts_with(name: &OsStr, prefix: &[u8]) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
-        name.as_bytes().starts_with(b"GIT_")
+        name.as_bytes().starts_with(prefix)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        name.to_str().is_some_and(|text| text.starts_with("GIT_"))
+        use std::os::windows::ffi::OsStrExt;
+        let head: Vec<u16> = name.encode_wide().take(prefix.len()).collect();
+        head.len() == prefix.len()
+            && head
+                .iter()
+                .zip(prefix)
+                .all(|(&a, &b)| a <= 0x7f && (a as u8).eq_ignore_ascii_case(&b))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        name.to_str()
+            .is_some_and(|text| text.as_bytes().starts_with(prefix))
     }
 }
 
@@ -80,10 +91,13 @@ fn is_inherited_git_name(name: &OsStr) -> bool {
 ///
 /// A value that the caller sets on the returned command wins, because a later
 /// `env` call replaces the one set here.
-pub fn clean_command_from<S: AsRef<OsStr>>(program: S, vars: &[(OsString, OsString)]) -> Command {
+pub fn clean_command_from<S: AsRef<OsStr>>(
+    program: S,
+    vars: &[(OsString, OsString)],
+) -> TestCommand {
     let mut command = Command::new(program);
     for (name, _) in vars {
-        if is_inherited_git_name(name) {
+        if inherited_name_starts_with(name, b"GIT_") {
             command.env_remove(name);
         }
     }
@@ -94,15 +108,15 @@ pub fn clean_command_from<S: AsRef<OsStr>>(program: S, vars: &[(OsString, OsStri
         .env("GIT_AUTHOR_EMAIL", FIXTURE_EMAIL)
         .env("GIT_COMMITTER_NAME", FIXTURE_NAME)
         .env("GIT_COMMITTER_EMAIL", FIXTURE_EMAIL);
-    command
+    TestCommand::from_raw(command)
 }
 
 /// A command for `program` with the inherited environment cleaned.
-pub fn clean_command<S: AsRef<OsStr>>(program: S) -> Command {
+pub fn clean_command<S: AsRef<OsStr>>(program: S) -> TestCommand {
     clean_command_from(program, &env::vars_os().collect::<Vec<_>>())
 }
 
 /// A Git command with the inherited environment cleaned.
-pub fn git_command() -> Command {
+pub fn git_command() -> TestCommand {
     clean_command("git")
 }

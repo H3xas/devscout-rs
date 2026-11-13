@@ -20,11 +20,10 @@ use devscout_rs::usage;
 
 const HELP_LIMIT: Duration = Duration::from_secs(20);
 
-fn temp_base(label: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-subcommand-help-{label}"
-    )))
-    .expect("canonicalize temp base")
+fn temp_base(label: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-subcommand-help-{label}")))
+        .canonicalize()
+        .expect("canonicalize temp base")
 }
 
 fn write_source(root: &Path) {
@@ -72,13 +71,13 @@ fn refusal_shape(verb: &str) -> (i32, bool) {
 }
 
 struct World {
-    base: PathBuf,
-    home: PathBuf,
-    registry: PathBuf,
-    content: PathBuf,
-    git_root: PathBuf,
-    plain_root: PathBuf,
-    outside: PathBuf,
+    base: test_process::TestPath,
+    home: test_process::TestPath,
+    registry: test_process::TestPath,
+    content: crate::test_process::TestPath,
+    git_root: crate::test_process::TestPath,
+    plain_root: crate::test_process::TestPath,
+    outside: crate::test_process::TestPath,
 }
 
 impl World {
@@ -158,12 +157,6 @@ impl World {
             .spawn()
             .expect("devscout must run");
         test_process::wait_with_output_deadline(child, HELP_LIMIT)
-    }
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
     }
 }
 
@@ -258,189 +251,197 @@ fn stderr_of(out: &Output) -> String {
 
 #[test]
 fn subcommand_help_ac_1_every_verb_answers_help_and_changes_no_state() {
-    let world = World::build("ac1");
-    let top_level = stdout_of(&world.run(&world.outside, &["help"]));
-    let roots = [&world.git_root, &world.plain_root, &world.outside];
-    for verb in command_verbs().into_iter().chain(["help"]) {
-        let expected = if verb == "help" {
-            top_level.clone()
-        } else {
-            format!("{}\n", expected_usage(verb))
-        };
-        for flag in ["--help", "-h"] {
-            for root in &roots {
-                let before = snapshot(&[&world.home, root]);
-                let out = world.run_help(root, &[verb, flag]);
-                let after = snapshot(&[&world.home, root]);
-                let what = format!("{verb} {flag} in {}", root.display());
-                assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
-                assert_eq!(stdout_of(&out), expected, "{what}");
-                assert!(out.stderr.is_empty(), "{what} wrote to stderr");
-                assert_unchanged(&before, &after, &what);
+    crate::test_process::run_test(None, || {
+        let world = World::build("ac1");
+        let top_level = stdout_of(&world.run(&world.outside, &["help"]));
+        let roots = [&world.git_root, &world.plain_root, &world.outside];
+        for verb in command_verbs().into_iter().chain(["help"]) {
+            let expected = if verb == "help" {
+                top_level.clone()
+            } else {
+                format!("{}\n", expected_usage(verb))
+            };
+            for flag in ["--help", "-h"] {
+                for root in &roots {
+                    let before = snapshot(&[&world.home, root]);
+                    let out = world.run_help(root, &[verb, flag]);
+                    let after = snapshot(&[&world.home, root]);
+                    let what = format!("{verb} {flag} in {}", root.display());
+                    assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+                    assert_eq!(stdout_of(&out), expected, "{what}");
+                    assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+                    assert_unchanged(&before, &after, &what);
+                }
             }
         }
-    }
+    })
 }
 
 #[test]
 fn subcommand_help_ac_2_help_wins_in_every_position() {
-    let world = World::build("ac2");
-    let git_root = world.git_root.to_string_lossy().into_owned();
-    let clear_expected = format!("{}\n", clear_usage());
-    let compiler_group = format!(
-        "{}\n{}\n{}\n{}\n",
-        usage::COMPILER_FACTS_USAGE,
-        usage::COMPILER_FACTS_RUN_USAGE,
-        usage::COMPILER_FACTS_IMPORT_USAGE,
-        usage::COMPILER_FACTS_STATUS_USAGE
-    );
-    let cases: Vec<(Vec<&str>, String)> = vec![
-        (
-            vec!["init", "src", "--help"],
-            format!("{}\n", usage::INIT_USAGE),
-        ),
-        (
-            vec!["init", "--label", "--help"],
-            format!("{}\n", usage::INIT_USAGE),
-        ),
-        (
-            vec!["map", "--no-semantic", "-h"],
-            format!("{}\n", usage::MAP_USAGE),
-        ),
-        (vec!["clear", "--session", "abc", "--help"], clear_expected),
-        (
-            vec!["refs", "Foo", "--help"],
-            format!("{}\n", usage::REFS_USAGE),
-        ),
-        (
-            vec!["hook", "read", "--help"],
-            format!("{}\n", usage::HOOK_USAGE),
-        ),
-        (
-            vec!["compiler-facts", "run", "--help"],
-            format!("{}\n", usage::COMPILER_FACTS_RUN_USAGE),
-        ),
-        (
-            vec!["-C", git_root.as_str(), "refs", "Foo", "--help"],
-            format!("{}\n", usage::REFS_USAGE),
-        ),
-        (vec!["compiler-facts", "--help"], compiler_group.clone()),
-        (vec!["compiler-facts", "bogus", "-h"], compiler_group),
-        (
-            vec!["hook", "bogus", "--help"],
-            format!("{}\n", usage::HOOK_USAGE),
-        ),
-    ];
-    for (args, expected) in cases {
-        let before = snapshot(&[&world.home, &world.outside]);
-        let out = world.run_help(&world.outside, &args);
-        let after = snapshot(&[&world.home, &world.outside]);
-        let what = format!("{args:?}");
-        assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
-        assert_eq!(stdout_of(&out), expected, "{what}");
-        assert!(out.stderr.is_empty(), "{what} wrote to stderr");
-        assert_unchanged(&before, &after, &what);
-    }
+    crate::test_process::run_test(None, || {
+        let world = World::build("ac2");
+        let git_root = world.git_root.to_string_lossy().into_owned();
+        let clear_expected = format!("{}\n", clear_usage());
+        let compiler_group = format!(
+            "{}\n{}\n{}\n{}\n",
+            usage::COMPILER_FACTS_USAGE,
+            usage::COMPILER_FACTS_RUN_USAGE,
+            usage::COMPILER_FACTS_IMPORT_USAGE,
+            usage::COMPILER_FACTS_STATUS_USAGE
+        );
+        let cases: Vec<(Vec<&str>, String)> = vec![
+            (
+                vec!["init", "src", "--help"],
+                format!("{}\n", usage::INIT_USAGE),
+            ),
+            (
+                vec!["init", "--label", "--help"],
+                format!("{}\n", usage::INIT_USAGE),
+            ),
+            (
+                vec!["map", "--no-semantic", "-h"],
+                format!("{}\n", usage::MAP_USAGE),
+            ),
+            (vec!["clear", "--session", "abc", "--help"], clear_expected),
+            (
+                vec!["refs", "Foo", "--help"],
+                format!("{}\n", usage::REFS_USAGE),
+            ),
+            (
+                vec!["hook", "read", "--help"],
+                format!("{}\n", usage::HOOK_USAGE),
+            ),
+            (
+                vec!["compiler-facts", "run", "--help"],
+                format!("{}\n", usage::COMPILER_FACTS_RUN_USAGE),
+            ),
+            (
+                vec!["-C", git_root.as_str(), "refs", "Foo", "--help"],
+                format!("{}\n", usage::REFS_USAGE),
+            ),
+            (vec!["compiler-facts", "--help"], compiler_group.clone()),
+            (vec!["compiler-facts", "bogus", "-h"], compiler_group),
+            (
+                vec!["hook", "bogus", "--help"],
+                format!("{}\n", usage::HOOK_USAGE),
+            ),
+        ];
+        for (args, expected) in cases {
+            let before = snapshot(&[&world.home, &world.outside]);
+            let out = world.run_help(&world.outside, &args);
+            let after = snapshot(&[&world.home, &world.outside]);
+            let what = format!("{args:?}");
+            assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+            assert_eq!(stdout_of(&out), expected, "{what}");
+            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+            assert_unchanged(&before, &after, &what);
+        }
+    })
 }
 
 #[test]
 fn subcommand_help_ac_3_an_unknown_flag_is_refused_before_any_work() {
-    let world = World::build("ac3");
-    let mut cases: Vec<(Vec<&str>, &str)> = vec![
-        (vec!["init", "--bogus"], "--bogus"),
-        (vec!["map", "-x"], "-x"),
-        (vec!["clear", "--bogus"], "--bogus"),
-        (vec!["refs", "Foo", "--jsno"], "--jsno"),
-        (vec!["find", "-foo"], "-foo"),
-        (vec!["find", "Record", "--json"], "--json"),
-        (vec!["find", "PriceSource", "--compact"], "--compact"),
-        (vec!["stats", "--bogus"], "--bogus"),
-        (vec!["hook", "read", "--bogus"], "--bogus"),
-        (vec!["noop", "--bogus"], "--bogus"),
-        (vec!["refs", "Foo", "--pick", "1", "--jsno"], "--jsno"),
-    ];
-    for verb in command_verbs() {
-        if !cases
-            .iter()
-            .any(|(args, _)| args.first().copied() == Some(verb))
-        {
-            cases.push((vec![verb, "--bogus"], "--bogus"));
-        }
-    }
-    for (args, token) in cases {
-        let verb = args[0];
-        let expected = format!(
-            "error: unrecognized argument '{token}'\n{}",
-            expected_usage(verb)
-        );
-        let (code, on_stderr) = refusal_shape(verb);
-        for root in [&world.git_root, &world.plain_root, &world.outside] {
-            let before = snapshot(&[&world.home, root]);
-            let out = world.run(root, &args);
-            let after = snapshot(&[&world.home, root]);
-            let what = format!("{args:?} in {}", root.display());
-            assert_eq!(out.status.code(), Some(code), "{what}: {out:?}");
-            if on_stderr {
-                assert_eq!(stderr_of(&out), format!("{expected}\n"), "{what}");
-                assert!(out.stdout.is_empty(), "{what} wrote to stdout");
-            } else {
-                assert_eq!(stdout_of(&out), format!("{expected}\n"), "{what}");
-                assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+    crate::test_process::run_test(None, || {
+        let world = World::build("ac3");
+        let mut cases: Vec<(Vec<&str>, &str)> = vec![
+            (vec!["init", "--bogus"], "--bogus"),
+            (vec!["map", "-x"], "-x"),
+            (vec!["clear", "--bogus"], "--bogus"),
+            (vec!["refs", "Foo", "--jsno"], "--jsno"),
+            (vec!["find", "-foo"], "-foo"),
+            (vec!["find", "Record", "--json"], "--json"),
+            (vec!["find", "PriceSource", "--compact"], "--compact"),
+            (vec!["stats", "--bogus"], "--bogus"),
+            (vec!["hook", "read", "--bogus"], "--bogus"),
+            (vec!["noop", "--bogus"], "--bogus"),
+            (vec!["refs", "Foo", "--pick", "1", "--jsno"], "--jsno"),
+        ];
+        for verb in command_verbs() {
+            if !cases
+                .iter()
+                .any(|(args, _)| args.first().copied() == Some(verb))
+            {
+                cases.push((vec![verb, "--bogus"], "--bogus"));
             }
-            assert_unchanged(&before, &after, &what);
         }
-    }
+        for (args, token) in cases {
+            let verb = args[0];
+            let expected = format!(
+                "error: unrecognized argument '{token}'\n{}",
+                expected_usage(verb)
+            );
+            let (code, on_stderr) = refusal_shape(verb);
+            for root in [&world.git_root, &world.plain_root, &world.outside] {
+                let before = snapshot(&[&world.home, root]);
+                let out = world.run(root, &args);
+                let after = snapshot(&[&world.home, root]);
+                let what = format!("{args:?} in {}", root.display());
+                assert_eq!(out.status.code(), Some(code), "{what}: {out:?}");
+                if on_stderr {
+                    assert_eq!(stderr_of(&out), format!("{expected}\n"), "{what}");
+                    assert!(out.stdout.is_empty(), "{what} wrote to stdout");
+                } else {
+                    assert_eq!(stdout_of(&out), format!("{expected}\n"), "{what}");
+                    assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+                }
+                assert_unchanged(&before, &after, &what);
+            }
+        }
+    })
 }
 
 #[test]
 fn subcommand_help_ac_4_clear_takes_exactly_one_form() {
-    let world = World::build("ac4");
-    let root = &world.plain_root;
-    assert!(
-        cache_db(root).exists(),
-        "the fixture root has a cache store"
-    );
-
-    let out = world.run(root, &["clear", "--all"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(stdout_of(&out), "cache cleared\n");
-    assert!(!cache_db(root).exists(), "clear --all removes cache.db");
-
-    seed_row(root, "abc-1111", "src/Widget.cs");
-    let bytes = fs::read(cache_db(root)).expect("read cache.db");
-    for args in [
-        vec!["clear"],
-        vec!["clear", "src"],
-        vec!["clear", "--older-than", "9999", "--session", "abc-1111"],
-        vec!["clear", "--all", "--older-than", "9999"],
-        vec!["clear", "--all", "--session", "abc-1111"],
-        vec![
-            "clear",
-            "--all",
-            "--older-than",
-            "9999",
-            "--session",
-            "abc-1111",
-        ],
-    ] {
-        let out = world.run(root, &args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
-        assert_eq!(stdout_of(&out), format!("{}\n", clear_usage()), "{args:?}");
-        assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
-        assert_eq!(
-            fs::read(cache_db(root)).expect("cache.db stays"),
-            bytes,
-            "{args:?} touched the store"
+    crate::test_process::run_test(None, || {
+        let world = World::build("ac4");
+        let root = &world.plain_root;
+        assert!(
+            cache_db(root).exists(),
+            "the fixture root has a cache store"
         );
-    }
 
-    let out = world.run(root, &["clear", "--older-than", "9999"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(stdout_of(&out), "deleted 0 rows older than 9999d\n");
+        let out = world.run(root, &["clear", "--all"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(stdout_of(&out), "cache cleared\n");
+        assert!(!cache_db(root).exists(), "clear --all removes cache.db");
 
-    let out = world.run(root, &["clear", "--session", "abc-1"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(stdout_of(&out), "deleted 1 row for session abc-1111\n");
+        seed_row(root, "abc-1111", "src/Widget.cs");
+        let bytes = fs::read(cache_db(root)).expect("read cache.db");
+        for args in [
+            vec!["clear"],
+            vec!["clear", "src"],
+            vec!["clear", "--older-than", "9999", "--session", "abc-1111"],
+            vec!["clear", "--all", "--older-than", "9999"],
+            vec!["clear", "--all", "--session", "abc-1111"],
+            vec![
+                "clear",
+                "--all",
+                "--older-than",
+                "9999",
+                "--session",
+                "abc-1111",
+            ],
+        ] {
+            let out = world.run(root, &args);
+            assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+            assert_eq!(stdout_of(&out), format!("{}\n", clear_usage()), "{args:?}");
+            assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
+            assert_eq!(
+                fs::read(cache_db(root)).expect("cache.db stays"),
+                bytes,
+                "{args:?} touched the store"
+            );
+        }
+
+        let out = world.run(root, &["clear", "--older-than", "9999"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(stdout_of(&out), "deleted 0 rows older than 9999d\n");
+
+        let out = world.run(root, &["clear", "--session", "abc-1"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(stdout_of(&out), "deleted 1 row for session abc-1111\n");
+    })
 }
 
 // Every `--flag` a usage text names, in order.
@@ -480,173 +481,199 @@ fn usage_declares_value(text: &str, flag: &str) -> bool {
 
 #[test]
 fn subcommand_help_ac_5_declared_flags_keep_their_behavior() {
-    for row in VERBS {
-        let text = row.usage.join("\n");
-        for flag in row.flags {
-            assert!(
-                text.contains(flag.name),
-                "{} declares {} and its usage does not name it: {text}",
-                row.verb,
-                flag.name
-            );
-            assert_eq!(
-                usage_declares_value(&text, flag.name),
-                flag.takes_value,
-                "{} value marker for {}",
-                row.verb,
-                flag.name
-            );
-        }
-        for flag in flags_in_usage(&text) {
-            assert!(
-                row.flags.iter().any(|declared| declared.name == flag),
-                "{} usage names {flag} and the row does not declare it",
-                row.verb
-            );
-        }
-    }
-
-    // Each declared flag, with a value where it takes one, reaches the verb
-    // instead of the refusal.
-    let world = World::build("ac5-flags");
-    for row in VERBS {
-        for flag in row.flags {
-            let mut args: Vec<&str> = vec![row.verb];
-            if let Some(sub) = row.sub {
-                args.push(sub);
+    crate::test_process::run_test(None, || {
+        for row in VERBS {
+            let text = row.usage.join("\n");
+            for flag in row.flags {
+                assert!(
+                    text.contains(flag.name),
+                    "{} declares {} and its usage does not name it: {text}",
+                    row.verb,
+                    flag.name
+                );
+                assert_eq!(
+                    usage_declares_value(&text, flag.name),
+                    flag.takes_value,
+                    "{} value marker for {}",
+                    row.verb,
+                    flag.name
+                );
             }
-            args.push(flag.name);
-            if flag.takes_value {
-                args.push("x");
+            for flag in flags_in_usage(&text) {
+                assert!(
+                    row.flags.iter().any(|declared| declared.name == flag),
+                    "{} usage names {flag} and the row does not declare it",
+                    row.verb
+                );
             }
-            let dir = world.base.join(format!(
-                "flag-{}-{}-{}",
-                row.verb,
-                row.sub.unwrap_or("group"),
-                flag.name.trim_start_matches('-')
-            ));
-            fs::create_dir_all(&dir).expect("create flag dir");
-            let out = world.run(&dir, &args);
-            let text = format!("{}{}", stdout_of(&out), stderr_of(&out));
-            assert!(
-                !text.contains("unrecognized argument"),
-                "{args:?} was refused: {text}"
-            );
         }
-    }
 
-    // The declared flags still do their work.
-    let root = world.base.join("declared");
-    fs::create_dir_all(&root).expect("create declared root");
-    write_source(&root);
-    let status = test_process::git_command()
-        .args(["init", "-q", "."])
-        .current_dir(&root)
-        .stdin(Stdio::null())
-        .status()
-        .expect("git must be on PATH");
-    assert!(status.success(), "git init failed");
+        // Each declared flag, with a value where it takes one, reaches the verb
+        // instead of the refusal.
+        let world = World::build("ac5-flags");
+        for row in VERBS {
+            for flag in row.flags {
+                let mut args: Vec<&str> = vec![row.verb];
+                if let Some(sub) = row.sub {
+                    args.push(sub);
+                }
+                args.push(flag.name);
+                if flag.takes_value {
+                    args.push("x");
+                }
+                let dir = world.base.join(format!(
+                    "flag-{}-{}-{}",
+                    row.verb,
+                    row.sub.unwrap_or("group"),
+                    flag.name.trim_start_matches('-')
+                ));
+                fs::create_dir_all(&dir).expect("create flag dir");
+                let out = world.run(&dir, &args);
+                let text = format!("{}{}", stdout_of(&out), stderr_of(&out));
+                assert!(
+                    !text.contains("unrecognized argument"),
+                    "{args:?} was refused: {text}"
+                );
+            }
+        }
 
-    let out = world.run(
-        &root,
-        &["init", "--label", "L", "--no-hooks", "--no-map", "src"],
-    );
-    assert!(
-        out.status.success(),
-        "init with declared flags: {}",
-        stderr_of(&out)
-    );
-    let registry: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&world.registry).expect("read the registry"))
-            .expect("the registry is valid JSON");
-    let entry = registry["roots"]
-        .as_array()
-        .expect("the registry roots array")
-        .iter()
-        .find(|entry| entry["root"].as_str() == Some(root.to_string_lossy().as_ref()))
-        .unwrap_or_else(|| panic!("the registry has no entry for {}", root.display()));
-    assert_eq!(entry["label"].as_str(), Some("L"), "{entry}");
-    assert_eq!(entry["scope"].as_array().map(Vec::len), Some(1), "{entry}");
-    assert_eq!(entry["scope"][0].as_str(), Some("src"), "{entry}");
+        // The declared flags still do their work.
+        let root = world.base.join("declared");
+        fs::create_dir_all(&root).expect("create declared root");
+        write_source(&root);
+        let status = test_process::git_command()
+            .args(["init", "-q", "."])
+            .current_dir(&root)
+            .stdin(Stdio::null())
+            .status()
+            .expect("git must be on PATH");
+        assert!(status.success(), "git init failed");
 
-    let out = world.run(&root, &["map", "--refresh", "--no-semantic", "src"]);
-    assert!(out.status.success(), "map with declared flags: {out:?}");
-    assert!(stdout_of(&out).contains("under src"), "{}", stdout_of(&out));
+        let out = world.run(
+            &root,
+            &["init", "--label", "L", "--no-hooks", "--no-map", "src"],
+        );
+        assert!(
+            out.status.success(),
+            "init with declared flags: {}",
+            stderr_of(&out)
+        );
+        let registry: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&world.registry).expect("read the registry"))
+                .expect("the registry is valid JSON");
+        let entry = registry["roots"]
+            .as_array()
+            .expect("the registry roots array")
+            .iter()
+            .find(|entry| entry["root"].as_str() == Some(root.to_string_lossy().as_ref()))
+            .unwrap_or_else(|| panic!("the registry has no entry for {}", root.display()));
+        assert_eq!(entry["label"].as_str(), Some("L"), "{entry}");
+        assert_eq!(entry["scope"].as_array().map(Vec::len), Some(1), "{entry}");
+        assert_eq!(entry["scope"][0].as_str(), Some("src"), "{entry}");
+
+        let out = world.run(&root, &["map", "--refresh", "--no-semantic", "src"]);
+        assert!(out.status.success(), "map with declared flags: {out:?}");
+        assert!(stdout_of(&out).contains("under src"), "{}", stdout_of(&out));
+    })
 }
 
 #[test]
 fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
-    let world = World::build("ac6");
-    for verb in command_verbs() {
-        let out = world.run_help(&world.outside, &[verb, "--help"]);
-        let expected = format!("{}\n", expected_usage(verb));
-        assert_eq!(stdout_of(&out), expected, "{verb} --help");
-    }
+    crate::test_process::run_test(None, || {
+        let world = World::build("ac6");
+        for verb in command_verbs() {
+            let out = world.run_help(&world.outside, &[verb, "--help"]);
+            let expected = format!("{}\n", expected_usage(verb));
+            assert_eq!(stdout_of(&out), expected, "{verb} --help");
+        }
 
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let cli = fs::read_to_string(repo.join("docs/reference/cli.md")).expect("read cli.md");
-    assert!(
-        cli.contains("devscout clear --all"),
-        "cli.md names clear --all"
-    );
-    assert!(
-        cli.contains("error: unrecognized argument '--json'"),
-        "cli.md shows the refusal"
-    );
-    assert!(
-        cli.contains("usage: devscout init [scope ...]"),
-        "cli.md shows init's usage"
-    );
-    let exit_codes =
-        fs::read_to_string(repo.join("docs/reference/exit-codes.md")).expect("read exit-codes.md");
-    assert!(
-        exit_codes.contains("unknown-flag refusal"),
-        "exit-codes.md names the refusal"
-    );
-    let call_site = fs::read_to_string(repo.join("docs/reference/call-site-evidence.md"))
-        .expect("read call-site-evidence.md");
-    assert!(
-        call_site.contains("error: unrecognized argument '--json'"),
-        "call-site-evidence.md names the refusal of find --json"
-    );
-    let hooks =
-        fs::read_to_string(repo.join("docs/guides/agent-hooks.md")).expect("read hooks guide");
-    assert!(
-        hooks.contains("clear --all"),
-        "agent-hooks.md names clear --all"
-    );
-    let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
-    let unreleased = changelog
-        .split("## [Unreleased]")
-        .nth(1)
-        .and_then(|rest| rest.split("## [").next())
-        .expect("the unreleased section");
-    assert!(
-        unreleased.contains("Breaking") && unreleased.contains("bare `clear`"),
-        "the changelog names the bare-clear change as breaking"
-    );
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let cli = fs::read_to_string(repo.join("docs/reference/cli.md")).expect("read cli.md");
+        assert!(
+            cli.contains("devscout clear --all"),
+            "cli.md names clear --all"
+        );
+        assert!(
+            cli.contains("error: unrecognized argument '--json'"),
+            "cli.md shows the refusal"
+        );
+        assert!(
+            cli.contains("usage: devscout init [scope ...]"),
+            "cli.md shows init's usage"
+        );
+        let exit_codes = fs::read_to_string(repo.join("docs/reference/exit-codes.md"))
+            .expect("read exit-codes.md");
+        assert!(
+            exit_codes.contains("unknown-flag refusal"),
+            "exit-codes.md names the refusal"
+        );
+        let call_site = fs::read_to_string(repo.join("docs/reference/call-site-evidence.md"))
+            .expect("read call-site-evidence.md");
+        assert!(
+            call_site.contains("error: unrecognized argument '--json'"),
+            "call-site-evidence.md names the refusal of find --json"
+        );
+        let hooks =
+            fs::read_to_string(repo.join("docs/guides/agent-hooks.md")).expect("read hooks guide");
+        assert!(
+            hooks.contains("clear --all"),
+            "agent-hooks.md names clear --all"
+        );
+        let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
+        let unreleased = changelog
+            .split("## [Unreleased]")
+            .nth(1)
+            .and_then(|rest| rest.split("## [").next())
+            .expect("the unreleased section");
+        assert!(
+            unreleased.contains("Breaking") && unreleased.contains("bare `clear`"),
+            "the changelog names the bare-clear change as breaking"
+        );
+    })
 }
 
 #[test]
 fn help_verb_refusal_ac_1_help_refuses_an_undeclared_flag_before_any_work() {
-    let world = World::build("help-refusal");
-    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
-        for (args, token) in [
-            (vec!["help", "--bogus"], "--bogus"),
-            (vec!["help", "-x"], "-x"),
-            (vec!["help", "foo", "--bogus"], "--bogus"),
-            (vec!["help", "--bogus", "-x"], "--bogus"),
-            (vec!["help", "--version"], "--version"),
-        ] {
-            let before = snapshot(&[&world.home, root]);
-            let out = world.run(root, &args);
-            let after = snapshot(&[&world.home, root]);
-            let what = format!("{args:?} in {}", root.display());
+    crate::test_process::run_test(None, || {
+        let world = World::build("help-refusal");
+        for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+            for (args, token) in [
+                (vec!["help", "--bogus"], "--bogus"),
+                (vec!["help", "-x"], "-x"),
+                (vec!["help", "foo", "--bogus"], "--bogus"),
+                (vec!["help", "--bogus", "-x"], "--bogus"),
+                (vec!["help", "--version"], "--version"),
+            ] {
+                let before = snapshot(&[&world.home, root]);
+                let out = world.run(root, &args);
+                let after = snapshot(&[&world.home, root]);
+                let what = format!("{args:?} in {}", root.display());
+                assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
+                assert_eq!(
+                    stdout_of(&out),
+                    format!(
+                        "error: unrecognized argument '{token}'\n{}\n",
+                        usage::HELP_USAGE
+                    ),
+                    "{what}"
+                );
+                assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+                assert_unchanged(&before, &after, &what);
+            }
+        }
+
+        for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+            let root_text = root.to_string_lossy().into_owned();
+            let args = ["-C", root_text.as_str(), "help", "--bogus"];
+            let before = snapshot(&[&world.home, &world.outside, root]);
+            let out = world.run(&world.outside, &args);
+            let after = snapshot(&[&world.home, &world.outside, root]);
+            let what = format!("{args:?}");
             assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
             assert_eq!(
                 stdout_of(&out),
                 format!(
-                    "error: unrecognized argument '{token}'\n{}\n",
+                    "error: unrecognized argument '--bogus'\n{}\n",
                     usage::HELP_USAGE
                 ),
                 "{what}"
@@ -654,158 +681,145 @@ fn help_verb_refusal_ac_1_help_refuses_an_undeclared_flag_before_any_work() {
             assert!(out.stderr.is_empty(), "{what} wrote to stderr");
             assert_unchanged(&before, &after, &what);
         }
-    }
+    })
+}
 
-    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
-        let root_text = root.to_string_lossy().into_owned();
-        let args = ["-C", root_text.as_str(), "help", "--bogus"];
-        let before = snapshot(&[&world.home, &world.outside, root]);
-        let out = world.run(&world.outside, &args);
-        let after = snapshot(&[&world.home, &world.outside, root]);
-        let what = format!("{args:?}");
-        assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
+#[test]
+fn help_verb_refusal_ac_2_help_answers_keep_the_top_level_bytes() {
+    crate::test_process::run_test(None, || {
+        let world = World::build("help-bytes");
+        let top_level = world.run_help(&world.outside, &["--help"]).stdout;
+        let git_root = world.git_root.to_string_lossy().into_owned();
+        for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+            for args in [
+                vec!["help"],
+                vec!["help", "--help"],
+                vec!["help", "-h"],
+                vec!["help", "--bogus", "--help"],
+                vec!["help", "-h", "--bogus"],
+                vec!["help", "-x", "-h"],
+                vec!["help", "foo"],
+            ] {
+                let before = snapshot(&[&world.home, root]);
+                let out = world.run_help(root, &args);
+                let after = snapshot(&[&world.home, root]);
+                let what = format!("{args:?} in {}", root.display());
+                assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+                assert_eq!(out.stdout, top_level, "{what}");
+                assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+                assert_unchanged(&before, &after, &what);
+            }
+        }
+
+        let args = ["-C", git_root.as_str(), "help", "-h", "--bogus"];
+        let before = snapshot(&[&world.home, &world.outside, &world.git_root]);
+        let out = world.run_help(&world.outside, &args);
+        let after = snapshot(&[&world.home, &world.outside, &world.git_root]);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert_eq!(out.stdout, top_level, "{args:?}");
+        assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
+        assert_unchanged(&before, &after, "-C help -h --bogus");
+    })
+}
+
+#[test]
+fn help_verb_refusal_ac_3_the_rest_of_the_command_line_keeps_its_answers() {
+    crate::test_process::run_test(None, || {
+        let world = World::build("help-rest");
+        let top_level = world.run_help(&world.outside, &["--help"]).stdout;
+        for args in [&["--help", "--bogus"][..], &["-h", "-x"][..]] {
+            let out = world.run_help(&world.outside, args);
+            assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+            assert_eq!(out.stdout, top_level, "{args:?}");
+            assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
+        }
+        for args in [&["frobnicate"][..], &["frobnicate", "--bogus"][..]] {
+            let out = world.run(&world.outside, args);
+            assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+            assert_eq!(
+                stderr_of(&out),
+                format!("{}\n", usage::COMMANDS_USAGE),
+                "{args:?}"
+            );
+            assert!(out.stdout.is_empty(), "{args:?} wrote to stdout");
+        }
+        assert!(!command_verbs().contains(&"help"));
+
+        for row in VERBS.iter().filter(|row| row.verb != "help") {
+            let mut args = vec![row.verb];
+            if let Some(sub) = row.sub {
+                args.push(sub);
+            }
+            args.push("--help");
+            let expected = format!("{}\n", devscout_rs::cli::arg_scan::usage_text(row));
+            for &root in &[&world.git_root, &world.plain_root, &world.outside] {
+                let out = world.run_help(root, &args);
+                let what = format!("{args:?} in {}", root.display());
+                assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
+                assert_eq!(stdout_of(&out), expected, "{what}");
+                assert!(out.stderr.is_empty(), "{what} wrote to stderr");
+            }
+        }
+    })
+}
+
+#[test]
+fn help_verb_refusal_ac_4_one_usage_source_and_the_generated_page() {
+    crate::test_process::run_test(None, || {
+        assert_eq!(usage::HELP_USAGE, "usage: devscout help");
+        let row = row_for("help", &[]).expect("help has a scan row");
+        assert_eq!(
+            devscout_rs::cli::arg_scan::usage_text(row),
+            usage::HELP_USAGE
+        );
+
+        let world = World::build("help-page");
+        let out = world.run_help(&world.outside, &["help", "--bogus"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
         assert_eq!(
             stdout_of(&out),
             format!(
                 "error: unrecognized argument '--bogus'\n{}\n",
                 usage::HELP_USAGE
-            ),
-            "{what}"
+            )
         );
-        assert!(out.stderr.is_empty(), "{what} wrote to stderr");
-        assert_unchanged(&before, &after, &what);
-    }
-}
+        assert!(out.stderr.is_empty(), "the refusal wrote to stderr");
 
-#[test]
-fn help_verb_refusal_ac_2_help_answers_keep_the_top_level_bytes() {
-    let world = World::build("help-bytes");
-    let top_level = world.run_help(&world.outside, &["--help"]).stdout;
-    let git_root = world.git_root.to_string_lossy().into_owned();
-    for &root in &[&world.git_root, &world.plain_root, &world.outside] {
-        for args in [
-            vec!["help"],
-            vec!["help", "--help"],
-            vec!["help", "-h"],
-            vec!["help", "--bogus", "--help"],
-            vec!["help", "-h", "--bogus"],
-            vec!["help", "-x", "-h"],
-            vec!["help", "foo"],
-        ] {
-            let before = snapshot(&[&world.home, root]);
-            let out = world.run_help(root, &args);
-            let after = snapshot(&[&world.home, root]);
-            let what = format!("{args:?} in {}", root.display());
-            assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
-            assert_eq!(out.stdout, top_level, "{what}");
-            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
-            assert_unchanged(&before, &after, &what);
-        }
-    }
-
-    let args = ["-C", git_root.as_str(), "help", "-h", "--bogus"];
-    let before = snapshot(&[&world.home, &world.outside, &world.git_root]);
-    let out = world.run_help(&world.outside, &args);
-    let after = snapshot(&[&world.home, &world.outside, &world.git_root]);
-    assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
-    assert_eq!(out.stdout, top_level, "{args:?}");
-    assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
-    assert_unchanged(&before, &after, "-C help -h --bogus");
-}
-
-#[test]
-fn help_verb_refusal_ac_3_the_rest_of_the_command_line_keeps_its_answers() {
-    let world = World::build("help-rest");
-    let top_level = world.run_help(&world.outside, &["--help"]).stdout;
-    for args in [&["--help", "--bogus"][..], &["-h", "-x"][..]] {
-        let out = world.run_help(&world.outside, args);
-        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
-        assert_eq!(out.stdout, top_level, "{args:?}");
-        assert!(out.stderr.is_empty(), "{args:?} wrote to stderr");
-    }
-    for args in [&["frobnicate"][..], &["frobnicate", "--bogus"][..]] {
-        let out = world.run(&world.outside, args);
-        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let cli = fs::read_to_string(repo.join("docs/reference/cli.md")).expect("read cli.md");
+        let block = format!("```text\n{}\n```", usage::HELP_USAGE);
         assert_eq!(
-            stderr_of(&out),
-            format!("{}\n", usage::COMMANDS_USAGE),
-            "{args:?}"
+            cli.matches(&block).count(),
+            1,
+            "cli.md renders HELP_USAGE once"
         );
-        assert!(out.stdout.is_empty(), "{args:?} wrote to stdout");
-    }
-    assert!(!command_verbs().contains(&"help"));
+        let position = cli
+            .find(&block)
+            .expect("cli.md carries the HELP_USAGE block");
+        let heading = cli[..position]
+            .lines()
+            .filter(|line| line.starts_with('#'))
+            .last();
+        assert_eq!(
+            heading,
+            Some("### help"),
+            "the block sits under its own heading"
+        );
+        assert!(
+            cli.contains("top-level help text"),
+            "the page says that help answers with the top-level help text"
+        );
+        assert!(
+            cli.contains("refused with exit 2"),
+            "the page says that help refuses an undeclared flag"
+        );
 
-    for row in VERBS.iter().filter(|row| row.verb != "help") {
-        let mut args = vec![row.verb];
-        if let Some(sub) = row.sub {
-            args.push(sub);
-        }
-        args.push("--help");
-        let expected = format!("{}\n", devscout_rs::cli::arg_scan::usage_text(row));
-        for &root in &[&world.git_root, &world.plain_root, &world.outside] {
-            let out = world.run_help(root, &args);
-            let what = format!("{args:?} in {}", root.display());
-            assert_eq!(out.status.code(), Some(0), "{what}: {out:?}");
-            assert_eq!(stdout_of(&out), expected, "{what}");
-            assert!(out.stderr.is_empty(), "{what} wrote to stderr");
-        }
-    }
-}
+        let pages =
+            fs::read_to_string(repo.join("tests/docs_sync/pages.rs")).expect("read pages.rs");
+        assert!(pages.contains("(\"HELP_USAGE\", usage::HELP_USAGE)"));
+        assert!(pages.contains("(\"help\", \"HELP_USAGE\")"));
 
-#[test]
-fn help_verb_refusal_ac_4_one_usage_source_and_the_generated_page() {
-    assert_eq!(usage::HELP_USAGE, "usage: devscout help");
-    let row = row_for("help", &[]).expect("help has a scan row");
-    assert_eq!(
-        devscout_rs::cli::arg_scan::usage_text(row),
-        usage::HELP_USAGE
-    );
-
-    let world = World::build("help-page");
-    let out = world.run_help(&world.outside, &["help", "--bogus"]);
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert_eq!(
-        stdout_of(&out),
-        format!(
-            "error: unrecognized argument '--bogus'\n{}\n",
-            usage::HELP_USAGE
-        )
-    );
-    assert!(out.stderr.is_empty(), "the refusal wrote to stderr");
-
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let cli = fs::read_to_string(repo.join("docs/reference/cli.md")).expect("read cli.md");
-    let block = format!("```text\n{}\n```", usage::HELP_USAGE);
-    assert_eq!(
-        cli.matches(&block).count(),
-        1,
-        "cli.md renders HELP_USAGE once"
-    );
-    let position = cli
-        .find(&block)
-        .expect("cli.md carries the HELP_USAGE block");
-    let heading = cli[..position]
-        .lines()
-        .filter(|line| line.starts_with('#'))
-        .last();
-    assert_eq!(
-        heading,
-        Some("### help"),
-        "the block sits under its own heading"
-    );
-    assert!(
-        cli.contains("top-level help text"),
-        "the page says that help answers with the top-level help text"
-    );
-    assert!(
-        cli.contains("refused with exit 2"),
-        "the page says that help refuses an undeclared flag"
-    );
-
-    let pages = fs::read_to_string(repo.join("tests/docs_sync/pages.rs")).expect("read pages.rs");
-    assert!(pages.contains("(\"HELP_USAGE\", usage::HELP_USAGE)"));
-    assert!(pages.contains("(\"help\", \"HELP_USAGE\")"));
-
-    let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
-    assert!(changelog.contains("A verb refuses a flag it does not declare"));
+        let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
+        assert!(changelog.contains("A verb refuses a flag it does not declare"));
+    })
 }

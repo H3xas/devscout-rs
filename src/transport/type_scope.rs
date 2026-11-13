@@ -122,6 +122,7 @@ mod tests {
             unresolved_imports: Vec::new(),
             transport: Vec::new(),
             template_unsupported: Vec::new(),
+            external_type_uses: Vec::new(),
         }
     }
 

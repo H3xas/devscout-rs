@@ -14,14 +14,13 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-member-seeds-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-member-seeds-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -59,8 +58,8 @@ fn bootstrap_initial_commit(dir: &Path) {
 const FIXTURE_FILES: &[&str] = &["Galley.cs", "Larder.cs", "Anchor.cs", "Quartermaster.cs"];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -108,52 +107,56 @@ fn stderr_of(out: &Output) -> String {
 
 #[test]
 fn a_unique_bare_member_name_answers_hit_on_every_verb() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let refs = fx.run(&["refs", "Ladle", "--json"]);
-    assert_eq!(refs.status.code(), Some(0), "{refs:?}");
-    assert!(stdout_of(&refs).contains(r#""outcome":"hit""#), "{refs:?}");
+        let refs = fx.run(&["refs", "Ladle", "--json"]);
+        assert_eq!(refs.status.code(), Some(0), "{refs:?}");
+        assert!(stdout_of(&refs).contains(r#""outcome":"hit""#), "{refs:?}");
 
-    let read = fx.run(&["read", "Ladle", "--json"]);
-    assert_eq!(read.status.code(), Some(0), "{read:?}");
-    assert!(stdout_of(&read).contains(r#""outcome":"hit""#), "{read:?}");
+        let read = fx.run(&["read", "Ladle", "--json"]);
+        assert_eq!(read.status.code(), Some(0), "{read:?}");
+        assert!(stdout_of(&read).contains(r#""outcome":"hit""#), "{read:?}");
 
-    let impact = fx.run(&["impact", "Ladle", "--json"]);
-    assert_eq!(impact.status.code(), Some(0), "{impact:?}");
-    assert!(
-        stdout_of(&impact).contains(r#""outcome":"hit""#),
-        "{impact:?}"
-    );
+        let impact = fx.run(&["impact", "Ladle", "--json"]);
+        assert_eq!(impact.status.code(), Some(0), "{impact:?}");
+        assert!(
+            stdout_of(&impact).contains(r#""outcome":"hit""#),
+            "{impact:?}"
+        );
 
-    let tests = fx.run(&["tests", "Ladle", "--json"]);
-    assert_eq!(tests.status.code(), Some(0), "{tests:?}");
-    assert!(
-        stdout_of(&tests).contains(r#""outcome":"hit""#),
-        "{tests:?}"
-    );
+        let tests = fx.run(&["tests", "Ladle", "--json"]);
+        assert_eq!(tests.status.code(), Some(0), "{tests:?}");
+        assert!(
+            stdout_of(&tests).contains(r#""outcome":"hit""#),
+            "{tests:?}"
+        );
+    })
 }
 
 // --- `ambiguous`: a member name carried by two types -------------------------
 
 #[test]
 fn a_member_name_carried_by_two_types_answers_ambiguous_with_candidate_rows() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let refs = fx.run(&["refs", "Stow", "--json"]);
-    assert_eq!(refs.status.code(), Some(1), "{refs:?}");
-    let out = stdout_of(&refs);
-    assert!(out.contains(r#""outcome":"ambiguous""#), "{out}");
-    assert!(out.contains("Nautical.Crew.Galley"), "{out}");
-    assert!(out.contains("Nautical.Crew.Larder"), "{out}");
+        let refs = fx.run(&["refs", "Stow", "--json"]);
+        assert_eq!(refs.status.code(), Some(1), "{refs:?}");
+        let out = stdout_of(&refs);
+        assert!(out.contains(r#""outcome":"ambiguous""#), "{out}");
+        assert!(out.contains("Nautical.Crew.Galley"), "{out}");
+        assert!(out.contains("Nautical.Crew.Larder"), "{out}");
 
-    match fx.run(&["impact", "Stow"]).status.code() {
-        Some(1) => {}
-        other => panic!("impact must refuse to guess between two owners: {other:?}"),
-    }
-    match fx.run(&["tests", "Stow"]).status.code() {
-        Some(1) => {}
-        other => panic!("tests must refuse to guess between two owners: {other:?}"),
-    }
+        match fx.run(&["impact", "Stow"]).status.code() {
+            Some(1) => {}
+            other => panic!("impact must refuse to guess between two owners: {other:?}"),
+        }
+        match fx.run(&["tests", "Stow"]).status.code() {
+            Some(1) => {}
+            other => panic!("tests must refuse to guess between two owners: {other:?}"),
+        }
+    })
 }
 
 // --- `zero-hit`: a `Type.Member` spelling naming an unreferenced member -----
@@ -168,148 +171,160 @@ const WEIGH_TEXT: &str = "Nautical.Crew.Anchor.Weigh  (member)  0 inbound (showi
 
 #[test]
 fn a_type_dot_member_seed_resolves_but_reaches_nothing() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let impact = fx.run(&["impact", "Anchor.Weigh", "--hops", "1", "--json"]);
-    assert_eq!(impact.status.code(), Some(3), "{impact:?}");
-    let out = stdout_of(&impact);
-    assert!(out.contains(r#""outcome":"zero-hit""#), "{out}");
-    assert!(out.contains(r#""rows":[]"#), "{out}");
+        let impact = fx.run(&["impact", "Anchor.Weigh", "--hops", "1", "--json"]);
+        assert_eq!(impact.status.code(), Some(3), "{impact:?}");
+        let out = stdout_of(&impact);
+        assert!(out.contains(r#""outcome":"zero-hit""#), "{out}");
+        assert!(out.contains(r#""rows":[]"#), "{out}");
+    })
 }
 
 #[test]
 fn refs_and_read_answer_the_same_seed_with_a_resolved_member_and_an_empty_inbound_list() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    for verb in ["refs", "read"] {
-        let text = fx.run(&[verb, "Anchor.Weigh"]);
-        assert_eq!(text.status.code(), Some(3), "{verb}: {text:?}");
-        assert_eq!(stdout_of(&text), WEIGH_TEXT, "{verb}");
-        assert_eq!(
-            stderr_of(&text),
-            "",
-            "{verb}: a seed the graph resolved is never advised to a text search"
-        );
+        for verb in ["refs", "read"] {
+            let text = fx.run(&[verb, "Anchor.Weigh"]);
+            assert_eq!(text.status.code(), Some(3), "{verb}: {text:?}");
+            assert_eq!(stdout_of(&text), WEIGH_TEXT, "{verb}");
+            assert_eq!(
+                stderr_of(&text),
+                "",
+                "{verb}: a seed the graph resolved is never advised to a text search"
+            );
 
-        let json = fx.run(&[verb, "Anchor.Weigh", "--json"]);
-        assert_eq!(json.status.code(), Some(3), "{verb}: {json:?}");
-        let out = stdout_of(&json);
-        assert!(
-            out.starts_with(r#"{"schema_version":2,"status":"members","query":"Anchor.Weigh""#),
-            "{verb}: {out}"
-        );
-        assert!(
-            out.contains(r#""id":"Nautical.Crew.Anchor.Weigh""#),
-            "{verb}: {out}"
-        );
-        assert!(
-            out.contains(r#""uses-member":{"total":0,"dropped":0,"rows":[]}"#),
-            "{verb}: {out}"
-        );
-        assert!(out.contains(r#","outcome":"zero-hit","#), "{verb}: {out}");
-        assert!(
-            out.trim_end()
-                .ends_with(r#","freshness":{"state":"fresh"}}"#),
-            "{verb}: freshness is the true last key now: {out}"
-        );
-        assert_eq!(stderr_of(&json), "", "{verb}");
-    }
+            let json = fx.run(&[verb, "Anchor.Weigh", "--json"]);
+            assert_eq!(json.status.code(), Some(3), "{verb}: {json:?}");
+            let out = stdout_of(&json);
+            assert!(
+                out.starts_with(r#"{"schema_version":2,"status":"members","query":"Anchor.Weigh""#),
+                "{verb}: {out}"
+            );
+            assert!(
+                out.contains(r#""id":"Nautical.Crew.Anchor.Weigh""#),
+                "{verb}: {out}"
+            );
+            assert!(
+                out.contains(r#""uses-member":{"total":0,"dropped":0,"rows":[]}"#),
+                "{verb}: {out}"
+            );
+            assert!(out.contains(r#","outcome":"zero-hit","#), "{verb}: {out}");
+            assert!(
+                out.trim_end()
+                    .ends_with(r#","freshness":{"state":"fresh"}}"#),
+                "{verb}: freshness is the true last key now: {out}"
+            );
+            assert_eq!(stderr_of(&json), "", "{verb}");
+        }
+    })
 }
 
 // --- `fallback-advised`: a name the graph does not hold at all --------------
 
 #[test]
 fn a_name_the_graph_does_not_hold_advises_a_text_search_fallback() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    for args in [
-        vec!["refs", "Boatswain", "--json"],
-        vec!["read", "Boatswain", "--json"],
-        vec!["impact", "Boatswain", "--json"],
-        vec!["tests", "Boatswain", "--json"],
-    ] {
-        let out = fx.run(&args);
-        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
-        let stdout = stdout_of(&out);
-        assert!(
-            stdout.contains(r#""outcome":"fallback-advised""#),
-            "{args:?}: {stdout}"
-        );
-    }
+        for args in [
+            vec!["refs", "Boatswain", "--json"],
+            vec!["read", "Boatswain", "--json"],
+            vec!["impact", "Boatswain", "--json"],
+            vec!["tests", "Boatswain", "--json"],
+        ] {
+            let out = fx.run(&args);
+            assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+            let stdout = stdout_of(&out);
+            assert!(
+                stdout.contains(r#""outcome":"fallback-advised""#),
+                "{args:?}: {stdout}"
+            );
+        }
+    })
 }
 
 // --- `--pick`, exercised over the same ambiguous `Stow` seed ----------------
 
 #[test]
 fn pick_narrows_an_ambiguous_member_seed_to_one_candidate() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let picked = fx.run(&["refs", "Stow", "--pick", "1", "--json"]);
-    assert_eq!(picked.status.code(), Some(0), "{picked:?}");
-    let out = stdout_of(&picked);
-    assert!(out.contains(r#""outcome":"hit""#), "{out}");
-    assert!(
-        out.contains(r#""id":"Nautical.Crew.Galley.Stow""#),
-        "candidate 1 is name-index order's first owner: {out}"
-    );
+        let picked = fx.run(&["refs", "Stow", "--pick", "1", "--json"]);
+        assert_eq!(picked.status.code(), Some(0), "{picked:?}");
+        let out = stdout_of(&picked);
+        assert!(out.contains(r#""outcome":"hit""#), "{out}");
+        assert!(
+            out.contains(r#""id":"Nautical.Crew.Galley.Stow""#),
+            "candidate 1 is name-index order's first owner: {out}"
+        );
 
-    let out_of_range = fx.run(&["refs", "Stow", "--pick", "99"]);
-    assert_eq!(out_of_range.status.code(), Some(2), "{out_of_range:?}");
+        let out_of_range = fx.run(&["refs", "Stow", "--pick", "99"]);
+        assert_eq!(out_of_range.status.code(), Some(2), "{out_of_range:?}");
+    })
 }
 
 #[test]
 fn pick_rejects_a_zero_non_numeric_or_missing_value_with_usage_error() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    const USAGE: &str =
+        const USAGE: &str =
         "usage: devscout refs <symbol> [--out] [--all] [--no-guess] [--no-dispatch] [--no-bus] [--pick N] [--json|--compact]";
 
-    for args in [
-        vec!["refs", "Stow", "--pick", "0"],
-        vec!["refs", "Stow", "--pick", "two"],
-        vec!["refs", "Stow", "--pick"],
-    ] {
-        let out = fx.run(&args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
-        let stdout = stdout_of(&out);
-        assert!(stdout.contains(USAGE), "{args:?}: {stdout}");
-    }
+        for args in [
+            vec!["refs", "Stow", "--pick", "0"],
+            vec!["refs", "Stow", "--pick", "two"],
+            vec!["refs", "Stow", "--pick"],
+        ] {
+            let out = fx.run(&args);
+            assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+            let stdout = stdout_of(&out);
+            assert!(stdout.contains(USAGE), "{args:?}: {stdout}");
+        }
+    })
 }
 
 #[test]
 fn pick_narrows_the_same_ambiguous_seed_on_read_impact_and_tests() {
-    let fx = Fixture::build();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build();
 
-    let read = fx.run(&["read", "Stow", "--pick", "2", "--json"]);
-    assert_eq!(read.status.code(), Some(0), "{read:?}");
-    assert!(
-        stdout_of(&read).contains(r#""id":"Nautical.Crew.Larder.Stow""#),
-        "candidate 2 is name-index order's second owner: {}",
-        stdout_of(&read)
-    );
+        let read = fx.run(&["read", "Stow", "--pick", "2", "--json"]);
+        assert_eq!(read.status.code(), Some(0), "{read:?}");
+        assert!(
+            stdout_of(&read).contains(r#""id":"Nautical.Crew.Larder.Stow""#),
+            "candidate 2 is name-index order's second owner: {}",
+            stdout_of(&read)
+        );
 
-    let impact = fx.run(&["impact", "Stow", "--pick", "1", "--json"]);
-    assert_eq!(impact.status.code(), Some(0), "{impact:?}");
-    assert!(
-        stdout_of(&impact).contains(r#""outcome":"hit""#),
-        "{}",
-        stdout_of(&impact)
-    );
+        let impact = fx.run(&["impact", "Stow", "--pick", "1", "--json"]);
+        assert_eq!(impact.status.code(), Some(0), "{impact:?}");
+        assert!(
+            stdout_of(&impact).contains(r#""outcome":"hit""#),
+            "{}",
+            stdout_of(&impact)
+        );
 
-    let tests = fx.run(&["tests", "Stow", "--pick", "1", "--json"]);
-    assert_eq!(tests.status.code(), Some(0), "{tests:?}");
-    assert!(
-        stdout_of(&tests).contains(r#""symbol":"Nautical.Crew.Galley""#),
-        "{}",
-        stdout_of(&tests)
-    );
+        let tests = fx.run(&["tests", "Stow", "--pick", "1", "--json"]);
+        assert_eq!(tests.status.code(), Some(0), "{tests:?}");
+        assert!(
+            stdout_of(&tests).contains(r#""symbol":"Nautical.Crew.Galley""#),
+            "{}",
+            stdout_of(&tests)
+        );
 
-    for args in [
-        vec!["read", "Stow", "--pick", "99"],
-        vec!["impact", "Stow", "--pick", "99"],
-        vec!["tests", "Stow", "--pick", "99"],
-    ] {
-        let out = fx.run(&args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
-    }
+        for args in [
+            vec!["read", "Stow", "--pick", "99"],
+            vec!["impact", "Stow", "--pick", "99"],
+            vec!["tests", "Stow", "--pick", "99"],
+        ] {
+            let out = fx.run(&args);
+            assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        }
+    })
 }

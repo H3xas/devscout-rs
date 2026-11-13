@@ -560,7 +560,12 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         let merged = member_lists[idx].method_params.entry(name).or_default();
                         for overload in overloads {
                             match merged.iter_mut().find(|o| {
-                                o.params == overload.params && o.type_params == overload.type_params
+                                o.params.len() == overload.params.len()
+                                    && o.params
+                                        .iter()
+                                        .zip(&overload.params)
+                                        .all(|(a, b)| super::descriptor_input::equivalent(a, b))
+                                    && o.type_params == overload.type_params
                             }) {
                                 Some(existing) if existing.explicit && !overload.explicit => {
                                     *existing = overload;
@@ -680,6 +685,7 @@ pub(super) fn name_probe(name: String, namespace: &str, outer_types: Vec<String>
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        type_parameter: None,
         at: None,
     }
 }

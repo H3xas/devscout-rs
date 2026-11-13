@@ -58,8 +58,9 @@ public sealed class CliProjectsFilterTests
     [Fact]
     public void a_projects_filter_matching_nothing_is_still_zero_projects_loaded_under_strict_context()
     {
+        TestTemp.Run(() => {
         Assert.True(File.Exists(CliDll), $"expected the built CLI at {CliDll}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-cli-b1-{Guid.NewGuid():N}.json");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-cli-b1-{Guid.NewGuid():N}.json");
         try
         {
             var (exitCode, _, stderr) = Run(
@@ -78,15 +79,18 @@ public sealed class CliProjectsFilterTests
         {
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 
     [Fact]
     public void the_same_run_without_strict_is_also_zero_projects_loaded()
     {
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-cli-b1-nostrict-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-cli-b1-nostrict-{Guid.NewGuid():N}.json");
         try
         {
             var (exitCode, _, stderr) = Run(
@@ -104,14 +108,17 @@ public sealed class CliProjectsFilterTests
         {
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 
     [Fact]
     public void a_projects_filter_excludes_a_solution_declared_project_that_never_loaded()
     {
+        TestTemp.Run(() => {
         // M3: Vanished is named in Fixture.sln but has no project file on disk,
         // so it never reaches load.Projects/Unsupported/Excluded/Filtered at
         // all -- it is caught only by the solution cross-check. Before the
@@ -126,7 +133,7 @@ public sealed class CliProjectsFilterTests
         // of labelling -- documented in .github/workflows/ci.yml's own
         // "--projects excludes rather than fails a filtered-out project"
         // step, which this test otherwise mirrors.
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-cli-m3-{Guid.NewGuid():N}.json");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-cli-m3-{Guid.NewGuid():N}.json");
         try
         {
             var (exitCode, _, stderr) = Run(
@@ -153,8 +160,10 @@ public sealed class CliProjectsFilterTests
         {
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 }

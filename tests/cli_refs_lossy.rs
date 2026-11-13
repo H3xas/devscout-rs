@@ -13,7 +13,7 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
@@ -60,11 +60,10 @@ const FILES: &[(&str, &[u8])] = &[
     (JS_USE_METER, USE_METER_MJS),
 ];
 
-fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-refs-lossy-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-refs-lossy-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn run_git(dir: &Path, args: &[&str]) {
@@ -100,15 +99,9 @@ fn bootstrap_initial_commit(dir: &Path) {
 }
 
 struct Fixture {
-    base: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
-    }
+    base: test_process::TestPath,
+    repo: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -134,6 +127,7 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         test_process::devscout_command()
+            .lease(&self.base)
             .args(args)
             .current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -263,21 +257,22 @@ fn assert_text_row(text: &str, expected: &str) {
 
 #[test]
 fn refs_lossy_ac_2_csharp_member_row_survives_an_undecodable_line() {
-    let fx = Fixture::build("csharp");
-    let before = fx.refs_json("Post");
-    assert_eq!(
-        in_file(&member_rows(&before, "uses-member"), C_SHARP_CONSUMER),
-        vec![
-            (9, "Ledger.Post(1);".to_string()),
-            (10, "Ledger.Post(2);".to_string()),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("csharp");
+        let before = fx.refs_json("Post");
+        assert_eq!(
+            in_file(&member_rows(&before, "uses-member"), C_SHARP_CONSUMER),
+            vec![
+                (9, "Ledger.Post(1);".to_string()),
+                (10, "Ledger.Post(2);".to_string()),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(C_SHARP_CONSUMER, CONSUMER_CS_CORRUPT);
+        fx.corrupt(C_SHARP_CONSUMER, CONSUMER_CS_CORRUPT);
 
-    let after = fx.refs_json("Post");
-    assert_eq!(
+        let after = fx.refs_json("Post");
+        assert_eq!(
         in_file(&member_rows(&after, "uses-member"), C_SHARP_CONSUMER),
         vec![
             (9, "Ledger.Post(\u{fffd}\u{fffd}1);".to_string()),
@@ -285,40 +280,42 @@ fn refs_lossy_ac_2_csharp_member_row_survives_an_undecodable_line() {
         ],
         "the row keeps its file and line, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text("Post");
-    assert_text_row(
-        &text,
-        &inbound_line(
-            C_SHARP_CONSUMER,
-            9,
-            "uses-member",
-            "Ledger.Post(\u{fffd}\u{fffd}1);",
-        ),
-    );
-    assert_text_row(
-        &text,
-        &inbound_line(C_SHARP_CONSUMER, 10, "uses-member", "Ledger.Post(2);"),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text("Post");
+        assert_text_row(
+            &text,
+            &inbound_line(
+                C_SHARP_CONSUMER,
+                9,
+                "uses-member",
+                "Ledger.Post(\u{fffd}\u{fffd}1);",
+            ),
+        );
+        assert_text_row(
+            &text,
+            &inbound_line(C_SHARP_CONSUMER, 10, "uses-member", "Ledger.Post(2);"),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }
 
 #[test]
 fn refs_lossy_ac_2_typescript_inline_template_row_survives_an_undecodable_line() {
-    let fx = Fixture::build("typescript");
-    let before = fx.refs_json("caption");
-    assert_eq!(
-        in_file(&member_rows(&before, "uses-member"), TS_BANNER),
-        vec![
-            (6, "<p>{{ caption }}</p>".to_string()),
-            (7, "<span>{{ caption }}</span>".to_string()),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("typescript");
+        let before = fx.refs_json("caption");
+        assert_eq!(
+            in_file(&member_rows(&before, "uses-member"), TS_BANNER),
+            vec![
+                (6, "<p>{{ caption }}</p>".to_string()),
+                (7, "<span>{{ caption }}</span>".to_string()),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(TS_BANNER, BANNER_TS_CORRUPT);
+        fx.corrupt(TS_BANNER, BANNER_TS_CORRUPT);
 
-    let after = fx.refs_json("caption");
-    assert_eq!(
+        let after = fx.refs_json("caption");
+        assert_eq!(
         in_file(&member_rows(&after, "uses-member"), TS_BANNER),
         vec![
             (6, "<p>{{ caption }}</p>\u{fffd}\u{fffd}".to_string()),
@@ -326,40 +323,42 @@ fn refs_lossy_ac_2_typescript_inline_template_row_survives_an_undecodable_line()
         ],
         "the row keeps its file and line, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text("caption");
-    assert_text_row(
-        &text,
-        &inbound_line(
-            TS_BANNER,
-            6,
-            "uses-member",
-            "<p>{{ caption }}</p>\u{fffd}\u{fffd}",
-        ),
-    );
-    assert_text_row(
-        &text,
-        &inbound_line(TS_BANNER, 7, "uses-member", "<span>{{ caption }}</span>"),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text("caption");
+        assert_text_row(
+            &text,
+            &inbound_line(
+                TS_BANNER,
+                6,
+                "uses-member",
+                "<p>{{ caption }}</p>\u{fffd}\u{fffd}",
+            ),
+        );
+        assert_text_row(
+            &text,
+            &inbound_line(TS_BANNER, 7, "uses-member", "<span>{{ caption }}</span>"),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }
 
 #[test]
 fn refs_lossy_ac_2_angular_html_row_survives_an_undecodable_line() {
-    let fx = Fixture::build("angular");
-    let before = fx.refs_json("motto");
-    assert_eq!(
-        in_file(&member_rows(&before, "uses-member"), HTML_MOTTO),
-        vec![
-            (2, "<p>{{ motto }}</p>".to_string()),
-            (3, "<span>{{ motto }}</span>".to_string()),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("angular");
+        let before = fx.refs_json("motto");
+        assert_eq!(
+            in_file(&member_rows(&before, "uses-member"), HTML_MOTTO),
+            vec![
+                (2, "<p>{{ motto }}</p>".to_string()),
+                (3, "<span>{{ motto }}</span>".to_string()),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(HTML_MOTTO, MOTTO_HTML_CORRUPT);
+        fx.corrupt(HTML_MOTTO, MOTTO_HTML_CORRUPT);
 
-    let after = fx.refs_json("motto");
-    assert_eq!(
+        let after = fx.refs_json("motto");
+        assert_eq!(
         in_file(&member_rows(&after, "uses-member"), HTML_MOTTO),
         vec![
             (2, "<p>{{ motto }}</p>\u{fffd}\u{fffd}".to_string()),
@@ -367,40 +366,42 @@ fn refs_lossy_ac_2_angular_html_row_survives_an_undecodable_line() {
         ],
         "the row keeps its file and line, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text("motto");
-    assert_text_row(
-        &text,
-        &inbound_line(
-            HTML_MOTTO,
-            2,
-            "uses-member",
-            "<p>{{ motto }}</p>\u{fffd}\u{fffd}",
-        ),
-    );
-    assert_text_row(
-        &text,
-        &inbound_line(HTML_MOTTO, 3, "uses-member", "<span>{{ motto }}</span>"),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text("motto");
+        assert_text_row(
+            &text,
+            &inbound_line(
+                HTML_MOTTO,
+                2,
+                "uses-member",
+                "<p>{{ motto }}</p>\u{fffd}\u{fffd}",
+            ),
+        );
+        assert_text_row(
+            &text,
+            &inbound_line(HTML_MOTTO, 3, "uses-member", "<span>{{ motto }}</span>"),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }
 
 #[test]
 fn refs_lossy_ac_2_rust_type_row_keeps_its_lossy_snippet() {
-    let fx = Fixture::build("rust");
-    let before = fx.refs_json("Widget");
-    assert_eq!(
-        in_file(&top_level_rows(&before, "uses-type"), RUST_LIB),
-        vec![
-            (5, "pub fn hold(item: &Widget) -> usize {".to_string()),
-            (9, "pub fn weigh(item: &Widget) -> usize {".to_string()),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("rust");
+        let before = fx.refs_json("Widget");
+        assert_eq!(
+            in_file(&top_level_rows(&before, "uses-type"), RUST_LIB),
+            vec![
+                (5, "pub fn hold(item: &Widget) -> usize {".to_string()),
+                (9, "pub fn weigh(item: &Widget) -> usize {".to_string()),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(RUST_LIB, LIB_RS_CORRUPT);
+        fx.corrupt(RUST_LIB, LIB_RS_CORRUPT);
 
-    let after = fx.refs_json("Widget");
-    assert_eq!(
+        let after = fx.refs_json("Widget");
+        assert_eq!(
         in_file(&top_level_rows(&after, "uses-type"), RUST_LIB),
         vec![
             (
@@ -411,45 +412,47 @@ fn refs_lossy_ac_2_rust_type_row_keeps_its_lossy_snippet() {
         ],
         "the row keeps its file and line, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text("Widget");
-    assert_text_row(
-        &text,
-        &inbound_line(
-            RUST_LIB,
-            5,
-            "uses-type",
-            "pub fn hold(item: &Widget\u{fffd}\u{fffd}) -> usize {",
-        ),
-    );
-    assert_text_row(
-        &text,
-        &inbound_line(
-            RUST_LIB,
-            9,
-            "uses-type",
-            "pub fn weigh(item: &Widget) -> usize {",
-        ),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text("Widget");
+        assert_text_row(
+            &text,
+            &inbound_line(
+                RUST_LIB,
+                5,
+                "uses-type",
+                "pub fn hold(item: &Widget\u{fffd}\u{fffd}) -> usize {",
+            ),
+        );
+        assert_text_row(
+            &text,
+            &inbound_line(
+                RUST_LIB,
+                9,
+                "uses-type",
+                "pub fn weigh(item: &Widget) -> usize {",
+            ),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }
 
 #[test]
 fn refs_lossy_ac_2_javascript_call_row_survives_an_undecodable_line() {
-    let fx = Fixture::build("javascript");
-    let before = fx.refs_json("Meter");
-    assert_eq!(
-        in_file(&top_level_rows(&before, "call"), JS_USE_METER),
-        vec![
-            (4, "return Meter();".to_string()),
-            (8, "return read(Meter());".to_string()),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("javascript");
+        let before = fx.refs_json("Meter");
+        assert_eq!(
+            in_file(&top_level_rows(&before, "call"), JS_USE_METER),
+            vec![
+                (4, "return Meter();".to_string()),
+                (8, "return read(Meter());".to_string()),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(JS_USE_METER, USE_METER_MJS_CORRUPT);
+        fx.corrupt(JS_USE_METER, USE_METER_MJS_CORRUPT);
 
-    let after = fx.refs_json("Meter");
-    assert_eq!(
+        let after = fx.refs_json("Meter");
+        assert_eq!(
         in_file(&top_level_rows(&after, "call"), JS_USE_METER),
         vec![
             (4, "return Meter(\u{fffd}\u{fffd});".to_string()),
@@ -457,45 +460,47 @@ fn refs_lossy_ac_2_javascript_call_row_survives_an_undecodable_line() {
         ],
         "the row keeps its file and line, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text("Meter");
-    assert_text_row(
-        &text,
-        &inbound_line(JS_USE_METER, 4, "call", "return Meter(\u{fffd}\u{fffd});"),
-    );
-    assert_text_row(
-        &text,
-        &inbound_line(JS_USE_METER, 8, "call", "return read(Meter());"),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text("Meter");
+        assert_text_row(
+            &text,
+            &inbound_line(JS_USE_METER, 4, "call", "return Meter(\u{fffd}\u{fffd});"),
+        );
+        assert_text_row(
+            &text,
+            &inbound_line(JS_USE_METER, 8, "call", "return read(Meter());"),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }
 
 #[test]
 fn refs_lossy_ac_2_outbound_member_row_survives_an_undecodable_line() {
-    let fx = Fixture::build("outbound");
-    let before = fx.refs_json_out("Consumer");
-    assert_eq!(
-        outbound_member_rows(&before),
-        vec![
-            (
-                C_SHARP_CONSUMER.to_string(),
-                9,
-                C_SHARP_LEDGER.to_string(),
-                "Ledger.Post(1);".to_string(),
-            ),
-            (
-                C_SHARP_CONSUMER.to_string(),
-                10,
-                C_SHARP_LEDGER.to_string(),
-                "Ledger.Post(2);".to_string(),
-            ),
-        ]
-    );
-    let graph_before = fx.graph_bytes();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("outbound");
+        let before = fx.refs_json_out("Consumer");
+        assert_eq!(
+            outbound_member_rows(&before),
+            vec![
+                (
+                    C_SHARP_CONSUMER.to_string(),
+                    9,
+                    C_SHARP_LEDGER.to_string(),
+                    "Ledger.Post(1);".to_string(),
+                ),
+                (
+                    C_SHARP_CONSUMER.to_string(),
+                    10,
+                    C_SHARP_LEDGER.to_string(),
+                    "Ledger.Post(2);".to_string(),
+                ),
+            ]
+        );
+        let graph_before = fx.graph_bytes();
 
-    fx.corrupt(C_SHARP_CONSUMER, CONSUMER_CS_CORRUPT);
+        fx.corrupt(C_SHARP_CONSUMER, CONSUMER_CS_CORRUPT);
 
-    let after = fx.refs_json_out("Consumer");
-    assert_eq!(
+        let after = fx.refs_json_out("Consumer");
+        assert_eq!(
         outbound_member_rows(&after),
         vec![
             (
@@ -513,26 +518,27 @@ fn refs_lossy_ac_2_outbound_member_row_survives_an_undecodable_line() {
         ],
         "the row keeps its file, line and target, its snippet decodes lossily, and its clean sibling is unchanged"
     );
-    let text = fx.refs_text_out("Consumer");
-    assert_text_row(
-        &text,
-        &outbound_line(
-            C_SHARP_CONSUMER,
-            9,
-            "uses-member",
-            C_SHARP_LEDGER,
-            "Ledger.Post(\u{fffd}\u{fffd}1);",
-        ),
-    );
-    assert_text_row(
-        &text,
-        &outbound_line(
-            C_SHARP_CONSUMER,
-            10,
-            "uses-member",
-            C_SHARP_LEDGER,
-            "Ledger.Post(2);",
-        ),
-    );
-    assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+        let text = fx.refs_text_out("Consumer");
+        assert_text_row(
+            &text,
+            &outbound_line(
+                C_SHARP_CONSUMER,
+                9,
+                "uses-member",
+                C_SHARP_LEDGER,
+                "Ledger.Post(\u{fffd}\u{fffd}1);",
+            ),
+        );
+        assert_text_row(
+            &text,
+            &outbound_line(
+                C_SHARP_CONSUMER,
+                10,
+                "uses-member",
+                C_SHARP_LEDGER,
+                "Ledger.Post(2);",
+            ),
+        );
+        assert_eq!(fx.graph_bytes(), graph_before, "queries rewrite no graph");
+    })
 }

@@ -123,9 +123,10 @@ mod tests {
     use super::*;
     use crate::extract::RsItem;
 
-    fn empty_graph() -> Graph {
+    fn empty_graph() -> crate::test_process::OwnedValue<Graph> {
         let root = crate::test_process::fresh_dir("scout-rsgraph-test");
-        crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None)
+        let graph = crate::resolve::resolve_graph_with_model(&root, &[], &[], None, None);
+        crate::test_process::OwnedValue::new(graph, root)
     }
 
     fn item(
@@ -158,124 +159,132 @@ mod tests {
 
     #[test]
     fn ids_and_namespaces_follow_the_path() {
-        assert_eq!(rs_def_id("src/a.rs", "Widget::new"), "src/a.rs#Widget::new");
-        assert_eq!(rs_namespace("src/a.rs", "polish"), "src/a.rs");
-        assert_eq!(
-            rs_namespace("src/a.rs", "cabinet::Hinge"),
-            "src/a.rs#cabinet"
-        );
-        assert_eq!(
-            rs_namespace("src/a.rs", "cabinet::Hinge::oil"),
-            "src/a.rs#cabinet::Hinge"
-        );
-        assert_eq!(rs_namespace("src/a.rs", "Gadget::fmt-1"), "src/a.rs#Gadget");
-        assert_eq!(rs_namespace("src/a.rs", "home_shelf-1"), "src/a.rs");
+        crate::test_process::run_test(None, || {
+            assert_eq!(rs_def_id("src/a.rs", "Widget::new"), "src/a.rs#Widget::new");
+            assert_eq!(rs_namespace("src/a.rs", "polish"), "src/a.rs");
+            assert_eq!(
+                rs_namespace("src/a.rs", "cabinet::Hinge"),
+                "src/a.rs#cabinet"
+            );
+            assert_eq!(
+                rs_namespace("src/a.rs", "cabinet::Hinge::oil"),
+                "src/a.rs#cabinet::Hinge"
+            );
+            assert_eq!(rs_namespace("src/a.rs", "Gadget::fmt-1"), "src/a.rs#Gadget");
+            assert_eq!(rs_namespace("src/a.rs", "home_shelf-1"), "src/a.rs");
+        })
     }
 
     #[test]
     fn no_fragment_leaves_the_serialized_graph_unchanged() {
-        let mut g = empty_graph();
-        let before = serde_json::to_string(&g).unwrap();
-        append_rust(&mut g, &[]);
-        assert_eq!(serde_json::to_string(&g).unwrap(), before);
+        crate::test_process::run_test(None, || {
+            let mut g = empty_graph();
+            let before = serde_json::to_string(&g).unwrap();
+            append_rust(&mut g, &[]);
+            assert_eq!(serde_json::to_string(&g).unwrap(), before);
+        })
     }
 
     #[test]
     fn rows_follow_every_existing_row_and_stats_count_them() {
-        let mut g = empty_graph();
-        g.defs.push(Def {
-            id: "App.Existing".into(),
-            name: "Existing".into(),
-            namespace: "App".into(),
-            kind: "class".into(),
-            file: "src/Existing.cs".into(),
-            line: 1,
-            methods: Vec::new(),
-            test_methods: Vec::new(),
-            also_in: Vec::new(),
-            end_line: 3,
-            local: false,
-            extent: Default::default(),
-        });
-        g.stats.def_count = 1;
-        g.stats.file_count = 1;
-        let fragments = vec![
-            (
-                "src/b.rs".to_string(),
-                fragment(vec![
-                    item("Widget", "struct", "Widget", 1, 2, 4),
-                    item("new", "fn", "Widget::new", 6, 7, 9),
-                ]),
-            ),
-            ("src/empty.rs".to_string(), fragment(Vec::new())),
-            (
-                "src/a.rs".to_string(),
-                fragment(vec![item("polish", "fn", "polish", 3, 3, 5)]),
-            ),
-        ];
-        append_rust(&mut g, &fragments);
-
-        let ids: Vec<&str> = g.defs.iter().map(|d| d.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            vec![
-                "App.Existing",
-                "src/b.rs#Widget",
-                "src/b.rs#Widget::new",
-                "src/a.rs#polish"
-            ]
-        );
-        assert_eq!(g.stats.def_count, 4);
-        assert_eq!(g.stats.file_count, 4);
-
-        let new = &g.defs[2];
-        assert_eq!(
-            (new.name.as_str(), new.namespace.as_str(), new.kind.as_str()),
-            ("new", "src/b.rs#Widget", "fn")
-        );
-        assert_eq!((new.line, new.end_line), (6, 9));
-        assert!(new.methods.is_empty());
-
-        let names: Vec<(&str, &str, &str, usize, &str)> = g
-            .names
-            .iter()
-            .map(|n| {
+        crate::test_process::run_test(None, || {
+            let mut g = empty_graph();
+            g.defs.push(Def {
+                id: "App.Existing".into(),
+                name: "Existing".into(),
+                namespace: "App".into(),
+                kind: "class".into(),
+                file: "src/Existing.cs".into(),
+                line: 1,
+                methods: Vec::new(),
+                test_methods: Vec::new(),
+                also_in: Vec::new(),
+                end_line: 3,
+                local: false,
+                extent: Default::default(),
+            });
+            g.stats.def_count = 1;
+            g.stats.file_count = 1;
+            let fragments = vec![
                 (
-                    n.name.as_str(),
-                    n.kind.as_str(),
-                    n.file.as_str(),
-                    n.line,
-                    n.owner.as_str(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                ("Widget", "struct", "src/b.rs", 2, ""),
-                ("new", "fn", "src/b.rs", 7, ""),
-                ("polish", "fn", "src/a.rs", 3, ""),
-            ]
-        );
+                    "src/b.rs".to_string(),
+                    fragment(vec![
+                        item("Widget", "struct", "Widget", 1, 2, 4),
+                        item("new", "fn", "Widget::new", 6, 7, 9),
+                    ]),
+                ),
+                ("src/empty.rs".to_string(), fragment(Vec::new())),
+                (
+                    "src/a.rs".to_string(),
+                    fragment(vec![item("polish", "fn", "polish", 3, 3, 5)]),
+                ),
+            ];
+            append_rust(&mut g, &fragments);
+
+            let ids: Vec<&str> = g.defs.iter().map(|d| d.id.as_str()).collect();
+            assert_eq!(
+                ids,
+                vec![
+                    "App.Existing",
+                    "src/b.rs#Widget",
+                    "src/b.rs#Widget::new",
+                    "src/a.rs#polish"
+                ]
+            );
+            assert_eq!(g.stats.def_count, 4);
+            assert_eq!(g.stats.file_count, 4);
+
+            let new = &g.defs[2];
+            assert_eq!(
+                (new.name.as_str(), new.namespace.as_str(), new.kind.as_str()),
+                ("new", "src/b.rs#Widget", "fn")
+            );
+            assert_eq!((new.line, new.end_line), (6, 9));
+            assert!(new.methods.is_empty());
+
+            let names: Vec<(&str, &str, &str, usize, &str)> = g
+                .names
+                .iter()
+                .map(|n| {
+                    (
+                        n.name.as_str(),
+                        n.kind.as_str(),
+                        n.file.as_str(),
+                        n.line,
+                        n.owner.as_str(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                names,
+                vec![
+                    ("Widget", "struct", "src/b.rs", 2, ""),
+                    ("new", "fn", "src/b.rs", 7, ""),
+                    ("polish", "fn", "src/a.rs", 3, ""),
+                ]
+            );
+        })
     }
 
     #[test]
     fn a_def_serializes_in_the_shared_shape() {
-        let mut g = empty_graph();
-        append_rust(
-            &mut g,
-            &[(
-                "src/a.rs".to_string(),
-                fragment(vec![item("oil", "fn", "cabinet::Hinge::oil", 4, 5, 7)]),
-            )],
-        );
-        assert_eq!(
-            serde_json::to_string(&g.defs[0]).unwrap(),
-            r#"{"id":"src/a.rs#cabinet::Hinge::oil","name":"oil","namespace":"src/a.rs#cabinet::Hinge","kind":"fn","file":"src/a.rs","line":4,"methods":[],"endLine":7}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&g.names[0]).unwrap(),
-            r#"{"name":"oil","kind":"fn","file":"src/a.rs","line":5}"#
-        );
+        crate::test_process::run_test(None, || {
+            let mut g = empty_graph();
+            append_rust(
+                &mut g,
+                &[(
+                    "src/a.rs".to_string(),
+                    fragment(vec![item("oil", "fn", "cabinet::Hinge::oil", 4, 5, 7)]),
+                )],
+            );
+            assert_eq!(
+                serde_json::to_string(&g.defs[0]).unwrap(),
+                r#"{"id":"src/a.rs#cabinet::Hinge::oil","name":"oil","namespace":"src/a.rs#cabinet::Hinge","kind":"fn","file":"src/a.rs","line":4,"methods":[],"endLine":7}"#
+            );
+            assert_eq!(
+                serde_json::to_string(&g.names[0]).unwrap(),
+                r#"{"name":"oil","kind":"fn","file":"src/a.rs","line":5}"#
+            );
+        })
     }
 }

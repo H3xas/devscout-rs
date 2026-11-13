@@ -9,7 +9,7 @@ would make another ticket's fixture edit invalidate these pins.
 | Tree | What it covers |
 | --- | --- |
 | `csharp/` | A bus stand-in declared locally (no package reference), a publish matched to a registered handler and one that is not, a handler registration, a dependency registration, a constructor-injected parameter resolved to one implementation and one left unresolved, a partial type declared in two files, two same-named statics reached by an unresolved qualifier, an unresolved `using` target, two calls to one target on one line, an extension method called on a receiver of a known type, a parameter typed by a name that two namespaces declare, and a constructor-injected interface with two implementations. |
-| `typescript/` | A `NodeNext` module mode with one specifier that resolves and one that does not, an import, a call, a JSX use and a dispatch, and a `*.spec.ts` file. |
+| `typescript/` | A `NodeNext` module mode with one specifier that resolves and one that does not, an import, a call, a JSX use and a dispatch, a nested local variable, and a `*.spec.ts` file. |
 | `rust/` | A real Cargo package: a trait with an implementation, a member call through the trait, an inline `#[cfg(test)]` module, and a call that two glob imports make ambiguous. |
 | `transport/` | A MassTransit bus over RabbitMQ with a host, a receive endpoint named by a constant, a configured consumer, a formatter argument, a registration, an options binding with values from `appsettings.json`, a send address, and a test-harness substitution in a test project. |
 

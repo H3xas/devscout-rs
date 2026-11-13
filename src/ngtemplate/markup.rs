@@ -39,6 +39,7 @@ pub(super) enum Event {
         line: usize,
         start: usize,
     },
+    Refused(Expression),
     Block(Block),
     EndBlock,
     Boundary,
@@ -163,31 +164,29 @@ impl Scanner<'_> {
     }
 
     fn interpolation(&mut self) -> bool {
-        let start = self.i + 2;
-        let line = self.line;
-        let Some(close) = blocks::delimiter(self.text, start, b'}') else {
+        let Some(claim) = super::interpolation::claim(self.text, self.i, self.line, None) else {
             self.invalid("unclosed-or-ambiguous-interpolation");
             return false;
         };
-        if self.bytes.get(close + 1) != Some(&b'}') {
-            self.invalid("unclosed-or-ambiguous-interpolation");
-            return false;
+        if claim.refused {
+            self.events.push(Event::Refused(claim.expression));
+        } else {
+            let expr = claim.expression;
+            if expr.text.starts_with('{')
+                || expr.text.as_bytes().windows(2).any(|w| {
+                    w[0] == b'<' && (w[1].is_ascii_alphabetic() || matches!(w[1], b'/' | b'!'))
+                })
+            {
+                self.invalid("unclosed-or-ambiguous-interpolation");
+                return false;
+            }
+            self.events.push(Event::Interp {
+                expr: expr.text,
+                line: expr.line,
+                start: expr.start,
+            });
         }
-        let expr = &self.text[start..close];
-        if expr.starts_with('{')
-            || expr.as_bytes().windows(2).any(|w| {
-                w[0] == b'<' && (w[1].is_ascii_alphabetic() || matches!(w[1], b'/' | b'!'))
-            })
-        {
-            self.invalid("unclosed-or-ambiguous-interpolation");
-            return false;
-        }
-        self.events.push(Event::Interp {
-            expr: expr.to_string(),
-            line,
-            start,
-        });
-        self.advance_to(close + 2);
+        self.advance_to(claim.end);
         true
     }
 
@@ -489,26 +488,29 @@ impl Scanner<'_> {
     }
 }
 
-/// Every `{{ }}` in `text` with the line its expression starts on, or the
-/// line of an opening `{{` that never closes; the scan stops there.
-pub(super) fn interpolations(text: &str, first_line: usize) -> Vec<Result<Expression, usize>> {
+pub(super) fn interpolations(text: &str, first_line: usize) -> Vec<Result<Expression, Expression>> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
+    let cursor = super::entities::Cursor::new(text, first_line);
     let mut i = 0;
     let mut line = first_line;
     while let Some(open) = find(bytes, i, b"{{") {
         line += newlines(&bytes[i..open]);
-        let Some(close) = blocks::delimiter(text, open + 2, b'}') else {
-            out.push(Err(line));
-            return out;
+        let Some(claim) = super::interpolation::claim(text, open, line, Some(&cursor)) else {
+            out.push(Err(Expression::at(&text[open..], open, line)));
+            break;
         };
-        if bytes.get(close + 1) != Some(&b'}') || bytes.get(open + 2) == Some(&b'{') {
-            out.push(Err(line));
-            return out;
+        if !claim.refused && bytes.get(open + 2) == Some(&b'{') {
+            out.push(Err(Expression::at(&text[open..], open, line)));
+            break;
         }
-        out.push(Ok(Expression::at(&text[open + 2..close], open + 2, line)));
-        line += newlines(&bytes[open..close]);
-        i = close + 2;
+        line += newlines(&bytes[open..claim.end]);
+        i = claim.end;
+        out.push(if claim.refused {
+            Err(claim.expression)
+        } else {
+            Ok(claim.expression)
+        });
     }
     out
 }

@@ -312,3 +312,125 @@ fn stage3_extension_methods_key_is_absent_when_the_type_declares_none() {
         "pre-stage-3 bytes preserved"
     );
 }
+
+#[test]
+fn lossy_call_arguments_ac_1_retained_values_keep_the_clean_argument_count() {
+    for bytes in [
+        b"class C { void Run() { Ledger.Post(\xff\xfe1); Ledger.Post(2); } }".as_slice(),
+        b"class C {\r\n void Run() {\r\n Ledger.Post(\xfe7);\r\n Ledger.Post(8);\r\n }\r\n}"
+            .as_slice(),
+    ] {
+        let source = String::from_utf8_lossy(bytes);
+        let clean = source.replace('\u{fffd}', "");
+        let expected = member_arg_counts(&extract_src(&clean));
+        assert_eq!(expected.len(), 2);
+        assert!(expected.iter().all(|(_, n)| *n == Some(1)));
+        assert_eq!(member_arg_counts(&extract_src(&source)), expected);
+    }
+}
+
+#[test]
+fn lossy_call_arguments_ac_2_call_shapes_keep_only_their_owned_arguments() {
+    let source = String::from_utf8_lossy(b"class C { void Run(Ledger Ledger) {\nvar l = new Ledger(\xff);\nLedger?.Post(\xff);\nLedger.Post<int>(\xff);\nOuter(Inner(\xff));\nC.Outer(C.Inner(\xff));\nLedger.Post(\xff1, /* between */ \xfe2);\nLedger.Post(/* empty */);\nC.Outer(Ledger.Value);\n} }");
+    let clean = extract_src(&source.replace('\u{fffd}', ""));
+    let damaged = extract_src(&source);
+    let expected = member_arg_counts(&clean);
+    assert_eq!(
+        expected,
+        vec![
+            ("Ledger.Post".into(), Some(0)),
+            ("Ledger.Post".into(), Some(0)),
+            ("C.Outer".into(), Some(1)),
+            ("C.Inner".into(), Some(0)),
+            ("Ledger.Post".into(), Some(2)),
+            ("Ledger.Post".into(), Some(0)),
+            ("C.Outer".into(), Some(1)),
+            ("Ledger.Value".into(), None),
+        ]
+    );
+    assert_eq!(member_arg_counts(&damaged), expected);
+    let types = |e: &Extraction| {
+        e.refs
+            .iter()
+            .filter(|r| r.kind == "uses-type")
+            .map(|r| (r.name.clone(), r.line))
+            .collect::<Vec<_>>()
+    };
+    assert!(types(&clean)
+        .iter()
+        .any(|(name, line)| name == "Ledger" && *line == 2));
+    assert_eq!(types(&damaged), types(&clean));
+}
+
+#[test]
+fn lossy_call_arguments_ac_2_type_and_lambda_facts_share_the_counted_positions() {
+    let source = String::from_utf8_lossy(
+        b"class C { void Run() => this.Take(\xff1, \xfe x => x + 1, \xff\xfe\"ok\"); }",
+    );
+    let clean = extract_src(&source.replace('\u{fffd}', ""));
+    let damaged = extract_src(&source);
+    let call = |e: Extraction| {
+        e.refs
+            .into_iter()
+            .find(|r| r.member.as_deref() == Some("Take"))
+            .unwrap()
+    };
+    let expected = call(clean);
+    let actual = call(damaged);
+    assert_eq!(expected.arg_count, Some(3));
+    assert_eq!(expected.arg_types.as_ref().unwrap().len(), 3);
+    assert_eq!(expected.lambda_arg_arity, Some(vec![None, Some(1), None]));
+    assert_eq!(actual.arg_count, expected.arg_count);
+    assert_eq!(actual.arg_types, expected.arg_types);
+    assert_eq!(actual.lambda_arg_arity, expected.lambda_arg_arity);
+    assert_eq!(actual.lambda_arg_shape, expected.lambda_arg_shape);
+}
+
+#[test]
+fn lossy_call_arguments_ac_5_valid_unicode_and_callee_adjacent_bytes_keep_their_facts() {
+    let source = "class C { void Run() { Ledger.Post\u{fffd}(3); Ledger.Post(\"日本語�\"); Ledger.Post(4); } }";
+    assert_eq!(
+        member_arg_counts(&extract_src(source)),
+        vec![
+            ("Ledger.Post".into(), Some(1)),
+            ("Ledger.Post".into(), Some(1)),
+            ("Ledger.Post".into(), Some(1)),
+        ]
+    );
+}
+
+#[test]
+fn lossy_call_arguments_ac_2_constructor_and_bare_nested_lists_keep_direct_nodes() {
+    use super::super::text::{csharp_arguments, named_children, new_parser};
+
+    let source = "class C { void Run() { new Ledger(�); Ledger?.Post(�); Ledger.Post<int>(�); Outer(Inner(�)); C.Outer(C.Inner(�)); } }";
+    let tree = new_parser().parse(source, None).unwrap();
+    let mut pending = vec![tree.root_node()];
+    let mut selected = Vec::new();
+    while let Some(node) = pending.pop() {
+        if node.kind() == "argument_list" {
+            selected.push(
+                csharp_arguments(node)
+                    .into_iter()
+                    .map(|arg| {
+                        assert_eq!(arg.parent().unwrap().id(), node.id());
+                        &source[arg.byte_range()]
+                    })
+                    .collect::<Vec<_>>(),
+            );
+        }
+        pending.extend(named_children(node).into_iter().rev());
+    }
+    assert_eq!(
+        selected,
+        vec![
+            vec![],
+            vec![],
+            vec![],
+            vec!["Inner(�)"],
+            vec![],
+            vec!["C.Inner(�)"],
+            vec![],
+        ]
+    );
+}

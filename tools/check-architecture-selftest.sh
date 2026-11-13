@@ -2,14 +2,16 @@
 set -eu
 
 checker=$(CDPATH='' cd "$(dirname "$0")" && pwd)/check-architecture.sh
-scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' 0
-trap 'exit 1' HUP INT TERM
+cd "$(dirname "$checker")/.."
+. tools/test-temp.sh
+scratch=$work
 runs=0
+fixtures=0
 
 check() {
   wanted=$1
-  diagnostic=$2
+  diagnostic=$(python3 -c 'import sys; print(ascii(sys.argv[1])[1:-1])' "$2")
+  git -C "$tree" add -A
   status=0
   sh "$tree/tools/check-architecture.sh" > "$scratch/output" 2>&1 || status=$?
   runs=$((runs + 1))
@@ -26,12 +28,17 @@ check() {
 
 fresh() {
   label=$1
-  tree=$(mktemp -d "$scratch/tree.XXXXXX")
+  fixtures=$((fixtures + 1))
+  tree="$scratch/tree.$fixtures"
+  mkdir "$tree"
   mkdir -p "$tree/tools" "$tree/src/nested" "$tree/tests/sample/deep" \
     "$tree/tests/data" "$tree/fixtures/sample/deep"
   cp "$checker" "$tree/tools/check-architecture.sh"
+  cp "$(dirname "$checker")/check-architecture.py" "$(dirname "$checker")/preflight_input.py" "$tree/tools/"
+  git -C "$tree" init -q
   touch "$tree/src/nested/item.rs" "$tree/tests/sample.rs" \
     "$tree/tests/sample/deep/child.rs" "$tree/fixtures/sample/deep/child.rs"
+  touch "$tree/tests/data/.keep"
   cat > "$tree/ARCHITECTURE.md" <<'EOF'
 # Architecture
 
@@ -141,13 +148,14 @@ for mutation in responsibility invariant no-leading-pipe no-trailing-pipe missin
   esac
   case "$mutation" in
     missing-map) check 2 'ARCHITECTURE.md' ;;
-    missing-root) check 1 'cannot inventory src' ;;
+    missing-root) check 2 'cannot inventory src' ;;
     *) check 1 'invalid architecture row' ;;
   esac
 done
 
 fresh 'root-named immediate folders'
 mkdir -p "$tree/tests/tests/deep" "$tree/fixtures/fixtures/deep"
+touch "$tree/tests/tests/deep/.keep" "$tree/fixtures/fixtures/deep/.keep"
 printf '| `tests/tests/` | Split tests. | Only the immediate folder has a row. |\n| `fixtures/fixtures/` | Fixture tree. | Nested folders need no row. |\n' >> "$tree/ARCHITECTURE.md"
 check 0 'exactly one row'
 

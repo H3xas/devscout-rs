@@ -14,6 +14,7 @@ fn why_of(kind: &str) -> Why {
     match kind {
         "call" => Why::Call,
         "jsx-use" => Why::JsxUse,
+        "value-use" => Why::ValueUse,
         "dispatch" => Why::Dispatch,
         _ => Why::Import,
     }

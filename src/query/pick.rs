@@ -100,7 +100,12 @@ pub fn pick_refs(
         PickedSeed::Type(id) => {
             build_refs_model(index, id, out, cap, inbound_cap, outbound_cap, all_out)
         }
-        PickedSeed::Member(c) => match member_refs_for_candidate(index, c, inbound_cap) {
+        PickedSeed::Member(c) => match member_refs_for_candidate(
+            index,
+            c,
+            inbound_cap,
+            if all_out { usize::MAX } else { inbound_cap },
+        ) {
             Some(MemberRefsOutcome::Models(models)) => RefsResult::Members(models),
             Some(MemberRefsOutcome::Ambiguous(candidates)) => {
                 RefsResult::MemberAmbiguous(candidates)
@@ -192,6 +197,7 @@ fn member_refs_for_candidate(
     index: &GraphIndex,
     c: &MemberCandidate,
     inbound_cap: usize,
+    possible_cap: usize,
 ) -> Option<MemberRefsOutcome> {
     let owners = exact_member_owner(index, &c.name, &c.owner)
         .into_iter()
@@ -202,6 +208,7 @@ fn member_refs_for_candidate(
         &c.name,
         owners,
         inbound_cap,
+        possible_cap,
         &mut LineCache::new(),
     )
 }

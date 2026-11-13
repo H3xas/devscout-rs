@@ -257,107 +257,126 @@ fn verify_defects(
 
 #[test]
 fn support_matrix_mutation_ac_3_missing_text_anchor_fails_construction() {
-    precondition_failure(|| {
-        checked_replace("{}", "version", "extra");
-    });
+    crate::test_process::run_test(None, || {
+        precondition_failure(|| {
+            checked_replace("{}", "version", "extra");
+        });
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_identical_replacement_fails_construction() {
-    precondition_failure(|| {
-        checked_replace("version", "version", "version");
-    });
+    crate::test_process::run_test(None, || {
+        precondition_failure(|| {
+            checked_replace("version", "version", "version");
+        });
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_empty_anchor_fails_construction() {
-    precondition_failure(|| {
-        checked_replace("{}", "", "extra");
-    });
+    crate::test_process::run_test(None, || {
+        precondition_failure(|| {
+            checked_replace("{}", "", "extra");
+        });
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_unchanged_json_fails_despite_whitespace() {
-    precondition_failure(|| {
-        mutate_json("{ \"version\" : \"0.11.0\" }", |_| {});
-    });
+    crate::test_process::run_test(None, || {
+        precondition_failure(|| {
+            mutate_json("{ \"version\" : \"0.11.0\" }", |_| {});
+        });
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_unchanged_field_fails_construction() {
-    precondition_failure(|| {
-        replace_value(&mut json!("beta"), json!("beta"));
-    });
+    crate::test_process::run_test(None, || {
+        precondition_failure(|| {
+            replace_value(&mut json!("beta"), json!("beta"));
+        });
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_malformed_and_wrongly_shaped_seeds_fail_construction() {
-    for seed in ["{", "[]", "null", "1", "\"matrix\""] {
-        for defect in disk_defects() {
-            precondition_failure(|| {
-                defect.apply(seed);
-            });
+    crate::test_process::run_test(None, || {
+        for seed in ["{", "[]", "null", "1", "\"matrix\""] {
+            for defect in disk_defects() {
+                precondition_failure(|| {
+                    defect.apply(seed);
+                });
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_absent_structural_targets_fail_construction() {
-    for defect in disk_defects() {
-        let seed = if matches!(defect, Defect::UnknownKey(_)) {
-            "{\"extra\":1}"
-        } else {
-            "{}"
-        };
-        precondition_failure(|| {
-            defect.apply(seed);
-        });
-    }
+    crate::test_process::run_test(None, || {
+        for defect in disk_defects() {
+            let seed = if matches!(defect, Defect::UnknownKey(_)) {
+                "{\"extra\":1}"
+            } else {
+                "{}"
+            };
+            precondition_failure(|| {
+                defect.apply(seed);
+            });
+        }
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_wrong_target_shapes_fail_construction() {
-    for (defect, seed) in [
-        (
-            Defect::UnknownLevel,
-            json!({"languages": [{"id": "csharp", "level": false}]}),
-        ),
-        (
-            Defect::UnknownStatus,
-            json!({"groups": [{"id": "query", "rows": [{"id": "find", "cells": {"csharp": {"status": 1}}}]}]}),
-        ),
-        (
-            Defect::UnknownModifier,
-            json!({"groups": [{"id": "relationships", "rows": [{"id": "bus-hop", "cells": {"csharp": {"modifiers": "candidate"}}}]}]}),
-        ),
-        (
-            Defect::DuplicateInputId,
-            json!({"supporting_inputs": [[], null, 1]}),
-        ),
-        (Defect::DuplicateVersion, json!({"version": 11})),
-    ] {
-        precondition_failure(|| {
-            defect.apply(&seed.to_string());
-        });
-    }
+    crate::test_process::run_test(None, || {
+        for (defect, seed) in [
+            (
+                Defect::UnknownLevel,
+                json!({"languages": [{"id": "csharp", "level": false}]}),
+            ),
+            (
+                Defect::UnknownStatus,
+                json!({"groups": [{"id": "query", "rows": [{"id": "find", "cells": {"csharp": {"status": 1}}}]}]}),
+            ),
+            (
+                Defect::UnknownModifier,
+                json!({"groups": [{"id": "relationships", "rows": [{"id": "bus-hop", "cells": {"csharp": {"modifiers": "candidate"}}}]}]}),
+            ),
+            (
+                Defect::DuplicateInputId,
+                json!({"supporting_inputs": [[], null, 1]}),
+            ),
+            (Defect::DuplicateVersion, json!({"version": 11})),
+        ] {
+            precondition_failure(|| {
+                defect.apply(&seed.to_string());
+            });
+        }
+    })
 }
 
 #[test]
 fn support_matrix_mutation_ac_3_duplicate_id_targets_the_descriptor() {
-    let seed = json!({
-        "groups": [{ "id": "xaml-markup" }],
-        "supporting_inputs": [{ "id": "xaml-markup", "name": "Markup" }],
+    crate::test_process::run_test(None, || {
+        let seed = json!({
+            "groups": [{ "id": "xaml-markup" }],
+            "supporting_inputs": [{ "id": "xaml-markup", "name": "Markup" }],
+        })
+        .to_string();
+        let changed = Defect::DuplicateInputId.apply(&seed);
+        assert!(
+            changed.contains("\"groups\":[{\"id\":\"xaml-markup\"}]"),
+            "{changed}"
+        );
+        assert!(
+            changed
+                .contains("\"supporting_inputs\":[{\"id\":\"xaml-markup\",\"id\":\"xaml-markup\""),
+            "{changed}"
+        );
     })
-    .to_string();
-    let changed = Defect::DuplicateInputId.apply(&seed);
-    assert!(
-        changed.contains("\"groups\":[{\"id\":\"xaml-markup\"}]"),
-        "{changed}"
-    );
-    assert!(
-        changed.contains("\"supporting_inputs\":[{\"id\":\"xaml-markup\",\"id\":\"xaml-markup\""),
-        "{changed}"
-    );
 }
 
 fn precondition_failure(mutate: impl FnOnce() + std::panic::UnwindSafe) {

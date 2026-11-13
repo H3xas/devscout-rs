@@ -201,28 +201,34 @@ mod sha256 {
 
         #[test]
         fn empty_string_vector() {
-            assert_eq!(
-                digest_hex(b""),
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-            );
+            crate::test_process::run_test(None, || {
+                assert_eq!(
+                    digest_hex(b""),
+                    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                );
+            })
         }
 
         #[test]
         fn abc_vector() {
-            assert_eq!(
-                digest_hex(b"abc"),
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-            );
+            crate::test_process::run_test(None, || {
+                assert_eq!(
+                    digest_hex(b"abc"),
+                    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+                );
+            })
         }
 
         #[test]
         fn two_block_vector() {
-            // NIST's standard 448-bit multi-block vector.
-            let input = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-            assert_eq!(
-                digest_hex(input),
-                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-            );
+            crate::test_process::run_test(None, || {
+                // NIST's standard 448-bit multi-block vector.
+                let input = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+                assert_eq!(
+                    digest_hex(input),
+                    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+                );
+            })
         }
     }
 }
@@ -304,14 +310,18 @@ mod civil_tests {
 
     #[test]
     fn epoch_day_zero_is_1970_01_01() {
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        crate::test_process::run_test(None, || {
+            assert_eq!(civil_from_days(0), (1970, 1, 1));
+        })
     }
 
     #[test]
     fn known_date_2026_08_15() {
-        // Days from 1970-01-01 to 2026-08-15 (verified via
-        // `datetime.date(2026,8,15) - datetime.date(1970,1,1)`).
-        assert_eq!(civil_from_days(20680), (2026, 8, 15));
+        crate::test_process::run_test(None, || {
+            // Days from 1970-01-01 to 2026-08-15 (verified via
+            // `datetime.date(2026,8,15) - datetime.date(1970,1,1)`).
+            assert_eq!(civil_from_days(20680), (2026, 8, 15));
+        })
     }
 }
 

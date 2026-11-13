@@ -128,88 +128,99 @@ fn ordinary_matrix(expression: &str, generic: bool) {
 
 #[test]
 fn duplicate_member_access_ac_1_declaration_names_and_arity() {
-    for member in ["int Member;", "int Member { get; }"] {
-        let private = declaration(&format!("private {member}"), false);
-        let absent = declaration("public int Other;", false);
-        let public = declaration(&format!("public {member}"), false);
-        let generic = declaration(&format!("public {member}"), true);
-        for reverse in [false, true] {
-            for sibling in [&absent, &generic, &public] {
-                let mut sources = vec![("A.cs", private.as_str()), ("B.cs", sibling.as_str())];
-                if reverse {
-                    sources.reverse();
-                }
-                let index = build_def_index(&fragments_for(&sources));
-                let idx = index.qualified_name_and_arity_to_def[&("Dup.Box".into(), 0)];
-                let r = member_ref("Box", Some("x"), "Member", "Dup");
-                assert_eq!(
-                    private_member_inaccessible(&index, idx, &r),
-                    sibling != &public
-                );
-                assert!(index.member_lists[idx]
-                    .private_members
-                    .contains(&"Member".into()));
-                assert_eq!(
-                    index.member_lists[idx]
-                        .accessible_members
-                        .contains("Member"),
-                    sibling == &public
-                );
-                assert_eq!(index.defs.len(), if sibling == &generic { 2 } else { 1 });
-                if sibling == &generic {
-                    let generic_idx = index.qualified_name_and_arity_to_def[&("Dup.Box".into(), 1)];
-                    assert!(!private_member_inaccessible(&index, generic_idx, &r));
+    crate::test_process::run_test(None, || {
+        for member in ["int Member;", "int Member { get; }"] {
+            let private = declaration(&format!("private {member}"), false);
+            let absent = declaration("public int Other;", false);
+            let public = declaration(&format!("public {member}"), false);
+            let generic = declaration(&format!("public {member}"), true);
+            for reverse in [false, true] {
+                for sibling in [&absent, &generic, &public] {
+                    let mut sources = vec![("A.cs", private.as_str()), ("B.cs", sibling.as_str())];
+                    if reverse {
+                        sources.reverse();
+                    }
+                    let index = build_def_index(&fragments_for(&sources));
+                    let idx = index.qualified_name_and_arity_to_def[&("Dup.Box".into(), 0)];
+                    let r = member_ref("Box", Some("x"), "Member", "Dup");
+                    assert_eq!(
+                        private_member_inaccessible(&index, idx, &r),
+                        sibling != &public
+                    );
+                    assert!(index.member_lists[idx]
+                        .private_members
+                        .contains(&"Member".into()));
+                    assert_eq!(
+                        index.member_lists[idx]
+                            .accessible_members
+                            .contains("Member"),
+                        sibling == &public
+                    );
+                    assert_eq!(index.defs.len(), if sibling == &generic { 2 } else { 1 });
+                    if sibling == &generic {
+                        let generic_idx =
+                            index.qualified_name_and_arity_to_def[&("Dup.Box".into(), 1)];
+                        assert!(!private_member_inaccessible(&index, generic_idx, &r));
+                    }
                 }
             }
         }
-    }
+    })
 }
 
 #[test]
 fn duplicate_member_access_ac_2_ordinary_reader_matrix() {
-    ordinary_matrix("x.Member", false);
+    crate::test_process::run_test(None, || {
+        ordinary_matrix("x.Member", false);
+    })
 }
 
 #[test]
 fn duplicate_member_access_ac_3_property_hop_matrix() {
-    ordinary_matrix("holder.Box.Member", false);
+    crate::test_process::run_test(None, || {
+        ordinary_matrix("holder.Box.Member", false);
+    })
 }
 
 #[test]
 fn duplicate_member_access_ac_4_base_closure_qualifier_matrix() {
-    for (expression, generic) in [
-        ("Derived.Member", false),
-        ("Dup.Derived.Member", false),
-        ("Derived<int>.Member", true),
-        ("Dup.Derived<int>.Member", true),
-    ] {
-        ordinary_matrix(expression, generic);
-    }
+    crate::test_process::run_test(None, || {
+        for (expression, generic) in [
+            ("Derived.Member", false),
+            ("Dup.Derived.Member", false),
+            ("Derived<int>.Member", true),
+            ("Dup.Derived<int>.Member", true),
+        ] {
+            ordinary_matrix(expression, generic);
+        }
+    })
 }
 
 #[test]
 fn duplicate_member_access_ac_5_explicit_properties_do_not_expose_private_names() {
-    for (expression, generic) in [
-        ("x.Member", false),
-        ("holder.Box.Member", false),
-        ("Dup.Derived.Member", false),
-        ("Derived<int>.Member", true),
-    ] {
-        let modifier = if expression.contains("Derived") {
-            "static "
-        } else {
-            ""
-        };
-        let private = declaration(&format!("private {modifier}int Member {{ get; }}"), generic);
-        for body in [
-            "int IFace.Member => 1;",
-            "int IFace.Member => 1; public int Member => 2;",
-            "public int Member => 2; int IFace.Member => 1;",
+    crate::test_process::run_test(None, || {
+        for (expression, generic) in [
+            ("x.Member", false),
+            ("holder.Box.Member", false),
+            ("Dup.Derived.Member", false),
+            ("Derived<int>.Member", true),
         ] {
-            let explicit = declaration(body, generic);
-            for (a, b) in [(&private, &explicit), (&explicit, &private)] {
-                assert_read(a, b, expression, generic, body.contains("public"));
+            let modifier = if expression.contains("Derived") {
+                "static "
+            } else {
+                ""
+            };
+            let private = declaration(&format!("private {modifier}int Member {{ get; }}"), generic);
+            for body in [
+                "int IFace.Member => 1;",
+                "int IFace.Member => 1; public int Member => 2;",
+                "public int Member => 2; int IFace.Member => 1;",
+            ] {
+                let explicit = declaration(body, generic);
+                for (a, b) in [(&private, &explicit), (&explicit, &private)] {
+                    assert_read(a, b, expression, generic, body.contains("public"));
+                }
             }
         }
-    }
+    })
 }

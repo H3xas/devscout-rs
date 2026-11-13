@@ -1,0 +1,2 @@
+function Unused() {}
+send(Unused);

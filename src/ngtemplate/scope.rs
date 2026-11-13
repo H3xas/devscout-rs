@@ -292,12 +292,12 @@ impl Collector {
                         value.start += attr.value_start;
                         self.site(value, false, Interpolation);
                     }
-                    Err(at) => {
-                        self.uncertain = Some("ambiguous-attribute-interpolation");
-                        self.gap(
-                            &Expression::at(&text, attr.value_start, at),
-                            "attribute-interpolation",
-                        );
+                    Err(mut damaged) => {
+                        if damaged.start + damaged.text.len() == text.len() {
+                            self.uncertain = Some("ambiguous-attribute-interpolation");
+                        }
+                        damaged.start += attr.value_start;
+                        self.gap(&damaged, "attribute-interpolation");
                     }
                 }
             }
@@ -388,6 +388,7 @@ impl Collector {
         }
         match event {
             Event::Boundary => {}
+            Event::Refused(expression) => self.gap(&expression, "interpolation-boundary"),
             Event::Open {
                 tag,
                 attrs,
@@ -574,4 +575,27 @@ fn valid_binding_name(name: &str) -> bool {
         }
     }
     true
+}
+
+impl Analysis {
+    pub(super) fn remap(&mut self, origin: &super::origin::Inline) {
+        for read in &mut self.scan.reads {
+            read.line = origin.line(read.line);
+        }
+        for gap in &mut self.scan.gaps {
+            gap.line = origin.line(gap.line);
+        }
+        for occurrence in &mut self.occurrences {
+            occurrence.start = origin.offset(occurrence.start);
+            occurrence.end = origin.offset(occurrence.end);
+            occurrence.line = origin.line(occurrence.line);
+            if let Some(target) = &mut occurrence.target {
+                origin.span(&mut target.span);
+            }
+        }
+        for refusal in &mut self.refusals {
+            origin.span(&mut refusal.span);
+            refusal.line = origin.line(refusal.line);
+        }
+    }
 }

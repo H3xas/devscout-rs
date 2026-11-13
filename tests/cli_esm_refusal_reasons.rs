@@ -3,14 +3,14 @@
 mod test_process;
 
 use std::fs;
-use std::path::PathBuf;
+use test_process::TestPath;
 
 use serde_json::Value;
 
 struct Project {
-    root: PathBuf,
-    repo: PathBuf,
-    home: PathBuf,
+    _root: TestPath,
+    repo: TestPath,
+    home: TestPath,
 }
 
 impl Project {
@@ -24,7 +24,11 @@ impl Project {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, content).unwrap();
         }
-        let project = Self { root, repo, home };
+        let project = Self {
+            _root: root,
+            repo,
+            home,
+        };
         project.run(&["init", "--no-hooks", "--no-map"]);
         project.run(&["map", "."]);
         project
@@ -52,12 +56,6 @@ impl Project {
             &fs::read_to_string(self.repo.join(".scout/graph/graph.json")).unwrap(),
         )
         .unwrap()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -119,68 +117,72 @@ fn unresolved(graph: &Value, from: &str) -> Vec<(String, String)> {
 // reason and the mode-less fallback keeps its edge.
 #[test]
 fn refused_tsconfig_keeps_the_mode_less_fallback() {
-    let graph = Project::new(&[
-        ("tsconfig.json", r#"{"compilerOptions":"#),
-        ("src/use.mts", "import a from \"./user.service\";\n"),
-        ("src/user.service.ts", "export const a = 1;\n"),
-    ])
-    .graph();
-    assert_eq!(
-        import_targets(&graph, "src/use.mts"),
-        ["src/user.service.ts"],
-        "{graph}"
-    );
-    assert!(
-        graph["unresolved_imports"]
-            .as_array()
-            .map(|rows| rows.iter().all(|row| row["from_file"] != "src/use.mts"))
-            .unwrap_or(true),
-        "{graph}"
-    );
-    assert!(
-        graph["stats"]["ts"]["refused_config"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["file"] == "tsconfig.json" && row["field"] == "document"),
-        "{graph}"
-    );
+    crate::test_process::run_test(None, || {
+        let graph = Project::new(&[
+            ("tsconfig.json", r#"{"compilerOptions":"#),
+            ("src/use.mts", "import a from \"./user.service\";\n"),
+            ("src/user.service.ts", "export const a = 1;\n"),
+        ])
+        .graph();
+        assert_eq!(
+            import_targets(&graph, "src/use.mts"),
+            ["src/user.service.ts"],
+            "{graph}"
+        );
+        assert!(
+            graph["unresolved_imports"]
+                .as_array()
+                .map(|rows| rows.iter().all(|row| row["from_file"] != "src/use.mts"))
+                .unwrap_or(true),
+            "{graph}"
+        );
+        assert!(
+            graph["stats"]["ts"]["refused_config"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["file"] == "tsconfig.json" && row["field"] == "document"),
+            "{graph}"
+        );
+    })
 }
 
 #[test]
 fn esm_refusal_reasons_ac_6_graph_reports_the_reasons() {
-    let graph = workspace().graph();
-    let mut targets = import_targets(&graph, FROM);
-    targets.sort();
-    assert_eq!(targets, ["lib/bar.ts", "src/user.service.ts"], "{graph}");
-    let mut refused = unresolved(&graph, FROM);
-    refused.sort();
-    assert_eq!(
-        refused,
-        [
-            (
-                "./user.service".to_string(),
-                "esm-extension-required".to_string()
-            ),
-            (
-                "./v1.2".to_string(),
-                "directory-import-not-allowed".to_string()
-            ),
-            ("@lib/bar".to_string(), "esm-extension-required".to_string()),
-            (
-                "@lib/foo".to_string(),
-                "directory-import-not-allowed".to_string()
-            ),
-            ("lib/bar".to_string(), "esm-extension-required".to_string()),
-            (
-                "react".to_string(),
-                "bare-package-outside-workspace".to_string()
-            ),
-        ],
-        "{graph}"
-    );
-    let reasons = &graph["stats"]["ts"]["unresolved_import_reasons"];
-    assert_eq!(reasons["esm-extension-required"], 3, "{reasons}");
-    assert_eq!(reasons["directory-import-not-allowed"], 2, "{reasons}");
-    assert_eq!(reasons["bare-package-outside-workspace"], 1, "{reasons}");
+    crate::test_process::run_test(None, || {
+        let graph = workspace().graph();
+        let mut targets = import_targets(&graph, FROM);
+        targets.sort();
+        assert_eq!(targets, ["lib/bar.ts", "src/user.service.ts"], "{graph}");
+        let mut refused = unresolved(&graph, FROM);
+        refused.sort();
+        assert_eq!(
+            refused,
+            [
+                (
+                    "./user.service".to_string(),
+                    "esm-extension-required".to_string()
+                ),
+                (
+                    "./v1.2".to_string(),
+                    "directory-import-not-allowed".to_string()
+                ),
+                ("@lib/bar".to_string(), "esm-extension-required".to_string()),
+                (
+                    "@lib/foo".to_string(),
+                    "directory-import-not-allowed".to_string()
+                ),
+                ("lib/bar".to_string(), "esm-extension-required".to_string()),
+                (
+                    "react".to_string(),
+                    "bare-package-outside-workspace".to_string()
+                ),
+            ],
+            "{graph}"
+        );
+        let reasons = &graph["stats"]["ts"]["unresolved_import_reasons"];
+        assert_eq!(reasons["esm-extension-required"], 3, "{reasons}");
+        assert_eq!(reasons["directory-import-not-allowed"], 2, "{reasons}");
+        assert_eq!(reasons["bare-package-outside-workspace"], 1, "{reasons}");
+    })
 }

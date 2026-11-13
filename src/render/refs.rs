@@ -12,11 +12,23 @@ use super::ts_tables;
 // reaches that verb too.
 fn refs_head_line(model: &query::RefsModel) -> String {
     let (total, shown) = query::inbound_reference_counts(&model.inbound);
+    let label = if model.interface_callers.is_empty() {
+        "inbound"
+    } else {
+        "direct inbound"
+    };
+    let possible = if model.interface_callers.is_empty() {
+        String::new()
+    } else {
+        let (total, shown, _) = model.possible_caller_counts();
+        count_suffix("possible callers", total, shown)
+    };
     format!(
-        "{}  ({}){}",
+        "{}  ({}){}{}",
         crate::repo_path::human_identifier(&model.id),
         model.kind,
-        count_suffix("inbound", total, shown)
+        count_suffix(label, total, shown),
+        possible
     )
 }
 
@@ -313,6 +325,8 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
             model.manifest_gap
         ));
     }
+    interface_caller_blocks(&mut out, model, false);
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
 }
 
@@ -544,5 +558,58 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
     out.push(format!(
         "summary: edges={edges} shown={shown} dropped={dropped} ambiguous={ambiguous}{gap}"
     ));
+    interface_caller_blocks(&mut out, model, true);
+    query::reference_coverage::text(model, &mut out);
     out.join("\n")
+}
+
+fn interface_caller_blocks(out: &mut Vec<String>, model: &query::RefsModel, compact: bool) {
+    if model.interface_callers.is_empty() {
+        return;
+    }
+    for group in &model.interface_callers {
+        out.push(format!(
+            "interface member: {}",
+            crate::repo_path::human_identifier(&group.interface_member)
+        ));
+        out.push(format!(
+            "  def: {}",
+            group
+                .sites
+                .iter()
+                .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
+                .collect::<Vec<_>>()
+                .join("  ")
+        ));
+        let t = &group.callers;
+        out.push(format!(
+            "  possible callers: total={} shown={} dropped={}",
+            t.total,
+            t.rows.len(),
+            t.dropped
+        ));
+        if compact {
+            compact_block(
+                out,
+                "possible:uses-member",
+                Some(t),
+                |r| &r.file,
+                |r| format!("{}{}", r.line, compact_marker(r.heuristic, r.tier)),
+            );
+        } else {
+            for r in &t.rows {
+                out.push(format!(
+                    "    {}:{}  possible uses-member{}{}",
+                    crate::repo_path::human_path(&r.file),
+                    r.line,
+                    heuristic_suffix(r.heuristic, r.tier),
+                    source_suffix(&r.source)
+                ));
+            }
+        }
+    }
+    let (total, shown, dropped) = model.possible_caller_counts();
+    out.push(format!(
+        "possible callers summary: total={total} shown={shown} dropped={dropped}"
+    ));
 }

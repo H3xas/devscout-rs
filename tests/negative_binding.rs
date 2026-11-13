@@ -283,8 +283,8 @@ fn source_line(case: &Case) -> Result<String, String> {
 
 #[derive(Clone, Debug)]
 struct Workspace {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Workspace {
@@ -338,12 +338,6 @@ impl Workspace {
             return Err(format!("{}: no 'defs' and 'edges' arrays", path.display()));
         }
         Ok(graph)
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -808,205 +802,213 @@ fn identifiers(line: &str) -> Vec<String> {
 
 #[test]
 fn negative_binding_ac_1_manifest_shape() {
-    let cases = labels();
-    assert_eq!(cases.len(), 20, "the manifest must declare twenty cases");
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        assert_eq!(cases.len(), 20, "the manifest must declare twenty cases");
 
-    let mut ids = std::collections::BTreeSet::new();
-    let mut sites = std::collections::BTreeSet::new();
-    for case in &cases {
-        assert!(
-            case.id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-            "case '{}' is not a lowercase id",
-            case.id
-        );
-        assert!(
-            ids.insert(case.id.clone()),
-            "duplicate case id '{}'",
-            case.id
-        );
-        assert!(
-            sites.insert((case.file.clone(), case.line)),
-            "two cases share {}:{}",
-            case.file,
-            case.line
-        );
-        let line = source_line(case).unwrap_or_else(|e| panic!("{e}"));
-        assert!(
-            identifiers(&line).iter().any(|token| *token == case.member),
-            "{}:{} does not hold member '{}'",
-            case.file,
-            case.line,
-            case.member
-        );
-        match case.intent {
-            Intent::Resolvable => {
-                assert!(
-                    case.category != "negative",
-                    "case '{}' is resolvable but filed as negative",
-                    case.id
-                );
-                assert!(!case.declaring_type.is_empty());
-                assert!(
-                    !case.plausible_wrong.is_empty(),
-                    "case '{}' names no plausible wrong target",
-                    case.id
-                );
-            }
-            Intent::Negative => {
-                assert_eq!(case.category, "negative", "case '{}'", case.id);
-                assert!(
-                    case.diagnostic.starts_with("CS")
-                        && case.diagnostic[2..].chars().all(|c| c.is_ascii_digit()),
-                    "case '{}' names diagnostic '{}'",
-                    case.id,
-                    case.diagnostic
-                );
-                assert!(
-                    !case.accepted_outcomes.is_empty()
-                        && case
-                            .accepted_outcomes
-                            .iter()
-                            .all(|o| o == "absent" || o == "tiered"),
-                    "case '{}' accepts outcomes {:?}",
-                    case.id,
-                    case.accepted_outcomes
-                );
+        let mut ids = std::collections::BTreeSet::new();
+        let mut sites = std::collections::BTreeSet::new();
+        for case in &cases {
+            assert!(
+                case.id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+                "case '{}' is not a lowercase id",
+                case.id
+            );
+            assert!(
+                ids.insert(case.id.clone()),
+                "duplicate case id '{}'",
+                case.id
+            );
+            assert!(
+                sites.insert((case.file.clone(), case.line)),
+                "two cases share {}:{}",
+                case.file,
+                case.line
+            );
+            let line = source_line(case).unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                identifiers(&line).iter().any(|token| *token == case.member),
+                "{}:{} does not hold member '{}'",
+                case.file,
+                case.line,
+                case.member
+            );
+            match case.intent {
+                Intent::Resolvable => {
+                    assert!(
+                        case.category != "negative",
+                        "case '{}' is resolvable but filed as negative",
+                        case.id
+                    );
+                    assert!(!case.declaring_type.is_empty());
+                    assert!(
+                        !case.plausible_wrong.is_empty(),
+                        "case '{}' names no plausible wrong target",
+                        case.id
+                    );
+                }
+                Intent::Negative => {
+                    assert_eq!(case.category, "negative", "case '{}'", case.id);
+                    assert!(
+                        case.diagnostic.starts_with("CS")
+                            && case.diagnostic[2..].chars().all(|c| c.is_ascii_digit()),
+                        "case '{}' names diagnostic '{}'",
+                        case.id,
+                        case.diagnostic
+                    );
+                    assert!(
+                        !case.accepted_outcomes.is_empty()
+                            && case
+                                .accepted_outcomes
+                                .iter()
+                                .all(|o| o == "absent" || o == "tiered"),
+                        "case '{}' accepts outcomes {:?}",
+                        case.id,
+                        case.accepted_outcomes
+                    );
+                }
             }
         }
-    }
 
-    for category in RESOLVABLE_CATEGORIES {
-        assert_eq!(
-            cases.iter().filter(|c| c.category == *category).count(),
-            4,
-            "category '{category}' must hold four cases"
-        );
-    }
-    let negative: Vec<&Case> = cases
-        .iter()
-        .filter(|c| c.intent == Intent::Negative)
-        .collect();
-    assert_eq!(negative.len(), 4);
-    assert!(negative.iter().any(|c| c.oracle_state == "ambiguous"));
-    assert!(negative.iter().any(|c| c.oracle_state == "inaccessible"));
+        for category in RESOLVABLE_CATEGORIES {
+            assert_eq!(
+                cases.iter().filter(|c| c.category == *category).count(),
+                4,
+                "category '{category}' must hold four cases"
+            );
+        }
+        let negative: Vec<&Case> = cases
+            .iter()
+            .filter(|c| c.intent == Intent::Negative)
+            .collect();
+        assert_eq!(negative.len(), 4);
+        assert!(negative.iter().any(|c| c.oracle_state == "ambiguous"));
+        assert!(negative.iter().any(|c| c.oracle_state == "inaccessible"));
+    })
 }
 
 #[test]
 fn negative_binding_ac_3_oracle_pinned_and_in_agreement() {
-    let text = fixture_text(ORACLE);
-    let doc = oracle_document(&text).unwrap();
-    let identity = oracle_identity(&fixture_text(LABELS)).unwrap();
+    crate::test_process::run_test(None, || {
+        let text = fixture_text(ORACLE);
+        let doc = oracle_document(&text).unwrap();
+        let identity = oracle_identity(&fixture_text(LABELS)).unwrap();
 
-    assert_eq!(
-        doc["dependencyFingerprint"].as_str().unwrap_or(""),
-        identity["dependencyFingerprint"].as_str().unwrap()
-    );
-    let compilations = doc["context"]["envelope"]["compilations"]
-        .as_array()
-        .expect("the document must carry its compilation envelope");
-    assert!(!compilations.is_empty());
-    for compilation in compilations {
-        let versions = &compilation["versions"];
-        for key in ["sdk", "compiler", "engine"] {
-            assert_eq!(
-                versions[key].as_str().unwrap_or(""),
-                identity[key].as_str().unwrap(),
-                "compilation versions.{key} does not match the sealed oracle identity"
-            );
+        assert_eq!(
+            doc["dependencyFingerprint"].as_str().unwrap_or(""),
+            identity["dependencyFingerprint"].as_str().unwrap()
+        );
+        let compilations = doc["context"]["envelope"]["compilations"]
+            .as_array()
+            .expect("the document must carry its compilation envelope");
+        assert!(!compilations.is_empty());
+        for compilation in compilations {
+            let versions = &compilation["versions"];
+            for key in ["sdk", "compiler", "engine"] {
+                assert_eq!(
+                    versions[key].as_str().unwrap_or(""),
+                    identity[key].as_str().unwrap(),
+                    "compilation versions.{key} does not match the sealed oracle identity"
+                );
+            }
         }
-    }
 
-    for case in labels() {
-        let site = oracle_site(&doc, &case).unwrap_or_else(|e| panic!("{e}"));
-        if case.intent == Intent::Resolvable {
-            let target = &site["target"];
-            assert_eq!(
-                site["resolution"].as_str(),
-                Some("confirmed"),
-                "case '{}' is not confirmed by the compiler",
-                case.id
-            );
-            assert_eq!(target["type"].as_str(), Some(case.declaring_type.as_str()));
-            assert_eq!(target["member"].as_str(), Some(case.member.as_str()));
-            let parameters =
-                signature_parameters(target["overloadSignature"].as_str().unwrap_or(""))
-                    .unwrap_or_else(|| panic!("case '{}': unreadable signature", case.id));
-            assert_eq!(
-                parameters, case.overload_parameters,
-                "case '{}': the bound overload differs from the label",
-                case.id
-            );
-        } else {
-            assert_eq!(
-                site["resolution"].as_str(),
-                Some(case.oracle_state.as_str()),
-                "case '{}': the compiler reports another resolution state",
-                case.id
-            );
-            let codes: Vec<String> = doc["diagnostics"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|d| {
-                    d["file"].as_str() == Some(case.file.as_str())
-                        && d["line"].as_u64() == Some(case.line)
-                })
-                .filter_map(|d| d["code"].as_str().map(str::to_string))
-                .collect();
-            assert!(
-                codes.contains(&case.diagnostic),
-                "case '{}': {}:{} carries {codes:?}, not {}",
-                case.id,
-                case.file,
-                case.line,
-                case.diagnostic
-            );
+        for case in labels() {
+            let site = oracle_site(&doc, &case).unwrap_or_else(|e| panic!("{e}"));
+            if case.intent == Intent::Resolvable {
+                let target = &site["target"];
+                assert_eq!(
+                    site["resolution"].as_str(),
+                    Some("confirmed"),
+                    "case '{}' is not confirmed by the compiler",
+                    case.id
+                );
+                assert_eq!(target["type"].as_str(), Some(case.declaring_type.as_str()));
+                assert_eq!(target["member"].as_str(), Some(case.member.as_str()));
+                let parameters =
+                    signature_parameters(target["overloadSignature"].as_str().unwrap_or(""))
+                        .unwrap_or_else(|| panic!("case '{}': unreadable signature", case.id));
+                assert_eq!(
+                    parameters, case.overload_parameters,
+                    "case '{}': the bound overload differs from the label",
+                    case.id
+                );
+            } else {
+                assert_eq!(
+                    site["resolution"].as_str(),
+                    Some(case.oracle_state.as_str()),
+                    "case '{}': the compiler reports another resolution state",
+                    case.id
+                );
+                let codes: Vec<String> = doc["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|d| {
+                        d["file"].as_str() == Some(case.file.as_str())
+                            && d["line"].as_u64() == Some(case.line)
+                    })
+                    .filter_map(|d| d["code"].as_str().map(str::to_string))
+                    .collect();
+                assert!(
+                    codes.contains(&case.diagnostic),
+                    "case '{}': {}:{} carries {codes:?}, not {}",
+                    case.id,
+                    case.file,
+                    case.line,
+                    case.diagnostic
+                );
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn negative_binding_ac_4_full_denominator_partition() {
-    let cases = labels();
-    let workspace = Workspace::new();
-    let graph = workspace.graph().expect("the graph must be readable");
-    let rows = partition(&cases, &graph).unwrap_or_else(|e| panic!("{e}"));
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let workspace = Workspace::new();
+        let graph = workspace.graph().expect("the graph must be readable");
+        let rows = partition(&cases, &graph).unwrap_or_else(|e| panic!("{e}"));
 
-    println!("{}", partition_table(&cases, &rows));
-    assert_eq!(
-        rows.len(),
-        cases.len(),
-        "the denominator must hold every declared case"
-    );
+        println!("{}", partition_table(&cases, &rows));
+        assert_eq!(
+            rows.len(),
+            cases.len(),
+            "the denominator must hold every declared case"
+        );
 
-    let generated = partition_json(&cases, &rows);
-    if std::env::var("BLESS").as_deref() == Ok("1") {
-        fs::write(fixture_dir().join(OBSERVED), &generated).expect("write the observation pin");
-        return;
-    }
-    let committed = fs::read_to_string(fixture_dir().join(OBSERVED))
-        .unwrap_or_else(|e| panic!("{}: {e}", fixture_dir().join(OBSERVED).display()));
-    assert_eq!(
-        generated, committed,
-        "{} is stale -- regenerate with `BLESS=1 cargo test --test negative_binding`",
-        OBSERVED
-    );
+        let generated = partition_json(&cases, &rows);
+        if std::env::var("BLESS").as_deref() == Ok("1") {
+            fs::write(fixture_dir().join(OBSERVED), &generated).expect("write the observation pin");
+            return;
+        }
+        let committed = fs::read_to_string(fixture_dir().join(OBSERVED))
+            .unwrap_or_else(|e| panic!("{}: {e}", fixture_dir().join(OBSERVED).display()));
+        assert_eq!(
+            generated, committed,
+            "{} is stale -- regenerate with `BLESS=1 cargo test --test negative_binding`",
+            OBSERVED
+        );
+    })
 }
 
 #[test]
 fn negative_binding_ac_5_ratchet_gate() {
-    let cases = labels();
-    let workspace = Workspace::new();
-    let graph = workspace.graph().expect("the graph must be readable");
-    let rows = partition(&cases, &graph).unwrap_or_else(|e| panic!("{e}"));
-    let table = partition_table(&cases, &rows);
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let workspace = Workspace::new();
+        let graph = workspace.graph().expect("the graph must be readable");
+        let rows = partition(&cases, &graph).unwrap_or_else(|e| panic!("{e}"));
+        let table = partition_table(&cases, &rows);
 
-    let generated = partition_json(&cases, &rows);
-    let observed = fs::read_to_string(fixture_dir().join(OBSERVED)).unwrap_or_default();
-    let failures = gate_failures(&gate(), &cases, &rows, &generated, &observed);
-    assert!(failures.is_empty(), "{table}\n{}", failures.join("\n"));
+        let generated = partition_json(&cases, &rows);
+        let observed = fs::read_to_string(fixture_dir().join(OBSERVED)).unwrap_or_default();
+        let failures = gate_failures(&gate(), &cases, &rows, &generated, &observed);
+        assert!(failures.is_empty(), "{table}\n{}", failures.join("\n"));
+    })
 }
 
 /// The compiler refuses both pinned sites, so a precise edge there names a
@@ -1015,31 +1017,33 @@ fn negative_binding_ac_5_ratchet_gate() {
 /// the resolver now abstains from.
 #[test]
 fn overload_abstention_ac_1_pinned_negative_sites_abstain() {
-    let cases = labels();
-    let workspace = Workspace::new();
-    let graph = workspace.graph().expect("the graph must be readable");
-    for id in [
-        "negative-ambiguous-numeric-overload",
-        "negative-ambiguous-no-applicable-overload",
-    ] {
-        let case = cases
-            .iter()
-            .find(|case| case.id == id)
-            .unwrap_or_else(|| panic!("{LABELS} holds no case '{id}'"));
-        let edges = site_edges(&graph, case).unwrap_or_else(|e| panic!("{e}"));
-        assert!(
-            targets_at(&edges, &[Tier::Precise]).is_empty(),
-            "case '{id}' keeps a precise edge: {edges:?}"
-        );
-        let outcome = classify(case, &edges);
-        assert!(
-            case.accepted_outcomes
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let workspace = Workspace::new();
+        let graph = workspace.graph().expect("the graph must be readable");
+        for id in [
+            "negative-ambiguous-numeric-overload",
+            "negative-ambiguous-no-applicable-overload",
+        ] {
+            let case = cases
                 .iter()
-                .any(|accepted| accepted == outcome.as_str()),
-            "case '{id}' reads '{}', which the label does not accept",
-            outcome.as_str()
-        );
-    }
+                .find(|case| case.id == id)
+                .unwrap_or_else(|| panic!("{LABELS} holds no case '{id}'"));
+            let edges = site_edges(&graph, case).unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                targets_at(&edges, &[Tier::Precise]).is_empty(),
+                "case '{id}' keeps a precise edge: {edges:?}"
+            );
+            let outcome = classify(case, &edges);
+            assert!(
+                case.accepted_outcomes
+                    .iter()
+                    .any(|accepted| accepted == outcome.as_str()),
+                "case '{id}' reads '{}', which the label does not accept",
+                outcome.as_str()
+            );
+        }
+    })
 }
 
 fn synthetic_case(id: &str, intent: Intent) -> Case {
@@ -1079,220 +1083,232 @@ fn synthetic_row(id: &str, outcome: Outcome, target: &str) -> Row {
 /// it can refuse is exercised without waiting for a resolver regression.
 #[test]
 fn negative_binding_ac_5_gate_unit_failures() {
-    let cases = vec![
-        synthetic_case("one", Intent::Resolvable),
-        synthetic_case("two", Intent::Resolvable),
-    ];
-    let unchanged = vec![
-        synthetic_row(
-            "one",
-            Outcome::PreciseCorrect,
-            "NegativeBinding.Shadow.Inner.Panel",
-        ),
-        synthetic_row(
-            "two",
-            Outcome::PreciseCorrect,
-            "NegativeBinding.Shadow.Inner.Panel",
-        ),
-    ];
-    let gate = Gate {
-        recall_floor: 2,
-        deviations: Vec::new(),
-    };
-    let pin = partition_json(&cases, &unchanged);
-    assert!(gate_failures(&gate, &cases, &unchanged, &pin, &pin).is_empty());
-
-    let wrong = vec![
-        synthetic_row("one", Outcome::PreciseWrong, "NegativeBinding.Shadow.Panel"),
-        synthetic_row(
-            "two",
-            Outcome::PreciseCorrect,
-            "NegativeBinding.Shadow.Inner.Panel",
-        ),
-    ];
-    let wrong_pin = partition_json(&cases, &wrong);
-    let failures = gate_failures(&gate, &cases, &wrong, &wrong_pin, &wrong_pin);
-    assert!(
-        failures.iter().any(|f| f.contains("precision-wrong")),
-        "{failures:?}"
-    );
-    assert!(failures.iter().any(|f| f.contains("floor")), "{failures:?}");
-
-    let listed = Gate {
-        recall_floor: 1,
-        deviations: vec![Deviation {
-            case: "one".to_string(),
-            outcome: "precise-wrong".to_string(),
-        }],
-    };
-    let wrong_gate = gate_failures(&listed, &cases, &wrong, &wrong_pin, &wrong_pin);
-    assert!(
-        !wrong_gate.iter().any(|f| f.contains("precision-wrong")),
-        "{wrong_gate:?}"
-    );
-
-    let stale = gate_failures(&listed, &cases, &unchanged, &pin, &pin);
-    assert!(
-        stale.iter().any(|f| f.contains("no longer occurs")),
-        "{stale:?}"
-    );
-
-    let stale_floor = gate_failures(&gate, &cases, &unchanged, &pin, &pin);
-    assert!(stale_floor.is_empty(), "{stale_floor:?}");
-    let raised = gate_failures(
-        &Gate {
-            recall_floor: 1,
+    crate::test_process::run_test(None, || {
+        let cases = vec![
+            synthetic_case("one", Intent::Resolvable),
+            synthetic_case("two", Intent::Resolvable),
+        ];
+        let unchanged = vec![
+            synthetic_row(
+                "one",
+                Outcome::PreciseCorrect,
+                "NegativeBinding.Shadow.Inner.Panel",
+            ),
+            synthetic_row(
+                "two",
+                Outcome::PreciseCorrect,
+                "NegativeBinding.Shadow.Inner.Panel",
+            ),
+        ];
+        let gate = Gate {
+            recall_floor: 2,
             deviations: Vec::new(),
-        },
-        &cases,
-        &unchanged,
-        &pin,
-        &pin,
-    );
-    assert!(
-        raised.iter().any(|f| f.contains("stale floor")),
-        "{raised:?}"
-    );
+        };
+        let pin = partition_json(&cases, &unchanged);
+        assert!(gate_failures(&gate, &cases, &unchanged, &pin, &pin).is_empty());
 
-    let drifted = gate_failures(&gate, &cases, &unchanged, &pin, &format!("{pin}\n"));
-    assert!(drifted.iter().any(|f| f.contains(OBSERVED)), "{drifted:?}");
+        let wrong = vec![
+            synthetic_row("one", Outcome::PreciseWrong, "NegativeBinding.Shadow.Panel"),
+            synthetic_row(
+                "two",
+                Outcome::PreciseCorrect,
+                "NegativeBinding.Shadow.Inner.Panel",
+            ),
+        ];
+        let wrong_pin = partition_json(&cases, &wrong);
+        let failures = gate_failures(&gate, &cases, &wrong, &wrong_pin, &wrong_pin);
+        assert!(
+            failures.iter().any(|f| f.contains("precision-wrong")),
+            "{failures:?}"
+        );
+        assert!(failures.iter().any(|f| f.contains("floor")), "{failures:?}");
 
-    let short = gate_failures(&gate, &cases, &unchanged[..1], &pin, &pin);
-    assert!(short.iter().any(|f| f.contains("declares 2")), "{short:?}");
+        let listed = Gate {
+            recall_floor: 1,
+            deviations: vec![Deviation {
+                case: "one".to_string(),
+                outcome: "precise-wrong".to_string(),
+            }],
+        };
+        let wrong_gate = gate_failures(&listed, &cases, &wrong, &wrong_pin, &wrong_pin);
+        assert!(
+            !wrong_gate.iter().any(|f| f.contains("precision-wrong")),
+            "{wrong_gate:?}"
+        );
+
+        let stale = gate_failures(&listed, &cases, &unchanged, &pin, &pin);
+        assert!(
+            stale.iter().any(|f| f.contains("no longer occurs")),
+            "{stale:?}"
+        );
+
+        let stale_floor = gate_failures(&gate, &cases, &unchanged, &pin, &pin);
+        assert!(stale_floor.is_empty(), "{stale_floor:?}");
+        let raised = gate_failures(
+            &Gate {
+                recall_floor: 1,
+                deviations: Vec::new(),
+            },
+            &cases,
+            &unchanged,
+            &pin,
+            &pin,
+        );
+        assert!(
+            raised.iter().any(|f| f.contains("stale floor")),
+            "{raised:?}"
+        );
+
+        let drifted = gate_failures(&gate, &cases, &unchanged, &pin, &format!("{pin}\n"));
+        assert!(drifted.iter().any(|f| f.contains(OBSERVED)), "{drifted:?}");
+
+        let short = gate_failures(&gate, &cases, &unchanged[..1], &pin, &pin);
+        assert!(short.iter().any(|f| f.contains("declares 2")), "{short:?}");
+    })
 }
 
 #[test]
 fn negative_binding_ac_6_deterministic() {
-    let cases = labels();
-    let first = Workspace::new();
-    let second = Workspace::new();
-    let first_rows = partition(&cases, &first.graph().unwrap()).unwrap();
-    let second_rows = partition(&cases, &second.graph().unwrap()).unwrap();
-    assert_eq!(
-        partition_json(&cases, &first_rows),
-        partition_json(&cases, &second_rows),
-        "two runs over two fresh copies must agree"
-    );
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let first = Workspace::new();
+        let second = Workspace::new();
+        let first_rows = partition(&cases, &first.graph().unwrap()).unwrap();
+        let second_rows = partition(&cases, &second.graph().unwrap()).unwrap();
+        assert_eq!(
+            partition_json(&cases, &first_rows),
+            partition_json(&cases, &second_rows),
+            "two runs over two fresh copies must agree"
+        );
+    })
 }
 
 #[test]
 fn as_cast_receiver_ac_1_the_narrowed_receiver_binds_buffer() {
-    let cases = labels();
-    let case = cases
-        .iter()
-        .find(|c| c.id == "receiver-narrowed-by-as-cast")
-        .expect("the as-cast case is labelled");
-    let workspace = Workspace::new();
-    let graph = workspace.graph().unwrap();
-    let edges = site_edges(&graph, case).unwrap();
-    assert_eq!(
-        edges,
-        vec![Edge {
-            target: "NegativeBinding.Overload.Buffer".to_string(),
-            tier: Tier::Precise,
-        }],
-        "the compiler binds Overload.Buffer through the as-cast and the `!` receiver"
-    );
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let case = cases
+            .iter()
+            .find(|c| c.id == "receiver-narrowed-by-as-cast")
+            .expect("the as-cast case is labelled");
+        let workspace = Workspace::new();
+        let graph = workspace.graph().unwrap();
+        let edges = site_edges(&graph, case).unwrap();
+        assert_eq!(
+            edges,
+            vec![Edge {
+                target: "NegativeBinding.Overload.Buffer".to_string(),
+                tier: Tier::Precise,
+            }],
+            "the compiler binds Overload.Buffer through the as-cast and the `!` receiver"
+        );
+    })
 }
 
 #[test]
 fn extension_layer_ac_4_the_closer_namespace_binds_local_hooks() {
-    let cases = labels();
-    let case = cases
-        .iter()
-        .find(|c| c.id == "extension-closer-namespace-wins")
-        .expect("the closer-namespace case is labelled");
-    let workspace = Workspace::new();
-    let graph = workspace.graph().unwrap();
-    let edges = site_edges(&graph, case).unwrap();
-    assert_eq!(
-        edges,
-        vec![Edge {
-            target: "NegativeBinding.Ext.LocalHooks".to_string(),
-            tier: Tier::Ext,
-        }],
-        "the site's own namespace decides an extension lookup before a compilation-unit using"
-    );
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let case = cases
+            .iter()
+            .find(|c| c.id == "extension-closer-namespace-wins")
+            .expect("the closer-namespace case is labelled");
+        let workspace = Workspace::new();
+        let graph = workspace.graph().unwrap();
+        let edges = site_edges(&graph, case).unwrap();
+        assert_eq!(
+            edges,
+            vec![Edge {
+                target: "NegativeBinding.Ext.LocalHooks".to_string(),
+                tier: Tier::Ext,
+            }],
+            "the site's own namespace decides an extension lookup before a compilation-unit using"
+        );
+    })
 }
 
 #[test]
 fn negative_binding_ac_7_malformed_input_fails_closed() {
-    let cases = labels();
-    let workspace = Workspace::new();
-    let graph = workspace.graph().unwrap();
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let workspace = Workspace::new();
+        let graph = workspace.graph().unwrap();
 
-    for (text, input) in [
-        ("{", LABELS),
-        ("{}", LABELS),
-        (
-            r#"{"cases":[{"id":"x","category":"negative","intent":"negative"}]}"#,
-            LABELS,
-        ),
-    ] {
-        let error = parse_labels(text).unwrap_err();
-        assert!(error.starts_with(input), "{error}");
-    }
-    let broken_case = r#"{"cases":[{"id":"broken","category":"negative","intent":"sideways","site":{"file":"Shadowing.cs","line":20,"member":"Paint"}}]}"#;
-    let error = parse_labels(broken_case).unwrap_err();
-    assert!(error.contains("broken"), "{error}");
+        for (text, input) in [
+            ("{", LABELS),
+            ("{}", LABELS),
+            (
+                r#"{"cases":[{"id":"x","category":"negative","intent":"negative"}]}"#,
+                LABELS,
+            ),
+        ] {
+            let error = parse_labels(text).unwrap_err();
+            assert!(error.starts_with(input), "{error}");
+        }
+        let broken_case = r#"{"cases":[{"id":"broken","category":"negative","intent":"sideways","site":{"file":"Shadowing.cs","line":20,"member":"Paint"}}]}"#;
+        let error = parse_labels(broken_case).unwrap_err();
+        assert!(error.contains("broken"), "{error}");
 
-    for (text, input) in [
-        ("{", GATE),
-        ("{}", GATE),
-        (r#"{"recallFloor":0,"deviations":[{"case":"x"}]}"#, GATE),
-    ] {
-        let error = parse_gate(text).unwrap_err();
-        assert!(error.starts_with(input), "{error}");
-    }
-    for (text, input) in [("{", OBSERVED), ("{}", OBSERVED)] {
-        let error = parse_observed(text).unwrap_err();
-        assert!(error.starts_with(input), "{error}");
-    }
-    for (text, input) in [("{", ORACLE), ("{}", ORACLE)] {
-        let error = oracle_document(text).unwrap_err();
-        assert!(error.starts_with(input), "{error}");
-    }
+        for (text, input) in [
+            ("{", GATE),
+            ("{}", GATE),
+            (r#"{"recallFloor":0,"deviations":[{"case":"x"}]}"#, GATE),
+        ] {
+            let error = parse_gate(text).unwrap_err();
+            assert!(error.starts_with(input), "{error}");
+        }
+        for (text, input) in [("{", OBSERVED), ("{}", OBSERVED)] {
+            let error = parse_observed(text).unwrap_err();
+            assert!(error.starts_with(input), "{error}");
+        }
+        for (text, input) in [("{", ORACLE), ("{}", ORACLE)] {
+            let error = oracle_document(text).unwrap_err();
+            assert!(error.starts_with(input), "{error}");
+        }
 
-    let doc = oracle_document(&fixture_text(ORACLE)).unwrap();
-    let mut elsewhere = cases[0].clone();
-    elsewhere.line = 1;
-    let error = oracle_site(&doc, &elsewhere).unwrap_err();
-    assert!(
-        error.contains(ORACLE) && error.contains(&elsewhere.id),
-        "{error}"
-    );
+        let doc = oracle_document(&fixture_text(ORACLE)).unwrap();
+        let mut elsewhere = cases[0].clone();
+        elsewhere.line = 1;
+        let error = oracle_site(&doc, &elsewhere).unwrap_err();
+        assert!(
+            error.contains(ORACLE) && error.contains(&elsewhere.id),
+            "{error}"
+        );
 
-    let mut unknown_file = cases[0].clone();
-    unknown_file.file = "Absent.cs".to_string();
-    let error = site_edges(&graph, &unknown_file).unwrap_err();
-    assert!(
-        error.contains(".scout/graph/graph.json") && error.contains(&unknown_file.id),
-        "{error}"
-    );
+        let mut unknown_file = cases[0].clone();
+        unknown_file.file = "Absent.cs".to_string();
+        let error = site_edges(&graph, &unknown_file).unwrap_err();
+        assert!(
+            error.contains(".scout/graph/graph.json") && error.contains(&unknown_file.id),
+            "{error}"
+        );
 
-    let mut past_the_end = cases[0].clone();
-    past_the_end.line = 100_000;
-    let error = source_line(&past_the_end).unwrap_err();
-    assert!(
-        error.contains(&past_the_end.file) && error.contains(&past_the_end.id),
-        "{error}"
-    );
+        let mut past_the_end = cases[0].clone();
+        past_the_end.line = 100_000;
+        let error = source_line(&past_the_end).unwrap_err();
+        assert!(
+            error.contains(&past_the_end.file) && error.contains(&past_the_end.id),
+            "{error}"
+        );
 
-    // A refusal never yields a partial case list: the denominator is either
-    // the sealed one or the run stops.
-    assert!(parse_labels(r#"{"cases":[{"id":"x"}]}"#).is_err());
-    assert_eq!(cases.len(), 20);
+        // A refusal never yields a partial case list: the denominator is either
+        // the sealed one or the run stops.
+        assert!(parse_labels(r#"{"cases":[{"id":"x"}]}"#).is_err());
+        assert_eq!(cases.len(), 20);
+    })
 }
 
 #[test]
 fn private_member_access_ac_1_no_precise_edge_at_the_private_field() {
-    let cases = labels();
-    let case = cases
-        .iter()
-        .find(|c| c.id == "negative-inaccessible-private-field")
-        .unwrap();
-    let workspace = Workspace::new();
-    let graph = workspace.graph().unwrap();
-    let edges = site_edges(&graph, case).unwrap();
-    assert!(edges.iter().all(|e| e.tier != Tier::Precise), "{edges:?}");
+    crate::test_process::run_test(None, || {
+        let cases = labels();
+        let case = cases
+            .iter()
+            .find(|c| c.id == "negative-inaccessible-private-field")
+            .unwrap();
+        let workspace = Workspace::new();
+        let graph = workspace.graph().unwrap();
+        let edges = site_edges(&graph, case).unwrap();
+        assert!(edges.iter().all(|e| e.tier != Tier::Precise), "{edges:?}");
+    })
 }

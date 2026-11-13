@@ -12,8 +12,7 @@
 
 #![allow(dead_code)]
 
-#[path = "../test_process/mod.rs"]
-pub(crate) mod test_process;
+pub(crate) use crate::test_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,11 +37,10 @@ pub const BASELINE: &[(&str, &str)] = &[
     ),
 ];
 
-pub fn temp_dir(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-freshness-it-{prefix}"
-    )))
-    .expect("canonicalize temp dir")
+pub fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-freshness-it-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 pub fn rust_bin() -> PathBuf {
@@ -70,9 +68,9 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 pub struct Fixture {
-    pub base: PathBuf,
-    pub root: PathBuf,
-    pub home: PathBuf,
+    pub base: test_process::TestPath,
+    pub root: test_process::TestPath,
+    pub home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -163,7 +161,7 @@ impl Fixture {
 
     /// A linked worktree at the current HEAD, detached so both worktrees share
     /// one commit.
-    pub fn add_worktree(&self, name: &str) -> PathBuf {
+    pub fn add_worktree(&self, name: &str) -> test_process::TestPath {
         let path = self.base.join(name);
         git(
             &self.root,
@@ -175,7 +173,7 @@ impl Fixture {
                 "HEAD",
             ],
         );
-        fs::canonicalize(&path).expect("canonicalize linked worktree")
+        path.canonicalize().expect("canonicalize linked worktree")
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
@@ -191,8 +189,9 @@ impl Fixture {
 
     /// A devscout start in `dir` that reads this fixture's store and Git
     /// configuration, for a test that sets its own arguments and streams.
-    pub fn devscout_in(&self, dir: &Path) -> std::process::Command {
+    pub fn devscout_in(&self, dir: &Path) -> test_process::TestCommand {
         let mut command = test_process::devscout_command();
+        command.lease(&self.base);
         command
             .current_dir(dir)
             .env("HOME", &self.home)
@@ -212,14 +211,14 @@ impl Fixture {
     }
 
     /// The record file's path, beside the manifest under the shared scout dir.
-    pub fn record_path(&self) -> PathBuf {
+    pub fn record_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")
             .join("index-state.json")
     }
 
-    pub fn digests_path(&self) -> PathBuf {
+    pub fn digests_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")
@@ -272,7 +271,7 @@ impl Fixture {
     }
 
     /// The graph artifact, for the tests that rewrite it in place.
-    pub fn graph_path(&self) -> PathBuf {
+    pub fn graph_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")

@@ -5,8 +5,7 @@
 //! published documentation, so the check resolves every inbound link against
 //! the headings the generated page actually carries.
 
-#[path = "../test_process/mod.rs"]
-mod test_process;
+use crate::test_process;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

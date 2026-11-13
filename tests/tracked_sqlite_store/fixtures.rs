@@ -1,19 +1,21 @@
+use super::test_process::{TestCommand, TestPath};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::test_process;
 
 pub struct Fixture {
-    pub root: PathBuf,
+    _base: TestPath,
+    pub root: TestPath,
 }
 
 impl Fixture {
     pub fn new(git: bool) -> Self {
-        let root = test_process::fresh_dir("devscout-store-admission");
-        fs::create_dir(root.join(".scout")).unwrap();
-        let fixture = Self { root };
+        let base = test_process::fresh_dir("devscout-store-admission");
+        let root = base.join("repo");
+        fs::create_dir_all(root.join(".scout")).unwrap();
+        let fixture = Self { _base: base, root };
         if git {
             fixture.git(["init", "-q"]);
         }
@@ -44,7 +46,7 @@ impl Fixture {
         out.stdout
     }
 
-    pub fn db(&self) -> PathBuf {
+    pub fn db(&self) -> TestPath {
         self.root.join(".scout/cache.db")
     }
 
@@ -57,10 +59,12 @@ impl Fixture {
         ]);
     }
 
-    pub fn command(&self) -> Command {
+    pub fn command(&self) -> TestCommand {
         let home = test_process::fresh_dir("devscout-store-home");
         let mut command = test_process::devscout_command();
         command
+            .lease(&self.root)
+            .lease(&home)
             .current_dir(&self.root)
             .env("HOME", &home)
             .env("SCOUT_REGISTRY", home.join("repos.json"))
@@ -74,9 +78,9 @@ impl Fixture {
             sidecar(db, "-wal"),
             sidecar(db, "-shm"),
             if self.root.join(".git").is_dir() {
-                self.root.join(".git/index")
+                self.root.as_path().join(".git/index")
             } else {
-                self.root.join(".git")
+                self.root.as_path().join(".git")
             },
         ]
         .into_iter()
@@ -95,12 +99,6 @@ impl Fixture {
         for (path, bytes) in snapshot {
             assert_eq!(&fs::read(path).ok(), bytes, "changed {path:?}");
         }
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

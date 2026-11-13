@@ -5,12 +5,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -53,13 +53,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 // The exact `impact ICatalogStore --json` bytes this fixture has always
 // produced, pinned in `docs/reference/json-output.md`. No import is ever
 // configured in this test, so these bytes must not move by one byte.
@@ -82,31 +75,33 @@ const EXPECTED_JSON: &str = concat!(
 
 #[test]
 fn impact_and_map_stay_byte_identical_with_no_import_artifact_present() {
-    let fx = Fixture::new();
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
 
-    let artifact = fx.root.join(".scout/graph/imported-edges.json");
-    assert!(
-        !artifact.exists(),
-        "no import was ever configured, so no artifact should exist"
-    );
-
-    let json = fx.ok(&["impact", "ICatalogStore", "--json"]);
-    assert_eq!(json.trim_end_matches('\n'), EXPECTED_JSON);
-    for key in [
-        "importedRows",
-        "importedAffected",
-        "importedDropped",
-        "\"provenance\"",
-    ] {
+        let artifact = fx.root.join(".scout/graph/imported-edges.json");
         assert!(
-            !json.contains(key),
-            "an unconfigured import must add no key: {key} in {json}"
+            !artifact.exists(),
+            "no import was ever configured, so no artifact should exist"
         );
-    }
 
-    let graph_json = fs::read_to_string(fx.root.join(".scout/graph/graph.json")).unwrap();
-    assert!(
-        graph_json.starts_with(r#"{"schema_version":5,"#),
-        "GRAPH_SCHEMA_VERSION stays 5: {graph_json}"
-    );
+        let json = fx.ok(&["impact", "ICatalogStore", "--json"]);
+        assert_eq!(json.trim_end_matches('\n'), EXPECTED_JSON);
+        for key in [
+            "importedRows",
+            "importedAffected",
+            "importedDropped",
+            "\"provenance\"",
+        ] {
+            assert!(
+                !json.contains(key),
+                "an unconfigured import must add no key: {key} in {json}"
+            );
+        }
+
+        let graph_json = fs::read_to_string(fx.root.join(".scout/graph/graph.json")).unwrap();
+        assert!(
+            graph_json.starts_with(r#"{"schema_version":6,"#),
+            "GRAPH_SCHEMA_VERSION stays 6: {graph_json}"
+        );
+    })
 }

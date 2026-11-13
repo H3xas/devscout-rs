@@ -10,7 +10,7 @@
 use std::fs::{self, File};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use super::Fixture;
@@ -27,9 +27,10 @@ pub enum AfterRelease {
 }
 
 pub struct PausedMap {
-    child: Child,
-    dir: PathBuf,
+    child: crate::test_process::TestChild,
+    dir: crate::test_process::TestPath,
     finished: Option<ExitStatus>,
+    _fixture: crate::test_process::TestPath,
 }
 
 impl PausedMap {
@@ -52,11 +53,14 @@ impl PausedMap {
             .stderr(File::create(dir.join("map.stderr")).expect("create map stderr"))
             .spawn()
             .expect("map must start");
-        PausedMap {
+        let mut paused = PausedMap {
             child,
             dir,
             finished: None,
-        }
+            _fixture: fx.base.clone(),
+        };
+        paused.wait_until_held();
+        paused
     }
 
     /// Returns once the shim holds the mapper, and fails the test if the mapper
@@ -100,6 +104,7 @@ impl PausedMap {
         self.child.kill().expect("kill the mapper");
         self.wait();
         signal(&self.dir.join("abandon"));
+        self.wait_for_shim();
     }
 
     pub fn stderr(&self) -> String {
@@ -108,6 +113,18 @@ impl PausedMap {
 
     pub fn stdout(&self) -> String {
         fs::read_to_string(self.dir.join("map.stdout")).unwrap_or_default()
+    }
+
+    fn wait_for_shim(&self) {
+        let deadline = Instant::now() + HELD_WAIT;
+        while !self.dir.join("finished").exists() {
+            if Instant::now() >= deadline {
+                crate::test_process::TestScope::current()
+                    .resource_failure(format!("test-child-shim-timeout: {}", self.dir.display()));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -118,6 +135,9 @@ impl Drop for PausedMap {
         if self.finished.is_none() {
             let _ = self.child.kill();
             let _ = self.child.wait();
+        }
+        if self.dir.join("entered").exists() {
+            self.wait_for_shim();
         }
     }
 }
@@ -175,6 +195,7 @@ for a in "$@"; do
   esac
 done
 if [ "$sub" = "@SUB@" ] && mkdir "@DIR@/claimed" 2>/dev/null; then
+  trap 'exec </dev/null >/dev/null 2>/dev/null; : > "@DIR@/finished"' EXIT
   echo $$ > "@DIR@/entered.tmp"
   mv "@DIR@/entered.tmp" "@DIR@/entered"
   n=0
@@ -183,7 +204,9 @@ if [ "$sub" = "@SUB@" ] && mkdir "@DIR@/claimed" 2>/dev/null; then
     sleep 0.1
     n=$((n + 1))
   done
-@AFTER@fi
+@AFTER@  "@GIT@" "$@"
+  exit $?
+fi
 exec "@GIT@" "$@"
 "#
     .replace("@SUB@", subcommand)

@@ -1,6 +1,9 @@
 use tree_sitter::Node;
 
-use super::text::{declared_name, is_explicit_implementation, is_private, named_children, text};
+use super::text::{
+    declared_name, is_explicit_implementation, is_private,
+    semantic_named_children as named_children, text,
+};
 
 pub(super) fn raw_private_member_names(node: Node, src: &[u8], kind: &str) -> Vec<String> {
     let Some(body) = node.child_by_field_name("body") else {

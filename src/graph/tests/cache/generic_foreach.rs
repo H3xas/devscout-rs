@@ -100,65 +100,69 @@ fn targets(g: &Graph, member: &str) -> Vec<String> {
 
 #[test]
 fn generic_foreach_ac_5_a_prior_generation_fragment_is_re_extracted() {
-    let index = r#"{"Use/Run.cs":7}"#;
-    let stale = pre_fix_payload();
+    crate::test_process::run_test(None, || {
+        let index = r#"{"Use/Run.cs":7}"#;
+        let stale = pre_fix_payload();
 
-    let dir = temp_dir("generic-foreach-prior-generation-cache");
-    fs::create_dir_all(graph_dir(&dir)).unwrap();
-    plant_cache_pair(&dir, &stale, index, "-v48");
-    let warm = rebuilt(&dir);
+        let dir = temp_dir("generic-foreach-prior-generation-cache");
+        fs::create_dir_all(graph_dir(&dir)).unwrap();
+        plant_cache_pair(&dir, &stale, index, "-v48");
+        let warm = rebuilt(&dir);
 
-    let cold_dir = temp_dir("generic-foreach-cold-cache");
-    fs::create_dir_all(graph_dir(&cold_dir)).unwrap();
-    let cold = rebuilt(&cold_dir);
+        let cold_dir = temp_dir("generic-foreach-cold-cache");
+        fs::create_dir_all(graph_dir(&cold_dir)).unwrap();
+        let cold = rebuilt(&cold_dir);
 
-    assert_eq!(
-        targets(&warm, "Use"),
-        vec!["App.IItemUser".to_string()],
-        "the prior-generation entry is not read, so the loop variable is \
+        assert_eq!(
+            targets(&warm, "Use"),
+            vec!["App.IItemUser".to_string()],
+            "the prior-generation entry is not read, so the loop variable is \
          extracted again and the compatible owner binds"
-    );
-    assert_eq!(
-        targets(&warm, "Use"),
-        targets(&cold, "Use"),
-        "a run that ignored a prior-generation cache agrees with a cold one"
-    );
-    assert_eq!(
-        targets(&warm, "Ping"),
-        vec!["App.Box".to_string()],
-        "and so does the receiver call"
-    );
-    assert!(!graph_dir(&dir).join("fragments-v48.json").exists());
-    assert!(!graph_dir(&dir).join("fragments-index-v48.json").exists());
-    assert!(graph_dir(&dir).join("fragments-v65.json").exists());
-    assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
+        );
+        assert_eq!(
+            targets(&warm, "Use"),
+            targets(&cold, "Use"),
+            "a run that ignored a prior-generation cache agrees with a cold one"
+        );
+        assert_eq!(
+            targets(&warm, "Ping"),
+            vec!["App.Box".to_string()],
+            "and so does the receiver call"
+        );
+        assert!(!graph_dir(&dir).join("fragments-v48.json").exists());
+        assert!(!graph_dir(&dir).join("fragments-index-v48.json").exists());
+        assert!(graph_dir(&dir).join("fragments-v65.json").exists());
+        assert!(graph_dir(&dir).join("fragments-index-v65.json").exists());
 
-    // A later warm run reuses the corrected pair and keeps the result.
-    let later = rebuilt(&dir);
-    assert_eq!(targets(&later, "Use"), targets(&warm, "Use"));
-    assert_eq!(targets(&later, "Ping"), targets(&warm, "Ping"));
+        // A later warm run reuses the corrected pair and keeps the result.
+        let later = rebuilt(&dir);
+        assert_eq!(targets(&later, "Use"), targets(&warm, "Use"));
+        assert_eq!(targets(&later, "Ping"), targets(&warm, "Ping"));
+    })
 }
 
 #[test]
 fn generic_foreach_ac_5_the_current_generation_reuses_the_same_payload() {
-    let index = r#"{"Use/Run.cs":7}"#;
-    let stale = pre_fix_payload();
+    crate::test_process::run_test(None, || {
+        let index = r#"{"Use/Run.cs":7}"#;
+        let stale = pre_fix_payload();
 
-    // The control: the identical degraded entry at the CURRENT generation is
-    // reused on its matching key, and the loop variable stays untyped, so the
-    // incompatible owner is reached first and answers. That is the loss the
-    // generation move prevents, so this half fails the moment the rename is
-    // reverted -- and it fails the same way if the planted payload stops
-    // modelling a pre-fix entry.
-    let reused = temp_dir("generic-foreach-current-generation-cache");
-    fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v65");
-    let g = rebuilt(&reused);
-    assert_eq!(
-        targets(&g, "Use"),
-        vec!["App.IGadgetUser".to_string()],
-        "reusing the untyped entry at the current generation is exactly the \
+        // The control: the identical degraded entry at the CURRENT generation is
+        // reused on its matching key, and the loop variable stays untyped, so the
+        // incompatible owner is reached first and answers. That is the loss the
+        // generation move prevents, so this half fails the moment the rename is
+        // reverted -- and it fails the same way if the planted payload stops
+        // modelling a pre-fix entry.
+        let reused = temp_dir("generic-foreach-current-generation-cache");
+        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        plant_cache_pair(&reused, &stale, index, "-v65");
+        let g = rebuilt(&reused);
+        assert_eq!(
+            targets(&g, "Use"),
+            vec!["App.IGadgetUser".to_string()],
+            "reusing the untyped entry at the current generation is exactly the \
          imprecision the rename prevents"
-    );
-    assert_eq!(targets(&g, "Ping"), Vec::<String>::new());
+        );
+        assert_eq!(targets(&g, "Ping"), Vec::<String>::new());
+    })
 }

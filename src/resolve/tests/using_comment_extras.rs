@@ -36,24 +36,28 @@ const OTHER_WIDGET: (&str, &str) = (
 
 #[test]
 fn using_comment_extras_ac_3_a_commented_alias_binds_its_target() {
-    let clean = type_targets(&[WIDGET], "using W = App.Widgets.Widget;", "W");
-    assert_eq!(clean, vec!["App.Widgets.Widget"]);
-    assert_eq!(
-        type_targets(&[WIDGET], "using W = /*c*/ App.Widgets.Widget;", "W"),
-        clean
-    );
+    crate::test_process::run_test(None, || {
+        let clean = type_targets(&[WIDGET], "using W = App.Widgets.Widget;", "W");
+        assert_eq!(clean, vec!["App.Widgets.Widget"]);
+        assert_eq!(
+            type_targets(&[WIDGET], "using W = /*c*/ App.Widgets.Widget;", "W"),
+            clean
+        );
+    })
 }
 
 #[test]
 fn using_comment_extras_ac_3_a_commented_plain_using_picks_its_namespace_over_a_same_named_type() {
-    let declarations = [WIDGET, OTHER_WIDGET];
-    let clean = type_targets(&declarations, "using App.Widgets;", "Widget");
-    assert_eq!(clean, vec!["App.Widgets.Widget"]);
-    for directive in ["using App.Widgets /*c*/;", "using /*c*/ App.Widgets;"] {
-        assert_eq!(
-            type_targets(&declarations, directive, "Widget"),
-            clean,
-            "{directive:?}"
-        );
-    }
+    crate::test_process::run_test(None, || {
+        let declarations = [WIDGET, OTHER_WIDGET];
+        let clean = type_targets(&declarations, "using App.Widgets;", "Widget");
+        assert_eq!(clean, vec!["App.Widgets.Widget"]);
+        for directive in ["using App.Widgets /*c*/;", "using /*c*/ App.Widgets;"] {
+            assert_eq!(
+                type_targets(&declarations, directive, "Widget"),
+                clean,
+                "{directive:?}"
+            );
+        }
+    })
 }

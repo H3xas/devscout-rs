@@ -93,9 +93,8 @@ fn expression_is_value_only(body: Node) -> bool {
 }
 
 fn operator(unary: Node) -> Option<String> {
-    let mut cursor = unary.walk();
-    let op = unary
-        .children(&mut cursor)
+    let op = super::text::semantic_children(unary, super::text::ChildMode::All)
+        .into_iter()
         .find(|c| !c.is_named())
         .map(|c| c.kind().to_string());
     op

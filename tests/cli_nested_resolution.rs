@@ -3,12 +3,12 @@
 mod test_process;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
@@ -46,53 +46,49 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 #[test]
 fn refs_and_impact_ignore_unreachable_nested_types_but_keep_inherited_nesting() {
-    let fixture = Fixture::new();
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
 
-    for nested in ["First.Owner+Shared", "Second.Owner+Shared"] {
-        let refs = fixture.ok(&["refs", nested]);
-        assert!(!refs.contains("Collisions.cs:21"), "{nested}: {refs}");
+        for nested in ["First.Owner+Shared", "Second.Owner+Shared"] {
+            let refs = fixture.ok(&["refs", nested]);
+            assert!(!refs.contains("Collisions.cs:21"), "{nested}: {refs}");
 
-        let impact = fixture.run(&["impact", nested, "--hops", "1", "--json"]);
-        assert_eq!(impact.status.code(), Some(3), "{nested}: {impact:?}");
-        let value: serde_json::Value = serde_json::from_slice(&impact.stdout).unwrap();
-        assert_eq!(value["rows"].as_array().unwrap().len(), 0, "{nested}");
-    }
+            let impact = fixture.run(&["impact", nested, "--hops", "1", "--json"]);
+            assert_eq!(impact.status.code(), Some(3), "{nested}: {impact:?}");
+            let value: serde_json::Value = serde_json::from_slice(&impact.stdout).unwrap();
+            assert_eq!(value["rows"].as_array().unwrap().len(), 0, "{nested}");
+        }
 
-    let inherited_refs = fixture.ok(&["refs", "Inherited.Enclosing+IConverter"]);
-    assert!(inherited_refs.contains("Derived.cs:5"), "{inherited_refs}");
-    let inherited_impact = fixture.ok(&[
-        "impact",
-        "Inherited.Enclosing+IConverter",
-        "--hops",
-        "1",
-        "--json",
-    ]);
-    let inherited_value: serde_json::Value = serde_json::from_str(&inherited_impact).unwrap();
-    assert_eq!(inherited_value["rows"][0]["file"], "Derived.cs");
+        let inherited_refs = fixture.ok(&["refs", "Inherited.Enclosing+IConverter"]);
+        assert!(inherited_refs.contains("Derived.cs:5"), "{inherited_refs}");
+        let inherited_impact = fixture.ok(&[
+            "impact",
+            "Inherited.Enclosing+IConverter",
+            "--hops",
+            "1",
+            "--json",
+        ]);
+        let inherited_value: serde_json::Value = serde_json::from_str(&inherited_impact).unwrap();
+        assert_eq!(inherited_value["rows"][0]["file"], "Derived.cs");
 
-    let claim_refs = fixture.ok(&["refs", "LocalTests.Scenario+Claim"]);
-    assert!(!claim_refs.contains("Claims.cs:16"), "{claim_refs}");
-    let claim_impact = fixture.run(&[
-        "impact",
-        "LocalTests.Scenario+Claim",
-        "--hops",
-        "1",
-        "--json",
-    ]);
-    assert_eq!(claim_impact.status.code(), Some(3), "{claim_impact:?}");
+        let claim_refs = fixture.ok(&["refs", "LocalTests.Scenario+Claim"]);
+        assert!(!claim_refs.contains("Claims.cs:16"), "{claim_refs}");
+        let claim_impact = fixture.run(&[
+            "impact",
+            "LocalTests.Scenario+Claim",
+            "--hops",
+            "1",
+            "--json",
+        ]);
+        assert_eq!(claim_impact.status.code(), Some(3), "{claim_impact:?}");
 
-    let graph: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(fixture.root.join(".scout/graph/graph.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(graph["stats"]["ambiguous_count"], 0);
-    assert_eq!(graph["stats"]["unresolved_external_count"], 2);
+        let graph: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(fixture.root.join(".scout/graph/graph.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(graph["stats"]["ambiguous_count"], 0);
+        assert_eq!(graph["stats"]["unresolved_external_count"], 2);
+    })
 }

@@ -132,32 +132,34 @@ fn check_transactions(root: &Path, content: bool) {
 
 #[test]
 fn stores_preserve_commits_and_rollback_across_connections_and_reopen() {
-    if let Ok(mode) = std::env::var("SQLITE_COMPAT_CHILD") {
-        let root = std::env::current_dir().unwrap();
-        check_transactions(&root, mode == "content");
-        return;
-    }
-    for mode in ["cache", "content"] {
-        let root = test_process::fresh_dir("sqlite-compatibility");
-        std::fs::create_dir_all(root.join(".scout")).unwrap();
-        let home = root.join("home");
-        std::fs::create_dir(&home).unwrap();
-        let child = test_process::clean_command(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "stores_preserve_commits_and_rollback_across_connections_and_reopen",
-                "--nocapture",
-            ])
-            .current_dir(&root)
-            .env("SQLITE_COMPAT_CHILD", mode)
-            .env("HOME", &home)
-            .env("SCOUT_REGISTRY", home.join("registry.json"))
-            .env("SCOUT_CONTENT_DB", home.join("content.db"))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let output = test_process::wait_with_output_deadline(child, Duration::from_secs(30));
-        assert!(output.status.success(), "{mode}: {output:?}");
-    }
+    crate::test_process::run_test(None, || {
+        if let Ok(mode) = std::env::var("SQLITE_COMPAT_CHILD") {
+            let root = std::env::current_dir().unwrap();
+            check_transactions(&root, mode == "content");
+            return;
+        }
+        for mode in ["cache", "content"] {
+            let root = test_process::fresh_dir("sqlite-compatibility");
+            std::fs::create_dir_all(root.join(".scout")).unwrap();
+            let home = root.join("home");
+            std::fs::create_dir(&home).unwrap();
+            let child = test_process::clean_command(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "stores_preserve_commits_and_rollback_across_connections_and_reopen",
+                    "--nocapture",
+                ])
+                .current_dir(&root)
+                .env("SQLITE_COMPAT_CHILD", mode)
+                .env("HOME", &home)
+                .env("SCOUT_REGISTRY", home.join("registry.json"))
+                .env("SCOUT_CONTENT_DB", home.join("content.db"))
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let output = test_process::wait_with_output_deadline(child, Duration::from_secs(30));
+            assert!(output.status.success(), "{mode}: {output:?}");
+        }
+    })
 }

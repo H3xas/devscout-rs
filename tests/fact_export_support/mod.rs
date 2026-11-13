@@ -14,8 +14,7 @@
 
 #![allow(dead_code)]
 
-#[path = "../test_process/mod.rs"]
-mod test_process;
+pub(crate) use crate::test_process;
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -34,16 +33,15 @@ const AUTHOR_DATE: &str = "2026-01-01T00:00:00+00:00";
 pub const LANGUAGES: [&str; 4] = ["csharp", "typescript", "rust", "transport"];
 
 pub struct Fixture {
-    pub root: PathBuf,
-    pub home: PathBuf,
+    pub root: test_process::TestPath,
+    pub home: test_process::TestPath,
     pub language: &'static str,
 }
 
-fn scratch(prefix: &str) -> PathBuf {
-    fs::canonicalize(test_process::fresh_dir(&format!(
-        "scout-fact-export-{prefix}"
-    )))
-    .expect("canonicalize scratch dir")
+fn scratch(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-fact-export-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize scratch dir")
 }
 
 fn fixture_root(language: &str) -> PathBuf {
@@ -76,6 +74,14 @@ impl Fixture {
     /// `language` in the scratch path.
     pub fn build_from(source: &Path, language: &'static str) -> Fixture {
         let base = scratch(language);
+        Self::build_at(source, language, base)
+    }
+
+    pub fn build_at(
+        source: &Path,
+        language: &'static str,
+        base: test_process::TestPath,
+    ) -> Fixture {
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).expect("create home dir");
