@@ -27,6 +27,39 @@ Each release binary is keylessly signed (Sigstore/cosign) and carries a GitHub b
 attestation, alongside its `.sha256` checksum. Download the binary for your platform, verify it as
 below, make it executable on Linux and macOS (`chmod +x`), and put it on your `PATH`.
 
+## Windows
+
+The binary and source installation paths were verified on Windows 11 x64 with Windows
+PowerShell 5.1. The source verification used an existing rustup installation.
+
+The release binary needs no build tools. The script below downloads it, compares it with its
+checksum, copies it to `%LOCALAPPDATA%\Programs\devscout` and adds that directory to your user
+`PATH`. Run it in PowerShell:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/H3xas/devscout-rs/main/scripts/install-windows.ps1 -OutFile install-windows.ps1
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+`cargo install` and a source build need more. The default Rust toolchain on Windows,
+`x86_64-pc-windows-msvc`, links with `link.exe`. devscout also compiles C code: the bundled
+SQLite and the tree-sitter grammars. That needs the C compiler `cl.exe` and the Windows SDK.
+All three come from the "Desktop development with C++" workload of Build Tools for Visual
+Studio. Without it, the build stops with `linker 'link.exe' not found` or a `cc` error.
+
+To install the workload, rustup and devscout in one step, run the same script with
+`-FromSource`. The workload install asks for administrator rights and takes several minutes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -FromSource
+```
+
+The script skips each part that is already installed. It builds with the stable MSVC toolchain
+named on the command line, so it keeps an existing rustup default toolchain. Add
+`-Version 0.10.0` to install a specific release. The GNU toolchain (`x86_64-pc-windows-gnu`) is
+not an alternative without more work, because it also needs a full MinGW-w64 install for the C
+code.
+
 ## From source
 
 Clone this repository and build it:
