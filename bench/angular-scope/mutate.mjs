@@ -13,7 +13,7 @@ cpSync(repo + '/src/ngtemplate', target + '/src/ngtemplate', {recursive: true});
 mkdirSync(target + '/fixtures/angular-templates', {recursive: true});
 cpSync(repo + '/fixtures/angular-templates/quoted-entity-contexts.json', target + '/fixtures/angular-templates/quoted-entity-contexts.json');
 writeFileSync(target + '/src/lib.rs', 'pub mod ngtemplate;\n');
-writeFileSync(target + '/Cargo.toml', '[package]\nname="angular-scope-mutation-harness"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nserde={version="=1.0.229",features=["derive"]}\nserde_json="=1.0.151"\n');
+writeFileSync(target + '/Cargo.toml', '[package]\nname="angular-scope-mutation-harness"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nserde={version="=1.0.230",features=["derive"]}\nserde_json="=1.0.157"\n');
 const files = ['src/ngtemplate.rs', ...readdirSync(repo + '/src/ngtemplate').filter(n => n.endsWith('.rs')).map(n => 'src/ngtemplate/' + n)];
 const sources = files.map(path => {
   const sha256 = hash(readFileSync(repo + '/' + path));
