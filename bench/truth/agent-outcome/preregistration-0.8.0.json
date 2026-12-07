@@ -60,7 +60,7 @@
     "turns": 200,
     "wall_seconds": 14400
   },
-  "cli_version": "2.1.322",
+  "cli_version": "2.1.339",
   "corpus": {
     "note": "each ticket's base is the parent of its merged fix",
     "repo": "MassTransit/MassTransit"

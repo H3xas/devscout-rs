@@ -20,7 +20,7 @@ ticket and no sourcing waiver.
 
 ## Lane settings
 
-- Model `claude-opus-5-5` at effort `xhigh`, Claude Code CLI `2.1.322`, for every lane and the judge.
+- Model `claude-opus-5-5` at effort `xhigh`, Claude Code CLI `2.1.339`, for every lane and the judge.
 - Arms: `index` (the devscout CLI, read, `ls`, edit, write) and `none` (the Grep and Glob tools,
   `rg`, read, `ls`, edit, write). No build, no tests, no web or network tool, no MCP server.
 - 5 runs per ticket per arm plus one void run per ticket: 44 lanes, at most 5 in flight, in the
