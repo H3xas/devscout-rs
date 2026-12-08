@@ -458,6 +458,15 @@ class Batch:
         return str(self.prereg.get("shuffle_seed", "")) + ":dir"
 
 
+def resolve_claude(b):
+    """The CLI as an absolute path, found once on the PATH of `base_env`. A session runs with its
+    own PATH, which holds only the tools of its arm, so a bare name there would not resolve."""
+    found = shutil.which(b.claude, path=b.base_env.get("PATH", ""))
+    if not found:
+        raise DriverError(f"{b.claude} not found on PATH")
+    return str(Path(found).absolute())
+
+
 def cli_version(claude):
     p = subprocess.run([claude, "--version"], capture_output=True, text=True)
     if p.returncode != 0 or not p.stdout.split():
@@ -475,6 +484,7 @@ def gate(b):
         b.seal = (b.seal_gate or (lambda: default_seal_gate(b.repo)))()
     except Exception as e:
         raise DriverError(f"sealed set not committed and unchanged: {e}") from None
+    b.claude = resolve_claude(b)
     version = b.version_fn()
     if version != b.prereg["cli_version"]:
         raise DriverError(f"CLI version {version} differs from the registered {b.prereg['cli_version']}")
@@ -500,6 +510,8 @@ def tool_paths(b, arm):
 
 
 def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, caps_override=None):
+    if not Path(b.claude).is_absolute():
+        raise DriverError(f"the CLI path {b.claude!r} is not resolved: run the gate first")
     if sess_dir.exists():
         shutil.rmtree(sess_dir)
     for sub in ("home", "tmp", "config", "state", "bin"):
@@ -574,7 +586,12 @@ def run_lane(b, lane):
     work = b.work_root / opaque(b.seed, lane["lane"])
     sess = b.bench_root / "sessions" / opaque(b.seed, f"{lane['lane']}#{n}")
     started = now_iso()
-    _write_attempt(attempt_dir, {"n": n, "started_at": started, "ended_at": None, "outcome": "started",
+
+    def write_attempt(data):
+        # The CLI path stays in the bench root: committed lane records hold no absolute path.
+        _write_attempt(attempt_dir, dict(data, claude=b.claude))
+
+    write_attempt({"n": n, "started_at": started, "ended_at": None, "outcome": "started",
                                  "detail": ""})
     caps = b.prereg["caps"]
     try:
@@ -597,14 +614,14 @@ def run_lane(b, lane):
         prompt = (b.repo / lane["prompt"]).read_text(encoding="utf-8")
         res, summary = _session(b, argv, env, work, prompt, attempt_dir, caps)
     except DriverError as e:
-        _write_attempt(attempt_dir, {"n": n, "started_at": started, "ended_at": now_iso(), "outcome": "error",
+        write_attempt({"n": n, "started_at": started, "ended_at": now_iso(), "outcome": "error",
                                      "detail": str(e)})
         return _maybe_unfinished(b, lane, previous + [{"n": n, "started_at": started, "ended_at": now_iso(),
                                                        "outcome": "error", "detail": str(e)}])
     ended = now_iso()
     result = summary.get("result") or {}
     if res.get("stop") == "interrupted":
-        _write_attempt(attempt_dir, {"n": n, "started_at": started, "ended_at": ended,
+        write_attempt({"n": n, "started_at": started, "ended_at": ended,
                                      "outcome": "interrupted", "detail": "the batch was interrupted"})
         _cleanup(work, sess)
         return None
@@ -615,7 +632,7 @@ def run_lane(b, lane):
         state, stop_reason, outcome = "completed", result.get("stop_reason") or "end_turn", "completed"
     else:
         detail = f"exit {res.get('returncode')}, result {result.get('subtype')!r}"
-        _write_attempt(attempt_dir, {"n": n, "started_at": started, "ended_at": ended, "outcome": "error",
+        write_attempt({"n": n, "started_at": started, "ended_at": ended, "outcome": "error",
                                      "detail": detail})
         _cleanup(work, sess)
         return _maybe_unfinished(b, lane, previous + [{"n": n, "started_at": started, "ended_at": ended,
@@ -634,7 +651,7 @@ def run_lane(b, lane):
     with open(stream, "rb") as f:
         outside = count_outside(f, work)
     attempt = {"n": n, "started_at": started, "ended_at": ended, "outcome": outcome, "detail": ""}
-    _write_attempt(attempt_dir, attempt)
+    write_attempt(attempt)
     rec = record.build(
         lane=lane["lane"], ticket=ticket, arm=arm, run=run, base=lane["base"], state=state,
         stop_reason=stop_reason, attempts=previous + [attempt], init=summary["init"], summary=summary,
@@ -686,7 +703,8 @@ def smoke(b):
     plan = lane_plan(b.prereg, b.truth)
     base = plan[0]["base"]
     caps = {"turns": 1, "context_tokens": b.prereg["caps"]["context_tokens"], "wall_seconds": 600}
-    report = {"cli_version": b.prereg["cli_version"], "model": b.prereg["model"], "at": now_iso(), "arms": {}}
+    report = {"cli_version": b.prereg["cli_version"], "model": b.prereg["model"], "claude": b.claude,
+              "at": now_iso(), "arms": {}}
     passed = True
     for arm in b.prereg["arms"]:
         d = b.lanes_root / "smoke" / arm
@@ -729,7 +747,7 @@ def _smoke_passed(b):
     except (OSError, ValueError):
         return False
     return bool(s.get("passed")) and s.get("cli_version") == b.prereg["cli_version"] \
-        and s.get("model") == b.prereg["model"]
+        and s.get("model") == b.prereg["model"] and s.get("claude") == b.claude
 
 
 # ---------------------------------------------------------------- batch

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -65,7 +66,7 @@ class Fake:
     def __init__(self, turns=2, behave=None, init_model=None, final=None, delay=0.01):
         self.turns, self.behave, self.init_model = turns, behave or {}, init_model
         self.final, self.delay = final, delay
-        self.calls, self.stopped = [], []
+        self.calls, self.stopped, self.programs = [], [], []
         self.lock = threading.Lock()
         self.inflight = self.max_inflight = 0
 
@@ -73,6 +74,7 @@ class Fake:
         with self.lock:
             n = len(self.calls)
             self.calls.append(stdin_text)
+            self.programs.append(argv[0])
             self.inflight += 1
             self.max_inflight = max(self.max_inflight, self.inflight)
         try:
@@ -146,6 +148,10 @@ class Env:
         rg = bindir / "rg"
         rg.write_text("#!/bin/sh\nexit 0\n")
         rg.chmod(0o755)
+        # The CLI stub is on the PATH the batch starts with, never on a session PATH.
+        self.claude = bindir / "claude"
+        self.claude.write_text("#!/bin/sh\ncat >/dev/null\necho '{\"type\":\"stub\"}'\n")
+        self.claude.chmod(0o755)
         self.prereg = prereg(tickets, runs, parallel, caps)
         self.truth = {t: {"id": t, "base": self.bases[t], "files": ["README"], "hunks": {}}
                       for t in tickets}
@@ -161,7 +167,7 @@ class Env:
                   runner=runner, version_fn=lambda: "9.9.9", seal_gate=self.gate, parse_u0=fake_u0,
                   guard=lambda root: None, base_env={"PATH": str(self.devscout.parent) + ":/usr/bin:/bin",
                                                      "ANTHROPIC_API_KEY": SECRET},
-                  claude="/fake/claude", log=lambda *a: None)
+                  log=lambda *a: None)
         kw.update(over)
         return driver.Batch(**kw)
 
@@ -340,7 +346,56 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(recs["G1-void"]["touched_files"], [])
         smoke = json.loads((self.e.bench_root / "lanes" / "smoke.json").read_text())
         self.assertTrue(smoke["passed"])
+        self.assertEqual(smoke["claude"], str(self.e.claude))
         self.assertFalse(list((self.e.bench_root / "work").iterdir()))
+        attempt = json.loads((self.e.bench_root / "lanes" / "G1-index-1" / "attempt-1" / "attempt.json").read_text())
+        self.assertEqual((attempt["outcome"], attempt["claude"]), ("completed", str(self.e.claude)))
+        self.assertNotIn("claude", r["attempts"][0])
+        self.assertEqual(record.validate(r), [])
+        self.assertEqual(set(fake.programs), {str(self.e.claude)})
+
+    def test_cli_resolved_once_from_the_starting_path_runs_under_a_session_path(self):
+        b = self.e.batch(Fake())
+        driver.gate(b)
+        self.assertEqual(b.claude, str(self.e.claude))
+        base = Path(self.e.tmp.name)
+        work = base / "probe-work"
+        work.mkdir()
+        argv, env = driver._prepare_session(b, "none", base / "probe-session", work)
+        self.assertIsNone(shutil.which("claude", path=env["PATH"]))
+        self.assertEqual(argv[0], str(self.e.claude))
+        stream, stderr = base / "probe-stream.jsonl", base / "probe-stderr.txt"
+        res = driver.popen_runner(argv, env, str(work), "prompt\n", str(stream), str(stderr),
+                                  lambda line: None, 30)
+        self.assertEqual(res, {"returncode": 0, "stop": None})
+        self.assertEqual(stream.read_text(), '{"type":"stub"}\n')
+
+    def test_missing_cli_refused_before_any_session(self):
+        empty = Path(self.e.tmp.name) / "empty-bin"
+        empty.mkdir()
+        fake = Fake()
+        b = self.e.batch(fake, base_env={"PATH": str(empty), "ANTHROPIC_API_KEY": SECRET})
+        with self.assertRaisesRegex(driver.DriverError, "claude not found on PATH"):
+            driver.run_batch(b)
+        self.assertEqual(fake.calls, [])
+        self.assertFalse((self.e.bench_root / "lanes" / "smoke.json").exists())
+
+    def test_session_refused_with_an_unresolved_cli(self):
+        b = self.e.batch(Fake())
+        work = Path(self.e.tmp.name) / "probe-work"
+        work.mkdir()
+        with self.assertRaisesRegex(driver.DriverError, "not resolved"):
+            driver._prepare_session(b, "none", Path(self.e.tmp.name) / "probe-session", work)
+
+    def test_smoke_from_another_cli_is_not_reused(self):
+        driver.run_batch(self.e.batch(Fake()))
+        path = self.e.bench_root / "lanes" / "smoke.json"
+        smoke = json.loads(path.read_text())
+        smoke["claude"] = "/elsewhere/claude"
+        path.write_text(json.dumps(smoke))
+        b = self.e.batch(Fake())
+        driver.gate(b)
+        self.assertFalse(driver._smoke_passed(b))
 
     def test_every_clone_starts_at_its_base_with_no_remote(self):
         seen = []
@@ -416,8 +471,9 @@ class BatchTests(unittest.TestCase):
     def test_refusals_before_any_lane(self):
         def bad_gate():
             raise RuntimeError("seal modified")
+        no_credential = {"PATH": str(self.e.devscout.parent) + ":/usr/bin:/bin"}
         for over in ({"seal_gate": bad_gate}, {"version_fn": lambda: "9.9.8"},
-                     {"base_env": {"PATH": "/usr/bin:/bin"}}):
+                     {"base_env": no_credential}):
             fake = Fake()
             with self.assertRaises(driver.DriverError):
                 driver.run_batch(self.e.batch(fake, **over))
