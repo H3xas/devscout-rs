@@ -382,49 +382,126 @@ fn nested_worktree_root_ac_4_uninitialized_git_roots_leave_hooks_inactive() {
     })
 }
 
+fn concurrent_first_reads(cohort: usize) {
+    let (fx, _) = Fixture::mapped("nested root Ω", BASELINE);
+    let nested = fx.root.join("worktrees/nested");
+    fixture::git(
+        &fx.root,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            nested.to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    let file = nested.join("src/NestedOnly.cs");
+    let body = "public class NestedOnly {}\n";
+    fs::write(&file, body).unwrap();
+    assert!(fx.run_in(&nested, &["map", "."]).status.success());
+    assert!(!nested.join(".scout").exists());
+    let sessions = ["concurrent-a", "concurrent-b"];
+    let mut children = Vec::new();
+    let mut inputs = Vec::new();
+    for session in sessions {
+        let mut child = test_process::devscout_command()
+            .args(["hook", "read"])
+            .lease(&fx.base)
+            .current_dir(&fx.root)
+            .env("HOME", &fx.home)
+            .env("SCOUT_REGISTRY", fx.home.join("repos.json"))
+            .env("SCOUT_CONTENT_DB", fx.home.join("content.db"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input
+            .write_all(full_read_payload(&file, body, session).as_bytes())
+            .unwrap();
+        inputs.push(input);
+        children.push(child);
+    }
+    assert!(!nested.join(".scout/cache.db").exists());
+    assert!(!nested.join(".scout").exists());
+    drop(inputs);
+    let mut diagnostics = format!("cohort {cohort}, sessions {sessions:?}, nested {nested:?}\n");
+    let mut failures = Vec::new();
+    std::thread::scope(|scope| {
+        let reads = children
+            .into_iter()
+            .map(|child| {
+                let test_scope = test_process::TestScope::current();
+                scope.spawn(move || {
+                    test_scope.attach(|| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            test_process::wait_with_output_deadline(
+                                child,
+                                std::time::Duration::from_secs(30),
+                            )
+                        }))
+                    })
+                })
+            })
+            .collect::<Vec<_>>();
+        for (session, read) in sessions.into_iter().zip(reads) {
+            match read.join().unwrap() {
+                Ok(output) => {
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    diagnostics.push_str(&format!(
+                        "{session}: status {}, stdout {stdout}, stderr {}\n",
+                        output.status,
+                        String::from_utf8_lossy(&output.stderr)
+                    ));
+                    if !output.status.success() || !offers(&stdout) {
+                        failures.push(format!("{session}: missing offer or failed child"));
+                    }
+                }
+                Err(_) => failures.push(format!("{session}: child deadline or collector failure")),
+            }
+        }
+    });
+    let cache = devscout_rs::store::open_store(&nested);
+    let parent = devscout_rs::store::open_store(&fx.root);
+    for session in sessions {
+        let inner = cache.as_ref().map_err(|e| e.to_string()).and_then(|conn| {
+            devscout_rs::store::lookup_read(conn, session, "src/NestedOnly.cs", "")
+                .map_err(|e| e.to_string())
+        });
+        let outer = parent.as_ref().map_err(|e| e.to_string()).and_then(|conn| {
+            devscout_rs::store::lookup_read(conn, session, "worktrees/nested/src/NestedOnly.cs", "")
+                .map_err(|e| e.to_string())
+        });
+        diagnostics.push_str(&format!(
+            "{session}: nested record {inner:?}, parent record {outer:?}\n"
+        ));
+        if !matches!(inner, Ok(Some(_))) || !matches!(outer, Ok(None)) {
+            failures.push(format!("{session}: wrong read record location"));
+        }
+    }
+    fs::write(
+        fx.base.join("concurrent-read-diagnostics.txt"),
+        &diagnostics,
+    )
+    .unwrap();
+    assert!(failures.is_empty(), "{failures:?}\n{diagnostics}");
+}
+
 #[test]
 fn nested_worktree_root_ac_4_concurrent_first_reads_prepare_nested_cache() {
+    crate::test_process::run_test(None, || concurrent_first_reads(0))
+}
+
+#[test]
+fn cache_open_ac_3_both_first_reads_offer_in_forty_fresh_nested_worktrees() {
     crate::test_process::run_test(None, || {
-        let (fx, _) = Fixture::mapped("nested root Ω", BASELINE);
-        let nested = fx.root.join("worktrees/nested");
-        fixture::git(
-            &fx.root,
-            &[
-                "worktree",
-                "add",
-                "--detach",
-                nested.to_str().unwrap(),
-                "HEAD",
-            ],
-        );
-        let file = nested.join("src/NestedOnly.cs");
-        let body = "public class NestedOnly {}\n";
-        fs::write(&file, body).unwrap();
-        assert!(fx.run_in(&nested, &["map", "."]).status.success());
-        assert!(!nested.join(".scout").exists());
-        std::thread::scope(|scope| {
-            let reads: Vec<_> = ["concurrent-a", "concurrent-b"]
-                .into_iter()
-                .map(|session| {
-                    let payload = full_read_payload(&file, body, session);
-                    let fx = &fx;
-                    let test_scope = crate::test_process::TestScope::current();
-                    scope.spawn(move || test_scope.attach(|| hook_read(fx, &fx.root, &payload)))
-                })
-                .collect();
-            for read in reads {
-                let output = read.join().unwrap();
-                assert!(offers(&output), "{output}");
-            }
-        });
-        let cache = devscout_rs::store::open_store(&nested).unwrap();
-        for session in ["concurrent-a", "concurrent-b"] {
-            assert!(
-                devscout_rs::store::lookup_read(&cache, session, "src/NestedOnly.cs", "")
-                    .unwrap()
-                    .is_some()
-            );
+        for cohort in 0..40 {
+            concurrent_first_reads(cohort);
         }
+        eprintln!(
+            "completed 40 fresh nested-worktree cohorts, 80 offers and read records, zero failures"
+        );
     })
 }
 

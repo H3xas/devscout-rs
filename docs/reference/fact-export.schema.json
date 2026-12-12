@@ -239,7 +239,7 @@
       ]
     },
     "edge-targeted": {
-      "title": "inherits, uses-type, call, jsx-use, dispatch",
+      "title": "inherits, uses-type, call, jsx-use, dispatch, value-use",
       "type": "object",
       "additionalProperties": false,
       "required": ["family", "evidence", "file", "line", "kind", "to", "toFile"],
@@ -248,7 +248,7 @@
         "evidence": { "$ref": "#/$defs/edgeEvidence" },
         "file": { "type": "string" },
         "line": { "type": "integer", "minimum": 1 },
-        "kind": { "enum": ["inherits", "uses-type", "call", "jsx-use", "dispatch"] },
+        "kind": { "enum": ["inherits", "uses-type", "call", "jsx-use", "dispatch", "value-use"] },
         "to": { "type": "string" },
         "toFile": { "type": "string" },
         "heuristic": { "type": "boolean" }

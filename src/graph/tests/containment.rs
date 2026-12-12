@@ -55,6 +55,7 @@ fn graph(defs: Vec<Def>, edges: Vec<Edge>) -> Graph {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
+        external_type_uses: Vec::new(),
     }
 }
 

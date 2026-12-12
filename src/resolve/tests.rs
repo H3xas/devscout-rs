@@ -187,6 +187,7 @@ fn type_ref(kind: &str, name: &str, qualified: Option<&str>, ns: &str) -> FragRe
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        type_parameter: None,
         at: None,
     }
 }
@@ -219,6 +220,7 @@ fn member_ref(name: &str, qualified: Option<&str>, member: &str, ns: &str) -> Fr
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        type_parameter: None,
         at: None,
     }
 }

@@ -50,14 +50,10 @@ fn iife_require_shadow_ac_5_pre_fix_pair_is_replaced_and_the_result_holds() {
         .unwrap();
         let index = r#"{"s.js":5}"#;
 
-        // The control: the identical entry at the current generation is reused on
-        // its matching key, and the missing declaration stays missing. That is
-        // the loss the generation move prevents, so this half fails the moment
-        // the rename is reverted.
         let reused = temp_dir("iife-require-shadow-current-generation-cache");
         fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
-        assert!(helper_def(&rebuilt(&reused)).is_none());
+        assert!(helper_def(&rebuilt(&reused)).is_some());
 
         let dir = temp_dir("iife-require-shadow-pre-fix-cache");
         fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();

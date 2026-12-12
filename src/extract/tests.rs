@@ -65,3 +65,5 @@ mod using_namespace_fact;
 mod private_member_facts;
 
 mod comment_extras;
+
+mod ts_nested;

@@ -50,13 +50,81 @@ pub(super) fn implemented_interfaces(index: &GraphIndex, def_id: &str) -> Vec<St
     seen.into_vec()
 }
 
+pub(super) fn implemented_member_sites(
+    index: &GraphIndex,
+    owner: &str,
+    name: &str,
+) -> Vec<(String, Vec<super::index::DefSite>)> {
+    use super::index::def_sites;
+    use super::member::exact_member_owner;
+    use std::collections::BTreeMap;
+
+    let Some(def) = index.def(owner).filter(|d| d.file.ends_with(".cs")) else {
+        return Vec::new();
+    };
+    let mut groups = BTreeMap::new();
+    for site in def_sites(index, &def.id) {
+        // File adjacency alone cannot identify the declaring type.
+        let owners = index
+            .graph
+            .defs
+            .iter()
+            .filter(|d| {
+                (d.file == site.file && d.line == site.line)
+                    || d.also_in
+                        .iter()
+                        .any(|a| a.file == site.file && a.line == site.line)
+            })
+            .count();
+        if owners != 1 {
+            continue;
+        }
+        let Some(outbound) = index.outbound_by_file.get(&site.file) else {
+            continue;
+        };
+        for &edge in &outbound.implements {
+            let graph::Edge::Implements {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                member,
+                ..
+            } = &index.graph.edges[edge]
+            else {
+                continue;
+            };
+            if from_file != &site.file || *from_line != site.line || member.as_deref() != Some(name)
+            {
+                continue;
+            }
+            let Some(target) = index
+                .def(to)
+                .filter(|d| d.kind == "interface" && d.file.ends_with(".cs"))
+            else {
+                continue;
+            };
+            if !def_sites(index, &target.id)
+                .iter()
+                .any(|s| &s.file == to_file)
+            {
+                continue;
+            }
+            if let Some((_, sites)) = exact_member_owner(index, name, to) {
+                groups.entry(format!("{to}.{name}")).or_insert(sites);
+            }
+        }
+    }
+    groups.into_iter().collect()
+}
+
 /// The inbound edge-kind lists `impact`'s reverse walk crosses, in the order
 /// it crosses them -- spelled here so the dispatch pair, the bus-hop kind and
-/// the four TS kinds all join that walk in exactly one place. A TS edge is a
+/// the five TS kinds all join that walk in exactly one place. A TS edge is a
 /// precise reference, so it lands in the walk's resolved-reference slot like
 /// the C# kinds.
-pub(super) fn inbound_walk_kinds(inb: &InboundEntry) -> [&Vec<usize>; 10] {
-    let [call, jsx_use, dispatch, import] = inb.ts.lists();
+pub(super) fn inbound_walk_kinds(inb: &InboundEntry) -> [&Vec<usize>; 11] {
+    let [call, jsx_use, dispatch, import, value_use] = inb.ts.lists();
     [
         &inb.inherits,
         &inb.uses_type,
@@ -68,6 +136,7 @@ pub(super) fn inbound_walk_kinds(inb: &InboundEntry) -> [&Vec<usize>; 10] {
         jsx_use,
         dispatch,
         import,
+        value_use,
     ]
 }
 
@@ -192,7 +261,7 @@ pub(super) const K_OVERRIDES: usize = 4;
 /// The kind index for `imports`, the one kind that names a namespace rather
 /// than a file.
 pub(super) const K_IMPORTS: usize = 5;
-/// The kind index for a TS `call` edge; the four TS kinds follow `imports`.
+/// The kind index for a TS `call` edge; the five TS kinds follow `imports`.
 pub(super) const K_TS_CALL: usize = 6;
 /// The kind index for a TS `jsx-use` edge.
 pub(super) const K_TS_JSX_USE: usize = 7;
@@ -200,6 +269,8 @@ pub(super) const K_TS_JSX_USE: usize = 7;
 pub(super) const K_TS_DISPATCH: usize = 8;
 /// The kind index for a TS `import` edge.
 pub(super) const K_TS_IMPORT: usize = 9;
+/// The kind index for a TS value dependency.
+pub(super) const K_TS_VALUE_USE: usize = 10;
 
 /// One outbound edge awaiting the global cap: which kind's table it belongs
 /// to (`K_INHERITS`..`K_IMPORTS`), which edge it is, and whether it was
@@ -239,6 +310,7 @@ pub(super) fn outbound_foreign(
         | graph::Edge::Overrides { to_file, .. }
         | graph::Edge::Call { to_file, .. }
         | graph::Edge::JsxUse { to_file, .. }
+        | graph::Edge::ValueUse { to_file, .. }
         | graph::Edge::Dispatch { to_file, .. }
         | graph::Edge::Import { to_file, .. } => to_file.as_str(),
         _ => unreachable!(

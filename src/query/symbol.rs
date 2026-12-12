@@ -23,6 +23,11 @@ pub fn resolve_symbol(index: &GraphIndex, query: &str) -> Resolution {
     if index.by_id.contains_key(query) {
         return Resolution::Resolved(query.to_string());
     }
+    if query.contains('#') {
+        if let Some(result) = ts_nested_step(index, query) {
+            return result;
+        }
+    }
     if let Some(exact) = index.by_simple_name.get(query) {
         if let Some(result) = non_local_step(index, exact) {
             return result;
@@ -111,6 +116,11 @@ fn non_local_step(index: &GraphIndex, candidates: &[usize]) -> Option<Resolution
 
 /// Resolve a file-local declaration after graph and member lookup miss.
 pub fn resolve_local_symbol(index: &GraphIndex, query: &str) -> Resolution {
+    if query.contains('.') || query.contains('#') {
+        if let Some(result) = ts_nested_step(index, query) {
+            return result;
+        }
+    }
     if let Some(exact) = index.by_simple_name.get(query) {
         if let Some(result) = local_step(index, exact) {
             return result;
@@ -164,5 +174,37 @@ fn strip_repeat_suffix(path: &str) -> &str {
             head
         }
         _ => path,
+    }
+}
+
+fn ts_nested_step(index: &GraphIndex, query: &str) -> Option<Resolution> {
+    let (file, wanted) = query
+        .rsplit_once('#')
+        .map_or((None, query), |(f, p)| (Some(f), p));
+    let suffix = format!(".{wanted}");
+    let mut ids: Vec<String> = index
+        .graph
+        .defs
+        .iter()
+        .filter(|d| {
+            if crate::parse::ts_grammar_for(&d.file).is_none() || file.is_some_and(|f| f != d.file)
+            {
+                return false;
+            }
+            let Some((_, path)) = d.id.rsplit_once('#') else {
+                return false;
+            };
+            [path, strip_repeat_suffix(path)]
+                .iter()
+                .any(|p| *p == wanted || p.ends_with(&suffix))
+                || (file.is_some() && d.name == wanted)
+        })
+        .map(|d| d.id.clone())
+        .collect();
+    ids.sort();
+    match ids.len() {
+        0 => None,
+        1 => Some(Resolution::Resolved(ids.remove(0))),
+        _ => Some(Resolution::Ambiguous(ids)),
     }
 }

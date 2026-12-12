@@ -33,7 +33,7 @@ Every name above is a literal, and every one of them comes from a named constant
 
 | Artifact | Version |
 | --- | --- |
-| `graph.json` | 5 |
+| `graph.json` | 6 |
 | `index-state.json` | 3 |
 | `index-digests.json` | 2 |
 | `imported-edges.json` | 1 |
@@ -46,6 +46,20 @@ The fragment pair and the compiler-facts artifact carry their version in the nam
 ## Source path identities
 
 A current manifest declares `path_encoding: "unix-hex-v1"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.
+
+Graph schema 6 appends an optional `external_type_uses` collection after existing fields.
+Each record carries `name`, optional source-written `qualified`, repository-relative `file` and
+positive `line`. It is explanatory metadata, separate from definitions and edges. Empty collections
+are omitted. Queries still read native-path schema 5 without this advice; map and export require
+the current schema. Invalid optional evidence supplies no hint while valid core query data stays
+readable. Public query JSON remains schema 2.
+
+C# fragment references append optional `typeParameter` after existing fields. `true` identifies a
+lexically bound type parameter, `false` positively identifies an ordinary named type, and omitted,
+null or invalid values are unknown. Only known ordinary uses can support outside-index advice.
+The changed source-content build identity rejects older fragment pairs even with unchanged source
+mtimes: a normal map re-extracts source and rebuilds the graph. A further map can reuse the new
+compatible fragments. Numeric fragment generation remains 65.
 
 ## Fragment release generation and build identity
 

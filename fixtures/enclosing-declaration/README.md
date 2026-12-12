@@ -128,3 +128,20 @@ class expressions, ambient string modules, ordinary fields, external Rust module
 closures and macro invocations. Their existing enclosing declarations still appear.
 TypeScript-only declarations and signatures have no JavaScript counterparts; C# and
 Rust use their own kind vocabularies rather than importing TypeScript kind words.
+
+## Line-broken static methods
+
+The `kind-audit/line-broken-*` sources distinguish detached bare `static` modifiers from
+independent fields. The original constructor-named method appears under all eight supported
+JavaScript/TypeScript suffixes. Trivia and decorated sources cover LF/CRLF, blank lines,
+comments, non-ASCII prefixes, decorators attached to either fragment, and inner functions.
+Nested classes and same-line siblings pin qualification, depth and source order.
+
+Boundary controls retain real constructors, same-line static and instance methods, terminated
+and initialized fields, intervening members/static blocks, misleading comments/strings,
+escaped/computed field names and TypeScript field annotations. A modifier before an already
+static method remains a separate field. Damaged fields/methods, missing tokens and an
+unclosed comment preserve the pinned grammar's existing recovered rows and error marker;
+an unrelated syntax error leaves a valid local association available. Every manifest entry
+pins exact text/JSON bytes, status and stderr. Current-byte tests insert a terminator or
+initializer and remove it again without creating an index.

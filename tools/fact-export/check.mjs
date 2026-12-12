@@ -383,7 +383,7 @@ const PIN_COUNTS = {
   "csharp.ndjson": 86,
   "rust.ndjson": 24,
   "transport.ndjson": 35,
-  "typescript.ndjson": 18,
+  "typescript.ndjson": 19,
 };
 
 // A fixture directory and its table must name the same files: a file with no

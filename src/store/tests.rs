@@ -745,3 +745,157 @@ fn path_breakdown_excludes_rows_with_no_reads() {
         assert_eq!(rows[0].rel_path, "active.ts");
     })
 }
+
+#[derive(Default)]
+struct BootstrapFault {
+    stage: &'static str,
+    code: i32,
+    remaining: usize,
+    visits: Vec<&'static str>,
+}
+
+thread_local! {
+    static BOOTSTRAP_FAULT: std::cell::RefCell<BootstrapFault> = std::cell::RefCell::default();
+}
+
+struct BootstrapFaultGuard(BootstrapFault);
+
+impl BootstrapFaultGuard {
+    fn install(stage: &'static str, code: i32, remaining: usize) -> Self {
+        Self(BOOTSTRAP_FAULT.with(|slot| {
+            slot.replace(BootstrapFault {
+                stage,
+                code,
+                remaining,
+                visits: Vec::new(),
+            })
+        }))
+    }
+
+    fn visits(&self) -> Vec<&'static str> {
+        BOOTSTRAP_FAULT.with(|slot| slot.borrow().visits.clone())
+    }
+}
+
+impl Drop for BootstrapFaultGuard {
+    fn drop(&mut self) {
+        BOOTSTRAP_FAULT.with(|slot| slot.replace(std::mem::take(&mut self.0)));
+    }
+}
+
+pub(super) fn bootstrap_checkpoint(stage: &'static str) -> rusqlite::Result<()> {
+    BOOTSTRAP_FAULT.with(|slot| {
+        let mut fault = slot.borrow_mut();
+        if fault.stage.is_empty() {
+            return Ok(());
+        }
+        fault.visits.push(stage);
+        if stage == fault.stage && fault.remaining > 0 {
+            fault.remaining -= 1;
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(fault.code),
+                Some(format!("{stage} failure {}", fault.visits.len())),
+            ));
+        }
+        Ok(())
+    })
+}
+
+const BOOTSTRAP_STAGES: [&str; 6] = ["attempt", "open", "wal", "timeout", "reads", "bash_reads"];
+
+fn assert_bootstrap_schema(conn: &Connection) {
+    assert_eq!(columns(conn, "reads").unwrap(), READS_COLS);
+    assert_eq!(columns(conn, "bash_reads").unwrap(), BASH_COLS);
+    for (table, schema) in [("reads", READS_SCHEMA), ("bash_reads", BASH_SCHEMA)] {
+        let actual: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = ?",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(actual, format!("CREATE TABLE {table} {schema}"));
+    }
+    let wal: String = conn
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    let timeout: u32 = conn
+        .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(wal, "wal");
+    assert_eq!(timeout, 5000);
+    conn.execute_batch("BEGIN; INSERT INTO bash_reads (session_id, cache_key, sha256, size, lines, first_seen_ts) VALUES ('usable', 'key', 'digest', 1, 1, 1); ROLLBACK;").unwrap();
+}
+
+#[test]
+fn cache_open_ac_1_restarts_complete_bootstrap_at_each_boundary() {
+    crate::test_process::run_test(None, || {
+        for code in [5, 6] {
+            for (index, stage) in BOOTSTRAP_STAGES.iter().enumerate() {
+                let root = repo();
+                let fault = BootstrapFaultGuard::install(stage, code, 1);
+                let conn = open_store(&root).unwrap();
+                let mut expected = BOOTSTRAP_STAGES[..=index].to_vec();
+                expected.extend(BOOTSTRAP_STAGES);
+                assert_eq!(fault.visits(), expected, "{stage}, code {code}");
+                assert_bootstrap_schema(&conn);
+            }
+        }
+    })
+}
+
+#[test]
+fn cache_open_ac_1_completes_either_partial_schema_without_erasing_rows() {
+    crate::test_process::run_test(None, || {
+        for (table, schema, insert) in [
+            ("reads", READS_SCHEMA, "INSERT INTO reads (session_id, rel_path, sha256, size, mtime, first_seen_ts, lines) VALUES ('sentinel', 'file', 'digest', 1, 1, 1, 1)"),
+            ("bash_reads", BASH_SCHEMA, "INSERT INTO bash_reads (session_id, cache_key, sha256, size, lines, first_seen_ts) VALUES ('sentinel', 'key', 'digest', 1, 1, 1)"),
+        ] {
+            let root = repo();
+            let partial = Connection::open(root.join(".scout/cache.db")).unwrap();
+            partial.execute_batch(&format!("CREATE TABLE {table} {schema}; {insert};")).unwrap();
+            drop(partial);
+            let conn = open_store(&root).unwrap();
+            assert_bootstrap_schema(&conn);
+            let count: u32 = conn.query_row(&format!("SELECT count(*) FROM {table} WHERE session_id = 'sentinel'"), [], |r| r.get(0)).unwrap();
+            assert_eq!(count, 1);
+        }
+    })
+}
+
+#[test]
+fn cache_open_ac_4_bounds_busy_and_locked_and_preserves_last_error() {
+    crate::test_process::run_test(None, || {
+        for code in [5, 6] {
+            for (index, stage) in BOOTSTRAP_STAGES.iter().enumerate() {
+                let root = repo();
+                let fault = BootstrapFaultGuard::install(stage, code, usize::MAX);
+                let error = open_store(&root).unwrap_err();
+                let expected = BOOTSTRAP_STAGES[..=index].repeat(5);
+                assert_eq!(fault.visits(), expected);
+                match error {
+                    StoreOpenError::Sqlite(rusqlite::Error::SqliteFailure(error, message)) => {
+                        assert_eq!(error.extended_code, code);
+                        assert_eq!(message, Some(format!("{stage} failure {}", expected.len())));
+                    }
+                    other => panic!("unexpected error: {other:?}"),
+                }
+            }
+        }
+    })
+}
+
+#[test]
+fn cache_open_ac_4_non_busy_errors_return_on_first_attempt() {
+    crate::test_process::run_test(None, || {
+        for (index, stage) in BOOTSTRAP_STAGES.iter().enumerate() {
+            let root = repo();
+            let fault = BootstrapFaultGuard::install(stage, 1, usize::MAX);
+            let error = open_store(&root).unwrap_err();
+            assert_eq!(fault.visits(), BOOTSTRAP_STAGES[..=index]);
+            assert!(
+                matches!(error, StoreOpenError::Sqlite(rusqlite::Error::SqliteFailure(error, _)) if error.extended_code == 1)
+            );
+        }
+    })
+}

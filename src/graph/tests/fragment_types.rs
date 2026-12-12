@@ -354,6 +354,7 @@ fn frag_ref(generic: bool, receiver_type: Option<&str>, arg_count: Option<usize>
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at: None,
     }
 }
@@ -642,5 +643,44 @@ fn frag_ref_without_a_qualified_path_keeps_its_previous_bytes() {
             .unwrap();
         assert_eq!(reparsed.receiver_type_qualified, None);
         assert_eq!(reparsed.receiver_type.as_deref(), Some("Binder"));
+    })
+}
+
+#[test]
+fn external_type_hint_ac4_optional_classification_keeps_false_and_unknown_distinct() {
+    crate::test_process::run_test(None, || {
+        let mut reference = frag_ref(false, None, None);
+        assert!(!serde_json::to_string(&reference)
+            .unwrap()
+            .contains("typeParameter"));
+        for classification in [true, false] {
+            reference.type_parameter = Some(classification);
+            let text = serde_json::to_string(&reference).unwrap();
+            assert!(
+                text.ends_with(&format!("\"typeParameter\":{classification}}}")),
+                "{text}"
+            );
+            assert_eq!(
+                serde_json::from_str::<FragRef>(&text)
+                    .unwrap()
+                    .type_parameter,
+                Some(classification)
+            );
+        }
+        let mut value = serde_json::to_value(&reference).unwrap();
+        for bad in [
+            serde_json::json!(null),
+            serde_json::json!(0),
+            serde_json::json!("false"),
+            serde_json::json!({}),
+        ] {
+            value["typeParameter"] = bad;
+            assert_eq!(
+                serde_json::from_value::<FragRef>(value.clone())
+                    .unwrap()
+                    .type_parameter,
+                None
+            );
+        }
     })
 }

@@ -193,8 +193,9 @@ impl C for RefRecord {
             lambda_arg_shape,
             arg_types,
             at,
+            type_parameter,
         } = self;
-        json!({"kind":kind.c(),"name":name.c(),"qualified":qualified.c(),"member":member.c(),"line":line.c(),"namespace":namespace.c(),"type_arg_count":type_arg_count.c(),"generic":generic.c(),"receiver_type":receiver_type.c(),"receiver_type_qualified":receiver_type_qualified.c(),"arg_count":arg_count.c(),"receiver_args":receiver_args.c(),"outer_types":outer_types.c(),"args":args.c(),"receiver_property_owner":receiver_property_owner.c(),"receiver_call_owner":receiver_call_owner.c(),"receiver_call_member":receiver_call_member.c(),"receiver_base":receiver_base.c(),"receiver_awaited":receiver_awaited.c(),"receiver_local":receiver_local.c(),"receiver_lambda":receiver_lambda.c(),"receiver_nullable":receiver_nullable.c(),"lambda_arg_arity":lambda_arg_arity.c(),"method_type_arg_count":method_type_arg_count.c(),"lambda_arg_shape":lambda_arg_shape.c(),"arg_types":arg_types.c(),"at":at.c()})
+        json!({"kind":kind.c(),"name":name.c(),"qualified":qualified.c(),"member":member.c(),"line":line.c(),"namespace":namespace.c(),"type_arg_count":type_arg_count.c(),"generic":generic.c(),"receiver_type":receiver_type.c(),"receiver_type_qualified":receiver_type_qualified.c(),"arg_count":arg_count.c(),"receiver_args":receiver_args.c(),"outer_types":outer_types.c(),"args":args.c(),"receiver_property_owner":receiver_property_owner.c(),"receiver_call_owner":receiver_call_owner.c(),"receiver_call_member":receiver_call_member.c(),"receiver_base":receiver_base.c(),"receiver_awaited":receiver_awaited.c(),"receiver_local":receiver_local.c(),"receiver_lambda":receiver_lambda.c(),"receiver_nullable":receiver_nullable.c(),"lambda_arg_arity":lambda_arg_arity.c(),"method_type_arg_count":method_type_arg_count.c(),"lambda_arg_shape":lambda_arg_shape.c(),"arg_types":arg_types.c(),"at":at.c(),"type_parameter":type_parameter.c()})
     }
 }
 impl C for Extraction {

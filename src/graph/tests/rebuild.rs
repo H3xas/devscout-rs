@@ -9,7 +9,7 @@ fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-unchanged");
         fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
-        fs::write(graph_json_path(&dir).unwrap(), b"{\"schema_version\":5,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
+        fs::write(graph_json_path(&dir).unwrap(), b"{\"schema_version\":6,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
         super::super::cache::write_fragments_cache(&dir, &OrderedMap::new()).unwrap();
         super::super::cache::write_fragments_index(&dir, &OrderedMap::new()).unwrap();
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
@@ -36,7 +36,7 @@ fn rebuild_graph_rebuilds_when_the_existing_graph_carries_an_older_schema_versio
         assert!(
             fs::read_to_string(graph_json_path(&dir).unwrap())
                 .unwrap()
-                .starts_with(r#"{"schema_version":5,"#),
+                .starts_with(r#"{"schema_version":6,"#),
             "and the rebuilt artifact carries the current version on disk"
         );
     })

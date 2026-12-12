@@ -31,6 +31,7 @@ mod declared;
 mod disclosure;
 mod extend;
 mod inputs;
+pub(crate) mod lexical;
 mod modes;
 mod package_map;
 mod package_path;
@@ -630,7 +631,7 @@ pub fn resolve_specifier(
     None
 }
 
-/// The four TS edge kinds' counts, appended to `stats.edges_by_kind` in this
+/// The five TS edge kinds' counts, appended to `stats.edges_by_kind` in this
 /// order and only when the repo carries a TS fragment at all.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TsEdgeCounts {
@@ -642,6 +643,8 @@ pub struct TsEdgeCounts {
     pub jsx_use: usize,
     /// The dispatch value.
     pub dispatch: usize,
+    /// Direct identifier value dependencies.
+    pub value_use: usize,
 }
 
 /// `stats.ts` -- appended inside `stats` after `test_def_count`, and only when
@@ -723,11 +726,12 @@ pub fn resolve_ts_graph_in(
     for (file, frag) in fragments {
         let mut scope: HashMap<String, usize> = HashMap::new();
         let mut importable: HashMap<String, usize> = HashMap::new();
-        for d in &frag.defs {
-            if scope.contains_key(&d.name) {
+        for (decl_index, d) in frag.defs.iter().enumerate() {
+            let path = lexical::path(frag, decl_index);
+            if scope.contains_key(path) {
                 continue;
             }
-            scope.insert(d.name.clone(), defs.len());
+            scope.insert(path.to_string(), defs.len());
             if !d.local {
                 importable.insert(d.name.clone(), defs.len());
             }
@@ -739,7 +743,7 @@ pub fn resolve_ts_graph_in(
                 owner: String::new(),
             });
             defs.push(Def {
-                id: ts_def_id(file, &d.name),
+                id: ts_def_id(file, path),
                 name: d.name.clone(),
                 namespace: dir_of(file).to_string(),
                 kind: d.kind.clone(),
@@ -790,22 +794,38 @@ pub fn resolve_ts_graph_in(
         unresolved_imports.extend(imports.unresolved);
         edges.extend(imports.edges);
         let bindings = imports.bindings;
+        let lexical_refs = lexical::References::new(frag, &scope_by_file[file.as_str()]);
 
-        for r in &frag.refs {
-            let target = match bindings.get(&r.name) {
-                // A namespace binding (`* as ns`, or a whole-module `require`)
-                // carries no name of its own -- only `ns.member` says which
-                // export is meant.
-                Some((to, imported)) if imported == "*" => match &r.member {
-                    Some(m) => exports.lookup(to, m),
-                    None => exports.lookup(to, "export="),
+        for (ref_index, r) in frag.refs.iter().enumerate() {
+            let selection = lexical_refs.select(ref_index);
+            let name = match selection {
+                lexical::Selection::Import(name) => name,
+                _ => r.name.as_str(),
+            };
+            let target = match selection {
+                lexical::Selection::Local(target) => Some(target),
+                lexical::Selection::Refused => None,
+                _ => match bindings.get(name) {
+                    // A namespace binding (`* as ns`, or a whole-module `require`)
+                    // carries no name of its own -- only `ns.member` says which
+                    // export is meant.
+                    Some((to, imported)) if imported == "*" => match &r.member {
+                        Some(m) => exports.lookup(to, m),
+                        None => exports.lookup(to, "export="),
+                    },
+                    Some((to, imported)) => {
+                        exports.lookup_member(to, imported, r.member.as_deref())
+                    }
+                    None if matches!(selection, lexical::Selection::Legacy)
+                        && r.member.is_none() =>
+                    {
+                        scope_by_file
+                            .get(file.as_str())
+                            .and_then(|m| m.get(&r.name))
+                            .copied()
+                    }
+                    None => None,
                 },
-                Some((to, imported)) => exports.lookup_member(to, imported, r.member.as_deref()),
-                None if r.member.is_none() => scope_by_file
-                    .get(file.as_str())
-                    .and_then(|m| m.get(&r.name))
-                    .copied(),
-                None => None,
             };
             let Some(target) = target else {
                 unresolved_refs += 1;
@@ -824,6 +844,7 @@ pub fn resolve_ts_graph_in(
             match edge {
                 Edge::Call { .. } => counts.call += 1,
                 Edge::JsxUse { .. } => counts.jsx_use += 1,
+                Edge::ValueUse { .. } => counts.value_use += 1,
                 _ => counts.dispatch += 1,
             }
             edges.push(edge.at(r.at));
@@ -1417,6 +1438,7 @@ mod tests {
                     import: 1,
                     call: 1,
                     jsx_use: 0,
+                    value_use: 0,
                     dispatch: 0
                 }
             );

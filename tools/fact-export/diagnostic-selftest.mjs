@@ -6,7 +6,7 @@ import { testTempDirectory } from "../test-temp.mjs";
 import { join } from "node:path";
 
 const EDGE_CASES = [
-  ["targeted", ["inherits", "uses-type", "call", "jsx-use", "dispatch"], { to: "Target", toFile: "target.cs" }],
+  ["targeted", ["inherits", "uses-type", "call", "jsx-use", "dispatch", "value-use"], { to: "Target", toFile: "target.cs" }],
   ["uses-member", ["uses-member"], { to: "Target", toFile: "target.cs", heuristic: false }],
   ["imports", ["imports"], { evidence: "declared", target: "Target" }],
   ["ambiguous", ["ambiguous"], { evidence: "ambiguous", origin: "call", raw: "Target", candidates: [], candidateCount: 0 }],

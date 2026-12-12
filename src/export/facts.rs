@@ -322,6 +322,11 @@ fn edge_position(edge: &Edge) -> (&str, usize) {
             from_line,
             ..
         }
+        | Edge::ValueUse {
+            from_file,
+            from_line,
+            ..
+        }
         | Edge::Dispatch {
             from_file,
             from_line,
@@ -356,6 +361,7 @@ fn edge_kind(edge: &Edge) -> &'static str {
         Edge::Import { .. } => "import",
         Edge::Call { .. } => "call",
         Edge::JsxUse { .. } => "jsx-use",
+        Edge::ValueUse { .. } => "value-use",
         Edge::Dispatch { .. } => "dispatch",
         Edge::Implements { .. } => "implements",
         Edge::Overrides { .. } => "overrides",
@@ -432,6 +438,7 @@ fn fill_kind_fields(edge: &Edge, row: &mut EdgeLine) {
         }
         Edge::Call { to, to_file, .. }
         | Edge::JsxUse { to, to_file, .. }
+        | Edge::ValueUse { to, to_file, .. }
         | Edge::Dispatch { to, to_file, .. } => set_target(row, to, to_file),
         Edge::Implements {
             to,

@@ -244,7 +244,7 @@ fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
 // resolved.
 #[cfg(test)]
 pub(crate) fn refs_model_to_json(model: &query::RefsModel) -> String {
-    refs_model_j(model, query::Outcome::Hit).to_json_string()
+    refs_model_j(model, model.reference_outcome()).to_json_string()
 }
 
 // The resolved `read` JSON shape: exactly the refs shape with ONE key
@@ -495,8 +495,60 @@ pub(super) fn refs_model_fields(
     // Appended absolute LAST, after `bus-hop`: every path building this
     // model already resolved, so the word is `hit` unless the caller knows the
     // answer is empty -- additive, since no key here changes value or moves.
+    if !model.interface_callers.is_empty() {
+        fields.push((
+            "interfaceCallers",
+            J::Arr(
+                model
+                    .interface_callers
+                    .iter()
+                    .map(j_interface_callers)
+                    .collect(),
+            ),
+        ));
+    }
+    if model.reference_coverage_partial() {
+        fields.push(("referenceCoverage", J::Str("partial".into())));
+        if model.reference_outcome() == query::Outcome::ZeroHit {
+            fields.push((
+                "referenceCoverageNote",
+                J::Str(query::reference_coverage::EMPTY_NOTE.into()),
+            ));
+        }
+    }
     fields.push(("outcome", J::Str(outcome.as_str().to_string())));
     fields
+}
+
+fn j_interface_callers(group: &query::InterfaceCallerGroup) -> J {
+    J::Obj(vec![
+        ("interfaceMember", identifier_json(&group.interface_member)),
+        (
+            "sites",
+            J::Arr(
+                group
+                    .sites
+                    .iter()
+                    .map(|s| {
+                        J::Obj(vec![
+                            ("file", path_json(&s.file)),
+                            ("line", J::UInt(s.line as u64)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "callers",
+            j_table(&group.callers, |r| {
+                let J::Obj(mut fields) = j_inbound_row(r, RowKind::UsesMember) else {
+                    unreachable!()
+                };
+                fields.push(("possible", J::Bool(true)));
+                J::Obj(fields)
+            }),
+        ),
+    ])
 }
 
 fn j_impact_row(r: &query::ImpactRow) -> J {

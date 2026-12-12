@@ -243,7 +243,7 @@ pub fn readme_block(matrix: &SupportMatrix) -> String {
         out.push_str(&supporting_summary(matrix));
     }
     out.push_str(
-        "TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.\n\n",
+        "TypeScript and JavaScript file-scope declarations, including a top-level IIFE body and nested function/component declarations, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.\n\n",
     );
     out.push_str(
         "[Compiler facts](docs/guides/compiler-facts.md) and [.NET targets](docs/reference/dotnet-targets.md) describe the optional C# enrichment and its coverage.\n",

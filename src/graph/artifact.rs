@@ -147,10 +147,80 @@ fn is_not_test(b: &bool) -> bool {
 /// the query layer now reports, so it gets rebuilt rather than trusted.
 /// Source identities use the canonical native-byte path representation. Older
 /// graphs require a rebuild because their path spellings cannot prove identity.
-pub const GRAPH_SCHEMA_VERSION: u32 = 5;
+pub const GRAPH_SCHEMA_VERSION: u32 = 6;
 
 /// The first schema whose inbound edges carry the `inside` marker.
 pub const INSIDE_MARKER_SCHEMA_VERSION: u32 = 4;
+
+/// A source-written C# type use whose declaration the graph could not resolve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalTypeUse {
+    /// The leaf spelling used by exact bare queries.
+    pub name: String,
+    /// Only source-written qualification can establish a dotted identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qualified: Option<String>,
+    /// Repository-relative source identity, never an absolute path.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
+    pub file: String,
+    /// One-based source-use line, rather than a declaration location.
+    pub line: usize,
+}
+
+pub(crate) fn type_spelling(value: &str) -> bool {
+    if value.is_empty() || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let source = format!("class __Advice {{ {value} __field; }}");
+    let units = crate::parse::utf16_units(&source);
+    let Some(tree) = crate::parse::parse_csharp(&units) else {
+        return false;
+    };
+    let root = tree.root_node();
+    if root.has_error() {
+        return false;
+    }
+    let Some(class) = root.named_child(0) else {
+        return false;
+    };
+    let Some(body) = class.child_by_field_name("body") else {
+        return false;
+    };
+    let Some(field) = body.named_child(0) else {
+        return false;
+    };
+    let Some(declaration) = field.named_child(0) else {
+        return false;
+    };
+    let Some(ty) = declaration.child_by_field_name("type") else {
+        return false;
+    };
+    fn named(node: tree_sitter::Node) -> bool {
+        match node.kind() {
+            "identifier" => true,
+            "qualified_name" => crate::extract::text::semantic_named_children(node)
+                .into_iter()
+                .all(named),
+            _ => false,
+        }
+    }
+    named(ty) && crate::parse::node_text(ty, &crate::parse::utf16_bytes(&units)) == value
+}
+
+impl ExternalTypeUse {
+    pub(crate) fn valid(&self) -> bool {
+        type_spelling(&self.name)
+            && !self.name.contains('.')
+            && self.qualified.as_deref().is_none_or(|q| {
+                type_spelling(q)
+                    && q.rsplit_once('.')
+                        .is_some_and(|(_, leaf)| leaf == self.name)
+            })
+            && crate::repo_path::RepoPath::from_key(&self.file).is_ok()
+            && crate::repo_path::has_suffix(&self.file, ".cs")
+            && self.line > 0
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Represents `Graph`.
@@ -189,11 +259,59 @@ pub struct Graph {
     /// bytes. See `tsgraph::TemplateUnsupported`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub template_unsupported: Vec<crate::tsgraph::TemplateUnsupported>,
+    /// Explanatory sites share this snapshot's definitions, without adding edges.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "strict_external_type_uses"
+    )]
+    pub external_type_uses: Vec<ExternalTypeUse>,
+}
+
+fn strict_external_type_uses<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<ExternalTypeUse>, D::Error> {
+    let rows = Vec::<ExternalTypeUse>::deserialize(d)?;
+    if rows.iter().all(ExternalTypeUse::valid) {
+        Ok(rows)
+    } else {
+        Err(serde::de::Error::custom(
+            "invalid outside-index type evidence",
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+struct QueryGraph {
+    #[serde(flatten)]
+    core: Graph,
+    #[serde(default, deserialize_with = "query_external_type_uses")]
+    external_type_uses: Vec<ExternalTypeUse>,
+}
+
+fn query_external_type_uses<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<ExternalTypeUse>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<Vec<ExternalTypeUse>>(value)
+        .ok()
+        .filter(|rows| rows.iter().all(ExternalTypeUse::valid))
+        .unwrap_or_default())
 }
 
 /// Reads and deserializes the repository graph, returning `None` on failure.
 pub fn read_graph(root: &Path) -> Option<Graph> {
-    read_graph_for_reuse(root).ok().flatten()
+    let bytes = fs::read(graph_json_path(root).ok()?).ok()?;
+    let QueryGraph {
+        mut core,
+        external_type_uses,
+    } = serde_json::from_slice(&bytes).ok()?;
+    match core.schema_version {
+        GRAPH_SCHEMA_VERSION => core.external_type_uses = external_type_uses,
+        5 => {}
+        _ => return None,
+    }
+    Some(core)
 }
 
 pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>> {
