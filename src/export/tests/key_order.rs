@@ -269,6 +269,14 @@ fn sample(edge: &Edge) -> Edge {
         Edge::Import { .. } => import_sample(),
         Edge::Call { .. } => call_sample(),
         Edge::JsxUse { .. } => jsx_use_sample(),
+        Edge::ValueUse { .. } => Edge::ts_reference(
+            "value-use",
+            "a.ts".into(),
+            1,
+            "b.ts#target".into(),
+            "b.ts".into(),
+        )
+        .unwrap(),
         Edge::Dispatch { .. } => dispatch_sample(),
         Edge::Implements { .. } => implements_sample(),
         Edge::Overrides { .. } => overrides_sample(),
@@ -387,6 +395,14 @@ fn bare_flow_edges() -> Vec<Edge> {
             to_file: String::new(),
             evidence: String::new(),
         },
+        Edge::ts_reference(
+            "value-use",
+            "a.ts".into(),
+            1,
+            "b.ts#target".into(),
+            "b.ts".into(),
+        )
+        .unwrap(),
     ]
 }
 

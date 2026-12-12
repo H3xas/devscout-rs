@@ -13,6 +13,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   build tools and rustup before building from source. The [install guide](docs/install.md#windows)
   explains the Windows build prerequisites.
 
+- Read nested JS/TS declarations by enclosing name, with lexical references and bounded
+  `value-use` dependencies. Reference answers disclose partial coverage
+  ([JS/TS](docs/reference/typescript-modules.md)).
+
+- C# `read` and `refs` explain evidenced types “outside this index” with one source-use location.
+  Advice stays on stderr without package attribution ([CLI reference](docs/reference/cli.md)).
+
 - A tested [getting-started tutorial](docs/getting-started.md) indexes the new `docs/sample/`
   repository, and `cargo test` runs every `console` block of the README, the tutorial and the
   guides.
@@ -84,6 +91,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- C# `read` and `refs` disclose interface members and their possible callers when querying
+  an implementing member, with separate counts and `--no-dispatch` control.
+
 - [`at`](docs/reference/cli.md#at) keeps line-broken `static` modifiers with JS/TS methods,
   including constructor-named methods, and includes their modifier/decorator lines in the span.
 - **The cinematic demo stands alone without the host conversation.** The page, the recording
@@ -102,6 +112,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([CLI reference](docs/reference/cli.md#at)).
 - Nested linked worktrees now map and read their own sources and stay outside the outer map;
   the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
+- Concurrent first reads retry cache initialization so both sessions receive indexed-file offers.
 
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
   Self-reference and packages without exports keep their existing resolution rules
@@ -304,7 +315,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrade
 
-- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 5 use exact native paths.
+- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 6 use exact native paths.
   Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage
   ([Upgrading](docs/guides/upgrading.md#native-source-names)).
 
@@ -317,9 +328,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
   `supporting_inputs` collection. The schema version is independent of the crate version
   ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading: fragment generation 64 rebuilds the cache and schema-4 graph.
-  This applies all extraction fixes above; until then, `read` keeps its prior line rule
-  ([Upgrading](docs/guides/upgrading.md)).
+- Run `map` once after upgrading to re-extract source and rebuild the schema-6 graph.
+  This applies the extraction fixes above; legacy native-path graphs keep their prior read behavior
+  ([Storage](docs/reference/storage.md), [Upgrading](docs/guides/upgrading.md)).
 
 ## [0.10.0] - 2026-10-19
 

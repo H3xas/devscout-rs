@@ -207,9 +207,11 @@ fn ignored_output_ac_1_built_bundles_beside_source_are_not_indexed() {
         );
 
         let refs = fx.run(&["refs", "slugify", "--json"]);
-        assert_eq!(refs.status.code(), Some(0), "{refs:?}");
+        assert_eq!(refs.status.code(), Some(3), "{refs:?}");
         let value: serde_json::Value = serde_json::from_str(stdout_of(&refs).trim()).unwrap();
-        assert_eq!(value["outcome"], "hit");
+        assert_eq!(value["status"], "resolved");
+        assert_eq!(value["outcome"], "zero-hit");
+        assert_eq!(value["referenceCoverage"], "partial");
         assert_eq!(value["id"], "src/slug.ts#slugify");
     })
 }

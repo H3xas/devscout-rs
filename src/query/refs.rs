@@ -1,3 +1,6 @@
+mod interface_callers;
+pub use interface_callers::InterfaceCallerGroup;
+
 use std::path::Path;
 
 use crate::graph;
@@ -44,6 +47,23 @@ pub struct RefsModel {
     /// `Some` only for an enum with member-level references; `None` for every
     /// other symbol.
     pub member_refs: Option<MemberRefs>,
+    /// Recorded interface members and their separately bounded possible callers.
+    pub interface_callers: Vec<InterfaceCallerGroup>,
+}
+
+impl RefsModel {
+    /// Total, shown and dropped possible caller occurrences across interface groups.
+    pub fn possible_caller_counts(&self) -> (usize, usize, usize) {
+        self.interface_callers
+            .iter()
+            .fold((0, 0, 0), |(total, shown, dropped), g| {
+                (
+                    total + g.callers.total,
+                    shown + g.callers.rows.len(),
+                    dropped + g.callers.dropped,
+                )
+            })
+    }
 }
 
 /// The outcome of a `refs` query: resolved, ambiguous, a bare-member answer,
@@ -297,6 +317,7 @@ fn member_group_model(
         bus: bus::empty_bus_table(),
         manifest_gap: index.flagged_files.len(),
         member_refs: None,
+        interface_callers: Vec::new(),
     }
 }
 
@@ -304,11 +325,12 @@ fn build_member_refs_models(
     index: &GraphIndex,
     seed: &str,
     inbound_cap: usize,
+    possible_cap: usize,
     cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     let (name, qualifier) = member::split_member_seed(seed);
     let owners = member::qualified_member_owners(index, name, qualifier);
-    member_refs_from_owners(index, seed, name, owners, inbound_cap, cache)
+    member_refs_from_owners(index, seed, name, owners, inbound_cap, possible_cap, cache)
 }
 
 // The answer for an ALREADY RESOLVED owner set: `build_member_refs_models`
@@ -323,6 +345,7 @@ pub(super) fn member_refs_from_owners(
     name: &str,
     owners: Vec<(String, Vec<DefSite>)>,
     inbound_cap: usize,
+    possible_cap: usize,
     cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     if owners.is_empty() {
@@ -363,7 +386,9 @@ pub(super) fn member_refs_from_owners(
     let models = groups
         .into_iter()
         .map(|(owner, sites, kept, hits)| {
-            member_group_model(
+            let interface_callers =
+                interface_callers::build(index, &owner, name, possible_cap, cache);
+            let mut model = member_group_model(
                 index,
                 edges,
                 seed,
@@ -374,7 +399,9 @@ pub(super) fn member_refs_from_owners(
                 hits,
                 &mut budget,
                 cache,
-            )
+            );
+            model.interface_callers = interface_callers;
+            model
         })
         .collect();
     Some(MemberRefsOutcome::Models(models))
@@ -437,7 +464,13 @@ pub(super) fn build_refs_model_inner(
         // member still answers as the type. `out` has no member reading (a
         // type's outbound edges are the type's answer, not the member's) and is
         // ignored here.
-        Resolution::NotFound => match build_member_refs_models(index, query, inbound_cap, cache) {
+        Resolution::NotFound => match build_member_refs_models(
+            index,
+            query,
+            inbound_cap,
+            if all_out { usize::MAX } else { inbound_cap },
+            cache,
+        ) {
             Some(MemberRefsOutcome::Models(models)) => return RefsResult::Members(models),
             Some(MemberRefsOutcome::Ambiguous(candidates)) => {
                 return RefsResult::MemberAmbiguous(candidates)
@@ -466,7 +499,7 @@ pub(super) fn build_refs_model_inner(
     // kinds at the same file:line keep their push order.
     let def_project = project_of(&def.file);
     let mut ranked: Vec<RankedInbound> = Vec::new();
-    let mut totals = [0usize; 9];
+    let mut totals = [0usize; 10];
     let marked = index.graph.schema_version >= graph::INSIDE_MARKER_SCHEMA_VERSION;
     let is_self_inbound =
         |edge: usize| exclude_self_inbound && inside_declaration(def, &edges[edge], marked);
@@ -490,6 +523,7 @@ pub(super) fn build_refs_model_inner(
         (&refs.inbound_ts.jsx_use[..], EMPTY),
         (&refs.inbound_ts.dispatch[..], EMPTY),
         (&refs.inbound_ts.import[..], EMPTY),
+        (&refs.inbound_ts.value_use[..], EMPTY),
     ]
     .into_iter()
     .enumerate()
@@ -529,7 +563,7 @@ pub(super) fn build_refs_model_inner(
     // `--all` on a truncated inbound table is asking for exactly this.
     let (shown_inbound, _) = cap_rows(ranked, if all_out { usize::MAX } else { inbound_cap });
 
-    let mut rows: [Vec<InboundRow>; 9] = Default::default();
+    let mut rows: [Vec<InboundRow>; 10] = Default::default();
     for r in shown_inbound {
         let (file, line) = edge_loc(&edges[r.edge]);
         let source = hit_source(&index.root, file, line, cache);
@@ -554,7 +588,7 @@ pub(super) fn build_refs_model_inner(
     for kind_rows in &mut rows {
         tag_inbound_rows(kind_rows);
     }
-    let [inherits_rows, uses_type_rows, uses_member_rows, implements_rows, overrides_rows, call_rows, jsx_use_rows, dispatch_rows, import_rows] =
+    let [inherits_rows, uses_type_rows, uses_member_rows, implements_rows, overrides_rows, call_rows, jsx_use_rows, dispatch_rows, import_rows, value_use_rows] =
         rows;
     let inbound_table = |total: usize, rows: Vec<InboundRow>| Table {
         total,
@@ -572,6 +606,7 @@ pub(super) fn build_refs_model_inner(
             jsx_use: inbound_table(totals[6], jsx_use_rows),
             dispatch: inbound_table(totals[7], dispatch_rows),
             import: inbound_table(totals[8], import_rows),
+            value_use: inbound_table(totals[9], value_use_rows),
         },
     };
 
@@ -608,5 +643,6 @@ pub(super) fn build_refs_model_inner(
         bus,
         manifest_gap: index.flagged_files.len(),
         member_refs,
+        interface_callers: Vec::new(),
     })
 }

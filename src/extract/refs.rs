@@ -445,6 +445,7 @@ pub(super) fn push_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at: Some(at),
     });
 }
@@ -488,6 +489,7 @@ pub(super) fn push_ctor_param_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at,
     });
 }
@@ -656,6 +658,7 @@ pub(super) fn push_member_ref(
         method_type_arg_count: None,
         lambda_arg_shape: None,
         arg_types: None,
+        type_parameter: None,
         at: Some(at),
     });
 }
@@ -718,6 +721,7 @@ pub(super) fn record_single_type(
     }
     if let Some(last) = refs.last_mut() {
         last.type_arg_count = arity;
+        last.type_parameter = super::type_use::classify(node, src);
     }
 }
 

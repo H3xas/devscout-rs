@@ -438,6 +438,7 @@ why they are *unresolved*, a different question from which rule produced a settl
 | `imported-edge` | An `impact` row reached only through an imported cross-repo edge -- never one of this graph's own -- carrying the foreign `repo` id and the export's `provenance` id. The weakest evidence this vocabulary names: a foreign, producer-asserted fact never outranks anything this crate resolved for itself. |
 | `bus-hop` | A recognized publish or dispatch site's message reaches a registered consumer/handler across project and assembly boundaries. A possible route, runtime routing unverified -- see [`bus-hop`](#bus-hop) below. |
 | `call` | A TS/TSX/JS `call` edge: a call or `new` naming the definition. |
+| `value-use` | A direct identifier in a JSX attribute or object value; a static dependency. |
 | `jsx-use` | A TS/TSX/JS `jsx-use` edge: a JSX tag naming the component. |
 | `dispatch` | A TS/TSX/JS `dispatch` edge: an action creator handed to a dispatching call (`dispatch(...)`, `ofType(...)`). |
 | `import` | A TS/TSX/JS `import` edge whose bindings name the definition: a named, default or type-only import, or a named re-export. |
@@ -447,8 +448,8 @@ why they are *unresolved*, a different question from which rule produced a settl
 `schema_version` bump, the same way an added key never bumps it. A consumer must treat a `why`
 or `outcome` value it does not recognise as opaque -- skip it rather than fail.
 
-**TypeScript-family tables.** `refs` and `read` answer the four TS/TSX/JS edge kinds in tables of
-their own, keyed by the edge-kind name: `call`, `jsx-use`, `dispatch` and `import`, in that order,
+**TypeScript-family tables.** `refs` and `read` answer the five TS/TSX/JS edge kinds in tables of
+their own, keyed by the edge-kind name: `call`, `jsx-use`, `dispatch`, `import` and `value-use`, in that order,
 appended to `inbound` after `overrides` and, under `--out`, to `outbound` after `imports`. A table
 joins the object -- and the default and `--compact` renderers print it -- only when its total is
 non-zero, the rule `implements`/`overrides` already follow, so an answer with no TS edge keeps the
@@ -514,7 +515,7 @@ None of these additions changes the query-answer [schema_version](#schema_versio
 its kind, and, for a `uses-member` edge, its `tier` (`ext`, `guess`, or absent, meaning precise).
 An `impact` row can fold more than one edge kind into a single per-file summary; when it does,
 the strongest evidence wins -- an explicit `ctor-di` site over a plain resolved reference, over
-the broader interface hop, over a guess, in that order. The four TS kinds are resolved references;
+the broader interface hop, over a guess, in that order. The TS kinds are resolved references;
 within that slot the lowest referencing line wins, so a TS row usually reports `import`.
 
 A `bus-hop` joins that same fold, one step past a guess: `ctor-di`, then a resolved reference, then
@@ -973,3 +974,41 @@ The key is a file-name hint and not test evidence. A name match means the file a
 a stem. It does not mean that the file tests the symbol. A consumer must not read `nameHint` as
 coverage. A symbol with at least one row carries no `nameHint` key at all. So does a file reached
 over a possible route. `schema_version` stays `2`.
+
+### JS/TS partial reference coverage
+
+Applicable `refs` and the reference tables reused by `read` append `referenceCoverage: "partial"`
+in the optional-field slot before `next`/`outcome`. Applicability follows the target, ambiguous
+candidates or explicitly queried JS/TS file, including mixed-language graphs and selected sections.
+An empty resolved `refs` answer retains `status: "resolved"`, uses `outcome: "zero-hit"` and exit 3,
+and adds `referenceCoverageNote: "no indexed references; this does not mean the symbol is unused."`.
+Requested outbound rows count toward emptiness. Hits use exit 0; misses retain not-found and
+`fallback-advised`, while file-qualified JS/TS misses still carry coverage. `read` retains its
+successful declaration outcome. Schema version remains 2. A bare miss with no identifiable language
+and C#/Rust-only answers gain no coverage field.
+
+## Interface member callers
+
+C# implementing member answers from `read` and `refs` append `interfaceCallers` after the
+existing payload extensions, before `next` and `outcome`. It is absent when no uniquely
+attributable recorded member implements relation exists. Member answers retain their
+existing `members` wrapper and schema version.
+
+```json
+{"interfaceCallers":[{"interfaceMember":"Lantern.IChime.Ring","sites":[{"file":"Chime.cs","line":4}],"callers":{"total":1,"dropped":0,"rows":[{"file":"Listener.cs","line":8,"source":"chime.Ring();","why":"uses-member-precise","possible":true}]}}]}
+```
+
+Each group names a canonical interface member and its recorded declaration sites. Its
+`callers` table retains the existing inbound row fields, including source, verification tier
+and occurrence index when present, and appends `possible: true` last. The original evidence
+is a reference to the interface member; it does not prove dispatch to this implementation.
+Possibility does not turn a precise edge into a guessed edge.
+
+Direct inbound counts remain unchanged. One separate per-answer budget equal to the inbound
+cap is spent across groups in canonical interface-member order, then existing caller order.
+Every group's total equals shown rows plus dropped rows; totals count graph occurrences per
+interface provenance group. Duplicate relation facts do not multiply callers. A linked
+interface without callers retains an empty table. A positive possible-caller total yields
+`hit` even when its rows are capped away; a counterpart alone does not change `zero-hit`.
+`refs --all` lifts the possible-caller budget. `read` adds no flag. `--no-dispatch` removes
+the projection and `--no-guess` applies the existing caller-edge tier filtering.

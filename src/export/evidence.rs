@@ -95,6 +95,7 @@ pub(crate) fn edge_evidence(edge: &Edge) -> &'static str {
         Edge::Import { .. }
         | Edge::Call { .. }
         | Edge::JsxUse { .. }
+        | Edge::ValueUse { .. }
         | Edge::Dispatch { .. }
         | Edge::Implements { .. }
         | Edge::Overrides { .. } => EXACT,

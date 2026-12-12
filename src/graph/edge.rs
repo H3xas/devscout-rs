@@ -307,6 +307,24 @@ pub enum Edge {
         /// Whether the reference lies inside the target's own declaration.
         inside: Inside,
     },
+    /// A direct identifier in an admitted JSX or object value position.
+    #[serde(rename = "value-use")]
+    ValueUse {
+        /// The source file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
+        from_file: String,
+        /// The source line.
+        from_line: usize,
+        /// The target definition identifier.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_identifier")]
+        to: String,
+        /// The target file.
+        #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
+        to_file: String,
+        #[serde(default, skip_serializing_if = "Inside::is_unmarked")]
+        /// Whether the reference lies inside the target's own declaration.
+        inside: Inside,
+    },
     /// An action creator or thunk handed to a dispatching call
     /// (`dispatch(...)`, `ofType(...)`).
     #[serde(rename = "dispatch")]
@@ -518,6 +536,13 @@ impl Edge {
                 to_file,
                 inside,
             },
+            "value-use" => Edge::ValueUse {
+                from_file,
+                from_line,
+                to,
+                to_file,
+                inside,
+            },
             "dispatch" => Edge::Dispatch {
                 from_file,
                 from_line,
@@ -549,6 +574,7 @@ impl Edge {
             | Edge::Import { inside, .. }
             | Edge::Call { inside, .. }
             | Edge::JsxUse { inside, .. }
+            | Edge::ValueUse { inside, .. }
             | Edge::Dispatch { inside, .. }
             | Edge::Implements { inside, .. }
             | Edge::Overrides { inside, .. } => Some(inside),
@@ -564,6 +590,7 @@ impl Edge {
             | Edge::Import { inside, .. }
             | Edge::Call { inside, .. }
             | Edge::JsxUse { inside, .. }
+            | Edge::ValueUse { inside, .. }
             | Edge::Dispatch { inside, .. }
             | Edge::Implements { inside, .. }
             | Edge::Overrides { inside, .. } => Some(inside),
@@ -615,6 +642,12 @@ impl Edge {
                 ..
             }
             | Edge::JsxUse {
+                from_file,
+                from_line,
+                to,
+                ..
+            }
+            | Edge::ValueUse {
                 from_file,
                 from_line,
                 to,
@@ -698,6 +731,9 @@ pub struct EdgesByKind {
     /// this kind existed.
     #[serde(rename = "bus-hop", default, skip_serializing_if = "Option::is_none")]
     pub bus_hop: Option<usize>,
+    /// Direct identifier value dependencies in JS/TS.
+    #[serde(rename = "value-use", default, skip_serializing_if = "Option::is_none")]
+    pub value_use: Option<usize>,
 }
 
 /// `heuristic_edge_count` split by the tier that emitted each edge, in the

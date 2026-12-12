@@ -29,7 +29,8 @@ pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
     let mut n = model.inbound.inherits.rows.len()
         + model.inbound.uses_type.rows.len()
         + model.inbound.uses_member.rows.len()
-        + ts_row_count(&model.inbound.ts);
+        + ts_row_count(&model.inbound.ts)
+        + model.possible_caller_counts().1;
     if let Some(ob) = &model.outbound {
         n += ob.inherits.rows.len()
             + ob.uses_type.rows.len()
@@ -71,7 +72,10 @@ pub(crate) fn member_models_out(
     compact: bool,
     models: &[query::RefsModel],
 ) -> SectionAnswer {
-    let (code, outcome) = if models.iter().all(|m| m.inbound.uses_member.total == 0) {
+    let (code, outcome) = if models
+        .iter()
+        .all(|m| m.inbound.uses_member.total == 0 && m.possible_caller_counts().0 == 0)
+    {
         (EXIT_NO_RESULT, query::Outcome::ZeroHit)
     } else {
         (EXIT_OK, query::Outcome::Hit)
@@ -114,7 +118,14 @@ pub(crate) fn member_models_out(
 // `require_repo`, THEN the graph-present check -- a query run with no repo
 // present reports the missing-repo error even if the query itself is also
 // absent-adjacent.
-pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'static str>) {
+pub(crate) fn cmd_refs(
+    cwd: &Path,
+    args: &[String],
+) -> (
+    i32,
+    String,
+    Option<super::external_type_hint::ZeroHitAdvice>,
+) {
     let start = Instant::now();
     let (json, compact) = match output_flags("refs", args) {
         Ok(v) => v,
@@ -127,8 +138,7 @@ pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         return (EXIT_USAGE, REFS_USAGE.to_string(), None);
     };
     let out = args.iter().any(|a| a == "--out");
-    // `--all` lifts only `query::OUTBOUND_CAP`; it is otherwise inert without
-    // `--out`, same as `--out` is inert on the bare-member fallback path.
+    // Possible callers have their own budget, lifted by the same existing flag.
     let all_out = args.iter().any(|a| a == "--all");
     let root = match require_repo(cwd) {
         Ok(r) => r,
@@ -188,7 +198,8 @@ pub(crate) fn cmd_refs(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         (_, result) => refs_answer(&index, q, json, compact, result),
     };
 
-    let note = (answer.outcome != query::Outcome::ZeroHit).then_some(ZERO_HIT_REFS);
+    let note = (answer.outcome != query::Outcome::ZeroHit)
+        .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_REFS));
     let (code, out) = finish_query(&root, "refs", q, start, json, answer.into_tuple());
     (code, out, note)
 }
@@ -231,22 +242,44 @@ fn refs_answer(
     compact: bool,
     result: query::RefsResult,
 ) -> SectionAnswer {
-    match result {
+    let partial = match &result {
+        query::RefsResult::Resolved(model) => model.reference_coverage_partial(),
+        query::RefsResult::Members(models) => models.iter().any(|m| m.reference_coverage_partial()),
+        query::RefsResult::Ambiguous(ids) => query::reference_coverage::applicable(index, q, ids),
+        query::RefsResult::MemberAmbiguous(candidates) => candidates
+            .iter()
+            .any(|c| crate::parse::ts_grammar_for(&c.file).is_some()),
+        query::RefsResult::NotFound => query::reference_coverage::applicable(index, q, &[]),
+    };
+    let answer = match result {
         query::RefsResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let out = qualify(index, q, &[], out, json);
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
         }
         query::RefsResult::Ambiguous(ids) => {
             let count = ids.len();
             let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let out = qualify(index, q, &ids, out, json);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::RefsResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
             let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let out = if partial {
+                query::reference_coverage::qualify(out, json)
+            } else {
+                out
+            };
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
-        query::RefsResult::Members(models) => member_models_out(index, q, json, compact, &models),
+        query::RefsResult::Members(models) => {
+            let mut answer = member_models_out(index, q, json, compact, &models);
+            if partial && json {
+                answer.out = query::reference_coverage::qualify(answer.out, true);
+            }
+            answer
+        }
         query::RefsResult::Resolved(model) => {
             let count = refs_model_row_count(&model);
             let next = query::refs_next(index, &model);
@@ -257,7 +290,28 @@ fn refs_answer(
             } else {
                 with_next_trailer(render::render_refs_text(&model), &next)
             };
-            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
+            let outcome = model.reference_outcome();
+            let code = if outcome == query::Outcome::ZeroHit {
+                EXIT_NO_RESULT
+            } else {
+                EXIT_OK
+            };
+            SectionAnswer::new(code, out, outcome, count, next)
         }
+    };
+    answer.with_reference_coverage(partial)
+}
+
+fn qualify(
+    index: &query::GraphIndex,
+    q: &str,
+    candidates: &[String],
+    out: String,
+    json: bool,
+) -> String {
+    if query::reference_coverage::applicable(index, q, candidates) {
+        query::reference_coverage::qualify(out, json)
+    } else {
+        out
     }
 }

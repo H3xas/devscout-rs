@@ -95,7 +95,7 @@ JavaScript query quality is not measured.
 
 devscout also reads Angular templates (`.html`), XAML markup (`.xaml`) and Resources (`.resw` `.resx`) beside these columns. [Supporting inputs](docs/reference/support-matrix.md#supporting-inputs) names the capability and the limit behind each.
 
-TypeScript and JavaScript file-scope declarations, including a top-level IIFE body, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
+TypeScript and JavaScript file-scope declarations, including a top-level IIFE body and nested function/component declarations, are indexed. [How names resolve](docs/explanation/resolution.md#typescript-imports) states the binding rules.
 
 [Compiler facts](docs/guides/compiler-facts.md) and [.NET targets](docs/reference/dotnet-targets.md) describe the optional C# enrichment and its coverage.
 
@@ -115,6 +115,10 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
   drops `guess` while keeping `ext`; `--no-dispatch` drops DI-recorded `implements`/`overrides`
   edges; `--no-bus` skips `bus-hop` edges. No flag drops `ext`. The
   [agent guide](docs/agent-guide.md) maps each question to a command.
+- **C# interface callers.** `read` and `refs` on an implementing member show recorded
+  interface members and their possible callers separately from direct inbound references.
+  These are possible dispatch routes; `--no-dispatch` removes the addition. JSON exposes
+  the same provenance as `interfaceCallers`.
 - **No silent guessing.** An ambiguous name lists every candidate, and an empty answer is
   reported as empty.
 

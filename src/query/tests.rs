@@ -93,6 +93,7 @@ fn make_graph(defs: Vec<graph::Def>, edges: Vec<graph::Edge>) -> graph::Graph {
         unresolved_imports: Vec::new(),
         transport: Vec::new(),
         template_unsupported: Vec::new(),
+        external_type_uses: Vec::new(),
     };
     graph::mark_inside(&mut g);
     g

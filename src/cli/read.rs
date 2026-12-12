@@ -27,7 +27,14 @@ use super::session::{self, begin_validation};
 // cannot drift between the two verbs; only the resolved arm grows the
 // declaration span.
 
-pub(crate) fn cmd_read(cwd: &Path, args: &[String]) -> (i32, String, Option<&'static str>) {
+pub(crate) fn cmd_read(
+    cwd: &Path,
+    args: &[String],
+) -> (
+    i32,
+    String,
+    Option<super::external_type_hint::ZeroHitAdvice>,
+) {
     let start = Instant::now();
     let (json, compact) = match output_flags("read", args) {
         Ok(v) => v,
@@ -84,7 +91,8 @@ pub(crate) fn cmd_read(cwd: &Path, args: &[String]) -> (i32, String, Option<&'st
         }
         (_, result) => read_answer(&index, q, json, compact, result),
     };
-    let note = (answer.outcome != query::Outcome::ZeroHit).then_some(ZERO_HIT_READ);
+    let note = (answer.outcome != query::Outcome::ZeroHit)
+        .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_READ));
     let (code, out) = finish_query(&root, "read", q, start, json, answer.into_tuple());
     (code, out, note)
 }

@@ -140,7 +140,7 @@ pub use pick::{
 };
 pub use rank::{personalized_page_rank, DEFAULT_DAMPING, DEFAULT_ITERATIONS};
 pub use read::{build_read_model, ReadModel, ReadResult, ReadSpan};
-pub use refs::{build_refs_model, RefsModel, RefsResult};
+pub use refs::{build_refs_model, InterfaceCallerGroup, RefsModel, RefsResult};
 pub use refs_member::{MemberRefEntry, MemberRefs};
 pub use refs_tables::{
     inbound_reference_counts, AmbiguousRow, AmbiguousTables, ImportRow, InboundRow, InboundTables,
@@ -157,3 +157,5 @@ pub use why::Why;
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) mod reference_coverage;

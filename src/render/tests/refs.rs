@@ -48,6 +48,7 @@ fn refs_model(
         bus: table(vec![], 0),
         manifest_gap,
         member_refs: None,
+        interface_callers: Vec::new(),
     }
 }
 

@@ -685,6 +685,7 @@ pub(super) fn name_probe(name: String, namespace: &str, outer_types: Vec<String>
         lambda_arg_shape: None,
         receiver_type_qualified: None,
         arg_types: None,
+        type_parameter: None,
         at: None,
     }
 }

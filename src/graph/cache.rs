@@ -39,7 +39,7 @@ struct OwnerStamped<V> {
 
 /// The fragment payload's form within the current generation; it changes when
 /// the cached shape changes without a generation move.
-pub(super) const PAYLOAD_FORM: u32 = 1;
+pub(super) const PAYLOAD_FORM: u32 = 2;
 
 impl<V> OwnerStamped<V> {
     fn of(root: &Path, entries: OrderedMap<V>) -> Self {
@@ -119,6 +119,7 @@ pub(crate) fn read_fragment_pair_for_reuse(root: &Path) -> io::Result<FragmentPa
         let index = parse_stamped::<i64>(&texts[1])?;
         if cache.owner != owning_worktree(root)
             || !pair_matches(&cache, &index, |entry| entry.mtime)
+            || cache.entries.iter().any(|(_, entry)| matches!(&entry.fragment, AnyFragment::Ts(fragment) if !crate::tsgraph::lexical::valid_fragment(fragment)))
         {
             return None;
         }
