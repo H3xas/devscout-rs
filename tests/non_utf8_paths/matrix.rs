@@ -310,7 +310,7 @@ fn non_utf8_paths_ac_5_native_publications_are_versioned() {
         assert_eq!(artifact(&fx, ".git/scout/index-digests.json")["version"], 2);
         assert_eq!(
             artifact(&fx, ".git/scout/graph/graph.json")["schema_version"],
-            5
+            6
         );
         assert_eq!(
             artifact(&fx, ".git/scout/manifest.json")["path_encoding"],
