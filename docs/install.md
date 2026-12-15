@@ -29,6 +29,9 @@ below, make it executable on Linux and macOS (`chmod +x`), and put it on your `P
 
 ## Windows
 
+The binary and source installation paths were verified on Windows 11 x64 with Windows
+PowerShell 5.1. The source verification used an existing rustup installation.
+
 The release binary needs no build tools. The script below downloads it, compares it with its
 checksum, copies it to `%LOCALAPPDATA%\Programs\devscout` and adds that directory to your user
 `PATH`. Run it in PowerShell:
