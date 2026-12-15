@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `scripts/install-windows.ps1` downloads and checks the Windows binary, or installs missing C++
+  build tools and rustup before building from source. The [install guide](docs/install.md#windows)
+  explains the Windows build prerequisites.
+
 - Read nested JS/TS declarations by enclosing name, with lexical references and bounded
   `value-use` dependencies. Reference answers disclose partial coverage
   ([JS/TS](docs/reference/typescript-modules.md)).
