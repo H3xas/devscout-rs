@@ -14,7 +14,7 @@ cpSync(repo + '/src/ngtemplate', root + '/src/ngtemplate', {recursive: true});
 mkdirSync(root + '/fixtures/angular-templates', {recursive: true});
 cpSync(repo + '/fixtures/angular-templates/quoted-entity-contexts.json', root + '/fixtures/angular-templates/quoted-entity-contexts.json');
 writeFileSync(root + '/src/lib.rs', 'pub mod ngtemplate;\n');
-writeFileSync(root + '/Cargo.toml', '[package]\nname="angular-scope-deliberate"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nserde={version="=1.0.229",features=["derive"]}\nserde_json="=1.0.151"\n');
+writeFileSync(root + '/Cargo.toml', '[package]\nname="angular-scope-deliberate"\nversion="0.0.0"\nedition="2021"\n[dependencies]\nserde={version="=1.0.230",features=["derive"]}\nserde_json="=1.0.157"\n');
 const sources = ['src/ngtemplate.rs', ...readdirSync(repo + '/src/ngtemplate').filter(n => n.endsWith('.rs')).map(n => 'src/ngtemplate/' + n)]
   .map(path => ({path, sha256: hash(readFileSync(repo + '/' + path))}));
 const filter = '.filter(|entity| !read.explicit_this || entity.kind != "LetDeclaration")';
