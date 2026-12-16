@@ -1,5 +1,7 @@
 # MassTransit peer grid, devscout 0.11.0 — 2026-12-20
 
+The original tables record the earlier build. See the [final 0.11.0 remeasurement](#final-0110-remeasurement) for the release executable.
+
 Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
 
 The nine arms ran on MassTransit at `855cf1752c94ca9498e0c45ce8d09fdc9e957dd6` using
@@ -447,6 +449,48 @@ Using the placeholder counts gives the same payload leaders in all four bands.
 - **e2e-retrieval** — correctness by text grade codeindex, rg, serena, vector (tie); payload bytes rg; warm wall time crg; tool calls tie, every graded arm (codeindex, crg, devscout, repomap, rg, ripwire, serena, vector); reach codeindex, crg, devscout, vector (tie); not attempted: astgrep.
 <!-- /generated -->
 
+## Final 0.11.0 remeasurement
+
+The devscout arm alone was recaptured on 2026-12-23 at `e1e311f9b2ec082b199debad0ad2e9aea86b8774`. All other arms retain their original run identities above. The same registered calls and truth were used, including plain R1. Cross-session warm measurements are displayed for provenance and are excluded from same-session winner and break-even claims.
+
+The five cold setup maps had a median of 4.040 s and produced 134,427,258 index bytes.
+
+| Task | Text grade | Oracle grade | Files | Bytes | Cold ms | Warm ms | Calls | Reach |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| E1 | partial | — | 36 | 8432 | 300.5 | 302.2 | 1 | yes |
+| E2 | correct | — | 22 | 6456 | 299.0 | 304.2 | 1 | yes |
+| I1 | partial | partial | 51 | 15774 | 296.7 | 293.0 | 1 | no |
+| I2 | partial | partial | 51 | 16026 | 301.8 | 291.4 | 1 | no |
+| L1 | correct | — | 10 | 2744 | 320.6 | 333.0 | 1 | yes |
+| L2 | correct | — | 7 | 1462 | 314.1 | 324.2 | 1 | yes |
+| R1 | correct | correct | 19 | 10272 | 308.9 | 311.7 | 1 | yes |
+| R1n | partial | partial | 14 | 5718 | 290.4 | 291.0 | 1 | yes |
+| R2 | partial | correct | 12 | 5311 | 312.9 | 299.5 | 1 | yes |
+
+### Final-arm grades and retained peer totals
+
+| Tool | Capture | Text correct/partial/wrong | Oracle correct/partial/wrong | Oracle not attempted | Oracle not run |
+| --- | --- | --- | --- | --- | --- |
+| `devscout` | December 23 | 4/4/0 | 2/2/0 | 0 | 0 |
+| `rg` | December 20 | 6/2/0 | 1/3/0 | 0 | 0 |
+| `astgrep` | December 20 | 2/0/0 | 1/1/0 | 2 | 0 |
+| `serena` | December 20 | 5/3/0 | 0/4/0 | 0 | 0 |
+| `codeindex` | December 20 | 6/0/0 | 1/1/0 | 2 | 0 |
+| `repomap` | December 20 | 0/0/8 | 0/0/4 | 0 | 0 |
+| `vector` | December 20 | 3/2/1 | 0/2/0 | 2 | 0 |
+| `crg` | December 20 | 0/1/7 | 0/0/4 | 0 | 0 |
+| `ripwire` | December 20 | 3/1/4 | 0/1/3 | 0 | 0 |
+
+The final `IJobService` reference call (R2) had compiler-oracle precision of 0.917 and recall of 1.000.
+
+### Final-arm band comparison
+
+| Band | correctness by text grade | correctness by oracle grade | precision | payload bytes | tool calls | reach |
+| --- | --- | --- | --- | --- | --- | --- |
+| locate | codeindex, devscout, rg, ripwire, serena (tie) | — | — | crg | tie, every graded arm (codeindex, crg, devscout, repomap, rg, ripwire, serena, vector) | codeindex, devscout, rg, ripwire, vector (tie) |
+| references | astgrep, codeindex, rg (tie) | devscout | serena | ripwire | astgrep, codeindex, devscout, repomap, rg, ripwire, vector (tie) | astgrep, codeindex, devscout, rg, ripwire, vector (tie) |
+| impact | devscout, rg, serena (tie) | devscout, rg, serena (tie) | serena | ripwire | crg, devscout, repomap, ripwire (tie) | tie, every graded arm (crg, devscout, repomap, rg, ripwire, serena) |
+| e2e-retrieval | codeindex, rg, serena, vector (tie) | — | — | rg | tie, every graded arm (codeindex, crg, devscout, repomap, rg, ripwire, serena, vector) | codeindex, crg, devscout, vector (tie) |
 
 ## Corrections
 

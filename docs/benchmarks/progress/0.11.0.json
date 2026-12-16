@@ -1,11 +1,11 @@
 {
-  "date": "2026-12-21",
+  "date": "2026-12-23",
   "lines": [
     {
       "id": "graph.precise_precision",
       "prediction": {
         "source": "release_registration",
-        "text": "Precise-tier precision at least 0.996 and at most 54 precise wrong-target edges.",
+        "text": "Historical registration: Precise-tier precision at least 0.996 and at most 54 precise wrong-target edges.",
         "verdict": "MISS"
       },
       "source": "default",
@@ -16,7 +16,7 @@
       "id": "graph.precise_fp_wrong",
       "prediction": {
         "source": "release_registration",
-        "text": "At most 54 precise wrong-target edges.",
+        "text": "Historical registration: At most 54 precise wrong-target edges.",
         "verdict": "MISS"
       },
       "source": "default",
@@ -27,7 +27,7 @@
       "id": "graph.precise_fp_external",
       "prediction": {
         "source": "release_registration",
-        "text": "No precise external false positives.",
+        "text": "Historical registration: No precise external false positives.",
         "verdict": "HOLD"
       },
       "source": "default",
@@ -45,7 +45,7 @@
       "id": "reach.default_precise_ext_recall",
       "prediction": {
         "source": "release_registration",
-        "text": "At least 0.575 on 57,607 in-graph sites.",
+        "text": "Historical registration: At least 0.575 on 57,607 in-graph sites.",
         "verdict": "HOLD"
       },
       "source": "default",
@@ -56,7 +56,7 @@
       "id": "reach.enriched_precise_ext_recall",
       "prediction": {
         "source": "release_registration",
-        "text": "Within 0.001 of 0.921 in the audit-off pass.",
+        "text": "Historical registration: Within 0.001 of 0.921 in the audit-off pass.",
         "verdict": "HOLD"
       },
       "source": "enriched",
@@ -67,7 +67,7 @@
       "id": "answers.text_grading",
       "prediction": {
         "source": "release_registration",
-        "text": "Registered devscout grades, plain R1 control and peer grades, file counts and reach.",
+        "text": "Historical registration: Registered devscout grades, plain R1 control and peer grades, file counts and reach.",
         "verdict": "HOLD"
       },
       "source": "scorecard",
@@ -101,11 +101,11 @@
       "label": "References and impact grades, compiler-oracle truth (common-arm delta; crg and ripwire added)",
       "prediction": {
         "source": "oracle_registration",
-        "text": "per-arm oracle-grade totals over R1, R2, I1, I2",
+        "text": "Historical registration: per-arm oracle-grade totals over R1, R2, I1, I2",
         "verdict": "MISS"
       },
       "source": "oracle_grid",
-      "status": "carried",
+      "status": "measured",
       "value": {
         "astgrep": {
           "correct": 1,
@@ -181,7 +181,7 @@
         "verdict": "MISS"
       },
       "source": "outcome",
-      "status": "measured",
+      "status": "carried",
       "value": {
         "index": 0.2,
         "none": 0.225
@@ -196,7 +196,7 @@
         "verdict": "MISS"
       },
       "source": "outcome",
-      "status": "measured",
+      "status": "carried",
       "value": {
         "index": 488725.0,
         "none": 558545.5
@@ -207,7 +207,7 @@
       "label": "Qualified .NET target rows (the 0.8.0 card reports 34 rows. Its pinned source has the same 36 rows and states as 0.11.0. The published denominator discrepancy makes the delta descriptive only.)",
       "prediction": {
         "source": "breadth_registration",
-        "text": "The pass count matches 0.8.0 at 25 rows.",
+        "text": "Historical registration: The pass count matches 0.8.0 at 25 rows.",
         "verdict": "HOLD"
       },
       "source": "breadth_targets",
@@ -220,7 +220,7 @@
       "label": "Languages indexed (0.8.0 listed TSX separately. It is counted under TypeScript here. TypeScript, JavaScript and Rust are at Preview level.)",
       "prediction": {
         "source": "breadth_registration",
-        "text": "The indexed language set is unchanged from 0.8.0: C#, TypeScript, and JavaScript.",
+        "text": "Historical registration: The indexed language set is unchanged from 0.8.0: C#, TypeScript, and JavaScript.",
         "verdict": "MISS"
       },
       "source": "breadth_languages",
@@ -270,7 +270,7 @@
     {
       "id": "outcome",
       "path": "../results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome",
-      "title": "0.11.0 agent-outcome results"
+      "title": "Agent-outcome results on the earlier 0.11.0 build (8f5f938b)"
     },
     {
       "id": "outcome_registration",
@@ -284,18 +284,18 @@
     },
     {
       "id": "default",
-      "path": "../results/2026-12-21-release-0.11.0.md#default-lane",
-      "title": "0.11.0 default-lane audit"
+      "path": "../results/2026-12-21-release-0.11.0.md#final-default-compiler-lane",
+      "title": "Final 0.11.0 default-lane audit"
     },
     {
       "id": "enriched",
-      "path": "../results/2026-12-21-release-0.11.0.md#enriched-lane",
-      "title": "0.11.0 audit-off enriched lane"
+      "path": "../results/2026-12-21-release-0.11.0.md#final-enriched-compiler-lanes",
+      "title": "Final 0.11.0 audit-off enriched lane"
     },
     {
       "id": "scorecard",
-      "path": "../results/2026-12-21-release-0.11.0.md#scripted-scorecard",
-      "title": "0.11.0 scripted scorecard"
+      "path": "../results/2026-12-21-release-0.11.0.md#final-scripted-scorecard",
+      "title": "Final devscout scorecard and historical peer grades"
     },
     {
       "id": "release_registration",
@@ -309,8 +309,8 @@
     },
     {
       "id": "oracle_grid",
-      "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#totals",
-      "title": "0.11.0 MassTransit peer-grid oracle totals"
+      "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#final-arm-grades-and-retained-peer-totals",
+      "title": "Final devscout and historical peer-grid oracle totals"
     },
     {
       "id": "oracle_registration",
@@ -324,17 +324,17 @@
     },
     {
       "id": "breadth_targets",
-      "path": "https://github.com/H3xas/devscout-rs/blob/6e10739ca86017f439974ad3300c67cdf35fb06a/docs/reference/dotnet-targets.md#net-target-coverage",
-      "title": "Target coverage at 6e10739c"
+      "path": "https://github.com/H3xas/devscout-rs/blob/e1e311f9b2ec082b199debad0ad2e9aea86b8774/docs/reference/dotnet-targets.md#net-target-coverage",
+      "title": "Target coverage at e1e311f9"
     },
     {
       "id": "breadth_languages",
-      "path": "https://github.com/H3xas/devscout-rs/blob/6e10739ca86017f439974ad3300c67cdf35fb06a/README.md#language-support",
-      "title": "Language support at 6e10739c"
+      "path": "https://github.com/H3xas/devscout-rs/blob/e1e311f9b2ec082b199debad0ad2e9aea86b8774/README.md#language-support",
+      "title": "Language support at e1e311f9"
     }
   ],
   "tree": {
-    "commit": "8f5f938bf1decf39d51d46fa5349048abffeb9d2",
+    "commit": "e1e311f9b2ec082b199debad0ad2e9aea86b8774",
     "ref": "refs/heads/release/0.11.0"
   },
   "version": "0.11.0"

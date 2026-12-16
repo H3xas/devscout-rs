@@ -463,3 +463,4 @@ The steps are in
 ## Corrections
 
 - 2026-12-20 — metadata: Published with benchmark contact.
+- 2026-12-23 — metadata: The [final 0.11.0 Nx remeasurement](2026-12-21-release-0.11.0.md#final-nx-typescript-reference-parity) recaptured the devscout arm.
