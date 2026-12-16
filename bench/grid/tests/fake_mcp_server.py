@@ -4,7 +4,7 @@ Behaviour switches come from argv so one script serves every test:
   noise     print a non-JSON line and a log notification before each response
   slow      sleep 2 s before answering tools/call
   askroots  send a server-to-client request before answering tools/call
-  die       exit right after initialize
+  die       exit after the initialized notification
 """
 
 import json
@@ -29,6 +29,8 @@ def main():
         msg = json.loads(line)
         method, mid = msg.get("method"), msg.get("id")
         if mid is None:
+            if method == "notifications/initialized" and "die" in MODES:
+                return
             continue
         if "noise" in MODES:
             sys.stdout.write("not json at all\n")
@@ -37,8 +39,6 @@ def main():
             send({"jsonrpc": "2.0", "id": mid, "result": {
                 "protocolVersion": msg["params"]["protocolVersion"],
                 "capabilities": {"tools": {}}, "serverInfo": {"name": "fake", "version": "0.0.1"}}})
-            if "die" in MODES:
-                return
         elif method == "tools/list":
             send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [
                 {"name": "echo", "description": "Echo the text back.", "inputSchema": {"type": "object"}}]}})

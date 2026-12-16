@@ -11,10 +11,13 @@ Cell states:
 """
 
 import math
+import re
 
-from grid import grade, parse
+import peer_release
+from grid import grade, parse, peer_calls, tasks
 
 SCHEMA = "peer-grid/1"
+RELEASE_REGISTRATION = "grid-registration/2"
 STATES = ("graded", "not_attempted", "not_run")
 GRADED_FIELDS = ("text", "files", "rows", "reach", "payload_bytes", "tokens", "cold_ms", "warm_ms",
                  "warm_samples_ms", "tool_calls", "stream_sha256", "captured_at")
@@ -23,6 +26,71 @@ ORACLE_KINDS = ("references", "impact")
 
 class GridError(ValueError):
     pass
+
+
+def validate_registration(reg, previous):
+    if not isinstance(reg, dict) or reg.get("schema") not in (None, "grid-registration/1", RELEASE_REGISTRATION):
+        raise GridError("unknown grid registration format")
+    if reg.get("schema") != RELEASE_REGISTRATION:
+        legacy_arms = set(reg.get("arms", ())) | set(reg.get("arm_order", ()))
+        if legacy_arms & peer_calls.CALLS.keys():
+            raise GridError("the added peers require the release registration")
+        return
+    peer_release.validate_tree(reg.get("tree"))
+    old_arms = previous["arm_order"]
+    order = old_arms + list(peer_calls.CALLS)
+    if reg.get("arm_order") != order or set(reg.get("arms", ())) != set(order):
+        raise GridError("release registration must contain the nine arms in order")
+    if reg.get("corpus") != previous["corpus"] or reg.get("extra_cells") != previous["extra_cells"]:
+        raise GridError("the corpus pin or the plain reference control differs")
+    if reg.get("carried_grades"):
+        raise GridError("a release run must score its own returned answers")
+    for arm in old_arms:
+        expected = dict(previous["arms"][arm])
+        if arm == "devscout":
+            expected["version"] = peer_release.RELEASE_VERSION
+        if reg["arms"][arm] != expected:
+            raise GridError(f"{arm}: historical arm metadata differs")
+    for arm, expected in peer_calls.ARM_METADATA.items():
+        if reg["arms"][arm] != expected:
+            raise GridError(f"{arm}: release peer identity or setup differs")
+    old_cells = {(c["task"], c["arm"]): c for c in previous["cells"]}
+    expected_keys = {(task, arm) for task in tasks.ORDER for arm in order}
+    seen = set()
+    for c in reg.get("cells", []):
+        key = c.get("task"), c.get("arm")
+        if key in seen or key not in expected_keys:
+            raise GridError(f"duplicate or unexpected registered cell {key}")
+        seen.add(key)
+        if "grade_as" in c:
+            raise GridError("only the separate reference control may select another grader")
+        task, arm = key
+        old = old_cells.get(key)
+        if old is not None:
+            if any(c.get(field) != old.get(field) for field in ("state", "calls", "quote", "reason")):
+                raise GridError(f"{key}: historical state or invocation differs")
+        elif c.get("state") != "run" or c.get("calls") != peer_calls.CALLS[arm][task]:
+            raise GridError(f"{key}: peer invocation differs")
+        if c.get("state") in ("not_run", "not_attempted") and not c.get("reason"):
+            raise GridError(f"{key}: unavailable cell without a reason")
+    if seen != expected_keys:
+        raise GridError("release registration does not cover all 72 cells")
+    predicted = reg.get("predictions", {}).get("cells", {})
+    if set(predicted) != {f"{t}.{a}" for t, a in expected_keys}:
+        raise GridError("release registration needs a prediction for every cell")
+    for c in reg["cells"]:
+        key = f"{c['task']}.{c['arm']}"
+        prediction = predicted[key]
+        options = ("correct", "partial", "wrong") if c["state"] == "run" else (c["state"],)
+        dual = tasks.TASKS[c["task"]]["kind"] in ORACLE_KINDS
+        expected_oracle = options if dual else (None,)
+        if (not isinstance(prediction, dict) or prediction.get("text") not in options
+                or prediction.get("oracle") not in expected_oracle):
+            raise GridError(f"{key}: incomplete or invalid prediction")
+    if not isinstance(reg.get("skeleton"), str) or not re.fullmatch(r"[a-zA-Z0-9._-]+\.md", reg["skeleton"]):
+        raise GridError("release registration needs a report skeleton beside it")
+    if not all(peer_release.is_hex(reg.get(key), 64) for key in ("oracle_sha256", "skeleton_sha256")):
+        raise GridError("release registration needs the oracle and skeleton digests")
 
 
 def text_truth(task, tfiles):
@@ -52,7 +120,11 @@ def grade_cell(task, fs, rows, truth_text, oracle_sets, tid, carried=None, strea
     raise GridError(f"unknown task kind {kind!r}")
 
 
-def parse_cell(arm, kind, stdout_text, answer):
+def parse_cell(arm, kind, stdout_text, answer, *, root=None, calls=(), log=()):
+    if arm == "crg":
+        return parse.crg(kind, answer, root, calls)
+    if arm == "ripwire":
+        return parse.ripwire(kind, stdout_text, root, calls, log)
     if arm in parse.CLI:
         return parse.CLI[arm](kind, stdout_text)
     if arm in parse.MCP:
@@ -62,7 +134,7 @@ def parse_cell(arm, kind, stdout_text, answer):
     raise GridError(f"no parser for arm {arm!r}")
 
 
-def build_cell(reg_cell, task, measured, stdout_text, answer, truth_text, oracle_sets, carried):
+def build_cell(reg_cell, task, measured, stdout_text, answer, truth_text, oracle_sets, carried, *, root=None, log=()):
     tid, arm = reg_cell["task"], reg_cell["arm"]
     base = {"task": tid, "arm": arm, "kind": task["kind"], "calls": reg_cell.get("calls", [])}
     if reg_cell["state"] != "run":
@@ -71,7 +143,15 @@ def build_cell(reg_cell, task, measured, stdout_text, answer, truth_text, oracle
     if measured is None or "error" in measured:
         why = measured.get("error") if measured else "no measurement recorded"
         return dict(base, state="not_run", reason=f"run failed: {why}")
-    fs, rows, reach = parse_cell(arm, task["kind"], stdout_text, answer)
+    try:
+        parsed = parse_cell(arm, task["kind"], stdout_text, answer, root=root, calls=base["calls"], log=log)
+    except parse.PeerAnswerError as error:
+        return dict(base, state="not_run", reason=str(error))
+    if isinstance(parsed, parse.PeerAnswer):
+        fs, rows, reach = parsed.grades()
+        base.update(locations=parsed.locations, observations=sorted(parsed.observations))
+    else:
+        fs, rows, reach = parsed
     text, orc = grade_cell(task, fs, rows, truth_text, oracle_sets, tid, carried, measured["stream_sha256"])
     return dict(base, state="graded", text=text, oracle=orc, files=sorted(fs), rows=rows, reach=reach,
                 payload_bytes=measured["payload_bytes"], tokens=math.ceil(measured["payload_bytes"] / 4),
@@ -104,6 +184,8 @@ def validate(grid, arms, tasks):
             if c.get("kind") in ORACLE_KINDS and not c.get("oracle"):
                 raise GridError(f"cell {key}: references or impact cell without its oracle grade")
     want = {(t, a) for t in tasks for a in arms}
+    if set(seen) - want:
+        raise GridError("grid contains unregistered cells")
     absent = sorted(want - set(seen))
     if absent:
         raise GridError(f"missing cells: {absent}")

@@ -57,6 +57,13 @@ def environment(grid):
         e = env["arms"][a]
         state = "run" if e["state"] == "run" else f"not run: {e['reason']}"
         lines.append(f"| `{a}` | {e.get('url', '—')} | {e.get('version', '—')} | {state} |")
+    if "release" in grid:
+        release = grid["release"]
+        lines.extend(["",
+                      f"devscout {release['version']} at {release['commit']}, on MassTransit {release['corpus']}.",
+                      "CRG references report callers and inheritors. Ripwire impact reports the two-hop "
+                      "reverse call graph from symbols in the seed file. The calls use the peer defaults.",
+                      "Caps, ambiguous targets and explicit empty results are recorded per cell."])
     net = env.get("network") or {}
     if net:
         lines.append("")
@@ -76,10 +83,15 @@ def environment(grid):
 
 
 def setup_table(grid):
-    lines = ["| Arm | Setup step | Wall time | On-disk bytes | Break-even |", "| --- | --- | --- | --- | --- |"]
+    release = "release" in grid
+    heading = "Break-even (average across shared tasks)" if release else "Break-even"
+    lines = [f"| Arm | Setup step | Wall time | On-disk bytes | {heading} |", "| --- | --- | --- | --- | --- |"]
     for row in grid["environment"]["setup"]:
+        break_even = row.get("break_even", "not computed")
+        if release and break_even == "never here (slower than rg per task)":
+            break_even = "No break-even at the observed mean"
         lines.append(f"| `{row['arm']}` | {row['step']} | {row['time']} | {row.get('bytes', '—')} | "
-                     f"{row.get('break_even', 'not computed')} |")
+                     f"{break_even} |")
     return "\n".join(lines) + "\n"
 
 
@@ -99,8 +111,15 @@ def every_cell(grid):
             extra = ""
             if o and o.get("hop1_recall") is not None:
                 extra = f"; hop 1 {f3(o['hop1_recall'])}, hop 2 {f3(o.get('hop2_recall'))}"
+            observed = grade_text(c["text"])
+            if "release" in grid:
+                notes = list(c.get("observations", []))
+                if not c["files"]:
+                    notes.append("We did not observe a matching answer in this run.")
+                if notes:
+                    observed += " (" + ", ".join(notes) + ")"
             lines.append(
-                f"| {tid} | `{a}` | {grade_text(c['text'])} | {grade_text(o)}{extra} | {len(c['files'])} | "
+                f"| {tid} | `{a}` | {observed} | {grade_text(o)}{extra} | {len(c['files'])} | "
                 f"{c['payload_bytes']} ({c['tokens']}) | {f1(c['cold_ms'])} / {f1(c['warm_ms'])} | "
                 f"{c['tool_calls']} | {'yes' if c['reach'] else 'no'} |")
     return "\n".join(lines) + "\n"

@@ -1,0 +1,47 @@
+{
+  "arms": {
+    "crg": {
+      "binary_sha256": "28312e1e54c6b458f2bc5d638a9accc5d75163f665ecabf730ee3dba12190458",
+      "commit": "6a1ee1c7063cc35cfa5ff12b8198c29360f3e4ad",
+      "version": "2.3.7",
+      "wheel_sha256": "12196dce3e673bdec7fba97ae5c4dff7589adee73a721374f62efae76e0fdd88"
+    },
+    "devscout-base": {
+      "binary_sha256": "034a49b0ad743ef02a5964d5e79b12234c661cf36be0c1be5205414c41b9ca3a",
+      "commit": "f136d8ba30ad5f4d6f80f2c5c60173349abd599c",
+      "version": "0.9.0"
+    },
+    "devscout-head": {
+      "binary_sha256": "d82e49950f05df29b1cff445fc556202d40e62a88c7ce6c63f077ba124b56454",
+      "commit": "8f5f938bf1decf39d51d46fa5349048abffeb9d2",
+      "version": "0.11.0"
+    }
+  },
+  "corpus": "1ce5e91f5ec13cf8812f3e67e1fae33079336876",
+  "manifest_sha256": "9648f7b5b1e908954e5eac9d57a952b640529df17efef39189b2c88635d7c998",
+  "predictions": {
+    "crg": "Caller/inheritor recall falls below the frozen recall threshold; the importer disclosure may increase it.",
+    "devscout-base": "Historical control falls below at least one frozen threshold.",
+    "devscout-head": "The release meets both recall thresholds and the depth-1 impact thresholds."
+  },
+  "registered": "2026-12-20",
+  "schema": "ts-reference-parity/2",
+  "templates_sha256": "6ff8ab1b886f9e83526ed562e46d126f8ba3e108f378fc6eb1f67936f5972651",
+  "thresholds": {
+    "impact_precision_depth_1": 0.5,
+    "refs_recall": 0.9,
+    "tests_recall": 0.9
+  },
+  "tree": {
+    "binary_sha256": "d82e49950f05df29b1cff445fc556202d40e62a88c7ce6c63f077ba124b56454",
+    "build_receipt_sha256": "71725599672548a199a50350b977e79c62df85d628052810583863aee215cb89",
+    "commit": "8f5f938bf1decf39d51d46fa5349048abffeb9d2",
+    "inputs": {
+      "Cargo.lock": "fb040fe3909313408440de717e9bff5b486de3a6",
+      "Cargo.toml": "4df9d78eac74a4becb38cafb38947fbe11ed0ab8",
+      "build.rs": "3bff6713a2d22afda484410ebe9f5ffb3ff5f9d1",
+      "src": "f0895c4c6b3b9de4316c293c4b1410c0380d8c7f"
+    },
+    "ref": "refs/heads/release/0.11.0"
+  }
+}

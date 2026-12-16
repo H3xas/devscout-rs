@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import benchmark_publication as publication
 import ts_parity as tp
@@ -39,14 +40,14 @@ TEMPLATES = ("devscout-base\tsetup\tsetup\t{bin} init --no-hooks\n"
              "crg\timpact\tfiles\t{bin} impact --files {files} --depth 1 --repo {corpus}\n")
 
 
-def scored_bench(root):
+def scored_bench(root, pin=PIN):
     """A registered bench with one seed, three stored arm runs, and both score files."""
     root = Path(tp.canonical(root))
     bench = root / "bench" / "truth" / "typescript"
     bench.mkdir(parents=True)
     (root / "bench" / "corpus.lock").write_text(
-        f'[typescript]\nrepo = "owner/corpus"\nsha = "{PIN}"\nlicense = "MIT"\n')
-    seeds = {"pin": PIN, "seeds": [{"slot": 1, "name": "a", "file": "d/a.ts", "keyword": "function"}],
+        f'[typescript]\nrepo = "owner/corpus"\nsha = "{pin}"\nlicense = "MIT"\n')
+    seeds = {"pin": pin, "seeds": [{"slot": 1, "name": "a", "file": "d/a.ts", "keyword": "function"}],
              "declaringFiles": ["d/a.ts"], "diffFiles": ["d/b.ts"]}
     targets = {"declaring:d/a.ts": {"files": ["d/a.ts"], "names": ["a"]},
                "diff": {"files": ["d/b.ts"], "names": ["a"]}}
@@ -82,7 +83,7 @@ def scored_bench(root):
             (out / f"{number}.out").write_text(json.dumps(payload))
             log.append({"n": number, "task": task, "target": target, "argv": argv, "exit": 0,
                         "seconds": 1.25, "stdout": f"{number}.out"})
-        (out / "runs.json").write_text(json.dumps({"arm": arm, "corpusHead": PIN, "runs": log}))
+        (out / "runs.json").write_text(json.dumps({"arm": arm, "corpusHead": pin, "runs": log}))
         specs.append(f"{arm}={out}")
     tp.cmd_score([str(bench), str(corpus), str(root / "scores.json"), *specs])
     after = tp.read_json(root / "scores.json")
@@ -176,6 +177,79 @@ class RenderTests(unittest.TestCase):
         tp.write_json(self.bench / "manifest.json", manifest)
         with self.assertRaises(SystemExit):
             self.render()
+
+
+
+class ReleaseRenderTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(tp.canonical(self.dir.name))
+        self.bench, _, self.after = scored_bench(self.root, tp.NX_PIN)
+        release_arms = {
+            "devscout-base": {"commit": tp.CONTROL_COMMIT, "version": "0.8.0", "binary_sha256": "a" * 64},
+            "devscout-head": {"commit": HEAD, "version": "0.11.0", "binary_sha256": "b" * 64},
+            "crg": {"commit": tp.peer_calls.CRG_TARGET, "version": "2.3.7",
+                    "wheel_sha256": tp.peer_calls.CRG_WHEEL, "binary_sha256": "c" * 64},
+        }
+        self.reg = {
+            "schema": tp.RELEASE_PARITY_SCHEMA, "corpus": tp.NX_PIN, "arms": release_arms,
+            "manifest_sha256": tp.sha256_file(self.bench / "manifest.json"),
+            "templates_sha256": tp.sha256_file(self.bench / "templates.tsv"),
+            "thresholds": dict(tp.RELEASE_THRESHOLDS),
+            "predictions": dict.fromkeys(release_arms, "Synthetic fixture prediction"),
+            "tree": {"ref": tp.peer_release.RELEASE_REF, "commit": HEAD, "binary_sha256": "b" * 64,
+                     "build_receipt_sha256": "d" * 64,
+                     "inputs": dict.fromkeys(tp.peer_release.BUILD_INPUTS, "a" * 40)},
+        }
+        pinned = patch.multiple(tp, OCTOBER_MANIFEST=self.reg["manifest_sha256"],
+                                OCTOBER_TEMPLATES=self.reg["templates_sha256"])
+        pinned.start()
+        self.addCleanup(pinned.stop)
+        self.registration = self.root / "registration.json"
+        tp.write_json(self.registration, self.reg)
+        self.after["release"] = {"registration_sha256": tp.sha256_file(self.registration),
+                                 "arms": release_arms, "build_receipt_sha256": "d" * 64}
+
+    def render(self):
+        return report.render_release(self.bench, self.after, self.registration, "2026-12-20")
+
+    def test_release_render_keeps_a_threshold_miss_ties_and_empty_observations(self):
+        text = self.render()
+        self.assertEqual(self.render().encode(), text.encode())
+        self.assertIn("devscout 0.11.0", text)
+        self.assertIn(HEAD, text)
+        self.assertIn("historical control", text)
+        self.assertIn("**Gate verdict (" + report.code("devscout-head") + "): missed.**", text)
+        self.assertIn("## Where peers win", text)
+        self.assertIn("We did not observe a matching", text)
+
+    def test_missing_threshold_and_changed_score_provenance_are_refused(self):
+        self.after["release"]["registration_sha256"] = "0" * 64
+        with self.assertRaisesRegex(SystemExit, "scores do not bind"):
+            self.render()
+        self.reg["thresholds"].pop("refs_recall")
+        tp.write_json(self.registration, self.reg)
+        with self.assertRaisesRegex(tp.peer_release.ReleaseError, "thresholds"):
+            self.render()
+
+    def test_score_uses_only_complete_bound_streams(self):
+        arm = "crg"
+        out = self.root / "fixture-run"
+        out.mkdir()
+        (out / "000-refs.stdout").write_text("{}")
+        (out / "000-refs.stderr").write_text("")
+        row = {"task": "refs", "stdout": "000-refs.stdout", "stderr": "000-refs.stderr"}
+        for suffix in ("stdout", "stderr"):
+            row[f"{suffix}_sha256"] = tp.sha256_file(out / row[suffix])
+        record = {"release": dict(self.after["release"], identity=self.reg["arms"][arm]),
+                  "corpusRoot": str(self.root / "nx-crg"), "runs": [row]}
+        record["release"].pop("arms")
+        sha = tp.sha256_file(self.registration)
+        self.assertEqual(tp.validate_release_record(record, self.reg, sha, arm, out), self.root / "nx-crg")
+        (out / "000-refs.stdout").write_text('{"tampered": true}')
+        with self.assertRaisesRegex(tp.peer_release.ReleaseError, "digest"):
+            tp.validate_release_record(record, self.reg, sha, arm, out)
 
 
 class TableTests(unittest.TestCase):
