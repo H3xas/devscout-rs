@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 from grid import arms, capture, mcp, parse
 
@@ -155,6 +157,37 @@ class CloneAndGateTests(unittest.TestCase):
         reg.write_text(json.dumps({"round": "r", "edited": True}))
         with self.assertRaises(capture.CaptureError):
             capture.require_registration(repo, "reg.json")
+
+
+class ReadyCallsTests(unittest.TestCase):
+    def setUp(self):
+        self.bench = capture.Bench.__new__(capture.Bench)
+        self.bench.reg = {"arms": {"vector": {"ready": [
+            {"kind": "mcp", "tool": "index_codebase", "arguments": {"path": "{root}"}},
+            {"kind": "poll", "tool": "get_indexing_status", "arguments": {"path": "{root}"},
+             "done": "fully indexed", "failed": "indexing failed"},
+        ]}}}
+        self.client = Mock()
+        self.ctx = arms.McpArm(self.client, {"root": "/fixture/corpus"})
+
+    def test_existing_vector_index_still_requires_status_check(self):
+        self.client.call.side_effect = [
+            SimpleNamespace(is_error=True, ms=1, texts=[
+                "Codebase '/fixture/corpus' is already indexed. Use force=true to re-index."]),
+            SimpleNamespace(is_error=False, ms=1, texts=["The codebase is fully indexed."]),
+        ]
+        self.bench.ready_calls("vector", self.ctx)
+        self.assertEqual(self.client.call.call_args_list, [
+            call("index_codebase", {"path": "/fixture/corpus"}),
+            call("get_indexing_status", {"path": "/fixture/corpus"}),
+        ])
+
+    def test_vector_rejects_error_for_another_index(self):
+        self.client.call.return_value = SimpleNamespace(is_error=True, ms=1, texts=[
+            "Codebase '/fixture/other' is already indexed. Use force=true to re-index."])
+        with self.assertRaisesRegex(capture.CaptureError, "index_codebase failed"):
+            self.bench.ready_calls("vector", self.ctx)
+        self.client.call.assert_called_once_with("index_codebase", {"path": "/fixture/corpus"})
 
 
 class OverviewTests(unittest.TestCase):

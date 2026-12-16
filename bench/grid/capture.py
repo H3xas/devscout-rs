@@ -144,6 +144,10 @@ class Bench:
             if call["kind"] == "mcp":
                 r = ctx.call(log, [], call["tool"], call["arguments"])
                 if r.is_error:
+                    if arm == "vector" and call["tool"] == "index_codebase":
+                        path = arms.expand(call["arguments"], ctx.subst)["path"]
+                        if r.texts == [f"Codebase '{path}' is already indexed. Use force=true to re-index."]:
+                            continue
                     raise CaptureError(f"{arm} ready call {call['tool']} failed: {' '.join(r.texts)[:300]}")
             elif call["kind"] == "poll":
                 deadline = time.monotonic() + call.get("timeout_s", 7200)
