@@ -64,6 +64,23 @@ def prepare_clone(history, sha, dest):
     return dest
 
 
+def wait_for_vector_index(stderr, offset, call):
+    """The peer's status can report a partial Milvus collection as fully indexed."""
+    deadline = time.monotonic() + call.get("timeout_s", 7200)
+    with stderr.open("rb") as stream:
+        stream.seek(offset)
+        while True:
+            for line in stream:
+                if b"[BACKGROUND-INDEX]" in line and b"Indexing completed successfully!" in line:
+                    return
+                if b"[BACKGROUND-INDEX]" in line and b"Error during indexing" in line:
+                    raise CaptureError("vector background indexing failed; see the setup log")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise CaptureError("vector background indexing timed out")
+            time.sleep(min(call.get("interval_s", 10), remaining))
+
+
 class Bench:
     def __init__(self, repo, reg_rel, bench_root, config):
         self.repo, self.reg_rel = Path(repo), reg_rel
@@ -136,7 +153,7 @@ class Bench:
 
     # ---- setup -------------------------------------------------------------------
 
-    def ready_calls(self, arm, ctx):
+    def ready_calls(self, arm, ctx, vector_log=None):
         """Registered readiness calls (index build, workspace load); timed, never scored."""
         t0 = time.perf_counter()
         log = []
@@ -144,12 +161,16 @@ class Bench:
             if call["kind"] == "mcp":
                 r = ctx.call(log, [], call["tool"], call["arguments"])
                 if r.is_error:
-                    if arm == "vector" and call["tool"] == "index_codebase":
+                    if arm == "vector" and call["tool"] == "index_codebase" and vector_log is None:
                         path = arms.expand(call["arguments"], ctx.subst)["path"]
                         if r.texts == [f"Codebase '{path}' is already indexed. Use force=true to re-index."]:
                             continue
                     raise CaptureError(f"{arm} ready call {call['tool']} failed: {' '.join(r.texts)[:300]}")
+                if arm == "vector" and call["tool"] == "index_codebase" and vector_log is None:
+                    raise CaptureError("vector started a fresh index during capture; rerun setup in a fresh bench root")
             elif call["kind"] == "poll":
+                if vector_log is not None:
+                    wait_for_vector_index(*vector_log, call)
                 deadline = time.monotonic() + call.get("timeout_s", 7200)
                 while True:
                     r = ctx.call(log, [], call["tool"], call["arguments"])
@@ -184,15 +205,21 @@ class Bench:
                         "on_disk_bytes": dir_bytes(scout)})
         elif shape == "mcp":
             t0 = time.perf_counter()
+            vector_log = None
+            if arm == "vector":
+                stderr = self.out / "vector.setup.stderr"
+                vector_log = (stderr, stderr.stat().st_size if stderr.exists() else 0)
             client, info, _ = self.start_mcp(arm, "setup")
             try:
                 start_ms = (time.perf_counter() - t0) * 1000
-                ready_ms, log = self.ready_calls(arm, arms.McpArm(client, self.subst(arm)))
+                ready_ms, log = self.ready_calls(arm, arms.McpArm(client, self.subst(arm)), vector_log)
             finally:
                 client.close()
                 client.write_transcript(self.out / f"{arm}.setup.mcp.jsonl")
             row.update({"server": info.get("serverInfo"), "start_ms": round(start_ms, 1),
                         "ready_ms": round(ready_ms, 1), "ready_log": log})
+            if vector_log is not None:
+                row["background_index_verified"] = True
         elif arm == "repomap":
             spec = self.reg["arms"][arm]["ready"][0]
             res = self.repomap().execute([spec])
@@ -226,6 +253,10 @@ class Bench:
         shape = self.reg["arms"][arm]["shape"]
         if not (self.clone_dir(arm) / ".git").exists():
             raise CaptureError(f"{arm}: no clone; run setup first")
+        if arm == "vector":
+            setup = self.out / "setup.vector.json"
+            if not setup.is_file() or json.loads(setup.read_text()).get("background_index_verified") is not True:
+                raise CaptureError("vector needs a verified background index from setup in this bench root")
         self.write_arm_files(arm)
         results = []
         if shape == "cli":

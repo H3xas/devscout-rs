@@ -189,6 +189,21 @@ class ReadyCallsTests(unittest.TestCase):
             self.bench.ready_calls("vector", self.ctx)
         self.client.call.assert_called_once_with("index_codebase", {"path": "/fixture/corpus"})
 
+    def test_vector_setup_ignores_completion_from_an_earlier_process(self):
+        complete = b"[BACKGROUND-INDEX] Indexing completed successfully! Files: 8, Chunks: 16\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            stderr = Path(tmp) / "vector.stderr"
+            stderr.write_bytes(complete + b"[BACKGROUND-INDEX] Progress: Processing files (1/8)...\n")
+            with self.assertRaisesRegex(capture.CaptureError, "background indexing timed out"):
+                capture.wait_for_vector_index(stderr, len(complete), {"timeout_s": 0})
+
+    def test_vector_setup_accepts_background_completion_from_current_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stderr = Path(tmp) / "vector.stderr"
+            old_output = b"old output\n"
+            stderr.write_bytes(old_output + b"[BACKGROUND-INDEX] Indexing completed successfully! Files: 8, Chunks: 16\n")
+            capture.wait_for_vector_index(stderr, len(old_output), {"timeout_s": 0})
+
 
 class OverviewTests(unittest.TestCase):
     def test_types_under_namespaces_only_type_kinds(self):
