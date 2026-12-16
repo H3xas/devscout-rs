@@ -5,7 +5,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -19,6 +18,7 @@ import benchmark_publication as publication
 from card import __main__ as card_cli
 from grid import __main__ as grid_cli
 from lanes import __main__ as lanes_cli
+from test_temp import TemporaryDirectory, TestCase
 
 MAILBOX = "devscout@rafalczabaj.com"
 DAY = "2026-01-01"
@@ -53,11 +53,9 @@ def without_contact(text):
     return re.sub(r"^Benchmark contact:.*\n\n", "", text, flags=re.M)
 
 
-class ContactGateTests(unittest.TestCase):
+class ContactGateTests(TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name).resolve()
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.enterContext(patch.dict(os.environ, self.git_env, clear=True))
         self.git("init", "-q")
@@ -211,11 +209,9 @@ class ContactGateTests(unittest.TestCase):
         self.assertEqual(checker.check(self.root), [])
 
 
-class PublicationCommandTests(unittest.TestCase):
+class PublicationCommandTests(TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name).resolve()
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.doc = self.root / "docs/benchmarks/results/nested/comparison.md"
         self.policy = write(self.root / "docs/benchmarks/contact.md", "# Contact\n")
         self.doc.parent.mkdir(parents=True)
