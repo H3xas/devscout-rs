@@ -168,7 +168,7 @@ pub(super) fn shared_status_paths(
 ) -> Result<StatusPaths, StatusError> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
-        .arg(root)
+        .arg(crate::repo::git_path(root).as_os_str())
         .args(["--no-optional-locks", "status"])
         .args(STATUS_ARGS);
     for p in pathspecs {

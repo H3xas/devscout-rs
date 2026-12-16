@@ -18,6 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
+use devscout_rs::repo::git_path;
 use serde_json::Value;
 
 #[cfg(unix)]
@@ -51,7 +52,7 @@ pub fn rust_bin() -> PathBuf {
 pub fn git(dir: &Path, args: &[&str]) -> String {
     let output = test_process::git_command()
         .args(args)
-        .current_dir(dir)
+        .current_dir(git_path(dir).as_ref())
         .stdin(Stdio::null())
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -150,7 +151,7 @@ impl Fixture {
     pub fn head(&self) -> String {
         let out = test_process::git_command()
             .args(["rev-parse", "HEAD"])
-            .current_dir(&self.root)
+            .current_dir(git_path(&self.root).as_ref())
             .output()
             .expect("git must run");
         if !out.status.success() {
@@ -162,14 +163,22 @@ impl Fixture {
     /// A linked worktree at the current HEAD, detached so both worktrees share
     /// one commit.
     pub fn add_worktree(&self, name: &str) -> test_process::TestPath {
-        let path = self.base.join(name);
+        self.add_detached_worktree(self.base.join(name))
+    }
+
+    pub fn add_nested_worktree(&self, name: &str) -> test_process::TestPath {
+        self.add_detached_worktree(self.root.join(name))
+    }
+
+    fn add_detached_worktree(&self, path: test_process::TestPath) -> test_process::TestPath {
+        let destination = git_path(&path);
         git(
             &self.root,
             &[
                 "worktree",
                 "add",
                 "--detach",
-                path.to_str().unwrap(),
+                destination.to_str().unwrap(),
                 "HEAD",
             ],
         );

@@ -18,17 +18,7 @@ fn worktree_index_ac_2_answers_and_artifacts_survive_alternating_maps() {
         let (f, _) = Fixture::mapped("worktree-answers", &files);
         let a = f.add_worktree("sibling-a");
         let b = f.add_worktree("sibling-b");
-        let nested = f.root.join("worktrees/nested");
-        fixture::git(
-            &f.root,
-            &[
-                "worktree",
-                "add",
-                "--detach",
-                nested.to_str().unwrap(),
-                "HEAD",
-            ],
-        );
+        let nested = f.add_nested_worktree("worktrees/nested");
         let original = support::answers(&f, &f.root);
         assert!(
             String::from_utf8_lossy(&original[4]).contains("tests/WidgetTests.cs"),

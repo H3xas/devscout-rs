@@ -214,7 +214,9 @@ pub fn owner_of(root: &Path) -> Option<String> {
 #[must_use]
 pub fn owner_of_git_dir(dir: &Path) -> String {
     let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    canonical.to_string_lossy().into_owned()
+    crate::repo::git_path(&canonical)
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

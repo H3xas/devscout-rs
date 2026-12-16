@@ -1,8 +1,13 @@
 use super::*;
+use crate::repo::git_path;
 use crate::test_process::{fresh_dir, git_command, run_test, TestPath};
 
 fn git(root: &Path, args: &[&str]) {
-    let out = git_command().current_dir(root).args(args).output().unwrap();
+    let out = git_command()
+        .current_dir(git_path(root).as_ref())
+        .args(args)
+        .output()
+        .unwrap();
     assert!(
         out.status.success(),
         "{}",
@@ -21,7 +26,13 @@ fn linked(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);
     git(
         root,
-        &["worktree", "add", "-q", "--detach", path.to_str().unwrap()],
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            git_path(&path).to_str().unwrap(),
+        ],
     );
     path
 }
@@ -39,6 +50,9 @@ fn worktree_index_ac_1_main_linked_nested_and_unicode_paths() {
         );
         for name in ["sibling", "café space", "worktrees/nested"] {
             let path = linked(&root, name);
+            let canonical = fs::canonicalize(&path).unwrap();
+            let head = crate::manifest::git_head(&path).expect("linked HEAD");
+            assert_eq!(crate::manifest::git_head(&canonical), Some(head));
             let store = IndexStore::resolve(&path).unwrap();
             assert_eq!(store.common, main.common);
             assert_ne!(store.directory, main.directory);
@@ -47,8 +61,30 @@ fn worktree_index_ac_1_main_linked_nested_and_unicode_paths() {
                 store.admin.as_ref().unwrap().join("scout/index")
             );
             assert_eq!(IndexStore::resolve(&path.join(".")).unwrap(), store);
+            assert_eq!(
+                crate::repo::git_common_dir(&canonical),
+                crate::repo::git_common_dir(&fs::canonicalize(&root).unwrap())
+            );
+            let owner = crate::freshness::record::owner_of(&canonical).unwrap();
+            assert_eq!(Path::new(&owner), crate::repo::git_dir_for(&path).unwrap());
+            #[cfg(windows)]
+            assert!(!owner.contains('\\'), "{owner}");
         }
     });
+}
+
+#[cfg(windows)]
+#[test]
+fn worktree_index_ac_1_windows_git_paths_use_slashes_and_keep_unc() {
+    for path in [r"\\?\D:\worktrees\café space", r"D:\worktrees\café space"] {
+        assert_eq!(
+            git_path(Path::new(path)).to_str(),
+            Some("D:/worktrees/café space")
+        );
+    }
+    for path in [r"\\server\share\repo", r"\\?\UNC\server\share\repo"] {
+        assert_eq!(git_path(Path::new(path)).to_str(), Some(path));
+    }
 }
 
 #[test]
@@ -151,7 +187,12 @@ fn worktree_index_ac_5_git_removal_immediately_removes_complete_namespace() {
             }
             git(
                 &root,
-                &["worktree", "remove", "--force", path.to_str().unwrap()],
+                &[
+                    "worktree",
+                    "remove",
+                    "--force",
+                    git_path(&path).to_str().unwrap(),
+                ],
             );
             assert!(!store.directory.exists());
             assert!(!store.admin.as_ref().unwrap().exists());
@@ -172,7 +213,7 @@ fn worktree_index_ac_1_relative_metadata_and_branch_linked_checkout() {
                 "-q",
                 "-b",
                 "feature",
-                path.to_str().unwrap(),
+                git_path(&path).to_str().unwrap(),
             ],
         );
         let original = IndexStore::resolve(&path).unwrap();

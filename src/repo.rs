@@ -6,6 +6,7 @@
 // read; a TOCTOU race that would otherwise surface as an error simply yields
 // `None` here ("safer, not narrower").
 
+use std::borrow::Cow;
 use std::env;
 use std::fmt;
 use std::fs;
@@ -67,6 +68,30 @@ pub fn resolve_from(base: &Path, path: &Path) -> PathBuf {
         base.join(path)
     };
     normalize(&joined)
+}
+
+/// Git for Windows needs ordinary drive paths. UNC and device paths keep their native spelling.
+#[doc(hidden)]
+pub fn git_path(path: &Path) -> Cow<'_, Path> {
+    #[cfg(windows)]
+    if let Some(text) = path.to_str() {
+        use std::path::Prefix;
+
+        let ordinary = match path.components().next() {
+            Some(Component::Prefix(prefix)) => match prefix.kind() {
+                Prefix::VerbatimDisk(_) => &text[4..],
+                Prefix::Disk(_) => text,
+                _ => return Cow::Borrowed(path),
+            },
+            _ => text,
+        };
+        return if ordinary.contains('\\') {
+            Cow::Owned(PathBuf::from(ordinary.replace('\\', "/")))
+        } else {
+            Cow::Borrowed(Path::new(ordinary))
+        };
+    }
+    Cow::Borrowed(path)
 }
 
 // Parent directory with a fixed point at the root (`dirname("/") == "/"`),
@@ -206,15 +231,13 @@ pub fn git_dir_for(root: &Path) -> Option<PathBuf> {
 pub fn git_common_dir(root: &Path) -> Option<PathBuf> {
     let git_dir = git_dir_for(root)?;
     let common_file = git_dir.join("commondir");
-    if !common_file.exists() {
-        return Some(git_dir);
-    }
-    let target = fs::read_to_string(&common_file).ok()?;
-    let target = target.trim();
-    if target.is_empty() {
-        return Some(git_dir);
-    }
-    Some(resolve_path(&git_dir.join(target)))
+    let common = if common_file.exists() {
+        let target = fs::read_to_string(&common_file).ok()?;
+        resolve_path(&git_dir.join(target.trim()))
+    } else {
+        git_dir
+    };
+    Some(git_path(&common).into_owned())
 }
 
 // ---------------------------------------------------------------------------

@@ -526,7 +526,7 @@ pub fn find_in_manifest_detailed(
 pub fn git_head(root: &Path) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
-        .arg(root)
+        .arg(crate::repo::git_path(root).as_os_str())
         .args(["rev-parse", "HEAD"])
         .output()
         .ok()?;
