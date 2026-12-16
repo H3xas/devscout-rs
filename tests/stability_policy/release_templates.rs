@@ -16,8 +16,16 @@ echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV""###;
 pub(super) const SCRIPT_2: &str = r###"set -euo pipefail
 cosign sign-blob --yes --bundle "$ASSET_NAME.sigstore.json" "$ASSET_NAME""###;
 
-pub(super) const SCRIPT_3: &str =
-    r###"gh release create "${{ github.ref_name }}" --generate-notes || true"###;
+pub(super) const NOTES_CHECK: &str = r###"set -euo pipefail
+if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+  echo "Release notes require a tag ref: $GITHUB_REF_NAME" >&2
+  exit 1
+fi
+notes_file=$(python3 tools/check-release-notes.py "$GITHUB_REF_NAME")
+printf 'path=%s\n' "$notes_file" >> "$GITHUB_OUTPUT""###;
+
+pub(super) const NOTES_SYNC: &str =
+    r###"bash tools/sync-release-notes.sh "$GITHUB_REF_NAME" "$RELEASE_NOTES_PATH""###;
 
 pub(super) const SCRIPT_4: &str = r###"cargo install cargo-cyclonedx --locked"###;
 
@@ -45,6 +53,5 @@ pub(super) const SCRIPT_7: &str = r###"cargo publish --dry-run --locked"###;
 
 pub(super) const SCRIPT_8: &str = r###"cargo publish --locked"###;
 
-pub(super) const NONPUBLISHING: &[&str] = &[
-    SCRIPT_0, SCRIPT_2, SCRIPT_3, SCRIPT_4, SCRIPT_5, SCRIPT_6, SCRIPT_7, SCRIPT_8,
-];
+pub(super) const NONPUBLISHING: &[&str] =
+    &[SCRIPT_0, SCRIPT_2, SCRIPT_4, SCRIPT_5, SCRIPT_6, SCRIPT_7];

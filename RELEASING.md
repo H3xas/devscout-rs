@@ -18,18 +18,27 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
    settled. Refresh `Cargo.lock` with `cargo update -p devscout-rs --offline`, and update the
    release named in the benchmark note in `docs/benchmarks/README.md` so the scorecard says
    whether this release changes resolver output.
-2. Merge that to `main`, then push a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+2. Write the GitHub release body in `release-notes/X.Y.Z.md`. Use the `##` headings
+   `What's new`, `Upgrading`, `Known limits`, and `Full changelog` in that order. Put visible
+   prose in every section and say explicitly when there are no upgrade steps or known limits.
+   In `Full changelog`, put a Markdown link to
+   `https://github.com/H3xas/devscout-rs/blob/vX.Y.Z/CHANGELOG.md` on its own line. Replace any
+   pending benchmark text before tagging.
+3. Merge that to `main`. From the repository root, run `python3 tools/check-release-notes.py vX.Y.Z`
+   on the commit you will tag. After it passes, push the tag with
+   `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
    A release branch that touches anything under `.github/workflows/` cannot be pushed over
    an HTTPS remote: the push authenticates with the `gh` OAuth token, which does not carry
    the `workflow` scope, and GitHub answers "refusing to allow an OAuth App to create or
    update workflow ... without `workflow` scope". Use the SSH remote
    (`git@github.com:H3xas/devscout-rs.git`), or run `gh auth refresh -h github.com -s workflow`.
-3. The `Release` workflow builds Linux/macOS/Windows binaries, signs each with cosign
-   (keyless), attests build provenance for each, generates a CycloneDX SBOM, and attaches
-   all of it — plus the pre-existing `.sha256` sidecars and `support-matrix.json` — to the
-   GitHub Release created for that tag. It never publishes to crates.io on its own.
-4. To publish the same version to crates.io, run the `Release` workflow manually
+4. The `Release` workflow checks the tagged notes before it builds Linux/macOS/Windows binaries,
+   signs each with cosign (keyless), attests build provenance for each, generates a CycloneDX SBOM,
+   and attaches all of it, along with the `.sha256` sidecars and `support-matrix.json`, to the
+   GitHub Release for that tag. The workflow sets the release body to the checked notes on every
+   run. It never publishes to crates.io on its own.
+5. To publish the same version to crates.io, run the `Release` workflow manually
    (`workflow_dispatch`) against the `vX.Y.Z` tag with the `publish` input set to `true`.
    This requires the one-time Trusted Publishing setup below to already be in place.
 
