@@ -7,8 +7,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from lanes import driver, record
+from lanes import __main__ as cli
+from lanes import driver, record, seal
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
@@ -173,7 +176,7 @@ class Env:
         return {"commit": "s" * 40, "epoch": int(time.time()) - 60}
 
     def batch(self, runner, **over):
-        kw = dict(repo=self.repo, round_id="2026-01-01-0.0.0", bench_root=self.bench_root,
+        kw = dict(repo=self.repo, round_id=seal.ORIGINAL_ROUND, bench_root=self.bench_root,
                   history=self.history, prereg=self.prereg, truth=self.truth, devscout=self.devscout,
                   runner=runner, version_fn=lambda: "9.9.9", seal_gate=self.gate, parse_u0=fake_u0,
                   guard=lambda root: None, base_env={"PATH": str(self.devscout.parent) + ":/usr/bin:/bin",
@@ -183,7 +186,7 @@ class Env:
         return driver.Batch(**kw)
 
     def records(self):
-        return record.load_round(self.repo / "bench" / "results" / "2026-01-01-0.0.0" / "lanes")
+        return record.load_round(self.repo / "bench" / "results" / seal.ORIGINAL_ROUND / "lanes")
 
     def all_text(self):
         out = []
@@ -336,6 +339,52 @@ class BatchTests(unittest.TestCase):
 
     def tearDown(self):
         self.e.close()
+
+    def test_new_round_attempts_start_at_one_and_leave_original_attempts_intact(self):
+        first = self.e.prereg["lane_order"][0]
+        original = self.e.bench_root / "lanes" / first
+        for n in range(1, 4):
+            root = original / f"attempt-{n}"
+            root.mkdir(parents=True)
+            (root / "attempt.json").write_text(json.dumps({"n": n, "outcome": "error"}))
+            (root / "stream.jsonl").write_text(f"original stream {n}\n")
+        before = {path.relative_to(original): path.read_bytes() for path in original.glob("attempt-*/*")}
+
+        fresh = self.e.batch(Fake(), round_id="2026-12-16-0.8.0")
+        driver.run_batch(fresh)
+        lane = record.load_round(fresh.records_dir)[first]
+        self.assertEqual(lane["state"], "completed")
+        self.assertEqual([attempt["n"] for attempt in lane["attempts"]], [1])
+        self.assertTrue((fresh.lanes_root / first / "attempt-1" / "stream.jsonl").is_file())
+        self.assertEqual({path.relative_to(original): path.read_bytes() for path in original.glob("attempt-*/*")}, before)
+
+    def test_new_round_requires_its_own_smoke_even_with_matching_original_receipt(self):
+        original = self.e.batch(Fake())
+        driver.gate(original)
+        self.assertTrue(driver.smoke(original)["passed"])
+        receipt = original.lanes_root / "smoke.json"
+        before = receipt.read_bytes()
+
+        fake = Fake()
+        fresh = self.e.batch(fake, round_id="2026-12-16-0.8.0")
+        driver.gate(fresh)
+        self.assertFalse(driver._smoke_passed(fresh))
+        driver.run_batch(fresh)
+        self.assertEqual(fake.calls[:2], [driver.SMOKE_PROMPT, driver.SMOKE_PROMPT])
+        self.assertTrue((fresh.lanes_root / "smoke.json").is_file())
+        self.assertEqual(receipt.read_bytes(), before)
+
+    def test_cli_and_direct_batches_share_the_round_layout(self):
+        round_id = "2026-12-16-0.8.0"
+        args = SimpleNamespace(round=round_id, bench_root=self.e.bench_root, history=self.e.history)
+        with patch.object(cli, "REPO", self.e.repo), patch.object(cli, "prereg", return_value=self.e.prereg), \
+                patch.object(cli, "truths", return_value=self.e.truth):
+            from_cli = cli.batch(args)
+        direct = self.e.batch(Fake(), round_id=round_id)
+        for directory in ("lanes", "work", "sessions", "judge"):
+            attribute = f"{directory}_root"
+            self.assertEqual(getattr(from_cli, attribute), getattr(direct, attribute))
+            self.assertEqual(getattr(direct, attribute), self.e.bench_root / "rounds" / round_id / directory)
 
     def test_batch_runs_every_lane_at_most_parallel_wide(self):
         fake = Fake()

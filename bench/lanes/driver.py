@@ -464,6 +464,7 @@ class Batch:
 
     def __post_init__(self):
         self.repo, self.bench_root, self.history = Path(self.repo), Path(self.bench_root), Path(self.history)
+        seal.round_path(self.round_id)
         if self.base_env is None:
             self.base_env = dict(os.environ)
         if self.parse_u0 is None:
@@ -483,12 +484,24 @@ class Batch:
         return self.repo / "bench" / "results" / self.round_id / "lanes"
 
     @property
+    def round_root(self):
+        return seal.round_root(self.bench_root, self.round_id)
+
+    @property
     def lanes_root(self):
-        return self.bench_root / "lanes"
+        return self.round_root / "lanes"
 
     @property
     def work_root(self):
-        return self.bench_root / "work"
+        return self.round_root / "work"
+
+    @property
+    def sessions_root(self):
+        return self.round_root / "sessions"
+
+    @property
+    def judge_root(self):
+        return self.round_root / "judge"
 
     @property
     def seed(self):
@@ -644,7 +657,7 @@ def run_lane(b, lane):
     n = previous[-1]["n"] + 1 if previous else 1
     attempt_dir = root / f"attempt-{n}"
     work = b.work_root / opaque(b.seed, lane["lane"])
-    sess = b.bench_root / "sessions" / opaque(b.seed, f"{lane['lane']}#{n}")
+    sess = b.sessions_root / opaque(b.seed, f"{lane['lane']}#{n}")
 
     def write_attempt(data):
         # The CLI path stays in the bench root: committed lane records hold no absolute path.
@@ -787,7 +800,7 @@ def smoke(b):
             shutil.rmtree(d)
         d.mkdir(parents=True)
         work = b.work_root / opaque(b.seed, f"smoke-{arm}")
-        sess = b.bench_root / "sessions" / opaque(b.seed, f"smoke-{arm}")
+        sess = b.sessions_root / opaque(b.seed, f"smoke-{arm}")
         fresh_clone(b.history, base, work)
         argv, env = _prepare_session(b, arm, sess, work)
         try:
@@ -897,7 +910,7 @@ def judge_batch(b, packet_fn, validate_fn):
     judge = b.prereg["judge"]
     caps = dict(b.prereg["caps"])
     out = {}
-    root = b.bench_root / "judge"
+    root = b.judge_root
     with Lock(root / "judge.lock"):
         b.control.reset()
         for ticket in b.prereg["tickets"]:
@@ -918,7 +931,7 @@ def judge_batch(b, packet_fn, validate_fn):
                 d = tdir / f"attempt-{n}"
                 d.mkdir(parents=True)
                 work = root / "work" / opaque(b.seed, f"judge-{ticket}-{n}")
-                sess = b.bench_root / "sessions" / opaque(b.seed, f"judge-{ticket}#{n}")
+                sess = b.sessions_root / opaque(b.seed, f"judge-{ticket}#{n}")
                 if work.exists():
                     shutil.rmtree(work)
                 work.mkdir(parents=True)

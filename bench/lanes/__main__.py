@@ -103,7 +103,7 @@ def cmd_seal(a):
 def batch(a, **kw):
     refuse_incomplete(a.round)
     p = prereg(a.round)
-    return driver.Batch(repo=REPO, round_id=a.round, bench_root=seal.round_root(a.bench_root, a.round),
+    return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root,
                         history=a.history, prereg=p,
                         truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
 
@@ -137,7 +137,7 @@ def packet_inputs(b):
         if r["arm"] == "void":
             continue
         n = r["attempts"][-1]["n"]
-        diffs[lane] = (b.bench_root / "lanes" / lane / f"attempt-{n}" / "diff.patch").read_text(encoding="utf-8")
+        diffs[lane] = (b.lanes_root / lane / f"attempt-{n}" / "diff.patch").read_text(encoding="utf-8")
     tix = {g: {"text": tickets.ticket_text(SEAL_DIR / f"{g}-ticket.md"),
                "fix_diff": (SEAL_DIR / f"{g}-fix.diff").read_text(encoding="utf-8")} for g in p["tickets"]}
     jp = (SEAL_DIR / "prompts" / "judge.md").read_text(encoding="utf-8")
@@ -147,7 +147,7 @@ def packet_inputs(b):
 def cmd_judge_batch(a):
     b = batch(a)
     packets, keys = packet_inputs(b)
-    kdir = b.bench_root / "judge"
+    kdir = b.judge_root
     kdir.mkdir(parents=True, exist_ok=True)
     for g, k in keys.items():
         (kdir / f"{g}-key.json").write_text(json.dumps(k, indent=1, sort_keys=True) + "\n")
