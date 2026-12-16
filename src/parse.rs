@@ -88,10 +88,22 @@ pub fn is_csharp(rel: &str) -> bool {
     crate::repo_path::has_suffix(rel, ".cs")
 }
 
+#[cfg(test)]
+thread_local! {
+    static CSHARP_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_csharp_parses() -> usize {
+    CSHARP_PARSES.with(|count| count.replace(0))
+}
+
 /// One parse of C# source given as UTF-16 units. `None` only on the same
 /// cancellation edge cases as `parse_ts_js`; a syntax error is an ERROR node
 /// inside a still-present tree.
 pub fn parse_csharp(units: &[u16]) -> Option<tree_sitter::Tree> {
+    #[cfg(test)]
+    CSHARP_PARSES.with(|count| count.set(count.get() + 1));
     new_parser().parse_utf16_le(units, None)
 }
 

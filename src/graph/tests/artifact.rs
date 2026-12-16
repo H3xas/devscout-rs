@@ -295,3 +295,110 @@ fn external_type_hint_ac4_query_recovery_preserves_strict_core_and_reuse() {
         assert!(crate::graph::read_graph_for_reuse(&root).is_err());
     })
 }
+
+#[test]
+fn graph_read_parse_ac3_query_and_reuse_do_not_parse_csharp() {
+    crate::test_process::run_test(None, || {
+        use crate::parse::{parse_csharp, take_csharp_parses, utf16_units};
+
+        let root = temp_dir("graph-reader-parse-count");
+        let mut graph = crate::resolve::resolve_graph(
+            &root,
+            &[(
+                "Use.cs".into(),
+                crate::graph::fragment_from_extraction(&crate::extract::extract(
+                    "class Holder { Absent field; }",
+                )),
+            )],
+        );
+        let spellings = [
+            ("Absent", None),
+            ("Δelta", Some("Outer.Δelta")),
+            ("@class", Some("Outer.Inner.@class")),
+            ("Widget_2", Some("Outer.Widget_2")),
+        ];
+        take_csharp_parses();
+        assert!(parse_csharp(&utf16_units("class Control {}")).is_some());
+        assert_eq!(take_csharp_parses(), 1);
+        let counts: Vec<_> = (0..=spellings.len())
+            .map(|size| {
+                graph.external_type_uses = spellings[..size]
+                    .iter()
+                    .map(|(name, qualified)| crate::graph::ExternalTypeUse {
+                        name: (*name).into(),
+                        qualified: qualified.map(str::to_owned),
+                        file: "Use.cs".into(),
+                        line: 1,
+                    })
+                    .collect();
+                write_graph(&root, &graph).unwrap();
+                take_csharp_parses();
+                let query = read_graph(&root).unwrap();
+                let query_count = take_csharp_parses();
+                let strict = crate::graph::read_graph_for_reuse(&root)
+                    .unwrap()
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "strict rejected {} rows: {:?}",
+                            size,
+                            serde_json::from_slice::<Graph>(
+                                &fs::read(graph_json_path(&root).unwrap()).unwrap()
+                            )
+                            .err()
+                        )
+                    });
+                let strict_count = take_csharp_parses();
+                assert_eq!(query.external_type_uses, graph.external_type_uses);
+                assert_eq!(strict.external_type_uses, graph.external_type_uses);
+                (query_count, strict_count)
+            })
+            .collect();
+        assert_eq!(counts, [(0, 0); 5], "C# parses by row count (query, reuse)");
+    })
+}
+
+#[test]
+fn graph_read_parse_ac3_ordinary_type_rows_skip_json_value_materialization() {
+    crate::test_process::run_test(None, || {
+        use crate::graph::artifact::take_optional_value_decodes;
+
+        let root = temp_dir("graph-reader-optional-values");
+        let graph = crate::resolve::resolve_graph(
+            &root,
+            &[(
+                "Use.cs".into(),
+                crate::graph::fragment_from_extraction(&crate::extract::extract(
+                    "class Holder { Absent field; }",
+                )),
+            )],
+        );
+        assert_eq!(graph.external_type_uses.len(), 1);
+        write_graph(&root, &graph).unwrap();
+
+        take_optional_value_decodes();
+        assert_eq!(
+            read_graph(&root).unwrap().external_type_uses,
+            graph.external_type_uses
+        );
+        assert_eq!(take_optional_value_decodes(), 0);
+
+        let path = graph_json_path(&root).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let (prefix, _) = text.split_once(",\"external_type_uses\":").unwrap();
+        fs::write(&path, format!(
+            r#"{prefix},"external_type_uses":[{{"name":"Discard","name":"Absent","file":"Use.cs","line":1}}]}}"#
+        )).unwrap();
+        assert_eq!(
+            read_graph(&root).unwrap().external_type_uses,
+            graph.external_type_uses
+        );
+        assert_eq!(take_optional_value_decodes(), 1);
+        assert!(crate::graph::read_graph_for_reuse(&root).unwrap().is_none());
+
+        fs::write(&path, format!(
+            r#"{prefix},"external_type_uses":[{{"name":"Absent","file":"Use.cs","line":1,"unknown":1e999}}]}}"#
+        )).unwrap();
+        assert!(read_graph(&root).is_none());
+        assert_eq!(take_optional_value_decodes(), 1);
+    })
+}

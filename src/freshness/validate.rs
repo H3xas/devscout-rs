@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use crate::graph::graph_json_path;
+use crate::graph::{graph_json_path, GraphEvidence};
 use crate::layout;
 
 use super::record::{
@@ -116,14 +116,17 @@ impl Begin {
     /// Runs the validation, once per invocation.
     #[must_use]
     pub fn finish(&self) -> Validation {
-        let root = self.root.as_path();
-        let id = repo_id(root);
+        self.finish_with_graph(|| crate::graph::read_graph_observed(&self.root).1)
+    }
+
+    pub(crate) fn finish_with_graph(&self, graph: impl FnOnce() -> GraphEvidence) -> Validation {
+        let id = repo_id(&self.root);
         let published = match self.certifiable_record(&id) {
             Ok(record) => record,
             Err(validation) => return validation,
         };
 
-        let result = self.validate_published(&published, &id);
+        let result = self.validate_published(&published, &id, graph);
         if self.observed_change() {
             return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id)));
         }
@@ -148,7 +151,12 @@ impl Begin {
                     .and_then(|p| ArtifactIdentity::of(&p))
     }
 
-    fn validate_published(&self, published: &Record, id: &str) -> Validation {
+    fn validate_published(
+        &self,
+        published: &Record,
+        id: &str,
+        graph: impl FnOnce() -> GraphEvidence,
+    ) -> Validation {
         let root = self.root.as_path();
         if self.graph_identity != published.artifacts.graph
             || self.manifest_identity != published.artifacts.manifest
@@ -176,7 +184,16 @@ impl Begin {
                 );
             }
         };
-        if crate::graph::read_graph(root).is_none()
+        let graph = graph();
+        if graph.changed
+            || graph
+                .identity
+                .is_some_and(|identity| Some(identity) != self.graph_identity)
+        {
+            return unknown(UnknownReason::IndexChanged, Some(index_changed_line(id)));
+        }
+        if !graph.admitted
+            || graph.identity.is_none()
             || !crate::manifest::read_manifest(root)
                 .ok()
                 .flatten()

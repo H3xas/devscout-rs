@@ -86,11 +86,7 @@ pub(crate) fn emit_freshness_warning(stderr: &mut String, cwd: &Path) {
     stderr.push('\n');
 }
 
-// The nearest names a zero-hit `find`/`refs` offers, never substituted for the
-// query and never run. The graph is asked for here rather than carried out of
-// the command that just ran: this path is reached only once that command has
-// decided it has nothing to print. Inside a batch, the session answers from the
-// graph that command already read.
+// Suggestions use the same graph as the answer so they describe the same generation.
 fn nearest_names(cwd: &Path, query: &str) -> Vec<String> {
     let Ok(root) = require_repo(cwd) else {
         return Vec::new();

@@ -231,3 +231,93 @@ fn transport_usings_ac_4_unrelated_ignored_condition_is_not_an_input() {
             .all(|path| !path.ends_with("ignored.flag")));
     })
 }
+
+#[cfg(unix)]
+#[test]
+fn map_ignore_spawn_ac1_project_evaluation_and_certification_share_git() {
+    crate::test_process::run_test(None, || {
+        use std::collections::BTreeMap;
+        use std::os::unix::fs::PermissionsExt;
+
+        let fx = Fixture::empty("cold-map-ignore-spawns");
+        fx.write("src/A/Anchor.cs", ANCHOR);
+        fx.write("src/B/Second.cs", &ANCHOR.replace("Anchor", "Second"));
+        fx.commit_all("sources");
+        let real_git = test_process::clean_command("/usr/bin/which")
+            .arg("git")
+            .output()
+            .unwrap();
+        assert!(real_git.status.success(), "{real_git:?}");
+        let tools = fx.base.join("tools");
+        fs::create_dir(&tools).unwrap();
+        let shim = tools.join("git");
+        fs::write(
+            &shim,
+            r#"#!/bin/sh
+(
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            -C|-c|--git-dir|--work-tree) shift 2 ;;
+            --no-optional-locks|--literal-pathspecs) shift ;;
+            *) break ;;
+        esac
+    done
+    printf '%s\n' "$1" >> "$GIT_COMMAND_LOG"
+)
+exec "$REAL_GIT" "$@"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+        let run = |scope: &str| {
+            let log = fx.base.join("git.log");
+            fs::write(&log, "").unwrap();
+            let path = std::env::join_paths(
+                std::iter::once(std::path::PathBuf::from(tools.as_os_str()))
+                    .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+            )
+            .unwrap();
+            let output = fx
+                .devscout_in(&fx.root)
+                .args(["map", scope])
+                .env("PATH", path)
+                .env("REAL_GIT", String::from_utf8_lossy(&real_git.stdout).trim())
+                .env("GIT_COMMAND_LOG", &log)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("rebuilt"),
+                "{output:?}"
+            );
+            let mut counts = BTreeMap::new();
+            for command in fs::read_to_string(log).unwrap().lines() {
+                *counts.entry(command.to_owned()).or_insert(0) += 1;
+            }
+            counts
+        };
+        let empty = run(".");
+        assert_eq!(empty.get("check-ignore"), None, "{empty:?}");
+
+        fs::remove_dir_all(fx.root.join(".git/scout")).unwrap();
+        fx.write("src/A/App.csproj", PROJECT);
+        fx.write("src/B/App.csproj", PROJECT);
+        fx.write(
+            "Directory.Build.props",
+            r#"<Project><Import Project="common/Usings.props"/></Project>"#,
+        );
+        fx.write(
+            "common/Usings.props",
+            r#"<Project><Import Project="base/Shared.props"/></Project>"#,
+        );
+        fx.write("common/base/Shared.props", USING);
+        let projects = run(".");
+        assert_eq!(facts(&fx).len(), 2);
+        assert!(fx.record()["config_inputs"]["common/base/Shared.props"].is_string());
+        assert_eq!(
+            projects.get("check-ignore").copied(),
+            Some(1),
+            "{projects:?}"
+        );
+    })
+}

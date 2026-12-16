@@ -1,14 +1,10 @@
 // The per-process state the query verbs share: the freshness validation, and,
 // inside `batch`, the graphs and indexes already loaded.
 //
-// A single call runs in one-shot mode. Each read and each build happens where
-// the verb asks for it, and a new validation replaces the one before it, so an
-// in-process test that runs two queries in a row never inherits the first
-// one's verdict. A batch switches to batch mode for its whole run. Then each
-// root reads its graph once, each root and option set builds its index once,
-// and each root and asking worktree opens one validation. Every later line
-// reads the same moment the first line of its root read.
-//
+// A one-shot call shares its graph with validation and zero-hit advice. A batch
+// keeps graphs and indexes across lines, and caches validation for each root
+// and asking worktree.
+
 // A cached graph and index live until the process ends: `GraphIndex` borrows
 // its graph, so both are leaked to give them one lifetime. The number of roots
 // and option sets in one batch bounds the leak, and the process exits when the
@@ -18,9 +14,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use crate::freshness::validate;
-use crate::graph::{self, Graph};
+use crate::graph::{self, Graph, GraphEvidence};
 use crate::query::{self, GraphIndex, IndexOptions};
 
 /// A value a verb reads: its own when the session keeps no cache, the
@@ -39,6 +36,47 @@ impl<T> Deref for Held<'_, T> {
             Held::Shared(value) => value,
         }
     }
+}
+
+#[derive(Clone)]
+pub(crate) enum GraphHandle {
+    OneShot(Rc<Graph>),
+    Batch(&'static Graph),
+}
+
+impl Deref for GraphHandle {
+    type Target = Graph;
+
+    fn deref(&self) -> &Graph {
+        match self {
+            Self::OneShot(graph) => graph,
+            Self::Batch(graph) => graph,
+        }
+    }
+}
+
+struct GraphLoad {
+    graph: Option<GraphHandle>,
+    evidence: GraphEvidence,
+}
+
+fn load_graph<'a>(
+    graphs: &'a mut HashMap<PathBuf, GraphLoad>,
+    root: &Path,
+    batch: bool,
+) -> &'a GraphLoad {
+    graphs.entry(root.to_path_buf()).or_insert_with(|| {
+        count(Load::Graph);
+        let (graph, evidence) = graph::read_graph_observed(root);
+        let graph = graph.map(|graph| {
+            if batch {
+                GraphHandle::Batch(Box::leak(Box::new(graph)))
+            } else {
+                GraphHandle::OneShot(Rc::new(graph))
+            }
+        });
+        GraphLoad { graph, evidence }
+    })
 }
 
 // A validation belongs to the root it checks and to the worktree that asked,
@@ -60,9 +98,16 @@ impl Entry {
         }
     }
 
-    fn finish(&mut self) -> validate::Validation {
+    fn finish(
+        &mut self,
+        graphs: &mut HashMap<PathBuf, GraphLoad>,
+        batch: bool,
+    ) -> validate::Validation {
         self.finished
-            .get_or_insert_with(|| self.begin.finish())
+            .get_or_insert_with(|| {
+                self.begin
+                    .finish_with_graph(|| load_graph(graphs, self.begin.root(), batch).evidence)
+            })
             .clone()
     }
 }
@@ -73,7 +118,7 @@ struct State {
     // The validation the current call opened, by its key in `validations`.
     current: Option<ValidationKey>,
     validations: HashMap<ValidationKey, Entry>,
-    graphs: HashMap<PathBuf, Option<&'static Graph>>,
+    graphs: HashMap<PathBuf, GraphLoad>,
     indexes: HashMap<(PathBuf, IndexOptions), &'static GraphIndex<'static>>,
 }
 
@@ -108,14 +153,17 @@ impl Drop for BatchMode {
     }
 }
 
-fn in_batch() -> bool {
-    STATE.with(|state| state.borrow().batch)
-}
-
 /// Starts a new call: the validation of the call before it is no longer the
 /// current one.
 pub(crate) fn start_call() {
-    STATE.with(|state| state.borrow_mut().current = None);
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.current = None;
+        if !state.batch {
+            state.graphs.clear();
+            state.validations.clear();
+        }
+    });
 }
 
 /// Opens the call's validation. Every query verb calls this as soon as it has
@@ -127,6 +175,7 @@ pub(crate) fn begin_validation(root: &Path, invocation_dir: &Path) {
         let mut state = state.borrow_mut();
         if !state.batch {
             state.validations.clear();
+            state.graphs.clear();
         }
         if !state.validations.contains_key(&key) {
             let entry = Entry::open(root, invocation_dir);
@@ -147,43 +196,43 @@ pub(crate) fn validation_for(root: &Path) -> Option<validate::Validation> {
         if key.0 != root {
             return None;
         }
-        state.validations.get_mut(&key).map(Entry::finish)
+        let State {
+            validations,
+            graphs,
+            batch,
+            ..
+        } = &mut *state;
+        validations
+            .get_mut(&key)
+            .map(|entry| entry.finish(graphs, *batch))
     })
 }
 
-/// A validation for a root the call did not open one for. A single call runs
-/// it fresh; a batch runs it once for each root and asking worktree.
+/// A validation for a root the call did not open one for.
 pub(crate) fn fallback_validation(root: &Path, invocation_dir: &Path) -> validate::Validation {
-    if !in_batch() {
-        return Entry::open(root, invocation_dir).finish();
-    }
     let key = validation_key(root, invocation_dir);
     STATE.with(|state| {
-        state
-            .borrow_mut()
-            .validations
+        let State {
+            validations,
+            graphs,
+            batch,
+            ..
+        } = &mut *state.borrow_mut();
+        if !*batch {
+            return Entry::open(root, invocation_dir).finish(graphs, false);
+        }
+        validations
             .entry(key)
             .or_insert_with(|| Entry::open(root, invocation_dir))
-            .finish()
+            .finish(graphs, true)
     })
 }
 
 /// The mapped graph of `root`, or `None` when it has none.
-pub(crate) fn graph(root: &Path) -> Option<Held<'static, Graph>> {
-    if !in_batch() {
-        count(Load::Graph);
-        return graph::read_graph(root).map(Held::Owned);
-    }
+pub(crate) fn graph(root: &Path) -> Option<GraphHandle> {
     STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        if let Some(cached) = state.graphs.get(root) {
-            return cached.map(Held::Shared);
-        }
-        count(Load::Graph);
-        let read: Option<&'static Graph> =
-            graph::read_graph(root).map(|g| &*Box::leak(Box::new(g)));
-        state.graphs.insert(root.to_path_buf(), read);
-        read.map(Held::Shared)
+        let State { graphs, batch, .. } = &mut *state.borrow_mut();
+        load_graph(graphs, root, *batch).graph.clone()
     })
 }
 
@@ -191,10 +240,10 @@ pub(crate) fn graph(root: &Path) -> Option<Held<'static, Graph>> {
 /// caller took from [`graph`] for the same root.
 pub(crate) fn index<'g>(
     root: &Path,
-    graph: &'g Held<'static, Graph>,
+    graph: &'g GraphHandle,
     opts: IndexOptions,
 ) -> Held<'g, GraphIndex<'g>> {
-    let Held::Shared(shared) = graph else {
+    let GraphHandle::Batch(shared) = graph else {
         count(Load::Index);
         return Held::Owned(query::load_graph_index_with(graph, root, opts));
     };

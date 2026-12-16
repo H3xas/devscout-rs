@@ -109,9 +109,7 @@ fn batch_verb_ac_5_a_single_call_keeps_its_own_reads() {
         session::reset_loads();
         let call = query_call(&root, &["refs".to_string(), "Widgte".to_string()]);
         assert_eq!(call.code, crate::exit::EXIT_NO_RESULT);
-        // The zero-hit names read the graph a second time, as a single call
-        // always did.
-        assert_eq!(session::loads().graph_reads, 2);
+        assert_eq!(session::loads().graph_reads, 1);
         assert_eq!(session::loads().validations, 1);
 
         // The batch caches leave nothing behind for the next single call.
@@ -196,5 +194,88 @@ fn batch_verb_ac_3_a_batch_record_holds_the_single_call_capture() {
         assert_eq!(records[0]["exit"], single.code);
         assert_eq!(records[0]["stdout"], single.stdout);
         assert_eq!(records[0]["stderr"], single.stderr);
+    })
+}
+
+fn fresh_git_mapped_root() -> crate::test_process::TestPath {
+    let root = crate::test_process::fresh_dir("fresh-find-decodes")
+        .canonicalize()
+        .unwrap();
+    std::fs::write(root.join("Widget.cs"), WIDGET_CS).unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "Widget.cs"],
+        &["-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture"],
+    ] {
+        let output = crate::test_process::git_command()
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+    crate::mapcmd::map_repo(&root, &[".".into()], Default::default()).unwrap();
+    root
+}
+
+#[test]
+fn query_graph_parse_ac2_fresh_find_decodes_once() {
+    crate::test_process::run_test(None, || {
+        let root = fresh_git_mapped_root();
+        let args = ["find", "Widget"];
+        let mut decodes = Vec::new();
+        for _ in 0..2 {
+            crate::graph::take_graph_decodes();
+            session::reset_loads();
+            let call = query_call(&root, &args.map(str::to_string));
+            assert_eq!(call.code, crate::exit::EXIT_OK, "{call:?}");
+            assert!(call.stdout.contains("Widget.cs:"), "{call:?}");
+            assert!(call.stderr.is_empty(), "{call:?}");
+            assert_eq!(
+                session::validation_for(&root).unwrap().state,
+                crate::freshness::FreshnessState::Fresh,
+            );
+            decodes.push((
+                crate::graph::take_graph_decodes(),
+                session::loads().graph_reads,
+            ));
+        }
+        assert_eq!(decodes, [(1, 1); 2], "graph decodes (total, session)");
+
+        crate::graph::take_graph_decodes();
+        let records = run_batch(&root, &line(&args).repeat(2));
+        for record in records {
+            assert_eq!(record["exit"], crate::exit::EXIT_OK);
+            assert_eq!(record["stderr"], "");
+            assert!(record["stdout"].as_str().unwrap().contains("Widget.cs:"));
+        }
+        assert_eq!(crate::graph::take_graph_decodes(), 1);
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn query_graph_parse_ac2_transient_replacement_cannot_certify_the_wrong_graph() {
+    crate::test_process::run_test(None, || {
+        let root = fresh_git_mapped_root();
+        let path = crate::graph::graph_json_path(&root).unwrap();
+        let original = path.with_extension("original");
+        let mut replacement = crate::graph::read_graph(&root).unwrap();
+        replacement.names.clear();
+
+        session::start_call();
+        session::begin_validation(&root, &root);
+        std::fs::rename(&path, &original).unwrap();
+        crate::graph::write_graph(&root, &replacement).unwrap();
+        assert!(session::graph(&root).unwrap().names.is_empty());
+        std::fs::rename(original, &path).unwrap();
+
+        let verdict = session::validation_for(&root).unwrap();
+        assert_eq!(
+            verdict.state,
+            crate::freshness::FreshnessState::Unknown {
+                reason: crate::freshness::UnknownReason::IndexChanged,
+            },
+        );
     })
 }

@@ -69,3 +69,35 @@ fn transport_usings_ac_5_readers_must_agree_even_when_the_file_is_restored() {
         assert_eq!(other_inputs, before);
     })
 }
+
+#[test]
+fn transport_usings_ac_5_ignore_policy_change_refuses_certification() {
+    crate::test_process::run_test(None, || {
+        for changed in [".gitignore", ".git/info/exclude", ".git/index"] {
+            let root = root();
+            let git = |args: &[&str]| {
+                let output = crate::test_process::git_command()
+                    .current_dir(&root)
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{output:?}");
+            };
+            git(&["init", "-q"]);
+            let mut inputs = ProjectInputSnapshot::new(&root).unwrap();
+            inputs.begin_evaluation();
+            assert_eq!(
+                inputs.read_evaluation("nearby/Local.props"),
+                Observation::Missing
+            );
+            inputs.finish_evaluation(true);
+            if changed == ".git/index" {
+                fs::write(root.join("Other.props"), "<Project/>").unwrap();
+                git(&["add", "Other.props"]);
+            } else {
+                fs::write(root.join(changed), "/nearby/Local.props\n").unwrap();
+            }
+            assert!(inputs.certify().is_err(), "{changed}");
+        }
+    })
+}

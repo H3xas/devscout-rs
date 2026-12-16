@@ -21,11 +21,12 @@
 //! under a user running Git in the same tree, the same reason the status reader
 //! sets it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::io;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::fs;
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, ChildStdout, Command, Output, Stdio};
 
 /// The command this module's error message names, and the one it runs.
 const QUERY: &str = "git ls-files --others --ignored --exclude-standard --directory";
@@ -109,32 +110,6 @@ impl Ignored {
         Self::parse(&output.stdout)
     }
 
-    /// Checks policy for one dependency, including paths that do not exist yet.
-    /// Tracked paths keep Git's tracked-file exception.
-    pub(crate) fn path_is_ignored(root: &Path, rel: &str) -> Result<bool, IgnoreQueryError> {
-        if !is_repo_relative(rel.as_bytes()) {
-            return Err(unreadable());
-        }
-        if !root.join(".git").exists() {
-            return Ok(false);
-        }
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(crate::repo::git_path(root).as_os_str())
-            .args(["--no-optional-locks", "check-ignore", "--quiet", "--", rel])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| IgnoreQueryError(format!("could not run git check-ignore: {e}")))?;
-        match output.status.code() {
-            Some(0) => Ok(true),
-            Some(1) => Ok(false),
-            _ => Err(IgnoreQueryError(format!(
-                "git check-ignore exited with {}",
-                output.status
-            ))),
-        }
-    }
-
     /// Splits a NUL-separated `git ls-files` answer into the two sets.
     ///
     /// Git terminates every record, so an answer whose last byte is not that
@@ -200,6 +175,392 @@ impl Ignored {
         }
         false
     }
+}
+
+pub(crate) struct ProjectIgnore<'a> {
+    root: &'a Path,
+    query: Option<IgnoreProcess>,
+    unusable: bool,
+    in_git: Option<bool>,
+}
+
+impl<'a> ProjectIgnore<'a> {
+    pub(crate) fn new(root: &'a Path) -> Self {
+        Self {
+            root,
+            query: None,
+            unusable: false,
+            in_git: None,
+        }
+    }
+
+    pub(crate) fn allows(&mut self, rel: &str) -> bool {
+        if self.unusable || !eligible(self.root, rel) {
+            return false;
+        }
+        let in_git = self.root.join(".git").exists();
+        if *self.in_git.get_or_insert(in_git) != in_git {
+            self.unusable = true;
+            return false;
+        }
+        if !in_git {
+            return true;
+        }
+        let Some(policy_path) = policy_path(rel) else {
+            return false;
+        };
+        if !policy_path.is_empty() && !eligible(self.root, policy_path) {
+            return false;
+        }
+        match self.check(rel, policy_path) {
+            Ok(allowed) => allowed,
+            Err(_) => {
+                self.unusable = true;
+                self.query.take();
+                false
+            }
+        }
+    }
+
+    fn check(&mut self, rel: &str, policy_path: &str) -> io::Result<bool> {
+        if self.query.is_none() {
+            self.query = Some(IgnoreProcess::start(self.root)?);
+        }
+        self.query
+            .as_mut()
+            .expect("project ignore process started")
+            .allows(self.root, rel, policy_path)
+    }
+
+    pub(crate) fn certify(&mut self) -> io::Result<()> {
+        if self.unusable {
+            return Err(io::Error::other("project ignore policy could not be read"));
+        }
+        if self
+            .in_git
+            .is_some_and(|present| present != self.root.join(".git").exists())
+        {
+            return Err(io::Error::other("project ignore policy changed"));
+        }
+        if let Some(mut query) = self.query.take() {
+            query.finish(self.root)?;
+        }
+        Ok(())
+    }
+}
+
+fn eligible(root: &Path, rel: &str) -> bool {
+    if !is_repo_relative(rel.as_bytes()) || rel.as_bytes().contains(&0) {
+        return false;
+    }
+    let mut path = root.to_path_buf();
+    for component in Path::new(rel).components() {
+        let Component::Normal(name) = component else {
+            return false;
+        };
+        path.push(name);
+        if fs::symlink_metadata(&path).is_ok_and(|entry| entry.is_symlink()) {
+            return false;
+        }
+    }
+    true
+}
+
+// An unsupported pathspec aborts Git's entire stream. Classify that refusal
+// without asking Git, and stamp the ancestors Git visits for accepted magic.
+fn policy_path(rel: &str) -> Option<&str> {
+    let literal = std::env::var("GIT_LITERAL_PATHSPECS").is_ok_and(|value| {
+        value.eq_ignore_ascii_case("true")
+            || value.eq_ignore_ascii_case("yes")
+            || value.eq_ignore_ascii_case("on")
+            || value.parse::<i64>().is_ok_and(|number| number != 0)
+    });
+    let Some(magic) = rel.strip_prefix(':').filter(|_| !literal) else {
+        return Some(rel);
+    };
+    if let Some(long) = magic.strip_prefix('(') {
+        let (flags, path) = long.split_once(')')?;
+        return flags
+            .split(',')
+            .all(|flag| flag.is_empty() || flag == "top")
+            .then_some(path);
+    }
+    let path = magic.trim_start_matches('/');
+    let supported = !path.starts_with(|c| "!\"#%&'(,-;<=>@^_`~".contains(c));
+    supported.then(|| path.strip_prefix(':').unwrap_or(path))
+}
+
+struct IgnoreProcess {
+    child: Child,
+    stdout: BufReader<ChildStdout>,
+    policy: Policy,
+    gitlinks: HashSet<Vec<u8>>,
+    ancestors: BTreeMap<PathBuf, Option<FileStamp>>,
+}
+
+impl IgnoreProcess {
+    fn start(root: &Path) -> io::Result<Self> {
+        // Git retains index and excludes state while it serves the stream.
+        let policy = Policy::read(root)?;
+        let gitlinks = gitlinks(root)?;
+        let mut child = git(root)
+            .args(["check-ignore", "--stdin", "-z", "-v", "-n"])
+            .env("GIT_FLUSH", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let stdout = BufReader::new(child.stdout.take().expect("piped git stdout"));
+        Ok(Self {
+            child,
+            stdout,
+            policy,
+            gitlinks,
+            ancestors: BTreeMap::new(),
+        })
+    }
+
+    fn allows(&mut self, root: &Path, rel: &str, policy_path: &str) -> io::Result<bool> {
+        let parents = Path::new(policy_path).ancestors().skip(1);
+        for parent in parents {
+            if self
+                .gitlinks
+                .contains(parent.as_os_str().as_encoded_bytes())
+            {
+                return Ok(false);
+            }
+            let ignore = root.join(parent).join(".gitignore");
+            if let std::collections::btree_map::Entry::Vacant(slot) = self.ancestors.entry(ignore) {
+                let stamp = file_stamp(slot.key())?;
+                slot.insert(stamp);
+            }
+        }
+
+        let stdin = self.child.stdin.as_mut().expect("piped git stdin");
+        stdin.write_all(rel.as_bytes())?;
+        stdin.write_all(b"\0")?;
+        ignore_answer(&mut self.stdout, rel)
+    }
+
+    fn finish(&mut self, root: &Path) -> io::Result<()> {
+        drop(self.child.stdin.take());
+        if !self.stdout.fill_buf()?.is_empty() || !matches!(self.child.wait()?.code(), Some(0 | 1))
+        {
+            return Err(unreadable().into());
+        }
+        if self.policy != Policy::read(root)? {
+            return Err(io::Error::other("project ignore policy changed"));
+        }
+        for (path, observed) in &self.ancestors {
+            if file_stamp(path)? != *observed {
+                return Err(io::Error::other("project ignore policy changed"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for IgnoreProcess {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn ignore_answer(reader: &mut impl BufRead, rel: &str) -> io::Result<bool> {
+    let source = ignore_field(reader)?;
+    let line = ignore_field(reader)?;
+    let pattern = ignore_field(reader)?;
+    let path = ignore_field(reader)?;
+    let unmatched = source.is_empty() && line.is_empty() && pattern.is_empty();
+    let matched = !source.is_empty() && !line.is_empty() && line.iter().all(u8::is_ascii_digit);
+    if path != rel.as_bytes() || !(unmatched || matched) {
+        return Err(unreadable().into());
+    }
+    Ok(unmatched || pattern.starts_with(b"!"))
+}
+
+fn ignore_field(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
+    let mut field = Vec::new();
+    reader.read_until(0, &mut field)?;
+    if field.pop() != Some(0) {
+        return Err(unreadable().into());
+    }
+    Ok(field)
+}
+
+fn git(root: &Path) -> Command {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(crate::repo::git_path(root).as_os_str())
+        .arg("--no-optional-locks")
+        .stdin(Stdio::null());
+    command
+}
+
+fn git_output(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
+    let Output { status, stdout, .. } = git(root).args(args).output()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "git {} exited with {status}",
+            args[0]
+        )));
+    }
+    Ok(stdout)
+}
+
+fn gitlinks(root: &Path) -> io::Result<HashSet<Vec<u8>>> {
+    let output = git_output(root, &["ls-files", "--stage", "-z"])?;
+    if output.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let records = output.strip_suffix(b"\0").ok_or_else(unreadable)?;
+    let mut links = HashSet::new();
+    for record in records.split(|b| *b == 0) {
+        let (header, path) = record.split_at(
+            record
+                .iter()
+                .position(|b| *b == b'\t')
+                .ok_or_else(unreadable)?,
+        );
+        if !is_repo_relative(&path[1..]) {
+            return Err(unreadable().into());
+        }
+        if header.starts_with(b"160000 ") {
+            links.insert(path[1..].to_vec());
+        }
+    }
+    Ok(links)
+}
+
+#[derive(PartialEq, Eq)]
+struct Policy {
+    config: Vec<u8>,
+    files: BTreeMap<PathBuf, Option<FileStamp>>,
+}
+
+impl Policy {
+    fn read(root: &Path) -> io::Result<Self> {
+        let config = git_output(root, &["config", "--includes", "--null", "--list"])?;
+        let paths = git_output(
+            root,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "index",
+                "--git-path",
+                "info/exclude",
+                "--shared-index-path",
+            ],
+        )?;
+        let paths = paths.strip_suffix(b"\n").ok_or_else(unreadable)?;
+        let paths: Vec<_> = paths.split(|b| *b == b'\n').collect();
+        if !matches!(paths.len(), 2 | 3) || paths.iter().any(|path| path.is_empty()) {
+            return Err(unreadable().into());
+        }
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let path = root.join(native_path(path)?);
+            files.insert(path.clone(), file_stamp(&path)?);
+        }
+        if let Some(path) = excludes_file(root)? {
+            files.insert(path.clone(), file_stamp(&path)?);
+        }
+        Ok(Self { config, files })
+    }
+}
+
+fn excludes_file(root: &Path) -> io::Result<Option<PathBuf>> {
+    let output = git(root)
+        .args([
+            "config",
+            "--includes",
+            "--null",
+            "--path",
+            "--get",
+            "core.excludesFile",
+        ])
+        .output()?;
+    match output.status.code() {
+        Some(0) => {
+            let path = output.stdout.strip_suffix(b"\0").ok_or_else(unreadable)?;
+            Ok(Some(root.join(native_path(path)?)))
+        }
+        Some(1) => Ok(std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|value| !value.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(std::env::home_dir)
+                    .map(|home| home.join(".config"))
+            })
+            .map(|config| root.join(config).join("git").join("ignore"))),
+        _ => Err(unreadable().into()),
+    }
+}
+
+fn native_path(bytes: &[u8]) -> io::Result<PathBuf> {
+    if bytes.contains(&0) {
+        return Err(unreadable().into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Ok(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(PathBuf::from(
+            std::str::from_utf8(bytes).map_err(|_| unreadable())?,
+        ))
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct FileStamp {
+    size: u64,
+    modified: std::time::SystemTime,
+    readonly: bool,
+    #[cfg(unix)]
+    unix: (u64, u64, i64, i64),
+    #[cfg(not(unix))]
+    bytes: Option<Vec<u8>>,
+}
+
+fn file_stamp(path: &Path) -> io::Result<Option<FileStamp>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Ok(Some(FileStamp {
+        size: metadata.len(),
+        modified: metadata.modified()?,
+        readonly: metadata.permissions().readonly(),
+        #[cfg(unix)]
+        unix: (
+            metadata.dev(),
+            metadata.ino(),
+            metadata.ctime(),
+            metadata.ctime_nsec(),
+        ),
+        #[cfg(not(unix))]
+        bytes: metadata.is_file().then(|| fs::read(path)).transpose()?,
+    }))
 }
 
 // The scope's own pathspecs, plus the ancestor pathspecs the `.csproj` and
