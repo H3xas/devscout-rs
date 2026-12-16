@@ -1,9 +1,8 @@
 # Agent-outcome pre-registration — devscout 0.8.0
 
-**Draft, not yet sealed.** The manifest will hash these inputs before any lane runs. Nothing
-here is adjusted after a lane result is seen; a rerun is a new document. The machine-read twin is
-[`preregistration-0.8.0.json`](preregistration-0.8.0.json); where the two differ, the JSON governs,
-because the driver and the headline read it.
+**Registered for the 2026-12-16 seal.** The manifest hashes these inputs before any lane runs.
+A new round uses a new preregistration. The driver and headline read the authoritative
+[`preregistration-0.8.0.json`](preregistration-0.8.0.json).
 
 **Scope.** Tickets `G1`-`G4` in this directory, each a real MassTransit issue with a merged fix,
 measured against the shipped `v0.8.0` tag (`e340fed508dc`). Protocol: the 2026-09-28 revision of
