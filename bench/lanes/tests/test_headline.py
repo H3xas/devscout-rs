@@ -1,8 +1,13 @@
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import markers
 from lanes import headline
+from lanes import __main__ as cli
 
 MODEL = "model-under-test"
 TOOLS = {"index": ["Bash", "Read", "Edit", "Write"], "none": ["Bash", "Grep", "Glob", "Read", "Edit", "Write"],
@@ -187,6 +192,30 @@ class PredictionTests(unittest.TestCase):
         with self.assertRaises(headline.HeadlineError):
             headline.build(prereg(predictions=[pred("x", {"metric": "bytes", "arm": "index", "op": "<",
                                                           "value": 1})]), TRUTH, recs, verdicts)
+
+
+class CommandTests(unittest.TestCase):
+    def test_headline_renders_and_checks_completed_round(self):
+        registration = prereg(attempts_max=3)
+        records, verdicts = fixture()
+        by_lane = {row["lane"]: dict(row, attempts=[{"outcome": "completed"}]) for row in records}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            round_id = "2026-01-01-0.8.0"
+            results = root / "bench" / "results" / round_id
+            results.mkdir(parents=True)
+            (results / "judge.json").write_text(json.dumps({"verdicts": verdicts}), encoding="utf-8")
+            doc = root / "results.md"
+            doc.write_text("".join(f"<!-- generated:{name} -->\n<!-- /generated -->\n"
+                                   for name in headline.SECTIONS), encoding="utf-8")
+            args = ["headline", "--round", round_id, "--doc", str(doc)]
+            with patch.object(cli, "REPO", root), patch.object(cli, "prereg", return_value=registration), \
+                    patch.object(cli, "truths", return_value=TRUTH), \
+                    patch.object(cli.record, "load_round", return_value=by_lane):
+                self.assertEqual(cli.main(args), 0)
+                self.assertEqual(cli.main([*args, "--check"]), 0)
+            score = cli.load_json(results / "headline.json")
+            self.assertEqual(score["arms"]["index"]["runs"], 5)
 
 
 class RenderTests(unittest.TestCase):

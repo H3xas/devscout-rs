@@ -189,22 +189,22 @@ def cmd_headline(a):
     p = prereg(a.round)
     rdir = REPO / "bench" / "results" / a.round
     recs = driver.complete_records(p, record.load_round(rdir / "lanes"))
+    computed = headline.build(p, truths(p), recs.values(), load_json(rdir / "judge.json")["verdicts"])
     hpath = rdir / "headline.json"
     doc = Path(a.doc)
     if a.check:
         h = load_json(hpath)
-        rebuilt = headline.build(p, truths(p), recs, load_json(rdir / "judge.json")["verdicts"])
         problems = []
-        if headline.dumps(rebuilt) != hpath.read_text(encoding="utf-8"):
+        if headline.dumps(computed) != hpath.read_text(encoding="utf-8"):
             problems.append("headline.json differs from the lane records and verdicts")
         problems += headline.check(doc.read_text(encoding="utf-8"), h)
         for pr in problems:
             print(pr)
         print("headline check:", "ok" if not problems else f"{len(problems)} problem(s)")
         return 1 if problems else 0
-    h = headline.build(p, truths(p), recs, load_json(rdir / "judge.json")["verdicts"])
-    hpath.write_text(headline.dumps(h), encoding="utf-8")
-    doc.write_text(markers.replace(doc.read_text(encoding="utf-8"), headline.render_sections(h)), encoding="utf-8")
+    rendered = markers.replace(doc.read_text(encoding="utf-8"), headline.render_sections(computed))
+    hpath.write_text(headline.dumps(computed), encoding="utf-8")
+    doc.write_text(rendered, encoding="utf-8")
     print(f"wrote {hpath.relative_to(REPO)} and the headline sections of {doc.name}")
 
 
