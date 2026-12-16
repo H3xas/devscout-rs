@@ -113,4 +113,41 @@ fn edit_naming_a_resolver_step_is_allowed() {
     })
 }
 
+fn run_scope_contract(case: &str) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let out = test_process::clean_command("python3")
+        .arg("-B")
+        .arg(root.join("tests/comment_hygiene_scope.py"))
+        .arg("--scanner")
+        .arg(script_path())
+        .arg("--case")
+        .arg(case)
+        .args(["--profile", "devscout-rs"])
+        .current_dir(root)
+        .output()
+        .expect("spawn Python scope contract runner");
+    assert!(out.status.success(), "scope contract {case}: {out:?}");
+}
+
+#[test]
+fn scope_checks_existing_and_prospective_source() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("in-scope");
+    })
+}
+
+#[test]
+fn scope_skips_only_declared_paths() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("skipped-paths");
+    })
+}
+
+#[test]
+fn signoff_policy_stays_compatible() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("signoff");
+    })
+}
+
 mod test_process;
