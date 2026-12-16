@@ -672,6 +672,49 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(driver.count_outside(lines, Path("/lanes/abc")), 2)
 
 
+class OutsidePathTests(unittest.TestCase):
+    root = Path("/lanes/clone")
+
+    def calls(self, *commands):
+        for n, (command, output, is_error) in enumerate(commands):
+            yield turn(f"m{n}", blocks=[{"type": "tool_use", "id": f"t{n}",
+                                        "name": "Bash", "input": {"command": command}}])
+            yield ev(type="user", message={"content": [{"type": "tool_result",
+                     "tool_use_id": f"t{n}", "content": output, "is_error": is_error}]})
+
+    def test_outside_path_integrity_in_clone_calls(self):
+        cases = (
+            (("cd src/transport && rg -n receiver ../../src", "src/a.cs:1:receiver", False),),
+            (("cd src/transport", "", False), ("rg -n receiver ../../src", "", False)),
+            (("cd src/transport", "", False), ("cd ../..; ls src", "a.cs", False)),
+            (("rg -l receiver src | grep -v /obj/", "src/a.cs", False),),
+            (("cd /lanes/clone; ls src", "a.cs", False),),
+            (("cd /lanes/clone; ls 'name;part'", "name;part", False),),
+        )
+        for calls in cases:
+            with self.subTest(calls=calls):
+                self.assertEqual(driver.count_outside(self.calls(*calls), self.root), 0)
+
+    def test_outside_path_integrity_attempted_and_executed_calls(self):
+        cases = (
+            (("ls ~/.nuget/packages/example", "Permission denied", True),),
+            (("ls /lanes/session/config", "projects", False),),
+            (("ls /lanes/clone-sibling/a ../other", "", False),),
+            (("cd src/missing && ls .", "bash: cd: src/missing: No such file or directory", True),
+             ("ls ../outside", "", False)),
+        )
+        for calls in cases:
+            with self.subTest(calls=calls):
+                self.assertEqual(driver.count_outside(self.calls(*calls), self.root), 1)
+
+    def test_outside_path_integrity_unclassifiable_calls(self):
+        for command in ("ls 'unfinished", "eval command", "ls $unknown"):
+            with self.subTest(command=command), self.assertRaises(driver.DriverError):
+                driver.count_outside(self.calls((command, "", False)), self.root)
+        with self.assertRaises(driver.DriverError):
+            driver.count_outside(self.calls(("ls .", "", False)), Path("relative"))
+
+
 class JudgeTests(unittest.TestCase):
     def setUp(self):
         self.e = Env()
