@@ -224,4 +224,5 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |
 | [2026-10-12-release-0.9.0.md](results/2026-10-12-release-0.9.0.md) | The 0.9.0 release tree: default lane with the precise-tier fixes attributed, `bus-hop` reach, the opt-in enriched lane in three passes and the scripted scorecard |
+| [2026-12-21-release-0.11.0.md](results/2026-12-21-release-0.11.0.md) | The 0.11.0 release tree, with preregistered default and enriched audits, bus-hop reach and the scripted scorecard against 0.9.0 |
 | [2026-12-20-agent-outcome-0.11.0.md](results/2026-12-20-agent-outcome-0.11.0.md) | Sealed index and none agent runs on four MassTransit tickets, with blind grades and the dated amendments |
