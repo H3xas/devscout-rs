@@ -120,11 +120,11 @@
           "wrong": 0
         },
         "vector": {
-          "correct": 0,
+          "correct": 3,
           "not_attempted": 2,
-          "not_run": 6,
-          "partial": 0,
-          "wrong": 0
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 1
         }
       }
     },
@@ -183,21 +183,21 @@
         "vector": {
           "correct": 0,
           "not_attempted": 2,
-          "not_run": 2,
-          "partial": 0,
+          "not_run": 0,
+          "partial": 2,
           "wrong": 0
         }
       }
     },
     {
       "id": "outcome.coverage",
-      "reason": "The smoke check, sealed 44-lane batch and blind judge batch have not run. No agent-outcome number is available.",
+      "reason": "The sealed 44-lane batch and blind judge batch are pending.",
       "status": "not_measured",
       "value": null
     },
     {
       "id": "outcome.cost",
-      "reason": "The smoke check, sealed 44-lane batch and blind judge batch have not run. No agent-outcome number is available.",
+      "reason": "The sealed 44-lane batch and blind judge batch are pending.",
       "status": "not_measured",
       "value": null
     },

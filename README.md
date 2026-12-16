@@ -131,10 +131,10 @@ grades for references and impact, raw precision and recall, exclusions and setup
 
 | Kind | devscout | rg | ast-grep | Serena | code-index-mcp | aider repo-map | claude-context |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Locate | 2 correct | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 not run |
-| References | 1 correct; 1 partial | 2 correct | 2 correct | 2 correct | 2 correct | 2 wrong | 2 not run |
+| Locate | 2 correct | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 1 correct; 1 wrong |
+| References | 1 correct; 1 partial | 2 correct | 2 correct | 2 correct | 2 correct | 2 wrong | 2 partial |
 | Impact | 2 partial | 2 partial | 2 not attempted | 2 partial | 2 not attempted | 2 wrong | 2 not attempted |
-| End-to-end retrieval | 1 correct; 1 partial | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 not run |
+| End-to-end retrieval | 1 correct; 1 partial | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 correct |
 
 The model-in-the-loop agent-outcome headline is pending its 44 lanes and blind judging. The
 [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md) lists those two lines as unmeasured.

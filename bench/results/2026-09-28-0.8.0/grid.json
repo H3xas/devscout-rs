@@ -881,10 +881,57 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:05Z",
+      "cold_ms": 1125.7,
+      "files": [
+        "src/MassTransit.Abstractions/Attributes/MessageUrnAttribute.cs",
+        "src/MassTransit.Abstractions/Clients/Response.cs",
+        "src/MassTransit.Abstractions/Exceptions/MessageDataNotFoundException.cs",
+        "src/MassTransit.Abstractions/MessageUrn.cs",
+        "src/MassTransit.Abstractions/Topology/IBusTopology.cs",
+        "src/MassTransit.Abstractions/Topology/IPublishTopology.cs",
+        "src/MassTransit.Abstractions/Topology/MessageUrnEntityNameFormatter.cs",
+        "src/MassTransit.Abstractions/Topology/Topology/PublishTopology.cs",
+        "src/MassTransit.Newtonsoft/Serialization/NewtonsoftRawXmlBodyMessageSerializer.cs",
+        "src/MassTransit/InMemoryTransport/Configuration/IInMemoryMessageConsumeTopologyConfigurator.cs",
+        "src/MassTransit/InMemoryTransport/IInMemoryMessagePublishTopology.cs",
+        "src/MassTransit/InMemoryTransport/InMemoryTransport/InMemoryPublishTopology.cs",
+        "src/MassTransit/Middleware/OutboxMessageSendPipe.cs",
+        "src/MassTransit/Transports/BusTopology.cs",
+        "src/Persistence/MassTransit.AmazonS3/AmazonS3/MessageData/AmazonS3MessageDataRepository.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/MongoDbIntegration/MessageData/MessageDataResolver.cs",
+        "src/Transports/MassTransit.ActiveMqTransport/ActiveMqTransport/ActiveMqHeaderProvider.cs",
+        "src/Transports/MassTransit.RabbitMqTransport/Exceptions/MessageNotAcknowledgedException.cs",
+        "tests/MassTransit.MongoDbIntegration.Tests/MongoUriResolverTestsForResolvingUri.cs",
+        "tests/MassTransit.Tests/MessageType_Specs.cs",
+        "tests/MassTransit.Tests/MessageUrnSpecs.cs",
+        "tests/MassTransit.Tests/Pipeline/Message_Specs.cs"
+      ],
       "kind": "locate",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "L1"
+      "oracle": null,
+      "payload_bytes": 30980,
+      "reach": true,
+      "rows": 43,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "cc2255fd25c6d1131043373d3ea7a374cbf49d0e2cea837ffd8af791d068d5dc",
+      "task": "L1",
+      "text": {
+        "files": 22,
+        "grade": "correct",
+        "precision": null,
+        "recall": null
+      },
+      "tokens": 7745,
+      "tool_calls": 1,
+      "warm_ms": 404.0,
+      "warm_samples_ms": [
+        740.5,
+        365.4,
+        422.1,
+        392.3,
+        404.0
+      ]
     },
     {
       "arm": "devscout",
@@ -1741,10 +1788,67 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:08Z",
+      "cold_ms": 678.0,
+      "files": [
+        "src/MassTransit.Abstractions/Configuration/Consumers/BatchOptions.cs",
+        "src/MassTransit.Abstractions/Contexts/INotifyJobContext.cs",
+        "src/MassTransit.Abstractions/Contexts/TimeSpanContextScheduleExtensions.cs",
+        "src/MassTransit.Abstractions/Contexts/TimeSpanScheduleExtensions.cs",
+        "src/MassTransit.Abstractions/Contexts/TimeSpanSchedulePublishExtensions.cs",
+        "src/MassTransit.Abstractions/SchedulePublishExtensions.cs",
+        "src/MassTransit.Abstractions/Scheduling/ConsumeContextSchedulerExtensions.cs",
+        "src/MassTransit.Abstractions/Scheduling/ConsumeContextSelfSchedulerExtensions.cs",
+        "src/MassTransit/InMemoryTransport/InMemoryTransport/IInMemoryDelayProvider.cs",
+        "src/MassTransit/InMemoryTransport/InMemoryTransport/InMemoryBusInstance.cs",
+        "src/MassTransit/InMemoryTransport/InMemoryTransport/InMemoryDelayProvider.cs",
+        "src/MassTransit/Middleware/DelaySendPipe.cs",
+        "src/MassTransit/Monitoring/Performance/IMessagePerformanceCounter.cs",
+        "src/MassTransit/RetryPolicies/IncrementalRetryContext.cs",
+        "src/MassTransit/Scheduling/ScheduleSendPipe.cs",
+        "src/MassTransit/SqlTransport/SqlTransport/SqlReceiveLockContext.cs",
+        "src/MassTransit/Testing/Implementations/IBusActivityMonitor.cs",
+        "src/Scheduling/MassTransit.QuartzIntegration/QuartzIntegration/QuartzTimeAdjustment.cs",
+        "src/Transports/MassTransit.ActiveMqTransport/ActiveMqTransport/ActiveMqSendTransportContext.cs",
+        "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsSendContextExtensions.cs",
+        "src/Transports/MassTransit.Azure.ServiceBus.Core/Configuration/ServiceBusSessionBatchOptions.cs",
+        "src/Transports/MassTransit.Azure.ServiceBus.Core/ServiceBusSendContextExtensions.cs",
+        "src/Transports/MassTransit.RabbitMqTransport/Configuration/IRabbitMqHostConfigurator.cs",
+        "src/Transports/MassTransit.RabbitMqTransport/RabbitMqTransport/Configuration/RabbitMqHostConfigurator.cs",
+        "src/Transports/MassTransit.SqlTransport.SqlServer/SqlTransport/SqlServer/SqlServerClientContext.cs",
+        "tests/MassTransit.AmazonSqsTransport.Tests/LongConsumer_Specs.cs",
+        "tests/MassTransit.Azure.ServiceBus.Core.Tests/DuplicateDelivery_Specs.cs",
+        "tests/MassTransit.Azure.ServiceBus.Core.Tests/ScheduleMessage_Specs.cs",
+        "tests/MassTransit.QuartzIntegration.Tests/QuartzInMemoryTestFixture.cs",
+        "tests/MassTransit.QuartzIntegration.Tests/TwoMessage_Specs.cs",
+        "tests/MassTransit.Tests/DelayProvider_Specs.cs",
+        "tests/MassTransit.Tests/RequestClientNew_Specs.cs"
+      ],
       "kind": "locate",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "L2"
+      "oracle": null,
+      "payload_bytes": 33136,
+      "reach": true,
+      "rows": 48,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "f557254f9e45bcfc79e5017ed8180dbc6033e0b03c2091f762927831266334a3",
+      "task": "L2",
+      "text": {
+        "files": 32,
+        "grade": "wrong",
+        "precision": null,
+        "recall": null
+      },
+      "tokens": 8284,
+      "tool_calls": 1,
+      "warm_ms": 396.2,
+      "warm_samples_ms": [
+        309.8,
+        414.9,
+        377.3,
+        410.4,
+        396.2
+      ]
     },
     {
       "arm": "devscout",
@@ -3234,10 +3338,90 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:11Z",
+      "cold_ms": 742.7,
+      "files": [
+        "src/MassTransit.Abstractions/Clients/Response.cs",
+        "src/MassTransit.Abstractions/Contexts/SerializerContext.cs",
+        "src/MassTransit.Abstractions/Futures/FutureMessage.cs",
+        "src/MassTransit.Abstractions/MessageUrn.cs",
+        "src/MassTransit.Abstractions/Topology/MessageUrnEntityNameFormatter.cs",
+        "src/MassTransit.TestFramework/Messages/MessageA.cs",
+        "src/MassTransit.TestFramework/Messages/MessageB.cs",
+        "src/MassTransit.TestFramework/TestConsumeContext.cs",
+        "src/MassTransit/Serialization/EnvelopeSerializerContext.cs",
+        "tests/MassTransit.ActiveMqTransport.Tests/PublishMessage_Specs.cs",
+        "tests/MassTransit.AmazonSqsTransport.Tests/PublishMessage_Specs.cs",
+        "tests/MassTransit.Azure.ServiceBus.Core.Tests/PublishMessage_Specs.cs",
+        "tests/MassTransit.RabbitMqTransport.Tests/KillSwitch_Specs.cs",
+        "tests/MassTransit.RabbitMqTransport.Tests/PublishMessage_Specs.cs",
+        "tests/MassTransit.RabbitMqTransport.Tests/RoutingKeyDirect_Specs.cs",
+        "tests/MassTransit.Tests/FaultPoly_Specs.cs",
+        "tests/MassTransit.Tests/FaultPublish_Specs.cs",
+        "tests/MassTransit.Tests/MessageData/DataBus_Specs.cs",
+        "tests/MassTransit.Tests/MessageType_Specs.cs",
+        "tests/MassTransit.Tests/MessageUrnSpecs.cs",
+        "tests/MassTransit.Tests/Pipeline/Message_Specs.cs",
+        "tests/MassTransit.Tests/ServiceBusExtensions.cs"
+      ],
       "kind": "references",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "R1"
+      "oracle": {
+        "files": 22,
+        "grade": "partial",
+        "outside": [
+          "src/MassTransit.Abstractions/Clients/Response.cs",
+          "src/MassTransit.Abstractions/Contexts/SerializerContext.cs",
+          "src/MassTransit.TestFramework/Messages/MessageA.cs",
+          "src/MassTransit.TestFramework/Messages/MessageB.cs",
+          "tests/MassTransit.ActiveMqTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.AmazonSqsTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.Azure.ServiceBus.Core.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/KillSwitch_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/RoutingKeyDirect_Specs.cs",
+          "tests/MassTransit.Tests/MessageData/DataBus_Specs.cs",
+          "tests/MassTransit.Tests/Pipeline/Message_Specs.cs"
+        ],
+        "precision": 0.409091,
+        "recall": 0.5
+      },
+      "payload_bytes": 23505,
+      "reach": true,
+      "rows": 44,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "bca04cbfa3445f3d32da2a5af418b5b3c4fe3dc8df3a4226ac8a84e09a70f69a",
+      "task": "R1",
+      "text": {
+        "files": 22,
+        "grade": "partial",
+        "outside": [
+          "src/MassTransit.Abstractions/Clients/Response.cs",
+          "src/MassTransit.Abstractions/Contexts/SerializerContext.cs",
+          "src/MassTransit.TestFramework/Messages/MessageA.cs",
+          "src/MassTransit.TestFramework/Messages/MessageB.cs",
+          "tests/MassTransit.ActiveMqTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.AmazonSqsTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.Azure.ServiceBus.Core.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/KillSwitch_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/PublishMessage_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/RoutingKeyDirect_Specs.cs",
+          "tests/MassTransit.Tests/MessageData/DataBus_Specs.cs",
+          "tests/MassTransit.Tests/Pipeline/Message_Specs.cs"
+        ],
+        "precision": 0.409091,
+        "recall": 0.5
+      },
+      "tokens": 5877,
+      "tool_calls": 1,
+      "warm_ms": 395.2,
+      "warm_samples_ms": [
+        656.4,
+        383.3,
+        395.0,
+        408.2,
+        395.2
+      ]
     },
     {
       "arm": "devscout",
@@ -5686,10 +5870,121 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:14Z",
+      "cold_ms": 561.8,
+      "files": [
+        "src/MassTransit.Abstractions/IJobConsumer.cs",
+        "src/MassTransit/Configuration/DependencyInjection/IJobSagaRegistrationConfigurator.cs",
+        "src/MassTransit/Configuration/DependencyInjection/IJobServiceRegistrationConfigurator.cs",
+        "src/MassTransit/Configuration/IJobServiceConfigurator.cs",
+        "src/MassTransit/Configuration/JobServiceConfigurationExtensions.cs",
+        "src/MassTransit/Configuration/JobServiceOptions.cs",
+        "src/MassTransit/Consumers/Configuration/JobConsumerMessageConnector.cs",
+        "src/MassTransit/DependencyInjection/Configuration/DependencyInjectionJobServiceRegistrationExtensions.cs",
+        "src/MassTransit/DependencyInjection/Configuration/IJobServiceRegistration.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Activites/JobServiceRegistration.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobSagaRegistrationConfigurator.cs",
+        "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobServiceRegistrationConfigurator.cs",
+        "src/MassTransit/JobService/Configuration/InstanceJobServiceSettings.cs",
+        "src/MassTransit/JobService/IJobDistributionStrategy.cs",
+        "src/MassTransit/JobService/JobService/IJobService.cs",
+        "src/MassTransit/JobService/JobService/JobService.cs",
+        "src/MassTransit/JobService/JobService/JobServiceBusObserver.cs",
+        "src/MassTransit/JobService/JobService/JobServiceSettings.cs",
+        "src/MassTransit/JobService/JobService/StartJobConsumer.cs",
+        "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs",
+        "src/MassTransit/JobService/JobTypeStateMachine.cs",
+        "src/Scheduling/MassTransit.HangfireIntegration/HangfireIntegration/MassTransitJobActivator.cs",
+        "src/Scheduling/MassTransit.QuartzIntegration/QuartzIntegration/MassTransitJobFactory.cs",
+        "tests/MassTransit.EntityFrameworkCoreIntegration.Tests/Turnout/Canceled_Specs.cs",
+        "tests/MassTransit.MongoDbIntegration.Tests/JobConsumer_Specs.cs",
+        "tests/MassTransit.QuartzIntegration.Tests/JobDetail_Specs.cs",
+        "tests/MassTransit.QuartzIntegration.Tests/Turnout/Canceled_Specs.cs",
+        "tests/MassTransit.RabbitMqTransport.Tests/JobConsumer_Specs.cs",
+        "tests/MassTransit.RedisIntegration.Tests/JobConsumer_Specs.cs",
+        "tests/MassTransit.SqlTransport.Tests/JobConsumer_Specs.cs",
+        "tests/MassTransit.Tests/ContainerTests/Handler_Specs.cs",
+        "tests/MassTransit.Tests/Testing/BusPublish_Specs.cs"
+      ],
       "kind": "references",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "R2"
+      "oracle": {
+        "files": 32,
+        "grade": "partial",
+        "outside": [
+          "src/MassTransit.Abstractions/IJobConsumer.cs",
+          "src/MassTransit/Configuration/DependencyInjection/IJobSagaRegistrationConfigurator.cs",
+          "src/MassTransit/Configuration/DependencyInjection/IJobServiceRegistrationConfigurator.cs",
+          "src/MassTransit/Configuration/IJobServiceConfigurator.cs",
+          "src/MassTransit/Configuration/JobServiceConfigurationExtensions.cs",
+          "src/MassTransit/DependencyInjection/Configuration/DependencyInjectionJobServiceRegistrationExtensions.cs",
+          "src/MassTransit/DependencyInjection/Configuration/IJobServiceRegistration.cs",
+          "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobSagaRegistrationConfigurator.cs",
+          "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobServiceRegistrationConfigurator.cs",
+          "src/MassTransit/JobService/IJobDistributionStrategy.cs",
+          "src/MassTransit/JobService/JobTypeStateMachine.cs",
+          "src/Scheduling/MassTransit.HangfireIntegration/HangfireIntegration/MassTransitJobActivator.cs",
+          "src/Scheduling/MassTransit.QuartzIntegration/QuartzIntegration/MassTransitJobFactory.cs",
+          "tests/MassTransit.EntityFrameworkCoreIntegration.Tests/Turnout/Canceled_Specs.cs",
+          "tests/MassTransit.MongoDbIntegration.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.QuartzIntegration.Tests/JobDetail_Specs.cs",
+          "tests/MassTransit.QuartzIntegration.Tests/Turnout/Canceled_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.RedisIntegration.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.SqlTransport.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.Tests/ContainerTests/Handler_Specs.cs",
+          "tests/MassTransit.Tests/Testing/BusPublish_Specs.cs"
+        ],
+        "precision": 0.28125,
+        "recall": 0.714286
+      },
+      "payload_bytes": 44304,
+      "reach": true,
+      "rows": 42,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "0fcc64d10ac17d59191a976365c68509cbcab35e6c8221954815c04f410c1705",
+      "task": "R2",
+      "text": {
+        "files": 32,
+        "grade": "partial",
+        "outside": [
+          "src/MassTransit.Abstractions/IJobConsumer.cs",
+          "src/MassTransit/Configuration/DependencyInjection/IJobSagaRegistrationConfigurator.cs",
+          "src/MassTransit/Configuration/DependencyInjection/IJobServiceRegistrationConfigurator.cs",
+          "src/MassTransit/Configuration/IJobServiceConfigurator.cs",
+          "src/MassTransit/Configuration/JobServiceConfigurationExtensions.cs",
+          "src/MassTransit/DependencyInjection/Configuration/DependencyInjectionJobServiceRegistrationExtensions.cs",
+          "src/MassTransit/DependencyInjection/Configuration/IJobServiceRegistration.cs",
+          "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Activites/JobServiceRegistration.cs",
+          "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobSagaRegistrationConfigurator.cs",
+          "src/MassTransit/DependencyInjection/DependencyInjection/Registration/Consumers/JobServiceRegistrationConfigurator.cs",
+          "src/MassTransit/JobService/IJobDistributionStrategy.cs",
+          "src/MassTransit/JobService/JobTypeStateMachine.cs",
+          "src/Scheduling/MassTransit.HangfireIntegration/HangfireIntegration/MassTransitJobActivator.cs",
+          "src/Scheduling/MassTransit.QuartzIntegration/QuartzIntegration/MassTransitJobFactory.cs",
+          "tests/MassTransit.EntityFrameworkCoreIntegration.Tests/Turnout/Canceled_Specs.cs",
+          "tests/MassTransit.MongoDbIntegration.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.QuartzIntegration.Tests/JobDetail_Specs.cs",
+          "tests/MassTransit.QuartzIntegration.Tests/Turnout/Canceled_Specs.cs",
+          "tests/MassTransit.RabbitMqTransport.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.RedisIntegration.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.SqlTransport.Tests/JobConsumer_Specs.cs",
+          "tests/MassTransit.Tests/ContainerTests/Handler_Specs.cs",
+          "tests/MassTransit.Tests/Testing/BusPublish_Specs.cs"
+        ],
+        "precision": 0.25,
+        "recall": 1.0
+      },
+      "tokens": 11076,
+      "tool_calls": 1,
+      "warm_ms": 431.3,
+      "warm_samples_ms": [
+        468.3,
+        431.3,
+        357.8,
+        997.4,
+        386.1
+      ]
     },
     {
       "arm": "devscout",
@@ -7828,10 +8123,69 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:17Z",
+      "cold_ms": 606.2,
+      "files": [
+        "src/MassTransit/Configuration/Configuration/InMemoryOutbox/InMemoryCompensateContextOutboxSpecification.cs",
+        "src/MassTransit/Configuration/Configuration/InMemoryOutbox/InMemoryExecuteContextOutboxSpecification.cs",
+        "src/MassTransit/Configuration/Configuration/InMemoryOutbox/InMemoryOutboxConfigurationObserver.cs",
+        "src/MassTransit/Configuration/Configuration/InMemoryOutbox/InMemoryOutboxHandlerConfigurationObserver.cs",
+        "src/MassTransit/Configuration/Configuration/InMemoryOutbox/InMemoryOutboxSpecification.cs",
+        "src/MassTransit/Configuration/InMemoryOutboxConfigurationExtensions.cs",
+        "src/MassTransit/InMemoryTransport/InMemoryTransport/InMemoryDeliveryContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxCompensateContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxConsumeContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxCourierContextProxy.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxDeferredMethod.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxDeferredMethodCollection.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxExecuteContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxMessageSchedulerContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxPublishEndpointProvider.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxReceiveContext.cs",
+        "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxSendEndpointProvider.cs",
+        "src/MassTransit/Middleware/InMemoryOutboxFilter.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryInboxMessage.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryInboxMessageKey.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryOutboxConsumeContext.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryOutboxContextFactory.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryOutboxMessage.cs",
+        "src/MassTransit/Middleware/Outbox/InMemoryOutboxMessageRepository.cs",
+        "src/Persistence/MassTransit.EntityFrameworkCoreIntegration/Configuration/IEntityFrameworkOutboxConfigurator.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/Configuration/Configuration/MongoDbBusOutboxConfigurator.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/Configuration/IMongoDbBusOutboxConfigurator.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/Configuration/IMongoDbOutboxConfigurator.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/MongoDbIntegration/Outbox/MongoDbOutboxConsumeContext.cs",
+        "src/Persistence/MassTransit.MongoDbIntegration/MongoDbIntegration/Outbox/MongoDbOutboxContextFactory.cs",
+        "tests/MassTransit.Benchmark/BusOutbox/BusOutboxMessage.cs",
+        "tests/MassTransit.Tests/ContainerTests/Common_Tests/Common_ConsumeContext.cs",
+        "tests/MassTransit.Tests/ContainerTests/Common_Tests/RequestClientOutbox_Specs.cs",
+        "tests/MassTransit.Tests/SagaStateMachineTests/Outbox_Specs.cs"
+      ],
       "kind": "e2e-retrieval",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "E1"
+      "oracle": null,
+      "payload_bytes": 71357,
+      "reach": true,
+      "rows": 42,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "5133a93a3eb26d07e4cfbc31d83829fb68ada4c0c7340417c78479fb304309f6",
+      "task": "E1",
+      "text": {
+        "files": 34,
+        "grade": "correct",
+        "precision": null,
+        "recall": null
+      },
+      "tokens": 17840,
+      "tool_calls": 1,
+      "warm_ms": 399.9,
+      "warm_samples_ms": [
+        421.1,
+        388.8,
+        399.3,
+        405.4,
+        399.9
+      ]
     },
     {
       "arm": "devscout",
@@ -8748,10 +9102,66 @@
           "tool": "search_code"
         }
       ],
+      "captured_at": "2026-12-16T12:51:20Z",
+      "cold_ms": 555.0,
+      "files": [
+        "src/MassTransit.Abstractions/BusControlHealthExtensions.cs",
+        "src/MassTransit.Abstractions/BusHealthResult.cs",
+        "src/MassTransit.Abstractions/BusHealthStatus.cs",
+        "src/MassTransit.Abstractions/EndpointHealthResult.cs",
+        "src/MassTransit.Abstractions/IBusControl.cs",
+        "src/MassTransit.Abstractions/Transports/IRiderControl.cs",
+        "src/MassTransit.TestFramework/HealthCheckServiceExtensions.cs",
+        "src/MassTransit.TestFramework/Logging/DiagnosticListenerObserver.cs",
+        "src/MassTransit/Configuration/DependencyInjection/IHealthCheckOptionsConfigurator.cs",
+        "src/MassTransit/DependencyInjection/Configuration/IHealthCheckOptions.cs",
+        "src/MassTransit/DependencyInjection/Configuration/MassTransitHealthCheckOptions.cs",
+        "src/MassTransit/HealthReportExtensions.cs",
+        "src/MassTransit/MassTransitBus.cs",
+        "src/MassTransit/Monitoring/BusHealthCheck.cs",
+        "src/MassTransit/Monitoring/ConfigureBusHealthCheckServiceOptions.cs",
+        "src/MassTransit/SqlTransport/SqlTransport/Topology/Entities/QueueEntity.cs",
+        "src/MassTransit/Transports/BaseHost.cs",
+        "src/MassTransit/Transports/IHost.cs",
+        "src/MassTransit/Transports/IReceiveEndpointCollection.cs",
+        "src/MassTransit/Transports/ReceiveEndpointCollection.cs",
+        "src/MassTransit/Transports/RiderCollection.cs",
+        "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/Topology/Entities/QueueEntity.cs",
+        "src/Transports/MassTransit.EventHubIntegration/EventHubIntegration/EventHubRider.cs",
+        "src/Transports/MassTransit.KafkaIntegration/KafkaIntegration/KafkaRider.cs",
+        "tests/MassTransit.Abstractions.Tests/NewId/Formatter_Specs.cs",
+        "tests/MassTransit.Analyzers.Tests/Verifiers/DiagnosticVerifier.cs",
+        "tests/MassTransit.EventHubIntegration.Tests/HealthCheck_Specs.cs",
+        "tests/MassTransit.KafkaIntegration.Tests/HealthCheck_Specs.cs",
+        "tests/MassTransit.Tests/ContainerTests/HealthCheck_Specs.cs",
+        "tests/MassTransit.Tests/Encryption/TestMessage.cs",
+        "tests/MassTransit.Tests/Serialization/Interface_Specs.cs"
+      ],
       "kind": "e2e-retrieval",
-      "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-      "state": "not_run",
-      "task": "E2"
+      "oracle": null,
+      "payload_bytes": 39409,
+      "reach": true,
+      "rows": 45,
+      "stable_output": true,
+      "state": "graded",
+      "stream_sha256": "840b3587bffd8a9ef2400f41d3d574d25999d88a7b664b9f8c9a108e2f3f3d1d",
+      "task": "E2",
+      "text": {
+        "files": 31,
+        "grade": "correct",
+        "precision": null,
+        "recall": null
+      },
+      "tokens": 9853,
+      "tool_calls": 1,
+      "warm_ms": 417.1,
+      "warm_samples_ms": [
+        445.0,
+        818.3,
+        358.9,
+        417.1,
+        389.0
+      ]
     }
   ],
   "environment": {
@@ -8787,8 +9197,7 @@
         "version": "1.7.0 (C# language server roslyn-language-server 5.5.0-2.26078.4)"
       },
       "vector": {
-        "reason": "Pending local service startup: Milvus health endpoint refused connection and the local Ollama model-list endpoint timed out on 2026-11-11. The vector capture awaits service startup; no measurement is recorded yet.",
-        "state": "not_run",
+        "state": "run",
         "url": "https://github.com/zilliztech/claude-context",
         "version": "@zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text"
       }
@@ -8796,7 +9205,7 @@
     "block": [
       [
         "Date",
-        "Grid captured 2026-09-28; assembled 2026-11-11"
+        "Six arms captured 2026-09-28; vector captured 2026-12-16"
       ],
       [
         "Corpus",
@@ -8840,7 +9249,7 @@
       ],
       [
         "Deviations",
-        "The six completed arms retain their original captures; vector has no capture. MCP/library timing and payload use their documented shapes."
+        "Vector used the registered calls against the same corpus pin in a later capture. MCP and library timing and payload use their documented call shapes."
       ]
     ],
     "deviations": [
@@ -8848,8 +9257,8 @@
       "The semantic peer first loaded a workspace with 26 of 59 projects failing restore because SDK 9 could not target net10.0. That partial capture was set aside. After the setup-only SDK install and restore, all 59 projects loaded without restore failures.",
       "The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.",
       "The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.",
-      "Host one-minute load was 10 to 28 during the original captures. Wall times compare only within this run; no new capture was made during assembly.",
-      "The vector arm awaits its required local services and is not run at this checkpoint. Its missing measurements are excluded from denominators; capability exclusions remain not attempted.",
+      "Host one-minute load was 10 to 28 during the original captures and fell from 17.23 to 13.88 during the later vector capture.",
+      "Vector used local Milvus storage and the installed Ollama model under a loopback-only network sandbox. An initial capture used a partial index because the peer reported completion while its background build was still running. That capture was set aside. The fresh setup waited for background completion and confirmed 5,626 files and 33,700 chunks before the final capture.",
       "CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable."
     ],
     "network": {
@@ -8912,6 +9321,13 @@
         "bytes": "9,927,087",
         "step": "first map (tag cache build)",
         "time": "77.793 s"
+      },
+      {
+        "arm": "vector",
+        "break_even": "never here (slower than rg per task)",
+        "bytes": "—",
+        "step": "server start and readiness calls",
+        "time": "602.375 s"
       }
     ]
   },
@@ -8984,7 +9400,7 @@
       ]
     }
   ],
-  "graded_at": "2026-11-11T22:51:25Z",
+  "graded_at": "2026-12-16T12:51:38Z",
   "oracle": {
     "input_sha256": "f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6",
     "path": "bench/results/2026-09-28-0.8.0/oracle.json"
