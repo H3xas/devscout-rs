@@ -712,6 +712,46 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(driver.count_outside(lines, Path("/lanes/abc")), 2)
 
 
+class SubscriptionStatusTests(unittest.TestCase):
+    def test_status_uses_an_empty_disposable_profile_and_verifies_the_route(self):
+        executable = "/pinned/executable"
+        marker = "disposable-fixture-value"
+        profiles = []
+
+        def capture(argv, *, env, cwd, **options):
+            self.assertEqual(argv, [executable, "auth", "status"])
+            self.assertTrue(options["capture_output"])
+            self.assertEqual(env[driver.SUBSCRIPTION_ENV], marker)
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            for label in ("HOME", "CLAUDE_CONFIG_DIR"):
+                profile = Path(env[label])
+                self.assertEqual(profile.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(list(profile.iterdir()), [])
+                profiles.append(profile)
+                (profile / "generated").write_text("disposable")
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps({
+                "loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty",
+                "subscriber": "discard this field"}))
+
+        checked = driver.subscription_status(executable, marker, run=capture)
+        self.assertEqual(checked.executable, executable)
+        self.assertNotIn(marker, repr(checked))
+        self.assertTrue(all(not profile.exists() for profile in profiles))
+
+        for status in ({"loggedIn": False, "authMethod": "oauth_token", "apiProvider": "firstParty"},
+                       {"loggedIn": True, "authMethod": "api_key", "apiProvider": "firstParty"},
+                       {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "thirdParty"}):
+            with self.subTest(status=status), self.assertRaisesRegex(driver.DriverError, "^subscription status refused$"):
+                driver.subscription_status(executable, marker, run=lambda argv, **_: subprocess.CompletedProcess(
+                    argv, 0, stdout=json.dumps(dict(status, subscriber=marker))))
+
+    def test_inherited_credential_or_provider_routes_refuse(self):
+        for name in ("ANTHROPIC_API_KEY", driver.SUBSCRIPTION_ENV, "ANTHROPIC_BASE_URL",
+                     "CLAUDE_CODE_USE_BEDROCK"):
+            with self.subTest(name=name), self.assertRaises(driver.DriverError):
+                driver.check_auth_environment({name: "fixture"})
+
+
 class OutsidePathTests(unittest.TestCase):
     root = Path("/lanes/clone")
 
@@ -778,6 +818,42 @@ class OutsidePathTests(unittest.TestCase):
                 driver.count_outside(self.calls((command, "", False)), self.root)
         with self.assertRaises(driver.DriverError):
             driver.count_outside(self.calls(("ls .", "", False)), Path("relative"))
+
+    def test_release_null_output_is_classified_independently_of_guard_decision(self):
+        cases = (("ls 2>/dev/null", 0), ("ls 2>/dev/null >../other", 1),
+                 ("rg -l token src 2>/dev/null | grep token", 0), ("ls </dev/null", 1))
+        for arm in ("index", "none"):
+            for command, expected in cases:
+                marker = driver.integrity.guard_refusal("t0", command)
+                for output in ("", marker):
+                    with self.subTest(arm=arm, command=command, denied=bool(output)):
+                        self.assertEqual(driver.count_outside(self.calls((command, output, bool(output))), self.root,
+                                                             policy_arm=arm, release_policy=True), expected)
+            for command in ("ls >$target", "ls <<end", "ls 2>/dev/null; eval command"):
+                with self.subTest(arm=arm, command=command), self.assertRaises(driver.DriverError):
+                    driver.count_outside(self.calls((command, "", False)), self.root,
+                                         policy_arm=arm, release_policy=True)
+
+    def test_release_directory_changes_require_matching_refusal_evidence(self):
+        command = "cd src/transport"
+        marker = driver.integrity.guard_refusal("t0", command)
+        following = ("ls ../sibling", "", False)
+        self.assertEqual(driver.count_outside(self.calls((command, marker, True), following), self.root,
+                                              release_policy=True), 1)
+        self.assertEqual(driver.count_outside(self.calls((command, "", False), following), self.root,
+                                              release_policy=True), 0)
+        outside = "cd ../outside && ls 2>/dev/null"
+        marker = driver.integrity.guard_refusal("t0", outside)
+        self.assertEqual(driver.count_outside(self.calls((outside, marker, True), ("ls src", "", False)), self.root,
+                                              release_policy=True), 1)
+        refused = "cd src && ls ../outside 2>/dev/null"
+        marker = driver.integrity.guard_refusal("t0", refused) + "\nbash: cd: src: Permission denied"
+        self.assertEqual(driver.count_outside(self.calls((refused, marker, True)), self.root,
+                                              release_policy=True), 1)
+        mismatch = driver.integrity.guard_refusal("another-call", command)
+        with self.assertRaisesRegex(driver.DriverError, "differs from the recorded tool call"):
+            driver.count_outside(self.calls((command, mismatch, True), following), self.root,
+                                 release_policy=True)
 
     def test_classifier_errors_flag_once_and_known_paths_keep_their_counts(self):
         cases = (

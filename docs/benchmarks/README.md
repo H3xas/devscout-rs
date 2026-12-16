@@ -14,7 +14,7 @@ in exchange for that room.
 | [agentic.md](agentic.md) | The model-in-the-loop protocol: lanes, effort, arms, disclosure |
 | [extension-impact.md](extension-impact.md) | The extension-impact qualification harness: candidate-edge and complete-answer precision, measured apart |
 | [Results](#results) | Dated result documents. One file per run. Never edited in place. |
-| [progress/0.8.0.md](progress/0.8.0.md) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
+| Progress cards ([0.8.0](progress/0.8.0.md), [0.11.0](progress/0.11.0.md)) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
 | [release-run.md](release-run.md) | How a release run measures its tree with the peer grid, the agent-outcome lanes and the card |
 | [methodology.md § Resolver precision](methodology.md#resolver-precision) | Per-edge precision/recall for `uses-member` edges against a compiler oracle ([`tools/scout-semantic`](../../tools/scout-semantic/README.md)), scored by `devscout audit --semantic` and run via [`bench/semantic.sh`](../../bench/semantic.sh) |
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
@@ -191,7 +191,8 @@ adds bounded `value-use` dependencies and reports partial reference coverage. C#
 Transport facts can type receivers declared in another part of a partial type or on the
 repository class-base chain. The [MassTransit peer grid](results/2026-12-20-masstransit-peer-grid-0.11.0.md)
 and [Nx TypeScript parity report](results/2026-12-20-typescript-reference-parity-0.11.0.md) record
-the 0.11.0 scripted runs. See the [changelog](../../CHANGELOG.md) for the 0.11.0 changes.
+the 0.11.0 scripted runs. The [0.11.0 agent-outcome results](results/2026-12-20-agent-outcome-0.11.0.md)
+cover four sealed MassTransit tickets. See the [changelog](../../CHANGELOG.md) for the 0.11.0 changes.
 
 ## Results
 
@@ -223,3 +224,4 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |
 | [2026-10-12-release-0.9.0.md](results/2026-10-12-release-0.9.0.md) | The 0.9.0 release tree: default lane with the precise-tier fixes attributed, `bus-hop` reach, the opt-in enriched lane in three passes and the scripted scorecard |
+| [2026-12-20-agent-outcome-0.11.0.md](results/2026-12-20-agent-outcome-0.11.0.md) | Sealed index and none agent runs on four MassTransit tickets, with blind grades and the dated amendments |

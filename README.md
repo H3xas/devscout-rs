@@ -176,6 +176,18 @@ We did not observe an improvement in the index arm in this run. Both primary pre
 and median coverage was the same on every ticket. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
 and the [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md).
 
+**Agent outcome, devscout 0.11.0.** We did not observe the preregistered improvement for the
+index arm on the four MassTransit tickets. Median file coverage was equal on every ticket, and
+the index arm used fewer median context tokens on one of the four.
+
+| Version | Arm | Runs | Pooled median file coverage | Pooled median context tokens per run | Judge correct / partial / wrong |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0.11.0 | index | 20 | 20.0% | 488,725 | 18 / 2 / 0 |
+| 0.11.0 | none | 20 | 22.5% | 558,545.5 | 19 / 0 / 1 |
+
+See the [0.11.0 results](docs/benchmarks/results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome)
+and the [0.11.0 progress card](docs/benchmarks/progress/0.11.0.md).
+
 ## Agent hooks
 
 Optional. `devscout init` without `--no-hooks` backs up the agent settings file
