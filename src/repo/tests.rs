@@ -10,18 +10,17 @@ fn unique_temp_dir(prefix: &str) -> crate::test_process::TestPath {
 #[test]
 fn resolve_path_collapses_dotdot_past_root() {
     crate::test_process::run_test(None, || {
-        assert_eq!(
-            resolve_path(Path::new("/a/b/../../../c")),
-            PathBuf::from("/c")
-        );
+        let cwd = env::current_dir().unwrap();
+        let root = cwd.ancestors().last().unwrap();
+        assert_eq!(resolve_path(&root.join("a/b/../../../c")), root.join("c"));
     })
 }
 
 #[test]
 fn resolve_path_is_idempotent_on_absolute_input() {
     crate::test_process::run_test(None, || {
-        let p = Path::new("/already/absolute/path");
-        assert_eq!(resolve_path(p), PathBuf::from(p));
+        let path = env::current_dir().unwrap().join("already/absolute/path");
+        assert_eq!(resolve_path(&path), path);
     })
 }
 

@@ -505,10 +505,14 @@ fn scope_for_prefers_explicit_dirs_then_registry_then_dot() {
         let reg_path = reg_dir.join("repos.json");
         fs::write(
             &reg_path,
-            format!(
-                r#"{{"roots": [{{"root": "{}", "kind": "git", "scope": ["src", "app"]}}]}}"#,
-                scoped.display()
-            ),
+            serde_json::json!({
+                "roots": [{
+                    "root": scoped.to_str().unwrap(),
+                    "kind": "git",
+                    "scope": ["src", "app"],
+                }],
+            })
+            .to_string(),
         )
         .unwrap();
 

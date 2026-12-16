@@ -60,10 +60,12 @@ pub(crate) fn notice_retired_manifests(store: &IndexStore) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
+    // The display text represents a raw-byte Unix filename.
+    #[cfg(unix)]
     #[test]
     fn native_find_searches_the_display_path_without_searching_storage_keys() {
+        use super::Value;
+
         crate::test_process::run_test(None, || {
             let root = crate::test_process::fresh_dir("manifest-native-find");
             let key = crate::repo_path::RepoPath::from_bytes(b"src/collide-\xff.cs")
