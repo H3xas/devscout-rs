@@ -12,6 +12,8 @@ in exchange for that room.
 | [agentic.md](agentic.md) | The model-in-the-loop protocol: lanes, effort, arms, disclosure |
 | [extension-impact.md](extension-impact.md) | The extension-impact qualification harness: candidate-edge and complete-answer precision, measured apart |
 | [Results](#results) | Dated result documents. One file per run. Never edited in place. |
+| [progress/0.8.0.md](progress/0.8.0.md) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
+| [release-run.md](release-run.md) | How a release run measures its tree with the peer grid, the agent-outcome lanes and the card |
 | [methodology.md § Resolver precision](methodology.md#resolver-precision) | Per-edge precision/recall for `uses-member` edges against a compiler oracle ([`tools/scout-semantic`](../../tools/scout-semantic/README.md)), scored by `devscout audit --semantic` and run via [`bench/semantic.sh`](../../bench/semantic.sh) |
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
 
@@ -76,6 +78,11 @@ The [module-resolution comparison](results/2026-10-15-typescript-module-resoluti
 measures the declared modes against TypeScript 5.9.3 on pinned public fixtures and lists every
 excluded site. The [reference-parity rerun](results/2026-10-15-typescript-reference-parity-3.md)
 on the same sealed nx seeds records the package-name improvement and a met recall gate.
+
+The [0.8.0 agent-outcome and peer results](results/2026-09-28-agent-outcome-0.8.0.md) cover
+four sealed tickets drawn from upstream fixes and a seven-arm scripted grid. The references
+and impact tasks carry both text and compiler-oracle grades. The
+[0.8.0 progress card](progress/0.8.0.md) records the release baseline.
 
 ## Scorecard
 

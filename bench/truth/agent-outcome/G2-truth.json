@@ -1,0 +1,147 @@
+{
+  "base": "2f7eaa6f2582397d80fd38d77aceb5cf3a633378",
+  "best_term": "conventional",
+  "best_term_recall": 0.0,
+  "excluded_test_files": [
+    "tests/MassTransit.Tests/CorrelationId_Specs.cs"
+  ],
+  "files": [
+    "src/MassTransit/Internals/Reflection/IReadPropertyCache.cs",
+    "src/MassTransit/Internals/Reflection/ReadPropertyCache.cs",
+    "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs",
+    "src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs",
+    "src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs"
+  ],
+  "fix": "349c5e1ecde8e25cbbbeaaac0635fc5a92f9218a",
+  "graph_only": [
+    "src/MassTransit/Internals/Reflection/IReadPropertyCache.cs",
+    "src/MassTransit/Internals/Reflection/ReadPropertyCache.cs",
+    "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs",
+    "src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs",
+    "src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs"
+  ],
+  "hunks": {
+    "src/MassTransit/Internals/Reflection/IReadPropertyCache.cs": [
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        6,
+        1
+      ],
+      [
+        9,
+        2
+      ]
+    ],
+    "src/MassTransit/Internals/Reflection/ReadPropertyCache.cs": [
+      [
+        1,
+        1
+      ],
+      [
+        4,
+        0
+      ],
+      [
+        19,
+        2
+      ],
+      [
+        23,
+        1
+      ],
+      [
+        25,
+        1
+      ],
+      [
+        28,
+        1
+      ],
+      [
+        32,
+        1
+      ],
+      [
+        35,
+        1
+      ],
+      [
+        39,
+        1
+      ],
+      [
+        45,
+        4
+      ],
+      [
+        58,
+        1
+      ],
+      [
+        65,
+        0
+      ]
+    ],
+    "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs": [
+      [
+        3,
+        0
+      ],
+      [
+        20,
+        2
+      ],
+      [
+        23,
+        1
+      ],
+      [
+        27,
+        1
+      ],
+      [
+        29,
+        1
+      ]
+    ],
+    "src/MassTransit/Topology/Topology/NullablePropertyMessageCorrelationId.cs": [
+      [
+        4,
+        1
+      ],
+      [
+        14,
+        1
+      ],
+      [
+        16,
+        1
+      ]
+    ],
+    "src/MassTransit/Topology/Topology/PropertyMessageCorrelationId.cs": [
+      [
+        4,
+        1
+      ],
+      [
+        14,
+        1
+      ],
+      [
+        16,
+        1
+      ]
+    ]
+  },
+  "id": "G2",
+  "issue": 4697,
+  "repo": "MassTransit/MassTransit",
+  "schema": "agent-outcome-truth/1"
+}

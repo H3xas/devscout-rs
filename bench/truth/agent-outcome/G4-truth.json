@@ -1,0 +1,63 @@
+{
+  "base": "4b870d838126fdd96aadce5ace405d619f4ef210",
+  "best_term": "requested",
+  "best_term_recall": 0.4,
+  "excluded_test_files": [],
+  "files": [
+    "src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs",
+    "src/MassTransit/JobService/JobService/ConsumeJobContext.cs",
+    "src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs",
+    "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs",
+    "src/MassTransit/JobService/JobStateMachine.cs"
+  ],
+  "fix": "976d23cd606fe47981e39dc75a6e9f1ad038a17c",
+  "graph_only": [
+    "src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs",
+    "src/MassTransit/JobService/JobService/ConsumeJobContext.cs",
+    "src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs"
+  ],
+  "hunks": {
+    "src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs": [
+      [
+        7,
+        1
+      ],
+      [
+        19,
+        0
+      ]
+    ],
+    "src/MassTransit/JobService/JobService/ConsumeJobContext.cs": [
+      [
+        91,
+        1
+      ]
+    ],
+    "src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs": [
+      [
+        12,
+        0
+      ]
+    ],
+    "src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs": [
+      [
+        23,
+        1
+      ]
+    ],
+    "src/MassTransit/JobService/JobStateMachine.cs": [
+      [
+        749,
+        1
+      ],
+      [
+        754,
+        1
+      ]
+    ]
+  },
+  "id": "G4",
+  "issue": 5970,
+  "repo": "MassTransit/MassTransit",
+  "schema": "agent-outcome-truth/1"
+}

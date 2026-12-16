@@ -1,0 +1,87 @@
+# Upstream: MassTransit/MassTransit 976d23cd606fe47981e39dc75a6e9f1ad038a17c (Apache-2.0)
+# Parent: 4b870d838126fdd96aadce5ace405d619f4ef210
+# Production change-site files only.
+diff --git a/src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs b/src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs
+index 2ed447582..111970b85 100644
+--- a/src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs
++++ b/src/MassTransit.Abstractions/JobService/Contracts/JobService/JobCanceled.cs
+@@ -4,7 +4,7 @@ namespace MassTransit.Contracts.JobService
+ 
+ 
+     /// <summary>
+-    /// Published when a job faults
++    /// Published when a job is canceled
+     /// </summary>
+     public interface JobCanceled
+     {
+@@ -17,5 +17,10 @@ public interface JobCanceled
+         /// The time the job was cancelled
+         /// </summary>
+         DateTime Timestamp { get; }
++
++        /// <summary>
++        /// THe reason, if specified, the job was canceled
++        /// </summary>
++        string? Reason { get; }
+     }
+ }
+diff --git a/src/MassTransit/JobService/JobService/ConsumeJobContext.cs b/src/MassTransit/JobService/JobService/ConsumeJobContext.cs
+index a877751da..8e542e7d9 100644
+--- a/src/MassTransit/JobService/JobService/ConsumeJobContext.cs
++++ b/src/MassTransit/JobService/JobService/ConsumeJobContext.cs
+@@ -88,7 +88,7 @@ public async Task NotifyCanceled()
+             JobId = JobId,
+             AttemptId = AttemptId,
+             Timestamp = DateTime.UtcNow,
+-            Reason = _cancellationReason ?? JobCancellationReasons.ConsumerInitiated
++            Reason = string.IsNullOrWhiteSpace(_cancellationReason) ? JobCancellationReasons.ConsumerInitiated : _cancellationReason
+         }).ConfigureAwait(false);
+     }
+ 
+diff --git a/src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs b/src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs
+index 26f0edc78..1602dda56 100644
+--- a/src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs
++++ b/src/MassTransit/JobService/JobService/Messages/JobCanceledEvent.cs
+@@ -10,4 +10,5 @@ public class JobCanceledEvent :
+ {
+     public Guid JobId { get; set; }
+     public DateTime Timestamp { get; set; }
++    public string? Reason { get; set; }
+ }
+diff --git a/src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs b/src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs
+index f44ca3c91..d96277229 100644
+--- a/src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs
++++ b/src/MassTransit/JobService/JobService/SuperviseJobConsumer.cs
+@@ -20,7 +20,11 @@ public SuperviseJobConsumer(IJobService jobService)
+         public async Task Consume(ConsumeContext<CancelJobAttempt> context)
+         {
+             if (_jobService.TryGetJob(context.Message.JobId, out var handle))
+-                await handle.Cancel(JobCancellationReasons.CancellationRequested).ConfigureAwait(false);
++            {
++                var reason = string.IsNullOrWhiteSpace(context.Message.Reason) ? JobCancellationReasons.CancellationRequested : context.Message.Reason;
++
++                await handle.Cancel(reason).ConfigureAwait(false);
++            }
+         }
+ 
+         public Task Consume(ConsumeContext<GetJobAttemptStatus> context)
+diff --git a/src/MassTransit/JobService/JobStateMachine.cs b/src/MassTransit/JobService/JobStateMachine.cs
+index 4056be058..8f48b24a9 100644
+--- a/src/MassTransit/JobService/JobStateMachine.cs
++++ b/src/MassTransit/JobService/JobStateMachine.cs
+@@ -746,12 +746,13 @@ public static EventActivityBinder<JobSaga> SendJobSlotReleased(this EventActivit
+                 .Then(context =>
+                 {
+                     context.Saga.Faulted = DateTime.UtcNow;
+-                    context.Saga.Reason = reason ?? JobCancellationReasons.CancellationRequested;
++                    context.Saga.Reason = string.IsNullOrWhiteSpace(reason) ? JobCancellationReasons.CancellationRequested : reason;
+                 })
+                 .Publish<JobSaga, T, JobCanceled>(context => new JobCanceledEvent
+                 {
+                     JobId = context.Saga.CorrelationId,
+-                    Timestamp = context.Saga.Faulted.Value
++                    Timestamp = context.Saga.Faulted.Value,
++                    Reason = context.Saga.Reason
+                 });
+         }
+ 

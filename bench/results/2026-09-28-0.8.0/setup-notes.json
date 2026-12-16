@@ -1,0 +1,21 @@
+{
+  "block": {
+    "Date": "Six arms captured 2026-09-28; vector captured 2026-12-16",
+    "Deviations": "Vector used the registered calls against the same corpus pin in a later capture. MCP and library timing and payload use their documented call shapes."
+  },
+  "deviations": [
+    "The first three-CLI-arm capture overwrote streams because suffix replacement dropped the arm name. It was set aside, the storage path fixed and unit-tested, and all three arms captured again; only the second capture is graded.",
+    "The semantic peer first loaded a workspace with 26 of 59 projects failing restore because SDK 9 could not target net10.0. That partial capture was set aside. After the setup-only SDK install and restore, all 59 projects loaded without restore failures.",
+    "The next semantic-peer capture used ambiguous bare type names. It was set aside, the documented symbol chain was corrected to use name paths and unit-tested, and a third capture completed with no tool errors. Only that third capture is graded.",
+    "The setup unlock was used only before the invocations that needed its assets; the runtime install preceded every capture, and the SDK install/restore preceded the final semantic-peer capture. Other arms had already run offline when that setup was repeated.",
+    "Host one-minute load was 10 to 28 during the original captures and fell from 17.23 to 13.88 during the later vector capture.",
+    "Vector used local Milvus storage and the installed Ollama model under a loopback-only network sandbox. An initial capture used a partial index because the peer reported completion while its background build was still running. That capture was set aside. The fresh setup waited for background completion and confirmed 5,626 files and 33,700 chunks before the final capture.",
+    "CLI arms time subprocess wall time and count stdout bytes; MCP arms time tool calls and count text content; the repository-map arm excludes interpreter startup and counts map bytes. These shapes are not directly interchangeable."
+  ],
+  "network_fetched": [
+    {
+      "utc": "2026-09-27T23:03:13Z to 2026-09-27T23:04:31Z",
+      "what": ".NET SDK 10.0.401 installed into the bench root and corpus restore into a bench NuGet cache, to let the semantic peer load all 59 projects without restore failures"
+    }
+  ]
+}

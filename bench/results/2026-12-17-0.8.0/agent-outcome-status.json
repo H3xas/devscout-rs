@@ -1,0 +1,6 @@
+{
+  "round": "2026-12-17-0.8.0",
+  "state": "incomplete",
+  "reason": "One ticket's blind judge used its three registered attempts without a usable verdict.",
+  "replacement_round": "2026-12-18-0.8.0"
+}

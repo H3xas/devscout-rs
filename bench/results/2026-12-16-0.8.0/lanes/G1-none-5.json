@@ -1,0 +1,211 @@
+{
+ "arm": "none",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-16T18:03:15Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-16T18:00:40Z"
+  }
+ ],
+ "base": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+ "context_total": 764989,
+ "diff_sha256": "68a1e86f1e804cedba4f676c19fae9ad24d5a6952297f92ba77c6320a3ac16ea",
+ "ended_at": "2026-12-16T18:03:15Z",
+ "hunks": {
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs": [
+   [
+    49,
+    1
+   ],
+   [
+    50,
+    0
+   ],
+   [
+    86,
+    1
+   ]
+  ]
+ },
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": [
+   "Bash",
+   "Edit",
+   "Glob",
+   "Grep",
+   "Read",
+   "Write"
+  ]
+ },
+ "integrity": {
+  "outside_paths": 3
+ },
+ "lane": "G1-none-5",
+ "output_total": 173,
+ "run": 5,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-16T18:00:40Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "c7de7b1668c9c55cb35ae8481544aef515b8a08f400b176d58c3f4a68c5c5450",
+ "ticket": "G1",
+ "tool_uses": {
+  "Bash": 13,
+  "Edit": 2,
+  "Grep": 1,
+  "Read": 7
+ },
+ "touched_files": [
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs"
+ ],
+ "turns": 20,
+ "usage": [
+  {
+   "cache_creation": 2915,
+   "cache_read": 5207,
+   "context": 8124,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 1388,
+   "cache_read": 8122,
+   "context": 9512,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3606,
+   "cache_read": 9510,
+   "context": 13118,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 4920,
+   "cache_read": 13116,
+   "context": 18038,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 5962,
+   "cache_read": 18036,
+   "context": 24000,
+   "input": 2,
+   "output": 3
+  },
+  {
+   "cache_creation": 3789,
+   "cache_read": 23998,
+   "context": 27789,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3008,
+   "cache_read": 27787,
+   "context": 30797,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 5265,
+   "cache_read": 30795,
+   "context": 36062,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2281,
+   "cache_read": 36060,
+   "context": 38343,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1371,
+   "cache_read": 38341,
+   "context": 39714,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1259,
+   "cache_read": 39712,
+   "context": 40973,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3557,
+   "cache_read": 40971,
+   "context": 44530,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 5035,
+   "cache_read": 44528,
+   "context": 49565,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 1382,
+   "cache_read": 49563,
+   "context": 50947,
+   "input": 2,
+   "output": 3
+  },
+  {
+   "cache_creation": 296,
+   "cache_read": 50945,
+   "context": 51243,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 1276,
+   "cache_read": 51241,
+   "context": 52519,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 241,
+   "cache_read": 52517,
+   "context": 52760,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 4308,
+   "cache_read": 52758,
+   "context": 57068,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 2727,
+   "cache_read": 57066,
+   "context": 59795,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 297,
+   "cache_read": 59793,
+   "context": 60092,
+   "input": 2,
+   "output": 2
+  }
+ ]
+}
