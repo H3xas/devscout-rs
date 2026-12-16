@@ -75,7 +75,16 @@ impl Claim {
         #[cfg(windows)]
         {
             use std::ffi::c_void;
+            use std::os::windows::fs::OpenOptionsExt;
             use std::os::windows::io::AsRawHandle;
+
+            const DELETE: u32 = 0x0001_0000;
+            const FILE_READ_ATTRIBUTES: u32 = 0x80;
+            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+            const FILE_DISPOSITION_INFO_EX: i32 = 21;
+            const FILE_DISPOSITION_DELETE: u32 = 1;
+            const FILE_DISPOSITION_POSIX_SEMANTICS: u32 = 2;
+
             #[link(name = "kernel32")]
             unsafe extern "system" {
                 fn SetFileInformationByHandle(
@@ -85,19 +94,31 @@ impl Claim {
                     size: u32,
                 ) -> i32;
             }
-            // POSIX disposition removes the name while this handle keeps the claim.
-            let flags = 3u32;
+
+            // Windows unlinks the name on closing the deletion handle. Keep the
+            // original handle locked until the caller finishes directory removal.
+            let deletion_handle = File::options()
+                .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(&self.path)?;
+            if !metadata::regular(&deletion_handle.metadata()?)
+                || Identity::opened(&deletion_handle)? != Identity::opened(&self.file)?
+            {
+                return Err(unreadable());
+            }
+            let flags = FILE_DISPOSITION_DELETE | FILE_DISPOSITION_POSIX_SEMANTICS;
             if unsafe {
                 SetFileInformationByHandle(
-                    self.file.as_raw_handle(),
-                    21,
+                    deletion_handle.as_raw_handle(),
+                    FILE_DISPOSITION_INFO_EX,
                     std::ptr::from_ref(&flags).cast(),
-                    4,
+                    size_of::<u32>() as u32,
                 )
             } == 0
             {
                 return Err(io::Error::last_os_error());
             }
+            drop(deletion_handle);
             Ok(())
         }
         #[cfg(not(windows))]
