@@ -43,7 +43,7 @@ fn mapped_with(prefix: &str, files: &[(&str, &str)], exclude: &str) -> Fixture {
 // The shared manifest beside the Git directory, or the private one a root with
 // no `.git` entry publishes under `.scout`.
 fn manifest_path(fx: &Fixture) -> test_process::TestPath {
-    let shared = fx.root.join(".git/scout/manifest.json");
+    let shared = fx.root.join(".git/scout/index/manifest.json");
     if shared.exists() {
         shared
     } else {
@@ -82,10 +82,10 @@ fn record_config_inputs(fx: &Fixture) -> Vec<String> {
 
 // The four artifacts a refused map must leave exactly as the last good one did.
 const INDEX_ARTIFACTS: &[&str] = &[
-    ".git/scout/manifest.json",
-    ".git/scout/index-state.json",
-    ".git/scout/index-digests.json",
-    ".git/scout/graph/graph.json",
+    ".git/scout/index/manifest.json",
+    ".git/scout/index/index-state.json",
+    ".git/scout/index/index-digests.json",
+    ".git/scout/index/graph/graph.json",
 ];
 
 fn artifacts_under(fx: &Fixture, paths: &[&str]) -> Vec<(String, Option<Vec<u8>>)> {
@@ -467,7 +467,11 @@ fn ignored_output_ac_4_unusable_gitdir_file_refuses() {
 
         fx.write(".git", "not a gitdir pointer\n");
         let out = fx.run(&["map", "."]);
-        assert_ignore_query_refused(&out);
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(
+            stdout_of(&out).trim_end(),
+            "error: unreadable worktree metadata"
+        );
         assert_eq!(
             artifacts_under(&fx, plain),
             before,
@@ -513,13 +517,15 @@ fn ignored_output_ac_5_model_discovery_skips_ignored_project_files() {
             "an ignored project file is neither read nor certified"
         );
         let units: serde_json::Value = serde_json::from_str(
-            &fx.read_abs(&fx.root.join(".git/scout/graph/project-units.json")),
+            &fx.read_abs(&fx.root.join(".git/scout/index/graph/project-units.json")),
         )
         .unwrap();
         assert_eq!(units[0]["id"], "src/App.csproj");
         assert_eq!(units.as_array().unwrap().len(), 1);
         assert!(
-            !fx.root.join(".git/scout/graph/rust-crates.json").exists(),
+            !fx.root
+                .join(".git/scout/index/graph/rust-crates.json")
+                .exists(),
             "an ignored Cargo.toml names no package"
         );
     })

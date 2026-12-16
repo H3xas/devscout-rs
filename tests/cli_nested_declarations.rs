@@ -88,7 +88,7 @@ impl Fixture {
 
     fn graph(&self) -> Value {
         serde_json::from_str(
-            &fs::read_to_string(self.repo.join(".git/scout/graph/graph.json")).unwrap(),
+            &fs::read_to_string(self.repo.join(".git/scout/index/graph/graph.json")).unwrap(),
         )
         .unwrap()
     }
@@ -253,7 +253,7 @@ fn nested_declarations_ac_10_old_build_shape_and_broken_pairs_rebuild() {
     test_process::run_test(None, || {
         let f = fresh();
         let cold = f.graph();
-        let dir = f.repo.join(".git/scout/graph");
+        let dir = f.repo.join(".git/scout/index/graph");
         let cache = dir.join("fragments-v65.json");
         let index = dir.join("fragments-index-v65.json");
         let original_cache: Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();

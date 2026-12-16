@@ -274,15 +274,23 @@ fn external_type_hint_ac4_query_recovery_preserves_strict_core_and_reuse() {
         graph.schema_version = GRAPH_SCHEMA_VERSION;
         let text = serde_json::to_string(&graph).unwrap();
         let duplicate = text.replacen("\"defs\":", "\"defs\":[],\"defs\":", 1);
-        fs::write(graph_json_path(&root), duplicate).unwrap();
+        fs::write(graph_json_path(&root).unwrap(), duplicate).unwrap();
         assert!(read_graph(&root).is_none());
         let mut bad: serde_json::Value = serde_json::from_str(&text).unwrap();
         bad["external_type_uses"] = serde_json::json!([{"name":"Absent","file":"Use.cs","line":0}]);
-        fs::write(graph_json_path(&root), serde_json::to_vec(&bad).unwrap()).unwrap();
+        fs::write(
+            graph_json_path(&root).unwrap(),
+            serde_json::to_vec(&bad).unwrap(),
+        )
+        .unwrap();
         assert!(read_graph(&root).unwrap().external_type_uses.is_empty());
         assert!(crate::graph::read_graph_for_reuse(&root).unwrap().is_none());
         bad["defs"][0]["file"] = "../bad.cs".into();
-        fs::write(graph_json_path(&root), serde_json::to_vec(&bad).unwrap()).unwrap();
+        fs::write(
+            graph_json_path(&root).unwrap(),
+            serde_json::to_vec(&bad).unwrap(),
+        )
+        .unwrap();
         assert!(read_graph(&root).is_none());
         assert!(crate::graph::read_graph_for_reuse(&root).is_err());
     })

@@ -137,7 +137,7 @@ impl Fixture {
     }
 
     fn graph(&self) -> serde_json::Value {
-        let text = fs::read_to_string(self.root.join(".git/scout/graph/graph.json"))
+        let text = fs::read_to_string(self.root.join(".git/scout/index/graph/graph.json"))
             .expect("graph.json must exist after map");
         serde_json::from_str(&text).unwrap()
     }

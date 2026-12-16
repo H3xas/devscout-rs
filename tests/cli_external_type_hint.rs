@@ -154,13 +154,15 @@ fn external_type_hint_ac3_stdout_and_exit_shapes_and_other_commands() {
 }
 
 fn graph_value(fx: &Fixture) -> serde_json::Value {
-    serde_json::from_slice(&fs::read(devscout_rs::graph::graph_json_path(&fx.root)).unwrap())
-        .unwrap()
+    serde_json::from_slice(
+        &fs::read(devscout_rs::graph::graph_json_path(&fx.root).unwrap()).unwrap(),
+    )
+    .unwrap()
 }
 
 fn write_graph(fx: &Fixture, value: &serde_json::Value) {
     fs::write(
-        devscout_rs::graph::graph_json_path(&fx.root),
+        devscout_rs::graph::graph_json_path(&fx.root).unwrap(),
         serde_json::to_vec(value).unwrap(),
     )
     .unwrap();
@@ -321,7 +323,7 @@ fn external_type_hint_ac4_incompatible_old_fragments_reextract_then_stay_warm() 
     test_process::run_test(None, || {
         let fx =
             Fixture::new("class Holder { Absent field; void Use<T>() { var a = typeof(T); } }");
-        let graph_path = devscout_rs::graph::graph_json_path(&fx.root);
+        let graph_path = devscout_rs::graph::graph_json_path(&fx.root).unwrap();
         let dir = graph_path.parent().unwrap();
         let cache_path = dir.join("fragments-v65.json");
         let index_path = dir.join("fragments-index-v65.json");

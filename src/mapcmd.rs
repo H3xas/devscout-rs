@@ -367,6 +367,8 @@ fn map_with_extractor(
     // `map` runs over one repository serialize here rather than interleave. The
     // marker follows at once, so the run that holds the lock is the run every
     // other process sees.
+    let store = crate::index_store::IndexStore::resolve(root)?;
+    crate::index_store::cleanup::sweep(&store);
     let mut session = freshness::publish::begin(root)?;
 
     // The prior record is read once, just before the marker replaces it, and
@@ -378,6 +380,8 @@ fn map_with_extractor(
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
+
+    manifest::notice_retired_manifests(&store);
 
     map_locked(root, scope, opts, &mut session, prior_record, reparse).map_err(|error| {
         if session.artifact_writes_started() {
@@ -416,17 +420,16 @@ fn map_locked(
         _ => false,
     };
     session.validate_prior_paths()?;
-    let manifests = manifest::MapManifests::prepare(root)?;
-    let prior_manifest = manifests.prior();
+    let prior_manifest = manifest::read_manifest_for_map(root)?;
     let mut fragment_pair = graph::read_fragment_pair_for_reuse(root)?;
     let compatible = compat::reusable(
         root,
-        manifests.primary(),
+        prior_manifest.as_ref(),
         prior_record.as_ref(),
         fragment_pair.usable,
     )?;
     if !compatible {
-        scope = compat::rebuild_scope(root, scope, prior_manifest)?;
+        scope = compat::rebuild_scope(root, scope, prior_manifest.as_ref())?;
     }
     let prior_mine = prior_mine && compatible;
     let prior_config_inputs: Vec<String> = prior_record
@@ -448,8 +451,8 @@ fn map_locked(
 
     // A cold rebuild can keep curation and carry scoped settings even when its
     // graph has lost certification. Only the owner can carry these rows.
-    let prior_entries: Vec<(String, Value)> = manifests
-        .primary()
+    let prior_entries: Vec<(String, Value)> = prior_manifest
+        .as_ref()
         .filter(|value| session.retains_manifest() && manifest::has_current_paths(value))
         .and_then(|value| value.get("entries"))
         .and_then(Value::as_object)
@@ -649,7 +652,8 @@ fn map_locked(
     // owed enriched-lane record, or a graph this run cannot certify as its own:
     // a graph.json another worktree (or an older build) rewrote is not evidence
     // about this worktree's files, however unchanged the fragments index looks.
-    let graph_on_disk = freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root));
+    let graph_on_disk =
+        freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root).unwrap());
     let graph_trusted = prior_mine
         && prior_record
             .as_ref()
@@ -685,7 +689,7 @@ fn map_locked(
     // never a record certifying a half-written pair.
     session.begin_artifact_writes();
 
-    manifests.publish(&manifest_json)?;
+    manifest::write_manifest_json(root, &manifest_json)?;
 
     let graph_start = Instant::now();
     let outcome = graph::rebuild_with_pair(

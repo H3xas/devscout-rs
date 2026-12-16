@@ -126,7 +126,7 @@ pub fn record(decision: Option<&LaneDecision>, stats: &mut Stats) {
 /// Whether anything sits at the compiler-facts path, checked by presence
 /// alone, never by parsing: an unparseable entry still owes a record.
 pub(crate) fn compiler_facts_artifact_present(root: &Path) -> bool {
-    crate::graph::compiler_facts_json_path(root).exists()
+    crate::graph::compiler_facts_json_path(root).is_ok_and(|p| p.exists())
 }
 
 #[cfg(test)]
@@ -138,7 +138,7 @@ mod tests {
     }
 
     fn plant(dir: &Path, bytes: &[u8]) {
-        let path = crate::graph::compiler_facts_json_path(dir);
+        let path = crate::graph::compiler_facts_json_path(dir).unwrap();
         std::fs::create_dir_all(path.parent().expect("artifact parent")).unwrap();
         std::fs::write(&path, bytes).unwrap();
     }
@@ -179,7 +179,8 @@ mod tests {
             let garbage = scratch_dir("garbage");
             plant(&garbage, b"not json");
             let directory = scratch_dir("directory");
-            std::fs::create_dir_all(crate::graph::compiler_facts_json_path(&directory)).unwrap();
+            std::fs::create_dir_all(crate::graph::compiler_facts_json_path(&directory).unwrap())
+                .unwrap();
             for dir in [&garbage, &directory] {
                 let decision = decide(dir, false);
                 assert!(decision.layer().is_none());

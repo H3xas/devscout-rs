@@ -139,3 +139,11 @@ missing. Exit codes are unchanged. The rest of `audit` is described in the
 The admitted artifact is `compiler-facts-v<N>.json` beside `graph.json`; see
 [Storage](../reference/storage.md). `SCOUT_COMPILER_ENGINE` is described in
 [Environment variables](../reference/environment.md).
+
+## Worktree ownership
+
+Attachments belong to the selected worktree's graph under its Git administrative directory's
+`scout/index/graph/`. Mapping or importing in one worktree leaves other worktrees unchanged.
+After upgrading to worktree-local indexes, map each worktree and regenerate or explicitly
+re-import its attachment inputs there. Legacy shared artifacts are retained and never adopted
+automatically. See [Storage](../reference/storage.md) and [Upgrading](upgrading.md).

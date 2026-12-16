@@ -156,7 +156,12 @@ impl Drop for PausedMap {
 /// Whether another process holds the fixture's map lock. The file is opened
 /// without `create`, so asking never makes a lock file appear.
 pub fn map_lock_is_held(fx: &Fixture) -> bool {
-    let path = fx.root.join(".git").join("scout").join("map.lock");
+    let path = fx
+        .root
+        .join(".git")
+        .join("scout")
+        .join("index")
+        .join("map.lock");
     let file = fs::OpenOptions::new()
         .read(true)
         .write(true)

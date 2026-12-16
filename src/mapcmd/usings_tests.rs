@@ -30,17 +30,19 @@ fn transport_usings_ac_5_changed_snapshot_leaves_marker_and_next_map_recovers() 
             .unwrap();
         });
         assert!(map_repo(&root, &[".".into()], MapOptions::default()).is_err());
-        let record: serde_json::Value =
-            serde_json::from_slice(&fs::read(freshness::record::record_path(&root)).unwrap())
-                .unwrap();
+        let record: serde_json::Value = serde_json::from_slice(
+            &fs::read(freshness::record::record_path(&root).unwrap()).unwrap(),
+        )
+        .unwrap();
         assert_eq!(record["state"], "in-progress");
         let report = map_repo(&root, &[".".into()], MapOptions::default()).unwrap();
         assert!(report.graph_rebuilt);
         let graph = graph::read_graph(&root).unwrap();
         assert_eq!(graph.transport.len(), 1);
-        let record: serde_json::Value =
-            serde_json::from_slice(&fs::read(freshness::record::record_path(&root)).unwrap())
-                .unwrap();
+        let record: serde_json::Value = serde_json::from_slice(
+            &fs::read(freshness::record::record_path(&root).unwrap()).unwrap(),
+        )
+        .unwrap();
         assert_ne!(record["state"], "in-progress");
         assert_eq!(
             record["config_inputs"]["Directory.Build.props"],

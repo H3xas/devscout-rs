@@ -31,7 +31,10 @@ impl RecordFile {
 
 /// Reads the record file once, as bytes.
 pub(crate) fn read_record_file(root: &Path) -> RecordFile {
-    match fs::read(record_path(root)) {
+    let Ok(path) = record_path(root) else {
+        return RecordFile::Unreadable;
+    };
+    match fs::read(path) {
         Ok(bytes) => RecordFile::Bytes(bytes),
         Err(e) if e.kind() == io::ErrorKind::NotFound => RecordFile::Absent,
         Err(_) => RecordFile::Unreadable,
@@ -47,7 +50,7 @@ pub(crate) fn read_record_file(root: &Path) -> RecordFile {
 /// The write or removal error, and an error for an unreadable prior file,
 /// whose bytes are not known.
 pub(crate) fn restore_record(root: &Path, prior: &RecordFile) -> io::Result<()> {
-    let path = record_path(root);
+    let path = record_path(root)?;
     match prior {
         RecordFile::Bytes(bytes) => crate::atomic_file::replace(&path, bytes),
         RecordFile::Absent => match fs::remove_file(&path) {

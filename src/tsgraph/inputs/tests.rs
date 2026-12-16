@@ -137,7 +137,7 @@ fn ts_config_inputs_ac_5_no_inputs_and_no_sidecar_agree() {
         assert!(!sidecar_differs(&temp.0, &TsInputs::default()));
         write_sidecar(&temp.0, Some(&TsInputs::default())).unwrap();
         assert!(
-            !ts_inputs_path(&temp.0).exists(),
+            !ts_inputs_path(&temp.0).unwrap().exists(),
             "no inputs writes no sidecar"
         );
     })
@@ -157,12 +157,12 @@ fn ts_config_inputs_ac_5_a_written_sidecar_agrees_with_the_same_read() {
         assert!(sidecar_differs(&temp.0, &TsInputs::default()));
         write_sidecar(&temp.0, None).unwrap();
         assert!(
-            ts_inputs_path(&temp.0).exists(),
+            ts_inputs_path(&temp.0).unwrap().exists(),
             "no read leaves the sidecar"
         );
         write_sidecar(&temp.0, Some(&TsInputs::default())).unwrap();
         assert!(
-            !ts_inputs_path(&temp.0).exists(),
+            !ts_inputs_path(&temp.0).unwrap().exists(),
             "a read with no inputs removes it"
         );
     })
@@ -183,7 +183,7 @@ fn ts_config_inputs_ac_6_inputs_with_no_sidecar_differ() {
 fn ts_config_inputs_ac_6_a_sidecar_in_another_shape_differs() {
     crate::test_process::run_test(None, || {
         let temp = Temp::new();
-        let path = ts_inputs_path(&temp.0);
+        let path = ts_inputs_path(&temp.0).unwrap();
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let read = inputs(&[("tsconfig.json", "ab")]);
         for bytes in [

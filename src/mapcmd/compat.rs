@@ -19,14 +19,15 @@ pub(super) fn reusable(
     if !fragments_usable {
         return Ok(false);
     }
+    let graph_path = graph::graph_json_path(root)?;
+    let state_dir = freshness::record::state_dir(root)?;
     Ok(match freshness::record::owner_of(root) {
         Some(owner) => record.is_some_and(|r| {
             r.owner == owner
-                && r.artifacts.graph
-                    == freshness::record::ArtifactIdentity::of(&graph::graph_json_path(root))
+                && r.artifacts.graph == freshness::record::ArtifactIdentity::of(&graph_path)
                 && r.artifacts.manifest
                     == freshness::record::ArtifactIdentity::of(
-                        &freshness::record::state_dir(root).join(crate::layout::MANIFEST_FILE),
+                        &state_dir.join(crate::layout::MANIFEST_FILE),
                     )
                 && freshness::record::read_digests(root)
                     .is_some_and(|d| d.generation == r.generation)

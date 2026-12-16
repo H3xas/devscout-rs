@@ -70,7 +70,7 @@ fn non_utf8_paths_ac_1_native_ignore_names_are_exact() {
         let map = fx.run(&["map", "."]);
         assert!(map.status.success(), "{map:?}");
         let manifest: serde_json::Value =
-            serde_json::from_str(&fx.read(".git/scout/manifest.json")).unwrap();
+            serde_json::from_str(&fx.read(".git/scout/index/manifest.json")).unwrap();
         let entries = manifest["entries"].as_object().unwrap();
         assert_eq!(entries.len(), 6);
         assert!(entries.contains_key("tracked.ts"));

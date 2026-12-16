@@ -63,7 +63,10 @@ impl RebuildOutcome {
 /// it. Anything else -- an older version, an unreadable or truncated file --
 /// answers false and costs a rebuild, which is the safe direction.
 pub(crate) fn graph_schema_is_current(root: &Path) -> bool {
-    let Ok(mut file) = fs::File::open(graph_json_path(root)) else {
+    let Ok(path) = graph_json_path(root) else {
+        return false;
+    };
+    let Ok(mut file) = fs::File::open(path) else {
         return false;
     };
     let mut head = [0u8; 64];
@@ -87,9 +90,9 @@ fn write_project_units(
     model: Option<&crate::project::ProjectModel>,
 ) -> io::Result<()> {
     match model {
-        Some(m) => atomic_write_json(&project_units_path(root), &crate::project::graph_units(m)),
+        Some(m) => atomic_write_json(&project_units_path(root)?, &crate::project::graph_units(m)),
         None => {
-            let path = project_units_path(root);
+            let path = project_units_path(root)?;
             match fs::remove_file(&path) {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -106,8 +109,8 @@ fn write_rust_crates(
     crates: Option<&crate::rsgraph::crates::RustCrates>,
 ) -> io::Result<()> {
     match crates {
-        Some(c) => atomic_write_json(&rust_crates_path(root), c),
-        None => match fs::remove_file(rust_crates_path(root)) {
+        Some(c) => atomic_write_json(&rust_crates_path(root)?, c),
+        None => match fs::remove_file(rust_crates_path(root)?) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e),
@@ -214,7 +217,7 @@ pub(crate) fn rebuild_with_pair(
     ts: Option<&crate::tsgraph::TsResolution>,
     pair: FragmentPair,
 ) -> io::Result<RebuildOutcome> {
-    if pair.usable && !changed && graph_json_path(root).exists() && graph_schema_is_current(root) {
+    if pair.usable && !changed && graph_json_path(root)?.exists() && graph_schema_is_current(root) {
         return Ok(RebuildOutcome::NotRebuilt);
     }
 

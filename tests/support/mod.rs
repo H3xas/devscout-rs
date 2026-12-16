@@ -223,7 +223,7 @@ impl Fixture {
     }
 
     pub fn graph_bytes(&self) -> Vec<u8> {
-        let path = graph::graph_json_path(&self.repo);
+        let path = graph::graph_json_path(&self.repo).unwrap();
         fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
     }
 
@@ -232,7 +232,7 @@ impl Fixture {
     }
 
     pub fn artifact_path(&self) -> PathBuf {
-        graph::compiler_facts_json_path(&self.repo)
+        graph::compiler_facts_json_path(&self.repo).unwrap()
     }
 
     /// The first ambiguous `Config.Load()` call's line, read back from a

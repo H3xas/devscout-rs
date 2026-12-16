@@ -144,7 +144,7 @@ fn the_sidecar_differs_unless_both_sides_agree() {
         }];
         assert!(!sidecar_differs(&dir, None));
         assert!(sidecar_differs(&dir, Some(&model)));
-        let path = crate::graph::rust_crates_path(&dir);
+        let path = crate::graph::rust_crates_path(&dir).unwrap();
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, serde_json::to_vec(&model).unwrap()).unwrap();
         assert!(!sidecar_differs(&dir, Some(&model)));
@@ -183,7 +183,7 @@ fn a_rebuild_writes_the_sidecar_and_removes_it_when_no_package_remains() {
             None,
         )
         .unwrap();
-        let path = crate::graph::rust_crates_path(&dir);
+        let path = crate::graph::rust_crates_path(&dir).unwrap();
         assert!(path.exists());
         crate::graph::rebuild_graph(&dir, &files, &fresh, true, None, None).unwrap();
         assert!(!path.exists());

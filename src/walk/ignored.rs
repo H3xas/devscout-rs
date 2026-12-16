@@ -81,16 +81,18 @@ impl Ignored {
             return Ok(Ignored::default());
         }
         let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(root).args([
-            "--no-optional-locks",
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-            "-z",
-            "--",
-        ]);
+        cmd.arg("-C")
+            .arg(crate::repo::git_path(root).as_os_str())
+            .args([
+                "--no-optional-locks",
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+                "-z",
+                "--",
+            ]);
         for spec in query_pathspecs(scope) {
             cmd.arg(spec);
         }
@@ -118,7 +120,7 @@ impl Ignored {
         }
         let output = Command::new("git")
             .arg("-C")
-            .arg(root)
+            .arg(crate::repo::git_path(root).as_os_str())
             .args(["--no-optional-locks", "check-ignore", "--quiet", "--", rel])
             .stdin(Stdio::null())
             .output()

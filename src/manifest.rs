@@ -23,8 +23,8 @@ use std::process::Command;
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
-use crate::layout::{MANIFEST_FILE, SCOUT_DIR};
-use crate::repo::{entry_for, git_common_dir, scout_dir, RegistryEntry, RegistryError};
+use crate::layout::MANIFEST_FILE;
+use crate::repo::{entry_for, scout_dir, RegistryEntry, RegistryError};
 
 // ---------------------------------------------------------------------------
 // Ordered JSON value -- the manifest's actual "schema" (i.e. none). Numbers
@@ -221,18 +221,11 @@ impl Serialize for Value {
 // Manifest path resolution.
 // ---------------------------------------------------------------------------
 
-// The shared, git-common-dir-keyed manifest location when `root` is inside a git
-// repo (worktree-shared: every linked worktree of one repo resolves to the same
-// path), else `legacy_manifest_path(root)`. Kept private deliberately.
-fn manifest_path(root: &Path) -> PathBuf {
-    match git_common_dir(root) {
-        Some(common) => common.join(SCOUT_DIR).join(MANIFEST_FILE),
-        None => legacy_manifest_path(root),
-    }
+fn manifest_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(crate::index_store::directory(root)?.join(MANIFEST_FILE))
 }
 
-/// `<root>/.scout/manifest.json`, still consulted on read so pre-existing
-/// enriched manifests are not orphaned by the shared-path move.
+/// The manifest path of a regular non-Git initialized root.
 pub fn legacy_manifest_path(root: &Path) -> PathBuf {
     scout_dir(root).join(MANIFEST_FILE)
 }
@@ -296,8 +289,8 @@ fn read_json_value(path: &Path) -> Result<Value, ManifestError> {
 }
 
 mod paths;
-pub(crate) use paths::MapManifests;
 pub use paths::{has_current_paths, PATH_ENCODING};
+pub(crate) use paths::{notice_retired_manifests, read_manifest_for_map};
 
 pub(crate) const SETTINGS_PURPOSE: &str = "Application settings";
 const GENERATED_SOURCE: &str = "heuristic";
@@ -337,19 +330,28 @@ fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a 
     (purpose, source)
 }
 
-/// Parses the shared-path manifest if present; else falls back to the legacy
-/// `<root>/.scout/manifest.json` if THAT is present; else `Ok(None)`. A read has
-/// no side effects (no migrate/copy/delete). Returns `Err` on a corrupt file.
+/// Reads the selected manifest. Absence means unmapped.
 pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
-    let path = manifest_path(root);
-    if path.exists() {
-        return read_json_value(&path).map(Some);
+    let path = manifest_path(root).map_err(|e| ManifestError::Io {
+        path: root.to_path_buf(),
+        detail: e.to_string(),
+    })?;
+    read_manifest_at(&path)
+}
+
+fn read_manifest_at(path: &Path) -> Result<Option<Value>, ManifestError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => read_json_value(path).map(Some),
+        Ok(_) => Err(ManifestError::Io {
+            path: path.to_path_buf(),
+            detail: "expected a regular manifest file".into(),
+        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(ManifestError::Io {
+            path: path.to_path_buf(),
+            detail: e.to_string(),
+        }),
     }
-    let legacy = legacy_manifest_path(root);
-    if legacy.exists() {
-        return read_json_value(&legacy).map(Some);
-    }
-    Ok(None)
 }
 
 /// Creates the manifest's parent directory, then writes `value` as 2-space
@@ -358,18 +360,19 @@ pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
 /// half-written `manifest.json`.
 pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
     let json = manifest_json(value)?;
-    write_manifest_json(&manifest_path(root), &json)
+    write_manifest_json(root, &json)
 }
 
 pub(crate) fn manifest_json(value: &Value) -> io::Result<String> {
     serde_json::to_string_pretty(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-fn write_manifest_json(path: &Path, json: &str) -> io::Result<()> {
+pub(crate) fn write_manifest_json(root: &Path, json: &str) -> io::Result<()> {
+    let path = manifest_path(root)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    crate::atomic_file::replace(path, json.as_bytes())
+    crate::atomic_file::replace(&path, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -572,7 +575,7 @@ pub fn find_in_manifest_detailed(
 pub fn git_head(root: &Path) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
-        .arg(root)
+        .arg(crate::repo::git_path(root).as_os_str())
         .args(["rev-parse", "HEAD"])
         .output()
         .ok()?;
