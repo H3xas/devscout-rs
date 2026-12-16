@@ -12,6 +12,115 @@ fn write_file(path: &Path, contents: &str) {
     fs::write(path, contents).expect("write file");
 }
 
+#[test]
+fn cold_map_source_digest_ac4_counts_successful_reads_and_preserves_warm_keys() {
+    crate::test_process::run_test(None, || {
+        use crate::freshness::record::SHA256_CALLS;
+
+        let root = temp_dir("source-digest");
+        let source = "module.ts";
+        fs::write(root.join(source), b"// \xff\nexport const x = 1;\n").unwrap();
+        fs::write(root.join("empty.ts"), []).unwrap();
+
+        let key = -5_779_702_527_319_198_532;
+        let hex = "afca5f2c6fb634bcd67646995889de04cfcef4ed0b4ba7a1fc7e859a0cbb40c4";
+        let mut fragments = graph::OrderedMap::new();
+        let mut prior = HashMap::new();
+        let no_parse = |_: &str, _: &str| None;
+
+        SHA256_CALLS.with(|count| count.set(0));
+        let cold = plan_entry(&root, source, &fragments, &prior, false, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 1);
+        assert_eq!(cold.cache_key, key);
+        assert_eq!(cold.digest.as_deref(), Some(hex));
+        assert!(!cold.retain_prior);
+
+        fragments.insert(source.into(), key);
+        prior.insert(
+            source.into(),
+            Value::object(vec![
+                ("mtime", Value::number(key)),
+                ("source", Value::string("ast")),
+            ]),
+        );
+        let warm = plan_entry(&root, source, &fragments, &prior, true, &|_, _| {
+            panic!("warm fragment should skip the parser")
+        });
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 2);
+        assert_eq!(warm.cache_key, key);
+        assert_eq!(warm.digest.as_deref(), Some(hex));
+        assert!(warm.retain_prior);
+
+        let empty = plan_entry(&root, "empty.ts", &fragments, &prior, true, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
+        assert_eq!(empty.cache_key, -2_039_914_840_885_289_964);
+        assert_eq!(
+            empty.digest.as_deref(),
+            Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        );
+
+        fs::remove_file(root.join(source)).unwrap();
+        let missing = plan_entry(&root, source, &fragments, &prior, true, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
+        assert_eq!(missing.cache_key, 0);
+        assert_eq!(missing.digest, None);
+        assert!(!missing.retain_prior);
+    })
+}
+
+#[test]
+fn cold_map_extraction_ac1_only_evaluates_fallback_for_the_manifest_winner() {
+    crate::test_process::run_test(None, || {
+        let root = temp_dir("fallback-purpose");
+        let with_ast = "namespace Fixture; class Anchor {}";
+        let without_ast = "// a fallback purpose\n";
+        write_file(&root.join("anchor.cs"), with_ast);
+        write_file(&root.join("empty.cs"), without_ast);
+        write_file(&root.join("curated.cs"), without_ast);
+        write_file(&root.join("appsettings.json"), "{}");
+        let key = hashkey::cache_key(&freshness::record::sha256_bytes(without_ast.as_bytes()));
+        let fragments = graph::OrderedMap::new();
+        let prior = HashMap::from([(
+            "curated.cs".into(),
+            Value::object(vec![
+                ("mtime", Value::number(key)),
+                ("source", Value::string("agent")),
+                ("purpose", Value::string("A curated purpose")),
+            ]),
+        )]);
+        let parsers = std::sync::atomic::AtomicUsize::new(0);
+        let reparse = |rel: &str, text: &str| {
+            parsers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            dispatch::reparse(rel, text)
+        };
+        let plan = |rel| plan_entry(&root, rel, &fragments, &prior, false, &reparse);
+
+        FALLBACK_PURPOSE_CALLS.with(|count| count.set(0));
+        let ast = plan("anchor.cs");
+        assert!(ast.parsed.is_some());
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 0);
+
+        let fallback = plan("empty.cs");
+        assert!(fallback.parsed.is_some());
+        assert_eq!(
+            fallback.heuristic,
+            walk::default_purpose_detailed_in(without_ast).text
+        );
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+
+        let curated = plan("curated.cs");
+        assert!(curated.parsed.is_some());
+        assert!(curated.retain_prior);
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+
+        let settings = plan("appsettings.json");
+        assert!(settings.parsed.is_none());
+        assert_eq!(settings.heuristic, manifest::SETTINGS_PURPOSE);
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+        assert_eq!(parsers.load(std::sync::atomic::Ordering::Relaxed), 3);
+    })
+}
+
 // -- is_within_scope --------------------------------------------------
 
 #[test]
@@ -212,6 +321,50 @@ fn ts_purpose_upgrades_from_heuristic_and_then_reuses_unchanged() {
         assert_eq!(
             second.parsed_ast, 1,
             "reused ast-source TS entry still counts as ast on an unchanged rerun"
+        );
+    })
+}
+
+#[test]
+fn changed_source_downgrades_a_curated_purpose() {
+    crate::test_process::run_test(None, || {
+        let root = temp_dir("changed-curated-purpose");
+        let source = "module.ts";
+        let original = "export function original() {}\n";
+        write_file(&root.join(source), original);
+        let key = hashkey::cache_key(&freshness::record::sha256_bytes(original.as_bytes()));
+        let curated = Value::object(vec![
+            ("mtime", Value::number(key)),
+            ("source", Value::string("agent")),
+            ("purpose", Value::string("Curated module")),
+        ]);
+        manifest::write_manifest(
+            &root,
+            &Value::object(vec![
+                ("path_encoding", Value::string(manifest::PATH_ENCODING)),
+                ("scoped_dirs", Value::array(vec![])),
+                ("entries", Value::object(vec![(source, curated)])),
+            ]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            map_repo(&root, &[], MapOptions::default())
+                .unwrap()
+                .preserved,
+            1
+        );
+        write_file(&root.join(source), "export function changed() {}\n");
+        let changed = map_repo(&root, &[], MapOptions::default()).unwrap();
+
+        assert_eq!(changed.preserved, 0);
+        assert_eq!(changed.downgraded, 1);
+        let manifest = manifest::read_manifest(&root).unwrap().unwrap();
+        let entry = manifest.get("entries").unwrap().get(source).unwrap();
+        assert_eq!(entry.get("source").and_then(Value::as_str), Some("ast"));
+        assert_eq!(
+            entry.get("purpose").and_then(Value::as_str),
+            Some("function changed")
         );
     })
 }

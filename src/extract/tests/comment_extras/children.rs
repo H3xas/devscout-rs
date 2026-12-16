@@ -1,4 +1,6 @@
-use super::super::super::text::{named_children, semantic_children, ChildMode};
+use super::super::super::text::{
+    named_children, semantic_child, semantic_children, ChildMode, SEMANTIC_CHILD_VISITS,
+};
 use super::insertion::parsed;
 
 #[test]
@@ -67,5 +69,37 @@ fn extractor_comment_extras_ac_1_error_fallback() {
             pending.extend(all);
         }
         assert!(found, "{source}");
+    }
+}
+
+#[test]
+fn cold_map_extraction_ac1_indexed_children_visit_only_the_required_prefix() {
+    for (suffix, source) in [
+        ("cs", "class C { void M() { F(/*a*/1, 2, 3, 4); } }"),
+        ("cs", "class C { void M() { F(/*a*/1, @, 3); } }"),
+        ("ts", "f(/*a*/a, b, c);"),
+        ("rs", "fn f(){ g(/*a*/1, 2, 3); }"),
+    ] {
+        let tree = parsed(source, suffix);
+        let mut pending = vec![tree.root_node()];
+        while let Some(node) = pending.pop() {
+            for mode in [ChildMode::Named, ChildMode::All] {
+                let raw = match mode {
+                    ChildMode::Named => named_children(node),
+                    ChildMode::All => raw_children(node),
+                };
+                let semantic = semantic_children(node, mode);
+                for index in [0, 1, semantic.len()] {
+                    let expected = semantic.get(index).copied();
+                    let visits = expected.map_or(raw.len(), |selected| {
+                        raw.iter().position(|child| *child == selected).unwrap() + 1
+                    });
+                    SEMANTIC_CHILD_VISITS.with(|count| count.set(0));
+                    assert_eq!(semantic_child(node, index, mode), expected);
+                    assert_eq!(SEMANTIC_CHILD_VISITS.with(std::cell::Cell::get), visits);
+                }
+            }
+            pending.extend(raw_children(node));
+        }
     }
 }

@@ -240,5 +240,17 @@ pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+    #[cfg(test)]
+    JSON_SERIALIZATIONS.with(|stats| {
+        if let Some((passes, size)) = stats.get() {
+            stats.set(Some((passes + 1, size + bytes.len())));
+        }
+    });
     atomic_write_bytes(path, &bytes)
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static JSON_SERIALIZATIONS: std::cell::Cell<Option<(usize, usize)>> =
+        const { std::cell::Cell::new(None) };
 }
