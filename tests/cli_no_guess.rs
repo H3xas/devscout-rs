@@ -337,6 +337,7 @@ fn no_guess_leaves_a_test_file_reached_by_an_extension_call_and_drops_one_reache
             "tests for App.Core.Counter  0 files (showing 0)\nno test references found\n\
          hint (file name only, not a test reference):\n\
          \x20 Tests/CounterTests.cs  references App.Other.Widget\n\
+         index coverage: not indexed: an attribute, an `is` or `as` test, an array creation, a `using static` import; an empty answer does not mean that the symbol is unused\n\
          next: devscout impact Core/Targets.cs\n",
             "nothing but a scored guess reached this symbol from a test file, so the \
          zero case stands -- and `Tests/CounterTests.cs` is named after `Counter`, \

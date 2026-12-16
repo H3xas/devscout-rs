@@ -6,8 +6,9 @@ use std::collections::HashSet;
 use super::dispatch::{self, ParsedFile};
 use super::{MapReport, PlanEntry};
 use crate::freshness::relevance::is_within_scope;
-use crate::index_coverage::{one_line, IndexCoverage};
+use crate::index_coverage::IndexCoverage;
 use crate::manifest::Value;
+use crate::repo_path::human_path;
 
 impl MapReport {
     /// The one-line `out` string `devscout map` reports. On a genuinely scoped
@@ -41,7 +42,7 @@ impl MapReport {
     }
 
     fn folders(&self) -> String {
-        let folders: Vec<String> = self.scope.iter().map(|dir| one_line(dir)).collect();
+        let folders: Vec<String> = self.scope.iter().map(|dir| human_path(dir)).collect();
         folders.join(", ")
     }
 

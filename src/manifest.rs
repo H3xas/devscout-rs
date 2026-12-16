@@ -261,13 +261,17 @@ impl fmt::Display for ManifestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ManifestError::Io { path, detail } => {
-                write!(f, "failed to read manifest at {}: {detail}", path.display())
+                write!(
+                    f,
+                    "failed to read manifest at {}: {detail}",
+                    crate::printable::path(path)
+                )
             }
             ManifestError::InvalidJson { path, detail } => {
                 write!(
                     f,
                     "manifest at {} is not valid JSON: {detail}",
-                    path.display()
+                    crate::printable::path(path)
                 )
             }
         }
@@ -331,6 +335,8 @@ fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a 
 
 /// Reads the selected manifest. Absence means unmapped.
 pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
+    #[cfg(test)]
+    tests::READS.with(|reads| reads.set(reads.get() + 1));
     let path = manifest_path(root).map_err(|e| ManifestError::Io {
         path: root.to_path_buf(),
         detail: e.to_string(),
@@ -367,11 +373,7 @@ pub(crate) fn manifest_json(value: &Value) -> io::Result<String> {
 }
 
 pub(crate) fn write_manifest_json(root: &Path, json: &str) -> io::Result<()> {
-    let path = manifest_path(root)?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    crate::atomic_file::replace(&path, json.as_bytes())
+    crate::index_store::replace(&manifest_path(root)?, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -443,23 +445,19 @@ struct Scored {
 }
 
 /// AND across whitespace-split, lowercased tokens over `path + ' ' + purpose`;
-/// no all-token match falls back to ANY-token matches, best hit first.
-///
-/// Reads every entry's inbound-edge count at 0 -- see `find_in_manifest_detailed`.
+/// else ANY-token matches, best hit first. Every inbound-edge count reads 0,
+/// see `find_in_manifest_detailed`.
 pub fn find_in_manifest(root: &Path, query: &str) -> Result<Vec<FindHit>, FindError> {
     Ok(find_in_manifest_detailed(root, query, &HashMap::new())?.hits)
 }
 
 /// `find_in_manifest_detailed`'s return shape: the hits plus which pool
 /// answered.
-#[derive(Default)]
 pub struct FindResult {
     /// The hits value.
     pub hits: Vec<FindHit>,
     /// The fallback value.
     pub fallback: bool,
-    /// What the last `map` left out, from the same manifest read.
-    pub(crate) coverage: crate::index_coverage::IndexCoverage,
 }
 
 /// Same search as `find_in_manifest`, plus WHICH pool answered: `fallback: true`
@@ -492,26 +490,33 @@ pub fn find_in_manifest_detailed(
     query: &str,
     inbound: &HashMap<String, usize>,
 ) -> Result<FindResult, FindError> {
-    let Some(manifest) = read_manifest(root)? else {
-        return Ok(FindResult::default());
-    };
+    find_in(read_manifest(root)?.as_ref(), query, inbound)
+}
 
-    let query = query.to_lowercase();
-    let tokens: Vec<&str> = query.split_whitespace().collect();
-    let coverage = crate::index_coverage::IndexCoverage::from_manifest(&manifest);
-    if tokens.is_empty() {
+/// [`find_in_manifest_detailed`] over a manifest that the caller already read.
+pub(crate) fn find_in(
+    manifest: Option<&Value>,
+    query: &str,
+    inbound: &HashMap<String, usize>,
+) -> Result<FindResult, FindError> {
+    let tokens: Vec<String> = query
+        .to_lowercase()
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+    let Some(manifest) = manifest.filter(|_| !tokens.is_empty()) else {
         return Ok(FindResult {
-            coverage,
-            ..Default::default()
+            hits: Vec::new(),
+            fallback: false,
         });
-    }
+    };
 
     let entries = manifest
         .get("entries")
         .and_then(Value::as_object)
         .ok_or(FindError::EntriesNotObject)?;
 
-    if !has_current_paths(&manifest) {
+    if !has_current_paths(manifest) {
         return Err(FindError::InvalidPathEncoding);
     }
 
@@ -521,11 +526,11 @@ pub fn find_in_manifest_detailed(
             let (purpose, source) = effective_purpose(path, e);
             let hay = format!(
                 "{} {}",
-                crate::repo_path::human_path(path),
+                crate::repo_path::search_path(path),
                 purpose.unwrap_or("")
             )
             .to_lowercase();
-            let hits = tokens.iter().filter(|t| hay.contains(**t)).count();
+            let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
             Scored {
                 path: path.clone(),
                 purpose: purpose.map(String::from),
@@ -555,11 +560,7 @@ pub fn find_in_manifest_detailed(
             source: s.source.clone(),
         })
         .collect();
-    Ok(FindResult {
-        hits,
-        fallback,
-        coverage,
-    })
+    Ok(FindResult { hits, fallback })
 }
 
 // ---------------------------------------------------------------------------
@@ -623,4 +624,4 @@ mod atomic_write_tests;
 mod test_support;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

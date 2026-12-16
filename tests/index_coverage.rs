@@ -47,6 +47,23 @@ fn text_of(fx: &Fixture, args: &[&str]) -> String {
     stdout_of(&fx.run(args))
 }
 
+// An empty answer also lists the uses that the index does not record, after
+// what the map left out.
+fn notes_starting(out: &str, note: &str) -> usize {
+    out.lines()
+        .filter_map(|line| line.strip_prefix(note))
+        .filter(|rest| rest.is_empty() || rest.starts_with("; not indexed: "))
+        .count()
+}
+
+fn left_out(answer: &Value) -> Value {
+    let mut coverage = answer["indexCoverage"].clone();
+    if let Some(coverage) = coverage.as_object_mut() {
+        coverage.remove("unindexedCallShapes");
+    }
+    coverage
+}
+
 #[test]
 fn index_coverage_ac_3_map_counts_by_type() {
     crate::test_process::run_test(None, || {
@@ -78,9 +95,11 @@ fn index_coverage_ac_3_empty_answer_carries_the_note() {
             &["find", "NoSuchName"],
         ] {
             let out = text_of(&fx, args);
-            let notes = out.lines().filter(|line| *line == NOTE).count();
-            assert_eq!(notes, 1, "{args:?}: {out}");
-            let after = out.lines().skip_while(|line| *line != NOTE).nth(1);
+            assert_eq!(notes_starting(&out, NOTE), 1, "{args:?}: {out}");
+            let after = out
+                .lines()
+                .skip_while(|line| !line.starts_with(NOTE))
+                .nth(1);
             assert!(after.is_none_or(|l| l.starts_with("next: ")), "{out}");
         }
         // An answer with rows is not in doubt, so it stays as it was.
@@ -131,7 +150,7 @@ fn index_coverage_ac_3_json_counts() {
                 let text = text_of(&fx, &[verb, seed, "--json"]);
                 let answer: Value = serde_json::from_str(&text).unwrap();
                 assert_eq!(
-                    answer["indexCoverage"],
+                    left_out(&answer),
                     json!({ "unreadFiles": counts }),
                     "{verb} {seed}: {text}"
                 );
@@ -167,12 +186,12 @@ fn index_coverage_ac_3_plain_repository_is_unchanged() {
             .read(".git/scout/index/manifest.json")
             .contains("\"coverage\""));
         for args in [
-            &["refs", "WidgetImpl"][..],
-            &["refs", "WidgetImpl", "--json"],
+            &["refs", "IWidget"][..],
+            &["refs", "IWidget", "--json"],
             &["refs", "NoSuchName"],
             &["refs", "NoSuchName", "--json"],
             &["find", "NoSuchName"],
-            &["impact", "WidgetImpl"],
+            &["impact", "IWidget"],
         ] {
             let out = text_of(&fx, args);
             assert!(!out.contains("index coverage"), "{args:?}: {out}");
@@ -198,7 +217,7 @@ fn index_coverage_ac_3_partial_marker_is_separate() {
         assert!(card.get("referenceCoverage").is_some(), "{card}");
         assert!(card.get("indexCoverage").is_some(), "{card}");
         // A page can call C# code and no TypeScript class.
-        assert!(!text_of(&fx, &["refs", "Card"]).contains("index coverage"));
+        assert!(!text_of(&fx, &["refs", "Card"]).contains(".cshtml"));
     })
 }
 
@@ -255,8 +274,7 @@ fn index_coverage_ac_4_scoped_answer_names_folders() {
             &["refs", "NoSuchName"],
         ] {
             let out = text_of(&fx, args);
-            let notes = out.lines().filter(|line| *line == ONLY_SRC).count();
-            assert_eq!(notes, 1, "{args:?}: {out}");
+            assert_eq!(notes_starting(&out, ONLY_SRC), 1, "{args:?}: {out}");
         }
         text_of(&fx, &["map", "."]);
         let out = text_of(&fx, &["refs", "Svc.Run"]);
@@ -311,7 +329,7 @@ fn index_coverage_ac_4_json_scope() {
             for seed in ["Svc", "NoSuchName"] {
                 let answer = json_of(&fx, &[verb, seed, "--json"]);
                 assert_eq!(
-                    answer["indexCoverage"],
+                    left_out(&answer),
                     json!({ "scope": ["src", "docs"] }),
                     "{verb} {seed}"
                 );

@@ -1,4 +1,5 @@
 use crate::graph;
+use crate::printable::inline;
 use crate::query;
 
 use super::blocks::rle;
@@ -27,7 +28,7 @@ fn bus_origin_suffix(bus_only: bool, origin: Option<&query::BusOrigin>) -> Strin
     match origin {
         Some(o) => format!(
             " ({BUS_HOP_UNVERIFIED}: message={} handler={} handlerFile={})",
-            o.message,
+            inline(&o.message),
             crate::repo_path::human_identifier(&o.to),
             crate::repo_path::human_path(&o.to_file)
         ),
@@ -320,7 +321,7 @@ fn render_imported_block(
         imported.affected,
         imported.rows.len(),
         imported.dropped,
-        provenance.id
+        inline(&provenance.id)
     )];
     out.push("file  hop  repo  via".to_string());
     for r in &imported.rows {
@@ -328,8 +329,8 @@ fn render_imported_block(
             "{}  {}  {}  {}",
             crate::repo_path::human_path(&r.file),
             r.hop,
-            r.repo,
-            r.imported_kind
+            inline(&r.repo),
+            inline(&r.imported_kind)
         ));
     }
     out.join("\n")

@@ -353,10 +353,9 @@ fn deep_csharp_ac_5_empty_answer_carries_the_note() {
         }
         let out = stdout_of(&fx.run(&["refs", "Near", "--json"]));
         let answer: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(
-            answer["indexCoverage"],
-            json!({ "skippedFiles": ["src/Parentheses.cs"], "skippedFileCount": 1 })
-        );
+        let coverage = &answer["indexCoverage"];
+        assert_eq!(coverage["skippedFiles"], json!(["src/Parentheses.cs"]));
+        assert_eq!(coverage["skippedFileCount"], 1);
     })
 }
 
@@ -391,7 +390,7 @@ fn deep_csharp_ac_5_a_repaired_file_is_indexed() {
         assert!(!map(&fx).contains("skipped"));
         assert!(deep.is_indexed(&graph(&fx)));
         let out = stdout_of(&fx.run(&["refs", "Near"]));
-        assert!(!out.contains("index coverage"), "{out}");
+        assert!(!out.contains("skipped"), "{out}");
     })
 }
 

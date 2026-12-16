@@ -36,7 +36,7 @@
 // has NUMERICALLY MEANINGLESS `mtime` values by wall-clock standards, by design.
 // Collision risk (two distinct files' 8-byte SHA-256 prefixes colliding) is
 // astronomically below any concern for a reuse cache key, which this is -- not a
-// content-addressing guarantee. See `hashkey::cache_key`.
+// content-addressing guarantee. See `content_key::cache_key`.
 //
 // ## Parallel extraction determinism
 //
@@ -70,9 +70,11 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
+use crate::content_key;
 use crate::freshness;
 use crate::graph::{self, GraphFile};
 use crate::index_coverage::IndexCoverage;
+use crate::index_store::{self, with_map_command};
 use crate::manifest::{self, Value};
 use crate::project;
 use crate::repo;
@@ -80,44 +82,6 @@ use crate::walk;
 
 fn io_err<E: std::fmt::Display>(e: E) -> io::Error {
     io::Error::other(e.to_string())
-}
-
-// ---------------------------------------------------------------------------
-// Content-hash cache key (see module header).
-// ---------------------------------------------------------------------------
-
-mod hashkey {
-    // First 8 bytes of the file's SHA-256 digest, big-endian, as an i64 -- used
-    // as an opaque reuse-cache key. Freshness uses the full digest.
-    pub fn cache_key(digest: &[u8; 32]) -> i64 {
-        i64::from_be_bytes(digest[0..8].try_into().expect("sha256 digest is 32 bytes"))
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        use crate::freshness::record::sha256_bytes;
-
-        #[test]
-        fn same_bytes_produce_the_same_key() {
-            crate::test_process::run_test(None, || {
-                assert_eq!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"hello"))
-                );
-            })
-        }
-
-        #[test]
-        fn different_bytes_produce_different_keys() {
-            crate::test_process::run_test(None, || {
-                assert_ne!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"world"))
-                );
-            })
-        }
-    }
 }
 
 // `MapOptions` lives in its own sibling file, `mapcmd/options.rs` -- this
@@ -294,7 +258,7 @@ fn plan_entry(
         };
     };
     let digest = freshness::record::sha256_bytes(&bytes);
-    let cache_key = hashkey::cache_key(&digest);
+    let cache_key = content_key::cache_key(&digest);
     // The fragments cache is keyed on this same value, so a cache entry can
     // only be reused when it describes these bytes.
     let fragment_ok = !dispatch::is_graph_source(rel) || graph_index.get(rel) == Some(&cache_key);
@@ -372,14 +336,14 @@ fn map_with_extractor(
     // other process sees.
     let store = crate::index_store::IndexStore::resolve(root)?;
     crate::index_store::cleanup::sweep(&store);
-    let mut session = freshness::publish::begin(root)?;
+    let mut session = freshness::publish::begin(root).map_err(with_map_command)?;
 
     // The prior record is read once, just before the marker replaces it, and
     // that one read decides how much of the previous run this one may reuse.
     // The marker lands before the HEAD read, the status read and the walk, so a
     // query, the read hook or `export` running beside any of them sees a map in
     // progress rather than the prior publication.
-    let prior_record = match session.mark_in_progress()? {
+    let prior_record = match session.mark_in_progress().map_err(with_map_command)? {
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
@@ -387,6 +351,7 @@ fn map_with_extractor(
     manifest::notice_retired_manifests(&store);
 
     map_locked(root, scope, opts, &mut session, prior_record, reparse).map_err(|error| {
+        let error = with_map_command(error);
         if session.artifact_writes_started() {
             return io::Error::new(
                 error.kind(),
@@ -768,11 +733,7 @@ fn map_locked(
         session.write_digests(&digests)?;
     }
     let flag = repo::scout_dir(root).join("refresh-needed");
-    match fs::remove_file(flag) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    index_store::remove(&flag)?;
 
     // Readers can trust the generation only after every artifact write.
     if session.owner().is_some() {

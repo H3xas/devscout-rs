@@ -117,11 +117,11 @@ pub(crate) fn list_map_files_and_unread(
     root: &Path,
     dirs: &[String],
     ignored: &Ignored,
-) -> io::Result<(Vec<String>, BTreeMap<String, u64>)> {
+) -> io::Result<(Vec<String>, BTreeMap<&'static str, u64>)> {
     let seen = list_matching_files(root, dirs, ignored, |path| {
         is_map_file(path) || unread_extension(path.bytes()).is_some()
     })?;
-    let mut unread: BTreeMap<String, u64> = BTreeMap::new();
+    let mut unread: BTreeMap<&'static str, u64> = BTreeMap::new();
     let mut counted = HashSet::new();
     let mut files = Vec::with_capacity(seen.len());
     for file in seen {
@@ -131,7 +131,7 @@ pub(crate) fn list_map_files_and_unread(
         {
             // Scopes can overlap, and a file counts once.
             Some(ext) if !counted.contains(&file) => {
-                *unread.entry(ext.to_string()).or_default() += 1;
+                *unread.entry(ext).or_default() += 1;
                 counted.insert(file);
             }
             Some(_) => {}

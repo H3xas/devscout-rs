@@ -15,7 +15,7 @@ pub(super) fn inbound_blocks(out: &mut Vec<String>, tables: &query::TsTables<que
                 "{}:{}  {kind}{}",
                 crate::repo_path::human_path(&r.file),
                 r.line,
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         });
     }
@@ -32,7 +32,7 @@ pub(super) fn outbound_blocks(out: &mut Vec<String>, tables: &query::TsTables<qu
                 crate::repo_path::human_path(&r.file),
                 r.line,
                 crate::repo_path::human_identifier(&r.to),
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         });
     }
@@ -43,7 +43,7 @@ pub(super) fn compact_blocks<R>(
     direction: &str,
     tables: &query::TsTables<R>,
     file_of: fn(&R) -> &str,
-    line_of: fn(&R) -> usize,
+    line_of: fn(&R) -> String,
 ) {
     for (kind, table) in tables.named() {
         compact_block(
@@ -51,7 +51,7 @@ pub(super) fn compact_blocks<R>(
             &format!("{direction}:{kind}"),
             Some(table),
             file_of,
-            |r| line_of(r).to_string(),
+            line_of,
         );
     }
 }

@@ -129,13 +129,14 @@ fn with_csharp_source(path: &str, print: impl FnOnce(&str) + Send) {
         eprintln!("{message}");
         process::exit(EXIT_FAILURE);
     };
+    let shown = crate::printable::inline(path);
     let source = fs::read_to_string(path)
-        .unwrap_or_else(|err| refuse(format!("failed to read {path}: {err}")));
+        .unwrap_or_else(|err| refuse(format!("failed to read {shown}: {err}")));
     if let Err(too_deep) = depth::check_source(&source) {
-        refuse(format!("{path}: {too_deep}"));
+        refuse(format!("{shown}: {too_deep}"));
     }
     if let Err(err) = depth::on_large_stack(|| print(&source)) {
-        refuse(format!("{path}: {err}"));
+        refuse(format!("{shown}: {err}"));
     }
 }
 

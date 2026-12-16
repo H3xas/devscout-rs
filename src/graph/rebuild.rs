@@ -91,14 +91,7 @@ fn write_project_units(
 ) -> io::Result<()> {
     match model {
         Some(m) => atomic_write_json(&project_units_path(root)?, &crate::project::graph_units(m)),
-        None => {
-            let path = project_units_path(root)?;
-            match fs::remove_file(&path) {
-                Ok(()) => Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(e),
-            }
-        }
+        None => crate::index_store::remove(&project_units_path(root)?),
     }
 }
 
@@ -110,11 +103,7 @@ fn write_rust_crates(
 ) -> io::Result<()> {
     match crates {
         Some(c) => atomic_write_json(&rust_crates_path(root)?, c),
-        None => match fs::remove_file(rust_crates_path(root)?) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        },
+        None => crate::index_store::remove(&rust_crates_path(root)?),
     }
 }
 

@@ -279,3 +279,41 @@ fn query_graph_parse_ac2_transient_replacement_cannot_certify_the_wrong_graph() 
         );
     })
 }
+
+// One check covers a batch while nothing moves. A line that shows a changed file
+// repeats it once, and so states the freshness that a single call would state.
+#[test]
+fn batch_verb_ac_5_a_changed_file_opens_the_validation_again() {
+    crate::test_process::run_test(None, || {
+        let edited = "// above\n";
+        for args in [
+            &["refs", "Widget", "--json"][..],
+            &["read", "Widget", "--json"],
+            &["impact", "Widget", "--json"],
+            &["tests", "Widget", "--json"],
+            &["find", "Widget"],
+        ] {
+            let root = fresh_git_mapped_root();
+            session::reset_loads();
+            let mode = session::enter_batch();
+            let call = || {
+                query_call(
+                    &root,
+                    &args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>(),
+                )
+            };
+            let first = call();
+            assert_eq!(call(), first, "{args:?}");
+            assert_eq!(session::loads().validations, 1, "{args:?}");
+
+            std::fs::write(root.join("Widget.cs"), format!("{edited}{WIDGET_CS}")).unwrap();
+            let after = call();
+            assert_eq!(call(), after, "{args:?}");
+            assert_eq!(session::loads().validations, 2, "{args:?}");
+            assert_eq!(session::loads().graph_reads, 1, "{args:?}");
+            drop(mode);
+            assert_eq!(after, call(), "{args:?}: the single call");
+            assert!(after.stderr.contains("is stale"), "{args:?}: {after:?}");
+        }
+    })
+}

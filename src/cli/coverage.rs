@@ -6,14 +6,14 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject, SymbolKind};
 use crate::query;
 use crate::render;
 use crate::usage::TESTS_USAGE;
 
 use super::answer::{
     ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
-    with_next_trailer,
+    no_symbol_text, with_next_trailer,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::root::{require_graph, require_repo};
@@ -45,6 +45,8 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
         Err(e) => return e,
     };
     let index = session::index(&root, &g, index_options(args));
+    // One cache for the whole answer, so its sections read a file once.
+    let mut cache = query::LineCache::for_index(&index);
 
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer
     // narrows one candidate of an ambiguous seed, and `--pick all` answers
@@ -52,11 +54,11 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
     let answer = match (pick, query::build_tests_model(&index, q)) {
         (Some(pick), query::TestsResult::MemberAmbiguous(candidates)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_members(q, &candidates),
+                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
                 pick,
                 json,
                 TESTS_USAGE,
-                |picked| tests_candidate_out(&index, q, json, compact, picked),
+                |picked| tests_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
@@ -65,19 +67,28 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
         }
         (Some(pick), query::TestsResult::Ambiguous(ids)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids),
+                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
                 pick,
                 json,
                 TESTS_USAGE,
-                |picked| tests_candidate_out(&index, q, json, compact, picked),
+                |picked| tests_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
                 Err(e) => return e,
             }
         }
-        (_, result) => tests_answer(&index, q, json, compact, result),
+        (_, result) => tests_answer(
+            &index,
+            q,
+            json,
+            compact,
+            named_kind(&index, q),
+            result,
+            &mut cache,
+        ),
     };
+    session::settle(&root, &cache);
     finish_query(&root, "tests", q, start, json, &index.coverage, answer)
 }
 
@@ -90,8 +101,34 @@ fn tests_candidate_out(
     json: bool,
     compact: bool,
     picked: &query::PickedSeed,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
-    tests_answer(index, q, json, compact, query::pick_tests(index, picked))
+    let result = query::pick_tests(index, picked);
+    tests_answer(
+        index,
+        q,
+        json,
+        compact,
+        picked_kind(index, picked),
+        result,
+        cache,
+    )
+}
+
+/// Whether `seed` names a type or a function, for a verb that answers a member
+/// as its declaring type.
+pub(crate) fn named_kind(index: &query::GraphIndex, seed: &str) -> SymbolKind {
+    query::declaration_named(index, seed).map_or(SymbolKind::Any, |declared| {
+        SymbolKind::of_declaration(&declared.kind)
+    })
+}
+
+/// [`named_kind`] of a `--pick` candidate.
+pub(crate) fn picked_kind(index: &query::GraphIndex, picked: &query::PickedSeed) -> SymbolKind {
+    match picked {
+        query::PickedSeed::Type(id) => named_kind(index, id),
+        query::PickedSeed::Member(_) => SymbolKind::Any,
+    }
 }
 
 // The rendering AND telemetry facts for a `tests` answer.
@@ -100,27 +137,32 @@ fn tests_answer(
     q: &str,
     json: bool,
     compact: bool,
+    kind: SymbolKind,
     result: query::TestsResult,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     match result {
         query::TestsResult::NotFound => {
-            let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::TestsResult::Ambiguous(ids) => {
             let count = ids.len();
-            let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let (code, out) = ambiguous_candidates_out(index, q, &ids, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::TestsResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
-            let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let (code, out) = member_ambiguous_out(&index.root, q, &candidates, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::TestsResult::Resolved(model) => {
+            let format = query::Format::of(json, compact);
+            let shown = model.shown_files(format);
             let count = model.rows.len();
             let next = query::tests_next(index, &model);
+            session::compare_shown(&index.root, cache, format, &shown, &next);
             let out = if json {
                 query::json::tests_model_to_json_with_next(&model, &next)
             } else if compact {
@@ -129,8 +171,9 @@ fn tests_answer(
                 with_next_trailer(render::render_tests_text(&model), &next)
             };
             let declared = model.def_files.first().map(String::as_str);
-            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
-                .with_subject(Subject::of(count, declared))
+            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next).with_subject(
+                Subject::of(model.row_total(), Seed::Declared(declared, kind)),
+            )
         }
     }
 }

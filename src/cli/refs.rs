@@ -7,14 +7,14 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject, SymbolKind};
 use crate::query;
 use crate::render;
 use crate::usage::REFS_USAGE;
 
 use super::answer::{
     ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
-    with_next_trailer, ZERO_HIT_REFS,
+    no_symbol_text, with_next_trailer, ZERO_HIT_REFS,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::root::{require_graph, require_repo};
@@ -27,7 +27,11 @@ use super::session::{self, begin_validation};
 // out of the rendered answer. The TS tables count too, so a TypeScript answer
 // never reports zero rows beside a non-empty table.
 pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
-    let mut n = inbound_row_count(model);
+    let mut n = model.inbound.inherits.rows.len()
+        + model.inbound.uses_type.rows.len()
+        + model.inbound.uses_member.rows.len()
+        + ts_row_count(&model.inbound.ts)
+        + model.possible_caller_counts().1;
     if let Some(ob) = &model.outbound {
         n += ob.inherits.rows.len()
             + ob.uses_type.rows.len()
@@ -38,21 +42,16 @@ pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
     n
 }
 
-fn inbound_row_count(model: &query::RefsModel) -> usize {
-    model.inbound.inherits.rows.len()
-        + model.inbound.uses_type.rows.len()
-        + model.inbound.uses_member.rows.len()
-        + ts_row_count(&model.inbound.ts)
-        + model.possible_caller_counts().1
-}
-
-/// Whether anything reaches the symbols of `models`, for the note on what the
-/// index leaves out. Outbound rows say nothing about callers.
+/// Whether an answer of `models` has a row, for the note on what the index
+/// leaves out.
 pub(crate) fn refs_subject(models: &[query::RefsModel]) -> Subject {
     let declared = models.first().and_then(|model| model.sites.first());
+    let kind = models.first().map_or(SymbolKind::Any, |model| {
+        SymbolKind::of_declaration(&model.kind)
+    });
     Subject::of(
-        models.iter().map(inbound_row_count).sum(),
-        declared.map(|site| site.file.as_str()),
+        models.iter().map(query::RefsModel::row_total).sum(),
+        Seed::Declared(declared.map(|site| site.file.as_str()), kind),
     )
 }
 
@@ -166,31 +165,32 @@ pub(crate) fn cmd_refs(
         Err((code, out)) => return (code, out, None),
     };
     let index = session::index(&root, &g, index_options(args));
+    // One cache for the whole answer, so its sections read a file once.
+    let mut cache = query::LineCache::for_index(&index);
 
-    let build = |seed: &str| {
-        query::build_refs_model(
-            &index,
-            seed,
-            out,
-            query::DEFAULT_CAP,
-            query::INBOUND_CAP,
-            query::OUTBOUND_CAP,
-            all_out,
-        )
+    let limits = query::RefsLimits {
+        out,
+        cap: query::DEFAULT_CAP,
+        inbound: query::INBOUND_CAP,
+        outbound: query::OUTBOUND_CAP,
+        all: all_out,
     };
     // A `--pick` answer narrows ONE candidate of an ambiguous seed: a member
     // name several types declare, or a type name several defs carry. Both
     // `--pick <n>` and a `--pick all` section go through the same per-candidate
     // builder below, so the two cannot disagree about a candidate. Without
     // `--pick`, an ambiguous seed still refuses and lists its candidates.
-    let answer = match (pick, build(q)) {
+    let answer = match (
+        pick,
+        query::build_refs_model_in(&index, q, limits, &mut cache),
+    ) {
         (Some(pick), query::RefsResult::MemberAmbiguous(candidates)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_members(q, &candidates),
+                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
                 pick,
                 json,
                 REFS_USAGE,
-                |picked| refs_candidate_out(&index, q, json, compact, picked, out, all_out),
+                |picked| refs_candidate_out(&index, q, json, compact, picked, limits, &mut cache),
             );
             match picked {
                 Ok(a) => a,
@@ -199,20 +199,21 @@ pub(crate) fn cmd_refs(
         }
         (Some(pick), query::RefsResult::Ambiguous(ids)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids),
+                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
                 pick,
                 json,
                 REFS_USAGE,
-                |picked| refs_candidate_out(&index, q, json, compact, picked, out, all_out),
+                |picked| refs_candidate_out(&index, q, json, compact, picked, limits, &mut cache),
             );
             match picked {
                 Ok(a) => a,
                 Err(e) => return (e.0, e.1, None),
             }
         }
-        (_, result) => refs_answer(&index, q, json, compact, result),
+        (_, result) => refs_answer(&index, q, json, compact, result, &mut cache),
     };
 
+    session::settle(&root, &cache);
     let note = (answer.outcome != query::Outcome::ZeroHit)
         .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_REFS));
     let (code, out) = finish_query(&root, "refs", q, start, json, &index.coverage, answer);
@@ -227,24 +228,11 @@ fn refs_candidate_out(
     json: bool,
     compact: bool,
     picked: &query::PickedSeed,
-    out: bool,
-    all_out: bool,
+    limits: query::RefsLimits,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
-    refs_answer(
-        index,
-        q,
-        json,
-        compact,
-        query::pick_refs(
-            index,
-            picked,
-            out,
-            query::DEFAULT_CAP,
-            query::INBOUND_CAP,
-            query::OUTBOUND_CAP,
-            all_out,
-        ),
-    )
+    let result = query::pick_refs_in(index, picked, limits, cache);
+    refs_answer(index, q, json, compact, result, cache)
 }
 
 // The rendering AND telemetry facts (`Outcome`, row count, suggestions) for a
@@ -256,6 +244,7 @@ fn refs_answer(
     json: bool,
     compact: bool,
     result: query::RefsResult,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     let partial = match &result {
         query::RefsResult::Resolved(model) => model.reference_coverage_partial(),
@@ -268,20 +257,20 @@ fn refs_answer(
     };
     let answer = match result {
         query::RefsResult::NotFound => {
-            let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             let out = qualify(index, q, &[], out, json);
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::RefsResult::Ambiguous(ids) => {
             let count = ids.len();
-            let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let (code, out) = ambiguous_candidates_out(index, q, &ids, json, cache);
             let out = qualify(index, q, &ids, out, json);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::RefsResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
-            let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let (code, out) = member_ambiguous_out(&index.root, q, &candidates, json, cache);
             let out = if partial {
                 query::reference_coverage::qualify(out, json)
             } else {
@@ -290,6 +279,8 @@ fn refs_answer(
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::RefsResult::Members(models) => {
+            let format = query::Format::of(json, compact);
+            compare_members(index, cache, &models, format);
             let mut answer = member_models_out(index, q, json, compact, &models);
             if partial && json {
                 answer.out = query::reference_coverage::qualify(answer.out, true);
@@ -297,8 +288,11 @@ fn refs_answer(
             answer
         }
         query::RefsResult::Resolved(model) => {
-            let count = refs_model_row_count(&model);
+            let format = query::Format::of(json, compact);
+            let shown = model.shown_files(format);
             let next = query::refs_next(index, &model);
+            session::compare_shown(&index.root, cache, format, &shown, &next);
+            let count = refs_model_row_count(&model);
             let out = if json {
                 query::json::refs_model_to_json_with_next(&model, &next)
             } else if compact {
@@ -317,6 +311,25 @@ fn refs_answer(
         }
     };
     answer.with_reference_coverage(partial)
+}
+
+/// [`session::compare_shown`] for each owner of a member answer.
+pub(crate) fn compare_members(
+    index: &query::GraphIndex,
+    cache: &mut query::LineCache,
+    models: &[query::RefsModel],
+    format: query::Format,
+) {
+    for model in models {
+        let next = query::refs_next(index, model);
+        session::compare_shown(
+            &index.root,
+            cache,
+            format,
+            &model.shown_files(format),
+            &next,
+        );
+    }
 }
 
 fn qualify(

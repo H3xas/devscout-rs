@@ -23,6 +23,7 @@ pub mod audit;
 pub mod bus_seed;
 /// Command-line argument parsing and dispatch.
 pub mod cli;
+mod content_key;
 /// The declarations whose span holds a file line, parsed from the bytes at
 /// hand.
 pub mod enclosing;
@@ -63,6 +64,7 @@ pub mod parse;
 /// C# conditional-compilation pre-pass: blanks the inactive arms of
 /// `#if`/`#elif`/`#else`/`#endif` groups before the source is parsed.
 pub mod preproc;
+mod printable;
 /// Hand-scanned csproj/Directory.Build.props project model: discovery,
 /// project units, and reference closure.
 pub mod project;

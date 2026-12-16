@@ -54,10 +54,10 @@ enum so no caller can spell a fifth one into existence:
 
 | `outcome` | Meaning |
 | --- | --- |
-| `hit` | The seed resolved (a type, a member, or a file) and the answer is the ordinary shape a caller reads. |
+| `hit` | The seed resolved (a type, a member, or a file) and the answer is the ordinary shape a caller reads. It can hold no row: `refs` and `read` on a C# type, an enum member or a Rust item, `read` on a TypeScript declaration, and every resolved `tests` answer keep `hit` and exit code 0 then. |
 | `zero-hit` | The seed resolved but the answer itself is empty: `impact`'s "resolved seed, zero affected rows" case, or `refs`/`read` on a member declared by exactly one type with nothing referencing it -- `read`'s answer there is `refs`' own inbound list, so the two are byte-identical on stdout. Exit code 3; `impact` adds its zero-hit note on stderr, `refs`/`read` leave stderr empty. |
 | `ambiguous` | The seed named more than one candidate (a type, or a member across more than one declaring type) and nothing was guessed between them. |
-| `fallback-advised` | Nothing in the graph carries the seed at all; the caller's zero-hit note advises a text-search fallback. |
+| `fallback-advised` | Nothing in the graph carries the seed at all; the caller's zero-hit note advises a text-search fallback. Exit code 3. |
 
 ## `next`
 
@@ -247,7 +247,7 @@ candidate vocabularies below produced it: `schema_version` first, `outcome: "amb
 `query` string, and a `candidates` array, at exit code 1. A type seed's candidates carry `{id,
 file, line, kind}` (`ambiguous_candidates_out` in `src/cli.rs`); a member seed's carry `{owner,
 name, file, line}` (`member_ambiguous_out`), naming the declaring type and the member instead of
-a graph id.
+a graph id. A candidate of a changed file ends with [`stale`](#stale).
 
 The two examples below are real `--json` runs on `fixtures/candidate-sections/`, copied into its
 own throwaway git repository and mapped.
@@ -551,8 +551,8 @@ query.
 | --- | --- |
 | `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
 | `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
-| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
-| `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
+| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed, could not run without the [programs of the repository](../limitations.md), or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
+| `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. Also a nested repository or submodule that the index of the outer repository answered; run `devscout init` in the nested folder to give it its own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
 
@@ -578,11 +578,33 @@ human, computed from the same validation and never able to disagree with it. No 
 tier is upgraded or downgraded by this key -- it says whether the index is current, not whether
 any individual row is trustworthy.
 
+## `stale`
+
+A row of an inbound or outbound table on `refs`/`read` carries `"stale": true` when its file was
+edited or deleted since the map. `line` is then the recorded line, and `source` is absent. The key
+is the row's last key and is absent from a row of an unchanged file. It compares the file with the
+content that `map` recorded, so it also works where `freshness` is `unknown`, for example in a
+folder without Git or when Git cannot run without the programs of the repository.
+
+A declaring site in `sites` carries the same key after `line` when its file changed. A candidate of
+an `ambiguous` answer carries it last, on `refs`, `read`, `impact` and `tests`, and so does the
+candidate object of a `--pick all` section.
+
+`read` puts the same key last in `span` when the declaring file changed. `source` is empty when the
+recorded first line no longer holds the declared name.
+
+Text output shows `(file changed since map)` in place of the source, and `--compact` adds `s` to
+the line number. A `def:` line, a candidate row and a file row of `find` end with the same words.
+
+This key is additive under the forward-compatibility rule above, and `schema_version` does not
+move.
+
 ## `indexCoverage`
 
 `refs`, `read`, `impact` and `tests` append `indexCoverage` after `freshness` when the last `map`
-left something out. It states facts of the index, so it is present on every outcome, also beside
-rows, and absent when there is nothing to state.
+left something out, or when a resolved answer holds no row. What `map` left out is a fact of the
+index, so it is present on every outcome, also beside rows. The key is absent when there is nothing
+to state.
 
 ```json
 "indexCoverage": {
@@ -597,9 +619,12 @@ rows, and absent when there is nothing to state.
 | `unreadFiles` | File type to count: files that can call C# code and that `map` does not read. |
 | `skippedFiles` | C# files that `map` skipped because they are nested too deeply, at most 20 paths. |
 | `skippedFileCount` | How many files were skipped in all. Present with `skippedFiles`. |
+| `unindexedCallShapes` | Uses of the symbol that the index does not record, only on a resolved answer without a row about C#, Rust, TypeScript or JavaScript. The list depends on whether the answer is about a type or a member. `tests` and `impact` answer a member as its declaring type, so a member or a file gets both lists there. |
 
-Each key is present only when it is not empty. The text formats print the same facts as one line,
-`index coverage: …`, before the `next:` line; see [the command reference](cli.md#output-formats).
+Each key is present only when it is not empty. The text formats print one line, `index coverage: …`,
+before the `next:` line. It leaves out `unreadFiles` and `skippedFiles` where they do not matter: it
+shows `unreadFiles` only when a C# symbol has no row or nothing matches the name, and `skippedFiles`
+only on an answer without a row; see [the command reference](cli.md#output-formats).
 The key changes no exit code and no `outcome`.
 
 ## `occurrenceIndex`
@@ -607,7 +632,8 @@ The key changes no exit code and no `outcome`.
 Two rows of one inbound or outbound table on `refs`/`read` can otherwise serialize to
 byte-identical JSON objects -- for example, two calls to the same target on the same line. When
 that happens, each of the colliding rows carries `occurrenceIndex`: a 0-based integer, assigned in
-the table's existing stable emission order, appended as the row's last key (after `why`) and
+the table's existing stable emission order, appended after `why` (only [`stale`](#stale) can follow
+it) and
 omitted (`Option::is_none`) on every row that has no such collision. It is present **only** when
 two or more rows of the *same table* of the *same answer* would otherwise be indistinguishable on
 every other field they carry.

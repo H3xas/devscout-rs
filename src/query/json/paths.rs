@@ -47,6 +47,7 @@ mod tests {
             line: 1,
             target: key.clone(),
             source: String::new(),
+            stale: false,
         };
         let value: serde_json::Value =
             serde_json::from_str(&super::super::j_import_row(&row).to_json_string()).unwrap();

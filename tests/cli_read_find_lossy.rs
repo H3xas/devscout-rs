@@ -114,6 +114,17 @@ impl Fixture {
     fn corrupt(&self) {
         let body: &[u8] = b"namespace App.Books\n{\n    public class W\xffidget\n    {\n        // n\xfeote\n        public static void Post(int amount) { }\n    }\n\n    public class WidgetFactory\n    {\n    }\n}\n";
         fs::write(self.repo.join(LEDGER), body).expect("rewrite fixture file");
+        self.forget_content(LEDGER);
+    }
+
+    /// Clears the content key of `rel`, so the index makes no claim about the
+    /// rewritten bytes and the answers quote them.
+    fn forget_content(&self, rel: &str) {
+        let path = self.repo.join(".git/scout/index/manifest.json");
+        let mut manifest: Value =
+            serde_json::from_slice(&fs::read(&path).expect("read manifest")).expect("JSON");
+        manifest["entries"][rel]["mtime"] = Value::from(0);
+        fs::write(&path, manifest.to_string()).expect("write manifest");
     }
 }
 

@@ -150,6 +150,7 @@ fn an_impact_candidate_naming_a_file_the_index_does_not_hold_is_dropped() {
         model.sites = vec![DefSite {
             file: "src/Elsewhere.cs".to_string(),
             line: 1,
+            stale: false,
         }];
 
         assert_eq!(

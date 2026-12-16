@@ -186,10 +186,7 @@ pub(crate) fn write_sidecar(root: &Path, inputs: Option<&TsInputs>) -> io::Resul
     if !inputs.is_empty() {
         return atomic_write_json(&path, inputs);
     }
-    match fs::remove_file(&path) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    crate::index_store::remove(&path)
 }
 
 #[cfg(test)]

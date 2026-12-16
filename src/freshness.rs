@@ -106,10 +106,8 @@ impl UnknownReason {
 /// the 0.9.0 stale line used.
 #[must_use]
 pub fn repo_id(root: &Path) -> String {
-    root.file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("repo")
-        .to_string()
+    let name = root.file_name().and_then(|n| n.to_str());
+    crate::printable::inline(name.unwrap_or("repo")).into_owned()
 }
 
 fn short(head: &str) -> &str {
@@ -131,6 +129,19 @@ pub fn stale_line(repo: &str, indexed_head: &str, current_head: &str, changed: u
 pub fn other_worktree_line(repo: &str) -> String {
     format!(
         "devscout: index for {repo} was built in another worktree — run devscout map here to use it"
+    )
+}
+
+/// The line for a nested repository that has no index of its own, so the
+/// repository around it answered.
+#[must_use]
+pub fn nested_repository_line(outer: &Path, nested: &Path) -> String {
+    let outer = outer.to_string_lossy();
+    let nested = nested.to_string_lossy();
+    let nested = crate::printable::inline(&nested);
+    format!(
+        "devscout: this answer comes from the index of the outer repository {}, not of the nested repository {nested} — run devscout init in {nested} to give it its own index",
+        crate::printable::inline(&outer)
     )
 }
 

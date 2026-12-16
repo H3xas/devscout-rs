@@ -9,6 +9,7 @@ use std::time::Instant;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT};
 use crate::freshness::FreshnessState;
 use crate::index_coverage::{self, IndexCoverage};
+use crate::printable::inline;
 use crate::query;
 use crate::query::json::J;
 use crate::suggest;
@@ -118,24 +119,33 @@ fn ambiguous_json(q: &str, candidates: Vec<J>) -> String {
 // The refusal's own candidate objects, one per row, in the SAME order the
 // rows print -- both are built from `query::pick`'s own refusal order, so the
 // list a caller reads and the numbers `--pick` answers with cannot disagree.
-pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str) -> J {
+pub(crate) fn type_candidate_object(index: &query::GraphIndex, id: &str, stale: bool) -> J {
     let d = query::candidate_def(index, id);
-    J::Obj(vec![
+    let mut fields = vec![
         ("id", crate::query::json::identifier_json(id)),
         ("file", crate::query::json::path_json(&d.file)),
         ("line", J::UInt(d.line as u64)),
         ("kind", J::Str(d.kind.clone())),
-    ])
+    ];
+    fields.extend(stale.then_some(("stale", J::Bool(true))));
+    J::Obj(fields)
+}
+
+/// A candidate row as text shows it, with the mark of a changed file.
+pub(crate) fn marked_row(row: String, stale: bool) -> String {
+    row + &crate::render::source_suffix("", stale)
 }
 
 // One member candidate as the refusal's own JSON object.
-pub(crate) fn member_candidate_object(c: &query::MemberCandidate) -> J {
-    J::Obj(vec![
+pub(crate) fn member_candidate_object(c: &query::MemberCandidate, stale: bool) -> J {
+    let mut fields = vec![
         ("owner", crate::query::json::identifier_json(&c.owner)),
         ("name", J::Str(c.name.clone())),
         ("file", crate::query::json::path_json(&c.file)),
         ("line", J::UInt(c.line as u64)),
-    ])
+    ];
+    fields.extend(stale.then_some(("stale", J::Bool(true))));
+    J::Obj(fields)
 }
 
 // Shared by the four graph-reading verbs -- the "never guess" house rule: name
@@ -147,24 +157,29 @@ pub(crate) fn ambiguous_candidates_out(
     q: &str,
     ids: &[String],
     json: bool,
+    cache: &mut query::LineCache,
 ) -> (i32, String) {
     let ordered = query::type_candidates_in_refusal_order(index, ids);
     if json {
         let candidates = ordered
             .iter()
-            .map(|id| type_candidate_object(index, id))
+            .map(|id| {
+                let file = &query::candidate_def(index, id).file;
+                type_candidate_object(index, id, cache.place_changed(&index.root, file))
+            })
             .collect();
         return (EXIT_FAILURE, ambiguous_json(q, candidates));
     }
     let mut out = vec![format!(
-        "ambiguous symbol \"{q}\" — {} candidates:",
+        "ambiguous symbol \"{}\" — {} candidates:",
+        inline(q),
         ordered.len()
     )];
-    out.extend(
-        ordered
-            .iter()
-            .map(|id| query::type_candidate_row(id, query::candidate_def(index, id))),
-    );
+    out.extend(ordered.iter().map(|id| {
+        let d = query::candidate_def(index, id);
+        let stale = cache.place_changed(&index.root, &d.file);
+        marked_row(query::type_candidate_row(id, d), stale)
+    }));
     (EXIT_FAILURE, out.join("\n"))
 }
 
@@ -175,20 +190,36 @@ pub(crate) fn ambiguous_candidates_out(
 // answer under the same JSON keys, so a caller branching on `outcome` reads
 // either without knowing which kind of name it asked about.
 pub(crate) fn member_ambiguous_out(
+    root: &Path,
     q: &str,
     candidates: &[query::MemberCandidate],
     json: bool,
+    cache: &mut query::LineCache,
 ) -> (i32, String) {
+    let mut changed = |c: &query::MemberCandidate| cache.place_changed(root, &c.file);
     if json {
-        let rows = candidates.iter().map(member_candidate_object).collect();
+        let rows = candidates
+            .iter()
+            .map(|c| member_candidate_object(c, changed(c)))
+            .collect();
         return (EXIT_FAILURE, ambiguous_json(q, rows));
     }
     let mut out = vec![format!(
-        "ambiguous member \"{q}\" — {} candidates:",
+        "ambiguous member \"{}\" — {} candidates:",
+        inline(q),
         candidates.len()
     )];
-    out.extend(candidates.iter().map(query::member_candidate_row));
+    out.extend(
+        candidates
+            .iter()
+            .map(|c| marked_row(query::member_candidate_row(c), changed(c))),
+    );
     (EXIT_FAILURE, out.join("\n"))
+}
+
+/// The text answer for a seed that names nothing in the graph.
+pub(crate) fn no_symbol_text(q: &str) -> String {
+    format!("no symbol matches \"{}\"", inline(q))
 }
 
 // Renders a fully-unresolved query (`NotFound` on every one of `refs`/`read`/
@@ -260,7 +291,7 @@ pub(crate) fn with_next_trailer(out: String, next: &[Vec<String>]) -> String {
 // do not have today. Safe because every `--json` answer this crate renders
 // is exactly one top-level object (`J::Obj(...).to_json_string()`), which
 // always ends in exactly one `}` and never in trailing whitespace.
-fn append_key(out: &str, key: &str, value: &J) -> String {
+pub(super) fn append_key(out: &str, key: &str, value: &J) -> String {
     debug_assert!(
         out.ends_with('}'),
         "a --json answer must be exactly one top-level object: {out}"
@@ -272,13 +303,29 @@ fn append_key(out: &str, key: &str, value: &J) -> String {
     spliced
 }
 
+// The stdout line of a text answer from an index that files have moved away
+// from. A reader of stdout alone would take the rows for current; `--json`
+// says the same in its `freshness` key.
+fn stale_note(state: &FreshnessState) -> Option<String> {
+    match state {
+        FreshnessState::Stale { changed_files, .. } if *changed_files > 0 => {
+            let files = if *changed_files == 1 { "file" } else { "files" };
+            Some(format!(
+                "index is stale: {changed_files} {files} changed since map; rebuild with devscout map"
+            ))
+        }
+        _ => None,
+    }
+}
+
 // The one telemetry call every query verb makes, taking the rendered answer
 // whole: the outcome and count recorded are the ones that answer carries, so a
 // record can never describe a different answer than the caller was handed.
 // `json` gates the `freshness` splice: only a `--json` answer is a single
 // top-level object this can safely append to, and `find` (which never
-// produces one) always passes `false`. The note on what the index leaves out
-// goes in here too, for every verb and both modes. Both are added BEFORE the
+// produces one) always passes `false`. A text answer states a stale index in
+// one line instead. The note on what the index leaves out goes in here too, for
+// every verb and both modes. All of them are added BEFORE the
 // telemetry call so `result_bytes` counts what is actually printed.
 pub(crate) fn finish_query(
     root: &Path,
@@ -290,16 +337,17 @@ pub(crate) fn finish_query(
     answer: SectionAnswer,
 ) -> (i32, String) {
     let mut out = answer.out;
+    let state = session::validation_for(root)
+        .unwrap_or_else(|| session::fallback_validation(root, root))
+        .state;
     if json {
-        let state = session::validation_for(root)
-            .map(|v| v.state)
-            .unwrap_or_else(|| session::fallback_validation(root, root).state);
         out = append_key(&out, "freshness", &freshness_json(&state));
-        if let Some(note) = index_coverage::json_value(coverage, answer.subject) {
+        if let Some(note) = index_coverage::json_value(coverage, &answer.subject) {
             out = append_key(&out, "indexCoverage", &note);
         }
     } else {
-        let note = index_coverage::text_line(coverage, answer.subject);
+        out = index_coverage::with_text_note(out, stale_note(&state));
+        let note = index_coverage::text_line(coverage, &answer.subject);
         out = index_coverage::with_text_note(out, note);
     }
     telemetry::record(

@@ -14,16 +14,14 @@ use super::model::{AuditOptions, DefRow, EdgeRow, Inputs, OracleRef, Tier, Unit}
 pub fn load(root: &Path, opts: &AuditOptions) -> Result<Inputs, String> {
     let graph_path = crate::graph::graph_json_path(root).map_err(|e| e.to_string())?;
     let graph_text = std::fs::read_to_string(&graph_path).map_err(|_| {
-        format!(
-            "no {} for this repo — run `devscout map` on a C# scope first",
-            layout::GRAPH_FILE
-        )
+        let manifest = crate::manifest::read_manifest(root).ok().flatten();
+        crate::cli::missing_index::message(root, manifest.as_ref())
     })?;
     let graph_value: serde_json::Value = serde_json::from_str(&graph_text).map_err(|e| {
         format!(
             "{} at {} is not valid JSON: {e}",
             layout::GRAPH_FILE,
-            graph_path.display()
+            crate::printable::path(&graph_path)
         )
     })?;
     let (graph_defs, edges) = parse_graph(&graph_value)?;
@@ -116,14 +114,14 @@ fn discovered_occurrence_shapes(root: &Path) -> HashMap<(String, usize, String),
 /// point at a bad line in a `.jsonl` file.
 fn read_jsonl<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Vec<T>, String> {
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        .map_err(|e| format!("failed to read {}: {e}", crate::printable::path(path)))?;
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        let rec: T =
-            serde_json::from_str(line).map_err(|e| format!("{}:{}: {e}", path.display(), i + 1))?;
+        let rec: T = serde_json::from_str(line)
+            .map_err(|e| format!("{}:{}: {e}", crate::printable::path(path), i + 1))?;
         out.push(rec);
     }
     Ok(out)
