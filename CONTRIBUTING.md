@@ -292,9 +292,28 @@ Origin](https://developercertificate.org/). Add the sign-off with:
 git commit -s
 ```
 
-This appends a `Signed-off-by: Your Name <you@example.com>` trailer using the name and
+This appends a `Signed-off-by` trailer using the name and
 email from your git config. Pull requests with unsigned commits will be asked to amend and
 force-push before merge; CODEOWNERS review does not substitute for the DCO trailer.
+
+## Benchmark publications
+
+Follow the [benchmark contact policy](docs/benchmarks/contact.md) when updating comparison pages.
+Use a visible Benchmark contact line before the first comparison table and dated Corrections
+entries on results and progress pages. Keep dispute notes outside generated sections. When adding
+a peer, register its names and aliases and add a failing missing-contact fixture.
+
+Stage new Markdown before running the publication checks. The policy preflight runs both checks
+in CI. The tests render reports offline from fixture data.
+
+```sh
+python3 -B tools/check-benchmark-contact.py
+python3 -B -m unittest discover -s tools -p test_benchmark_contact.py
+```
+
+Append `--check` to a TypeScript report command to validate the existing output against the stored
+scores and its publication metadata. For peer reports, use the commands in the
+[release runbook](docs/benchmarks/release-run.md).
 
 ## Pull requests
 

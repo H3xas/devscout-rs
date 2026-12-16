@@ -1,5 +1,7 @@
 # Benchmarks
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 Everything this project claims about its own speed, cost, or accuracy lives here, with the
 command that produced it. Nothing else in `docs/` grows past reference minimum — benchmarks
 are the one sanctioned place where new claims accumulate, and they carry their own discipline
@@ -18,6 +20,8 @@ in exchange for that room.
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
 
 The harness itself is in [`bench/`](../../bench/README.md).
+
+See the [benchmark corrections and takedown policy](contact.md) to dispute a result.
 
 ## The honesty statement
 

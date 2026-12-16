@@ -1,5 +1,7 @@
 # Release run
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 How a release measures its final tree with the peer grid, the agent-outcome lanes and the
 progress card. The instrument is in [`bench/`](../../bench/README.md); the first round that used
 it is [`results/2026-09-28-agent-outcome-0.8.0.md`](results/2026-09-28-agent-outcome-0.8.0.md).
@@ -18,8 +20,10 @@ Predictions come first, and each harness refuses to measure until they are commi
 3. **Register the grid.** Write `bench/results/<round>/registration.json`: the arms with their
    pinned versions, every task x arm invocation, every cell's predicted text and oracle grade,
    the continuity expectations (the previous release run's published cells), and the card-line
-   predictions. Commit it with the results document skeleton. `<round>` is
-   `<registration date>-<version>`.
+   predictions. Commit it with the results document skeleton. Include the visible
+   `Benchmark contact:` line with the project mailbox and a relative link to the
+   [contact policy](contact.md), plus a `## Corrections` section with a dated
+   entry for the added publication metadata. `<round>` is `<registration date>-<version>`.
 4. **Measure the grid.** `python3 -m grid setup` and `python3 -m grid run` per arm, then
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
@@ -77,7 +81,9 @@ against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tr
 
 - Nothing measured is re-run silently: an interrupted lane is re-run under the registered attempt
   rule and every attempt is reported.
-- Results are a new dated document; no earlier results document or sealed set is edited.
+- Publish each round in a new dated document and keep sealed inputs intact. Apply contact
+  updates, disputes, corrections and removals to earlier results under the
+  [benchmark contact policy](contact.md), with dated entries recording the disposition.
 - A lane setting (model, effort, toolsets, caps, prompts) cannot change after the first lane of a
   round; a change is a new round.
 
@@ -98,6 +104,13 @@ missing or exhausted work needs resolution before unblinding and headline genera
 A command that the path classifier cannot read flags its own lane, and the batch goes on. The
 registered classifier rule says whether that lane is left out with a published count per arm
 (`exclude`) or holds back judging and the headline (`stop`).
+
+## Publication prerequisites
+
+Before making peer results public, verify that the benchmark contact policy has landed on
+the local release branch (for example, `release/0.11.0`) and that the operator has confirmed
+receipt of an independent test message at the mailbox listed in the [policy](contact.md).
+Local producer integration and offline fixture rendering can proceed before publication.
 
 ## Progress cards
 

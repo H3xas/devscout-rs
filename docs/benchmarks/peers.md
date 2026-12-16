@@ -1,5 +1,7 @@
 # Peers
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 The other things an agent can install in one command to answer "where is this, who uses it,
 what breaks if I change it". Every project below is maintained open source solving a problem it
 chose, and several attempt things this index does not attempt at all. This page is coverage of

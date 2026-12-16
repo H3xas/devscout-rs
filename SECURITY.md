@@ -28,6 +28,9 @@ Instead, use GitHub's private reporting flow:
 If GitHub private reporting is ever unavailable to you, open a regular issue asking a
 maintainer to contact you privately, without describing the vulnerability itself.
 
+For corrections or takedowns of comparison results, see the
+[benchmark contact policy](docs/benchmarks/contact.md).
+
 ## What to Expect
 
 - Acknowledgement of a new report within a reasonable time.

@@ -1,5 +1,7 @@
 # TypeScript module resolution
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Run date: 2026-10-15. Base: `f136d8ba30ad5f4d6f80f2c5c60173349abd599c`. Head: `d55fbaad4119a4945f3a0a70fd3f294cad890686`.
 
 Truth: TypeScript 5.9.3 with declaration files excluded.
@@ -245,3 +247,7 @@ Truth: TypeScript 5.9.3 with declaration files excluded.
 - vite devscout-head packages/vite/src/node/ssr/runtime/serverModuleRunner.ts:3 `vite/module-runner`: miss; truth `packages/vite/src/module-runner/index.ts`; actual `none`
 - vite devscout-head packages/vite/src/node/ssr/ssrModuleLoader.ts:2 `vite/module-runner`: miss; truth `packages/vite/src/module-runner/index.ts`; actual `none`
 - vite devscout-head packages/vite/src/node/ssr/ssrModuleLoader.ts:3 `vite/module-runner`: miss; truth `packages/vite/src/module-runner/index.ts`; actual `none`
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

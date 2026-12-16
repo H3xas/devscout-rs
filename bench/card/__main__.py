@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import benchmark_publication as publication
 from card import card
 
 
@@ -24,11 +25,11 @@ def main(argv=None):
     if args.command == "render":
         try:
             out = card.render_all(d)
-        except card.CardError as e:
+        except (card.CardError, publication.PublicationError) as e:
             print(f"card render: {e}", file=sys.stderr)
             return 1
         for name, text in out.items():
-            (d / name).write_bytes(text.encode("utf-8"))
+            publication.write_text(d / name, text)
             print(f"wrote {name}")
         return 0
     problems = card.check_dir(d)
