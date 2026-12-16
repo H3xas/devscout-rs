@@ -99,7 +99,7 @@ plumbing
   -h, --help                 show this help
   -V, --version              show the version
 
-docs: https://github.com/H3xas/devscout-rs/tree/v0.11.0/docs
+docs: https://github.com/H3xas/devscout-rs/tree/v0.11.1/docs
 ```
 
 ## Flags by verb

@@ -2,7 +2,7 @@ use super::*;
 use std::collections::HashMap;
 use std::fs;
 
-// --- rebuild_graph: unchanged path never touches the graph -----------
+// --- rebuild_graph: unchanged path never writes the graph -----------
 
 #[test]
 fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
@@ -11,9 +11,28 @@ fn rebuild_graph_skips_when_unchanged_and_graph_already_exists() {
         fs::create_dir_all(graph_dir(&dir).unwrap()).unwrap();
         fs::write(graph_json_path(&dir).unwrap(), b"{\"schema_version\":6,\"built_at_head\":null,\"defs\":[],\"edges\":[],\"stats\":{\"def_count\":0,\"file_count\":0,\"edges_by_kind\":{\"inherits\":0,\"uses-type\":0,\"imports\":0,\"uses-member\":0},\"ambiguous_count\":0,\"ambiguous_pct\":0,\"unresolved_external_count\":0}}").unwrap();
         super::super::cache::write_fragments_cache(&dir, &OrderedMap::new()).unwrap();
-        super::super::cache::write_fragments_index(&dir, &OrderedMap::new()).unwrap();
+        let graph = fs::read(graph_json_path(&dir).unwrap()).unwrap();
+        let digest = crate::freshness::record::sha256_hex(&graph);
+        super::super::cache::write_fragments_index(&dir, &OrderedMap::new(), digest).unwrap();
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
         assert!(matches!(outcome, RebuildOutcome::NotRebuilt));
+    })
+}
+
+#[test]
+fn rebuild_graph_rebuilds_a_graph_that_the_pair_was_not_written_with() {
+    crate::test_process::run_test(None, || {
+        let dir = temp_dir("rebuild-other-graph");
+        rebuild_graph(&dir, &[], &HashMap::new(), true, None, None).unwrap();
+        let path = graph_json_path(&dir).unwrap();
+        let first = fs::read(&path).unwrap();
+        let unchanged = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
+        assert!(matches!(unchanged, RebuildOutcome::NotRebuilt));
+
+        fs::write(&path, [first.as_slice(), b"\n"].concat()).unwrap();
+        let outcome = rebuild_graph(&dir, &[], &HashMap::new(), false, None, None).unwrap();
+        assert!(matches!(outcome, RebuildOutcome::Rebuilt(_)));
+        assert_eq!(fs::read(&path).unwrap(), first);
     })
 }
 

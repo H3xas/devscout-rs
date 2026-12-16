@@ -210,9 +210,11 @@ Median of four rounds in rotating order on the same corpus, with the range in br
 Most of the map cost is the syntax check of each bare name and the candidate records it writes.
 `find` costs more because it loads a larger `graph.json`, with 194,209 edges in place of 159,836.
 
-The table holds this change alone. Together with the other changes of 0.11.1, `map` needs 1.158 and
-`find` 1.137 times the instructions of 0.11.0, with the same graph and index size.
+The table holds this change alone, on a build before the release build. The whole release needs 1.173 times the
+`map` instructions and 1.142 times the `find` instructions of 0.11.0, and its index is 1.196 times the size
+([release run](2026-12-24-release-0.11.1.md#cost-against-0100-and-0110)).
 
 ## Corrections
 
 - 2026-12-24 — metadata: Published the results.
+- 2026-12-24 — corrected: The cost of the whole release now has the figures of the release build. The earlier sentence gave 1.158 for `map` and 1.137 for `find`, from a trial build.

@@ -85,10 +85,10 @@ pub(super) fn indexed_root(label: &str) -> crate::test_process::TestPath {
         template_unsupported: Vec::new(),
         external_type_uses: Vec::new(),
     };
-    crate::graph::write_graph(&root, &graph).expect("write graph");
+    let graph_sha256 = crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())
         .expect("write fragments");
-    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default())
+    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default(), graph_sha256)
         .expect("write fragment index");
 
     let generation = record::new_generation("test");
@@ -461,7 +461,7 @@ fn release_fragment_cache_ac_6_export_keeps_numeric_release_generation() {
         let bytes = stream::render(&loaded).bytes();
         let header: serde_json::Value =
             serde_json::from_slice(bytes.split(|b| *b == b'\n').next().unwrap()).unwrap();
-        assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 65);
+        assert_eq!(header["provenance"]["analysis"]["fragmentGeneration"], 66);
         assert!(header.get("build_identity").is_none());
         assert!(header.get("buildIdentity").is_none());
     })
