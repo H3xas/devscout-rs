@@ -15,7 +15,7 @@ fn child(f: &Fixture, mode: &str, path: Option<&std::path::Path>) {
         .env("HOME", &home)
         .env("SCOUT_REGISTRY", home.join("repos.json"));
     if mode == "default" {
-        command.env_remove("HOME");
+        command.env_remove("HOME").env("USERPROFILE", &f.root);
     }
     match path {
         Some(path) => {
@@ -64,7 +64,14 @@ fn tracked_sqlite_store_ac_2_resolved_paths_and_sidecars() {
         for mode in ["absolute", "relative", "default"] {
             for suffix in ["", "-wal", "-shm"] {
                 let f = Fixture::new(true);
-                let path = f.root.join("content.db");
+                // Without HOME, the store follows the user profile on Windows
+                // and the working directory elsewhere.
+                let path = if mode == "default" && cfg!(windows) {
+                    f.root.join(".claude").join("scout").join("content.db")
+                } else {
+                    f.root.join("content.db")
+                };
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let tracked = sidecar(&path, suffix);
                 fs::write(&tracked, b"invalid").unwrap();
                 f.stage(&tracked);

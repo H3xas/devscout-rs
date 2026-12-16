@@ -128,13 +128,19 @@ fn fresh_binary_home_ac_1_the_helper_cleans_every_scout_name() {
             Some(None),
             "a non-utf-8 SCOUT_ name is not removed"
         );
-        for name in ["XSCOUT_A", "scout_a", "PATH"] {
+        for name in ["XSCOUT_A", "PATH"] {
             assert_eq!(
                 last_env(&command, OsStr::new(name)),
                 None,
                 "{name} is touched"
             );
         }
+        // Windows gives `scout_a` and `SCOUT_A` one variable, so both must go.
+        assert_eq!(
+            last_env(&command, OsStr::new("scout_a")),
+            cfg!(windows).then_some(None),
+            "scout_a follows the native name rules"
+        );
 
         assert_eq!(
             last_env(&command, OsStr::new("GIT_DIR")),

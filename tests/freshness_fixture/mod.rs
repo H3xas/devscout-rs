@@ -117,6 +117,27 @@ impl Fixture {
         fs::read_to_string(self.root.join(rel)).expect("read fixture file")
     }
 
+    /// The modification time that an edit restores to hide itself.
+    ///
+    /// Git on Windows compares size and modification time only, with no change
+    /// time, so it reads the bytes of such an edit only while the file is not
+    /// older than the index. Dating the file ahead there makes that certain
+    /// instead of a matter of how fast the test runs.
+    pub fn restorable_mtime(&self, rel: &str) -> std::time::SystemTime {
+        let path = self.root.join(rel);
+        if cfg!(windows) {
+            let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(ahead)
+                .unwrap();
+            git(&self.root, &["update-index", "--refresh"]);
+        }
+        fs::metadata(&path).unwrap().modified().unwrap()
+    }
+
     /// Commits the working tree without `git commit`, so no author identity and
     /// no commit-message policy is involved.
     pub fn commit_all(&self, message: &str) -> String {

@@ -28,6 +28,7 @@
 // entry untouched. Going through `RegistryEntry` first would silently drop
 // anything else on every `devscout init` re-run.
 
+use std::borrow::Cow;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -524,25 +525,24 @@ fn hooks_line(no_hooks: bool) -> String {
 }
 
 // `$HOME/.claude/settings.json` -- respects the `HOME` env var (the test seam),
-// never hardcodes a path. `Err` only when `HOME` itself is unset, which this
-// function treats as a hard error (there is no live-settings hazard here: with
-// no `HOME`, there is no path to touch).
+// never hardcodes a path. `Err` only when `repo::home_dir` finds no home, which
+// this function treats as a hard error (there is no live-settings hazard here:
+// with no home, there is no path to touch).
 fn settings_path() -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
-    Ok(PathBuf::from(home)
-        .join(layout::AGENT_DIR)
-        .join("settings.json"))
+    let home = repo::home_dir().ok_or_else(|| "HOME is not set".to_string())?;
+    Ok(home.join(layout::AGENT_DIR).join("settings.json"))
 }
 
 // The absolute path to the CURRENTLY RUNNING binary -- what the installed hook
 // command actually invokes. `current_exe` + `canonicalize` (falling back to the
 // uncanonicalized path if that fails, e.g. a since-deleted binary mid-run)
 // resolves through any symlink so the installed command keeps working even if a
-// PATH symlink is later repointed.
+// PATH symlink is later repointed. On Windows the canonical form is a verbatim
+// `\\?\` path with backslashes, which the shell that runs the hook would drop.
 fn current_binary_path() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = fs::canonicalize(&exe).unwrap_or(exe);
-    Ok(exe.to_string_lossy().into_owned())
+    Ok(crate::repo::git_path(&exe).to_string_lossy().into_owned())
 }
 
 fn install_hooks() -> Result<HookOutcome, String> {
@@ -672,6 +672,30 @@ fn already_has_hook_command(entries: &[manifest::Value], marker: &str) -> bool {
     })
 }
 
+// The harness hands the command to a shell, so a path with a space or another
+// special character must arrive there as one word.
+fn hook_command(bin: &str, subcmd: &str) -> String {
+    format!("{} hook {subcmd}", shell_word(bin))
+}
+
+// Double quotes, because `cmd` on Windows reads them too. A path that needs no
+// quotes keeps its plain spelling, which existing settings files hold.
+fn shell_word(path: &str) -> Cow<'_, str> {
+    let special = |c: char| c.is_whitespace() || "|&;<>()$`\\\"'*?[]{}".contains(c);
+    if !path.contains(special) {
+        return Cow::Borrowed(path);
+    }
+    let mut word = String::from("\"");
+    for c in path.chars() {
+        if matches!(c, '"' | '\\' | '$' | '`') {
+            word.push('\\');
+        }
+        word.push(c);
+    }
+    word.push('"');
+    Cow::Owned(word)
+}
+
 fn hook_entry(matcher: &str, bin: &str, subcmd: &str) -> manifest::Value {
     manifest::Value::object(vec![
         ("matcher", manifest::Value::string(matcher)),
@@ -681,7 +705,7 @@ fn hook_entry(matcher: &str, bin: &str, subcmd: &str) -> manifest::Value {
                 ("type", manifest::Value::string("command")),
                 (
                     "command",
-                    manifest::Value::string(format!("{bin} hook {subcmd}")),
+                    manifest::Value::string(hook_command(bin, subcmd)),
                 ),
             ])]),
         ),
@@ -1261,6 +1285,26 @@ mod tests {
         })
     }
 
+    // -- shell_word -------------------------------------------------------
+
+    #[test]
+    fn shell_word_quotes_only_a_path_that_a_shell_would_split_or_expand() {
+        crate::test_process::run_test(None, || {
+            for (path, word) in [
+                ("/opt/devscout", "/opt/devscout"),
+                ("C:/Users/me~1/devscout.exe", "C:/Users/me~1/devscout.exe"),
+                ("/First Last/devscout", r#""/First Last/devscout""#),
+                ("/a$b/devscout", r#""/a\$b/devscout""#),
+                ("/a\"b/devscout", r#""/a\"b/devscout""#),
+                ("/a`b/devscout", r#""/a\`b/devscout""#),
+                ("/a\\b/devscout", r#""/a\\b/devscout""#),
+                ("/a'b/devscout", r#""/a'b/devscout""#),
+            ] {
+                assert_eq!(shell_word(path), word);
+            }
+        })
+    }
+
     // -- merge_hooks -----------------------------------------------------
 
     #[test]
@@ -1294,6 +1338,27 @@ mod tests {
                 "second merge over its own output must add nothing"
             );
             assert_eq!(once, twice, "no-op merge must not alter the value at all");
+        })
+    }
+
+    #[test]
+    fn merge_hooks_counts_quoted_and_unquoted_entries_as_installed() {
+        crate::test_process::run_test(None, || {
+            let bin = "/First Last/devscout";
+            let empty = manifest::Value::object(vec![("hooks", manifest::Value::object(vec![]))]);
+            let (quoted, added) = merge_hooks(empty, bin);
+            assert_eq!(added, vec!["Read", "Bash"]);
+            let text = serde_json::to_string(&quoted).unwrap();
+            assert!(
+                text.contains(r#""\"/First Last/devscout\" hook read""#),
+                "{text}"
+            );
+            let unquoted = serde_json::from_str(&text.replace("\\\"", "")).unwrap();
+            for installed in [quoted, unquoted] {
+                let (again, added) = merge_hooks(installed.clone(), bin);
+                assert!(added.is_empty(), "{added:?}");
+                assert_eq!(again, installed);
+            }
         })
     }
 
@@ -1337,6 +1402,7 @@ mod tests {
             assert!(matches!(ptu, manifest::Value::Array(items) if items.len() == 2));
             assert!(snippet.contains("/abs/devscout hook read"));
             assert!(snippet.contains("/abs/devscout hook bash"));
+            assert!(hook_snippet("/a b/devscout").contains(r#""\"/a b/devscout\" hook read""#));
         })
     }
 

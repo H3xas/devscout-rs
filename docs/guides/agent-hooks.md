@@ -10,10 +10,12 @@ change what a coding agent sees when it reads a file it has already read in the 
 `devscout hook bash`. They read a tool result on stdin and, when the same content has already
 been read in the session, replace the payload with a one-line marker instead of repeating it.
 Skip this with `devscout init --no-hooks`; the hook install is independent of the index, and a
-failure there never fails `init`.
+failure there never fails `init`. On Windows, `$HOME` is your user profile folder when `HOME` is
+not set, as in PowerShell.
 
 The two entries match the `Read` and `Bash` tools and run the absolute path of the `devscout`
-binary that ran `init`:
+binary that ran `init`. A path with a space, or with another character that a shell would act on,
+is in double quotes:
 
 ```json
 {
@@ -75,7 +77,7 @@ untouched; a content refusal skips cross-repository dedup while the admitted roo
 `stats` and age/session `clear` refusals exit 1 with their error on stdout.
 
 The content path is normally `$HOME/.claude/scout/content.db`. `SCOUT_CONTENT_DB` can select an
-absolute or relative path inside a repository; with both `HOME` and `SCOUT_CONTENT_DB` unset,
+absolute or relative path inside a repository; with `SCOUT_CONTENT_DB` unset and no home folder,
 `content.db` is relative to cwd and is guarded there too. Untracked, ignored and non-Git stores
 retain their existing behavior. See [Storage recovery](../reference/storage.md#sqlite-store-admission-and-recovery)
 for manual index removal followed by discarding and regenerating untrusted copies. An ignore
@@ -84,8 +86,9 @@ rule alone does not remove existing tracking; devscout never performs recovery a
 ## Remove the hooks
 
 1. Open `$HOME/.claude/settings.json`.
-2. Under `hooks.PostToolUse`, delete the two entries whose `command` ends in `devscout hook read`
-   and `devscout hook bash`. If `PostToolUse` is then empty, delete it too.
+2. Under `hooks.PostToolUse`, delete the two entries whose `command` is the path of the `devscout`
+   binary, with or without quotes, followed by `hook read` or `hook bash`. If `PostToolUse` is then
+   empty, delete it too.
 3. Or restore the backup `init` printed: copy `settings.json.bak.<timestamp>` over
    `settings.json`. This also drops any change made to the file since the backup.
 4. Optionally delete the read-freshness cache, `<root>/.scout/cache.db`, and the content store

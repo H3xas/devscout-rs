@@ -28,6 +28,12 @@ pub(super) fn resolve(path: &Path, candidates: &mut Vec<PathBuf>) -> io::Result<
                 current.pop();
             }
             Some(Component::CurDir) => {}
+            // A verbatim drive without its root names the volume device, which
+            // has no metadata to read. The root component follows it.
+            Some(Component::Prefix(_)) => {
+                current.push(&part);
+                continue;
+            }
             _ => current.push(&part),
         }
         let target = match fs::symlink_metadata(&current) {

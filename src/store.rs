@@ -684,9 +684,11 @@ pub fn session_ids_by_prefix(conn: &Connection, prefix: &str) -> rusqlite::Resul
 // ---------------------------------------------------------------------------
 
 /// The content database path: the `SCOUT_CONTENT_DB` env var when set, otherwise
-/// `default_content_db_path()`. Only an entirely *unset* var falls back; an
+/// `default_content_db_path()`.
+///
+/// Only an entirely *unset* var falls back; an
 /// explicitly empty value is used verbatim. The fallback is derived at runtime
-/// from `$HOME` as `$HOME/.claude/scout/content.db`; when `HOME` is unset it
+/// from `repo::home_dir` as `$HOME/.claude/scout/content.db`; without a home it
 /// degrades to a bare cwd-relative `content.db`. Set `SCOUT_CONTENT_DB` to pick
 /// the path explicitly.
 pub fn content_db_path() -> PathBuf {
@@ -697,12 +699,12 @@ pub fn content_db_path() -> PathBuf {
 }
 
 fn default_content_db_path() -> PathBuf {
-    match env::var("HOME") {
-        Ok(home) => PathBuf::from(home)
+    match repo::home_dir() {
+        Some(home) => home
             .join(crate::layout::AGENT_DIR)
             .join(crate::layout::SCOUT_DIR)
             .join(crate::layout::CONTENT_DB_FILE),
-        Err(_) => PathBuf::from(crate::layout::CONTENT_DB_FILE),
+        None => PathBuf::from(crate::layout::CONTENT_DB_FILE),
     }
 }
 

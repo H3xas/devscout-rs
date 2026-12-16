@@ -287,7 +287,7 @@ fn test_temp_cleanup_ac_4_parent_outcome_controls_retention() {
                 "success", "caught", "expected", "nonzero", "failure", "partial", "early",
                 "result", "missing", "mismatch",
             ] {
-                let owned = root.join(format!("{keep:?}-{mode}"));
+                let owned = root.join(format!("{}-{mode}", keep.unwrap_or("unset")));
                 fs::create_dir(&owned).unwrap();
                 let marker = root.join("path");
                 let mut command = test_process::clean_command(std::env::current_exe().unwrap());

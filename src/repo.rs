@@ -555,24 +555,34 @@ pub fn registry_path() -> PathBuf {
     }
 }
 
-// Derived from the runtime `$HOME` env var -- the same test seam `initcmd.rs`'s
+/// The folder that holds the agent directory: `HOME` when it is set, otherwise
+/// the user profile on Windows. PowerShell and `cmd` set no `HOME`, while Git
+/// Bash sets it to the profile, so every shell there reaches the same files.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    env::var("HOME")
+        .ok()
+        .map(PathBuf::from)
+        .or_else(|| cfg!(windows).then(env::home_dir).flatten())
+}
+
+// Derived from `home_dir` -- the same test seam `initcmd.rs`'s
 // `settings_path` establishes -- joined with `.claude/scout/repos.json`, the
 // conventional install location for this tool. This assumes the tool is
 // installed at `~/.claude/scout`; an install elsewhere (e.g. `cargo install`
 // dropping the binary in `~/.cargo/bin` with no `~/.claude/scout` beside it)
 // will not find a registry there.
 //
-// `HOME` unset is not a hard error here the way it is in `settings_path` (a
+// A missing home is not a hard error here the way it is in `settings_path` (a
 // write path): this is read-only and `read_registry` already treats a
 // missing/unreadable file as an empty registry, so an unresolvable path
 // degrades gracefully to a bare relative `repos.json` (cwd-relative).
 fn default_registry_path() -> PathBuf {
-    match env::var("HOME") {
-        Ok(home) => PathBuf::from(home)
+    match home_dir() {
+        Some(home) => home
             .join(crate::layout::AGENT_DIR)
             .join(crate::layout::SCOUT_DIR)
             .join(crate::layout::REGISTRY_FILE),
-        Err(_) => PathBuf::from(crate::layout::REGISTRY_FILE),
+        None => PathBuf::from(crate::layout::REGISTRY_FILE),
     }
 }
 

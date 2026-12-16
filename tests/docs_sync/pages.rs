@@ -141,7 +141,8 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     },
     EnvRow {
         name: "HOME",
-        effect: "Locates the registry, the content database and the agent settings file.",
+        effect: "Locates the registry, the content database and the agent settings file. On \
+                 Windows, the user profile folder is used when `HOME` is not set.",
         default_value: DefaultValue::Text("the value the process was started with"),
     },
 ];
@@ -1152,8 +1153,8 @@ compatible fragments. Numeric fragment generation remains 65.
          runs, including staged entries and files missing from disk. Symlink targets and linked \
          worktrees use their own indexes. Ignoring an already tracked file does not untrack it.\n\n\
          The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or \
-         relative `SCOUT_CONTENT_DB` may put it inside a repository; when both `HOME` and \
-         `SCOUT_CONTENT_DB` are unset it is `content.db` relative to the current directory. \
+         relative `SCOUT_CONTENT_DB` may put it inside a repository; with `SCOUT_CONTENT_DB` unset \
+         and no [home folder](environment.md) it is `content.db` relative to the current directory. \
          Those repository locations receive the same protection. An explicitly empty override \
          keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely \
          non-Git locations, keep their usual behavior. Git is required only for Git worktrees.\n\n\
