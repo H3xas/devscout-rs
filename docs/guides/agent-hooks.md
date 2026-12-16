@@ -28,6 +28,9 @@ is in double quotes:
 }
 ```
 
+On Windows, run `devscout init` from PowerShell or Git Bash. Claude Code needs Git Bash to run the
+generated hooks when the `devscout` executable path contains spaces.
+
 `init` prints what it did on its `hooks:` line:
 
 - `hooks: installed (Read, Bash); backup <path>`: the entries were added and the previous file
