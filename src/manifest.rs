@@ -18,7 +18,6 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
@@ -453,11 +452,14 @@ pub fn find_in_manifest(root: &Path, query: &str) -> Result<Vec<FindHit>, FindEr
 
 /// `find_in_manifest_detailed`'s return shape: the hits plus which pool
 /// answered.
+#[derive(Default)]
 pub struct FindResult {
     /// The hits value.
     pub hits: Vec<FindHit>,
     /// The fallback value.
     pub fallback: bool,
+    /// What the last `map` left out, from the same manifest read.
+    pub(crate) coverage: crate::index_coverage::IndexCoverage,
 }
 
 /// Same search as `find_in_manifest`, plus WHICH pool answered: `fallback: true`
@@ -490,25 +492,17 @@ pub fn find_in_manifest_detailed(
     query: &str,
     inbound: &HashMap<String, usize>,
 ) -> Result<FindResult, FindError> {
-    let manifest = match read_manifest(root)? {
-        Some(m) => m,
-        None => {
-            return Ok(FindResult {
-                hits: Vec::new(),
-                fallback: false,
-            })
-        }
+    let Some(manifest) = read_manifest(root)? else {
+        return Ok(FindResult::default());
     };
 
-    let tokens: Vec<String> = query
-        .to_lowercase()
-        .split_whitespace()
-        .map(String::from)
-        .collect();
+    let query = query.to_lowercase();
+    let tokens: Vec<&str> = query.split_whitespace().collect();
+    let coverage = crate::index_coverage::IndexCoverage::from_manifest(&manifest);
     if tokens.is_empty() {
         return Ok(FindResult {
-            hits: Vec::new(),
-            fallback: false,
+            coverage,
+            ..Default::default()
         });
     }
 
@@ -531,7 +525,7 @@ pub fn find_in_manifest_detailed(
                 purpose.unwrap_or("")
             )
             .to_lowercase();
-            let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
+            let hits = tokens.iter().filter(|t| hay.contains(**t)).count();
             Scored {
                 path: path.clone(),
                 purpose: purpose.map(String::from),
@@ -561,7 +555,11 @@ pub fn find_in_manifest_detailed(
             source: s.source.clone(),
         })
         .collect();
-    Ok(FindResult { hits, fallback })
+    Ok(FindResult {
+        hits,
+        fallback,
+        coverage,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +571,7 @@ pub fn find_in_manifest_detailed(
 /// on any failure (spawn failure, non-zero exit, e.g. no commits yet or not a
 /// repo).
 pub fn git_head(root: &Path) -> Option<String> {
-    let output = Command::new("git")
+    let output = crate::git_command::git()
         .arg("-C")
         .arg(crate::repo::git_path(root).as_os_str())
         .args(["rev-parse", "HEAD"])

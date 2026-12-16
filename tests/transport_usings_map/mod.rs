@@ -339,6 +339,7 @@ classify() {
         'ls-files --others --ignored '*) label=ignored ;;
         'rev-parse --path-format=absolute --git-path index --git-path info/exclude --shared-index-path')
             label=project-paths ;;
+        'config --includes --show-scope -z --list') label=program-settings ;;
         'rev-parse HEAD') label=head ;;
         *) label="$1" ;;
     esac
@@ -436,7 +437,7 @@ fn cold_map_git_children_ac3_pins_the_clean_project_observation_count() {
         let (output, log) = map_with_project_policy_log(&fx, "");
         assert!(output.status.success(), "{output:?}");
         assert_eq!(facts(&fx).len(), 1);
-        assert_eq!(log.lines().count(), 18, "{log}");
+        assert_eq!(log.lines().count(), 20, "{log}");
         for (command, expected) in [
             ("project-excludes", 2),
             ("project-config", 2),
@@ -444,6 +445,7 @@ fn cold_map_git_children_ac3_pins_the_clean_project_observation_count() {
             ("ignored", 3),
             ("staged", 1),
             ("check-ignore", 1),
+            ("program-settings", 2),
             ("status", 2),
             ("head", 2),
         ] {

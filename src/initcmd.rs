@@ -818,7 +818,7 @@ fn map_line(root: &Path, no_map: bool) -> String {
         return "map: skipped (--no-map)".to_string();
     }
     match mapcmd::map_repo(root, &[], mapcmd::MapOptions::from_env()) {
-        Ok(report) => format!("map: {}", report.summary_line()),
+        Ok(report) => format!("map: {}", report.text()),
         Err(e) => format!("map: error: {e}"),
     }
 }

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::graph;
+use crate::index_coverage::IndexCoverage;
 use crate::manifest;
 
 use super::bus;
@@ -140,6 +141,8 @@ pub struct GraphIndex<'g> {
     /// still one neighbour. A file's references to ITSELF are excluded -- a
     /// file is never its own dependant.
     pub hub_indegree: HashMap<String, usize>,
+    /// What the last `map` left out, from the same manifest read.
+    pub(crate) coverage: IndexCoverage,
 }
 
 impl<'g> GraphIndex<'g> {
@@ -590,6 +593,10 @@ pub fn load_graph_index_with<'g>(
             .into_iter()
             .map(|(file, refs)| (file, refs.len()))
             .collect(),
+        coverage: manifest_value
+            .as_ref()
+            .map(IndexCoverage::from_manifest)
+            .unwrap_or_default(),
     }
 }
 

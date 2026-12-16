@@ -11,20 +11,25 @@ fn ordinary(node: Node) -> bool {
     }
 }
 
-pub(super) fn classify(node: Node, src: &[u8]) -> Option<bool> {
+/// `root` is the root of the tree that holds `node`. The walk goes down from it,
+/// because a tree-sitter node finds its parent only by such a walk, so a climb
+/// would repeat it for each ancestor.
+pub(super) fn classify(root: Node, node: Node, src: &[u8]) -> Option<bool> {
     if !ordinary(node) {
         return None;
     }
     let spelling = name_text(node, src);
     let head = spelling.split('.').next()?;
-    let mut scope = Some(node);
+    let mut current = root;
     let mut bound = false;
-    while let Some(current) = scope {
+    loop {
         if current.has_error() || current.is_missing() || current.kind() == "type_argument_list" {
             return None;
         }
         bound |= type_parameter_names(current, src).contains(head);
-        scope = current.parent();
+        if current == node {
+            return Some(bound);
+        }
+        current = current.child_with_descendant(node)?;
     }
-    Some(bound)
 }

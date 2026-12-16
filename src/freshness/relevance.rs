@@ -4,7 +4,8 @@
 //! consumers already obey rather than by a second copy of their rules:
 //!
 //! - an **indexed path**: inside the record's scope, with no [`SKIP_DIRS`]
-//!   component, and a filename accepted by the map walk;
+//!   component below the scope directory, and a filename accepted by the map
+//!   walk;
 //! - a **configuration input**: a `.csproj`, `Directory.Build.props` or
 //!   `Cargo.toml` that `project::discover` or `rsgraph::crates::discover`
 //!   reads, or a `tsconfig.json` or `tsconfig.base.json` that TypeScript
@@ -60,15 +61,18 @@ pub fn is_indexed_path(rel: &str, scope: &[String]) -> bool {
     let Ok(path) = crate::repo_path::RepoPath::from_key(rel) else {
         return false;
     };
-    if !scope.iter().any(|dir| path.in_scope(dir)) {
-        return false;
-    }
     let mut parts: Vec<_> = path.components().collect();
     parts.pop();
-    !parts
-        .iter()
-        .any(|part| SKIP_DIRS.iter().any(|skip| part == &skip.as_bytes()))
-        && is_map_file(&path)
+    let is_walked = |dir: &String| {
+        // The walk enters a scope directory whatever its name is.
+        let named = dir.split('/').filter(|part| *part != ".").count();
+        path.in_scope(dir)
+            && !parts
+                .iter()
+                .skip(named)
+                .any(|part| SKIP_DIRS.iter().any(|skip| part == &skip.as_bytes()))
+    };
+    scope.iter().any(is_walked) && is_map_file(&path)
 }
 
 /// The directories strictly between a scope directory and the repo root.
@@ -276,6 +280,13 @@ mod tests {
                 !is_indexed_path("src/bin/a.cs", &s),
                 "a skipped directory is never indexed"
             );
+            for named in [&["src/bin"][..], &["src", "src/bin"]] {
+                let named = scope(named);
+                assert!(is_indexed_path("src/bin/a.cs", &named), "a scope");
+                assert!(is_indexed_path("src/bin/deep/a.cs", &named));
+                assert!(!is_indexed_path("src/bin/obj/a.cs", &named));
+                assert!(!is_indexed_path("src/obj/a.cs", &named));
+            }
             assert!(is_indexed_path("anything/a.cs", &scope(&["."])));
         })
     }

@@ -530,7 +530,8 @@ it and reports that path's stronger `why` instead (`impact`'s `busOnly` row key 
 ## `freshness`
 
 `refs`, `read`, `impact` and `tests` (`find` has no `--json` shape) append a top-level `freshness`
-object as their true last key, always after `outcome`. `occurrenceIndex` is a *row* key nested
+object after `outcome`. Only the optional [`indexCoverage`](#indexcoverage) can follow it.
+`occurrenceIndex` is a *row* key nested
 inside `inbound`/`outbound` several levels down, never a top-level sibling of `freshness` -- the
 two never share an adjacency to describe. `freshness` is always present under `--json`, on every
 outcome, not only a resolved hit: it is a property of the index at query time, not of the specific
@@ -576,6 +577,30 @@ This exposes, to a programmatic consumer, exactly the conditions the stderr line
 human, computed from the same validation and never able to disagree with it. No native precise
 tier is upgraded or downgraded by this key -- it says whether the index is current, not whether
 any individual row is trustworthy.
+
+## `indexCoverage`
+
+`refs`, `read`, `impact` and `tests` append `indexCoverage` after `freshness` when the last `map`
+left something out. It states facts of the index, so it is present on every outcome, also beside
+rows, and absent when there is nothing to state.
+
+```json
+"indexCoverage": {
+  "scope": ["src"],
+  "unreadFiles": { ".cshtml": 12, ".vb": 3 }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `scope` | The mapped folders, when the last `map` did not cover the whole root. A caller outside them is not in the answer. |
+| `unreadFiles` | File type to count: files that can call C# code and that `map` does not read. |
+| `skippedFiles` | C# files that `map` skipped because they are nested too deeply, at most 20 paths. |
+| `skippedFileCount` | How many files were skipped in all. Present with `skippedFiles`. |
+
+Each key is present only when it is not empty. The text formats print the same facts as one line,
+`index coverage: …`, before the `next:` line; see [the command reference](cli.md#output-formats).
+The key changes no exit code and no `outcome`.
 
 ## `occurrenceIndex`
 

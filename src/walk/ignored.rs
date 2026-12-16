@@ -81,7 +81,7 @@ impl Ignored {
         if !root.join(".git").exists() {
             return Ok(Ignored::default());
         }
-        let mut cmd = Command::new("git");
+        let mut cmd = crate::git_command::git();
         cmd.arg("-C")
             .arg(crate::repo::git_path(root).as_os_str())
             .args([
@@ -391,7 +391,7 @@ fn ignore_field(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
 }
 
 fn git(root: &Path) -> Command {
-    let mut command = Command::new("git");
+    let mut command = crate::git_command::git();
     command
         .arg("-C")
         .arg(crate::repo::git_path(root).as_os_str())
@@ -433,6 +433,18 @@ fn gitlinks(root: &Path) -> io::Result<HashSet<Vec<u8>>> {
         }
     }
     Ok(links)
+}
+
+/// The checked-out submodules of `root`, one level deep.
+pub(crate) fn submodules(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    for link in gitlinks(root)? {
+        let path = root.join(native_path(&link)?);
+        if path.join(".git").exists() {
+            roots.push(path);
+        }
+    }
+    Ok(roots)
 }
 
 #[derive(PartialEq, Eq)]
