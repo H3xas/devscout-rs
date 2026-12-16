@@ -1,5 +1,7 @@
 # Rust nested targets, cfg_attr tests and path modules against rust-analyzer — 2026-10-03
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Three Rust shapes that rustc compiles and the module model used to place differently: cargo's
 nested target files (`tests/<name>/main.rs`, `examples/<name>/main.rs`,
 `benches/<name>/main.rs`), test functions marked through `cfg_attr`, and `mod x;` declarations
@@ -114,3 +116,7 @@ The forms the model leaves out still reach nothing: a `path` carried by `cfg_att
 inside an inline module that carries `#[path]`, and `src/bin/` targets, which the walk skips.
 rust-analyzer resolves all of them, along with everything the 2026-09-27 results list (method
 calls typed by their receiver, trait dispatch, macro expansion).
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

@@ -7,14 +7,16 @@ devscout commits. Rendering the same inputs again writes the same bytes, so the 
 document can be checked by rerendering it.
 
 usage: python3 -B bench/ts_parity_report.py <bench truth dir> <scores before> <scores after> <out.md>
-           <run date> <devscout-base commit> <devscout-head commit>
+           <run date> <devscout-base commit> <devscout-head commit> [--check]
 """
 
+import argparse
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+import benchmark_publication as publication
 import ts_parity as tp
 
 GATED_ARM = "devscout-head"
@@ -503,12 +505,18 @@ def render(bench_dir, before, after, date, base, head):
 
 
 def main(argv):
-    if len(argv) != 8:
-        print(__doc__.split("usage: ", 1)[1], file=sys.stderr)
-        return 2
-    bench_dir, before_path, after_path, out, date, base, head = argv[1:]
-    text = render(bench_dir, tp.read_json(before_path), tp.read_json(after_path), date, base, head)
-    Path(out).write_text(text, encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    for name in ("bench_dir", "before", "after", "output", "date", "base", "head"):
+        parser.add_argument(name)
+    parser.add_argument("--check", action="store_true", help="compare the existing report without writing")
+    args = parser.parse_args(argv[1:])
+    text = render(args.bench_dir, tp.read_json(args.before), tp.read_json(args.after),
+                  args.date, args.base, args.head)
+    try:
+        publication.write_report(Path(args.output), text, args.date, check=args.check)
+    except publication.PublicationError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

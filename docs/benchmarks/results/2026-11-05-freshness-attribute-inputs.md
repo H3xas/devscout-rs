@@ -1,5 +1,7 @@
 # Status conversion-input latency — 2026-11-05
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 A kept private status copy records the attributes, configuration, environment and Git executable
 that can change how Git hashes a stale tracked file. Later reads validate that record before
 using the copy. This measures the unchanged-input path on the pinned reference corpus.
@@ -42,3 +44,7 @@ These figures cover this corpus, seed and platform, with unchanged recorded inpu
 read after an input change, inputs that cannot be captured, alternating environments and changes
 to a filter program without a recorded-input change have separate costs or limits described in
 [limitations](../../limitations.md). The real Git index remains untouched by private status reads.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

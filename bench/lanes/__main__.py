@@ -21,7 +21,7 @@ import os
 import sys
 from pathlib import Path
 
-import markers
+import benchmark_publication as publication
 from lanes import admission, driver, headline, judge, prompts, record, seal, tickets
 
 HERE = Path(__file__).resolve().parent
@@ -192,19 +192,23 @@ def cmd_headline(a):
     computed = headline.build(p, truths(p), recs.values(), load_json(rdir / "judge.json")["verdicts"])
     hpath = rdir / "headline.json"
     doc = Path(a.doc)
+    text = publication.read_text(doc)
     if a.check:
+        publication.validate(doc, text, reproducible=True)
         h = load_json(hpath)
         problems = []
         if headline.dumps(computed) != hpath.read_text(encoding="utf-8"):
             problems.append("headline.json differs from the lane records and verdicts")
-        problems += headline.check(doc.read_text(encoding="utf-8"), h)
+        problems += headline.check(text, h)
         for pr in problems:
             print(pr)
         print("headline check:", "ok" if not problems else f"{len(problems)} problem(s)")
         return 1 if problems else 0
-    rendered = markers.replace(doc.read_text(encoding="utf-8"), headline.render_sections(computed))
-    hpath.write_text(headline.dumps(computed), encoding="utf-8")
-    doc.write_text(rendered, encoding="utf-8")
+    rendered = publication.prepare_marked(
+        doc, text, headline.render_sections(computed), a.round[:10]
+    )
+    publication.write_text(hpath, headline.dumps(computed))
+    publication.write_text(doc, rendered)
     print(f"wrote {hpath.relative_to(REPO)} and the headline sections of {doc.name}")
 
 

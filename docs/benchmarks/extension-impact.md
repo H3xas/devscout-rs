@@ -1,5 +1,7 @@
 # Extension-impact qualification
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 The measured candidate is **not admitted to production traversal**. Its edge precision clears
 0.95, but complete affected-answer precision decreases and individual answers fail the floor.
 The production walker, CLI options, graph schema and evidence tiers are unchanged.

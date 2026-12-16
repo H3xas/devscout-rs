@@ -1,5 +1,7 @@
 # Agentic lanes — protocol
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 > **Preliminary — 1 run.** Every agentic figure this project publishes today comes from a
 > single repetition per cell. One rep cannot separate a small effect from run-to-run noise. The
 > 5-run protocol will follow, and until it closes this out, every agentic table carries this

@@ -78,7 +78,8 @@ devscout answers. Every `console` block of the page runs in `cargo test`.
 ## Benchmarks
 
 [Benchmarks](benchmarks/README.md) hold every claim about speed, cost or accuracy, with the
-command that produced it, the scorecard, and the dated results.
+command that produced it, the scorecard, and the dated results. See the
+[benchmark corrections and takedown policy](benchmarks/contact.md) to dispute a result.
 
 ## Design records
 

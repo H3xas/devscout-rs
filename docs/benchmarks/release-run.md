@@ -1,5 +1,7 @@
 # Release run
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 How a release measures its final tree with the peer grid, the agent-outcome lanes and the
 progress card. The instrument is in [`bench/`](../../bench/README.md); the first round that used
 it is [`results/2026-09-28-agent-outcome-0.8.0.md`](results/2026-09-28-agent-outcome-0.8.0.md).
@@ -54,9 +56,18 @@ against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tr
 
 - Nothing measured is re-run silently: an interrupted lane is re-run under the registered attempt
   rule and every attempt is reported.
-- Results are a new dated document; no earlier results document or sealed set is edited.
+- Publish each round in a new dated document and keep sealed inputs intact. Apply contact
+  updates, disputes, corrections and removals to earlier results under the
+  [benchmark contact policy](contact.md), with dated entries recording the disposition.
 - A lane setting (model, effort, toolsets, caps, prompts) cannot change after the first lane of a
   round; a change is a new round.
+
+## Publication prerequisites
+
+Before making peer results public, verify that the benchmark contact policy has landed on
+the local release branch (for example, `release/0.11.0`) and that the operator has confirmed
+receipt of an independent test message at the mailbox listed in the [policy](contact.md).
+Local producer integration and offline fixture rendering can proceed before publication.
 
 ## Progress cards
 

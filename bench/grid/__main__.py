@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+import benchmark_publication as publication
 import gitutil
 import markers
 from grid import capture, gridfile, oracle, render, tasks
@@ -279,8 +280,7 @@ def environment(b, reg, setup, cells, extra):
             "setup": setup_rows(setup, cells, reg["arm_order"]), "deviations": extra.get("deviations", [])}
 
 
-def sections_for(a):
-    reg_rel, reg = registration(a)
+def sections_for(a, reg):
     out = {"grid-registered": render.registered(reg)}
     gp = round_dir(a.round) / "grid.json"
     if gp.exists():
@@ -290,15 +290,21 @@ def sections_for(a):
 
 def cmd_render(a):
     doc = Path(a.doc)
-    text = doc.read_text(encoding="utf-8")
-    bodies = {k: v for k, v in sections_for(a).items() if k in markers.sections(text)}
-    doc.write_text(markers.replace(text, bodies), encoding="utf-8")
+    _, reg = registration(a)
+    text = publication.read_text(doc)
+    present = markers.sections(text)
+    bodies = {k: v for k, v in sections_for(a, reg).items() if k in present}
+    rendered = publication.prepare_marked(doc, text, bodies, reg.get("registered", a.round[:10]))
+    publication.write_text(doc, rendered)
     print("rendered", ", ".join(sorted(bodies)))
 
 
 def cmd_check(a):
-    text = Path(a.doc).read_text(encoding="utf-8")
-    bodies = sections_for(a)
+    doc = Path(a.doc)
+    text = publication.read_text(doc)
+    publication.validate(doc, text, reproducible=True)
+    _, reg = registration(a)
+    bodies = sections_for(a, reg)
     if not a.all_sections:
         present = markers.sections(text)
         bodies = {k: v for k, v in bodies.items() if k in present or k in ("grid-registered",)}
@@ -333,7 +339,11 @@ def main(argv=None):
     if getattr(a, "config", "unset") is None or getattr(a, "bench_root", "unset") is None:
         ap.error("--config and --bench-root (or DEVSCOUT_BENCH_CONFIG / DEVSCOUT_BENCH_ROOT) are required")
     fn = globals()["cmd_" + a.cmd]
-    return fn(a) or 0
+    try:
+        return fn(a) or 0
+    except publication.PublicationError as error:
+        print(error, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

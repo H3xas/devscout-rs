@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
+import benchmark_publication as publication
 from ts_resolution_report import render as render_table
 
 
@@ -45,12 +46,17 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("scores", nargs="+", type=Path)
     parser.add_argument("--synthetic", nargs="+", required=True, type=Path)
+    parser.add_argument("--check", action="store_true", help="compare the existing report without writing")
     args = parser.parse_args()
-    if args.output.exists():
-        raise ValueError(f"output already exists: {args.output}")
-    scores = [json.loads(path.read_text()) for path in args.scores]
-    synthetics = [json.loads(path.read_text()) for path in args.synthetic]
-    args.output.write_text(render(scores, synthetics, args.date, args.base, args.head))
+    if not args.check and args.output.exists():
+        parser.exit(1, f"output already exists: {args.output}\n")
+    scores = [json.loads(path.read_text(encoding="utf-8")) for path in args.scores]
+    synthetics = [json.loads(path.read_text(encoding="utf-8")) for path in args.synthetic]
+    try:
+        publication.write_report(args.output, render(scores, synthetics, args.date, args.base, args.head),
+                                 args.date, check=args.check, exclusive=True)
+    except (publication.PublicationError, FileExistsError) as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

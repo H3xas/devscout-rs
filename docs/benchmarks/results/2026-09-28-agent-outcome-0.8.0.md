@@ -1,5 +1,7 @@
 # Results — agent outcome and the full peer round, devscout 0.8.0, 2026-09-28
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 > **Registered before measurement.** This document was committed with its predictions before any
 > figure in it existed. Every table between `generated` markers is written by the harness from
 > committed JSON and checked byte for byte (`python3 -m grid check`, `python3 -m lanes headline
@@ -446,3 +448,7 @@ Generated from the grid: one line per band naming the arm that leads each metric
 
 49 HOLD, 7 MISS.
 <!-- /generated -->
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.
