@@ -705,7 +705,22 @@ class OutsidePathTests(unittest.TestCase):
         )
         for calls in cases:
             with self.subTest(calls=calls):
-                self.assertEqual(driver.count_outside(self.calls(*calls), self.root), 1)
+                self.assertEqual(driver.count_outside(self.calls(*calls), self.root, home="/lanes/session/home"), 1)
+
+    def test_outside_path_integrity_redirects(self):
+        cases = (
+            ("ls 2>/dev/null", "", False, 1),
+            ("ls 2> /dev/null", "", False, 1),
+            ("ls >/dev/null", "Permission denied", True, 1),
+            ("ls 2>&1", "", False, 0),
+            ("ls >../outside", "", False, 1),
+            ("ls >'../outside;name'", "", False, 1),
+            ("ls 2>/dev/null >../other", "", False, 1),
+            ("rg 'a>/dev/null' src", "", False, 0),
+        )
+        for command, output, error, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(driver.count_outside(self.calls((command, output, error)), self.root), expected)
 
     def test_outside_path_integrity_unclassifiable_calls(self):
         for command in ("ls 'unfinished", "eval command", "ls $unknown"):

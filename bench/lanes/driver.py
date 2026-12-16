@@ -28,7 +28,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lanes import record, seal, usage
+from lanes import integrity, record, seal, usage
 
 SEAL_DIR = seal.SHARED_DIR
 CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
@@ -255,41 +255,13 @@ def check_lane_root(root):
         raise DriverError("lane root lies inside a git repository")
 
 
-def count_outside(lines, cwd):
-    """Tool calls whose path argument resolves outside the lane directory."""
-    cwd = Path(os.path.realpath(cwd))
-    p = usage.Parser()
-    hits = 0
-    seen = set()
-    for line in lines:
-        if isinstance(line, bytes):
-            line = line.decode("utf-8", "replace")
-        try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(ev, dict) or ev.get("type") != "assistant":
-            continue
-        for block in (ev.get("message") or {}).get("content") or []:
-            if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("id") in seen:
-                continue
-            seen.add(block.get("id"))
-            inp = block.get("input") or {}
-            cands = [inp[k] for k in ("file_path", "path", "notebook_path") if isinstance(inp.get(k), str)]
-            if isinstance(inp.get("command"), str):
-                try:
-                    toks = shlex.split(inp["command"])
-                except ValueError:
-                    toks = inp["command"].split()
-                cands += [t for t in toks if t.startswith(("/", "~")) or ".." in t]
-            for c in cands:
-                c = os.path.expanduser(c) if c.startswith("~") else c
-                full = Path(os.path.normpath(c if os.path.isabs(c) else cwd / c))
-                if full != cwd and cwd not in full.parents:
-                    hits += 1
-                    break
-    del p
-    return hits
+def count_outside(lines, cwd, *, home=None, exempt_null_output=False):
+    """Count each tool call that names a path outside the lane once."""
+    try:
+        return sum(hit.outside or (hit.null_output and not exempt_null_output)
+                   for hit in integrity.hits(lines, cwd, home))
+    except (ValueError, UnicodeError) as error:
+        raise DriverError(f"outside-path evidence: {error}") from error
 
 
 def pid_alive(pid):
@@ -733,7 +705,7 @@ def run_lane(b, lane):
         diff_sha = hashlib.sha256(full).hexdigest()
     stream = attempt_dir / "stream.jsonl"
     with open(stream, "rb") as f:
-        outside = count_outside(f, work)
+        outside = count_outside(f, work, home=env["HOME"])
     attempt = {"n": n, "started_at": started, "ended_at": ended, "outcome": outcome, "detail": ""}
     write_attempt(attempt)
     rec = record.build(

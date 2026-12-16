@@ -5,10 +5,12 @@
 > committed JSON and checked byte for byte (`python3 -m grid check`, `python3 -m lanes headline
 > --check`); none is edited by hand. No earlier results document is edited.
 
-> The headline uses the sealed 2026-12-16 agent-outcome round. The grid includes six September
-> captures and the December vector capture.
+> The December agent-outcome round is compromised. The release headline awaits a verified
+> replacement round. The grid includes six September captures and the December vector capture.
 
-## Agent outcome
+## Agent outcome — original December output
+
+The generated tables in this section reproduce the original detector and scorer output.
 
 <!-- generated:agent-outcome-headline -->
 Measured tree `v0.8.0`; included tickets: G1, G2, G3, G4.
@@ -24,13 +26,12 @@ H1 (file coverage) and H2 (context cost) both missed. This meets the
 for the claim that the index improves agent outcomes on graph-shaped tickets on this tree.
 
 All 44 lanes completed, including the four void runs. The judge graded all 40 candidate diffs.
-Ten candidates were excluded from every aggregate because their tools reached outside their clones.
-All five `none` runs for G1 were excluded, so G1 contributes eligible `index` runs to the pooled arm
-summary and has no paired comparison. The four void runs were below the exclusion threshold.
+The original detector flagged ten candidates. Its exclusions removed all five `none` runs for
+G1 from the paired comparison. The four void runs were below the exclusion threshold.
 
 The [initial agent-outcome round](../../../bench/results/2026-09-28-0.8.0/agent-outcome-status.json)
 ended incomplete after account-limit interruptions. The replacement round was sealed before its first
-lane, using the same tickets, budgets and predictions. The reported outcomes use the replacement round.
+lane, using the same tickets, budgets and predictions. The original tables use the December round.
 G1–G3 produced valid judge responses on the first attempt. G4 produced text resembling shell calls
 and no verdicts on its first two attempts. Its third attempt returned all ten verdicts within the cap.
 The judge streams recorded zero tool calls. The candidate diffs contained zero explicit references
@@ -92,6 +93,38 @@ Integrity breaches (left out of every aggregate): G1-index-2, G1-index-4, G1-non
 [Lane records](../../../bench/results/2026-12-16-0.8.0/lanes/),
 [unblinded verdicts](../../../bench/results/2026-12-16-0.8.0/judge.json) and
 [aggregate data](../../../bench/results/2026-12-16-0.8.0/headline.json).
+
+## December 17, 2026 correction
+
+An offline replay of all 44 retained streams used the sealed integrity rule and original scorer,
+truth, diffs and judge verdicts. The detector had mistaken a search pattern for a path, retained
+shell punctuation in paths and resolved some relative paths against the wrong working directory.
+This produced six mistaken flags (`G1-none-1` through `G1-none-4`, `G4-index-1` and `G4-index-3`).
+The first three of those G1 lanes still fail integrity independently because they redirected
+output to `/dev/null`.
+
+The December rule counts explicit redirects outside the clone, including refused attempts.
+Descriptor duplication such as `2>&1` names no path. The replay found 38 calls with a
+`/dev/null` output redirect across 22 lanes, including two refused calls. It also found three
+refused package-cache accesses (`G1-index-2`, `G1-index-4`, `G1-none-5`) and one executed
+listing of a session directory (`G3-none-3`). Three of those four lanes also had null-device
+redirects. The strict replay excludes 23 distinct candidates. The `index` arm also returned
+recursive search results outside its registered tool policy. December remains compromised.
+
+| December calculation | Candidate exclusions | Eligible runs, index / baseline | Median file coverage, index / baseline | Median context tokens per run, index / baseline |
+| --- | ---: | --- | --- | --- |
+| Original detector | 10 | 16 / 14 | 22.5% / 32.5% | 544,078.5 / 361,682 |
+| Corrected, sealed rule | 23 | 8 / 9 | 30% / 40% | 363,177.5 / 348,988 |
+| Four-breach sensitivity, ignoring null output redirects | 4 | 18 / 18 | 25% / 22.5% | 475,671.5 / 401,950.5 |
+
+The corrected result restores the G1 comparison and removes the G3 comparison because all five
+G3 `index` runs are excluded. H1 (coverage) remains MISS, with 0 of 3 paired tickets holding, and
+H2 (context cost) remains MISS, with 1 of 3 holding. The falsification condition still holds.
+H4 (turns) remains MISS, moving from 2 of 3 to 1 of 3, and H5 (judge outcomes) moves from HOLD
+to MISS. The four-breach sensitivity analysis keeps all four pairs, reverses the direction of
+the pooled median coverage difference and moves H4 to HOLD (3 of 4). Both primary predictions
+still miss in that analysis. The sensitivity figures describe the effect of the null-device rule
+on the December results.
 
 ## Measurement design
 
