@@ -101,9 +101,10 @@ fn guessed_edge_at_an_all_external_site_scores_as_a_leaked_false_positive() {
             collect_fp_sites: false,
         });
 
-        assert_eq!(report.tiers.len(), 1);
-        let (tier, ts) = &report.tiers[0];
-        assert_eq!(*tier, Tier::Guess);
+        // The own call `Compute()` is the one precise edge of this source.
+        let tiers: Vec<Tier> = report.tiers.iter().map(|(tier, _)| *tier).collect();
+        assert_eq!(tiers, vec![Tier::Precise, Tier::Guess]);
+        let ts = &report.tiers[1].1;
         assert_eq!(ts.tp, 0);
         assert_eq!(ts.fp, 1);
         assert_eq!(ts.fp_external_site, 1);
@@ -794,4 +795,106 @@ fn an_oracle_def_row_saying_test_false_un_marks_the_file_for_the_structural_fall
         "the merged view has no test def in Tests/Caller.cs any more, so the file is not a test file and the edge into a test-only def is impossible"
     );
     })
+}
+
+fn edge_on(member: &str, to: &str) -> EdgeRow {
+    EdgeRow {
+        from_file: "a.cs".into(),
+        from_line: 3,
+        to: to.into(),
+        to_file: "b.cs".into(),
+        member: Some(member.into()),
+        tier: Tier::Precise,
+    }
+}
+
+fn score_line(edges: Vec<EdgeRow>, records: Vec<OracleRef>) -> AuditReport {
+    score(Inputs {
+        root: PathBuf::from("/repo"),
+        graph_defs: vec![DefRow {
+            id: "App.Host".into(),
+            kind: "class".into(),
+            file: "b.cs".into(),
+            test: false,
+        }],
+        oracle_defs: Vec::new(),
+        edges,
+        records,
+        units: Vec::new(),
+        universe: ["a.cs".to_string()].into_iter().collect(),
+        lane: AuditLane::SYNTAX,
+        discovered_shapes: HashMap::new(),
+        collect_fp_sites: false,
+    })
+}
+
+fn external_write() -> OracleRef {
+    oracle_ref(
+        "a.cs",
+        3,
+        "access",
+        "ident",
+        "Write",
+        Some("Lib.Log"),
+        Some("class"),
+        true,
+    )
+}
+
+fn read_of_log() -> OracleRef {
+    oracle_ref(
+        "a.cs",
+        3,
+        "name",
+        "implicit",
+        "_log",
+        Some("App.Host"),
+        Some("class"),
+        false,
+    )
+}
+
+#[test]
+fn a_confirmed_bare_read_beside_an_external_call_is_correct_and_no_leak() {
+    let report = score_line(
+        vec![edge_on("_log", "App.Host")],
+        vec![external_write(), read_of_log()],
+    );
+    assert_eq!((report.tiers[0].1.tp, report.tiers[0].1.fp), (1, 0));
+    assert_eq!((report.silent_correct, report.silent_leak), (1, 0));
+    assert_eq!(report.recall_name, 1);
+    assert_eq!(
+        report.recall_denominator, 0,
+        "the headline counts accesses alone"
+    );
+}
+
+#[test]
+fn an_unconfirmed_edge_beside_a_confirmed_bare_read_still_leaks() {
+    let report = score_line(
+        vec![edge_on("_log", "App.Host"), edge_on("Write", "App.Host")],
+        vec![external_write(), read_of_log()],
+    );
+    assert_eq!((report.tiers[0].1.tp, report.tiers[0].1.fp), (1, 1));
+    assert_eq!((report.silent_correct, report.silent_leak), (0, 1));
+}
+
+#[test]
+fn an_edge_that_can_stand_for_the_external_call_of_its_own_name_still_leaks() {
+    let mut own_call = read_of_log();
+    own_call.shape = "bare".into();
+    own_call.member = "Write".into();
+    let report = score_line(
+        vec![edge_on("Write", "App.Host")],
+        vec![external_write(), own_call],
+    );
+    assert_eq!((report.silent_correct, report.silent_leak), (0, 1));
+}
+
+#[test]
+fn the_name_count_is_written_only_when_the_oracle_has_name_records() {
+    let without = score_line(Vec::new(), vec![external_write()]);
+    let with = score_line(Vec::new(), vec![external_write(), read_of_log()]);
+    assert!(!render_json(&without).contains("\"name\""));
+    assert!(render_json(&with).contains("\"bare\":0,\"name\":1}"));
 }

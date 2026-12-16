@@ -31,10 +31,99 @@ lookup, including global uniqueness, continues.
 
 Receiver typing covers `this.` and `base.` qualifiers, `?.` bindings, a local's `await`ed
 initializer, cast- and pattern-designated locals, typed `out` parameters, and a one-hop call-chain
-tail. A bare unqualified call, a chain more than one hop deep or through `?.`, a lambda parameter
-neither lambda rule below types, a receiver typed only by inference the syntax itself does not show,
-a `dynamic` receiver, and a `using static` import stay unrecorded, so those shapes resolve through
-the untyped name-only tiers or not at all.
+tail. A chain more than one hop deep or through `?.`, a lambda parameter neither lambda rule below
+types, a receiver typed only by inference the syntax itself does not show, a `dynamic` receiver, and
+a `using static` import stay unrecorded, so those shapes resolve through the untyped name-only tiers
+or not at all.
+
+### Names without a receiver
+
+A C# call written `M(…)` or `M<T>(…)`, and a field, property or constant read as `Name`, follow the
+order of the language: names bound in the member first, then each enclosing type from the inside
+out, and in each type the type itself before its base classes. For a read, the first
+type that holds the name decides. For a call, it is the first type with an overload that takes the
+number of arguments. The answer is one precise edge or none; no heuristic tier guesses at such a
+name. As for every reference, the edge names the type, and its file is the first part of a partial
+type by path, also when the member stands in another part.
+
+A name bound in the member counts only where C# keeps it in scope: a lambda parameter inside its
+lambda, a loop variable inside the loop, a range variable from its clause to the end of the query.
+`@Name` and `Name` are the same name in the member.
+
+Something the index does not know never counts as agreement. A name gives no edge when its lookup
+reaches:
+
+- a type with more than one declaration, unless each one is `partial` and all are in one known
+  project. The index holds one entry for a full name, so two declarations can be two types. A folder
+  with two project files leaves the project of its files unknown. In a repository without a project
+  file, two declarations prove nothing, and a base name is read as if all files were one project;
+- a type with two base classes, one in each branch of an `#if`;
+- a type, a namespace, an import or a member that is written with `@` or an escaped letter, because
+  the index holds the two spellings as two names. Types are compared by their simple name in the
+  whole index, and a read whose name is such a type name gives no edge either.
+
+A base class counts as one that the index does not hold when its name can mean another type: the
+name is qualified or generic in a way that no indexed type matches, only a unique name elsewhere in
+the index fits it, the project of one of the files is unknown, or a type nested in an enclosing type
+could have the name. A name that starts with `global::` or an extern alias counts so too, because the
+index keeps it without that part. A base name is read under the `using` directives of the file that writes it.
+
+A call gives no edge when:
+
+- a local, a parameter, a local function, or a field or event of the type carries the name;
+- a type farther up the base chain has a method of that name that takes the same number of
+  arguments, because C# then chooses by the arguments. Two equal signatures decide nothing either:
+  a named argument, a constraint or `static` can rule the nearer one out. One shape keeps the edge:
+  each type has one method of the name, none with a `ref`, `out` or `in` parameter, and the nearer
+  ones are overrides, and the index holds every base and every part of these types. The overloads of
+  `object.Equals` and `object.ReferenceEquals` count;
+- a type in the chain has a base outside the index, is `partial` with one part in the index, or has
+  text that the parser could not read, and the call passes an argument or a type argument, or no
+  method of the name without parameters is found. A method that the index does not hold could then
+  take the call;
+- the nearest type that holds the name has no overload for the argument count;
+- a type in the chain has a field, property or event of that name, or a primary-constructor
+  parameter, in any part of a partial type;
+- only a `using static` import supplies the name.
+
+A read is recorded only where the syntax proves that the value is used: an argument, an operand, an
+initializer, a condition, a returned value and similar places. The target of an assignment, the
+operand of `++` and `--`, a deconstruction target, and a `ref` or `out` argument are not reads. An
+attribute argument, the operand of `nameof`, a name that is itself the source or a key of
+a `join` clause (`join y in _rows`), and a constant in a pattern other than a relational one
+(`> Max`) give no edge either. Nor does the start of a path in a pattern: in `{ Chains.Count: > 0 }`
+the member is one of the matched value, and in `e is Events.Placed` C# takes a type first. A read
+also gives no edge when:
+
+- a local, a parameter, a local function, a type parameter of the member or of an enclosing type,
+  or an event of the type carries the name, or an accessor binds it (`value`, but not in `get`, and `field`);
+- a type in the chain has a method, an event or a nested type of that name, or a primary-constructor
+  parameter;
+- the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
+  `Status Status`), because C# can then take the type. An array or a nullable type
+  counts by its element type. When the index has no type recorded for the field or
+  property itself, as for a predefined type such as `string`, any indexed type of that name is
+  enough;
+- the name stands before a `.` and a `using` alias of the file has it;
+- two base interfaces declare it.
+
+Neither a call nor a read gives an edge when the parser could not read a part of the member that
+holds it, because the names that the member binds are then not known. The grammar has neither the C#
+14 assignment `a?.B = c` nor `extension` blocks. Where one of them hides the end of a member, the
+rest of the type gives no edge either, and no use gets an edge to a name that only the rest
+declares. The parser can then also end the type too early and take its last members as members of
+the type around it, so the same holds for that type. A type that is declared behind such a place
+keeps the edges to its own members, but gives none to its bases or to the types around it.
+
+Neither a call nor a read gives an edge to a farther type when:
+
+- only an outer type could answer, and a nearer type has a base outside the index;
+- the use is in an interface that has a base outside the index, and another base holds the name;
+- a nearer type is `partial` with one part in the index, or the parser could not read a part of it,
+  because the missing text can declare the name;
+- a base type declares the member `private` or `internal`, because the calling type may not see it.
+  For a call, one such method of the name in any base is enough, also when a nearer type has the name;
+- a method of `System.Object` has the name, and only an outer type declares it.
 
 ### Lambda parameters
 

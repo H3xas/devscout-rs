@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::point::Point;
 use super::rs_facts_types::{RsRole, RsSite};
-use super::rs_paths::{join, path_segments, Segment};
+use super::rs_paths::{join, path_segments, segment, Segment};
 use super::rs_scope::{block_items, body_locals, generic_names, macro_items};
 use crate::parse;
 
@@ -15,14 +15,14 @@ use crate::parse;
 //
 // The walk covers module-level code, item signatures and every function
 // body, on an explicit stack. It writes no site for a `use` declaration, a
-// method name or field, a macro name, an attribute, a `macro_rules!` body, a
-// literal, a primitive type or anything inside an `ERROR` region; a macro
-// invocation's arguments go to the token scan instead. A site is dropped
-// when its first segment is shadowed: by an item a surrounding block
-// declares, by a generic parameter, or, for a single-segment value, by a
-// local binding of the enclosing function. `Self` alone gives no site, and a
-// `Self`-rooted path carries the impl or trait it stands for, or is dropped
-// where there is neither.
+// field, a method name (`self.f(…)` excepted, see `self_call_site`), a macro
+// name, an attribute, a `macro_rules!` body, a literal, a primitive type or
+// anything inside an `ERROR` region; a macro invocation's arguments go to
+// the token scan instead. A site is dropped when its first segment is
+// shadowed: by an item a surrounding block declares, by a generic parameter,
+// or, for a single-segment value, by a local binding of the enclosing
+// function. `Self` alone gives no site, and a `Self`-rooted path carries the
+// impl or trait it stands for, or is dropped where there is neither.
 // ---------------------------------------------------------------------------
 
 /// Where a node sits: the scope, block and names around it.
@@ -39,6 +39,9 @@ pub(super) struct Ctx {
     pub self_trait: Option<Rc<str>>,
     in_body: bool,
     pattern: bool,
+    /// The enclosing method takes `self` in a wrapper (`self: Rc<Self>`),
+    /// whose own methods a call on `self` may name first.
+    wrapped_self: bool,
 }
 
 /// Node ids the item and `use` walks already numbered.
@@ -103,6 +106,11 @@ pub(super) fn collect_sites(root: Node, src: &[u8], numbering: &Numbering) -> Ve
         if kind == "mod_item" && ctx.in_body {
             continue;
         }
+        if kind == "field_expression" {
+            if let Some(site) = self_call_site(node, parent, field, &ctx, src) {
+                out.push((node.start_byte(), site));
+            }
+        }
         let inner = enter(node, &ctx, src, numbering);
         push_children(node, &inner, &mut stack);
     }
@@ -135,6 +143,7 @@ fn enter(node: Node, ctx: &Ctx, src: &[u8], numbering: &Numbering) -> Ctx {
             inner.locals = Rc::new(body_locals(node, src));
             inner.generics = extended(&ctx.generics, generic_names(node, src));
             inner.in_body = true;
+            inner.wrapped_self = takes_wrapped_self(node, src);
         }
         "closure_expression" => {
             // Inside a function the body's own walk already holds every
@@ -299,6 +308,61 @@ fn path_site<'t>(
     }
 }
 
+// The site of a call `self.f(…)` or `self.f::<T>(…)` inside an `impl`, read
+// as the path `Self::f`. Only the `impl` names the type of `self`: a trait
+// body gives no site, and neither does a value reached through a field.
+fn self_call_site(
+    node: Node,
+    parent: &str,
+    field: Option<&str>,
+    ctx: &Ctx,
+    src: &[u8],
+) -> Option<RsSite> {
+    let callee =
+        field == Some("function") && matches!(parent, "call_expression" | "generic_function");
+    let value = node.child_by_field_name("value")?;
+    if !callee || value.kind() != "self" || ctx.self_impl.is_none() || ctx.wrapped_self {
+        return None;
+    }
+    let method = node.child_by_field_name("field")?;
+    if method.kind() != "field_identifier" {
+        return None;
+    }
+    let owner = Segment {
+        text: "Self".to_string(),
+        ..segment(value, src)
+    };
+    let site = make_site(RsRole::Call, &[owner, segment(method, src)], ctx, false)?;
+    Some(RsSite {
+        method: true,
+        ..site
+    })
+}
+
+// Whether a method declares `self` with a type other than `Self` or a
+// reference to it.
+fn takes_wrapped_self(function: Node, src: &[u8]) -> bool {
+    let Some(parameters) = function.child_by_field_name("parameters") else {
+        return false;
+    };
+    let mut cursor = parameters.walk();
+    let typed_self = parameters.named_children(&mut cursor).find(|p| {
+        p.kind() == "parameter"
+            && p.child_by_field_name("pattern")
+                .is_some_and(|pattern| pattern.kind() == "self")
+    });
+    let Some(mut written) = typed_self.and_then(|p| p.child_by_field_name("type")) else {
+        return false;
+    };
+    while written.kind() == "reference_type" {
+        match written.child_by_field_name("type") {
+            Some(inner) => written = inner,
+            None => return true,
+        }
+    }
+    parse::node_text(written, src) != "Self"
+}
+
 // Queues the generic argument lists and qualified-path types inside a path
 // chain, which are type positions of their own.
 fn push_generic_parts<'t>(path: Node<'t>, ctx: &Ctx, stack: &mut Stack<'t>) {
@@ -370,5 +434,6 @@ pub(super) fn make_site(
         mac,
         at: ats.last().copied(),
         ats: if spans { ats } else { Vec::new() },
+        method: false,
     })
 }

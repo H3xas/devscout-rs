@@ -220,6 +220,7 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-15-typescript-reference-parity-3.md](results/2026-10-15-typescript-reference-parity-3.md) | Sealed nx recall rerun after the package-map target fix |
 | [2026-12-20-masstransit-peer-grid-0.11.0.md](results/2026-12-20-masstransit-peer-grid-0.11.0.md) | Nine arms on the pinned C# corpus, with registered calls and both truth sets |
 | [2026-12-20-typescript-reference-parity-0.11.0.md](results/2026-12-20-typescript-reference-parity-0.11.0.md) | Three arms on pinned Nx, with sealed and raw truth and the registered gate |
+| [2026-12-24-names-without-a-receiver.md](results/2026-12-24-names-without-a-receiver.md) | C# calls and reads without a receiver, and Rust `self` calls, against the compilers |
 | [2026-10-14-freshness-latency.md](results/2026-10-14-freshness-latency.md) | What a query pays for certifying a dirty index, against the previous release at the same state |
 | [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |

@@ -55,7 +55,7 @@ fn qualified_path_tokens_ac_1_a_trivia_written_receiver_binds_its_written_type()
     crate::test_process::run_test(None, || {
         let plain = graph_for("Widgets.Widget _field;");
         let clean = member_edge_targets(&plain);
-        assert_eq!(clean, vec!["App.Widgets.Widget"]);
+        assert_eq!(clean, vec!["App.Widgets.Widget", "App.Host"]);
         for written in writings("Widget") {
             let g = graph_for(&format!("{written} _field;"));
             assert_eq!(

@@ -388,7 +388,7 @@ fn stage5_receiver_rule_an_in_graph_receiver_still_resolves_precisely() {
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
         member_edges_from(&g, "Consumers/UsesWidget.cs"),
-        vec![("App.Widgets.Widget", 9)],
+        vec![("App.Widgets.Widget", 9), ("App.Consumers.UsesWidget", 9)],
         "an in-graph receiver never reaches the scored tier at all -- tier (e) answers it precisely"
     );
         assert_eq!(g.stats.heuristic_edge_count, 0);

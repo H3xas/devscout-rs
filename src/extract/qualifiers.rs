@@ -5,6 +5,7 @@ use std::rc::Rc;
 use tree_sitter::Node;
 
 use super::member_scope::MemberTable;
+use super::own_member_calls::{plain_name, BoundNames};
 use super::receivers::{collect_member_facts, collect_type_facts, FactTable};
 use super::refs::{member_qualifier_info, type_parameter_names};
 use super::text::{declared_name, semantic_named_children as named_children, text};
@@ -35,6 +36,8 @@ pub(super) struct Scope<'a> {
     /// same way. A member scope unions its own on top when it builds its
     /// member table (see `collect_member_facts`).
     pub(super) type_params: Rc<HashSet<String>>,
+    /// The type parameters of every type around the enclosing one.
+    outer_type_params: Rc<HashSet<String>>,
     /// The innermost enclosing type's own simple name (no namespace, no
     /// nested-type "+" chain) -- `None` at the root scope (no enclosing
     /// type at all), `Some` from `for_type` on and threaded unchanged
@@ -49,6 +52,13 @@ pub(super) struct Scope<'a> {
     /// scan is a second traversal of the member's subtree. Laziness is
     /// invisible in the output -- the same table, only built on demand.
     member_facts: OnceCell<Option<MemberTable>>,
+    /// What the enclosing type's own fields and events bind, shared by every
+    /// member scope under it.
+    type_names: Rc<BoundNames<'a>>,
+    /// What this scope's own member binds; empty at type-body level.
+    member_names: BoundNames<'a>,
+    /// Whether the enclosing type itself stands behind a lost end.
+    behind_a_tear: bool,
 }
 
 impl<'a> Scope<'a> {
@@ -56,21 +66,29 @@ impl<'a> Scope<'a> {
         Scope {
             type_facts: Rc::new(FactTable::new()),
             type_params: Rc::new(HashSet::new()),
+            outer_type_params: Rc::new(HashSet::new()),
             type_name: None,
             node: None,
             member_facts: OnceCell::new(),
+            type_names: Rc::new(BoundNames::of(None)),
+            member_names: BoundNames::of(None),
+            behind_a_tear: false,
         }
     }
 
-    pub(super) fn for_type(node: Node<'a>, src: &[u8]) -> Self {
+    pub(super) fn for_type(&self, node: Node<'a>, src: &[u8]) -> Self {
         let type_params = type_parameter_names(node, src);
         let name = declared_name(node, src);
         Scope {
             type_facts: Rc::new(collect_type_facts(node, src, &type_params)),
             type_params: Rc::new(type_params),
+            outer_type_params: Rc::new(&*self.type_params | &*self.outer_type_params),
             type_name: if name.is_empty() { None } else { Some(name) },
             node: None,
             member_facts: OnceCell::new(),
+            type_names: Rc::new(BoundNames::of(Some(node))),
+            member_names: BoundNames::of(None),
+            behind_a_tear: self.is_behind_a_tear(node, src),
         }
     }
 
@@ -78,9 +96,13 @@ impl<'a> Scope<'a> {
         Scope {
             type_facts: Rc::clone(&self.type_facts),
             type_params: Rc::clone(&self.type_params),
+            outer_type_params: Rc::clone(&self.outer_type_params),
             type_name: self.type_name.clone(),
             node: Some(node),
             member_facts: OnceCell::new(),
+            type_names: Rc::clone(&self.type_names),
+            member_names: BoundNames::of(Some(node)),
+            behind_a_tear: self.behind_a_tear,
         }
     }
 
@@ -142,6 +164,65 @@ impl<'a> Scope<'a> {
     // `None`.
     pub(super) fn name_is_claimed(&self, name: &str, src: &[u8]) -> bool {
         self.has_local_fact(name, src) || self.type_facts.contains_key(name)
+    }
+
+    // `true` when a call written `name(…)` at `at` cannot be proven to name a
+    // method: a local, a parameter, a local function, or a field or event of
+    // the enclosing type carries the name.
+    pub(super) fn binds_call_name(&self, name: &str, at: usize, src: &[u8]) -> bool {
+        self.type_facts.contains_key(name)
+            || self.type_names.is_field(name, src)
+            || self.binds_nearer(name, at, src)
+    }
+
+    // `true` when a value read `name` at `at` cannot be proven to name a field
+    // or property: a local, a parameter (the type's own primary parameters
+    // included), a local function, a type parameter, or an event of the
+    // enclosing type carries the name.
+    pub(super) fn binds_value_name(&self, name: &str, at: usize, src: &[u8]) -> bool {
+        self.type_params.contains(plain_name(name).as_ref())
+            || self.outer_type_params.contains(plain_name(name).as_ref())
+            || self.binds_nearer(name, at, src)
+    }
+
+    // A name that only the member table knows has no range to trust, so it
+    // counts as bound in the whole member.
+    fn binds_nearer(&self, name: &str, at: usize, src: &[u8]) -> bool {
+        self.type_names.binds_at(name, at, src)
+            || self.member_names.binds_at(name, at, src)
+            || (!self.member_names.knows(name, src) && self.has_local_fact(name, src))
+    }
+
+    /// The nodes from the enclosing type down to the parent of `node`.
+    pub(super) fn path_in_type(&self, node: Node<'a>) -> Vec<Node<'a>> {
+        self.type_names.path_to(node)
+    }
+
+    /// Whether a type around `node` lost its end or a member's end before it.
+    pub(super) fn is_behind_a_tear(&self, node: Node, src: &[u8]) -> bool {
+        self.behind_a_tear || self.type_names.is_behind_a_tear(node, src)
+    }
+
+    pub(super) fn is_misread(&self, node: Node<'a>, src: &[u8]) -> bool {
+        self.type_names.is_misread(node, self.node, src)
+    }
+
+    // The receiver fact of the enclosing type itself, whose own type
+    // parameters are wildcards at every site inside it.
+    pub(super) fn enclosing_type_fact(&self, type_name: &str) -> Fact {
+        Fact {
+            type_name: type_name.to_string(),
+            qualified_type: None,
+            descriptor: None,
+            receiver_admissible: true,
+            args: (!self.type_params.is_empty())
+                .then(|| vec!["*".to_string(); self.type_params.len()]),
+            call: None,
+            awaited: false,
+            is_array: false,
+            nullable: false,
+            lambda: None,
+        }
     }
 }
 
@@ -235,24 +316,8 @@ pub(super) fn resolve_member_qualifier(
     // itself. Both keywords name the enclosing type whatever its own arity,
     // so neither ever carries a type-argument count.
     if kind == "this" || kind == "base" {
-        let receiver_args = if scope.type_params.is_empty() {
-            None
-        } else {
-            Some(vec!["*".to_string(); scope.type_params.len()])
-        };
         return Some(QualifierResolution {
-            receiver: Some(Fact {
-                type_name: qt.clone(),
-                qualified_type: None,
-                descriptor: None,
-                receiver_admissible: true,
-                args: receiver_args,
-                call: None,
-                awaited: false,
-                is_array: false,
-                nullable: false,
-                lambda: None,
-            }),
+            receiver: Some(scope.enclosing_type_fact(&qt)),
             text: qt,
             generic,
             arity: None,

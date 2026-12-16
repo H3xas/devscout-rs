@@ -19,17 +19,21 @@ const NOTE: &str = "index coverage: not indexed: ";
 const END: &str = "; an empty answer does not mean that the symbol is unused";
 
 const TYPE: &str = "an attribute, an `is` or `as` test, an array creation, a `using static` import";
-const MEMBER: &str = "a use without a receiver, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value";
+const MEMBER: &str = "a write without a receiver, an event or a delegate call without a receiver, a method passed as a value without a receiver, a bare constant in an attribute or in a pattern other than a relational one, a bare name as the source or a key of a `join`, a member named in a property pattern, a bare name in `nameof`, a use without a receiver in or after a member that the parser could not read in full, a use without a receiver whose owner is not certain, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value";
 const RUST_ITEM: &str =
     "a path from another workspace package, a use in code that a macro generates";
-const RUST_FUNCTION: &str = "a method call on a value, a path from another workspace package, a use in code that a macro generates";
+const RUST_FUNCTION: &str = "a method call on a value other than `self`, a `self` call in a trait, a `self` call on a type parameter or in a wrapper, a `self` call through `Deref`, a path from another workspace package, a use in code that a macro generates";
 const TYPESCRIPT: &str =
     "a member call, a read that is not a plain name in a JSX attribute or an object value, a function passed as an argument, a type annotation";
 
 const CSHARP_FILES: &[(&str, &str)] = &[
     (
         "src/Lib.cs",
-        "namespace App;\npublic class MarkAttribute : System.Attribute { }\npublic class Shape { }\npublic class Cell { }\npublic static class Tools { public static void Help() { } }\npublic class Thing\n{\n    public int Size;\n    public void OnNew() { }\n    public void OnCast() { }\n    public void OnDynamic() { }\n    public void Used() { }\n    void Own() { }\n    public void Run() { Own(); var size = Size; }\n}\npublic enum Color { Red, Blue }\n",
+        "namespace App;\npublic class MarkAttribute : System.Attribute { }\npublic class Shape { }\npublic class Cell { }\npublic static class Tools { public static void Help() { } }\npublic class Thing\n{\n    public int Size;\n    public int Written;\n    public int Matched;\n    public int Named;\n    public int[] Joined;\n    public System.Action Hook;\n    public event System.Action Fired;\n    public const int Top = 3;\n    public const int Mark = 4;\n    public const int Bound = 5;\n    public void OnNew() { }\n    public void OnCast() { }\n    public void OnDynamic() { }\n    public void Used() { }\n    void Own() { }\n    void Passed() { }\n    public void Run(int n, object o, int[] all) { Own(); var size = Size; Written = 1; var name = nameof(Named); Hook(); Fired(); System.Action a = Passed; if (n is Top) { } if (n is > Bound) { } if (o is Thing { Matched: 1 }) { } var q = from x in all join y in Joined on x equals y select x; }\n    [System.Obsolete(Mark)] public void Old() { }\n}\npublic class Odd : Outside.Base\n{\n    void Tap(int n) { }\n    public void Go() { Tap(1); }\n}\npublic enum Color { Red, Blue }\n",
+    ),
+    (
+        "src/Torn.cs",
+        "namespace App;\npublic class Torn\n{\n    public int Lost;\n    int _kept;\n    public void Go(Torn t) { t?._kept = 1; var n = Lost; }\n}\npublic class Hull\n{\n    public int Later;\n    public class Rib\n    {\n        Rib _next;\n        int _kept;\n        void Go() { _next?._kept = 1; }\n        int Size() => Later;\n    }\n}\n",
     ),
     (
         "src/User.cs",
@@ -45,7 +49,7 @@ const RUST_FILES: &[(&str, &str)] = &[
     ),
     (
         "a/src/lib.rs",
-        "pub struct Shared;\npub struct Made;\npub struct Thing;\nimpl Thing {\n    pub fn on_value(&self) {}\n    pub fn on_self(&self) {}\n    pub fn go(&self) { self.on_self(); }\n}\npub fn across() {}\npub fn generated() {}\nmacro_rules! gen { () => { fn made() { generated(); let _m = Made; } } }\ngen!();\npub fn local(x: Thing) { x.on_value(); }\npub fn called() {}\npub fn caller() { called(); }\n",
+        "pub struct Shared;\npub struct Made;\npub struct Thing;\nimpl Thing {\n    pub fn on_value(&self) {}\n    pub fn on_self(&self) {}\n    pub fn go(&self) { self.on_self(); }\n    pub fn on_wrapped(&self) {}\n    pub fn wrapped(self: std::rc::Rc<Self>) { self.on_wrapped(); }\n}\npub trait Step {\n    fn on_trait(&self) {}\n    fn go_on(&self) { self.on_trait(); }\n}\npub trait Any { fn on_any(&self); fn go_any(&self); }\nimpl<T> Any for T { fn on_any(&self) {} fn go_any(&self) { self.on_any(); } }\npub struct Outer(Thing);\nimpl Thing { pub fn on_inner(&self) {} }\nimpl std::ops::Deref for Outer { type Target = Thing; fn deref(&self) -> &Thing { &self.0 } }\nimpl Outer { pub fn go_in(&self) { self.on_inner(); } }\npub fn across() {}\npub fn generated() {}\nmacro_rules! gen { () => { fn made() { generated(); let _m = Made; } } }\ngen!();\npub fn local(x: Thing) { x.on_value(); }\npub fn called() {}\npub fn caller() { called(); }\n",
     ),
     (
         "b/Cargo.toml",
@@ -278,8 +282,24 @@ fn partial_zero_ac_9_each_shape_gives_no_edge() {
                     ("an `is` or `as` test", "Shape"),
                     ("an array creation", "Cell"),
                     ("a `using static` import", "Tools"),
-                    ("a use without a receiver", "Thing.Own"),
-                    ("a use without a receiver", "Thing.Size"),
+                    ("a write without a receiver", "Thing.Written"),
+                    ("an event or a delegate call without a receiver", "Thing.Hook"),
+                    ("an event or a delegate call without a receiver", "Thing.Fired"),
+                    ("a method passed as a value without a receiver", "Thing.Passed"),
+                    ("a bare constant in an attribute or in a pattern other than a relational one", "Thing.Top"),
+                    ("a bare constant in an attribute or in a pattern other than a relational one", "Thing.Mark"),
+                    ("a bare name as the source or a key of a `join`", "Thing.Joined"),
+                    ("a member named in a property pattern", "Thing.Matched"),
+                    ("a bare name in `nameof`", "Thing.Named"),
+                    (
+                        "a use without a receiver in or after a member that the parser could not read in full",
+                        "Torn.Lost",
+                    ),
+                    (
+                        "a use without a receiver in or after a member that the parser could not read in full",
+                        "Hull.Later",
+                    ),
+                    ("a use without a receiver whose owner is not certain", "Odd.Tap"),
                     ("a use through `using static`", "Tools.Help"),
                     ("a call on a new object", "Thing.OnNew"),
                     ("a call on a cast", "Thing.OnCast"),
@@ -290,8 +310,11 @@ fn partial_zero_ac_9_each_shape_gives_no_edge() {
                 rust(),
                 RUST_FUNCTION.to_string(),
                 &[
-                    ("a method call on a value", "on_value"),
-                    ("a method call on a value", "on_self"),
+                    ("a method call on a value other than `self`", "on_value"),
+                    ("a `self` call in a trait", "on_trait"),
+                    ("a `self` call on a type parameter or in a wrapper", "a/src/lib.rs#T::on_any"),
+                    ("a `self` call on a type parameter or in a wrapper", "on_wrapped"),
+                    ("a `self` call through `Deref`", "on_inner"),
                     ("a path from another workspace package", "across"),
                     ("a path from another workspace package", "Shared"),
                     ("a use in code that a macro generates", "generated"),
@@ -324,7 +347,14 @@ fn partial_zero_ac_9_each_shape_gives_no_edge() {
             }
         }
         // The neighbours that do give an edge, so the fixtures are read at all.
-        for (fx, seed) in [(csharp(), "Thing.Used"), (rust(), "called")] {
+        for (fx, seed) in [
+            (csharp(), "Thing.Used"),
+            (csharp(), "Thing.Own"),
+            (csharp(), "Thing.Size"),
+            (csharp(), "Thing.Bound"),
+            (rust(), "called"),
+            (rust(), "on_self"),
+        ] {
             let text = stdout_of(&run(&fx, &["refs", seed], 0));
             assert!(text.contains("1 inbound"), "{text}");
         }

@@ -437,9 +437,11 @@ fn a_property_shadowing_a_same_named_type_binds_the_propertys_declared_type_not_
         // does not itself declare `Dispose` -- it only inherits it from the
         // external `IDisposable` -- so the call must stay fully external, never
         // falling back to the same-named in-tree `Binder` class the bare
-        // property name happens to also name.
-        assert!(
-        member_edges_at(&graph, "Domain/Domain.cs", 15).is_empty(),
+        // property name happens to also name. Only the read of the property
+        // itself is an edge.
+        assert_eq!(
+        member_edges_at(&graph, "Domain/Domain.cs", 15),
+        vec![("App.Domain.BinderConsumer", "Binder", true)],
         "a property whose own interface fails to declare the member must not fall back to a same-named type: {graph:#}"
     );
 
@@ -450,7 +452,10 @@ fn a_property_shadowing_a_same_named_type_binds_the_propertys_declared_type_not_
         let journal_edges = member_edges_at(&graph, "Domain/Domain.cs", 27);
         assert_eq!(
         journal_edges,
-        vec![("App.Ext.Contracts.IJournal", "Record", true)],
+        vec![
+            ("App.Ext.Contracts.IJournal", "Record", true),
+            ("App.Domain.JournalConsumer", "Journal", true),
+        ],
         "a property shadowed by a same-named type must bind the property's OWN declared type: {graph:#}"
     );
     })

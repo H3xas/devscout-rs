@@ -151,6 +151,9 @@ pub(super) struct Tables {
     pub resolved: Vec<Bound>,
     pub assoc: HashMap<usize, HashMap<String, Vec<usize>>>,
     pub impl_self: HashMap<(usize, usize), usize>,
+    /// For an item of `impl Trait for T`, the module of the `impl` and the
+    /// trait's path as written there.
+    pub impl_trait: HashMap<usize, (usize, String)>,
     pub opaque_modules: Vec<bool>,
     pub glob_cache: RefCell<HashMap<(GlobRoot, Ns), HashMap<String, CachedGlob>>>,
 }
@@ -174,6 +177,7 @@ pub(super) fn tables(fragments: &[(String, RsFragment)], tree: &ModTree) -> Tabl
         resolved: Vec::new(),
         assoc: HashMap::new(),
         impl_self: HashMap::new(),
+        impl_trait: HashMap::new(),
         opaque_modules: vec![false; tree.nodes.len()],
         glob_cache: RefCell::new(HashMap::new()),
     };
@@ -286,6 +290,25 @@ pub(super) fn glob_cost() -> GlobCost {
 }
 
 impl Tables {
+    /// A path written in `module`, its first name replaced by what a `use`
+    /// there imports under it.
+    pub fn imported_path<'s>(&'s self, module: usize, segs: &[&'s str]) -> Vec<&'s str> {
+        let leaf = self.module_named[module]
+            .get(segs[0])
+            .and_then(|leaves| leaves.first());
+        let Some(&leaf) = leaf else {
+            return segs.to_vec();
+        };
+        let imported = self.leaves[leaf].segments.iter().map(String::as_str);
+        imported.chain(segs[1..].iter().copied()).collect()
+    }
+
+    /// Whether a `use` at the top of `module` imports exactly `path`.
+    pub fn imports(&self, module: usize, path: &[&str]) -> bool {
+        let mut leaves = self.module_named[module].values().flatten();
+        leaves.any(|&leaf| self.leaves[leaf].segments == path)
+    }
+
     pub fn invalidate_glob_cache(&self) {
         self.glob_cache.borrow_mut().clear();
     }

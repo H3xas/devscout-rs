@@ -97,6 +97,7 @@ impl C for DefRecord {
             method_params,
             explicit_overloads,
             override_methods,
+            lookup,
             base_type_args,
             property_message_args,
             array_message_bases,
@@ -104,7 +105,12 @@ impl C for DefRecord {
             end_line,
             extent,
         } = self;
-        json!({"id":id.c(),"name":name.c(),"namespace":namespace.c(),"kind":kind.c(),"line":line.c(),"methods":methods.c(),"properties":properties.c(),"fields":fields.c(),"private_members":private_members.c(),"method_returns":method_returns.c(),"extension_methods":extension_methods.c(),"bases":bases.c(),"type_params":type_params.c(),"base_generic_args":base_generic_args.c(),"test_methods":test_methods.c(),"property_types":property_types.c(),"field_types":field_types.c(),"method_return_args":method_return_args.c(),"non_public_methods":non_public_methods.c(),"method_arities":method_arities.c(),"method_type_arities":method_type_arities.c(),"method_type_param_sites":method_type_param_sites.c(),"method_params":method_params.c(),"explicit_overloads":explicit_overloads.c(),"override_methods":override_methods.c(),"base_type_args":base_type_args.c(),"property_message_args":property_message_args.c(),"array_message_bases":array_message_bases.c(),"delegate_signature":delegate_signature.c(),"end_line":end_line.c(),"extent":extent.c()})
+        json!({"id":id.c(),"name":name.c(),"namespace":namespace.c(),"kind":kind.c(),"line":line.c(),"methods":methods.c(),"properties":properties.c(),"fields":fields.c(),"private_members":private_members.c(),"method_returns":method_returns.c(),"extension_methods":extension_methods.c(),"bases":bases.c(),"type_params":type_params.c(),"base_generic_args":base_generic_args.c(),"test_methods":test_methods.c(),"property_types":property_types.c(),"field_types":field_types.c(),"method_return_args":method_return_args.c(),"non_public_methods":non_public_methods.c(),"method_arities":method_arities.c(),"method_type_arities":method_type_arities.c(),"method_type_param_sites":method_type_param_sites.c(),"method_params":method_params.c(),"explicit_overloads":explicit_overloads.c(),"override_methods":override_methods.c(),"lookup":lookup.c(),"base_type_args":base_type_args.c(),"property_message_args":property_message_args.c(),"array_message_bases":array_message_bases.c(),"delegate_signature":delegate_signature.c(),"end_line":end_line.c(),"extent":extent.c()})
+    }
+}
+impl C for LookupFacts {
+    fn c(&self) -> Value {
+        json!(self)
     }
 }
 impl C for DelegateSignature {
@@ -194,8 +200,11 @@ impl C for RefRecord {
             arg_types,
             at,
             type_parameter,
+            unqualified_call,
+            unqualified_read,
+            read_as_qualifier,
         } = self;
-        json!({"kind":kind.c(),"name":name.c(),"qualified":qualified.c(),"member":member.c(),"line":line.c(),"namespace":namespace.c(),"type_arg_count":type_arg_count.c(),"generic":generic.c(),"receiver_type":receiver_type.c(),"receiver_type_qualified":receiver_type_qualified.c(),"arg_count":arg_count.c(),"receiver_args":receiver_args.c(),"outer_types":outer_types.c(),"args":args.c(),"receiver_property_owner":receiver_property_owner.c(),"receiver_call_owner":receiver_call_owner.c(),"receiver_call_member":receiver_call_member.c(),"receiver_base":receiver_base.c(),"receiver_awaited":receiver_awaited.c(),"receiver_local":receiver_local.c(),"receiver_lambda":receiver_lambda.c(),"receiver_nullable":receiver_nullable.c(),"lambda_arg_arity":lambda_arg_arity.c(),"method_type_arg_count":method_type_arg_count.c(),"lambda_arg_shape":lambda_arg_shape.c(),"arg_types":arg_types.c(),"at":at.c(),"type_parameter":type_parameter.c()})
+        json!({"kind":kind.c(),"name":name.c(),"qualified":qualified.c(),"member":member.c(),"line":line.c(),"namespace":namespace.c(),"type_arg_count":type_arg_count.c(),"generic":generic.c(),"receiver_type":receiver_type.c(),"receiver_type_qualified":receiver_type_qualified.c(),"arg_count":arg_count.c(),"receiver_args":receiver_args.c(),"outer_types":outer_types.c(),"args":args.c(),"receiver_property_owner":receiver_property_owner.c(),"receiver_call_owner":receiver_call_owner.c(),"receiver_call_member":receiver_call_member.c(),"receiver_base":receiver_base.c(),"receiver_awaited":receiver_awaited.c(),"receiver_local":receiver_local.c(),"receiver_lambda":receiver_lambda.c(),"receiver_nullable":receiver_nullable.c(),"lambda_arg_arity":lambda_arg_arity.c(),"method_type_arg_count":method_type_arg_count.c(),"lambda_arg_shape":lambda_arg_shape.c(),"arg_types":arg_types.c(),"at":at.c(),"type_parameter":type_parameter.c(),"unqualified_call":unqualified_call.c(),"unqualified_read":unqualified_read.c(),"read_as_qualifier":read_as_qualifier.c()})
     }
 }
 impl C for Extraction {

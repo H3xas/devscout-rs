@@ -202,7 +202,7 @@ fn a_resolved_member_nothing_references_exits_3_with_stderr_left_empty() {
              \x20 inherits (0):\n\
              \x20 uses-type (0):\n\
              \x20 uses-member (0):\n\
-             index coverage: not indexed: a use without a receiver, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value; an empty answer does not mean that the symbol is unused\n\
+             index coverage: not indexed: a write without a receiver, an event or a delegate call without a receiver, a method passed as a value without a receiver, a bare constant in an attribute or in a pattern other than a relational one, a bare name as the source or a key of a `join`, a member named in a property pattern, a bare name in `nameof`, a use without a receiver in or after a member that the parser could not read in full, a use without a receiver whose owner is not certain, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value; an empty answer does not mean that the symbol is unused\n\
              next: devscout tests Shop.Island.Total | devscout impact src/Island.cs\n",
                 "{verb}"
             );

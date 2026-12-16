@@ -225,7 +225,7 @@ A `read` answer keeps its declaration span when the source file is not valid UTF
 | `--no-dispatch` | all four | Drop the `implements` and `overrides` edges that dependency-injection registrations record |
 | `--no-bus` | all four | Skip `bus-hop` edges and restore the traversal and hub classification these verbs had before them |
 | `--out` | `refs` | Also list outbound references |
-| `--all` | `refs` | Lift the inbound and outbound row caps |
+| `--all` | `refs` | Lift the inbound and outbound row caps of a type answer. A [member answer](#bare-member-names) keeps its cap |
 | `--hops N` | `impact` | How many hops from the seed to walk (at least 1) |
 | `--no-iface` | `impact` | Do not widen through an interface to its implementations' callers |
 | `--iface-max-fanin N` | `impact` | Treat an interface injected into more than N constructors as infrastructure and stop widening through it; `0` disables the brake |
@@ -235,6 +235,25 @@ A `read` answer keeps its declaration span when the source file is not valid UTF
 The seed spellings these verbs accept are described in [Concepts](../concepts.md#seeds).
 
 `tests` answers a symbol that no test file references with `no test references found`, and then a `hint (file name only, not a test reference):` block when a test file in the index is named after the symbol. Each hint row names the production symbols that file really references. A file name is not a test reference, so the block is a hint and never evidence, and it leaves every row, count and outcome untouched.
+
+### Bare member names
+
+When several types declare a member, `refs Member` and `read Member` choose by recorded uses:
+
+- If exactly one of the types has a recorded use of the member, the answer is for that type, with exit code 0.
+- If two or more of them have one, the answer lists those types as candidates, with exit code 1.
+- If none has one, the answer lists all of them, with exit code 1.
+
+An `implements` or `overrides` row for the member counts like a use here. devscout records one when a dependency-injection registration names the interface and the implementing type. If only one type has a row and it is of this kind, the answer is for that type, with exit code 3.
+
+A use inside the type itself counts, also one without a receiver, such as `Find(id)` in the class that declares `Find`. So the name of an interface member that other files call becomes ambiguous when the implementing class calls its own member of that name. `impact` and `tests` do not look at uses: they list the candidates whenever several types declare the member.
+
+Two forms get to the callers from a candidate list:
+
+- `devscout refs Type.Member` answers for one type.
+- The bare name with `--pick all` answers for each candidate in its own section.
+
+A member answer shows at most 30 `uses-member` rows for each candidate, also with `--all`. Its first line gives the full count, as in `40 inbound (showing 30)`.
 
 ### import-edges
 

@@ -131,7 +131,7 @@ fn audit_scores_the_fixture_against_the_committed_oracle_snapshot() {
         let stdout = stdout_of(&out);
         let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON");
 
-        assert_eq!(v["tiers"]["precise"]["tp"], 36, "{stdout}");
+        assert_eq!(v["tiers"]["precise"]["tp"], 55, "{stdout}");
         assert_eq!(v["tiers"]["precise"]["fp"], 0, "{stdout}");
         assert_eq!(v["tiers"]["ext"]["tp"], 6, "{stdout}");
         assert_eq!(v["tiers"]["ext"]["fp"], 0, "{stdout}");
@@ -333,5 +333,28 @@ fn recording_edge_provenance_does_not_change_the_graph_it_records() {
             parsed.iter().all(|r| r["step"].is_string()),
             "every edge must name the arm that emitted it: {rows}"
         );
+        assert!(
+            parsed.iter().all(|r| r["at"][0][0] == r["line"]),
+            "every edge must name the position of its reference: {rows}"
+        );
+        for row in &parsed {
+            let source = fs::read_to_string(fx.repo.join(row["file"].as_str().unwrap())).unwrap();
+            let line = source
+                .lines()
+                .nth(row["line"].as_u64().unwrap() as usize - 1)
+                .unwrap();
+            let units: Vec<u16> = line.encode_utf16().collect();
+            let char = row["at"][0][1].as_u64().unwrap() as usize;
+            let name = |unit: u16| unit == 95 || unit > 127 || (unit as u8).is_ascii_alphanumeric();
+            assert!(
+                name(units[char]) && (char == 0 || !name(units[char - 1])),
+                "the position must begin a name: {row} in {line}"
+            );
+            let rest = String::from_utf16(&units[char..]).unwrap();
+            assert!(
+                rest.contains(row["member"].as_str().unwrap()),
+                "{row}: {rest}"
+            );
+        }
     })
 }

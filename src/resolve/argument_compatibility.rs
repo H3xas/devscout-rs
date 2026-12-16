@@ -40,7 +40,7 @@ pub(super) fn call_admits(
         })
 }
 
-fn overload_count_admits(
+pub(super) fn overload_count_admits(
     overload: &MethodOverloadParams,
     values: usize,
     type_args: Option<usize>,

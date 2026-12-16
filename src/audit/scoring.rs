@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 use super::model::{DefRow, EdgeRow, OracleRef, Tier, Unit};
 
 /// Whether `e` -- a `Tier::SemanticDiscovered` edge -- must be scored
-/// neither TP nor FP because the oracle has no vocabulary to judge it by at
-/// all: its originating compiler occurrence carries `shape == "identifier"`
-/// (a bare field/property/event read the oracle's own walker records no
-/// case for). `false` for every other tier, unconditionally -- this
+/// neither TP nor FP because the oracle cannot always judge it: its
+/// originating compiler occurrence carries `shape == "identifier"`, a bare
+/// name that is read, written or an event, and the oracle records the reads
+/// of fields and properties alone. `false` for every other tier, unconditionally -- this
 /// function is the one place that reads `discovered_shapes` at all, so a
 /// caller never has to remember to gate the lookup itself.
 pub fn is_unjudged_discovered_edge(

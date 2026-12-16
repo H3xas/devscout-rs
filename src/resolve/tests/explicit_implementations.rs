@@ -175,7 +175,12 @@ fn an_ordinary_member_beside_a_same_named_explicit_one_binds_its_own_type() {
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&g, "Storage/Store.cs"),
-            vec![("App.Storage.Store", 12), ("App.Storage.Widget", 13)]
+            vec![
+                ("App.Storage.Store", 7),
+                ("App.Storage.Store", 12),
+                ("App.Storage.Widget", 13),
+                ("App.Storage.Store", 13)
+            ]
         );
         assert_eq!(
             member_edges_from(&g, "Consumers/Saver.cs"),

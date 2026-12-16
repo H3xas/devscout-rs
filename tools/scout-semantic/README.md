@@ -81,7 +81,7 @@ It is **not** part of the Rust crate build: `Cargo.toml` excludes `tools/`, and 
 ```
 scout-semantic <path.sln|path.csproj> --root <repo-root> --out <refs.jsonl>
     [--emit mode[,mode]]      oracle | flowtrace-facts | compiler-facts | context, repeatable (default: oracle)
-    [--units <units.jsonl>] [--defs <defs.jsonl>]
+    [--units <units.jsonl>] [--defs <defs.jsonl>] [--names <names.jsonl>]
     [--facts <path|->]        fact document, default out/facts/<repo>.json, `-` is stdout
     [--compiler-facts <path|->]  compiler-facts protocol document, `-` is stdout
     [--capabilities a,b]      requested capability names, repeatable, compiler-facts only
@@ -109,8 +109,8 @@ tool composes in pipelines. Output files' parent directories are created.
 what runs when the flag is absent; `flowtrace-facts` is the [fact document](#flow-tracer-facts);
 `compiler-facts` is the [compiler-facts protocol document](#compiler-facts-protocol); `context` is
 the [build-context envelope](#build-context-envelope). An unknown mode is a usage error. `--out`
-is required only when `oracle` is among the modes, and `--units` / `--defs` are only meaningful
-with it; `--compiler-facts` is required only when `compiler-facts` is among the modes, `--context`
+is required only when `oracle` is among the modes, and `--units` / `--defs` / `--names` are only
+meaningful with it; `--compiler-facts` is required only when `compiler-facts` is among the modes, `--context`
 only when `context` is. The modes are additive, so
 `--emit oracle,flowtrace-facts,compiler-facts,context` writes all four from one load.
 `compiler-facts` reuses the existing `--tfm`/`-p Name=Value` machinery for its requested target,
@@ -157,13 +157,14 @@ Every document of every loaded project, sequentially, except documents that have
 are not under `--root`, are outside `--scope`, or have a path component in devscout's own skip
 list: `bin`, `obj`, `node_modules`, `.git`, `.scout`, `dist`, `coverage`, `.next`, `target`.
 
-Three syntax shapes produce records:
+Four syntax shapes produce records:
 
 | Syntax | `shape` | `receiverKind` |
 |---|---|---|
 | `a.M`, `a.P` (simple member access) | `access` | `this`, `base`, `ident`, `qualified`, `call`, `other` |
 | `?.M` (member binding) | `conditional` | `conditional` |
 | `M(...)` with a bare callee | `bare` | `implicit` |
+| `F`, `P`, `C` (bare read of a field, property or constant) | `name` | `implicit` |
 
 `receiverKind` for `access` follows the syntax of the qualifier: `this` / `base` expressions,
 `ident` for an identifier or generic name, `qualified` for a nested member access or qualified
@@ -175,6 +176,13 @@ constructors, destructors and lambdas), properties, fields and events are kept; 
 are types or namespaces are dropped. A reduced extension method is un-reduced to its
 `ReducedFrom` definition and flagged `"ext":true`, so its `target` is the **static class** that
 declares it. Every symbol is normalised through `OriginalDefinition` before ids are built.
+
+A `name` record exists only for an identifier that `GetSymbolInfo` binds to one field, property
+or constant, and only where the program reads its value. These produce none: the target of any
+assignment, increment, decrement or deconstruction, a `ref` or `out` argument, a `ref` expression
+and `&`, everything inside `nameof`, the member names of an object initializer, an attribute
+argument or a property pattern, events, and an identifier with candidates only. `X.Y = 1` reads
+`X`. The rule does not depend on what devscout extracts.
 
 Lines are 1-based and **unmapped** (`#line` directives are ignored). `startLine` is the line
 the whole member-access node starts on — the first token of the qualifier, which is what
@@ -216,8 +224,9 @@ One JSON object per line, every key always present, `null` when unknown, in this
 
 `memberKind` is one of `method`, `property`, `field`, `event`, `enum-member`. `receiverText` is
 the qualifier's source with runs of whitespace collapsed to one space and truncated to 120
-characters. Records are sorted by `(file, startLine, line, member, target, ambiguous)` and
-de-duplicated on that same tuple — which is what collapses the overload candidates of one
+characters. Records are sorted by `(file, startLine, line, member, target, ambiguous)`, with
+`name` records after the others, and
+de-duplicated on that same key — which is what collapses the overload candidates of one
 ambiguous site into a single row. Paths always use `/`; numbers are invariant-culture.
 
 ### `units.jsonl` (`--units`)
@@ -241,6 +250,22 @@ devscout's test attributes — `Fact`, `Theory`, `Test`, `TestCase`, `TestCaseSo
 `TestMethod` / `DataTestMethod` only inside a `[TestClass]`, with the `Attribute` suffix
 tolerated. A partial type yields one row per declaring file. The audit does not require this
 file.
+
+### `names.jsonl` (`--names`, optional)
+
+`{"file","line","char","role"}` for every bare identifier that binds a field, property or event,
+sorted by position. A file that two projects compile gives one row per position and role. `line` counts from 1 and `char` from 0, as in the
+compiler-facts document, so the two join by position. `role` comes from the syntax tree:
+
+| `role` | The name is |
+|---|---|
+| `read` | read for its value: the names that also give a `name` record in `refs.jsonl` |
+| `written` | assigned, wholly or in part, incremented, or handed out by `ref`, `out` or `&` |
+| `nameof` | inside `nameof` |
+| `event` | an event |
+| `selector` | the member half of an access, or the member name of an attribute argument, an anonymous object or a pattern |
+
+`bench/own_member_calls.py` takes this file as `--names`.
 
 ## Flow-tracer facts
 

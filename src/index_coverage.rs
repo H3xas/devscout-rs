@@ -244,13 +244,26 @@ const CSHARP_TYPE: &[&str] = &[
     "a `using static` import",
 ];
 const CSHARP_MEMBER: &[&str] = &[
-    "a use without a receiver",
+    "a write without a receiver",
+    "an event or a delegate call without a receiver",
+    "a method passed as a value without a receiver",
+    "a bare constant in an attribute or in a pattern other than a relational one",
+    "a bare name as the source or a key of a `join`",
+    "a member named in a property pattern",
+    "a bare name in `nameof`",
+    "a use without a receiver in or after a member that the parser could not read in full",
+    "a use without a receiver whose owner is not certain",
     "a use through `using static`",
     "a call on a new object",
     "a call on a cast",
     "a call on a `dynamic` value",
 ];
-const RUST_FUNCTION: &[&str] = &["a method call on a value"];
+const RUST_FUNCTION: &[&str] = &[
+    "a method call on a value other than `self`",
+    "a `self` call in a trait",
+    "a `self` call on a type parameter or in a wrapper",
+    "a `self` call through `Deref`",
+];
 const RUST_ITEM: &[&str] = &[
     "a path from another workspace package",
     "a use in code that a macro generates",
