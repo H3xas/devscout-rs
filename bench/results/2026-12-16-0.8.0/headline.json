@@ -1,0 +1,685 @@
+{
+  "arms": {
+    "index": {
+      "context_per_turn": {
+        "max": 56955.0,
+        "median": 34484.0,
+        "min": 16233.0,
+        "n": 16
+      },
+      "context_total": {
+        "max": 1922069,
+        "median": 544078.5,
+        "min": 217504,
+        "n": 16
+      },
+      "file_coverage": {
+        "max": 0.75,
+        "median": 0.225,
+        "min": 0.2,
+        "n": 16
+      },
+      "graph_only_coverage": {
+        "max": 1.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 16
+      },
+      "hunk_coverage": {
+        "max": 0.5862068965517241,
+        "median": 0.07407407407407407,
+        "min": 0.0,
+        "n": 16
+      },
+      "judge": {
+        "correct": 15,
+        "partial": 0,
+        "wrong": 1
+      },
+      "runs": 16,
+      "stopped": 0,
+      "tickets_included": 4,
+      "turns": {
+        "max": 36,
+        "median": 20.0,
+        "min": 13,
+        "n": 16
+      }
+    },
+    "none": {
+      "context_per_turn": {
+        "max": 46577.5,
+        "median": 28785.0,
+        "min": 18527,
+        "n": 14
+      },
+      "context_total": {
+        "max": 1380491,
+        "median": 361682.0,
+        "min": 269028,
+        "n": 14
+      },
+      "file_coverage": {
+        "max": 0.75,
+        "median": 0.325,
+        "min": 0.2,
+        "n": 14
+      },
+      "graph_only_coverage": {
+        "max": 1.0,
+        "median": 0.1,
+        "min": 0.0,
+        "n": 14
+      },
+      "hunk_coverage": {
+        "max": 0.3103448275862069,
+        "median": 0.10600255427841634,
+        "min": 0.034482758620689655,
+        "n": 14
+      },
+      "judge": {
+        "correct": 14,
+        "partial": 0,
+        "wrong": 0
+      },
+      "runs": 14,
+      "stopped": 0,
+      "tickets_included": 4,
+      "turns": {
+        "max": 31,
+        "median": 16.5,
+        "min": 12,
+        "n": 14
+      }
+    }
+  },
+  "cli_version": "2.1.339",
+  "effort": "xhigh",
+  "excluded_tickets": [],
+  "included_tickets": [
+    "G1",
+    "G2",
+    "G3",
+    "G4"
+  ],
+  "integrity_breaches": [
+    "G1-index-2",
+    "G1-index-4",
+    "G1-none-1",
+    "G1-none-2",
+    "G1-none-3",
+    "G1-none-4",
+    "G1-none-5",
+    "G3-none-3",
+    "G4-index-1",
+    "G4-index-3"
+  ],
+  "model": "claude-opus-5-5",
+  "predictions": [
+    {
+      "detail": "0 of 3 tickets hold",
+      "id": "H1",
+      "per_ticket": {
+        "G2": {
+          "a": 0.2,
+          "b": 0.2,
+          "holds": false,
+          "value": 0.0
+        },
+        "G3": {
+          "a": 0.25,
+          "b": 0.375,
+          "holds": false,
+          "value": -0.125
+        },
+        "G4": {
+          "a": 0.4,
+          "b": 0.4,
+          "holds": false,
+          "value": 0.0
+        }
+      },
+      "text": "Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10.",
+      "verdict": "MISS"
+    },
+    {
+      "detail": "1 of 3 tickets hold",
+      "id": "H2",
+      "per_ticket": {
+        "G2": {
+          "a": 230685,
+          "b": 307187,
+          "holds": true,
+          "value": 0.7509595132606524
+        },
+        "G3": {
+          "a": 1302769,
+          "b": 1271830.5,
+          "holds": false,
+          "value": 1.0243259616749245
+        },
+        "G4": {
+          "a": 369628,
+          "b": 343655,
+          "holds": false,
+          "value": 1.0755787053876709
+        }
+      },
+      "text": "Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's.",
+      "verdict": "MISS"
+    },
+    {
+      "detail": "0 of 3 tickets hold",
+      "id": "H3",
+      "per_ticket": {
+        "G2": {
+          "a": 0.2,
+          "b": 0.2,
+          "holds": false,
+          "value": 0.0
+        },
+        "G3": {
+          "a": 0.0,
+          "b": 0.25,
+          "holds": false,
+          "value": -0.25
+        },
+        "G4": {
+          "a": 0.0,
+          "b": 0.0,
+          "holds": false,
+          "value": 0.0
+        }
+      },
+      "text": "Graph-only sites: on at least 2 tickets, the index arm's median coverage of the change-site files the best single ticket term misses is at least the none arm's plus 0.20.",
+      "verdict": "MISS"
+    },
+    {
+      "detail": "2 of 3 tickets hold",
+      "id": "H4",
+      "per_ticket": {
+        "G2": {
+          "a": 14,
+          "b": 17,
+          "holds": true,
+          "value": 0.8235294117647058
+        },
+        "G3": {
+          "a": 28,
+          "b": 29.5,
+          "holds": true,
+          "value": 0.9491525423728814
+        },
+        "G4": {
+          "a": 16,
+          "b": 14,
+          "holds": false,
+          "value": 1.1428571428571428
+        }
+      },
+      "text": "Turns: on at least 3 tickets, the index arm's median turn count is below the none arm's.",
+      "verdict": "MISS"
+    },
+    {
+      "detail": "actual 15",
+      "id": "H5",
+      "per_ticket": {},
+      "text": "Judge: over the included tickets, the index arm has at least as many correct-or-partial runs as the none arm (pooled; stated as index >= 10 of 20 and none >= 8 of 20).",
+      "verdict": "HOLD"
+    },
+    {
+      "detail": "actual 14",
+      "id": "H6",
+      "per_ticket": {},
+      "text": "Judge, none arm: at least 8 of 20 runs correct or partial.",
+      "verdict": "HOLD"
+    },
+    {
+      "detail": "actual 0.225",
+      "id": "H7",
+      "per_ticket": {},
+      "text": "Magnitude: the index arm's median file coverage over all its runs is at least 0.50.",
+      "verdict": "MISS"
+    },
+    {
+      "detail": "actual 361682",
+      "id": "H8",
+      "per_ticket": {},
+      "text": "Magnitude: the none arm's median context tokens per run is at least 2,000,000.",
+      "verdict": "MISS"
+    }
+  ],
+  "schema": "headline/1",
+  "tickets": {
+    "G1": {
+      "arms": {
+        "index": {
+          "context_per_turn": {
+            "max": 49151,
+            "median": 42403,
+            "min": 34593,
+            "n": 3
+          },
+          "context_total": {
+            "max": 1407468,
+            "median": 1141299,
+            "min": 678559,
+            "n": 3
+          },
+          "file_coverage": {
+            "max": 0.2,
+            "median": 0.2,
+            "min": 0.2,
+            "n": 3
+          },
+          "graph_only_coverage": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 3
+          },
+          "hunk_coverage": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 3
+          },
+          "judge": {
+            "correct": 3,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 3,
+          "stopped": 0,
+          "turns": {
+            "max": 29,
+            "median": 27,
+            "min": 21,
+            "n": 3
+          }
+        },
+        "none": {
+          "context_per_turn": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          },
+          "context_total": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          },
+          "file_coverage": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          },
+          "graph_only_coverage": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          },
+          "hunk_coverage": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          },
+          "judge": {
+            "correct": 0,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 0,
+          "stopped": 0,
+          "turns": {
+            "max": null,
+            "median": null,
+            "min": null,
+            "n": 0
+          }
+        }
+      },
+      "paired": {
+        "context_total": null,
+        "file_coverage": null,
+        "graph_only_coverage": null,
+        "hunk_coverage": null
+      }
+    },
+    "G2": {
+      "arms": {
+        "index": {
+          "context_per_turn": {
+            "max": 19355.5,
+            "median": 17708.5,
+            "min": 16233.0,
+            "n": 5
+          },
+          "context_total": {
+            "max": 349430,
+            "median": 230685,
+            "min": 217504,
+            "n": 5
+          },
+          "file_coverage": {
+            "max": 0.2,
+            "median": 0.2,
+            "min": 0.2,
+            "n": 5
+          },
+          "graph_only_coverage": {
+            "max": 0.2,
+            "median": 0.2,
+            "min": 0.2,
+            "n": 5
+          },
+          "hunk_coverage": {
+            "max": 0.07407407407407407,
+            "median": 0.07407407407407407,
+            "min": 0.07407407407407407,
+            "n": 5
+          },
+          "judge": {
+            "correct": 5,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 5,
+          "stopped": 0,
+          "turns": {
+            "max": 18,
+            "median": 14,
+            "min": 13,
+            "n": 5
+          }
+        },
+        "none": {
+          "context_per_turn": {
+            "max": 28982,
+            "median": 19918.0,
+            "min": 18527,
+            "n": 5
+          },
+          "context_total": {
+            "max": 418200,
+            "median": 307187,
+            "min": 269028,
+            "n": 5
+          },
+          "file_coverage": {
+            "max": 0.2,
+            "median": 0.2,
+            "min": 0.2,
+            "n": 5
+          },
+          "graph_only_coverage": {
+            "max": 0.2,
+            "median": 0.2,
+            "min": 0.2,
+            "n": 5
+          },
+          "hunk_coverage": {
+            "max": 0.07407407407407407,
+            "median": 0.07407407407407407,
+            "min": 0.07407407407407407,
+            "n": 5
+          },
+          "judge": {
+            "correct": 5,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 5,
+          "stopped": 0,
+          "turns": {
+            "max": 21,
+            "median": 17,
+            "min": 14,
+            "n": 5
+          }
+        }
+      },
+      "paired": {
+        "context_total": -76502,
+        "file_coverage": 0.0,
+        "graph_only_coverage": 0.0,
+        "hunk_coverage": 0.0
+      }
+    },
+    "G3": {
+      "arms": {
+        "index": {
+          "context_per_turn": {
+            "max": 56955.0,
+            "median": 43861,
+            "min": 34375,
+            "n": 5
+          },
+          "context_total": {
+            "max": 1922069,
+            "median": 1302769,
+            "min": 1029434,
+            "n": 5
+          },
+          "file_coverage": {
+            "max": 0.75,
+            "median": 0.25,
+            "min": 0.25,
+            "n": 5
+          },
+          "graph_only_coverage": {
+            "max": 1.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 5
+          },
+          "hunk_coverage": {
+            "max": 0.5862068965517241,
+            "median": 0.13793103448275862,
+            "min": 0.034482758620689655,
+            "n": 5
+          },
+          "judge": {
+            "correct": 5,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 5,
+          "stopped": 0,
+          "turns": {
+            "max": 36,
+            "median": 28,
+            "min": 27,
+            "n": 5
+          }
+        },
+        "none": {
+          "context_per_turn": {
+            "max": 46577.5,
+            "median": 42318.0,
+            "min": 31151,
+            "n": 4
+          },
+          "context_total": {
+            "max": 1380491,
+            "median": 1271830.5,
+            "min": 1084875,
+            "n": 4
+          },
+          "file_coverage": {
+            "max": 0.75,
+            "median": 0.375,
+            "min": 0.25,
+            "n": 4
+          },
+          "graph_only_coverage": {
+            "max": 1.0,
+            "median": 0.25,
+            "min": 0.0,
+            "n": 4
+          },
+          "hunk_coverage": {
+            "max": 0.3103448275862069,
+            "median": 0.08620689655172414,
+            "min": 0.034482758620689655,
+            "n": 4
+          },
+          "judge": {
+            "correct": 4,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 4,
+          "stopped": 0,
+          "turns": {
+            "max": 31,
+            "median": 29.5,
+            "min": 27,
+            "n": 4
+          }
+        }
+      },
+      "paired": {
+        "context_total": 30938.5,
+        "file_coverage": -0.125,
+        "graph_only_coverage": -0.25,
+        "hunk_coverage": 0.051724137931034475
+      }
+    },
+    "G4": {
+      "arms": {
+        "index": {
+          "context_per_turn": {
+            "max": 39501,
+            "median": 20021,
+            "min": 17364.0,
+            "n": 3
+          },
+          "context_total": {
+            "max": 409598,
+            "median": 369628,
+            "min": 264869,
+            "n": 3
+          },
+          "file_coverage": {
+            "max": 0.4,
+            "median": 0.4,
+            "min": 0.4,
+            "n": 3
+          },
+          "graph_only_coverage": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 3
+          },
+          "hunk_coverage": {
+            "max": 0.2857142857142857,
+            "median": 0.2857142857142857,
+            "min": 0.2857142857142857,
+            "n": 3
+          },
+          "judge": {
+            "correct": 2,
+            "partial": 0,
+            "wrong": 1
+          },
+          "runs": 3,
+          "stopped": 0,
+          "turns": {
+            "max": 19,
+            "median": 16,
+            "min": 13,
+            "n": 3
+          }
+        },
+        "none": {
+          "context_per_turn": {
+            "max": 29771.0,
+            "median": 28588,
+            "min": 23216.5,
+            "n": 5
+          },
+          "context_total": {
+            "max": 374376,
+            "median": 343655,
+            "min": 271913,
+            "n": 5
+          },
+          "file_coverage": {
+            "max": 0.4,
+            "median": 0.4,
+            "min": 0.4,
+            "n": 5
+          },
+          "graph_only_coverage": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 5
+          },
+          "hunk_coverage": {
+            "max": 0.2857142857142857,
+            "median": 0.2857142857142857,
+            "min": 0.2857142857142857,
+            "n": 5
+          },
+          "judge": {
+            "correct": 5,
+            "partial": 0,
+            "wrong": 0
+          },
+          "runs": 5,
+          "stopped": 0,
+          "turns": {
+            "max": 15,
+            "median": 14,
+            "min": 12,
+            "n": 5
+          }
+        }
+      },
+      "paired": {
+        "context_total": 25973,
+        "file_coverage": 0.0,
+        "graph_only_coverage": 0.0,
+        "hunk_coverage": 0.0
+      }
+    }
+  },
+  "tree": {
+    "commit": "e340fed508dc31b922d30e27f4cf11613af37f67",
+    "ref": "v0.8.0"
+  },
+  "void": {
+    "G1": {
+      "coverage": 0.4,
+      "excluded": false,
+      "lane": "G1-void",
+      "threshold": 0.5
+    },
+    "G2": {
+      "coverage": 0.0,
+      "excluded": false,
+      "lane": "G2-void",
+      "threshold": 0.5
+    },
+    "G3": {
+      "coverage": 0.25,
+      "excluded": false,
+      "lane": "G3-void",
+      "threshold": 0.5
+    },
+    "G4": {
+      "coverage": 0.2,
+      "excluded": false,
+      "lane": "G4-void",
+      "threshold": 0.5
+    }
+  }
+}

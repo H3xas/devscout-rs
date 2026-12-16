@@ -79,13 +79,10 @@ measures the declared modes against TypeScript 5.9.3 on pinned public fixtures a
 excluded site. The [reference-parity rerun](results/2026-10-15-typescript-reference-parity-3.md)
 on the same sealed nx seeds records the package-name improvement and a met recall gate.
 
-The 2026-09-28 round, in
-[`results/2026-09-28-agent-outcome-0.8.0.md`](results/2026-09-28-agent-outcome-0.8.0.md), registers a measurement of
-the shipped 0.8.0 tag with a new instrument: an agent-outcome headline (five runs per arm on four
-sealed tickets drawn from real upstream fixes), the full peer grid with all seven arms, both a
-text and a compiler-oracle grading of the references and impact tasks, and the first progress
-card. The scripted captures are complete for six arms; the model sessions and the card's
-agent-outcome lines are pending.
+The [0.8.0 agent-outcome and peer results](results/2026-09-28-agent-outcome-0.8.0.md) cover
+four sealed tickets drawn from upstream fixes and a seven-arm scripted grid. The references
+and impact tasks carry both text and compiler-oracle grades. The
+[0.8.0 progress card](progress/0.8.0.md) records the release baseline.
 
 ## Scorecard
 

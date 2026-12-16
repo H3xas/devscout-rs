@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-11",
+  "date": "2026-12-16",
   "lines": [
     {
       "id": "graph.precise_precision",
@@ -191,15 +191,31 @@
     },
     {
       "id": "outcome.coverage",
-      "reason": "The sealed 44-lane batch and blind judge batch are pending.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "outcome_registration",
+        "text": "H1. Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10.",
+        "verdict": "MISS"
+      },
+      "source": "outcome",
+      "status": "measured",
+      "value": {
+        "index": 0.225,
+        "none": 0.325
+      }
     },
     {
       "id": "outcome.cost",
-      "reason": "The sealed 44-lane batch and blind judge batch are pending.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "outcome_registration",
+        "text": "H2. Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's.",
+        "verdict": "MISS"
+      },
+      "source": "outcome",
+      "status": "measured",
+      "value": {
+        "index": 544078.5,
+        "none": 361682.0
+      }
     },
     {
       "id": "breadth.dotnet_target_rows",
@@ -315,6 +331,16 @@
       "id": "languages070",
       "path": "https://github.com/H3xas/devscout-rs/blob/952847d7e5c51b371d65b7efae8240a86cbaf465/README.md",
       "title": "Language coverage at 0.7.0"
+    },
+    {
+      "id": "outcome",
+      "path": "../results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome",
+      "title": "0.8.0 agent-outcome results"
+    },
+    {
+      "id": "outcome_registration",
+      "path": "../../../bench/truth/agent-outcome-rounds/2026-12-16-0.8.0/preregistration.md#predictions",
+      "title": "Sealed agent-outcome predictions"
     }
   ],
   "tree": {

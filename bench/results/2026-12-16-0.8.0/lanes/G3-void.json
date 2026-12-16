@@ -1,0 +1,61 @@
+{
+ "arm": "void",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-16T18:04:43Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-16T18:04:22Z"
+  }
+ ],
+ "base": "191607f2ef218e763d5d06b24d8624e7b8433b8f",
+ "context_total": 2933,
+ "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "ended_at": "2026-12-16T18:04:43Z",
+ "hunks": {},
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": []
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G3-void",
+ "output_total": 8,
+ "run": 0,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-16T18:04:22Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "e0e41959ee2cd4e2e0d7054c4df519db17724e3fa5729fc381699b222e011622",
+ "ticket": "G3",
+ "tool_uses": {},
+ "touched_files": [],
+ "turns": 1,
+ "usage": [
+  {
+   "cache_creation": 2282,
+   "cache_read": 649,
+   "context": 2933,
+   "input": 2,
+   "output": 8
+  }
+ ],
+ "void_answer": [
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/Middleware/AmazonSqsMessageReceiver.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/ClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/SharedClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/ScopeClientContext.cs",
+  "src/MassTransit/Transports/ReceiveLockContext.cs",
+  "src/MassTransit/Transports/ReceivePipeDispatcher.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/Configuration/AmazonSqsReceiveEndpointConfiguration.cs"
+ ]
+}

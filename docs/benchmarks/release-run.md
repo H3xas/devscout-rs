@@ -47,8 +47,8 @@ Predictions come first, and each harness refuses to measure until they are commi
 
 `python3 -m lanes plan --round <round> --tree <ref>` prints the measured tree and its build
 command, the 44 lanes in registered order with each session's command line and the names (never
-the values) of its environment, and the exact batch and judge commands. For example, against the
-0.9.0 release line: `python3 -m lanes plan --round <round> --tree release/0.9.0`.
+the values) of its environment, and the exact batch and judge commands. To preview the plan
+against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tree release/0.11.0`.
 
 ## Rules
 

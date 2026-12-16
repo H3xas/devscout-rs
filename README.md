@@ -136,8 +136,17 @@ grades for references and impact, raw precision and recall, exclusions and setup
 | Impact | 2 partial | 2 partial | 2 not attempted | 2 partial | 2 not attempted | 2 wrong | 2 not attempted |
 | End-to-end retrieval | 1 correct; 1 partial | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 correct |
 
-The model-in-the-loop agent-outcome headline is pending its 44 lanes and blind judging. The
-[0.8.0 progress card](docs/benchmarks/progress/0.8.0.md) lists those two lines as unmeasured.
+**Agent outcome, devscout 0.8.0.** The 44-lane round used Opus 5.5 on four sealed MassTransit
+tickets. The headline excludes ten outside-path runs. Coverage measures how many of the
+reference fix's production files a run touched. Context tokens are summed over turns.
+
+| Arm | Runs | Median file coverage | Median context tokens per run | Judge correct / partial / wrong |
+| --- | ---: | ---: | ---: | ---: |
+| index | 16 | 22.5% | 544,078.5 | 15 / 0 / 1 |
+| none | 14 | 32.5% | 361,682 | 14 / 0 / 0 |
+
+Both primary predictions missed. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
+and the [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md).
 
 ## Agent hooks
 
