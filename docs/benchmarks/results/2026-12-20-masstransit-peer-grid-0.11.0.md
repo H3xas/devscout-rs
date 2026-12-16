@@ -1,6 +1,6 @@
 # MassTransit peer grid, devscout 0.11.0 — 2026-12-20
 
-The original tables record the earlier build. See the [final 0.11.0 remeasurement](#final-0110-remeasurement) for the release executable.
+The original tables record the earlier build. The [final 0.11.0 remeasurement](#final-0110-remeasurement) used the 0.11.0 build from `e1e311f9b2ec`.
 
 Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
 
