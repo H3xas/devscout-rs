@@ -204,15 +204,28 @@
     },
     {
       "id": "breadth.dotnet_target_rows",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "label": "Qualified .NET target rows (the 0.8.0 card reports 34 rows. Its pinned source has the same 36 rows and states as 0.11.0. The published denominator discrepancy makes the delta descriptive only.)",
+      "prediction": {
+        "source": "breadth_registration",
+        "text": "The pass count matches 0.8.0 at 25 rows.",
+        "verdict": "HOLD"
+      },
+      "source": "breadth_targets",
+      "status": "measured",
+      "unit": "of 36 rows (25 passing, comprising 22 target profiles, 2 deep-case bundles and 1 control row. Other states include 1 failing, 0 smoke-tested, 2 planned, 3 unavailable, 1 unqualified and 4 excluded.)",
+      "value": 25
     },
     {
       "id": "breadth.languages",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "label": "Languages indexed (0.8.0 listed TSX separately. It is counted under TypeScript here. TypeScript, JavaScript and Rust are at Preview level.)",
+      "prediction": {
+        "source": "breadth_registration",
+        "text": "The indexed language set is unchanged from 0.8.0: C#, TypeScript, and JavaScript.",
+        "verdict": "MISS"
+      },
+      "source": "breadth_languages",
+      "status": "measured",
+      "value": "C#, TypeScript, JavaScript, Rust"
     }
   ],
   "prior": [
@@ -303,6 +316,21 @@
       "id": "oracle_registration",
       "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#registered-calls-and-predictions",
       "title": "Registered MassTransit peer-grid predictions"
+    },
+    {
+      "id": "breadth_registration",
+      "path": "../../../bench/results/2026-12-20-0.11.0/breadth-registration.json",
+      "title": "Registered breadth predictions"
+    },
+    {
+      "id": "breadth_targets",
+      "path": "https://github.com/H3xas/devscout-rs/blob/6e10739ca86017f439974ad3300c67cdf35fb06a/docs/reference/dotnet-targets.md#net-target-coverage",
+      "title": "Target coverage at 6e10739c"
+    },
+    {
+      "id": "breadth_languages",
+      "path": "https://github.com/H3xas/devscout-rs/blob/6e10739ca86017f439974ad3300c67cdf35fb06a/README.md#language-support",
+      "title": "Language support at 6e10739c"
     }
   ],
   "tree": {
