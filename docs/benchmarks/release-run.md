@@ -24,14 +24,18 @@ Predictions come first, and each harness refuses to measure until they are commi
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
    `python3 -m grid check`. The `vector` arm needs its vector store and embedding server running.
-5. **Seal the lanes.** The sealed tickets in `bench/truth/agent-outcome/` are reused. Write
-   `preregistration-<version>.json` and its Markdown twin (predictions as predicates, the
+5. **Seal the lanes.** The sealed tickets and prompts in `bench/truth/agent-outcome/` are reused.
+   In `bench/truth/agent-outcome-rounds/<round>/`, write `preregistration.json` and its
+   Markdown twin (predictions as predicates, the
    falsification condition, the void threshold, caps, lane order, shuffle seed, model, effort,
-   CLI version), run `python3 -m lanes smoke --before-seal`, then `python3 -m lanes prompts`,
-   `python3 -m lanes seal --date <date>` and `python3 -m lanes seal --check`, and commit.
+   CLI version). For a new measured tree run `python3 -m lanes smoke --round <round> --before-seal`.
+   Run `python3 -m lanes prompts --round <round>`, `python3 -m lanes seal --round <round> --date <date>`
+   and `python3 -m lanes seal --round <round> --check`, and commit.
 6. **Run the lanes.** The operator runs `python3 -m lanes batch` (44 lanes, at most five wide;
    re-running resumes), then `python3 -m lanes judge-batch`. Both start model sessions and need a
-   credential in the environment.
+   credential in the environment. The batch runs the smoke gate before any ticket lane when
+   the round has no passing receipt for the registered CLI and model. The isolated runtime
+   directory is `<bench-root>/rounds/<round>/`.
 7. **Headline.** `python3 -m lanes unblind`, then `python3 -m lanes headline --doc <results>` and
    `--check`.
 8. **Card.** Write `docs/benchmarks/progress/<version>.json` (every line measured, carried or

@@ -1,0 +1,17 @@
+{
+  "round": "2026-09-28-0.8.0",
+  "state": "incomplete",
+  "reason": "The account spend limit interrupted the agent-outcome batch before the registered lanes finished.",
+  "completed_within_cap": 12,
+  "unfinished": 31,
+  "over_cap": [
+    {
+      "lane": "G4-index-5",
+      "attempt": 4,
+      "state": "excluded"
+    }
+  ],
+  "spend_limit_rejections": 95,
+  "pooled_completions": 0,
+  "replacement_round": "2026-12-16-0.8.0"
+}

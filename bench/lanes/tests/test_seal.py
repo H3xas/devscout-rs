@@ -88,6 +88,25 @@ class SealTests(unittest.TestCase):
         with self.assertRaises(seal.SealError):
             seal.require_sealed(self.repo, "bench/truth/agent-outcome")
 
+    def test_round_seal_binds_the_shared_manifest(self):
+        git(self.repo, "init", "-q")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "shared seal")
+        round_id = "2026-12-16-0.8.0"
+        relative = seal.round_path(round_id)
+        replacement = self.repo / relative
+        replacement.mkdir(parents=True)
+        (replacement / "preregistration.json").write_text(json.dumps({"round": round_id}))
+        seal.write_manifest(replacement, seal.build(replacement, "2026-12-16", shared_dir=self.dir))
+        git(self.repo, "add", relative)
+        git(self.repo, "commit", "-q", "-m", "round seal")
+        info = seal.require_sealed(self.repo, relative, shared_dir_rel=seal.SHARED_DIR)
+        self.assertEqual(info["commit"], git(self.repo, "rev-parse", "HEAD").strip())
+        seal.write_manifest(self.dir, seal.build(self.dir, "2026-12-17"))
+        self.assertEqual(seal.check(self.dir), [])
+        self.assertEqual(seal.check(replacement, shared_dir=self.dir), ["shared manifest digest differs"])
+        self.assertEqual(seal.round_root(self.repo, round_id), self.repo / "rounds" / round_id)
+
     def test_lane_starts_after(self):
         epoch = 1_790_000_000
         records = [

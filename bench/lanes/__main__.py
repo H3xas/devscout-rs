@@ -1,8 +1,8 @@
 """python3 -m lanes <command> — the agent-outcome lanes.
 
   admit-check --history DIR          recompute every admission verdict from the local history
-  prompts                            render the verbatim lane and void prompts into the sealed set
-  seal --date YYYY-MM-DD             write the manifest (sha256 per file); seal --check verifies it
+  prompts [--round R]                render or verify the verbatim lane and void prompts
+  seal [--round R] --date YYYY-MM-DD write the manifest (sha256 per file); seal --check verifies it
   plan --round R [--tree REF]        dry run: measured tree, 44 lanes, operator commands
   smoke --round R ...                the smoke gate alone (lane settings, before the seal)
   batch --round R ...                run the lanes (operator); re-running resumes
@@ -34,8 +34,22 @@ def load_json(p):
     return json.loads(Path(p).read_text(encoding="utf-8"))
 
 
-def prereg():
-    return load_json(SEAL_DIR / PREREG)
+def prereg(round_id=seal.ORIGINAL_ROUND):
+    name = PREREG if round_id == seal.ORIGINAL_ROUND else "preregistration.json"
+    source = REPO / seal.round_path(round_id) / name
+    if not source.is_file():
+        raise seal.SealError(f"round {round_id} has no preregistration")
+    p = load_json(source)
+    if round_id != seal.ORIGINAL_ROUND and p.get("round") != round_id:
+        raise seal.SealError("preregistration round id differs from its directory")
+    return p
+
+
+def refuse_incomplete(round_id):
+    seal.round_path(round_id)
+    path = REPO / "bench" / "results" / round_id / "agent-outcome-status.json"
+    if path.is_file() and load_json(path).get("state") == "incomplete":
+        raise driver.DriverError(f"round {round_id} was recorded as incomplete")
 
 
 def truths(p):
@@ -59,33 +73,43 @@ def cmd_admit_check(a):
 
 
 def cmd_prompts(a):
-    p = prereg()
+    p = prereg(a.round)
+    if a.round != seal.ORIGINAL_ROUND:
+        if problems := seal.check(SEAL_DIR):
+            raise seal.SealError("shared seal check failed:\n" + "\n".join(problems))
+        print("using the unchanged prompts in the shared seal")
+        return
     for path in prompts.render(SEAL_DIR, p["tickets"]):
         print(path)
 
 
 def cmd_seal(a):
+    root = REPO / seal.round_path(a.round)
+    shared = SEAL_DIR if a.round != seal.ORIGINAL_ROUND else None
+    prereg(a.round)
     if a.check:
-        problems = seal.check(SEAL_DIR)
+        problems = seal.check(root, shared_dir=shared)
         for pr in problems:
             print(pr)
         print("seal:", "ok" if not problems else f"{len(problems)} problem(s)")
         return 1 if problems else 0
     if not a.date:
         raise SystemExit("seal needs --date")
-    m = seal.build(SEAL_DIR, a.date, corpus={"id": "csharp", "repo": "MassTransit/MassTransit"})
-    seal.write_manifest(SEAL_DIR, m)
+    m = seal.build(root, a.date, shared_dir=shared)
+    seal.write_manifest(root, m)
     print(f"sealed {len(m['files'])} files")
 
 
 def batch(a, **kw):
-    p = prereg()
-    return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root, history=a.history, prereg=p,
+    refuse_incomplete(a.round)
+    p = prereg(a.round)
+    return driver.Batch(repo=REPO, round_id=a.round, bench_root=seal.round_root(a.bench_root, a.round),
+                        history=a.history, prereg=p,
                         truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
 
 
 def cmd_plan(a):
-    p = prereg()
+    p = prereg(a.round)
     ref = a.tree or p["tree"]["ref"]
     sha = driver.resolve_tree(REPO, ref)
     print(driver.plan_text(p, truths(p), a.round, ref, sha), end="")
@@ -102,11 +126,12 @@ def cmd_smoke(a):
 def cmd_batch(a):
     counts = driver.run_batch(batch(a))
     print(json.dumps(counts, indent=1))
+    return 3 if counts.get("paused") else 0
 
 
 def packet_inputs(b):
     p = b.prereg
-    recs = record.load_round(b.records_dir)
+    recs = driver.complete_records(p, record.load_round(b.records_dir))
     diffs = {}
     for lane, r in recs.items():
         if r["arm"] == "void":
@@ -122,7 +147,7 @@ def packet_inputs(b):
 def cmd_judge_batch(a):
     b = batch(a)
     packets, keys = packet_inputs(b)
-    kdir = Path(a.bench_root) / "judge"
+    kdir = b.bench_root / "judge"
     kdir.mkdir(parents=True, exist_ok=True)
     for g, k in keys.items():
         (kdir / f"{g}-key.json").write_text(json.dumps(k, indent=1, sort_keys=True) + "\n")
@@ -135,14 +160,18 @@ def cmd_judge_batch(a):
 
 
 def cmd_unblind(a):
-    root = Path(a.bench_root) / "judge"
+    refuse_incomplete(a.round)
+    bench_root = seal.round_root(a.bench_root, a.round)
+    root = bench_root / "judge"
     outs = load_json(root / "judge-outputs.json")
+    if set(outs) != set(prereg(a.round)["tickets"]):
+        raise driver.DriverError("blind judging is incomplete")
     verdicts, attempts = {}, {}
     for g, o in sorted(outs.items()):
         if not o.get("valid"):
             raise SystemExit(f"{g}: no valid judge output ({o.get('problems')})")
         keys = load_json(root / f"{g}-key.json")
-        text = (Path(a.bench_root) / o["output"]).read_text(encoding="utf-8")
+        text = (bench_root / o["output"]).read_text(encoding="utf-8")
         v, problems = judge.validate(text, sorted(keys))
         if problems:
             raise SystemExit(f"{g}: {problems}")
@@ -156,13 +185,15 @@ def cmd_unblind(a):
 
 
 def cmd_headline(a):
-    p = prereg()
+    refuse_incomplete(a.round)
+    p = prereg(a.round)
     rdir = REPO / "bench" / "results" / a.round
+    recs = driver.complete_records(p, record.load_round(rdir / "lanes"))
     hpath = rdir / "headline.json"
     doc = Path(a.doc)
     if a.check:
         h = load_json(hpath)
-        rebuilt = headline.build(p, truths(p), record.load_round(rdir / "lanes"), load_json(rdir / "judge.json")["verdicts"])
+        rebuilt = headline.build(p, truths(p), recs, load_json(rdir / "judge.json")["verdicts"])
         problems = []
         if headline.dumps(rebuilt) != hpath.read_text(encoding="utf-8"):
             problems.append("headline.json differs from the lane records and verdicts")
@@ -171,7 +202,7 @@ def cmd_headline(a):
             print(pr)
         print("headline check:", "ok" if not problems else f"{len(problems)} problem(s)")
         return 1 if problems else 0
-    h = headline.build(p, truths(p), record.load_round(rdir / "lanes"), load_json(rdir / "judge.json")["verdicts"])
+    h = headline.build(p, truths(p), recs, load_json(rdir / "judge.json")["verdicts"])
     hpath.write_text(headline.dumps(h), encoding="utf-8")
     doc.write_text(markers.replace(doc.read_text(encoding="utf-8"), headline.render_sections(h)), encoding="utf-8")
     print(f"wrote {hpath.relative_to(REPO)} and the headline sections of {doc.name}")
@@ -182,8 +213,10 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("admit-check")
     s.add_argument("--history", required=True)
-    sub.add_parser("prompts")
+    s = sub.add_parser("prompts")
+    s.add_argument("--round", default=seal.ORIGINAL_ROUND)
     s = sub.add_parser("seal")
+    s.add_argument("--round", default=seal.ORIGINAL_ROUND)
     s.add_argument("--date")
     s.add_argument("--check", action="store_true")
     s = sub.add_parser("plan")
@@ -207,7 +240,7 @@ def main(argv=None):
     s.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     for need in ("bench_root", "history"):
-        if hasattr(a, need) and getattr(a, need) is None and a.cmd != "unblind":
+        if hasattr(a, need) and getattr(a, need) is None:
             ap.error(f"--{need.replace('_', '-')} is required (or its environment variable)")
     try:
         return globals()["cmd_" + a.cmd.replace("-", "_")](a) or 0

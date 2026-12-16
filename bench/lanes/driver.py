@@ -13,6 +13,7 @@ error) is re-run from a fresh clone, every attempt kept, at most `attempts_max` 
 
 import concurrent.futures
 import dataclasses
+import functools
 import hashlib
 import json
 import os
@@ -21,14 +22,15 @@ import shlex
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lanes import record, usage
+from lanes import record, seal, usage
 
-SEAL_DIR = "bench/truth/agent-outcome"
+SEAL_DIR = seal.SHARED_DIR
 CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", ".claude")
 BASE_PATH = "/usr/bin:/bin"
@@ -37,9 +39,20 @@ SMOKE_PROMPT = ("List the files at the top of this directory, then read the firs
                 "and reply with its first line.\n")
 FENCE_RE = re.compile(r"```[^\n]*\n(.*?)```", re.S)
 
-# Set when a batch is being abandoned (an interrupt or a failed lane): running sessions are
-# ended and no further lane or attempt starts, so a resumed batch finds them unfinished.
-ABORT = threading.Event()
+@dataclasses.dataclass
+class BatchControl:
+    abort: threading.Event = dataclasses.field(default_factory=threading.Event)
+    starts: object = dataclasses.field(default_factory=threading.Lock)
+    spend_limited: bool = False
+
+    def reset(self):
+        self.abort.clear()
+        self.spend_limited = False
+
+    def stop(self, *, spend_limit=False):
+        with self.starts:
+            self.spend_limited |= spend_limit
+            self.abort.set()
 
 
 class DriverError(RuntimeError):
@@ -318,29 +331,43 @@ class Lock:
 
 # ---------------------------------------------------------------- sessions
 
-def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, wall_seconds):
+def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, wall_seconds, *, control=None):
     """Run one session in its own process group, streaming stdout to `stream_path` line by line.
     `on_line` returns a stop reason to end the session early; the wall cap ends it as `cap:wall`."""
     stop = {"reason": None}
+    control = control or BatchControl()
     with open(stream_path, "wb") as out, open(stderr_path, "wb") as err:
-        proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err, start_new_session=True)
+        with control.starts:
+            if control.abort.is_set():
+                return {"returncode": None, "stop": "interrupted"}
+            proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=err, start_new_session=True)
 
-        def kill(reason):
-            if stop["reason"] is None:
-                stop["reason"] = reason
+        terminate_lock = threading.Lock()
+        done = threading.Event()
+
+        def signal_group(sig):
             try:
-                os.killpg(proc.pid, signal.SIGTERM)
+                os.killpg(proc.pid, sig)
             except ProcessLookupError:
                 pass
 
+        escalation = threading.Timer(5, signal_group, args=(signal.SIGKILL,))
+        escalation.daemon = True
+
+        def kill(reason):
+            with terminate_lock:
+                if stop["reason"] is None and not done.is_set():
+                    stop["reason"] = reason
+                    signal_group(signal.SIGTERM)
+                    escalation.start()
+
         timer = threading.Timer(wall_seconds, kill, args=("cap:wall",))
         timer.start()
-        done = threading.Event()
 
         def watch():
             while not done.wait(0.5):
-                if ABORT.is_set():
+                if control.abort.is_set():
                     kill("interrupted")
                     return
 
@@ -365,7 +392,10 @@ def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, 
             raise
         finally:
             timer.cancel()
-            done.set()
+            with terminate_lock:
+                done.set()
+                escalation.cancel()
+            proc.stdout.close()
     return {"returncode": rc, "stop": stop["reason"]}
 
 
@@ -430,6 +460,7 @@ class Batch:
     claude: str = "claude"
     seal: dict = None
     log: object = print
+    control: BatchControl = dataclasses.field(default_factory=BatchControl)
 
     def __post_init__(self):
         self.repo, self.bench_root, self.history = Path(self.repo), Path(self.bench_root), Path(self.history)
@@ -440,6 +471,12 @@ class Batch:
             self.parse_u0 = coverage.parse_u0
         if self.version_fn is None:
             self.version_fn = lambda: cli_version(self.claude)
+        if self.runner is popen_runner:
+            self.runner = functools.partial(popen_runner, control=self.control)
+
+    @property
+    def stop_on_spend_limit(self):
+        return "spend_limit" in self.prereg.get("rules", {})
 
     @property
     def records_dir(self):
@@ -474,14 +511,14 @@ def cli_version(claude):
     return p.stdout.split()[0]
 
 
-def default_seal_gate(repo):
-    from lanes import seal
-    return seal.require_sealed(repo, SEAL_DIR)
+def default_seal_gate(repo, round_id=seal.ORIGINAL_ROUND):
+    shared = SEAL_DIR if round_id != seal.ORIGINAL_ROUND else None
+    return seal.require_sealed(repo, seal.round_path(round_id), shared_dir_rel=shared)
 
 
 def gate(b):
     try:
-        b.seal = (b.seal_gate or (lambda: default_seal_gate(b.repo)))()
+        b.seal = (b.seal_gate or (lambda: default_seal_gate(b.repo, b.round_id)))()
     except Exception as e:
         raise DriverError(f"sealed set not committed and unchanged: {e}") from None
     b.claude = resolve_claude(b)
@@ -527,10 +564,16 @@ def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, caps_o
 
 def _session(b, argv, env, cwd, prompt, attempt_dir, caps):
     parser = usage.Parser()
+    limit_seen = False
 
     def on_line(line):
+        nonlocal limit_seen
         parser.feed(line)
-        if ABORT.is_set():
+        if b.stop_on_spend_limit and parser.account_limit():
+            limit_seen = True
+            b.control.stop(spend_limit=True)
+            return "spend-limit"
+        if b.control.abort.is_set():
             return "interrupted"
         if parser.turn_count > caps["turns"]:
             return "cap:turns"
@@ -539,9 +582,16 @@ def _session(b, argv, env, cwd, prompt, attempt_dir, caps):
         return None
 
     stream = attempt_dir / "stream.jsonl"
+    if b.control.abort.is_set():
+        return {"returncode": None, "stop": "interrupted"}, parser.summary()
     res = b.runner(argv, env, str(cwd), prompt, str(stream), str(attempt_dir / "stderr.txt"), on_line,
                    caps["wall_seconds"])
     summary = usage.parse_file(stream) if stream.exists() else parser.summary()
+    if b.stop_on_spend_limit and summary["spend_limit"]:
+        if res.get("stop") == "interrupted" and not limit_seen:
+            summary.update(spend_limit=False, infrastructure=False)
+        else:
+            b.control.stop(spend_limit=True)
     return res, summary
 
 
@@ -551,21 +601,30 @@ def _write_attempt(attempt_dir, data):
     os.replace(tmp, attempt_dir / "attempt.json")
 
 
-def _attempts(b, lane):
+def _read_attempts(root):
     out = []
-    root = b.lanes_root / lane
-    if not root.is_dir():
-        return out
     for d in sorted(root.glob("attempt-*"), key=lambda p: int(p.name.split("-")[1])):
         try:
             a = json.loads((d / "attempt.json").read_text())
         except (OSError, ValueError):
-            a = {"n": int(d.name.split("-")[1]), "started_at": None, "ended_at": None}
+            a = {}
+        if not isinstance(a, dict):
+            a = {}
+        a["n"] = int(d.name.split("-")[1])
         if a.get("outcome") in (None, "started"):
-            a["outcome"] = "interrupted"
-            a.setdefault("detail", "no final state: the batch ended during this attempt")
-        out.append({k: a.get(k) for k in ("n", "started_at", "ended_at", "outcome", "detail")})
+            a.update(outcome="interrupted", detail="no final state: the batch ended during this attempt")
+        out.append(a)
     return out
+
+
+def counted_attempts(attempts):
+    return sum(a.get("outcome") != "infrastructure" for a in attempts)
+
+
+def spend_outcome(summary):
+    if summary["infrastructure"]:
+        return "infrastructure", "account spend limit rejected the request before model work"
+    return "error", "account spend limit interrupted model work or usage could not be verified"
 
 
 def _sha(path):
@@ -579,20 +638,26 @@ def _sha(path):
 def run_lane(b, lane):
     """One attempt of one lane. -> the record written, or None when the attempt failed."""
     ticket, arm, run = lane["ticket"], lane["arm"], lane["run"]
-    previous = _attempts(b, lane["lane"])
-    n = len(previous) + 1
-    attempt_dir = b.lanes_root / lane["lane"] / f"attempt-{n}"
-    attempt_dir.mkdir(parents=True)
+    root = b.lanes_root / lane["lane"]
+    previous = [{k: a.get(k) for k in ("n", "started_at", "ended_at", "outcome", "detail")}
+                for a in _read_attempts(root)]
+    n = previous[-1]["n"] + 1 if previous else 1
+    attempt_dir = root / f"attempt-{n}"
     work = b.work_root / opaque(b.seed, lane["lane"])
     sess = b.bench_root / "sessions" / opaque(b.seed, f"{lane['lane']}#{n}")
-    started = now_iso()
 
     def write_attempt(data):
         # The CLI path stays in the bench root: committed lane records hold no absolute path.
         _write_attempt(attempt_dir, dict(data, claude=b.claude))
 
-    write_attempt({"n": n, "started_at": started, "ended_at": None, "outcome": "started",
-                                 "detail": ""})
+    with b.control.starts:
+        if b.control.abort.is_set():
+            return None
+        if counted_attempts(previous) >= b.prereg["attempts_max"]:
+            return _maybe_unfinished(b, lane, previous)
+        attempt_dir.mkdir(parents=True)
+        started = now_iso()
+        write_attempt({"n": n, "started_at": started, "ended_at": None, "outcome": "started", "detail": ""})
     caps = b.prereg["caps"]
     try:
         if arm == "void":
@@ -620,7 +685,13 @@ def run_lane(b, lane):
                                                        "outcome": "error", "detail": str(e)}])
     ended = now_iso()
     result = summary.get("result") or {}
-    if res.get("stop") == "interrupted":
+    stop = res.get("stop") or ""
+    if b.stop_on_spend_limit and summary["spend_limit"] and not stop.startswith("cap:"):
+        outcome, detail = spend_outcome(summary)
+        write_attempt({"n": n, "started_at": started, "ended_at": ended, "outcome": outcome, "detail": detail})
+        _cleanup(work, sess)
+        return None
+    if stop == "interrupted":
         write_attempt({"n": n, "started_at": started, "ended_at": ended,
                                      "outcome": "interrupted", "detail": "the batch was interrupted"})
         _cleanup(work, sess)
@@ -669,7 +740,7 @@ def _cleanup(*dirs):
 
 
 def _maybe_unfinished(b, lane, attempts):
-    if len(attempts) < b.prereg["attempts_max"]:
+    if counted_attempts(attempts) < b.prereg["attempts_max"] or b.control.abort.is_set():
         return None
     rec = record.build(
         lane=lane["lane"], ticket=lane["ticket"], arm=lane["arm"], run=lane["run"], base=lane["base"],
@@ -683,11 +754,11 @@ def _maybe_unfinished(b, lane, attempts):
 
 
 def _lane_until_final(b, lane):
-    while not ABORT.is_set():
+    while not b.control.abort.is_set():
         try:
             rec = run_lane(b, lane)
         except BaseException:
-            ABORT.set()
+            b.control.stop()
             raise
         if rec is not None:
             return rec
@@ -705,9 +776,13 @@ def smoke(b):
     caps = {"turns": 1, "context_tokens": b.prereg["caps"]["context_tokens"], "wall_seconds": 600}
     report = {"cli_version": b.prereg["cli_version"], "model": b.prereg["model"], "claude": b.claude,
               "at": now_iso(), "arms": {}}
+    smoke_root = b.lanes_root / "smoke"
+    if b.stop_on_spend_limit:
+        smoke_root.mkdir(parents=True, exist_ok=True)
+        smoke_root = Path(tempfile.mkdtemp(prefix="run-", dir=smoke_root))
     passed = True
     for arm in b.prereg["arms"]:
-        d = b.lanes_root / "smoke" / arm
+        d = smoke_root / arm
         if d.exists():
             shutil.rmtree(d)
         d.mkdir(parents=True)
@@ -735,9 +810,15 @@ def smoke(b):
         report["arms"][arm] = {"init": init, "stop": res.get("stop"), "turns": len(summary["turns"]),
                                "problems": problems}
         passed = passed and not problems
+        if b.control.spend_limited:
+            passed = False
+            break
     report["passed"] = passed
     b.lanes_root.mkdir(parents=True, exist_ok=True)
-    (b.lanes_root / "smoke.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    report_text = json.dumps(report, indent=1, sort_keys=True) + "\n"
+    if b.stop_on_spend_limit:
+        (smoke_root / "report.json").write_text(report_text)
+    (b.lanes_root / "smoke.json").write_text(report_text)
     return report
 
 
@@ -756,7 +837,7 @@ def run_batch(b):
     plan = lane_plan(b.prereg, b.truth)
     gate(b)
     with Lock(b.lanes_root / "batch.lock"):
-        ABORT.clear()
+        b.control.reset()
         if not _smoke_passed(b):
             report = smoke(b)
             if not report["passed"]:
@@ -776,32 +857,41 @@ def run_batch(b):
                 results[futures[fut]] = rec["state"]
                 b.log(f"{futures[fut]}: {rec['state']} ({rec['stop_reason']})")
         except BaseException:
-            ABORT.set()
+            b.control.stop()
             pool.shutdown(wait=True, cancel_futures=True)
             raise
         pool.shutdown(wait=True)
-    final = record.load_round(b.records_dir)
+        final = record.load_round(b.records_dir)
     counts = {"completed": 0, "stopped": 0, "unfinished": 0}
     for lane in plan:
         r = final.get(lane["lane"])
         if r:
             counts[r["state"]] += 1
     counts["missing"] = len(plan) - sum(counts.values())
+    if b.control.spend_limited:
+        counts["paused"] = "account spend limit"
     return counts
 
 
 # ---------------------------------------------------------------- judge
 
+def complete_records(prereg, recs):
+    lanes = validate_order(prereg)
+    not_final = [lane for lane in lanes if (recs.get(lane) or {}).get("state") not in ("completed", "stopped")]
+    if not_final:
+        raise DriverError(f"{len(not_final)} lanes are not completed or stopped: {', '.join(not_final[:8])}")
+    over_cap = [lane for lane in lanes if counted_attempts(recs[lane]["attempts"]) > prereg["attempts_max"]]
+    if over_cap:
+        raise DriverError("lanes exceeded the registered attempt cap: " + ", ".join(over_cap))
+    return recs
+
+
 def judge_batch(b, packet_fn, validate_fn):
     """One blind judge session per ticket, after every lane is final. `packet_fn(ticket)` returns
     the packet text; `validate_fn(ticket, output)` returns the problems with an output."""
-    plan = lane_plan(b.prereg, b.truth)
     gate(b)
-    recs = record.load_round(b.records_dir)
-    not_final = [l["lane"] for l in plan if (recs.get(l["lane"]) or {}).get("state") not in ("completed", "stopped")]
-    if not_final:
-        raise DriverError(f"{len(not_final)} lanes are not completed or stopped: {', '.join(not_final[:8])}")
-    early = [l["lane"] for l in plan if iso_epoch(recs[l["lane"]]["started_at"]) <= b.seal["epoch"]]
+    recs = complete_records(b.prereg, record.load_round(b.records_dir))
+    early = [lane for lane in b.prereg["lane_order"] if iso_epoch(recs[lane]["started_at"]) <= b.seal["epoch"]]
     if early:
         raise DriverError("lanes started before the seal commit: " + ", ".join(early))
     judge = b.prereg["judge"]
@@ -809,23 +899,21 @@ def judge_batch(b, packet_fn, validate_fn):
     out = {}
     root = b.bench_root / "judge"
     with Lock(root / "judge.lock"):
+        b.control.reset()
         for ticket in b.prereg["tickets"]:
             tdir = root / ticket
-            prior = sorted(tdir.glob("attempt-*"), key=lambda p: int(p.name.split("-")[1])) if tdir.is_dir() else []
-            done = None
-            for d in prior:
-                try:
-                    a = json.loads((d / "attempt.json").read_text())
-                except (OSError, ValueError):
-                    continue
-                if a.get("valid"):
-                    done = a
+            prior = _read_attempts(tdir)
+            maximum = judge.get("attempts_max", 3)
+            if counted_attempts(prior) > maximum:
+                raise DriverError(f"{ticket}: judge exceeded the registered attempt cap")
+            done = next((a for a in reversed(prior) if a.get("valid")), None)
             if done:
-                out[ticket] = done
+                out[ticket] = {k: v for k, v in done.items() if k != "n"}
                 continue
-            n = len(prior)
+            n = prior[-1]["n"] if prior else 0
+            counted = counted_attempts(prior)
             result = None
-            while n < judge.get("attempts_max", 3):
+            while counted < maximum:
                 n += 1
                 d = tdir / f"attempt-{n}"
                 d.mkdir(parents=True)
@@ -843,17 +931,29 @@ def judge_batch(b, packet_fn, validate_fn):
                     _cleanup(work, sess)
                 text = summary["final_text"] or ""
                 (d / "output.txt").write_text(text)
-                problems = list(validate_fn(ticket, text))
-                if res.get("stop"):
-                    problems.append(f"stopped: {res['stop']}")
+                if b.stop_on_spend_limit and summary["spend_limit"]:
+                    outcome, detail = spend_outcome(summary)
+                    problems = [detail]
+                else:
+                    outcome = "completed"
+                    problems = list(validate_fn(ticket, text))
+                    if res.get("stop"):
+                        problems.append(f"stopped: {res['stop']}")
+                    if res.get("returncode") != 0 or (summary["result"] or {}).get("is_error"):
+                        problems.append("judge session failed")
                 result = {"ticket": ticket, "attempt": n, "started_at": started, "ended_at": now_iso(),
                           "valid": not problems, "problems": problems, "output": f"judge/{ticket}/attempt-{n}/output.txt",
-                          "outcome": "completed"}
+                          "outcome": outcome}
                 _write_attempt(d, result)
                 b.log(f"judge {ticket} attempt {n}: {'valid' if not problems else '; '.join(problems)}")
-                if not problems:
+                counted += outcome != "infrastructure"
+                if not problems or b.control.spend_limited:
                     break
             out[ticket] = result if result is not None else {"ticket": ticket, "attempt": n, "valid": False,
                                                              "problems": ["attempts exhausted"]}
-    (root / "judge-outputs.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+            if b.control.spend_limited:
+                break
+        (root / "judge-outputs.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+    if b.control.spend_limited:
+        raise DriverError("judge batch paused after an account spend limit rejection; rerun when access is restored")
     return out

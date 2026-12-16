@@ -8,16 +8,34 @@ the commit time is the proof that every sealed file existed before any lane.
 import datetime as dt
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import gitutil
 
 SCHEMA = "agent-outcome-manifest/1"
 MANIFEST = "manifest.json"
+ORIGINAL_ROUND = "2026-09-28-0.8.0"
+SHARED_DIR = "bench/truth/agent-outcome"
 
 
 class SealError(RuntimeError):
     pass
+
+
+def round_path(round_id):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", round_id):
+        raise SealError("invalid round id")
+    if round_id == ORIGINAL_ROUND:
+        return SHARED_DIR
+    return f"bench/truth/agent-outcome-rounds/{round_id}"
+
+
+def round_root(bench_root, round_id):
+    round_path(round_id)
+    if round_id == ORIGINAL_ROUND:
+        return Path(bench_root)
+    return Path(bench_root) / "rounds" / round_id
 
 
 def _files(seal_dir):
@@ -32,8 +50,8 @@ def _files(seal_dir):
     return out
 
 
-def build(seal_dir, sealed_date, corpus=None):
-    return {
+def build(seal_dir, sealed_date, corpus=None, *, shared_dir=None):
+    manifest = {
         "schema": SCHEMA,
         "sealed": sealed_date,
         "protocol": "docs/benchmarks/agentic.md",
@@ -41,6 +59,11 @@ def build(seal_dir, sealed_date, corpus=None):
         "hash": "sha256 hex digest of each file's bytes, as printed by `shasum -a 256`",
         "files": _files(seal_dir),
     }
+    if shared_dir is not None:
+        if problems := check(shared_dir):
+            raise SealError("shared seal check failed:\n" + "\n".join(problems))
+        manifest["shared_manifest_sha256"] = hashlib.sha256((Path(shared_dir) / MANIFEST).read_bytes()).hexdigest()
+    return manifest
 
 
 def dumps(manifest):
@@ -51,7 +74,7 @@ def write_manifest(seal_dir, manifest):
     (Path(seal_dir) / MANIFEST).write_text(dumps(manifest), encoding="utf-8")
 
 
-def check(seal_dir):
+def check(seal_dir, *, shared_dir=None):
     """-> one problem line per missing, extra or changed file; empty when the seal holds."""
     path = Path(seal_dir) / MANIFEST
     try:
@@ -68,14 +91,23 @@ def check(seal_dir):
     problems = [f"missing: {f}" for f in sorted(set(sealed) - set(actual))]
     problems += [f"extra: {f}" for f in sorted(set(actual) - set(sealed))]
     problems += [f"changed: {f}" for f in sorted(set(sealed) & set(actual)) if sealed[f] != actual[f]]
+    if shared_dir is not None:
+        shared_problems = check(shared_dir)
+        if shared_problems:
+            problems.extend(f"shared: {problem}" for problem in shared_problems)
+        elif hashlib.sha256((Path(shared_dir) / MANIFEST).read_bytes()).hexdigest() != manifest.get("shared_manifest_sha256"):
+            problems.append("shared manifest digest differs")
     return problems
 
 
-def require_sealed(repo, seal_dir_rel):
-    problems = check(Path(repo) / seal_dir_rel)
+def require_sealed(repo, seal_dir_rel, *, shared_dir_rel=None):
+    shared = Path(repo) / shared_dir_rel if shared_dir_rel else None
+    problems = check(Path(repo) / seal_dir_rel, shared_dir=shared)
     if problems:
         raise SealError("seal check failed:\n" + "\n".join(problems))
     try:
+        if shared_dir_rel:
+            gitutil.committed_clean(repo, shared_dir_rel)
         return gitutil.committed_clean(repo, seal_dir_rel)
     except gitutil.NotCommitted as e:
         raise SealError(str(e)) from None

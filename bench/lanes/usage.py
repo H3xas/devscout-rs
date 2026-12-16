@@ -8,6 +8,23 @@ cost rule is turns x context.
 """
 
 import json
+import re
+
+
+ACCOUNT_LIMIT = re.compile(
+    r"\b(?:reached your specified api (?:spend(?:ing)?|usage) limits?|"
+    r"(?:account(?:[- ]level)?|monthly)\s+(?:api\s+)?(?:spend(?:ing)?|usage)\s+(?:hard\s+)?limits?|"
+    r"spend(?:ing)?\s+limits?\s+(?:has been\s+)?(?:reached|exceeded))\b",
+    re.IGNORECASE,
+)
+TOKEN_COUNTERS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def has_token_usage(value):
+    if isinstance(value, dict):
+        return any((key.endswith(("_tokens", "Tokens")) and type(item) is int and item != 0) or has_token_usage(item)
+                   for key, item in value.items())
+    return isinstance(value, list) and any(has_token_usage(item) for item in value)
 
 
 def _int(v):
@@ -22,6 +39,8 @@ class Parser:
         self._tool_ids = set()
         self.tool_uses = {}
         self.result = None
+        self.model_turn_seen = False
+        self.token_usage_seen = False
         self.noise_lines = 0
         self._pending_broken = False
         self._last_text = ""
@@ -69,8 +88,11 @@ class Parser:
             self.result = event
 
     def _assistant(self, msg):
+        synthetic = msg.get("model") == "<synthetic>"
+        self.model_turn_seen |= not synthetic
+        self.token_usage_seen |= has_token_usage(msg.get("usage"))
         mid = msg.get("id")
-        if mid not in self._turn_ids:
+        if not synthetic and mid not in self._turn_ids:
             self._turn_ids.add(mid)
             u = msg.get("usage") or {}
             inp = _int(u.get("input_tokens"))
@@ -93,10 +115,26 @@ class Parser:
             elif block.get("type") == "text" and block.get("text"):
                 self._last_text = block["text"]
 
+    def account_limit(self):
+        result = self.result or {}
+        text = result.get("result")
+        return (result.get("terminal_reason") == "api_error" and result.get("is_error") is True
+                and isinstance(text, str) and ACCOUNT_LIMIT.search(text) is not None)
+
+    def rejected_before_model(self):
+        aggregate = self.result.get("usage")
+        if not isinstance(aggregate, dict):
+            return False
+        return (not self._pending_broken and not self.model_turn_seen and not self.token_usage_seen and not self.tool_uses
+                and all(type(aggregate.get(key)) is int and aggregate[key] == 0 for key in TOKEN_COUNTERS)
+                and not has_token_usage(self.result)
+                and type(self.result.get("total_cost_usd")) in (int, float) and self.result["total_cost_usd"] == 0)
+
     def summary(self):
         final = self._last_text
         if self.result is not None and isinstance(self.result.get("result"), str):
             final = self.result["result"]
+        spend_limit = self.account_limit()
         return {
             "init": self.init,
             "turns": [dict(t) for t in self.turns],
@@ -107,6 +145,8 @@ class Parser:
             "truncated": self._pending_broken,
             "noise_lines": self.noise_lines,
             "final_text": final,
+            "spend_limit": spend_limit,
+            "infrastructure": spend_limit and self.rejected_before_model(),
         }
 
 

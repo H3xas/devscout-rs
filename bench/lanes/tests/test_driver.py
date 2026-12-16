@@ -12,6 +12,10 @@ from lanes import driver, record
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
+LIMIT_ERROR = ("API Error: 400 You have reached your specified API usage limits. "
+               "You will regain access on 2027-01-01 at 00:00 UTC.")
+ZERO_USAGE = dict.fromkeys(("input_tokens", "output_tokens", "cache_read_input_tokens",
+                            "cache_creation_input_tokens"), 0)
 
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid",
@@ -87,7 +91,14 @@ class Fake:
             lines = [init] + [turn(f"m{i}", blocks=[{"type": "tool_use", "id": f"t{i}", "name": "Read",
                                                       "input": {"file_path": "README"}}])
                               for i in range(self.turns)]
-            if action != "error":
+            if action in ("spend-limit", "spend-limit-after-turns"):
+                if action == "spend-limit":
+                    lines = [init, ev(type="assistant", message={
+                        "id": "synthetic", "model": "<synthetic>", "usage": ZERO_USAGE,
+                        "content": [{"type": "text", "text": LIMIT_ERROR}]})]
+                lines.append(ev(type="result", subtype="success", is_error=True, terminal_reason="api_error",
+                                result=LIMIT_ERROR, num_turns=1, usage=ZERO_USAGE, total_cost_usd=0))
+            elif action != "error":
                 final = self.final or "done"
                 lines.append(ev(type="result", subtype="success", result=final, stop_reason="end_turn"))
             if (Path(cwd) / ".git").exists():
@@ -449,6 +460,86 @@ class BatchTests(unittest.TestCase):
         driver.run_batch(self.e.batch(again))
         self.assertFalse(any("G1 none" in c for c in again.calls))
 
+    def test_batch_refuses_a_fourth_start_when_three_attempts_have_no_record(self):
+        first = self.e.prereg["lane_order"][0]
+        for n in range(1, 4):
+            root = self.e.bench_root / "lanes" / first / f"attempt-{n}"
+            root.mkdir(parents=True)
+            (root / "attempt.json").write_text(json.dumps({"n": n, "outcome": "started"}))
+        fake = Fake()
+        driver.run_batch(self.e.batch(fake))
+        self.assertEqual(self.e.records()[first]["state"], "unfinished")
+        self.assertEqual(len(self.e.records()[first]["attempts"]), 3)
+        self.assertFalse(root.with_name("attempt-4").exists())
+
+    def test_spend_limit_pauses_batch_and_zero_usage_rejection_does_not_count(self):
+        self.e.prereg.update(parallel=1, attempts_max=1, rules={"spend_limit": "registered"})
+        first = self.e.prereg["lane_order"][0]
+        stalled = Fake(behave={2: "spend-limit"})
+        summary = driver.run_batch(self.e.batch(stalled))
+        self.assertEqual(summary["missing"], 10)
+        self.assertEqual(len(stalled.calls), 3)
+        self.assertFalse(self.e.records())
+        driver.run_batch(self.e.batch(Fake()))
+        self.assertEqual(self.e.records()[first]["state"], "completed")
+        self.assertEqual([a["outcome"] for a in self.e.records()[first]["attempts"]],
+                         ["infrastructure", "completed"])
+
+    def test_spend_limit_after_real_model_work_counts(self):
+        self.e.prereg.update(parallel=1, attempts_max=1, rules={"spend_limit": "registered"})
+        first = self.e.prereg["lane_order"][0]
+        driver.run_batch(self.e.batch(Fake(behave={2: "spend-limit-after-turns"})))
+        self.assertFalse(self.e.records())
+        driver.run_batch(self.e.batch(Fake()))
+        self.assertEqual(self.e.records()[first]["state"], "unfinished")
+        self.assertEqual([a["outcome"] for a in self.e.records()[first]["attempts"]], ["error"])
+
+    def test_spend_limit_interrupts_active_sibling_and_prevents_queued_starts(self):
+        self.e.prereg.update(parallel=2, rules={"spend_limit": "registered"})
+        smoke = self.e.batch(Fake())
+        driver.gate(smoke)
+        self.assertTrue(driver.smoke(smoke)["passed"])
+        sibling_started = threading.Event()
+        limit_seen = threading.Event()
+
+        def runner(argv, env, cwd, prompt, stream, stderr, on_line, wall):
+            if prompt.strip() == "prompt G1 index":
+                self.assertTrue(sibling_started.wait(5))
+                result = Fake(behave={0: "spend-limit"})(argv, env, cwd, prompt, stream, stderr, on_line, wall)
+                limit_seen.set()
+                return result
+            self.assertEqual(prompt.strip(), "prompt G1 none")
+            line = turn("sibling")
+            Path(stream).write_text(line + "\n")
+            self.assertIsNone(on_line(line))
+            sibling_started.set()
+            self.assertTrue(limit_seen.wait(5))
+            reason = on_line(ev(type="system", subtype="status"))
+            return {"returncode": -15, "stop": reason}
+
+        batch = self.e.batch(runner)
+        result = driver.run_batch(batch)
+        self.assertEqual(result["missing"], 10)
+        attempts = sorted(batch.lanes_root.glob("G*/attempt-*/attempt.json"))
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual([json.loads(p.read_bytes())["outcome"] for p in attempts],
+                         ["infrastructure", "interrupted"])
+        driver.run_batch(self.e.batch(Fake()))
+        self.assertEqual([a["outcome"] for a in self.e.records()["G1-none-1"]["attempts"]],
+                         ["interrupted", "completed"])
+
+    def test_smoke_preserves_limit_failure_and_stops_before_any_lane(self):
+        self.e.prereg["rules"] = {"spend_limit": "registered"}
+        first = Fake(behave={0: "spend-limit"})
+        with self.assertRaisesRegex(driver.DriverError, "smoke gate failed"):
+            driver.run_batch(self.e.batch(first))
+        self.assertEqual(len(first.calls), 1)
+        self.assertFalse(self.e.records())
+        driver.run_batch(self.e.batch(Fake()))
+        runs = self.e.bench_root / "lanes" / "smoke"
+        reports = list(runs.glob("run-*/report.json"))
+        self.assertEqual(sorted(json.loads(p.read_bytes())["passed"] for p in reports), [False, True])
+
     def test_cap_breach_stops_the_session_and_is_not_retried(self):
         self.e.prereg["caps"]["turns"] = 3
         fake = Fake(turns=6)
@@ -577,6 +668,19 @@ class JudgeTests(unittest.TestCase):
         out = driver.judge_batch(self.e.batch(fake), self.packets, lambda t, o: ["bad"])
         self.assertFalse(out["G1"]["valid"])
         self.assertEqual(len(fake.calls), 6)
+
+    def test_spend_limit_pauses_judges_without_using_their_attempt_cap(self):
+        self.e.prereg["rules"] = {"spend_limit": "registered"}
+        self.e.prereg["judge"]["attempts_max"] = 1
+        driver.run_batch(self.e.batch(Fake()))
+        stalled = Fake(behave={0: "spend-limit"})
+        with self.assertRaisesRegex(driver.DriverError, "spend limit"):
+            driver.judge_batch(self.e.batch(stalled), self.packets, lambda t, o: [])
+        self.assertEqual(stalled.calls, [self.packets("G1")])
+        healthy = Fake()
+        result = driver.judge_batch(self.e.batch(healthy), self.packets, lambda t, o: [])
+        self.assertEqual(result["G1"]["attempt"], 2)
+        self.assertEqual(result["G2"]["attempt"], 1)
 
 
 if __name__ == "__main__":
