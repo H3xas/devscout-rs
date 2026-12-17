@@ -37,6 +37,8 @@ Signed binaries for Linux, macOS and Windows are on the
 [releases page](https://github.com/H3xas/devscout-rs/releases).
 [Verify a download](docs/install.md#verify-a-download), or build from source as
 [Install](docs/install.md) describes.
+On Windows, `cargo install` needs the Visual C++ build tools first. The
+[Windows install script](docs/install.md#windows) installs the binary, or the build tools and Rust.
 
 ## Quickstart
 
