@@ -28,16 +28,17 @@ Predictions come first, and each harness refuses to measure until they are commi
    In `bench/truth/agent-outcome-rounds/<round>/`, write `preregistration.json` and its
    Markdown twin (predictions as predicates, the
    falsification condition, the void threshold, caps, lane order, shuffle seed, model, effort,
-   CLI version). For a new measured tree run `python3 -m lanes smoke --round <round> --before-seal`.
+   CLI version and enforced tool policy). The enforced round requires its signed seal before smoke.
    Run `python3 -m lanes prompts --round <round>`, `python3 -m lanes seal --round <round> --date <date>`
    and `python3 -m lanes seal --round <round> --check`, and commit.
 6. **Run the lanes.** The operator runs `python3 -m lanes batch` (44 lanes, at most five wide;
    re-running resumes), then `python3 -m lanes judge-batch`. Both start model sessions and need a
    credential in the environment. The batch runs the smoke gate before any ticket lane when
-   the round has no passing receipt for the registered CLI and model. The isolated runtime
-   directory is `<bench-root>/rounds/<round>/`.
-7. **Headline.** `python3 -m lanes unblind`, then `python3 -m lanes headline --doc <results>` and
-   `--check`.
+   the round has no passing receipt for its seal, CLI and enforcement identity. Keep the
+   isolated runtime directory `<bench-root>/rounds/<round>/` owner-only and reuse it on resume.
+7. **Headline.** Verify the final lane and blind judge receipts. Run `python3 -m lanes unblind`
+   and `python3 -m lanes headline --doc <results>` with the same `--round` and `--bench-root`,
+   then repeat the headline command with `--check`.
 8. **Card.** Write `docs/benchmarks/progress/<version>.json` (every line measured, carried or
    not measured, each measured line with its registered prediction), then `python3 -m card render`
    and `python3 -m card check`. Deltas are computed against the most recent earlier release that
@@ -57,6 +58,20 @@ against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tr
 - Results are a new dated document; no earlier results document or sealed set is edited.
 - A lane setting (model, effort, toolsets, caps, prompts) cannot change after the first lane of a
   round; a change is a new round.
+
+
+### Enforced arms and resuming a round
+
+The index arm uses `devscout`, `ls`, Read, Edit and Write. The baseline uses `rg`, `ls`, Grep,
+Glob, Read, Edit and Write. Void lanes and blind judges have no tools. The session guard checks
+each Bash segment before execution. Only literal `/dev/null` output redirects in otherwise
+permitted commands are exempt from the replacement's outside-path rule.
+
+An account-limit rejection pauses the whole batch. Let in-flight attempts settle, wait for access
+to return and check the same seal. Rerun the same batch or judge command with the same runtime
+directory. A rejection with zero usage and no model turn is retained outside the cap. Partial
+attempts, interrupted siblings and start-only receipts count. The judge has its own cap. Paused,
+missing or exhausted work needs resolution before unblinding and headline generation.
 
 ## Progress cards
 

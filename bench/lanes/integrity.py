@@ -90,6 +90,26 @@ def _git_paths(args):
     return paths
 
 
+
+def _index_paths(args):
+    if not args or args[0].value not in {'find', 'refs', 'read', 'tests', 'impact', 'map', '--version'}:
+        raise IntegrityError('unsupported index operation')
+    command, *args = args
+    paths = []
+    words = iter(args)
+    for word in words:
+        if word.value in {'--hops', '--pick'}:
+            number = next(words, None)
+            if number is None or not number.value.isdecimal():
+                raise IntegrityError('invalid numeric index option')
+        elif word.value.startswith('-'):
+            if word.value not in {'--all', '--out', '--json', '--compact', '--no-guess', '--no-bus',
+                                  '--no-dispatch', '--refresh', '--no-semantic'}:
+                raise IntegrityError('unsupported index option')
+        elif command.value in {'map', 'impact'} or '/' in word.value or word.value.startswith('~'):
+            paths.append(word)
+    return paths
+
 def _file_operands(name, args, names_in):
     if name in {'rg', 'grep'}:
         return _search_paths(name, args)
@@ -124,8 +144,8 @@ def _file_operands(name, args, names_in):
         return operands, False
     if name == 'echo':
         return (), False
-    if name == 'devscout' and args and args[0].value in {'find', 'refs', 'read', 'tests', '--version'}:
-        return (), False
+    if name == 'devscout':
+        return _index_paths(args), False
     raise IntegrityError(f'unsupported shell command {name!r}')
 
 
@@ -147,8 +167,14 @@ def _shell_access(text, start, home, root, *, cd_failed=False):
     cwd, outside, null_output, changed = start, False, False, False
     names_in = False
     bound = set()
+    skip = False
     for cmd in shell.commands(_SUBSTITUTION.sub(capture, text)):
+        if skip:
+            skip = cmd.following == "&&" or cmd.following == "|"
+            continue
         name, *args = cmd.words
+        if any("`" in word.raw for word in cmd.words):
+            raise IntegrityError("unsupported shell substitution")
         pieces = re.fullmatch(r'(?:(\w+)=)?__substitution_(\d+)__', name.value)
         assignment = pieces is not None and pieces[1] and not args and not cmd.redirects
         if name.expands:
@@ -186,8 +212,8 @@ def _shell_access(text, start, home, root, *, cd_failed=False):
                 raise IntegrityError('unsupported directory change')
             destination = _absolute(args[0].value, cwd, home)
             outside |= not destination.is_relative_to(root)
-            if cd_failed and cmd.following == '&&':
-                break
+            if cd_failed and cmd.following in {'&&', '|'}:
+                skip = True
             if not cd_failed:
                 cwd = destination
                 changed = True
@@ -202,6 +228,7 @@ class Hit:
     outside: bool
     null_output: bool = False
     denied: bool = False
+    null_exempt: bool = False
 
 
 def _tool_events(lines):
@@ -251,7 +278,7 @@ def _tool_path(name, data, root, home):
     return any(not _absolute(path, root, home).is_relative_to(root) for path in paths)
 
 
-def hits(lines, cwd, home=None):
+def hits(lines, cwd, home=None, *, null_output_allowed=None):
     root = Path(cwd)
     if not root.is_absolute() or (home is not None and not Path(home).is_absolute()):
         raise IntegrityError('lane working directory and home must be absolute')
@@ -276,7 +303,8 @@ def hits(lines, cwd, home=None):
                     raise IntegrityError('directory change has no recorded outcome')
                 if not denied:
                     cwd = access.cwd
-                yield Hit(line, name, access.outside, access.null_output, denied)
+                exempt = bool(access.null_output and null_output_allowed and null_output_allowed(data["command"]))
+                yield Hit(line, name, access.outside, access.null_output, denied, exempt)
             else:
                 yield Hit(line, name, _tool_path(name, data, root, home), denied=denied)
         except (IntegrityError, shell.ShellError, OSError, RuntimeError) as error:

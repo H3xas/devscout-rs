@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from lanes import __main__ as cli
-from lanes import driver, record, seal
+from lanes import driver, policy, record, runtime, seal
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
@@ -717,10 +717,20 @@ class OutsidePathTests(unittest.TestCase):
             ("ls >'../outside;name'", "", False, 1),
             ("ls 2>/dev/null >../other", "", False, 1),
             ("rg 'a>/dev/null' src", "", False, 0),
+            ("devscout impact ../outside --hops 2", "", False, 1),
         )
         for command, output, error, expected in cases:
             with self.subTest(command=command):
                 self.assertEqual(driver.count_outside(self.calls((command, output, error)), self.root), expected)
+
+    def test_outside_path_integrity_round_exempts_only_null_output(self):
+        cases = (("ls 2>/dev/null", 0), ("ls 2> /dev/null >../other", 1),
+                 ("ls >/dev/stdout", 1), ("ls >/dev/stderr", 1), ("ls </dev/null", 1),
+                 ("grep -r token . 2>/dev/null", 1))
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(driver.count_outside(self.calls((command, "", False)), self.root,
+                                                     policy_arm="index"), expected)
 
     def test_outside_path_integrity_unclassifiable_calls(self):
         for command in ("ls 'unfinished", "eval command", "ls $unknown"):
@@ -728,6 +738,84 @@ class OutsidePathTests(unittest.TestCase):
                 driver.count_outside(self.calls((command, "", False)), self.root)
         with self.assertRaises(driver.DriverError):
             driver.count_outside(self.calls(("ls .", "", False)), Path("relative"))
+
+
+class EnforcedRoundTests(unittest.TestCase):
+    def setUp(self):
+        self.e = Env(tickets=("G1",), runs=1)
+        self.addCleanup(self.e.close)
+        self.p = dict(self.e.prereg, round=seal.ENFORCED_ROUND, arm_tools=policy.expected_tools(),
+                      setting_sources="", rules={"spend_limit": "registered"})
+
+    def enforced_batch(self, runner):
+        return self.e.batch(runner, round_id=seal.ENFORCED_ROUND, prereg=self.p, seal_gate=None,
+                            claude=str(self.e.claude))
+
+    def test_lane_tool_enforcement_validates_segments_and_redirects(self):
+        batch = self.enforced_batch(Fake())
+        clone = (self.e.bench_root / "fixture").resolve()
+        session = (self.e.bench_root / "session").resolve()
+        clone.mkdir()
+        driver._prepare_session(batch, "index", session, clone)
+
+        def request(command):
+            return {"hook_event_name": "PreToolUse", "cwd": str(clone), "tool_name": "Bash",
+                    "tool_input": {"command": command}}
+
+        approved = policy.evaluate(request("ls 2>/dev/null; devscout --version"), "index", clone, session / "bin")
+        self.assertIn(str(session / "bin" / "devscout"), approved["command"])
+        for command in ("grep -r token .", "ls && grep -r token .", "ls | grep token", "ls >out.txt",
+                        "ls >/dev/stdout", "ls >/dev/stderr", "ls </dev/null", "ls $('ls')", "ls '", "ls ../"):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                policy.evaluate(request(command), "index", clone, session / "bin")
+
+    def test_lane_tool_enforcement_rejects_missing_policy_before_start(self):
+        fake = Fake()
+        batch = self.enforced_batch(fake)
+        clone = (self.e.bench_root / "fixture").resolve()
+        session = (self.e.bench_root / "session").resolve()
+        clone.mkdir()
+        argv, env = driver._prepare_session(batch, "index", session, clone)
+        (session / "guard/lanes/policy.py").unlink()
+        with self.assertRaisesRegex(driver.DriverError, "before launch"):
+            driver._session(batch, argv, env, clone, "fixture", clone, self.p["caps"])
+        self.assertEqual(fake.calls, [])
+
+    def test_enforced_round_refuses_foreign_receipt_and_competing_lock(self):
+        b = self.enforced_batch(Fake())
+        b.binding = {"round": b.round_id, "seal": "seal", "runtime": str(b.round_root)}
+        with runtime.lock(b.round_root):
+            runtime.bind(b, create=True)
+            with self.assertRaisesRegex(seal.SealError, "holds"):
+                with runtime.lock(b.round_root):
+                    self.fail("acquired a competing round lock")
+        other = self.enforced_batch(Fake())
+        other.binding = dict(b.binding, seal="old-seal")
+        with runtime.lock(other.round_root), self.assertRaisesRegex(seal.SealError, "authority differs"):
+            runtime.bind(other)
+
+    def test_enforced_round_resumes_start_only_attempt_and_keeps_final_lanes(self):
+        b = self.enforced_batch(Fake())
+        fake_gate = self.e.gate()
+        lane = driver.lane_plan(b.prereg, b.truth)[0]
+
+        def activate(batch):
+            batch.seal = fake_gate
+            batch.binding = {"round": b.round_id, "seal": fake_gate["commit"], "runtime": str(b.round_root)}
+
+        with patch.object(driver, "gate", activate):
+            self.assertTrue(driver.run_smoke(b)["passed"])
+            pending = b.lanes_root / lane["lane"] / "attempt-1"
+            driver._begin_attempt(pending, {"n": 1, "started_at": driver.now_iso(), "outcome": "started",
+                                            "authority": runtime.token(b.binding)})
+            original = (pending / "attempt.json").read_bytes()
+            self.assertEqual(driver.run_batch(b)["completed"], 3)
+            self.assertEqual((pending / "attempt.json").read_bytes(), original)
+            row = record.load_round(b.records_dir)[lane["lane"]]
+            self.assertEqual([attempt["outcome"] for attempt in row["attempts"]], ["interrupted", "completed"])
+            second = self.enforced_batch(Fake())
+            self.assertEqual(driver.run_batch(second)["completed"], 3)
+            self.assertEqual(second.runner.calls, [])
 
 
 class JudgeTests(unittest.TestCase):

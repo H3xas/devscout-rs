@@ -141,3 +141,29 @@ driver refuses to start unless the seal is committed and unchanged.
 
 Peers stay in the scripted grid; no peer appears in an agentic table, and no byte proxy appears
 beside a counter figure.
+
+## Revision (2026-12-17): enforced arms and replacement rounds
+
+Replace an incomplete or invalid round only for a documented reason independent of its scores.
+Keep its captures, seal and results as separate historical evidence. The September agent-outcome
+round ended incomplete after account-limit interruptions. The December round is compromised by
+path-classification errors and recursive search outside the registered index tool policy. Its
+[results and correction](results/2026-09-28-agent-outcome-0.8.0.md#december-17-2026-correction)
+remain separate from the replacement headline.
+
+The replacement seal binds the shared tickets, truth, prompts and predictions, the measured
+commit, lane order, seed, caps, judge settings and the tool policy and its source hashes.
+Before dispatch the session policy permits `devscout`, `ls`, Read, Edit and Write for the index
+arm, and `rg`, `ls`, Grep, Glob, Read, Edit and Write for the baseline. Void and blind judge
+sessions have empty tool sets. Each Bash command segment must satisfy the registered grammar.
+Literal `/dev/null` output redirects in otherwise permitted commands are exempt from the
+replacement's outside-path rule. Other file redirects are denied. Descriptor duplication names
+no path. This exemption starts with the replacement round.
+
+The operator runs smoke after the signed seal, then measures and judges under the same runtime
+identity. A zero-usage account-limit rejection with no model turn is retained without consuming
+an attempt. It pauses the whole batch and interrupts running siblings. A partial response, an
+interrupted sibling and a start-only receipt each consume an attempt. Before opening an attempt,
+the driver checks the remaining cap. The same classification applies under the judge's separate
+cap. Resume with the same seal and round directory once access returns. A verified replacement
+supplies the headline, README scorecard and progress card.

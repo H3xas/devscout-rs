@@ -16,7 +16,11 @@ import gitutil
 SCHEMA = "agent-outcome-manifest/1"
 MANIFEST = "manifest.json"
 ORIGINAL_ROUND = "2026-09-28-0.8.0"
+ENFORCED_ROUND = "2026-12-17-0.8.0"
 SHARED_DIR = "bench/truth/agent-outcome"
+
+POLICY_SOURCES = tuple(f"bench/lanes/{name}.py" for name in (
+    "__init__", "__main__", "driver", "integrity", "policy", "runtime", "seal", "shell"))
 
 
 class SealError(RuntimeError):
@@ -112,6 +116,30 @@ def require_sealed(repo, seal_dir_rel, *, shared_dir_rel=None):
     except gitutil.NotCommitted as e:
         raise SealError(str(e)) from None
 
+
+
+def enforcement(repo, *, committed=False):
+    from lanes import policy
+
+    root = Path(repo)
+    path = root / round_path(ENFORCED_ROUND) / "preregistration.json"
+    try:
+        prereg = json.loads(path.read_text(encoding="utf-8"))
+        sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in POLICY_SOURCES}
+    except (OSError, ValueError) as error:
+        raise SealError(f"cannot read sealed enforcement: {error}") from error
+    expected = {"version": policy.VERSION, "null_output": "/dev/null", "sources": sources}
+    if (not isinstance(prereg, dict) or prereg.get("round") != ENFORCED_ROUND
+            or prereg.get("tool_policy") != expected or prereg.get("arm_tools") != policy.expected_tools()
+            or prereg.get("setting_sources") != ""):
+        raise SealError("sealed enforcement or arm roster differs from the implementation")
+    if committed:
+        try:
+            for name in POLICY_SOURCES:
+                gitutil.committed_clean(root, name)
+        except gitutil.NotCommitted as error:
+            raise SealError(str(error)) from error
+    return prereg
 
 def _epoch(stamp):
     try:
