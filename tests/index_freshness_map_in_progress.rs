@@ -227,7 +227,11 @@ fn settings_fixture(label: &str) -> Fixture {
         fx.write(path, contents);
     }
     fx.write("src/appsettings.Invalid.json", "{incomplete");
-    for name in ["case/Appsettings.json", "appsettings..json", "other.json"] {
+    for name in [
+        "case/launchSettings.json",
+        "appsettings..json",
+        "other.json",
+    ] {
         fx.write(&format!("src/{name}"), r#"{"kind":"ordinary"}"#);
     }
     fx.write(
@@ -352,7 +356,7 @@ fn settings_manifest_ac_1_fresh_purpose() {
                 "Application settings"
             );
             for file in [
-                "case/Appsettings.json",
+                "case/launchSettings.json",
                 "appsettings..json",
                 "other.json",
                 "appsettings.json.backup.md",
@@ -441,6 +445,142 @@ fn settings_manifest_ac_3_find_purpose() {
                 run_map(&fx, scope);
                 assert_settings_find(&fx, "src/appsettings.json");
             }
+        }
+    })
+}
+
+#[test]
+fn settings_manifest_ac_8_mixed_case_purposes() {
+    use serde_json::json;
+
+    const CURATED_SETTINGS: &str = "src/case/AppSettings.json";
+    const REUSED_SETTINGS: &str = "src/appsettings.Production.JSON";
+    const CARRIED_SETTINGS: &str = "other/AppSettings.Carry.JsOn";
+    const LEGACY_SETTINGS: &str = "local/AppSettings.Legacy.JSON";
+    let settings = [
+        (CURATED_SETTINGS, SETTINGS[0].1),
+        (REUSED_SETTINGS, SETTINGS[1].1),
+        (CARRIED_SETTINGS, SETTINGS[2].1),
+    ];
+    let controls = ["src/appsettings..JSON", "src/AppSettings.json.bak"];
+    crate::test_process::run_test(None, || {
+        for scope in [".", "src"] {
+            let fx = settings_fixture("settings-mixed-case");
+            for (path, bytes) in settings {
+                fx.write(path, bytes);
+            }
+            for path in controls {
+                fx.write(path, r#"{"kind":"ordinary"}"#);
+            }
+            fx.commit_all("mixed-case settings");
+
+            run_map(&fx, scope);
+            let fresh = read_json(&fx.root.join(SHARED_MANIFEST));
+            let digests = devscout_rs::freshness::record::read_digests(&fx.root).unwrap();
+            for (path, contents) in settings {
+                if scope == "." || path.starts_with("src/") {
+                    assert_eq!(
+                        fresh["entries"][path]["purpose"], "Application settings",
+                        "{path}"
+                    );
+                    assert_eq!(fresh["entries"][path]["source"], "heuristic", "{path}");
+                    assert_eq!(
+                        digests.files.get(path),
+                        Some(&devscout_rs::freshness::record::sha256_hex(
+                            contents.as_bytes()
+                        )),
+                        "{path}"
+                    );
+                } else {
+                    assert!(fresh["entries"][path].is_null(), "{path}");
+                }
+            }
+            for path in controls {
+                assert!(fresh["entries"][path].is_null(), "{path}");
+            }
+
+            run_map(&fx, ".");
+            let (mut shared, mut local) = contaminate_manifests(&fx);
+            for (path, contents) in settings {
+                shared["entries"][path]["purpose"] = json!(contents);
+                shared["entries"][path]["source"] = json!(if path == CURATED_SETTINGS {
+                    "agent"
+                } else {
+                    "heuristic"
+                });
+                shared["entries"][path]["metadata"] = json!("retained");
+                local["entries"][path] = shared["entries"][path].clone();
+            }
+            local["entries"][LEGACY_SETTINGS] = json!({
+                "purpose": SETTINGS[3].1,
+                "source": "agent",
+                "mtime": 7,
+                "metadata": "legacy only"
+            });
+            for path in controls {
+                local["entries"][path] = json!({
+                    "purpose": "Ordinary file",
+                    "source": "agent",
+                    "mtime": 9
+                });
+            }
+            fx.write(SHARED_MANIFEST, &shared.to_string());
+            fx.write(LOCAL_MANIFEST, &local.to_string());
+            for (path, _) in settings {
+                assert_settings_find(&fx, path);
+            }
+
+            fx.remove(SHARED_MANIFEST);
+            for (path, _) in settings {
+                assert_settings_find(&fx, path);
+            }
+            assert_settings_find(&fx, LEGACY_SETTINGS);
+            assert!(!fx.root.join(SHARED_MANIFEST).exists());
+            assert_eq!(read_json(&fx.root.join(LOCAL_MANIFEST)), local);
+
+            fx.write(SHARED_MANIFEST, &shared.to_string());
+            let mut record = fx.record();
+            record["artifacts"]["manifest"] =
+                json!(devscout_rs::freshness::record::ArtifactIdentity::of(
+                    &fx.root.join(SHARED_MANIFEST)
+                ));
+            fs::write(fx.record_path(), record.to_string()).unwrap();
+            let remap = run_map(&fx, scope);
+            assert!(stdout_of(&remap).contains("preserved 1 agent purposes"));
+            assert_remap(&fx, &shared, true);
+
+            let updated = read_json(&fx.root.join(SHARED_MANIFEST));
+            let updated_local = read_json(&fx.root.join(LOCAL_MANIFEST));
+            let digests = devscout_rs::freshness::record::read_digests(&fx.root).unwrap();
+            for (path, contents) in settings {
+                for (before, after) in [(&shared, &updated), (&local, &updated_local)] {
+                    let mut expected = before["entries"][path].clone();
+                    expected["purpose"] = json!("Application settings");
+                    expected["source"] = json!("heuristic");
+                    assert_eq!(after["entries"][path], expected, "{path}");
+                }
+                if scope == "." || path.starts_with("src/") {
+                    assert_eq!(
+                        digests.files.get(path),
+                        Some(&devscout_rs::freshness::record::sha256_hex(
+                            contents.as_bytes()
+                        )),
+                        "{path}"
+                    );
+                }
+                assert_settings_find(&fx, path);
+            }
+            let mut expected = local["entries"][LEGACY_SETTINGS].clone();
+            expected["purpose"] = json!("Application settings");
+            expected["source"] = json!("heuristic");
+            assert_eq!(updated_local["entries"][LEGACY_SETTINGS], expected);
+            assert!(updated["entries"][LEGACY_SETTINGS].is_null());
+            for path in controls {
+                assert_eq!(updated_local["entries"][path], local["entries"][path]);
+            }
+            assert_eq!(state_of(&refs_json(&fx)), "fresh");
+            fx.write(REUSED_SETTINGS, r#"{"marker":"fictional-change"}"#);
+            assert_eq!(state_of(&refs_json(&fx)), "stale");
         }
     })
 }

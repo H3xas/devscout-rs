@@ -290,7 +290,7 @@ fn plan_entry(
     reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
 ) -> PlanEntry {
     let prior_entry = prior_index.get(rel).cloned();
-    let settings = crate::repo_path::is_settings_file(rel);
+    let settings = crate::repo_path::is_manifest_settings_file(rel);
     let Ok(bytes) = crate::repo_path::source_path(root, rel).and_then(fs::read) else {
         return PlanEntry {
             rel: rel.to_string(),
@@ -444,7 +444,7 @@ fn map_locked(
     // artifact write, so a query that cannot be answered fails the run and the
     // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
-    let files = walk::list_source_files(root, &scope, &ignored)?;
+    let files = walk::list_map_files(root, &scope, &ignored)?;
 
     // A cold rebuild can keep curation and carry scoped settings even when its
     // graph has lost certification. Only the owner can carry these rows.
@@ -459,7 +459,7 @@ fn map_locked(
             if prior_mine {
                 return true;
             }
-            if crate::repo_path::is_settings_file(path) {
+            if crate::repo_path::is_manifest_settings_file(path) {
                 !freshness::relevance::is_within_scope(path, &scope)
             } else {
                 entry.get("source").and_then(Value::as_str) == Some("agent")

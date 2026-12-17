@@ -303,7 +303,7 @@ pub(crate) const SETTINGS_PURPOSE: &str = "Application settings";
 const GENERATED_SOURCE: &str = "heuristic";
 
 pub(crate) fn normalize_settings_entry(path: &str, entry: &mut Value) {
-    if !crate::repo_path::is_settings_file(path) {
+    if !crate::repo_path::is_manifest_settings_file(path) {
         return;
     }
     let Value::Object(fields) = entry else {
@@ -326,7 +326,7 @@ pub(crate) fn normalize_settings_entry(path: &str, entry: &mut Value) {
 }
 
 fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a str) {
-    if crate::repo_path::is_settings_file(path) {
+    if crate::repo_path::is_manifest_settings_file(path) {
         return (Some(SETTINGS_PURPOSE), GENERATED_SOURCE);
     }
     let purpose = entry.get("purpose").and_then(Value::as_str);

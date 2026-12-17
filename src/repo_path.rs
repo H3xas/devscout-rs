@@ -113,6 +113,25 @@ impl RepoPath {
             .unwrap_or("")
     }
 
+    /// Matches application settings for manifest purposes on native basename bytes.
+    pub(crate) fn is_manifest_settings_file(&self) -> bool {
+        self.has_settings_basename(<[u8]>::eq_ignore_ascii_case)
+    }
+
+    fn has_settings_basename(&self, equal: impl Fn(&[u8], &[u8]) -> bool) -> bool {
+        let name = self.0.rsplit(|b| *b == b'/').next().unwrap_or_default();
+        let Some(extension_start) = name.len().checked_sub(b".json".len()) else {
+            return false;
+        };
+        let (stem, extension) = name.split_at(extension_start);
+        let Some((prefix, profile)) = stem.split_at_checked(b"appsettings".len()) else {
+            return false;
+        };
+        equal(prefix, b"appsettings")
+            && equal(extension, b".json")
+            && matches!(profile, [] | [b'.', _, ..])
+    }
+
     /// Whether this path is inside one configured UTF-8 component scope.
     #[must_use]
     pub fn in_scope(&self, scope: &str) -> bool {
@@ -320,22 +339,14 @@ pub(crate) fn directory_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     }
 }
 
-/// Whether a repository path has an application settings basename:
-/// `appsettings.json` or `appsettings.<name>.json`.
+/// Matches the exact spelling used by transport inventory discovery.
 pub(crate) fn is_settings_file(rel: &str) -> bool {
-    let Ok(path) = RepoPath::from_key(rel) else {
-        return false;
-    };
-    let Some(name) = path.components().last() else {
-        return false;
-    };
-    let Some(stem) = name.strip_suffix(b".json") else {
-        return false;
-    };
-    stem == b"appsettings"
-        || stem
-            .strip_prefix(b"appsettings.")
-            .is_some_and(|suffix| !suffix.is_empty())
+    RepoPath::from_key(rel).is_ok_and(|path| path.has_settings_basename(|a, b| a == b))
+}
+
+/// Matches a manifest path key without changing the path's case or encoding.
+pub(crate) fn is_manifest_settings_file(rel: &str) -> bool {
+    RepoPath::from_key(rel).is_ok_and(|path| path.is_manifest_settings_file())
 }
 
 /// Tests an exact native final component.

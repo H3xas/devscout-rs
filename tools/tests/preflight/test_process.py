@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import re
 import signal
 import shutil
 import subprocess
@@ -14,7 +15,41 @@ from support import TOOLS
 from preflight_input import Runner
 
 
+def wait_for_ready_pid(ready: Path, deadline: float) -> int | None:
+    while time.monotonic() < deadline:
+        try:
+            record = ready.read_bytes()
+        except FileNotFoundError:
+            record = b""
+        if re.fullmatch(rb"[1-9][0-9]{0,9}\n", record):
+            pid = int(record)
+            if pid <= 2**31 - 1:
+                return pid if time.monotonic() < deadline else None
+        time.sleep(0.01)
+    return None
+
+
 class ProcessTests(unittest.TestCase):
+    def test_wait_for_ready_pid_rejects_incomplete_publications(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ready = Path(temp) / "ready"
+            publications = iter((b"", b"12", b"12x\n", b"0\n", b"2147483648\n", b"12345\n"))
+
+            def publish(_interval):
+                ready.write_bytes(next(publications))
+
+            with patch.object(time, "monotonic", return_value=0), patch.object(time, "sleep", side_effect=publish) as poll:
+                self.assertEqual(wait_for_ready_pid(ready, 8), 12345)
+            self.assertEqual(poll.call_count, 6)
+
+    def test_wait_for_ready_pid_times_out_on_unterminated_numeric_prefix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ready = Path(temp) / "ready"
+            ready.write_bytes(b"12")
+            with patch.object(time, "monotonic", side_effect=[0, 8]), patch.object(time, "sleep") as poll:
+                self.assertIsNone(wait_for_ready_pid(ready, 8))
+            poll.assert_called_once_with(0.01)
+
     def test_child_exit_between_timeout_and_kill_preserves_signal_status(self):
         runner = Runner()
         runner.child = Mock(pid=12345)
@@ -105,29 +140,38 @@ Runner().run([sys.executable, '-c', 'import time; time.sleep(30)'], 'fixture')
         for side in ("base", "candidate"):
             for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
                 with self.subTest(side=side, signal=sig), tempfile.TemporaryDirectory() as temp:
+                    child_program = r"""
+import os, sys, time
+from pathlib import Path
+ready = Path(sys.argv[1])
+staged = ready.with_suffix(".tmp")
+staged.write_bytes(f"{os.getpid()}\n".encode("ascii"))
+staged.replace(ready)
+time.sleep(30)
+"""
                     program = """
 import sys, tempfile
-from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from preflight_input import Runner
 runner = Runner()
 with tempfile.TemporaryDirectory(dir=sys.argv[2], prefix='scratch-') as work:
-    runner.run([sys.executable, '-c', "import os,sys,time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)", sys.argv[3]], sys.argv[4])
+    runner.run([sys.executable, '-c', sys.argv[5], sys.argv[3]], sys.argv[4])
 """
                     root = Path(temp)
                     ready = root / "ready"
-                    process = subprocess.Popen([sys.executable, "-c", program, str(TOOLS), temp, str(ready), side],
-                                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    process = subprocess.Popen(
+                        [sys.executable, "-c", program, str(TOOLS), temp, str(ready), side, child_program],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    )
                     try:
-                        deadline = time.monotonic() + 8
-                        while not ready.exists() and time.monotonic() < deadline:
-                            time.sleep(0.01)
-                        self.assertTrue(ready.exists())
+                        pid = wait_for_ready_pid(ready, time.monotonic() + 8)
+                        if pid is None:
+                            self.fail("child did not publish a complete PID before the readiness deadline")
                         process.send_signal(sig)
                         out, err = process.communicate(timeout=10)
                         self.assertEqual(process.returncode, 128 + sig, out + err)
                         with self.assertRaises(ProcessLookupError):
-                            os.kill(int(ready.read_text()), 0)
+                            os.kill(pid, 0)
                         self.assertEqual(list(root.glob("scratch-*")), [])
                     finally:
                         if process.poll() is None:
