@@ -61,6 +61,7 @@ fn worktree_index_ac_7_busy_orphan_is_reclaimed_after_holder_exit() {
         let path = f.add_worktree("busy");
         support::map(&f, &path, ".");
         let store = support::store(&path);
+        let before = support::inventory(&store);
         let entered = f.base.join("entered");
         let mut child = test_process::clean_command(std::env::current_exe().unwrap())
             .args(["--exact", "worktree_index_claim_child", "--nocapture"])
@@ -77,11 +78,11 @@ fn worktree_index_ac_7_busy_orphan_is_reclaimed_after_holder_exit() {
             std::thread::sleep(Duration::from_millis(10));
         }
         fs::remove_dir_all(&path).unwrap();
-        let before = support::inventory(&store);
         support::map(&f, &f.root, ".");
-        assert_eq!(support::inventory(&store), before);
         child.stdin.take().unwrap().write_all(b"x").unwrap();
         assert!(wait_status(child).success());
+        // Windows blocks the inventory's read of map.lock until the holder exits.
+        assert_eq!(support::inventory(&store), before);
         support::map(&f, &f.root, ".");
         assert!(!store.exists());
     });
