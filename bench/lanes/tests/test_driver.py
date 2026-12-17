@@ -204,6 +204,12 @@ class Env:
 
 
 class PlanTests(unittest.TestCase):
+    def test_historical_headline_check_has_no_runtime_dependency(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(cli, "cmd_headline", return_value=0) as call:
+            self.assertEqual(cli.main(["headline", "--round", "2026-12-16-0.8.0", "--doc", "result.md", "--check"]), 0)
+        self.assertIsNone(call.call_args.args[0].bench_root)
+
+
     def test_plan_has_44_lanes_in_registered_order(self):
         p = prereg()
         truth = {t: {"base": str(i) * 40} for i, t in enumerate(p["tickets"], 1)}

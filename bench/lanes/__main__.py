@@ -389,6 +389,8 @@ def main(argv=None):
     s.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     for need in ("bench_root", "history"):
+        if a.cmd == "headline" and a.round != seal.ENFORCED_ROUND:
+            continue
         if hasattr(a, need) and getattr(a, need) is None:
             ap.error(f"--{need.replace('_', '-')} is required (or its environment variable)")
     try:
