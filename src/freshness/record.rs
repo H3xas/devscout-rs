@@ -156,6 +156,13 @@ pub struct Marker {
     pub owner: String,
     /// When the map started.
     pub started_at: String,
+    /// The interrupted run began with a manifest already owned by its worktree.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub retains_manifest: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// What the record file at a root currently holds.
@@ -341,6 +348,7 @@ struct RawRecord {
     config_inputs: Option<BTreeMap<String, String>>,
     artifacts: Option<Artifacts>,
     started_at: Option<String>,
+    retains_manifest: Option<bool>,
 }
 
 mod snapshot;
@@ -378,6 +386,7 @@ fn parse_record(text: &str) -> RecordState {
                 state: "in-progress".to_string(),
                 owner,
                 started_at,
+                retains_manifest: raw.retains_manifest.unwrap_or(false),
             }),
             _ => RecordState::Uncertifiable,
         },
@@ -424,12 +433,21 @@ fn parse_record(text: &str) -> RecordState {
 
 /// Writes the in-progress marker, by atomic rename.
 pub fn write_marker(root: &Path, owner: &str) -> io::Result<()> {
+    write_marker_with_manifest(root, owner, false)
+}
+
+pub(super) fn write_marker_with_manifest(
+    root: &Path,
+    owner: &str,
+    retains_manifest: bool,
+) -> io::Result<()> {
     let marker = Marker {
         format: RECORD_FORMAT.to_string(),
         version: RECORD_VERSION,
         state: "in-progress".to_string(),
         owner: owner.to_string(),
         started_at: crate::hookio::iso8601_now(),
+        retains_manifest,
     };
     write_atomic(&record_path(root), &marker)
 }

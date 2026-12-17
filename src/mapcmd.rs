@@ -12,13 +12,10 @@
 // would silently drop anything outside `dirs` that was in a PRIOR manifest -- a
 // data-destroying footgun (a full-repo manifest built once, then narrowed by one
 // `map src/` call, would permanently lose every entry outside `src/` on the next
-// write). This module partitions the prior manifest by scope membership BEFORE
-// touching anything (`is_within_scope`): in-scope entries go through the normal
-// reuse/reparse/prune cycle; out-of-scope entries are carried through untouched,
-// never counted in preserved/downgraded/added/removed/parsed_ast (this run made
-// no decision about them), and appended to the written manifest after the
-// in-scope entries in their original prior-manifest order. See `map_repo`'s merge
-// step and `MapReport::merged_out_of_scope`.
+// write). In-scope entries go through the reuse/reparse/prune cycle. Retained
+// out-of-scope entries follow them in their original order and are excluded
+// from the in-scope counts. The fixed settings purpose applies across the
+// merged manifest so narrowing the scope still refreshes settings purposes.
 //
 // ## Content-derived reuse
 //
@@ -28,10 +25,8 @@
 // cannot pass for an unchanged one. `SCOUT_MTIME_REUSE` is accepted and ignored;
 // there is no mtime mode left to select.
 //
-// Each file is read exactly once per run: that read produces the digest the
-// freshness record certifies, the reuse key, the heuristic purpose text and, on
-// a miss, the extraction. No two of those can describe different bytes. The read
-// lives in `plan_entry`.
+// The digest, reuse key, and any content-derived purpose and extraction in
+// `plan_entry` all describe the same read of a file.
 //
 // The SAME i64 slot used for `mtime` (and this crate's `graph::GraphFile.mtime`
 // / `graph::OrderedMap<i64>` fragments index) carries the first 8 bytes of the
@@ -149,7 +144,7 @@ pub struct MapReport {
     /// run, so this only differs from `scoped_file_count` on a genuinely scoped
     /// `map <dir>` against a manifest that already covered more).
     pub total_manifest_entries: usize,
-    /// Prior entries outside this run's `scope`, carried through untouched. A
+    /// Prior entries outside this run's `scope`, carried into the manifest. A
     /// naive whole-manifest replacement would drop these; this count is exactly
     /// what that approach would have destroyed.
     pub merged_out_of_scope: usize,
@@ -291,9 +286,11 @@ fn plan_entry(
     rel: &str,
     graph_index: &graph::OrderedMap<i64>,
     prior_index: &HashMap<String, Value>,
+    reuse_entries: bool,
     reparse: &(impl Fn(&str, &str) -> Option<dispatch::ParsedFile> + Sync),
 ) -> PlanEntry {
     let prior_entry = prior_index.get(rel).cloned();
+    let settings = crate::repo_path::is_settings_file(rel);
     let Ok(bytes) = crate::repo_path::source_path(root, rel).and_then(fs::read) else {
         return PlanEntry {
             rel: rel.to_string(),
@@ -301,25 +298,31 @@ fn plan_entry(
             digest: None,
             prior_entry,
             reusable: false,
-            heuristic: String::new(),
+            heuristic: if settings {
+                manifest::SETTINGS_PURPOSE.into()
+            } else {
+                String::new()
+            },
             parsed: None,
         };
     };
     let cache_key = hashkey::cache_key(&bytes);
-    let text = String::from_utf8_lossy(&bytes).into_owned();
     // The fragments cache is keyed on this same value, so a cache entry can
     // only be reused when it describes these bytes.
     let fragment_ok = !dispatch::is_graph_source(rel) || graph_index.get(rel) == Some(&cache_key);
-    let reusable = prior_entry
-        .as_ref()
-        .map(|e| {
-            entry_cache_key(e) == Some(cache_key)
-                && dispatch::carries_best_source(e, rel)
-                && fragment_ok
-        })
-        .unwrap_or(false);
-    let heuristic = walk::default_purpose_detailed_in(&text).text;
-    let parsed = if reusable { None } else { reparse(rel, &text) };
+    let reusable = reuse_entries
+        && fragment_ok
+        && prior_entry.as_ref().is_some_and(|entry| {
+            entry_cache_key(entry) == Some(cache_key) && dispatch::carries_best_source(entry, rel)
+        });
+    let (heuristic, parsed) = if settings {
+        (manifest::SETTINGS_PURPOSE.into(), None)
+    } else {
+        let text = String::from_utf8_lossy(&bytes);
+        let heuristic = walk::default_purpose_detailed_in(&text).text;
+        let parsed = if reusable { None } else { reparse(rel, &text) };
+        (heuristic, parsed)
+    };
     PlanEntry {
         rel: rel.to_string(),
         cache_key,
@@ -376,15 +379,17 @@ fn map_with_extractor(
         _ => None,
     };
 
-    let result = map_locked(root, scope, opts, &mut session, prior_record, reparse);
-    if result.is_err() {
-        // Still under the lock. Before the first artifact write this puts the
-        // prior record back; after it, it does nothing and the marker stays. A
-        // failed restore also leaves the marker, and the run's own error is the
-        // one worth reporting.
+    map_locked(root, scope, opts, &mut session, prior_record, reparse).map_err(|error| {
+        if session.artifact_writes_started() {
+            return io::Error::new(
+                error.kind(),
+                format!("incomplete index publication: {error}"),
+            );
+        }
+        // A failed restore leaves the marker in place, withholding certification.
         let _ = session.restore_prior();
-    }
-    result
+        error
+    })
 }
 
 // The locked run, from the marker to the published record. Only the worktree
@@ -411,25 +416,17 @@ fn map_locked(
         _ => false,
     };
     session.validate_prior_paths()?;
-    let prior_manifest = manifest::read_manifest(root).map_err(io_err)?;
-    if let Some(manifest) = prior_manifest.as_ref() {
-        if manifest.get("path_encoding").and_then(Value::as_str) == Some(manifest::PATH_ENCODING)
-            && !manifest::has_current_paths(manifest)
-        {
-            return Err(io::Error::other(
-                "invalid repository-relative path encoding",
-            ));
-        }
-    }
+    let manifests = manifest::MapManifests::prepare(root)?;
+    let prior_manifest = manifests.prior();
     let mut fragment_pair = graph::read_fragment_pair_for_reuse(root)?;
     let compatible = compat::reusable(
         root,
-        prior_manifest.as_ref(),
+        manifests.primary(),
         prior_record.as_ref(),
         fragment_pair.usable,
     )?;
     if !compatible {
-        scope = compat::rebuild_scope(root, scope, prior_manifest.as_ref())?;
+        scope = compat::rebuild_scope(root, scope, prior_manifest)?;
     }
     let prior_mine = prior_mine && compatible;
     let prior_config_inputs: Vec<String> = prior_record
@@ -449,20 +446,31 @@ fn map_locked(
     let ignored = walk::Ignored::for_scope(root, &scope)?;
     let files = walk::list_source_files(root, &scope, &ignored)?;
 
-    // A missing manifest, or one with no `entries` object, both collapse to "no
-    // prior entries" (no error either way; `find_in_manifest`'s stricter
-    // behavior on a missing `entries` key does NOT apply here -- `map` never
-    // errors on this, only `find` does).
-    let prior_entries: Vec<(String, Value)> = if prior_mine {
-        prior_manifest
-            .as_ref()
-            .and_then(|m| m.get("entries"))
-            .and_then(Value::as_object)
-            .map(|s| s.to_vec())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    // A cold rebuild can keep curation and carry scoped settings even when its
+    // graph has lost certification. Only the owner can carry these rows.
+    let prior_entries: Vec<(String, Value)> = manifests
+        .primary()
+        .filter(|value| session.retains_manifest() && manifest::has_current_paths(value))
+        .and_then(|value| value.get("entries"))
+        .and_then(Value::as_object)
+        .unwrap_or_default()
+        .iter()
+        .filter(|(path, entry)| {
+            if prior_mine {
+                return true;
+            }
+            if crate::repo_path::is_settings_file(path) {
+                !freshness::relevance::is_within_scope(path, &scope)
+            } else {
+                entry.get("source").and_then(Value::as_str) == Some("agent")
+            }
+        })
+        .cloned()
+        .map(|(path, mut entry)| {
+            manifest::normalize_settings_entry(&path, &mut entry);
+            (path, entry)
+        })
+        .collect();
     let prior_index: HashMap<String, Value> = prior_entries.iter().cloned().collect();
 
     // One admitted pair supplies both planning and rebuild, so a valid index
@@ -479,7 +487,7 @@ fn map_locked(
     // order regardless of which worker finished which file first.
     let mut plan: Vec<PlanEntry> = files
         .par_iter()
-        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, reparse))
+        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, prior_mine, reparse))
         .collect();
 
     if !compatible && plan.iter().any(|entry| entry.digest.is_none()) {
@@ -499,11 +507,16 @@ fn map_locked(
         if let Some(digest) = &p.digest {
             digests.insert(p.rel.clone(), digest.clone());
         }
-        if p.reusable {
+        let curated = p.digest.is_some()
+            && p.prior_entry.as_ref().is_some_and(|prior| {
+                prior.get("source").and_then(Value::as_str) == Some("agent")
+                    && entry_cache_key(prior) == Some(p.cache_key)
+            });
+        if p.reusable || curated {
             let merged = with_ensured_source(
                 p.prior_entry
                     .as_ref()
-                    .expect("reusable implies a prior entry exists"),
+                    .expect("reuse or curation requires a prior entry"),
             );
             if merged.get("source").and_then(Value::as_str) == Some("agent") {
                 preserved += 1;
@@ -522,7 +535,7 @@ fn map_locked(
         } else {
             added += 1;
         }
-        let value = match purposes.get(&p.rel) {
+        let mut value = match purposes.get(&p.rel) {
             Some(sig) => Value::object(vec![
                 ("purpose", Value::string(sig.clone())),
                 ("mtime", Value::number(p.cache_key)),
@@ -534,6 +547,7 @@ fn map_locked(
                 ("source", Value::string(dispatch::fallback_source(&p.rel))),
             ]),
         };
+        manifest::normalize_settings_entry(&p.rel, &mut value);
         entries.push((p.rel.clone(), value));
     }
 
@@ -561,7 +575,7 @@ fn map_locked(
     let scoped_file_count = entries.len();
 
     // Scoped merge (module header): every out-of-scope prior entry is carried
-    // through untouched, in its original prior-manifest order, appended after
+    // through in its original prior-manifest order, appended after
     // this run's in-scope entries -- never counted in
     // preserved/downgraded/added/removed/parsed_ast above.
     let mut merged_out_of_scope = 0usize;
@@ -664,13 +678,14 @@ fn map_locked(
     {
         return Err(io::Error::other("configuration paths must be valid UTF-8"));
     }
+    let manifest_json = manifest::manifest_json(&manifest_value)?;
     // The first artifact write. From here every write belongs to the new
     // generation, so an error keeps the marker the run wrote after the lock: a
     // reader that arrives later -- or after a crash -- sees a run in progress,
     // never a record certifying a half-written pair.
     session.begin_artifact_writes();
 
-    manifest::write_manifest(root, &manifest_value)?;
+    manifests.publish(&manifest_json)?;
 
     let graph_start = Instant::now();
     let outcome = graph::rebuild_with_pair(
@@ -728,11 +743,19 @@ fn map_locked(
         _ => None,
     };
 
-    // The digest table first, the record last, both by atomic rename: the
-    // record is what tells a reader the pair it names is complete.
     project_inputs.certify()?;
     if session.owner().is_some() {
         session.write_digests(&digests)?;
+    }
+    let flag = repo::scout_dir(root).join("refresh-needed");
+    match fs::remove_file(flag) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+
+    // Readers can trust the generation only after every artifact write.
+    if session.owner().is_some() {
         session.publish(
             head0,
             &scope,
@@ -740,12 +763,6 @@ fn map_locked(
             dirty_at_map,
             config_digests,
         )?;
-    }
-
-    // Clear the `refresh-needed` flag if present.
-    let flag = repo::scout_dir(root).join("refresh-needed");
-    if flag.exists() {
-        fs::remove_file(&flag)?;
     }
 
     Ok(MapReport {

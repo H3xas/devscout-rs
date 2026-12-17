@@ -320,6 +320,24 @@ pub(crate) fn directory_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     }
 }
 
+/// Whether a repository path has an application settings basename:
+/// `appsettings.json` or `appsettings.<name>.json`.
+pub(crate) fn is_settings_file(rel: &str) -> bool {
+    let Ok(path) = RepoPath::from_key(rel) else {
+        return false;
+    };
+    let Some(name) = path.components().last() else {
+        return false;
+    };
+    let Some(stem) = name.strip_suffix(b".json") else {
+        return false;
+    };
+    stem == b"appsettings"
+        || stem
+            .strip_prefix(b"appsettings.")
+            .is_some_and(|suffix| !suffix.is_empty())
+}
+
 /// Tests an exact native final component.
 #[must_use]
 pub(crate) fn has_name(key: &str, name: &str) -> bool {

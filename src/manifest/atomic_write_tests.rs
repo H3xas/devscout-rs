@@ -111,3 +111,52 @@ fn atomic_write_ac_5_write_manifest_keeps_pretty_json_without_a_trailing_newline
         assert_eq!(fs::read(&path).unwrap(), b"{\n  \"a\": \"1\"\n}");
     })
 }
+
+#[cfg(unix)]
+#[test]
+fn settings_manifest_ac_6_one_atomic_replace_per_destination() {
+    crate::test_process::run_test(None, || {
+        for git_root in [false, true] {
+            let root = temp_dir("manifest-destination");
+            let legacy = legacy_manifest_path(&root);
+            if git_root {
+                let init = crate::test_process::git_command()
+                    .args(["init", "-q"])
+                    .current_dir(&root)
+                    .output()
+                    .unwrap();
+                assert!(init.status.success(), "{init:?}");
+                super::test_support::write_current_manifest(
+                    &root,
+                    &Value::object(vec![
+                        ("scoped_dirs", Value::array(vec![Value::string(".")])),
+                        ("entries", Value::object(vec![])),
+                    ]),
+                )
+                .unwrap();
+                fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+                plant_symlink(&legacy, &manifest_path(&root));
+            }
+            fs::write(root.join("appsettings.json"), "{}").unwrap();
+            let (result, names) =
+                tries(|| crate::mapcmd::map_repo(&root, &[".".into()], Default::default()));
+            result.unwrap();
+            let publications = names
+                .iter()
+                .filter(|name| {
+                    name.file_name()
+                        .and_then(std::ffi::OsStr::to_str)
+                        .is_some_and(|name| name.starts_with(".manifest.json.tmp."))
+                })
+                .count();
+            assert_eq!(publications, 1);
+            assert_eq!(
+                fs::read(&legacy).unwrap(),
+                fs::read(manifest_path(&root)).unwrap()
+            );
+            assert!(fs::read_to_string(&legacy)
+                .unwrap()
+                .contains("Application settings"));
+        }
+    })
+}

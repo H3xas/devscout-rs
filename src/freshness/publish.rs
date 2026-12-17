@@ -31,8 +31,8 @@ use crate::layout;
 
 use super::record::{
     new_generation, owner_of, read_record_file, record_path, remove_state, restore_record,
-    state_dir, write_digests, write_marker, write_record, ArtifactIdentity, Artifacts, Record,
-    RecordFile, RecordState, RECORD_FORMAT, RECORD_VERSION,
+    state_dir, write_digests, write_marker_with_manifest, write_record, ArtifactIdentity,
+    Artifacts, Record, RecordFile, RecordState, RECORD_FORMAT, RECORD_VERSION,
 };
 
 /// A `map` run's claim on a root's index, held for as long as the run lasts.
@@ -40,6 +40,8 @@ pub struct MapSession {
     root: PathBuf,
     owner: Option<String>,
     generation: Option<String>,
+    retains_manifest: bool,
+    artifact_writes_started: bool,
     // The record file as it was before the marker, kept only until the first
     // artifact write; `None` once there is nothing a restore may put back.
     prior: Option<RecordFile>,
@@ -79,7 +81,8 @@ impl MapSession {
         let state = prior.state();
         match self.owner.as_deref() {
             Some(owner) => {
-                write_marker(&self.root, owner)?;
+                self.retains_manifest = owns_prior_manifest(&self.root, owner, &state);
+                write_marker_with_manifest(&self.root, owner, self.retains_manifest)?;
                 if prior != RecordFile::Unreadable {
                     self.prior = Some(prior);
                 }
@@ -87,6 +90,14 @@ impl MapSession {
             None => remove_state(&self.root)?,
         }
         Ok(state)
+    }
+
+    pub(crate) fn retains_manifest(&self) -> bool {
+        self.owner.is_none() || self.retains_manifest
+    }
+
+    pub(crate) fn artifact_writes_started(&self) -> bool {
+        self.artifact_writes_started
     }
 
     pub(crate) fn validate_prior_paths(&self) -> io::Result<()> {
@@ -101,6 +112,7 @@ impl MapSession {
     /// prior record certified may already be replaced.
     pub fn begin_artifact_writes(&mut self) {
         self.prior = None;
+        self.artifact_writes_started = true;
     }
 
     /// Puts the prior record back after an error before the first artifact
@@ -156,6 +168,18 @@ impl MapSession {
     }
 }
 
+fn owns_prior_manifest(root: &Path, owner: &str, state: &RecordState) -> bool {
+    match state {
+        RecordState::Published(record) if record.owner == owner => {
+            record.artifacts.manifest.is_some()
+                && record.artifacts.manifest
+                    == ArtifactIdentity::of(&state_dir(root).join(layout::MANIFEST_FILE))
+        }
+        RecordState::InProgress(marker) => marker.owner == owner && marker.retains_manifest,
+        _ => false,
+    }
+}
+
 /// Takes the root's exclusive map lock and opens a session.
 ///
 /// A held lock means another `map` of the same repository is running -- in this
@@ -169,6 +193,8 @@ pub fn begin(root: &Path) -> io::Result<MapSession> {
         root: root.to_path_buf(),
         owner,
         generation,
+        retains_manifest: false,
+        artifact_writes_started: false,
         prior: None,
         _lock: Some(lock),
     })
@@ -194,10 +220,7 @@ fn acquire_lock(root: &Path) -> io::Result<File> {
             file.lock()?;
             Ok(file)
         }
-        // Any other lock error (an unsupported filesystem, say) leaves the run
-        // unserialized rather than refusing to map at all -- the marker and the
-        // artifact identities still bound what a reader can certify.
-        Err(std::fs::TryLockError::Error(_)) => Ok(file),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
 }
 
@@ -276,6 +299,28 @@ mod tests {
             assert!(!record_path(&root).exists());
             session.restore_prior().unwrap();
             assert!(!record_path(&root).exists());
+        })
+    }
+
+    #[test]
+    fn settings_manifest_ac_4_failed_restore_leaves_the_marker() {
+        crate::test_process::run_test(None, || {
+            let root = git_root("failed-restore");
+            publish_once(&root);
+            let mut session = begin(&root).unwrap();
+            assert!(matches!(
+                session.mark_in_progress().unwrap(),
+                RecordState::Published(_)
+            ));
+            let busy = state_dir(&root).join("unavailable.tmp");
+            fs::write(&busy, b"occupied").unwrap();
+            let (result, attempts) =
+                crate::atomic_file::test_support::with_candidates(vec![busy.clone()], || {
+                    session.restore_prior()
+                });
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(attempts, [busy]);
+            assert!(matches!(read_record(&root), RecordState::InProgress(_)));
         })
     }
 }
