@@ -28,7 +28,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lanes import integrity, policy, record, runtime, seal, usage
+from lanes import continuation, integrity, policy, record, runtime, seal, usage
 
 SEAL_DIR = seal.SHARED_DIR
 CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
@@ -271,6 +271,16 @@ def count_outside(lines, cwd, *, home=None, policy_arm=None):
                    for hit in integrity.hits(lines, cwd, home, null_output_allowed=allowed))
     except (ValueError, UnicodeError) as error:
         raise DriverError(f"outside-path evidence: {error}") from error
+
+
+def lane_integrity(stream, cwd, home, arm, *, conservative=False):
+    with stream.open("rb") as source:
+        try:
+            return {"outside_paths": count_outside(source, cwd, home=home, policy_arm=arm)}
+        except Exception:
+            if not conservative:
+                raise
+            return {"outside_paths": 1, "classifier_error": True}
 
 
 def pid_alive(pid):
@@ -520,6 +530,11 @@ def default_seal_gate(repo, round_id=seal.ORIGINAL_ROUND):
     registration = seal.require_sealed(repo, seal.round_path(round_id), shared_dir_rel=shared)
     if round_id == seal.ENFORCED_ROUND:
         seal.enforcement(repo, committed=True)
+        amendment = continuation.load()
+        if amendment is not None:
+            if amendment["seal"] != registration["commit"] or amendment["epoch"] <= registration["epoch"]:
+                raise DriverError("continuation does not follow the original seal")
+            registration["continuation"] = amendment
     return registration
 
 
@@ -746,6 +761,7 @@ def run_lane(b, lane):
         if counted_attempts(previous) >= b.prereg["attempts_max"]:
             return _maybe_unfinished(b, lane, previous)
         started = now_iso()
+        continuation.check_start(b, started)
         receipt = {"n": n, "started_at": started, "ended_at": None, "outcome": "started", "detail": ""}
         if b.binding:
             _begin_attempt(attempt_dir, dict(receipt, claude=b.claude, authority=runtime.token(b.binding)))
@@ -822,8 +838,8 @@ def run_lane(b, lane):
         diff_sha = hashlib.sha256(full).hexdigest()
     stream = attempt_dir / "stream.jsonl"
     try:
-        with open(stream, "rb") as f:
-            outside = count_outside(f, work, home=env["HOME"], policy_arm=arm if b.enforced else None)
+        integrity_result = lane_integrity(stream, work, env["HOME"], arm if b.enforced else None,
+                                          conservative=continuation.state(b) is not None)
     except DriverError:
         write_attempt({"n": n, "started_at": started, "ended_at": ended, "outcome": "error",
                        "detail": "unresolved outside-path evidence"})
@@ -835,8 +851,9 @@ def run_lane(b, lane):
         lane=lane["lane"], ticket=ticket, arm=arm, run=run, base=lane["base"], state=state,
         stop_reason=stop_reason, attempts=previous + [attempt], init=summary["init"], summary=summary,
         index_build_ms=build_ms, touched_files=touched, hunks=hunks, diff_sha256=diff_sha,
-        stream_sha256=_sha(stream), outside_paths=outside,
+        stream_sha256=_sha(stream), outside_paths=integrity_result["outside_paths"],
         void_answer=void_answer(summary["final_text"]) if arm == "void" else None)
+    rec["integrity"] = integrity_result
     if b.binding:
         rec["authority"] = runtime.token(b.binding)
     record.write(b.records_dir, rec)
@@ -988,9 +1005,14 @@ def run_smoke(b):
     if not b.enforced:
         return smoke(b)
     with b.lock_for(b.lanes_root / "batch.lock"):
-        runtime.bind(b, create=True)
+        amendment = continuation.state(b)
+        runtime.bind(b, create=amendment is None)
         if _smoke_passed(b):
+            if amendment is not None:
+                verified_records(b, lane_plan(b.prereg, b.truth))
             return runtime.read(b.lanes_root / "smoke.json")
+        if amendment is not None:
+            raise DriverError("continuation needs the original verified smoke")
         if b.records_dir.exists() or any(b.lanes_root.glob("*/attempt-*")):
             raise DriverError("cannot replace the smoke receipt after measured attempts start")
         b.bound = True
@@ -1002,14 +1024,61 @@ def run_smoke(b):
 
 # ---------------------------------------------------------------- batch
 
+def verified_records(b, plan):
+    rows = runtime.records(b, plan)
+    continuation.check_evidence(b, rows)
+    return rows
+
+
+def _recover_capture(b, plan, rows):
+    amendment = continuation.state(b)
+    if amendment is None:
+        return rows
+    lane_id, directory = continuation.capture(b, amendment)
+    lane = next((item for item in plan if item["lane"] == lane_id), None)
+    attempts = _read_attempts(directory.parent, b.binding)
+    if (lane is None or lane["arm"] == "void" or not attempts
+            or f"attempt-{attempts[-1]['n']}" != directory.name
+            or attempts[-1]["outcome"] != "error" or not attempts[-1].get("ended_at")
+            or attempts[-1].get("detail") != "unresolved outside-path evidence"):
+        raise DriverError("retained capture is not a classifier interruption")
+    stream = directory / "stream.jsonl"
+    summary = usage.parse_file(stream)
+    result = summary.get("result") or {}
+    if result.get("subtype") != "success" or result.get("is_error") or summary["truncated"]:
+        raise DriverError("retained capture has no successful result")
+    _check_init(b, lane["arm"], summary["init"])
+    work = b.work_root / opaque(b.seed, lane_id)
+    home = b.sessions_root / opaque(b.seed, f"{lane_id}#{attempts[-1]['n']}") / "home"
+    classified = lane_integrity(stream, work, home, lane["arm"], conservative=True)
+    if not classified.get("classifier_error"):
+        raise DriverError("retained classifier interruption no longer replays")
+    hunks = b.parse_u0((directory / "diff-u0.patch").read_text(encoding="utf-8", errors="replace"))
+    rec = record.build(
+        lane=lane_id, ticket=lane["ticket"], arm=lane["arm"], run=lane["run"], base=lane["base"],
+        state="completed", stop_reason=result.get("stop_reason") or "end_turn",
+        attempts=[{k: a.get(k) for k in ("n", "started_at", "ended_at", "outcome", "detail")}
+                  for a in attempts],
+        init=summary["init"], summary=summary, index_build_ms=None, touched_files=hunks, hunks=hunks,
+        diff_sha256=_sha(directory / "diff.patch"), stream_sha256=_sha(stream), outside_paths=1)
+    rec.update(integrity=classified, authority=runtime.token(b.binding))
+    if lane_id not in rows:
+        record.write(b.records_dir, rec)
+    elif rows[lane_id] != rec:
+        raise DriverError("recovered lane record differs from its capture")
+    return dict(rows, **{lane_id: rec})
+
+
 def run_batch(b):
     gate(b)
     plan = lane_plan(b.prereg, b.truth)
     with b.lock_for(b.lanes_root / "batch.lock"):
         b.control.reset()
         if b.enforced:
-            runtime.bind(b, create=True)
+            runtime.bind(b, create=continuation.state(b) is None)
         if not _smoke_passed(b):
+            if continuation.state(b) is not None:
+                raise DriverError("continuation needs the original verified smoke")
             if b.enforced and (b.records_dir.exists() or any(b.lanes_root.glob("*/attempt-*"))):
                 raise DriverError("measured attempts exist without verified smoke")
             b.bound = True
@@ -1022,7 +1091,8 @@ def run_batch(b):
                     raise DriverError("smoke paused after an account spend limit rejection; rerun when access is restored")
                 raise DriverError("smoke gate failed: " + json.dumps(
                     {a: v["problems"] for a, v in report["arms"].items()}))
-        done = runtime.records(b, plan) if b.enforced else record.load_round(b.records_dir)
+        done = verified_records(b, plan) if b.enforced else record.load_round(b.records_dir)
+        done = _recover_capture(b, plan, done)
         todo = [l for l in plan if l["lane"] not in done]
         b.log(f"{len(plan) - len(todo)} lanes already final, {len(todo)} to run")
         results = {}
@@ -1044,13 +1114,15 @@ def run_batch(b):
             b.lanes_admitted = False
             b.bound = False
         pool.shutdown(wait=True)
-        final = runtime.records(b, plan) if b.enforced else record.load_round(b.records_dir)
+        final = verified_records(b, plan) if b.enforced else record.load_round(b.records_dir)
     counts = {"completed": 0, "stopped": 0, "unfinished": 0}
     for lane in plan:
         r = final.get(lane["lane"])
         if r:
             counts[r["state"]] += 1
     counts["missing"] = len(plan) - sum(counts.values())
+    if continuation.state(b) is not None:
+        counts["classifier_flags_by_arm"] = record.classifier_flags(final.values())
     if b.control.spend_limited:
         counts["paused"] = "account spend limit"
     return counts
@@ -1082,7 +1154,7 @@ def judge_batch(b, packet_fn, validate_fn, *, prepare=None):
             runtime.bind(b)
             if not _smoke_passed(b):
                 raise DriverError("judge batch needs verified smoke")
-            rows = runtime.records(b, lane_plan(b.prereg, b.truth))
+            rows = verified_records(b, lane_plan(b.prereg, b.truth))
             if prepare is None:
                 raise DriverError("the enforced round needs verified blind packet preparation")
         else:
@@ -1125,6 +1197,7 @@ def judge_batch(b, packet_fn, validate_fn, *, prepare=None):
                     shutil.rmtree(work)
                 work.mkdir(parents=True)
                 started = now_iso()
+                continuation.check_start(b, started)
                 receipt = {"n": n, "started_at": started, "outcome": "started"}
                 if b.binding:
                     _begin_attempt(d, dict(receipt, authority=runtime.token(b.binding)))

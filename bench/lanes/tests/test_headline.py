@@ -135,6 +135,19 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(h["integrity_breaches"], ["G1-index-1"])
         self.assertEqual(h["tickets"]["G1"]["arms"]["index"]["file_coverage"]["n"], 4)
 
+    def test_classifier_flags_are_counted_by_arm_without_entering_aggregates(self):
+        recs, verdicts = fixture()
+        for r in recs:
+            if r["lane"] in ("G1-index-1", "G1-none-2", "G2-void"):
+                r["integrity"] = {"outside_paths": 1, "classifier_error": True}
+                verdicts.pop(r["lane"], None)
+        h = headline.build(prereg(), TRUTH, recs, verdicts)
+        self.assertEqual(h["classifier_flags_by_arm"], {"index": 1, "none": 1, "void": 1})
+        self.assertEqual(h["integrity_breaches"], ["G1-index-1", "G1-none-2", "G2-void"])
+        self.assertIsNone(h["void"]["G2"]["coverage"])
+        self.assertFalse(h["void"]["G2"]["excluded"])
+        self.assertEqual(h["tickets"]["G1"]["arms"]["index"]["file_coverage"]["n"], 4)
+
 
 def pred(pid, predicate):
     return {"id": pid, "text": pid, "predicate": predicate}

@@ -119,7 +119,7 @@ def require_sealed(repo, seal_dir_rel, *, shared_dir_rel=None):
 
 
 def enforcement(repo, *, committed=False):
-    from lanes import policy
+    from lanes import continuation, policy
 
     root = Path(repo)
     path = root / round_path(ENFORCED_ROUND) / "preregistration.json"
@@ -128,11 +128,16 @@ def enforcement(repo, *, committed=False):
         sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in POLICY_SOURCES}
     except (OSError, ValueError) as error:
         raise SealError(f"cannot read sealed enforcement: {error}") from error
-    expected = {"version": policy.VERSION, "null_output": "/dev/null", "sources": sources}
+    expected = {"version": policy.VERSION, "null_output": "/dev/null"}
+    registered = prereg.get("tool_policy") if isinstance(prereg, dict) else None
     if (not isinstance(prereg, dict) or prereg.get("round") != ENFORCED_ROUND
-            or prereg.get("tool_policy") != expected or prereg.get("arm_tools") != policy.expected_tools()
+            or not isinstance(registered, dict) or set(registered) != set(expected) | {"sources"}
+            or any(registered[k] != expected[k] for k in expected)
+            or not isinstance(registered["sources"], dict) or set(registered["sources"]) != set(sources)
+            or prereg.get("arm_tools") != policy.expected_tools()
             or prereg.get("setting_sources") != ""):
         raise SealError("sealed enforcement or arm roster differs from the implementation")
+    continuation.check_sources(root, registered["sources"], sources, continuation.load())
     if committed:
         try:
             for name in POLICY_SOURCES:

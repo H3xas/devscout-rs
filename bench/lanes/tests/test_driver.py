@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from lanes import __main__ as cli
-from lanes import driver, policy, record, runtime, seal
+from lanes import continuation, driver, policy, record, runtime, seal
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
@@ -745,6 +745,26 @@ class OutsidePathTests(unittest.TestCase):
         with self.assertRaises(driver.DriverError):
             driver.count_outside(self.calls(("ls .", "", False)), Path("relative"))
 
+    def test_classifier_errors_flag_once_and_known_paths_keep_their_counts(self):
+        cases = (
+            ("git log -n 3 --stat", {"outside_paths": 1, "classifier_error": True}),
+            ("find . -unknown", {"outside_paths": 1, "classifier_error": True}),
+            ("sed -n invalid filename", {"outside_paths": 1, "classifier_error": True}),
+            ("ls 'unfinished", {"outside_paths": 1, "classifier_error": True}),
+            ("ls ../sibling", {"outside_paths": 1}),
+            ("git log -3 --stat", {"outside_paths": 0}),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            stream = Path(temp) / "stream.jsonl"
+            for command, expected in cases:
+                with self.subTest(command=command):
+                    stream.write_text("\n".join(self.calls((command, "Permission denied", True))))
+                    self.assertEqual(driver.lane_integrity(stream, self.root, None, "index", conservative=True),
+                                     expected)
+            stream.write_text("{")
+            self.assertEqual(driver.lane_integrity(stream, self.root, None, "index", conservative=True),
+                             {"outside_paths": 1, "classifier_error": True})
+
 
 class EnforcedRoundTests(unittest.TestCase):
     def setUp(self):
@@ -822,6 +842,63 @@ class EnforcedRoundTests(unittest.TestCase):
             second = self.enforced_batch(Fake())
             self.assertEqual(driver.run_batch(second)["completed"], 3)
             self.assertEqual(second.runner.calls, [])
+
+    def test_continuation_keeps_finished_lanes_and_finalizes_classifier_errors(self):
+        fake = Fake()
+        batch = self.enforced_batch(fake)
+        registration = self.e.gate()
+        index, none, void = driver.lane_plan(batch.prereg, batch.truth)
+        capture = batch.lanes_root / none["lane"] / "attempt-1"
+        count = driver.count_outside
+
+        def activate(b):
+            b.seal = registration
+            b.binding = {"round": b.round_id, "seal": registration["commit"], "runtime": str(b.round_root)}
+
+        def classify(source, *args, **kwargs):
+            if Path(source.name).parent == capture or Path(source.name).parent.parent.name == void["lane"]:
+                raise driver.DriverError("unresolved outside-path evidence")
+            return count(source, *args, **kwargs)
+
+        fixed_start = driver.now_iso()
+        with patch.object(driver, "gate", activate), patch.object(driver, "count_outside", classify):
+            self.assertTrue(driver.run_smoke(batch)["passed"])
+            batch.lanes_admitted = True
+            driver.run_lane(batch, index)
+            with self.assertRaises(driver.DriverError):
+                driver.run_lane(batch, none)
+            batch.lanes_admitted = False
+            original = batch.records_dir / f'{index["lane"]}.json'
+            amendment_epoch = max(seal._epoch(runtime.read(p)["started_at"])
+                                  for p in batch.lanes_root.glob("*/attempt-*/attempt.json"))
+            registration["continuation"] = {
+                "epoch": amendment_epoch,
+                "records": {index["lane"]: runtime.digest(original)},
+                "authority": runtime.digest(batch.round_root / "authority.json"),
+                "smoke": runtime.digest(batch.lanes_root / "smoke.json"),
+                "attempts": {p.parent.relative_to(batch.lanes_root).as_posix(): runtime.digest(p)
+                             for p in batch.lanes_root.glob("*/attempt-*/attempt.json")},
+                "capture": {"attempt": capture.relative_to(batch.lanes_root).as_posix(),
+                            "digests": {n: runtime.digest(capture / n)
+                                        for n in ("stream.jsonl", "diff.patch", "diff-u0.patch")}},
+            }
+            calls_before = len(fake.calls)
+            logs = []
+            batch.log = logs.append
+            future = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(amendment_epoch + 2))
+            with patch.object(driver, "now_iso", return_value=future):
+                counts = driver.run_batch(batch)
+            self.assertEqual(counts["classifier_flags_by_arm"], {"index": 0, "none": 1, "void": 1})
+            self.assertEqual(logs[0], "2 lanes already final, 1 to run")
+            self.assertEqual(fake.calls[calls_before:], ["prompt G1 void\n"])
+            self.assertEqual(runtime.digest(original), registration["continuation"]["records"][index["lane"]])
+            self.assertEqual(driver.run_batch(batch)["completed"], 3)
+            with self.assertRaisesRegex(seal.SealError, "does not follow"):
+                continuation.check_start(batch, fixed_start)
+            with (capture / "diff-u0.patch").open("ab") as stream:
+                stream.write(b"changed")
+            with self.assertRaisesRegex(seal.SealError, "capture digest differs"):
+                driver.run_batch(batch)
 
 
 class JudgeTests(unittest.TestCase):

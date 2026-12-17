@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 import markers
-from lanes import admission, driver, headline, judge, prompts, record, runtime, seal, tickets, usage
+from lanes import admission, continuation, driver, headline, judge, prompts, record, runtime, seal, tickets, usage
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -145,7 +145,7 @@ def packet_inputs(b):
     recs = driver.complete_records(p, record.load_round(b.records_dir))
     diffs = {}
     for lane, r in recs.items():
-        if r["arm"] == "void":
+        if r["arm"] == "void" or r["integrity"].get("classifier_error"):
             continue
         n = r["attempts"][-1]["n"]
         diffs[lane] = (b.lanes_root / lane / f"attempt-{n}" / "diff.patch").read_text(encoding="utf-8")
@@ -160,6 +160,8 @@ def cmd_judge_batch(a):
     b = batch(a)
 
     def prepare():
+        if continuation.state(b) is not None:
+            _read_scoring_records(b)
         packets, keys = packet_inputs(b)
         kdir = b.judge_root
         paths = {g: kdir / f"{g}-key.json" for g in keys}
@@ -266,9 +268,9 @@ def _check_lane_captures(b, rows):
                 raise driver.DriverError(f"{lane}: hunk coordinates differ from the capture")
         cwd = b.work_root / driver.opaque(b.seed, lane)
         home = b.sessions_root / driver.opaque(b.seed, f"{lane}#{n}") / "home"
-        with stream.open("rb") as source:
-            hits = driver.count_outside(source, cwd, home=home, policy_arm=row["arm"])
-        if row["integrity"]["outside_paths"] != hits:
+        expected = driver.lane_integrity(stream, cwd, home, row["arm"],
+                                         conservative=continuation.state(b) is not None)
+        if row["integrity"] != expected:
             raise driver.DriverError(f"{lane}: integrity result differs from the capture")
 
 def _read_scoring_records(b):
@@ -276,7 +278,7 @@ def _read_scoring_records(b):
     if not driver._smoke_passed(b):
         raise driver.DriverError("scoring needs verified smoke")
     plan = driver.lane_plan(b.prereg, b.truth)
-    rows = driver.complete_records(b.prereg, runtime.records(b, plan))
+    rows = driver.complete_records(b.prereg, driver.verified_records(b, plan))
     _check_lane_captures(b, rows)
     return rows
 

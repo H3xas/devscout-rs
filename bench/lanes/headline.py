@@ -41,7 +41,7 @@ import operator
 import statistics
 
 import markers
-from lanes import coverage
+from lanes import coverage, record
 
 SCHEMA = "headline/1"
 AGENTIC_ARMS = ("index", "none")
@@ -137,6 +137,12 @@ def build(prereg, truths, records, verdicts):
             rec = by_lane[lane]
             if rec["ticket"] != g:
                 continue
+            if (rec.get("integrity") or {}).get("classifier_error"):
+                breaches.append(lane)
+                if rec["arm"] == "void":
+                    void[g] = {"lane": lane, "coverage": None, "threshold": prereg["void_threshold"],
+                               "excluded": False}
+                continue
             if rec["arm"] == "void":
                 cov = coverage.void_coverage(truth["files"], rec.get("void_answer") or [])
                 void[g] = {"lane": lane, "coverage": cov, "threshold": prereg["void_threshold"],
@@ -169,7 +175,7 @@ def build(prereg, truths, records, verdicts):
     predictions = [_evaluate(p, per_ticket, pooled, included) for p in prereg.get("predictions", [])]
     for g in per_ticket:
         per_ticket[g].pop("_runs")
-    return {
+    result = {
         "schema": SCHEMA,
         "tree": prereg["tree"], "model": prereg["model"], "effort": prereg["effort"],
         "cli_version": prereg.get("cli_version"),
@@ -178,6 +184,9 @@ def build(prereg, truths, records, verdicts):
         "integrity_breaches": sorted(breaches),
         "arms": arms_out, "predictions": predictions,
     }
+    if any((rec.get("integrity") or {}).get("classifier_error") for rec in by_lane.values()):
+        result["classifier_flags_by_arm"] = record.classifier_flags(by_lane.values())
+    return result
 
 
 def _ticket_value(per_ticket, g, arm, metric):
