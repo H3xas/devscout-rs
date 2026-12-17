@@ -1,11 +1,10 @@
 //! Which paths a change to can invalidate an index.
 //!
-//! Two shapes qualify, and both are defined by reusing the constants the
+//! Two shapes qualify, and both are defined by reusing the rules the
 //! consumers already obey rather than by a second copy of their rules:
 //!
 //! - an **indexed path**: inside the record's scope, with no [`SKIP_DIRS`]
-//!   component, and a filename accepted by [`is_map_file`] -- exactly the files
-//!   `walk::list_source_files` would hand `map`;
+//!   component, and a filename accepted by the map walk;
 //! - a **configuration input**: a `.csproj`, `Directory.Build.props` or
 //!   `Cargo.toml` that `project::discover` or `rsgraph::crates::discover`
 //!   reads, or a `tsconfig.json` or `tsconfig.base.json` that TypeScript
