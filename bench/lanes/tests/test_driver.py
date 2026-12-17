@@ -771,7 +771,7 @@ class EnforcedRoundTests(unittest.TestCase):
         approved = policy.evaluate(request("ls 2>/dev/null; devscout --version"), "index", clone, session / "bin")
         self.assertIn(str(session / "bin" / "devscout"), approved["command"])
         for command in ("grep -r token .", "ls && grep -r token .", "ls | grep token", "ls >out.txt",
-                        "ls >/dev/stdout", "ls >/dev/stderr", "ls </dev/null", "ls $('ls')", "ls '", "ls ../"):
+                        "ls >/dev/stdout", "ls >/dev/stderr", "ls </dev/null", "ls >&١", "ls $('ls')", "ls '", "ls ../"):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 policy.evaluate(request(command), "index", clone, session / "bin")
 

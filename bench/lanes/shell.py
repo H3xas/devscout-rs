@@ -31,7 +31,7 @@ class Redirect:
 
     @property
     def duplicates(self):
-        return self.operator.endswith(('>&', '<&')) and self.target.value.isdecimal()
+        return self.operator.endswith(('>&', '<&')) and re.fullmatch(r'[0-9]+', self.target.value) is not None
 
     @property
     def literal_null_output(self):
