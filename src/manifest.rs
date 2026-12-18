@@ -296,7 +296,46 @@ fn read_json_value(path: &Path) -> Result<Value, ManifestError> {
 }
 
 mod paths;
+pub(crate) use paths::MapManifests;
 pub use paths::{has_current_paths, PATH_ENCODING};
+
+pub(crate) const SETTINGS_PURPOSE: &str = "Application settings";
+const GENERATED_SOURCE: &str = "heuristic";
+
+pub(crate) fn normalize_settings_entry(path: &str, entry: &mut Value) {
+    if !crate::repo_path::is_manifest_settings_file(path) {
+        return;
+    }
+    let Value::Object(fields) = entry else {
+        *entry = Value::object(vec![
+            ("purpose", Value::string(SETTINGS_PURPOSE)),
+            ("source", Value::string(GENERATED_SOURCE)),
+        ]);
+        return;
+    };
+    for (name, text) in [("purpose", SETTINGS_PURPOSE), ("source", GENERATED_SOURCE)] {
+        let mut present = false;
+        for (_, value) in fields.iter_mut().filter(|(field, _)| field == name) {
+            *value = Value::string(text);
+            present = true;
+        }
+        if !present {
+            fields.push((name.to_string(), Value::string(text)));
+        }
+    }
+}
+
+fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a str) {
+    if crate::repo_path::is_manifest_settings_file(path) {
+        return (Some(SETTINGS_PURPOSE), GENERATED_SOURCE);
+    }
+    let purpose = entry.get("purpose").and_then(Value::as_str);
+    let source = entry
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or(GENERATED_SOURCE);
+    (purpose, source)
+}
 
 /// Parses the shared-path manifest if present; else falls back to the legacy
 /// `<root>/.scout/manifest.json` if THAT is present; else `Ok(None)`. A read has
@@ -318,13 +357,19 @@ pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
 /// the crate's exclusive writer, so a reader racing a writer never observes a
 /// half-written `manifest.json`.
 pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
-    let path = manifest_path(root);
+    let json = manifest_json(value)?;
+    write_manifest_json(&manifest_path(root), &json)
+}
+
+pub(crate) fn manifest_json(value: &Value) -> io::Result<String> {
+    serde_json::to_string_pretty(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+fn write_manifest_json(path: &Path, json: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let json = serde_json::to_string_pretty(value)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    crate::atomic_file::replace(&path, json.as_bytes())
+    crate::atomic_file::replace(path, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -476,23 +521,18 @@ pub fn find_in_manifest_detailed(
     let scored: Vec<Scored> = entries
         .iter()
         .map(|(path, e)| {
-            let purpose = e.get("purpose").and_then(Value::as_str).map(String::from);
-            let source = e
-                .get("source")
-                .and_then(Value::as_str)
-                .map(String::from)
-                .unwrap_or_else(|| "heuristic".to_string());
+            let (purpose, source) = effective_purpose(path, e);
             let hay = format!(
                 "{} {}",
                 crate::repo_path::human_path(path),
-                purpose.as_deref().unwrap_or("")
+                purpose.unwrap_or("")
             )
             .to_lowercase();
             let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
             Scored {
                 path: path.clone(),
-                purpose,
-                source,
+                purpose: purpose.map(String::from),
+                source: source.to_string(),
                 hits,
                 inbound: inbound.get(path).copied().unwrap_or(0),
             }
