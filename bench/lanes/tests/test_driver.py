@@ -586,7 +586,7 @@ class BatchTests(unittest.TestCase):
     def test_smoke_preserves_limit_failure_and_stops_before_any_lane(self):
         self.e.prereg["rules"] = {"spend_limit": "registered"}
         first = Fake(behave={0: "spend-limit"})
-        with self.assertRaisesRegex(driver.DriverError, "smoke gate failed"):
+        with self.assertRaisesRegex(driver.DriverError, "smoke paused after an account spend limit"):
             driver.run_batch(self.e.batch(first))
         self.assertEqual(len(first.calls), 1)
         self.assertFalse(self.e.records())
