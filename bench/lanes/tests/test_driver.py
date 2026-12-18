@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from lanes import __main__ as cli
-from lanes import continuation, driver, policy, record, runtime, seal
+from lanes import driver, policy, record, runtime, seal
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
@@ -843,62 +843,55 @@ class EnforcedRoundTests(unittest.TestCase):
             self.assertEqual(driver.run_batch(second)["completed"], 3)
             self.assertEqual(second.runner.calls, [])
 
-    def test_continuation_keeps_finished_lanes_and_finalizes_classifier_errors(self):
-        fake = Fake()
-        batch = self.enforced_batch(fake)
-        registration = self.e.gate()
-        index, none, void = driver.lane_plan(batch.prereg, batch.truth)
-        capture = batch.lanes_root / none["lane"] / "attempt-1"
+    def flagged_round(self, **registration):
+        """A finished one-ticket round whose baseline lane has a command the classifier cannot read."""
+        self.p.update(registration)
+        fake_gate = self.e.gate()
         count = driver.count_outside
 
-        def activate(b):
-            b.seal = registration
-            b.binding = {"round": b.round_id, "seal": registration["commit"], "runtime": str(b.round_root)}
+        def activate(batch):
+            batch.seal = fake_gate
+            batch.binding = {"round": batch.round_id, "seal": fake_gate["commit"], "runtime": str(batch.round_root)}
 
         def classify(source, *args, **kwargs):
-            if Path(source.name).parent == capture or Path(source.name).parent.parent.name == void["lane"]:
+            if Path(source.name).parent.parent.name == "G1-none-1":
                 raise driver.DriverError("unresolved outside-path evidence")
             return count(source, *args, **kwargs)
 
-        fixed_start = driver.now_iso()
-        with patch.object(driver, "gate", activate), patch.object(driver, "count_outside", classify):
-            self.assertTrue(driver.run_smoke(batch)["passed"])
-            batch.lanes_admitted = True
-            driver.run_lane(batch, index)
-            with self.assertRaises(driver.DriverError):
-                driver.run_lane(batch, none)
-            batch.lanes_admitted = False
-            original = batch.records_dir / f'{index["lane"]}.json'
-            amendment_epoch = max(seal._epoch(runtime.read(p)["started_at"])
-                                  for p in batch.lanes_root.glob("*/attempt-*/attempt.json"))
-            registration["continuation"] = {
-                "epoch": amendment_epoch,
-                "records": {index["lane"]: runtime.digest(original)},
-                "authority": runtime.digest(batch.round_root / "authority.json"),
-                "smoke": runtime.digest(batch.lanes_root / "smoke.json"),
-                "attempts": {p.parent.relative_to(batch.lanes_root).as_posix(): runtime.digest(p)
-                             for p in batch.lanes_root.glob("*/attempt-*/attempt.json")},
-                "capture": {"attempt": capture.relative_to(batch.lanes_root).as_posix(),
-                            "digests": {n: runtime.digest(capture / n)
-                                        for n in ("stream.jsonl", "diff.patch", "diff-u0.patch")}},
-            }
-            calls_before = len(fake.calls)
-            logs = []
-            batch.log = logs.append
-            future = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(amendment_epoch + 2))
-            with patch.object(driver, "now_iso", return_value=future):
-                counts = driver.run_batch(batch)
-            self.assertEqual(counts["classifier_flags_by_arm"], {"index": 0, "none": 1, "void": 1})
-            self.assertEqual(logs[0], "2 lanes already final, 1 to run")
-            self.assertEqual(fake.calls[calls_before:], ["prompt G1 void\n"])
-            self.assertEqual(runtime.digest(original), registration["continuation"]["records"][index["lane"]])
-            self.assertEqual(driver.run_batch(batch)["completed"], 3)
-            with self.assertRaisesRegex(seal.SealError, "does not follow"):
-                continuation.check_start(batch, fixed_start)
-            with (capture / "diff-u0.patch").open("ab") as stream:
-                stream.write(b"changed")
-            with self.assertRaisesRegex(seal.SealError, "capture digest differs"):
-                driver.run_batch(batch)
+        self.enterContext(patch.object(driver, "gate", activate))
+        self.enterContext(patch.object(driver, "count_outside", classify))
+        fake = Fake()
+        batch = self.enforced_batch(fake)
+        return batch, fake, driver.run_batch(batch)
+
+    def test_classifier_error_flags_its_lane_and_the_batch_goes_on(self):
+        batch, fake, counts = self.flagged_round(classifier_rule="exclude")
+        self.assertEqual(counts["completed"], 3)
+        self.assertEqual(counts["classifier_flags_by_arm"], {"index": 0, "none": 1, "void": 0})
+        self.assertNotIn("judging", counts)
+        rows = record.load_round(batch.records_dir)
+        self.assertEqual(rows["G1-none-1"]["integrity"], {"outside_paths": 1, "classifier_error": True})
+        self.assertEqual(rows["G1-index-1"]["integrity"], {"outside_paths": 0})
+        self.assertEqual(len(rows["G1-none-1"]["attempts"]), 1)
+        judged = self.enforced_batch(Fake(turns=0))
+        out = driver.judge_batch(judged, None, None, prepare=lambda: (lambda t: f"judge packet for {t}", lambda t, o: []))
+        self.assertTrue(out["G1"]["valid"])
+
+    def test_classifier_error_without_an_exclusion_starts_no_judge(self):
+        for rule in ({"classifier_rule": "stop"}, {}):
+            with self.subTest(rule=rule):
+                self.setUp()
+                batch, fake, counts = self.flagged_round(**rule)
+                self.assertEqual(counts["completed"], 3)
+                self.assertIn("withheld", counts["judging"])
+                judge_session = Fake(turns=1)
+                with self.assertRaisesRegex(driver.Unresolved, "G1-none-1"):
+                    driver.judge_batch(self.enforced_batch(judge_session), None, None, prepare=lambda: self.fail("prepared"))
+                self.assertEqual(judge_session.calls, [])
+                self.doCleanups()
+
+    def test_exit_codes_tell_a_refusal_a_decision_and_a_pause_apart(self):
+        self.assertEqual([e.exit_code for e in (driver.DriverError, driver.Unresolved, driver.Paused)], [2, 1, 3])
 
 
 class JudgeTests(unittest.TestCase):

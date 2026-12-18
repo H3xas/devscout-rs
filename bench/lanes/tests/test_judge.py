@@ -1,7 +1,9 @@
-import re
+import functools
 import unittest
+from pathlib import Path
 
-from lanes import judge
+from lanes import driver, judge, seal
+from lanes.tests.round_repo import CLI, ROUND, RoundRepo
 
 PROMPT = "Grade each candidate as correct, partial or wrong.\n"
 
@@ -107,6 +109,75 @@ class UnblindTests(unittest.TestCase):
     def test_arm_hints_count_tool_names_in_diffs(self):
         self.assertEqual(judge.arm_hints("+// found with devscout refs\n+x\n"), 1)
         self.assertEqual(judge.arm_hints("+plain\n"), 0)
+
+
+class JudgeRequestTests(unittest.TestCase):
+    VALID = "L01: correct — a\nL02: wrong — b\n"
+
+    def test_judge_request_packet_ends_with_the_reply_block_and_keeps_its_bytes(self):
+        tickets, diffs = fixture()
+        old, keys = judge.build_packets(tickets, diffs, PROMPT, "seed-1")
+        new, same = judge.build_packets(tickets, diffs, PROMPT, "seed-1", reply="## Reply\n\nOne line each.\n")
+        self.assertEqual(keys, same)
+        for ticket, text in old.items():
+            self.assertEqual(new[ticket], text + "\n## Reply\n\nOne line each.\n")
+
+    def test_judge_request_output_with_tool_call_markup_is_invalid(self):
+        for markup in ('<invoke name="Bash">', "</invoke>", '<parameter name="command">ls</parameter>',
+                       "<function_calls>", "<tool_call>", "<tool_use>", '<' + 'antml:invoke name="Read">'):
+            for text in (markup + "\n" + self.VALID, self.VALID + markup, self.VALID.replace("— a", f"— {markup}")):
+                with self.subTest(text=text):
+                    self.assertTrue(judge.validate(text, ["L01", "L02"])[1])
+                    self.assertTrue(judge.has_markup(text))
+        for text in ("drops the List<Parameter> overload", "Foo<Invoke> stays", "uses IPipe<T>.Send", "a <param name='x'> doc"):
+            with self.subTest(text=text):
+                self.assertEqual(judge.validate(self.VALID.replace("— a", f"— {text}"), ["L01", "L02"])[1], [])
+
+    def test_judge_request_launch_needs_both_texts_and_a_lane_neither(self):
+        r = RoundRepo(runs=1)
+        self.addCleanup(r.close)
+        started = []
+
+        def runner(argv, env, cwd, prompt, *rest):
+            started.append((argv, prompt))
+            return {"returncode": 0, "stop": None}
+
+        b = driver.Batch(repo=r.repo, round_id=ROUND, bench_root=r.bench_root, history=r.history, truth={},
+                         prereg=r.registration(), runner=runner, claude=str(r.bin / "claude"),
+                         devscout=r.bin / "devscout", base_env=r.environment())
+        reply = "\n## Reply\n\nReply with one line per label.\n"
+        work, out = r.base / "work", r.base / "attempt"
+        work.mkdir()
+        out.mkdir()
+        prepare = functools.partial(driver._prepare_session, b, "void", r.base / "session", work, model="model-under-test",
+                                    effort="xhigh")
+        launch = functools.partial(driver._session, b, cwd=work, attempt_dir=out, caps=b.prereg["caps"])
+        good = b.judge_texts.system
+        cases = (
+            (good, "packet" + reply, True, True), (None, "packet" + reply, True, False), (good, "packet", True, False),
+            ("other", "packet" + reply, True, False), (None, "packet", True, False), (None, "lane prompt", False, True),
+            (good, "lane prompt", False, False), (None, "lane prompt" + reply, False, False),
+        )
+        for system, prompt, as_judge, accepted in cases:
+            with self.subTest(system=system, prompt=prompt, judge=as_judge):
+                started.clear()
+                argv, env = prepare(system=system)
+                if accepted:
+                    launch(argv, env, prompt=prompt, judge=as_judge)
+                    self.assertEqual(len(started), 1)
+                    self.assertEqual("--system-prompt" in started[0][0], as_judge)
+                else:
+                    with self.assertRaisesRegex(driver.DriverError, "before launch"):
+                        launch(argv, env, prompt=prompt, judge=as_judge)
+                    self.assertEqual(started, [])
+
+    def test_judge_request_of_an_earlier_round_is_unchanged(self):
+        repo = Path(seal.__file__).resolve().parents[2]
+        for round_id in ("2026-12-16-0.8.0", "2026-12-17-0.8.0"):
+            registered = seal.read_json(repo / seal.round_path(round_id) / "preregistration.json")
+            self.assertIsNone(judge.load_texts(repo / seal.round_path(round_id), registered["judge"]))
+            argv = driver.session_argv(registered, "void", "/s/settings.json", claude="/x/" + CLI)
+            self.assertNotIn("--system-prompt", argv)
 
 
 if __name__ == "__main__":
