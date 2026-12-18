@@ -11,7 +11,8 @@ own context-token counter.
 Per lane: file coverage (share of sealed change-site files the final diff touches), hunk
 coverage, graph-only coverage, context tokens summed over turns, turns, median context per
 turn. Stopped lanes are graded like any other and counted. A lane whose tools reached outside
-its clone is an integrity breach: reported, and left out of every aggregate. A ticket whose void
+its clone is an integrity breach: reported, and left out of every aggregate. A lane whose commands
+the classifier could not read is left out in the same way, with a count per arm. A ticket whose void
 run reaches the registered void threshold is reported apart and left out of the headline.
 
 Prediction predicates (machine-readable, evaluated over the included tickets):
@@ -184,7 +185,8 @@ def build(prereg, truths, records, verdicts):
         "integrity_breaches": sorted(breaches),
         "arms": arms_out, "predictions": predictions,
     }
-    if any((rec.get("integrity") or {}).get("classifier_error") for rec in by_lane.values()):
+    if prereg.get("classifier_rule") or any((rec.get("integrity") or {}).get("classifier_error")
+                                            for rec in by_lane.values()):
         result["classifier_flags_by_arm"] = record.classifier_flags(by_lane.values())
     return result
 
@@ -326,6 +328,10 @@ def render_sections(h):
                      f"{'reported apart, left out of the headline' if v['excluded'] else 'in the headline'} |")
     lines += ["", "Integrity breaches (left out of every aggregate): "
               + (", ".join(h["integrity_breaches"]) if h["integrity_breaches"] else "none") + "."]
+    if "classifier_flags_by_arm" in h:
+        flags = h["classifier_flags_by_arm"]
+        lines += ["", "Lanes left out after a classifier error, by arm: "
+                  + ", ".join(f"`{arm}` {flags[arm]}" for arm in record.ARMS) + "."]
     void_body = "\n".join(lines) + "\n"
 
     lines = ["| Arm | Correct | Partial | Wrong | Stopped lanes (graded) |", "| --- | --- | --- | --- | --- |"]

@@ -4,19 +4,57 @@ Per ticket, the judge sees the published judge prompt, the ticket text, the refe
 each lane's final diff under an opaque label. Lane notes, final messages, arm names and lane
 ids never enter a packet; labels are assigned after a shuffle seeded by the registered seed and
 the ticket, and the label key stays outside the packet until every verdict is in.
+
+A round can register two texts of its own: the judge's system prompt, and a reply block that
+closes every packet. A judge session has no tools, so an output that holds tool-call markup is
+invalid as a whole, even when it also holds verdict lines.
 """
 
+import dataclasses
 import random
 import re
+from pathlib import Path
 
 VERDICTS = ("correct", "partial", "wrong")
 LINE_RE = re.compile(r"^(L\d\d):\s*(\S+)\s+(?:—|-)\s*(.*)$")
 LABEL_LINE_RE = re.compile(r"^(L\d\d):")
 HINT_RE = re.compile(r"\bdevscout\b", re.I)
+MARKUP_RE = re.compile(r"</?(?:antml:)?(?:function_calls|function_results|invoke|parameter|tool_use|tool_call|"
+                       r"tool_result)(?=[\s>])")
 
 
 class JudgeError(RuntimeError):
     pass
+
+
+@dataclasses.dataclass(frozen=True)
+class JudgeTexts:
+    system: str
+    reply: str
+
+    @property
+    def block(self):
+        return f"\n{self.reply}\n"
+
+
+def load_texts(folder, settings):
+    """The round's two judge texts, or None for a round that registered neither."""
+    names = settings.get("system_text"), settings.get("reply_text")
+    if names == (None, None):
+        return None
+    out = []
+    for name in names:
+        path = Path(folder) / str(name)
+        if not name or Path(name).name != name or path.is_symlink() or not path.is_file():
+            raise JudgeError(f"judge text {name!r} is missing from the round")
+        out.append(path.read_text(encoding="utf-8").strip())
+        if not out[-1]:
+            raise JudgeError(f"judge text {name!r} is empty")
+    return JudgeTexts(*out)
+
+
+def has_markup(text):
+    return MARKUP_RE.search(text or "") is not None
 
 
 def _fenced(body, info="diff"):
@@ -30,8 +68,8 @@ def judged_lanes(diffs, ticket):
     return sorted(l for l in diffs if l.startswith(ticket + "-") and not l.endswith("-void"))
 
 
-def build_packets(tickets, diffs, judge_prompt, seed):
-    """-> ({ticket: packet text}, {ticket: {label: lane id}})."""
+def build_packets(tickets, diffs, judge_prompt, seed, reply=""):
+    """-> ({ticket: packet text}, {ticket: {label: lane id}}). `reply` closes every packet."""
     packets, keys = {}, {}
     for g in sorted(tickets):
         lanes = judged_lanes(diffs, g)
@@ -43,6 +81,8 @@ def build_packets(tickets, diffs, judge_prompt, seed):
             diff = diffs[key[label]]
             parts += ["", f"## Candidate {label}", "",
                       _fenced(diff) if diff.strip() else "(empty diff)"]
+        if reply:
+            parts += ["", reply.strip("\n")]
         packets[g] = "\n".join(parts) + "\n"
         keys[g] = key
     return packets, keys
@@ -50,7 +90,7 @@ def build_packets(tickets, diffs, judge_prompt, seed):
 
 def validate(output_text, labels):
     """-> (verdicts {label: {verdict, reason}}, problems); verdicts are usable only with no problems."""
-    verdicts, problems = {}, []
+    verdicts, problems = {}, ["tool-call markup in the output"] if has_markup(output_text) else []
     for raw in output_text.splitlines():
         line = raw.strip()
         if line[:2] in ("- ", "* "):
