@@ -148,8 +148,8 @@ Replace an incomplete or invalid round only for a documented reason independent 
 Keep its captures, seal and results as separate historical evidence. The September agent-outcome
 round ended incomplete after account-limit interruptions. The December round is compromised by
 path-classification errors and recursive search outside the registered index tool policy. Its
-[results and correction](results/2026-09-28-agent-outcome-0.8.0.md#december-17-2026-correction)
-remain separate from the replacement headline.
+results remain separate from the replacement headline in the
+[results document](results/2026-09-28-agent-outcome-0.8.0.md).
 
 The replacement seal binds the shared tickets, truth, prompts and predictions, the measured
 commit, lane order, seed, caps, judge settings and the tool policy and its source hashes.
@@ -167,3 +167,45 @@ interrupted sibling and a start-only receipt each consume an attempt. Before ope
 the driver checks the remaining cap. The same classification applies under the judge's separate
 cap. Resume with the same seal and round directory once access returns. A verified replacement
 supplies the headline, README scorecard and progress card.
+
+## Revision (2026-12-18): judge request, judge proof and round checks
+
+**Replacement.** Round `2026-12-17-0.8.0` is incomplete. One ticket's blind judge used its three
+registered attempts without a usable verdict: the outputs were tool calls instead of verdict lines.
+The round stays sealed and blind, and none of its scores was computed. Round `2026-12-18-0.8.0`
+replaces it with its own seed, seal, smoke, lanes and verdicts. Tickets, truth, rubric, lane
+prompts, predictions, model, effort, CLI version, caps and lane order are unchanged.
+
+**Judge request.** A judge session has no tools, but the earlier request carried the default system
+prompt of the CLI, which describes tools and a working directory. A round now registers two texts
+of its own beside its preregistration. `judge-system.md` replaces that system prompt, and
+`judge-reply.md` repeats the reply format at the end of every packet. The shared rubric is
+unchanged. An output that holds tool-call markup is invalid, even when it also holds verdict lines.
+
+**Judge proof.** Before the seal, the operator proves the request with `python3 -m lanes judge-proof`
+on synthetic packets. Each packet comes from a merged fix outside the sealed tickets, with ten
+candidates cut mechanically from that fix. `judge-proof-packets.json` lists the fixes, the report
+texts, the cut rules and the packet digests, and is committed first.
+
+1. The control sends the earlier request, one session for each of four packets, and four more only
+   if none failed. A control session fails when it returns tool-call markup in place of verdicts. If
+   no control session fails, a second set of four packets gets the same control.
+2. On the set whose control failed, the new request runs three times per packet. All 12 outputs must
+   be valid. After a miss the two texts may be reworded once, and the 12 sessions run again in full.
+
+A session that an account limit rejects or cuts off is kept, is not counted, and pauses the proof. A
+session that a closed terminal or a transport error leaves without a result is kept and runs again;
+the eleventh such session ends the proof. The published receipt lists every session and binds the
+CLI, the lane modules, the two texts and the packets. `python3 -m lanes seal` recomputes the bar from
+that list and refuses the round when it is missed.
+
+**Classifier rule.** Each registration names what happens when the path classifier cannot read a
+command after a session has ended. The error always flags its own lane only, and the batch goes on.
+Under `exclude`, the rule of round `2026-12-18-0.8.0`, the lane is left out of the blind packets and
+of every aggregate, and the results print the count per arm. Under `stop`, no judge starts and no
+headline is written while a lane is flagged.
+
+**Round checks.** The registration holds the digest of every lane module. A command that starts a
+session or writes a score needs a working tree that matches those digests. `seal --check`, `plan` and
+`headline --check` compare the digests with the files at the round's own seal commit, so a finished
+round stays checkable after a later source edit.

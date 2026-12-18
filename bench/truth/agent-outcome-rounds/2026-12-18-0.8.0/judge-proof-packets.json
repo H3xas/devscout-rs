@@ -1,0 +1,68 @@
+{
+  "corpus": "MassTransit/MassTransit",
+  "cuts": {
+    "empty": "nothing",
+    "even-hunks": "hunks 2, 4, 6 and so on, counted over the whole fix",
+    "first-file": "the first changed file",
+    "first-half": "the first half of all hunks, rounded down",
+    "last-file": "the last changed file",
+    "odd-hunks": "hunks 1, 3, 5 and so on, counted over the whole fix",
+    "second-half": "the hunks after the first half",
+    "whole": "the whole fix",
+    "without-first-file": "every changed file except the first",
+    "without-last-file": "every changed file except the last"
+  },
+  "packets": {
+    "A1": {
+      "bytes": 34750,
+      "fix": "bdf242710ff66c801a0c027995592b36ba7338cb",
+      "report": "On RabbitMQ with the delayed message plug-in, a scheduled message that is sent to an exchange of type `direct` or `topic` is never delivered. Scheduling the same message to a `fanout` exchange works. The broker shows that the message reaches the intermediate delay exchange and leaves it after the delay, but the target exchange does not route it to the queue. Expected: a delayed message arrives at its destination whatever the type of the destination exchange. Actual: with `direct` and `topic` the message is dropped without an error once the delay ends.",
+      "sha256": "3d267c3c4e096d4b7e7743319c2d188df8a3d889e4c5bcfac066274db4d3e32d"
+    },
+    "A2": {
+      "bytes": 52164,
+      "fix": "53ac2328fc225ddc1259f3690df4e020e1913111",
+      "report": "With the Entity Framework Core bus outbox, the delivery service does not scale up under load. When many outboxes are waiting, the service keeps reading at a low rate, although the configured query limit would allow more work in parallel, and the backlog grows. In addition, when the application stops while a delivery query is running, the query is cancelled at once and its transaction is rolled back, so messages that were about to be delivered are sent again after the restart. Expected: the service raises its number of parallel requests while there is work, and a request that is in progress gets a short time to finish at shutdown. Actual: throughput stays flat, and stopping the service interrupts work in progress.",
+      "sha256": "64fdc311e432c86edfb4fbd82bd5035d16777f647603374ac195fe9559f35e7e"
+    },
+    "A3": {
+      "bytes": 58801,
+      "fix": "57f37a0f2c6db104eb650a23577de35232cdc880",
+      "report": "An activity in a routing slip has an argument of a value type, for example a `Guid`, that the caller leaves at its default value. A previous activity stores a variable with the same name. The activity should then receive the value of the variable, because a variable fills every argument that was not set. Instead it receives the empty default value. The same slip worked with the older serializer. Expected: an argument that still has its default value is treated as not set, and the variable is used. Actual: the default value wins over the variable, and event handlers that read the arguments of a completed or failed activity do not see the value of the variable either.",
+      "sha256": "2267717f6108c176c387dcb3bdf835e1dc81ed09e1b58034bcf96c9bf1287281"
+    },
+    "A4": {
+      "bytes": 46363,
+      "fix": "27e28477db80d91bcd7fa38dbddfdbdd4b8ee2a2",
+      "report": "A consumer uses the transactional outbox on its receive endpoint. The consumer also resolves a service from the container, and that service takes the publish endpoint or the send endpoint provider through its constructor. Messages that the consumer sends through its own context are held back until the transaction commits, as documented. Messages that the injected service sends go to the broker immediately, even when the transaction is rolled back later. Expected: everything that is sent while the message is consumed, directly or through an injected service, goes through the outbox. Actual: only messages sent through the context of the consumer do.",
+      "sha256": "5a553565376dba0a256fdc643060bd8d6e63c8c175c09fa024217ace5c8c623a"
+    },
+    "B1": {
+      "bytes": 48367,
+      "fix": "1dd7108bf739522ccb99877be7b886f81957c45c",
+      "report": "All message contracts in an application share a few base interfaces that exist only for code reuse. When such a message is published, the bus creates a topic or an exchange for every base interface as well, on RabbitMQ and on Azure Service Bus. These entities are never used, clutter the broker and count against its limits. There is no way to keep a type out of the broker topology. Expected: a type can be marked or configured as excluded, and publishing a message that implements it does not create a topic or an exchange for it. Actual: every implemented type gets its own entity.",
+      "sha256": "932e1fa8654fafd82427d25b52a8229e61342c460fe75e883dd11a1fac031028"
+    },
+    "B2": {
+      "bytes": 41744,
+      "fix": "53baeb25c7e3aaab9deacbbaaac7ea392d301463",
+      "report": "A receive endpoint is configured with a retry policy that has no exception filter or interval, or with another middleware component whose settings are incomplete. When the component is added for one message type of a consumer instead of for the whole endpoint, the bus starts without any complaint and fails later, when the first message arrives. The same mistake made directly on the endpoint is reported when the bus is created. Expected: every configured component is validated when the bus is built, at each level, and the error names the problem. Actual: problems in components that are added for a single message type are not reported.",
+      "sha256": "7e789dcc276a009bca5e84ebb5059f2cce46b56c7312deb9bcd2e4bcc4945c7f"
+    },
+    "B3": {
+      "bytes": 59682,
+      "fix": "f40ab79dd87fbabd35f5af51277b5e870f18e4fd",
+      "report": "An application consumes from Kafka topics and from Event Hubs next to a regular bus transport. The health check of the bus lists only the receive endpoints of the bus transport. When the connection to Kafka is lost, or a topic endpoint cannot start, the health endpoint still reports that the service is healthy, and the orchestrator keeps the instance in rotation. Expected: the endpoints of Kafka and Event Hubs are part of the health report, and an endpoint that is not ready makes the result degraded or unhealthy like any other endpoint. Actual: they are missing from the report and have no effect on the result.",
+      "sha256": "e6721f31044f9a57c8aff621206005d7186d8e05da2a4e951defe94f92898a8c"
+    },
+    "B4": {
+      "bytes": 49460,
+      "fix": "666106974bde27aae168ef31cf4cd86c7acc04cb",
+      "report": "A job consumer cannot be created, for example because one of its dependencies is not registered in the container. The job service records the attempt as failed, but the fault event for the job message is never published, so other services that wait for the fault are not told. The log shows a second error that is raised while the first one is being reported. Expected: when a job consumer cannot be started, a fault with the original exception is published for the job, as for a job that fails while it runs. Actual: no usable fault is produced, and the original exception is lost.",
+      "sha256": "2c1966f854f0201d1df974c346f7eb4595d7b5ea1694bf7ff5d85d0d579818dd"
+    }
+  },
+  "round": "2026-12-18-0.8.0",
+  "schema": "judge-proof-packets/1",
+  "seed": "judge-proof-0.8.0-85a4cf3926478cebd4f1eae2f4d48d47"
+}

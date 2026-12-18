@@ -16,7 +16,7 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 | `hook-latency.sh` | first-read offer latency against an identical read with the offer suppressed |
 | `peers/code-review-graph/` | the peer arm's hash-pinned requirements and its guarded install |
 | `grid/` | the scripted peer grid: CLI and MCP arms, text and oracle grading, generated tables (`python3 -m grid`) |
-| `lanes/` | the agent-outcome lanes: admission, seal, driver, coverage, blind judge, headline (`python3 -m lanes`) |
+| `lanes/` | the agent-outcome lanes: admission, judge proof, seal, driver, coverage, blind judge, headline (`python3 -m lanes`) |
 | `card/` | per-release progress cards, generated from `docs/benchmarks/progress/<version>.json` (`python3 -m card`) |
 | `results/<round>/` | a round's machine-read files: registration, oracle sets, grid, lane records, verdicts, headline |
 | `truth/agent-outcome/` | the sealed agent-outcome tickets, truth, prompts and preregistration |
