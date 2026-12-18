@@ -101,9 +101,8 @@ pub(super) fn association(root: &Path, admin: &Path, common: &Path) -> io::Resul
         && fs::symlink_metadata(root.join(".git"))
             .map_err(|_| unreadable())?
             .is_file()
-        && !optional_directory(&admin.join("objects"))?
     {
-        return Err(unreadable());
+        directory(&admin.join("objects"))?;
     }
     if admin != common {
         let target = admin.join(declaration(&admin.join("gitdir"))?);

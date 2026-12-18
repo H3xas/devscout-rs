@@ -26,6 +26,7 @@ fn worktree_index_ac_1_symlinked_git_directory_keeps_one_store() {
         let dot_git = f.root.join(".git");
         fs::rename(&dot_git, &admin).unwrap();
         std::os::unix::fs::symlink("../.repo/projects/app.git", &dot_git).unwrap();
+        share_git_directories(&admin, "../../project-objects/app.git");
         assert_eq!(f.head(), head);
 
         support::map(&f, &f.root, ".");
@@ -48,6 +49,115 @@ fn worktree_index_ac_1_symlinked_git_directory_keeps_one_store() {
         let out = f.run(&["map", "."]);
         assert!(!out.status.success(), "{out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains("unreadable worktree metadata"));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn worktree_index_ac_1_submodule_with_shared_objects_keeps_its_own_store() {
+    test_process::run_test(None, || {
+        use std::os::unix::fs::symlink;
+        let f = Fixture::empty("worktree-shared-objects");
+        f.write("src/Parent.cs", "public class ParentOnly {}\n");
+        f.commit_all("init");
+        let sub = f.root.join("sub");
+        for (path, body) in BASELINE {
+            f.write(&format!("sub/{path}"), body);
+        }
+        fixture::git(&sub, &["init", "-q", "-b", "main", "."]);
+        fixture::git(&sub, &["add", "-A"]);
+        let tree = fixture::git(&sub, &["write-tree"]);
+        let head = fixture::git(&sub, &["commit-tree", &tree, "-m", "init"]);
+        fixture::git(&sub, &["update-ref", "refs/heads/main", &head]);
+
+        let parent = f.base.join(".repo/projects/app.git");
+        fs::create_dir_all(parent.parent().unwrap()).unwrap();
+        fs::rename(f.root.join(".git"), &parent).unwrap();
+        symlink("../.repo/projects/app.git", f.root.join(".git")).unwrap();
+        share_git_directories(&parent, "../../project-objects/app.git");
+        let admin = parent.join("modules/sub");
+        fs::create_dir(parent.join("modules")).unwrap();
+        fs::rename(sub.join(".git"), &admin).unwrap();
+        fs::write(
+            sub.join(".git"),
+            "gitdir: ../../.repo/projects/app.git/modules/sub\n",
+        )
+        .unwrap();
+        share_git_directories(&admin, "../../subproject-objects/app_sub.git");
+        assert_eq!(fixture::git(&sub, &["rev-parse", "HEAD"]), head);
+
+        support::map(&f, &sub, ".");
+        support::map(&f, &f.root, "src");
+        let store = admin.canonicalize().unwrap().join("scout/index");
+        assert_eq!(support::store(&sub), store);
+        assert!(store.join("manifest.json").is_file());
+        support::answers(&f, &sub);
+        assert!(f.run(&["read", "ParentOnly"]).status.success());
+
+        let refused = |case: &str| {
+            let out = f.run_in(&sub, &["map", "."]);
+            assert!(!out.status.success(), "{case}: {out:?}");
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains("unreadable worktree metadata"),
+                "{case}: {out:?}"
+            );
+            assert!(!sub.join(".scout").exists(), "{case}");
+        };
+        let held = f.base.join("held");
+        for name in ["scout", "scout/index", "scout/index/graph"] {
+            fs::rename(admin.join(name), &held).unwrap();
+            symlink(&held, admin.join(name)).unwrap();
+            refused(name);
+            fs::remove_file(admin.join(name)).unwrap();
+            fs::rename(&held, admin.join(name)).unwrap();
+        }
+        let objects = admin.join("objects");
+        fs::remove_file(&objects).unwrap();
+        refused("missing objects");
+        for target in ["absent", "HEAD"] {
+            symlink(target, &objects).unwrap();
+            refused(target);
+            fs::remove_file(&objects).unwrap();
+        }
+        fs::write(&objects, b"").unwrap();
+        refused("objects file");
+    });
+}
+
+/// Moves the directories that checkouts can share to `shared`, a path relative
+/// to `admin`, and links them back.
+#[cfg(unix)]
+fn share_git_directories(admin: &Path, shared: &str) {
+    let store = admin.join(shared);
+    fs::create_dir_all(&store).unwrap();
+    for name in ["hooks", "objects", "rr-cache"] {
+        let local = admin.join(name);
+        if local.exists() {
+            fs::rename(&local, store.join(name)).unwrap();
+        } else {
+            fs::create_dir(store.join(name)).unwrap();
+        }
+        std::os::unix::fs::symlink(format!("{shared}/{name}"), &local).unwrap();
+    }
+}
+
+#[test]
+fn worktree_index_ac_7_a_lock_replaced_during_the_wait_is_refused() {
+    test_process::run_test(None, || {
+        let (f, _) = Fixture::mapped("worktree-replaced-lock", BASELINE);
+        let store = support::store(&f.root);
+        let manifest = fs::read(store.join("manifest.json")).unwrap();
+        let out = import_while_claimed(&f, &f.root, &["map", "."], || {
+            let replacement = store.join("replacement");
+            fs::write(&replacement, b"").unwrap();
+            fs::rename(&replacement, store.join("map.lock")).unwrap();
+        });
+        assert!(!out.status.success(), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("unreadable worktree metadata"),
+            "{out:?}"
+        );
+        assert_eq!(fs::read(store.join("manifest.json")).unwrap(), manifest);
     });
 }
 
