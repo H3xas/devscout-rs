@@ -71,7 +71,6 @@ pub fn resolve_from(base: &Path, path: &Path) -> PathBuf {
 }
 
 /// Git for Windows needs ordinary drive paths. UNC and device paths keep their native spelling.
-#[doc(hidden)]
 pub fn git_path(path: &Path) -> Cow<'_, Path> {
     #[cfg(windows)]
     if let Some(text) = path.to_str() {
