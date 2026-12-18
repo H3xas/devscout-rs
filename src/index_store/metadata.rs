@@ -70,6 +70,7 @@ pub(super) fn admin(root: &Path) -> io::Result<Option<PathBuf>> {
     let pointer = root.join(".git");
     match fs::symlink_metadata(&pointer) {
         Ok(meta) if !indirect(&meta) && meta.is_dir() => directory(&pointer).map(Some),
+        Ok(meta) if meta.file_type().is_symlink() => directory(&pointer).map(Some),
         Ok(meta) if regular(&meta) => {
             let text = declaration(&pointer)?;
             let target = text

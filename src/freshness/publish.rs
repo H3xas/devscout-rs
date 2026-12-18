@@ -285,6 +285,45 @@ mod tests {
     }
 
     #[test]
+    fn worktree_index_ac_8_a_foreign_record_cannot_retain_the_manifest() {
+        crate::test_process::run_test(None, || {
+            let root = git_root("local-owner");
+            let foreign = git_root("foreign-owner");
+            let foreign_owner = owner_of(&foreign).unwrap();
+            let dir = state_dir(&root).unwrap();
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(layout::MANIFEST_FILE), b"local manifest").unwrap();
+            publish_once(&root);
+            let RecordState::Published(mut record) = read_record(&root) else {
+                panic!("expected a published record");
+            };
+            let owner = owner_of(&root).unwrap();
+            assert!(owns_prior_manifest(
+                &root,
+                &owner,
+                &RecordState::Published(record.clone())
+            ));
+
+            record.owner = foreign_owner.clone();
+            write_record(&root, &record).unwrap();
+            let mut session = begin(&root).unwrap();
+            assert!(matches!(
+                session.mark_in_progress().unwrap(),
+                RecordState::Published(_)
+            ));
+            assert!(!session.retains_manifest());
+            session.restore_prior().unwrap();
+
+            write_marker_with_manifest(&root, &foreign_owner, true).unwrap();
+            assert!(matches!(
+                session.mark_in_progress().unwrap(),
+                RecordState::InProgress(_)
+            ));
+            assert!(!session.retains_manifest());
+        });
+    }
+
+    #[test]
     fn settings_manifest_ac_4_failed_restore_leaves_the_marker() {
         crate::test_process::run_test(None, || {
             let root = git_root("failed-restore");

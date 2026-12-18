@@ -280,15 +280,15 @@ fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
         .unwrap()
         .is_none());
         let stdout = "a long output line for the hook\n".repeat(100);
-        let bash = serde_json::json!({
+        let mut bash = serde_json::json!({
             "tool_name": "Bash", "session_id": "nested-bash",
             "cwd": nested.as_path(),
             "tool_input": {"command": "cat src/NestedOnly.cs"},
             "tool_response": {"stdout": stdout, "stderr": "", "exitCode": 0}
-        })
-        .to_string();
-        assert!(hook_with_kind(&fx, &fx.root, &bash, None, "bash").is_empty());
-        let repeat = hook_with_kind(&fx, &fx.root, &bash, None, "bash");
+        });
+        let nested_bash = bash.to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &nested_bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &fx.root, &nested_bash, None, "bash");
         assert!(
             repeat.contains("identical output already in context"),
             "{repeat}"
@@ -309,6 +309,14 @@ fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
         )
         .unwrap()
         .is_none());
+        bash["cwd"] = serde_json::json!(fx.root.as_path());
+        let main_bash = bash.to_string();
+        assert!(hook_with_kind(&fx, &nested, &main_bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &nested, &main_bash, None, "bash");
+        assert!(
+            repeat.contains("identical output already in context"),
+            "{repeat}"
+        );
     })
 }
 

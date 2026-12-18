@@ -106,14 +106,25 @@ fn worktree_index_ac_6_malformed_metadata_refuses_without_fallback() {
             );
             assert!(!root.join(".scout").exists());
         }
-        fs::write(root.join(".git"), vec![b'a'; 65537]).unwrap();
-        assert!(IndexStore::resolve(&root).is_err());
         fs::remove_file(root.join(".git")).unwrap();
         assert_eq!(
             IndexStore::resolve(&root).unwrap().directory,
             fs::canonicalize(&root).unwrap().join(".scout")
         );
     });
+}
+
+#[test]
+fn worktree_index_ac_6_metadata_declaration_is_limited_to_64_kib() {
+    let text = "a".repeat(64 * 1024);
+    assert_eq!(metadata::read_declaration(text.as_bytes()).unwrap(), text);
+    let oversized = format!("{text}\n");
+    assert_eq!(
+        metadata::read_declaration(oversized.as_bytes())
+            .unwrap_err()
+            .to_string(),
+        "unreadable worktree metadata"
+    );
 }
 
 #[test]
@@ -592,6 +603,29 @@ fn worktree_index_ac_7_replaced_lock_and_namespace_invalidate_the_claim() {
         fs::create_dir(&store.directory).unwrap();
         fs::write(store.path("map.lock"), b"").unwrap();
         assert!(claim.validate().is_err());
+    });
+}
+
+#[test]
+fn worktree_index_ac_7_a_claim_revalidates_the_checkout_association() {
+    run_test(None, || {
+        let root = repository();
+        let path = linked(&root, "reassociated");
+        let store = IndexStore::resolve(&path).unwrap();
+        let commondir = store.admin.as_ref().unwrap().join("commondir");
+        let other = repository();
+        fs::write(
+            &commondir,
+            git_path(&other.join(".git")).as_os_str().as_encoded_bytes(),
+        )
+        .unwrap();
+        assert_ne!(IndexStore::resolve(&path).unwrap(), store);
+
+        assert!(matches!(
+            claim::Claim::acquire(&store),
+            Err(error) if error.to_string() == "unreadable worktree metadata"
+        ));
+        assert!(store.path(crate::layout::MAP_LOCK_FILE).is_file());
     });
 }
 

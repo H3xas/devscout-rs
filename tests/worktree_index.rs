@@ -8,6 +8,48 @@ mod test_process;
 
 use fixture::{Fixture, BASELINE};
 use std::fs;
+use std::path::Path;
+use std::process::{Output, Stdio};
+use std::time::{Duration, Instant};
+
+#[cfg(unix)]
+#[test]
+fn worktree_index_ac_1_symlinked_git_directory_keeps_one_store() {
+    test_process::run_test(None, || {
+        let f = Fixture::empty("worktree-admin-link");
+        for (path, body) in BASELINE {
+            f.write(path, body);
+        }
+        let head = f.commit_all("init");
+        let admin = f.base.join(".repo/projects/app.git");
+        fs::create_dir_all(admin.parent().unwrap()).unwrap();
+        let dot_git = f.root.join(".git");
+        fs::rename(&dot_git, &admin).unwrap();
+        std::os::unix::fs::symlink("../.repo/projects/app.git", &dot_git).unwrap();
+        assert_eq!(f.head(), head);
+
+        support::map(&f, &f.root, ".");
+        assert_eq!(
+            support::store(&f.root),
+            admin.canonicalize().unwrap().join("scout/index")
+        );
+        assert!(admin.join("scout/index/manifest.json").is_file());
+        support::answers(&f, &f.root);
+
+        fs::write(admin.join("common-path"), ".\n").unwrap();
+        std::os::unix::fs::symlink("common-path", admin.join("commondir")).unwrap();
+        let out = f.run(&["map", "."]);
+        assert!(!out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("unreadable worktree metadata"));
+        fs::remove_file(admin.join("commondir")).unwrap();
+
+        fs::remove_file(&dot_git).unwrap();
+        std::os::unix::fs::symlink("../.repo/projects/missing.git", &dot_git).unwrap();
+        let out = f.run(&["map", "."]);
+        assert!(!out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("unreadable worktree metadata"));
+    });
+}
 
 #[test]
 fn worktree_index_ac_2_answers_and_artifacts_survive_alternating_maps() {
@@ -124,14 +166,17 @@ fn worktree_index_ac_4_entry_paths_exports_and_attachments_select_local_artifact
         assert!(local_export.status.success() && main_export.status.success());
         assert!(String::from_utf8_lossy(&local_export.stdout).contains("LinkedOnly"));
         assert!(!String::from_utf8_lossy(&main_export.stdout).contains("LinkedOnly"));
-        let imported = devscout_rs::graph::parse_imported_edges(br#"{"schemaVersion":1,"format":"flowtrace-edges","tool":"fixture","provenance":{"id":"local","producer":"fixture","formatVersion":1},"edges":[]}"#, "local");
-        if let Ok(imported) = imported {
-            devscout_rs::graph::write_imported_edges(&linked, &imported).unwrap();
-            assert!(devscout_rs::graph::read_imported_edges(&linked).is_some());
-            assert!(devscout_rs::graph::read_imported_edges(&f.root).is_none());
-        } else {
-            panic!("invalid imported fixture: {imported:?}");
-        }
+        let input = f.base.join("edges.json");
+        fs::write(&input, br#"{"schemaVersion":1,"format":"flowtrace-edges","tool":"fixture","provenance":{"id":"local","producer":"fixture","formatVersion":1},"edges":[]}"#).unwrap();
+        let imported = import_while_claimed(
+            &f,
+            &linked,
+            &["import-edges", input.to_str().unwrap(), "--repo", "local"],
+            || assert!(devscout_rs::graph::read_imported_edges(&linked).is_none()),
+        );
+        assert!(imported.status.success(), "{imported:?}");
+        assert!(devscout_rs::graph::read_imported_edges(&linked).is_some());
+        assert!(devscout_rs::graph::read_imported_edges(&f.root).is_none());
     });
 }
 
@@ -173,6 +218,19 @@ fn worktree_index_ac_8_legacy_indexes_are_preserved_and_never_adopted() {
             fs::read(linked.join(".scout/manifest.json")).unwrap(),
             root_before
         );
+
+        fs::remove_file(&legacy).unwrap();
+        let map = f.run_in(&linked, &["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        let stderr = fixture::stderr_of(&map);
+        assert!(stderr.contains("retired Git manifests"), "{stderr}");
+        assert!(!stderr.contains(".git/scout/manifest.json"), "{stderr}");
+
+        fs::remove_file(linked.join(".scout/manifest.json")).unwrap();
+        let map = f.run_in(&linked, &["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        let stderr = fixture::stderr_of(&map);
+        assert!(!stderr.contains("retired Git manifests"), "{stderr}");
     });
 }
 
@@ -190,7 +248,7 @@ fn worktree_index_ac_4_admitted_compiler_facts_and_status_are_local() {
             .unwrap(),
         )
         .unwrap();
-        candidate["sourceSnapshot"]["headSha"] = head.into();
+        candidate["sourceSnapshot"]["headSha"] = head.clone().into();
         let input = f.base.join("candidate.json");
         fs::write(&input, serde_json::to_vec(&candidate).unwrap()).unwrap();
         let imported = f.run_in(
@@ -210,5 +268,65 @@ fn worktree_index_ac_4_admitted_compiler_facts_and_status_are_local() {
             String::from_utf8_lossy(&main.stdout).contains("coverage: syntax-only"),
             "{main:?}"
         );
+
+        let artifact = devscout_rs::graph::compiler_facts_json_path(&linked).unwrap();
+        let before = fs::read(&artifact).unwrap();
+        let tree = fixture::git(&linked, &["rev-parse", "HEAD^{tree}"]);
+        let next = fixture::git(&linked, &["commit-tree", &tree, "-p", &head, "-m", "next"]);
+        let refused = import_while_claimed(
+            &f,
+            &linked,
+            &["compiler-facts", "import", input.to_str().unwrap()],
+            || {
+                fixture::git(&linked, &["update-ref", "HEAD", &next, &head]);
+            },
+        );
+        assert!(!refused.status.success(), "{refused:?}");
+        assert!(
+            String::from_utf8_lossy(&refused.stdout).contains("source-snapshot-mismatch"),
+            "{refused:?}"
+        );
+        assert_eq!(fs::read(&artifact).unwrap(), before);
     });
+}
+
+fn import_while_claimed(
+    f: &Fixture,
+    root: &Path,
+    args: &[&str],
+    while_blocked: impl FnOnce(),
+) -> Output {
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(support::store(root).join("map.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let log = f.base.join("claim-stderr");
+    let mut child = f
+        .devscout_in(root)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let stderr = fs::read_to_string(&log).unwrap();
+        if stderr.contains("waiting for another map of this worktree") {
+            break;
+        }
+        assert!(child.try_wait().unwrap().is_none(), "{args:?}: {stderr}");
+        assert!(Instant::now() < deadline, "claim wait timed out: {stderr}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    while_blocked();
+    drop(lock);
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "import timed out: {args:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.wait_with_output().unwrap()
 }
