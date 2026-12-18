@@ -77,6 +77,8 @@ A successful `git worktree remove` immediately removes that worktree's complete 
 
 Upgrades do not adopt or delete the old common-directory index or a Git root's legacy `.scout/manifest.json`. A worktree without its new local index starts unmapped. Remap each worktree and regenerate or re-import its compiler facts and imported edges. Legacy bytes remain available for rollback; see [Upgrading](../guides/upgrading.md). Common telemetry and the private Git-status cache keep their existing locations, and hook SQLite stores remain per-root under `.scout`.
 
+In Git checkouts, map and find use the worktree-local manifest. When map detects `<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one notice listing the paths it found. Those retired files can retain settings excerpts from an older release. Delete the listed files to remove the stored excerpts. Outside Git, `<root>/.scout/manifest.json` is the active manifest and map refreshes its settings purposes.
+
 Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location is ignored when it is not already tracked.
 
 The compiler-fact artifact is described in [Compiler facts](../guides/compiler-facts.md), and the imported cross-repo edge set that `import-edges` writes beside the graph in [Cross-repo impact](../guides/cross-repo-impact.md).

@@ -1096,6 +1096,14 @@ compatible fragments. Numeric fragment generation remains 65.
          telemetry and the private Git-status cache keep their existing locations, and hook \
          SQLite stores remain per-root under `.scout`.\n\n",
     );
+    page.push_str(
+        "In Git checkouts, map and find use the worktree-local manifest. When map detects \
+         `<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one \
+         notice listing the paths it found. Those retired files can retain settings excerpts \
+         from an older release. Delete the listed files to remove the stored excerpts. Outside \
+         Git, `<root>/.scout/manifest.json` is the active manifest and map refreshes its settings \
+         purposes.\n\n",
+    );
     page.push_str(&format!(
         "Outside a git repository the same tree is written to `<root>/{}/` instead. `devscout \
          init` also adds that directory to the repository's local exclude file so the legacy \

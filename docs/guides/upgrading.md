@@ -15,6 +15,12 @@ there is no automatic migration or legacy deletion. To roll back, switch binarie
 worktree you use and re-import your preserved attachment inputs. The old binary again uses its
 shared last-mapper index. Avoid running old and new binaries concurrently against one store.
 
+In Git checkouts, map and find use the worktree-local manifest. When map detects
+`<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one
+notice listing the paths it found. Those retired files can retain settings excerpts from an
+older release. Delete the listed files to remove the stored excerpts. Outside Git,
+`<root>/.scout/manifest.json` is the active manifest and map refreshes its settings purposes.
+
 Successful `git worktree remove` reclaims the new index immediately. If you delete a checkout
 folder manually, the next map in a surviving worktree reclaims its orphan index. Locked entries,
 unreadable metadata and busy indexes are retained. See [Storage](../reference/storage.md).

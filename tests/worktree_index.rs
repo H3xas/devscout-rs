@@ -152,7 +152,21 @@ fn worktree_index_ac_8_legacy_indexes_are_preserved_and_never_adopted() {
         assert!(devscout_rs::manifest::read_manifest(&linked)
             .unwrap()
             .is_none());
-        support::map(&f, &linked, ".");
+        let map = f.run_in(&linked, &["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        let stderr = fixture::stderr_of(&map);
+        let notices: Vec<_> = stderr
+            .lines()
+            .filter(|line| line.contains("retired Git manifests"))
+            .collect();
+        assert!(
+            matches!(notices.as_slice(), [notice]
+            if notice.contains(".scout/manifest.json")
+                && notice.contains(".git/scout/manifest.json")
+                && notice.contains("Delete these files")
+                && !notice.contains("{legacy")),
+            "{stderr}"
+        );
         assert!(f.run_in(&linked, &["export"]).status.success());
         assert_eq!(fs::read(&legacy).unwrap(), before);
         assert_eq!(

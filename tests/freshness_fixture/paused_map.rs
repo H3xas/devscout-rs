@@ -3,7 +3,7 @@
 //!
 //! Only the mapper sees the shim: it alone gets the shim directory first on its
 //! `PATH`, so every query the test runs reaches the real Git. The shim holds the
-//! first call of the named subcommand until the test writes a release file, and
+//! selected call of the named subcommand until the test writes a release file, and
 //! gives up on its own after about a minute, so a broken build fails its test
 //! instead of hanging the suite.
 
@@ -37,8 +37,18 @@ impl PausedMap {
     /// Starts `devscout map .` in the fixture, with its first `subcommand` call
     /// held by the shim.
     pub fn start(fx: &Fixture, subcommand: &str, after: AfterRelease) -> PausedMap {
-        let dir = super::test_process::claim_dir(fx.base.join("paused-map"));
-        write_shim(&dir, subcommand, after);
+        Self::at_call(fx, ".", subcommand, 1, after)
+    }
+
+    pub fn at_call(
+        fx: &Fixture,
+        scope: &str,
+        subcommand: &str,
+        call: usize,
+        after: AfterRelease,
+    ) -> PausedMap {
+        let dir = super::test_process::fresh_dir("scout-paused-map");
+        write_shim(&dir, subcommand, call, after);
         let path = format!(
             "{}:{}",
             dir.display(),
@@ -46,7 +56,8 @@ impl PausedMap {
         );
         let child = fx
             .devscout_in(&fx.root)
-            .args(["map", "."])
+            .lease(&dir)
+            .args(["map", scope])
             .env("PATH", path)
             .stdin(Stdio::null())
             .stdout(File::create(dir.join("map.stdout")).expect("create map stdout"))
@@ -178,16 +189,15 @@ fn real_git() -> PathBuf {
         .expect("git must be on PATH")
 }
 
-fn write_shim(dir: &Path, subcommand: &str, after: AfterRelease) {
+fn write_shim(dir: &Path, subcommand: &str, call: usize, after: AfterRelease) {
     let real = real_git().display().to_string();
     let after = match after {
         AfterRelease::RunGit => "",
         AfterRelease::Fail => "  exit 1\n",
     };
     // The subcommand is the first word that is not an option, skipping the
-    // values of `-C` and `-c`. `mkdir` claims the hold once, so a later call of
-    // the same subcommand runs straight through. The entry file appears by
-    // rename, so the test never sees it half-written.
+    // values of `-C` and `-c`. The entry file appears by rename, so the test
+    // never sees it half-written.
     let script = r#"#!/bin/sh
 sub=
 skip=
@@ -199,7 +209,10 @@ for a in "$@"; do
     *) sub="$a"; break ;;
   esac
 done
-if [ "$sub" = "@SUB@" ] && mkdir "@DIR@/claimed" 2>/dev/null; then
+if [ "$sub" = "@SUB@" ]; then
+  call=1
+  while ! mkdir "@DIR@/call-$call" 2>/dev/null; do call=$((call + 1)); done
+  if [ "$call" -ne @CALL@ ]; then exec "@GIT@" "$@"; fi
   trap 'exec </dev/null >/dev/null 2>/dev/null; : > "@DIR@/finished"' EXIT
   echo $$ > "@DIR@/entered.tmp"
   mv "@DIR@/entered.tmp" "@DIR@/entered"
@@ -215,6 +228,7 @@ fi
 exec "@GIT@" "$@"
 "#
     .replace("@SUB@", subcommand)
+    .replace("@CALL@", &call.to_string())
     .replace("@DIR@", &dir.display().to_string())
     .replace("@AFTER@", after)
     .replace("@GIT@", &real);
