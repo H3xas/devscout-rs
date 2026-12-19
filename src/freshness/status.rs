@@ -168,7 +168,7 @@ pub(super) fn shared_status_paths(
 ) -> Result<StatusPaths, StatusError> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
-        .arg(root)
+        .arg(crate::repo::git_path(root).as_os_str())
         .args(["--no-optional-locks", "status"])
         .args(STATUS_ARGS);
     for p in pathspecs {
@@ -210,19 +210,23 @@ pub(super) fn parse_status(
         if record.len() < 4 || record[2] != b' ' {
             return Err(StatusError::GitUnavailable);
         }
-        crate::repo_path::RepoPath::from_bytes(&record[3..])
-            .map_err(|_| StatusError::GitUnavailable)?;
-        match std::str::from_utf8(&record[3..]) {
+        let path = if record.starts_with(b"?? ") {
+            record[3..].strip_suffix(b"/").unwrap_or(&record[3..])
+        } else {
+            &record[3..]
+        };
+        crate::repo_path::RepoPath::from_bytes(path).map_err(|_| StatusError::GitUnavailable)?;
+        match std::str::from_utf8(path) {
             Ok(path) => {
                 paths.utf8.insert(path.to_string());
             }
             Err(_) => {
-                let native = crate::repo_path::RepoPath::from_bytes(&record[3..])
+                let native = crate::repo_path::RepoPath::from_bytes(path)
                     .map_err(|_| StatusError::GitUnavailable)?;
                 paths.native.insert(native.key());
                 paths
                     .lossy
-                    .insert(String::from_utf8_lossy(&record[3..]).into_owned());
+                    .insert(String::from_utf8_lossy(path).into_owned());
             }
         }
     }
@@ -624,6 +628,16 @@ mod tests {
             refused(b"?? caf\xe9.cs\0 M a", &[None, Some(10)]);
             refused(b"?? caf\xe9.cs\0\0 M a.cs\0", &[None, Some(10)]);
         })
+    }
+
+    #[test]
+    fn worktree_index_ac_2_git_directory_status_records_remain_well_framed() {
+        assert_eq!(
+            parse_status(b"?? worktrees/nested/\0", None),
+            Ok(status(&["worktrees/nested"]))
+        );
+        refused(b"?? /\0", &CAPS);
+        refused(b" M worktrees/nested/\0", &CAPS);
     }
 
     #[test]

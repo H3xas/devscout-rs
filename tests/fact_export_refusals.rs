@@ -220,18 +220,18 @@ fn fact_export_ac_6_a_stale_index_exports_with_its_label() {
 }
 
 #[test]
-fn fact_export_ac_6_another_worktree_s_index_exports_with_its_label_and_keeps_the_messaging_facts()
-{
+fn fact_export_ac_6_an_unmapped_worktree_does_not_export_foreign_facts() {
     crate::test_process::run_test(None, || {
         let fixture = Fixture::build("csharp");
         let linked = fixture.root.join("linked");
-        fixture.git(&[
+        let add = fixture.git(&[
             "worktree",
             "add",
             "-q",
-            linked.to_str().expect("utf-8 path"),
+            linked.to_str().unwrap(),
             "--detach",
         ]);
+        assert!(add.status.success());
         let out = test_process::devscout_command()
             .args(["export"])
             .current_dir(&linked)
@@ -239,20 +239,11 @@ fn fact_export_ac_6_another_worktree_s_index_exports_with_its_label_and_keeps_th
             .env("SCOUT_REGISTRY", fixture.home.join("repos.json"))
             .env("SCOUT_CONTENT_DB", fixture.home.join("content.db"))
             .output()
-            .expect("devscout must run");
-        assert!(
-            out.status.success(),
-            "another worktree's index still exports"
-        );
-        let text = String::from_utf8(out.stdout).expect("UTF-8");
-        let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let freshness = header_of(&lines)["freshness"].clone();
-        assert_eq!(freshness["state"], "unknown", "{freshness}");
-        assert_eq!(freshness["reason"], "other-worktree", "{freshness}");
-        assert!(
-            !family_lines(&lines, "publish-site").is_empty(),
-            "the messaging facts are keyed to the record's owner, not the reading worktree"
-        );
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("no-index"));
+        assert!(!family_lines(&fixture.lines(), "publish-site").is_empty());
     })
 }
 

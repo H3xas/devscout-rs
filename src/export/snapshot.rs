@@ -71,8 +71,8 @@ pub(crate) fn load_bracketed(
     between: &mut dyn FnMut(&Path),
 ) -> Result<Snapshot, ExportRefusal> {
     let begin = validate::begin(root, invocation_dir);
-    let fragment_identity = ArtifactIdentity::of(&graph::fragments_cache_path(root));
-    let compiler_identity = ArtifactIdentity::of(&graph::compiler_facts_json_path(root));
+    let fragment_identity = ArtifactIdentity::of(&graph::fragments_cache_path(root)?);
+    let compiler_identity = ArtifactIdentity::of(&graph::compiler_facts_json_path(root)?);
     let result = read_snapshot(root, &begin);
     between(root);
     confirm_unchanged(&begin, fragment_identity, compiler_identity)?;
@@ -82,8 +82,8 @@ pub(crate) fn load_bracketed(
 fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, ExportRefusal> {
     let record = published_record(root)?;
     let digests = digest_table(root, &record)?;
-    let graph_path = graph::graph_json_path(root);
-    let manifest_path = validate::manifest_artifact_path(root);
+    let graph_path = graph::graph_json_path(root)?;
+    let manifest_path = validate::manifest_artifact_path(root)?;
     let expected_graph = record.artifacts.graph.ok_or_else(|| {
         ExportRefusal::ArtifactMissing(format!("the index certifies no {}", layout::GRAPH_FILE))
     })?;
@@ -185,7 +185,7 @@ fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, Expor
 fn published_record(root: &Path) -> Result<Record, ExportRefusal> {
     match record::read_record(root) {
         RecordState::Published(record) => Ok(*record),
-        RecordState::Missing => Err(if graph::graph_json_path(root).is_file() {
+        RecordState::Missing => Err(if graph::graph_json_path(root)?.is_file() {
             ExportRefusal::NoIndexState(format!(
                 "a {} is here with no published index record",
                 layout::GRAPH_FILE
@@ -280,7 +280,7 @@ fn classify_test_files(
 }
 
 fn read_compiler_facts(root: &Path) -> Result<Option<String>, ExportRefusal> {
-    match fs::read(graph::compiler_facts_json_path(root)) {
+    match fs::read(graph::compiler_facts_json_path(root)?) {
         Ok(bytes) => Ok(Some(format!("sha256:{}", record::sha256_hex(&bytes)))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(ExportRefusal::ArtifactUnreadable(
@@ -298,8 +298,8 @@ fn confirm_unchanged(
 ) -> Result<(), ExportRefusal> {
     let root = begin.root();
     if begin.observed_change()
-        || ArtifactIdentity::of(&graph::fragments_cache_path(root)) != fragment_identity
-        || ArtifactIdentity::of(&graph::compiler_facts_json_path(root)) != compiler_identity
+        || ArtifactIdentity::of(&graph::fragments_cache_path(root)?) != fragment_identity
+        || ArtifactIdentity::of(&graph::compiler_facts_json_path(root)?) != compiler_identity
     {
         return Err(ExportRefusal::IndexChanged(
             "an index artifact changed while the export ran".to_string(),

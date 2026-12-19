@@ -25,8 +25,8 @@ pub fn compiler_facts_file_name() -> String {
 }
 
 /// Path to the compiler-facts artifact for `root`, beside `graph.json`.
-pub fn compiler_facts_json_path(root: &Path) -> PathBuf {
-    graph_json_path(root).with_file_name(compiler_facts_file_name())
+pub fn compiler_facts_json_path(root: &Path) -> std::io::Result<PathBuf> {
+    Ok(graph_json_path(root)?.with_file_name(compiler_facts_file_name()))
 }
 
 /// Removes every superseded compiler-facts generation for `root`. Called
@@ -34,6 +34,8 @@ pub fn compiler_facts_json_path(root: &Path) -> PathBuf {
 /// [`SUPERSEDED_COMPILER_FACTS_FILES`] is empty at contract version 1.
 pub fn remove_superseded_compiler_facts(root: &Path) {
     for name in SUPERSEDED_COMPILER_FACTS_FILES {
-        let _ = fs::remove_file(graph_json_path(root).with_file_name(name));
+        if let Ok(path) = graph_json_path(root) {
+            let _ = fs::remove_file(path.with_file_name(name));
+        }
     }
 }

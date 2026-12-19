@@ -83,7 +83,7 @@ fn using_comment_extras_ac_5_a_prior_generation_cache_is_re_extracted() {
         let stale = payload_with_the_lost_alias();
 
         let warm = temp_dir("using-comment-extras-warm-v54-cache");
-        fs::create_dir_all(graph_dir(&warm)).unwrap();
+        fs::create_dir_all(graph_dir(&warm).unwrap()).unwrap();
         plant_cache_pair(&warm, &stale, index, "-v54");
         let warm_graph = rebuild(&warm);
         assert_eq!(
@@ -91,10 +91,13 @@ fn using_comment_extras_ac_5_a_prior_generation_cache_is_re_extracted() {
             vec!["App.Widgets.Widget"],
             "the v54 payload is not read, so this run re-parses the source and keeps the alias"
         );
-        assert!(!graph_dir(&warm).join("fragments-v54.json").exists());
+        assert!(!graph_dir(&warm)
+            .unwrap()
+            .join("fragments-v54.json")
+            .exists());
 
         let cold = temp_dir("using-comment-extras-cold-cache");
-        fs::create_dir_all(graph_dir(&cold)).unwrap();
+        fs::create_dir_all(graph_dir(&cold).unwrap()).unwrap();
         assert_eq!(
             type_targets(&warm_graph),
             type_targets(&rebuild(&cold)),
@@ -104,7 +107,7 @@ fn using_comment_extras_ac_5_a_prior_generation_cache_is_re_extracted() {
         // The same payload at the current generation is reused on its matching
         // mtime, so this half fails the moment the generation move is reverted.
         let reused = temp_dir("using-comment-extras-current-generation-cache");
-        fs::create_dir_all(graph_dir(&reused)).unwrap();
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
         plant_cache_pair(&reused, &stale, index, "-v65");
         assert!(
             type_targets(&rebuild(&reused)).is_empty(),

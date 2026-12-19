@@ -214,8 +214,8 @@ pub fn parse_imported_edges(bytes: &[u8], mapped_repo: &str) -> Result<ImportedE
 
 /// Path to the imported-edges artifact for `root`, beside `graph.json` under
 /// the same graph directory.
-pub fn imported_edges_json_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::IMPORTED_EDGES_FILE)
+pub fn imported_edges_json_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::IMPORTED_EDGES_FILE))
 }
 
 /// Reads the imported-edges artifact for `root`, or `None` when absent or
@@ -225,7 +225,7 @@ pub fn imported_edges_json_path(root: &Path) -> PathBuf {
 /// artifact is auxiliary and its absence is the ordinary "no import
 /// configured" state, not an error.
 pub fn read_imported_edges(root: &Path) -> Option<ImportedEdges> {
-    let text = fs::read_to_string(imported_edges_json_path(root)).ok()?;
+    let text = fs::read_to_string(imported_edges_json_path(root).ok()?).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -235,5 +235,7 @@ pub fn read_imported_edges(root: &Path) -> Option<ImportedEdges> {
 /// [`parse_imported_edges`] returns `Ok`, always as a wholesale replace --
 /// there is no merge with whatever this file already held.
 pub fn write_imported_edges(root: &Path, data: &ImportedEdges) -> io::Result<()> {
-    atomic_write_json(&imported_edges_json_path(root), data)
+    let store = crate::index_store::IndexStore::resolve(root)?;
+    let _claim = crate::index_store::claim::Claim::acquire(&store)?;
+    atomic_write_json(&imported_edges_json_path(root)?, data)
 }

@@ -27,11 +27,11 @@ fn command(owner: &Path) -> Command {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", NULL)
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .current_dir(owner)
+        .current_dir(crate::repo::git_path(owner).as_ref())
         .args(["--no-optional-locks", "--literal-pathspecs", "--git-dir"])
-        .arg(owner.join(".git"))
+        .arg(crate::repo::git_path(&owner.join(".git")).as_os_str())
         .arg("--work-tree")
-        .arg(owner)
+        .arg(crate::repo::git_path(owner).as_os_str())
         .args([
             "-c",
             "core.fsmonitor=false",

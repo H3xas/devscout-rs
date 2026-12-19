@@ -296,13 +296,13 @@ fn a_truncated_republish_leaves_the_previously_admitted_artifact_byte_identical(
         let expected = valid_expectations();
         let good = bytes(&valid_candidate());
         admit_and_publish(&dir, &good, &expected).unwrap();
-        let before = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let before = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
 
         let truncated = &good[..good.len() * 2 / 3];
         let err = admit_and_publish(&dir, truncated, &expected).unwrap_err();
         assert!(matches!(err, PublishError::Refused(_)));
 
-        let after = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let after = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
         assert_eq!(
             before, after,
             "a truncated candidate must never replace the previously admitted artifact"
@@ -336,7 +336,7 @@ fn admit_and_publish_writes_the_original_candidate_bytes_verbatim() {
         let candidate = bytes(&valid_candidate());
         let expected = valid_expectations();
         admit_and_publish(&dir, &candidate, &expected).unwrap();
-        let written = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let written = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
         assert_eq!(
             written, candidate,
             "published bytes must be the original candidate, unchanged"
@@ -351,7 +351,7 @@ fn a_refused_republish_leaves_the_previously_admitted_artifact_byte_identical() 
         let expected = valid_expectations();
         let good = bytes(&valid_candidate());
         admit_and_publish(&dir, &good, &expected).unwrap();
-        let before = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let before = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
 
         let mut bad_candidate = valid_candidate();
         bad_candidate["producer"]["engineRevision"] = json!("bogus");
@@ -362,17 +362,18 @@ fn a_refused_republish_leaves_the_previously_admitted_artifact_byte_identical() 
             PublishError::Refused(RefusalReason::EngineRevisionMismatch)
         ));
 
-        let after = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let after = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
         assert_eq!(
             before, after,
             "a refusal must never touch the previously admitted artifact"
         );
 
-        let leftover: Vec<_> = fs::read_dir(compiler_facts_json_path(&dir).parent().unwrap())
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
-            .collect();
+        let leftover: Vec<_> =
+            fs::read_dir(compiler_facts_json_path(&dir).unwrap().parent().unwrap())
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+                .collect();
         assert!(
             leftover.is_empty(),
             "no tmp file should remain: {leftover:?}"
@@ -506,7 +507,7 @@ fn every_new_occurrence_refusal_class_leaves_the_previously_admitted_artifact_by
         let expected = valid_expectations();
         let good = bytes(&valid_candidate());
         admit_and_publish(&dir, &good, &expected).unwrap();
-        let before = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let before = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
 
         let compilations = valid_compilations();
         let unknown_identity = json!({"projectPath": "Other.csproj", "projectName": "Other", "requestedTfm": "net9.0"});
@@ -518,7 +519,7 @@ fn every_new_occurrence_refusal_class_leaves_the_previously_admitted_artifact_by
             PublishError::Refused(RefusalReason::OccurrenceCompilationUnknown)
         ));
 
-        let after = fs::read(compiler_facts_json_path(&dir)).unwrap();
+        let after = fs::read(compiler_facts_json_path(&dir).unwrap()).unwrap();
         assert_eq!(
             before, after,
             "a refused occurrence payload must never replace the artifact"

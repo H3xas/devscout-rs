@@ -164,7 +164,10 @@ pub(crate) fn record_inputs(
 /// that an earlier release wrote rebuilds once. A sidecar that cannot be read
 /// differs.
 pub(crate) fn sidecar_differs(root: &Path, inputs: &TsInputs) -> bool {
-    match fs::read(ts_inputs_path(root)) {
+    let Ok(path) = ts_inputs_path(root) else {
+        return true;
+    };
+    match fs::read(path) {
         Ok(bytes) => {
             inputs.is_empty() || serde_json::to_vec(inputs).map_or(true, |fresh| fresh != bytes)
         }
@@ -179,7 +182,7 @@ pub(crate) fn write_sidecar(root: &Path, inputs: Option<&TsInputs>) -> io::Resul
     let Some(inputs) = inputs else {
         return Ok(());
     };
-    let path = ts_inputs_path(root);
+    let path = ts_inputs_path(root)?;
     if !inputs.is_empty() {
         return atomic_write_json(&path, inputs);
     }

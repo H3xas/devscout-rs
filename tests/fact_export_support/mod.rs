@@ -175,7 +175,7 @@ impl Fixture {
     /// read-only assertion. The telemetry log is left out: it is written by the
     /// harness, not by the index.
     pub fn state_snapshot(&self) -> BTreeMap<String, String> {
-        let state = git_common_dir(&self.root).join("scout");
+        let state = git_admin_dir(&self.root).join("scout/index");
         let mut files = BTreeMap::new();
         walk(&state, &state, &mut files);
         files
@@ -183,11 +183,11 @@ impl Fixture {
 
     /// The repository's artifact directory: every generation and sidecar.
     pub fn state_dir(&self) -> PathBuf {
-        git_common_dir(&self.root).join("scout")
+        git_admin_dir(&self.root).join("scout/index")
     }
 
     pub fn graph(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/graph/graph.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/graph/graph.json"))
     }
 
     /// The fragment cache's `entries` object.
@@ -197,30 +197,33 @@ impl Fixture {
     }
 
     pub(crate) fn cache_path(&self) -> PathBuf {
-        let mut found: Vec<PathBuf> = fs::read_dir(git_common_dir(&self.root).join("scout/graph"))
-            .expect("read graph dir")
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.file_name()
-                    .and_then(OsStr::to_str)
-                    .is_some_and(|name| name.starts_with("fragments-v") && name.ends_with(".json"))
-            })
-            .collect();
+        let mut found: Vec<PathBuf> =
+            fs::read_dir(git_admin_dir(&self.root).join("scout/index/graph"))
+                .expect("read graph dir")
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(OsStr::to_str)
+                        .is_some_and(|name| {
+                            name.starts_with("fragments-v") && name.ends_with(".json")
+                        })
+                })
+                .collect();
         found.sort();
         found.into_iter().next().expect("a fragment cache")
     }
 
     pub fn record(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/index-state.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/index-state.json"))
     }
 
     pub fn digests(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/index-digests.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/index-digests.json"))
     }
 
     pub fn state_path(&self) -> PathBuf {
-        git_common_dir(&self.root).join("scout")
+        git_admin_dir(&self.root).join("scout/index")
     }
 }
 
@@ -312,7 +315,7 @@ pub fn array_len(value: &Value, key: &str) -> usize {
     value.get(key).and_then(Value::as_array).map_or(0, Vec::len)
 }
 
-fn git_common_dir(root: &Path) -> PathBuf {
+fn git_admin_dir(root: &Path) -> PathBuf {
     let dot_git = root.join(".git");
     let meta = fs::metadata(&dot_git).expect("the fixture is a git repository");
     if meta.is_dir() {
@@ -324,13 +327,7 @@ fn git_common_dir(root: &Path) -> PathBuf {
         .find_map(|line| line.trim().strip_prefix("gitdir:"))
         .expect("a gitdir line")
         .trim();
-    let dir = root.join(target);
-    let commondir = dir.join("commondir");
-    if !commondir.exists() {
-        return dir;
-    }
-    let rel = fs::read_to_string(&commondir).expect("read commondir");
-    dir.join(rel.trim())
+    root.join(target)
 }
 
 fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {

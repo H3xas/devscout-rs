@@ -7,24 +7,24 @@
 
 ## Where it stores things
 
-Inside a git repository, artifacts live under the git common directory, so they never show up as untracked files. The index belongs to one worktree at a time — the worktree that last ran `map` there, named by its Git administrative directory:
+Inside a Git repository, each worktree keeps its own index under its canonical Git administrative directory. These files never show up as untracked source files. The main checkout uses `.git/scout/index/`; a linked checkout uses its own `<git-common-dir>/worktrees/<entry>/scout/index/`:
 
 ```text
-<git-common-dir>/scout/manifest.json                   file -> purpose + symbol index
-<git-common-dir>/scout/index-state.json                the freshness record: owner, generation, indexed HEAD, content digests, and the identities of the two artifacts
-<git-common-dir>/scout/index-digests.json              per-file content digest for every indexed file, for this generation
-<git-common-dir>/scout/map.lock                        the lock a `map` holds while it publishes
-<git-common-dir>/scout/status-index/                   the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a read of that worktree holds. A read also removes the files of a worktree that is gone. devscout remakes them, so you can delete them, but only while no devscout process runs
-<git-common-dir>/scout/graph/graph.json                definitions, edges, and project units
-<git-common-dir>/scout/graph/fragments-v65.json        per-file extraction cache (incremental map), stamped with its owning worktree
-<git-common-dir>/scout/graph/fragments-index-v65.json  the fragment cache's own index of what it holds
-<git-common-dir>/scout/graph/project-units.json        csproj staleness sidecar (present only with a project model)
-<git-common-dir>/scout/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
-<git-common-dir>/scout/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
-<git-common-dir>/scout/graph/ts-inputs.json            TypeScript configuration-input staleness sidecar (present only when TypeScript resolution read a configuration file)
-<git-common-dir>/scout/graph/imported-edges.json       the imported cross-repo edge set `import-edges` writes
-<git-common-dir>/scout/graph/compiler-facts-v1.json    optional versioned compiler-fact artifact; absent unless `compiler-facts run|import` has admitted one
-<git-common-dir>/scout/log/queries.jsonl               query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)
+<git-admin-dir>/scout/index/manifest.json                   file -> purpose + symbol index
+<git-admin-dir>/scout/index/index-state.json                the freshness record: owner, generation, indexed HEAD, content digests, and the identities of the two artifacts
+<git-admin-dir>/scout/index/index-digests.json              per-file content digest for every indexed file, for this generation
+<git-admin-dir>/scout/index/map.lock                        the lock a `map` holds while it publishes
+<git-common-dir>/scout/status-index/                        the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a read of that worktree holds. A read also removes the files of a worktree that is gone. devscout remakes them, so you can delete them, but only while no devscout process runs
+<git-admin-dir>/scout/index/graph/graph.json                definitions, edges, and project units
+<git-admin-dir>/scout/index/graph/fragments-v65.json        per-file extraction cache (incremental map), stamped with its owning worktree
+<git-admin-dir>/scout/index/graph/fragments-index-v65.json  the fragment cache's own index of what it holds
+<git-admin-dir>/scout/index/graph/project-units.json        csproj staleness sidecar (present only with a project model)
+<git-admin-dir>/scout/index/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
+<git-admin-dir>/scout/index/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
+<git-admin-dir>/scout/index/graph/ts-inputs.json            TypeScript configuration-input staleness sidecar (present only when TypeScript resolution read a configuration file)
+<git-admin-dir>/scout/index/graph/imported-edges.json       the imported cross-repo edge set `import-edges` writes
+<git-admin-dir>/scout/index/graph/compiler-facts-v1.json    optional versioned compiler-fact artifact; absent unless `compiler-facts run|import` has admitted one
+<git-common-dir>/scout/log/queries.jsonl                    query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)
 ```
 
 Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v65.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
@@ -69,9 +69,15 @@ Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal c
 
 ## One owner per index
 
-The paths above are shared by every linked worktree of a repository, but the index is not. A `map` records the worktree that produced it, and a query asked from any other worktree reports `unknown` with reason `other-worktree` rather than an answer labelled `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one worktree also reuses no extracted fragment another worktree wrote: the fragment cache carries its owner too. Nested worktrees resolve to themselves and are excluded from the outer map, while sharing the index owned by the last mapper.
+Mapping one worktree changes none of another worktree's indexed answers or line spans. Run `devscout map .` or the intended registered scopes separately in each worktree, including nested worktrees. Nested roots are excluded from the outer map. Fragment caches are reused only within their owning worktree; fragments are never shared across worktrees. A copied foreign-owner artifact remains uncertifiable.
 
-The freshness record is written by atomic rename and before that is preceded by an in-progress marker, so a query racing a `map` — or reading after a crash — sees the previous generation intact or a run in flight, never a half-written pair. A `map` holds the lock above for the whole run, so two maps of one repository serialize instead of interleaving. The record is local to the repository; nothing about it is transmitted anywhere.
+A map holds its own worktree's publication lock for the whole run. Same-worktree maps serialize; maps in different live worktrees progress independently. The in-progress marker precedes input reads, and the certifying record is published last. A query racing a map or following an interrupted map never certifies an unfinished generation. Attachment publication uses the same local lock.
+
+A successful `git worktree remove` immediately removes that worktree's complete index with its administrative directory. After a checkout folder is deleted by hand, the next map in a surviving worktree sweeps its orphan index. Queries, hooks and exports do not perform that scan. Locked entries, unreadable or malformed metadata and busy indexes are retained; a later map can retry a busy index. Cleanup removes only the recognized index namespace, preserving Git metadata and other stores. Malformed metadata at the selected root refuses with `unreadable worktree metadata`.
+
+Upgrades do not adopt or delete the old common-directory index or a Git root's legacy `.scout/manifest.json`. A worktree without its new local index starts unmapped. Remap each worktree and regenerate or re-import its compiler facts and imported edges. Legacy bytes remain available for rollback; see [Upgrading](../guides/upgrading.md). Common telemetry and the private Git-status cache keep their existing locations, and hook SQLite stores remain per-root under `.scout`.
+
+In Git checkouts, map and find use the worktree-local manifest. When map detects `<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one notice listing the paths it found. Those retired files can retain settings excerpts from an older release. Delete the listed files to remove the stored excerpts. Outside Git, `<root>/.scout/manifest.json` is the active manifest and map refreshes its settings purposes.
 
 Outside a git repository the same tree is written to `<root>/.scout/` instead. `devscout init` also adds that directory to the repository's local exclude file so the legacy location is ignored when it is not already tracked.
 

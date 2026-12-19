@@ -35,8 +35,8 @@ impl Fixture {
 
     fn paths(&self) -> [PathBuf; 2] {
         [
-            graph::fragments_cache_path(&self.0),
-            crate::graph::fragments_index_path(&self.0),
+            graph::fragments_cache_path(&self.0).unwrap(),
+            crate::graph::fragments_index_path(&self.0).unwrap(),
         ]
     }
 
@@ -44,7 +44,7 @@ impl Fixture {
         let pair = graph::read_fragment_pair(&self.0);
         assert!(pair.usable);
         assert_eq!(pair.index.len(), 5);
-        let graph_text = fs::read_to_string(graph::graph_json_path(&self.0)).unwrap();
+        let graph_text = fs::read_to_string(graph::graph_json_path(&self.0).unwrap()).unwrap();
         for name in ["Apple", "Basket", "View", "Crate"] {
             assert!(graph_text.contains(name), "missing {name}");
         }
@@ -289,7 +289,8 @@ impl RecoveryFixture {
     fn assert_complete(&self) {
         let root = &self.files.0;
         let graph: serde_json::Value =
-            serde_json::from_slice(&fs::read(graph::graph_json_path(root)).unwrap()).unwrap();
+            serde_json::from_slice(&fs::read(graph::graph_json_path(root).unwrap()).unwrap())
+                .unwrap();
         let mut names: Vec<_> = graph["defs"]
             .as_array()
             .unwrap()
@@ -322,7 +323,7 @@ impl RecoveryFixture {
         damage(&payload);
         assert_eq!(fs::read(&index).unwrap(), index_bytes);
         assert!(!graph::read_fragment_pair(root).usable);
-        fs::remove_file(graph::graph_json_path(root)).unwrap();
+        fs::remove_file(graph::graph_json_path(root).unwrap()).unwrap();
         let (report, calls) = self.files.map();
         assert!(report.graph_rebuilt);
         assert_eq!(calls, 1);
@@ -404,14 +405,14 @@ fn fragment_recovery_ac_6_map_rejects_missing_fragment_and_retries() {
         ));
         fs::write(f.files.paths()[0].clone(), b"{").unwrap();
         let paths = [
-            graph::graph_json_path(root),
+            graph::graph_json_path(root).unwrap(),
             f.files.paths()[0].clone(),
             f.files.paths()[1].clone(),
-            freshness::record::digest_path(root),
-            graph::project_units_path(root),
-            graph::rust_crates_path(root),
-            graph::transport_inputs_path(root),
-            graph::ts_inputs_path(root),
+            freshness::record::digest_path(root).unwrap(),
+            graph::project_units_path(root).unwrap(),
+            graph::rust_crates_path(root).unwrap(),
+            graph::transport_inputs_path(root).unwrap(),
+            graph::ts_inputs_path(root).unwrap(),
         ];
         let before: Vec<_> = paths.iter().map(|path| fs::read(path).ok()).collect();
         let calls = AtomicUsize::new(0);

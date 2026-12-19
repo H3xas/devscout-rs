@@ -394,7 +394,7 @@ fn inherited_git_env_ac_4_the_binary_under_test_reads_its_fixture() {
             "the fixture shares the decoy head"
         );
 
-        let graph_path = devscout_rs::graph::graph_json_path(&fixture);
+        let graph_path = devscout_rs::graph::graph_json_path(&fixture).unwrap();
         let graph: Value =
             serde_json::from_slice(&fs::read(&graph_path).expect("read the persisted graph"))
                 .expect("the graph is JSON");

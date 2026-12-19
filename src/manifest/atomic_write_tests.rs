@@ -11,7 +11,7 @@ fn temp_dir(label: &str) -> crate::test_process::TestPath {
 }
 
 fn candidates(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let path = manifest_path(root);
+    let path = manifest_path(root).unwrap();
     let dir = path
         .parent()
         .expect("the manifest has a parent")
@@ -107,7 +107,7 @@ fn atomic_write_ac_5_write_manifest_keeps_pretty_json_without_a_trailing_newline
 
         write_manifest(&root, &value).unwrap();
 
-        let path = manifest_path(&root);
+        let path = manifest_path(&root).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"{\n  \"a\": \"1\"\n}");
     })
 }
@@ -118,7 +118,6 @@ fn settings_manifest_ac_6_one_atomic_replace_per_destination() {
     crate::test_process::run_test(None, || {
         for git_root in [false, true] {
             let root = temp_dir("manifest-destination");
-            let legacy = legacy_manifest_path(&root);
             if git_root {
                 let init = crate::test_process::git_command()
                     .args(["init", "-q"])
@@ -134,8 +133,6 @@ fn settings_manifest_ac_6_one_atomic_replace_per_destination() {
                     ]),
                 )
                 .unwrap();
-                fs::create_dir_all(legacy.parent().unwrap()).unwrap();
-                plant_symlink(&legacy, &manifest_path(&root));
             }
             fs::write(root.join("appsettings.json"), "{}").unwrap();
             let (result, names) =
@@ -150,11 +147,7 @@ fn settings_manifest_ac_6_one_atomic_replace_per_destination() {
                 })
                 .count();
             assert_eq!(publications, 1);
-            assert_eq!(
-                fs::read(&legacy).unwrap(),
-                fs::read(manifest_path(&root)).unwrap()
-            );
-            assert!(fs::read_to_string(&legacy)
+            assert!(fs::read_to_string(manifest_path(&root).unwrap())
                 .unwrap()
                 .contains("Application settings"));
         }

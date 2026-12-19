@@ -182,8 +182,7 @@ fn map_in_progress_ac_3_a_killed_map_keeps_the_marker_until_a_later_map() {
 
 mod test_process;
 
-const SHARED_MANIFEST: &str = ".git/scout/manifest.json";
-const LOCAL_MANIFEST: &str = ".scout/manifest.json";
+const GIT_MANIFEST: &str = ".git/scout/index/manifest.json";
 const CURATED: &str = "Manually maintained interface overview";
 const SETTINGS: &[(&str, &str, &str)] = &[
     (
@@ -271,74 +270,44 @@ fn assert_settings_rows(manifest: &serde_json::Value, include_other: bool) {
     assert_eq!(manifest["path_encoding"], "unix-hex-v1");
 }
 
-fn contaminate_manifests(fx: &Fixture) -> (serde_json::Value, serde_json::Value) {
+fn contaminate_manifest(fx: &Fixture) -> serde_json::Value {
     use serde_json::json;
 
-    let mut shared = read_json(&fx.root.join(SHARED_MANIFEST));
+    let mut manifest = read_json(&fx.root.join(GIT_MANIFEST));
     for &(path, contents, _) in SETTINGS {
-        shared["entries"][path]["purpose"] = json!(contents);
-        shared["entries"][path]["source"] = json!("agent");
-        shared["entries"][path]["metadata"] = json!("retained");
+        manifest["entries"][path]["purpose"] = json!(contents);
+        manifest["entries"][path]["source"] = json!("agent");
+        manifest["entries"][path]["metadata"] = json!("retained");
     }
-    shared["entries"]["src/IWidget.cs"]["purpose"] = json!(CURATED);
-    shared["entries"]["src/IWidget.cs"]["source"] = json!("agent");
-    let mut local = shared.clone();
-    local["entries"]["src/IWidget.cs"]["purpose"] = json!("Local interface overview");
-    local["entries"]["local/appsettings.json"] = json!({
-        "purpose": SETTINGS[0].1,
-        "mtime": 7,
-        "source": "agent",
-        "annotation": "keep local metadata"
-    });
-    local["local_metadata"] = json!(["keep", "order"]);
+    manifest["entries"]["src/IWidget.cs"]["purpose"] = json!(CURATED);
+    manifest["entries"]["src/IWidget.cs"]["source"] = json!("agent");
+    write_certified_manifest(fx, &manifest);
+    manifest
+}
 
-    fx.write(SHARED_MANIFEST, &shared.to_string());
-    fx.write(LOCAL_MANIFEST, &local.to_string());
+fn write_certified_manifest(fx: &Fixture, manifest: &serde_json::Value) {
+    fx.write(GIT_MANIFEST, &manifest.to_string());
     let mut record = fx.record();
-    record["artifacts"]["manifest"] = json!(devscout_rs::freshness::record::ArtifactIdentity::of(
-        &fx.root.join(SHARED_MANIFEST)
-    ));
+    record["artifacts"]["manifest"] = serde_json::json!(
+        devscout_rs::freshness::record::ArtifactIdentity::of(&fx.root.join(GIT_MANIFEST))
+    );
     fs::write(fx.record_path(), record.to_string()).unwrap();
-    (shared, local)
 }
 
 fn assert_remap(fx: &Fixture, before: &serde_json::Value, warm: bool) {
-    let shared = read_json(&fx.root.join(SHARED_MANIFEST));
-    let local = read_json(&fx.root.join(LOCAL_MANIFEST));
-    assert_settings_rows(&shared, true);
-    assert_settings_rows(&local, true);
+    let manifest = read_json(&fx.root.join(GIT_MANIFEST));
+    assert_settings_rows(&manifest, true);
     assert_eq!(
-        shared["entries"]["src/IWidget.cs"],
+        manifest["entries"]["src/IWidget.cs"],
         before["entries"]["src/IWidget.cs"]
-    );
-    assert_eq!(
-        shared["entries"]["local/appsettings.json"],
-        serde_json::Value::Null
-    );
-    assert_eq!(
-        local["entries"]["src/IWidget.cs"]["purpose"],
-        "Local interface overview"
-    );
-    assert_eq!(
-        local["local_metadata"],
-        serde_json::json!(["keep", "order"])
-    );
-    assert_eq!(
-        local["entries"]["local/appsettings.json"],
-        serde_json::json!({
-            "purpose": "Application settings",
-            "source": "heuristic",
-            "mtime": 7,
-            "annotation": "keep local metadata"
-        })
     );
     for &(path, _, _) in SETTINGS {
         assert_eq!(
-            shared["entries"][path]["mtime"],
+            manifest["entries"][path]["mtime"],
             before["entries"][path]["mtime"]
         );
         if warm {
-            assert_eq!(shared["entries"][path]["metadata"], "retained", "{path}");
+            assert_eq!(manifest["entries"][path]["metadata"], "retained", "{path}");
         }
     }
 }
@@ -349,7 +318,7 @@ fn settings_manifest_ac_1_fresh_purpose() {
         for scope in [".", "src"] {
             let fx = settings_fixture("settings-fresh");
             run_map(&fx, scope);
-            let manifest = read_json(&fx.root.join(SHARED_MANIFEST));
+            let manifest = read_json(&fx.root.join(GIT_MANIFEST));
             assert_settings_rows(&manifest, scope == ".");
             assert_eq!(
                 manifest["entries"]["src/appsettings.Invalid.json"]["purpose"],
@@ -384,9 +353,9 @@ fn settings_manifest_ac_2_remap_retained_purposes() {
         for (scope, warm) in [(".", true), ("src", true), ("src", false)] {
             let fx = settings_fixture("settings-remap");
             run_map(&fx, ".");
-            let (before, _) = contaminate_manifests(&fx);
+            let before = contaminate_manifest(&fx);
             if !warm {
-                fx.write(".git/scout/graph/graph.json", "{}");
+                fs::write(fx.graph_path(), "{}").unwrap();
             }
             let remap = run_map(&fx, scope);
             assert_remap(&fx, &before, warm);
@@ -427,24 +396,14 @@ fn assert_settings_find(fx: &Fixture, query: &str) {
 #[test]
 fn settings_manifest_ac_3_find_purpose() {
     crate::test_process::run_test(None, || {
-        for legacy_only in [false, true] {
-            let fx = settings_fixture("settings-find");
-            run_map(&fx, ".");
-            let (shared, local) = contaminate_manifests(&fx);
-            if legacy_only {
-                fx.remove(SHARED_MANIFEST);
-            }
+        let fx = settings_fixture("settings-find");
+        run_map(&fx, ".");
+        let before = contaminate_manifest(&fx);
+        assert_settings_find(&fx, "src/appsettings.json");
+        assert_eq!(read_json(&fx.root.join(GIT_MANIFEST)), before);
+        for scope in [".", "src"] {
+            run_map(&fx, scope);
             assert_settings_find(&fx, "src/appsettings.json");
-            if legacy_only {
-                assert!(!fx.root.join(SHARED_MANIFEST).exists());
-            } else {
-                assert_eq!(read_json(&fx.root.join(SHARED_MANIFEST)), shared);
-            }
-            assert_eq!(read_json(&fx.root.join(LOCAL_MANIFEST)), local);
-            for scope in [".", "src"] {
-                run_map(&fx, scope);
-                assert_settings_find(&fx, "src/appsettings.json");
-            }
         }
     })
 }
@@ -456,7 +415,6 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
     const CURATED_SETTINGS: &str = "src/case/AppSettings.json";
     const REUSED_SETTINGS: &str = "src/appsettings.Production.JSON";
     const CARRIED_SETTINGS: &str = "other/AppSettings.Carry.JsOn";
-    const LEGACY_SETTINGS: &str = "local/AppSettings.Legacy.JSON";
     let settings = [
         (CURATED_SETTINGS, SETTINGS[0].1),
         (REUSED_SETTINGS, SETTINGS[1].1),
@@ -475,7 +433,7 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
             fx.commit_all("mixed-case settings");
 
             run_map(&fx, scope);
-            let fresh = read_json(&fx.root.join(SHARED_MANIFEST));
+            let fresh = read_json(&fx.root.join(GIT_MANIFEST));
             let digests = devscout_rs::freshness::record::read_digests(&fx.root).unwrap();
             for (path, contents) in settings {
                 if scope == "." || path.starts_with("src/") {
@@ -500,65 +458,32 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
             }
 
             run_map(&fx, ".");
-            let (mut shared, mut local) = contaminate_manifests(&fx);
+            let mut before = contaminate_manifest(&fx);
             for (path, contents) in settings {
-                shared["entries"][path]["purpose"] = json!(contents);
-                shared["entries"][path]["source"] = json!(if path == CURATED_SETTINGS {
+                before["entries"][path]["purpose"] = json!(contents);
+                before["entries"][path]["source"] = json!(if path == CURATED_SETTINGS {
                     "agent"
                 } else {
                     "heuristic"
                 });
-                shared["entries"][path]["metadata"] = json!("retained");
-                local["entries"][path] = shared["entries"][path].clone();
+                before["entries"][path]["metadata"] = json!("retained");
             }
-            local["entries"][LEGACY_SETTINGS] = json!({
-                "purpose": SETTINGS[3].1,
-                "source": "agent",
-                "mtime": 7,
-                "metadata": "legacy only"
-            });
-            for path in controls {
-                local["entries"][path] = json!({
-                    "purpose": "Ordinary file",
-                    "source": "agent",
-                    "mtime": 9
-                });
-            }
-            fx.write(SHARED_MANIFEST, &shared.to_string());
-            fx.write(LOCAL_MANIFEST, &local.to_string());
+            write_certified_manifest(&fx, &before);
             for (path, _) in settings {
                 assert_settings_find(&fx, path);
             }
 
-            fx.remove(SHARED_MANIFEST);
-            for (path, _) in settings {
-                assert_settings_find(&fx, path);
-            }
-            assert_settings_find(&fx, LEGACY_SETTINGS);
-            assert!(!fx.root.join(SHARED_MANIFEST).exists());
-            assert_eq!(read_json(&fx.root.join(LOCAL_MANIFEST)), local);
-
-            fx.write(SHARED_MANIFEST, &shared.to_string());
-            let mut record = fx.record();
-            record["artifacts"]["manifest"] =
-                json!(devscout_rs::freshness::record::ArtifactIdentity::of(
-                    &fx.root.join(SHARED_MANIFEST)
-                ));
-            fs::write(fx.record_path(), record.to_string()).unwrap();
             let remap = run_map(&fx, scope);
             assert!(stdout_of(&remap).contains("preserved 1 agent purposes"));
-            assert_remap(&fx, &shared, true);
+            assert_remap(&fx, &before, true);
 
-            let updated = read_json(&fx.root.join(SHARED_MANIFEST));
-            let updated_local = read_json(&fx.root.join(LOCAL_MANIFEST));
+            let updated = read_json(&fx.root.join(GIT_MANIFEST));
             let digests = devscout_rs::freshness::record::read_digests(&fx.root).unwrap();
             for (path, contents) in settings {
-                for (before, after) in [(&shared, &updated), (&local, &updated_local)] {
-                    let mut expected = before["entries"][path].clone();
-                    expected["purpose"] = json!("Application settings");
-                    expected["source"] = json!("heuristic");
-                    assert_eq!(after["entries"][path], expected, "{path}");
-                }
+                let mut expected = before["entries"][path].clone();
+                expected["purpose"] = json!("Application settings");
+                expected["source"] = json!("heuristic");
+                assert_eq!(updated["entries"][path], expected, "{path}");
                 if scope == "." || path.starts_with("src/") {
                     assert_eq!(
                         digests.files.get(path),
@@ -570,13 +495,8 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
                 }
                 assert_settings_find(&fx, path);
             }
-            let mut expected = local["entries"][LEGACY_SETTINGS].clone();
-            expected["purpose"] = json!("Application settings");
-            expected["source"] = json!("heuristic");
-            assert_eq!(updated_local["entries"][LEGACY_SETTINGS], expected);
-            assert!(updated["entries"][LEGACY_SETTINGS].is_null());
             for path in controls {
-                assert_eq!(updated_local["entries"][path], local["entries"][path]);
+                assert!(updated["entries"][path].is_null(), "{path}");
             }
             assert_eq!(state_of(&refs_json(&fx)), "fresh");
             fx.write(REUSED_SETTINGS, r#"{"marker":"fictional-change"}"#);
@@ -586,124 +506,27 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
 }
 
 #[test]
-fn settings_manifest_ac_4_unsafe_legacy_refusal() {
-    use std::os::unix::fs::{symlink, PermissionsExt};
-
-    crate::test_process::run_test(None, || {
-        for fault in [
-            "malformed",
-            "encoding",
-            "native key",
-            "dangling",
-            "escaping",
-            "unreadable",
-            "directory",
-        ] {
-            let fx = settings_fixture("settings-refusal");
-            run_map(&fx, ".");
-            let (_, local) = contaminate_manifests(&fx);
-            let path = fx.root.join(LOCAL_MANIFEST);
-            let marker = SETTINGS[0].2;
-            match fault {
-                "malformed" => fx.write(LOCAL_MANIFEST, &format!("{{{marker}")),
-                "encoding" => {
-                    let mut old = local;
-                    old["path_encoding"] = serde_json::json!(marker);
-                    fx.write(LOCAL_MANIFEST, &old.to_string());
-                }
-                "native key" => {
-                    let mut invalid = local;
-                    invalid["entries"][format!("\0{marker}")] = serde_json::json!({});
-                    fx.write(LOCAL_MANIFEST, &invalid.to_string());
-                }
-                "dangling" => {
-                    fx.remove(LOCAL_MANIFEST);
-                    symlink(fx.root.join("missing.json"), &path).unwrap();
-                }
-                "escaping" => {
-                    fx.write("unrelated.json", &local.to_string());
-                    fx.remove(LOCAL_MANIFEST);
-                    symlink(fx.root.join("unrelated.json"), &path).unwrap();
-                }
-                "unreadable" => {
-                    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
-                    assert!(fs::read(&path).is_err());
-                }
-                "directory" => {
-                    fx.remove(LOCAL_MANIFEST);
-                    fs::create_dir(&path).unwrap();
-                }
-                _ => unreachable!(),
-            }
-            if fault == "dangling" {
-                fs::remove_file(fx.record_path()).unwrap();
-            }
-            let shared_artifacts = fx.root.join(".git/scout");
-            let before = file_bytes(&shared_artifacts);
-            let legacy_bytes = fs::read(&path).ok();
-            let legacy_link = fs::read_link(&path).ok();
-            fx.write(".scout/refresh-needed", "pending");
-            let out = fx.run(&["map", "."]);
-            assert_eq!(out.status.code(), Some(1), "{out:?}");
-            let diagnostic = format!("{}{}", stdout_of(&out), stderr_of(&out));
-            assert!(diagnostic.contains(LOCAL_MANIFEST), "{diagnostic}");
-            assert!(
-                diagnostic
-                    .to_ascii_lowercase()
-                    .contains("both copies may retain settings"),
-                "{diagnostic}"
-            );
-            assert!(
-                diagnostic.contains("repair or safely remove"),
-                "{diagnostic}"
-            );
-            assert!(!diagnostic.contains(CURATED));
-            assert!(!diagnostic.contains("Local interface overview"));
-            for &(_, _, canary) in SETTINGS {
-                assert!(!diagnostic.contains(canary));
-            }
-            assert_eq!(file_bytes(&shared_artifacts), before);
-            assert_eq!(fs::read(&path).ok(), legacy_bytes);
-            assert_eq!(fs::read_link(&path).ok(), legacy_link);
-            assert_eq!(fx.read(".scout/refresh-needed"), "pending");
-        }
-    })
-}
-
-fn file_bytes(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    let mut files = std::collections::BTreeMap::new();
-    for entry in fs::read_dir(dir).unwrap().map(Result::unwrap) {
-        if entry.file_type().unwrap().is_dir() {
-            files.extend(file_bytes(&entry.path()));
-        } else {
-            files.insert(entry.path(), fs::read(entry.path()).unwrap());
-        }
-    }
-    files
-}
-
-#[test]
 fn settings_manifest_ac_5_recovery() {
     use std::os::unix::fs::PermissionsExt;
 
     crate::test_process::run_test(None, || {
         for fault in [
-            "second manifest",
-            "before manifests",
-            "after manifests",
+            "manifest write",
+            "before manifest",
+            "after manifest",
             "digests",
             "refresh flag",
         ] {
             let fx = settings_fixture("settings-retry");
             run_map(&fx, ".");
-            let (before, local) = contaminate_manifests(&fx);
+            let before = contaminate_manifest(&fx);
             let generation = fx.record()["generation"].clone();
-            let scope = if fault == "before manifests" {
+            let scope = if fault == "before manifest" {
                 "."
             } else {
                 "src"
             };
-            let call = if matches!(fault, "after manifests" | "digests" | "refresh flag") {
+            let call = if matches!(fault, "after manifest" | "digests" | "refresh flag") {
                 2
             } else {
                 1
@@ -719,26 +542,26 @@ fn settings_manifest_ac_5_recovery() {
             ]);
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             match fault {
-                "second manifest" => {
-                    let parent = fx.root.join(".scout");
-                    fs::set_permissions(&parent, fs::Permissions::from_mode(0o500)).unwrap();
+                "manifest write" => {
+                    let manifest = fx.root.join(GIT_MANIFEST);
+                    let parent = manifest.parent().unwrap();
+                    fs::set_permissions(parent, fs::Permissions::from_mode(0o500)).unwrap();
                     mapper.release();
                     let status = mapper.wait();
-                    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+                    fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
                     assert_eq!(status.code(), Some(1), "{}", mapper.stderr());
                     assert!(
                         mapper.stdout().contains("incomplete"),
                         "{}",
                         mapper.stdout()
                     );
-                    assert_eq!(read_json(&fx.root.join(LOCAL_MANIFEST)), local);
+                    assert_eq!(read_json(&manifest), before);
                 }
-                "before manifests" => {
+                "before manifest" => {
                     mapper.kill_and_abandon();
-                    assert_eq!(read_json(&fx.root.join(SHARED_MANIFEST)), before);
+                    assert_eq!(read_json(&fx.root.join(GIT_MANIFEST)), before);
                 }
-                "after manifests" => {
-                    assert_settings_rows(&read_json(&fx.root.join(LOCAL_MANIFEST)), true);
+                "after manifest" => {
                     mapper.kill_and_abandon();
                 }
                 "digests" => {
@@ -750,6 +573,7 @@ fn settings_manifest_ac_5_recovery() {
                 }
                 "refresh flag" => {
                     let flag = fx.root.join(".scout/refresh-needed");
+                    fs::create_dir_all(flag.parent().unwrap()).unwrap();
                     fs::create_dir(&flag).unwrap();
                     mapper.release();
                     assert_eq!(mapper.wait().code(), Some(1), "{}", mapper.stdout());
@@ -757,8 +581,8 @@ fn settings_manifest_ac_5_recovery() {
                 }
                 _ => unreachable!(),
             }
-            if fault != "before manifests" {
-                assert_settings_rows(&read_json(&fx.root.join(SHARED_MANIFEST)), true);
+            if !matches!(fault, "before manifest" | "manifest write") {
+                assert_settings_rows(&read_json(&fx.root.join(GIT_MANIFEST)), true);
             }
             assert_eq!(fx.record()["state"], "in-progress");
             assert_index_changed(&refs_json(&fx));
@@ -766,7 +590,7 @@ fn settings_manifest_ac_5_recovery() {
                 "src/NewWidget.cs",
                 "namespace App.Widgets { public class NewWidget {} }",
             );
-            fx.write(".git/scout/graph/graph.json", "{}");
+            fs::write(fx.graph_path(), "{}").unwrap();
             run_map(&fx, scope);
             assert_remap(&fx, &before, false);
             let record = fx.record();
@@ -777,7 +601,7 @@ fn settings_manifest_ac_5_recovery() {
                 record["generation"]
             );
             for (artifact, path) in [
-                ("manifest", fx.root.join(SHARED_MANIFEST)),
+                ("manifest", fx.root.join(GIT_MANIFEST)),
                 ("graph", fx.graph_path()),
             ] {
                 assert_eq!(
@@ -805,7 +629,7 @@ fn settings_manifest_ac_5_marker_ownership_and_competing_writer() {
     crate::test_process::run_test(None, || {
         let fx = settings_fixture("settings-owner");
         run_map(&fx, ".");
-        let (before, _) = contaminate_manifests(&fx);
+        let before = contaminate_manifest(&fx);
         for _ in 0..2 {
             let mut first = PausedMap::start(&fx, "status", AfterRelease::RunGit);
             assert_eq!(fx.record()["retains_manifest"], true);
@@ -839,52 +663,36 @@ fn settings_manifest_ac_5_marker_ownership_and_competing_writer() {
         );
         assert_remap(&fx, &before, false);
 
-        contaminate_manifests(&fx);
+        let before = contaminate_manifest(&fx);
         let sibling = fx.add_worktree("sibling");
         let mut owner = PausedMap::start(&fx, "status", AfterRelease::RunGit);
         assert_eq!(fx.record()["retains_manifest"], true);
         owner.kill_and_abandon();
         let sibling_map = fx.run_in(&sibling, &["map", "."]);
         assert!(sibling_map.status.success(), "{sibling_map:?}");
-        let shared = read_json(&fx.root.join(SHARED_MANIFEST));
-        assert_settings_rows(&shared, true);
-        assert_ne!(shared["entries"]["src/IWidget.cs"]["purpose"], CURATED);
+        let admin = fixture::git(&sibling, &["rev-parse", "--absolute-git-dir"]);
+        let sibling_manifest = read_json(&Path::new(&admin).join("scout/index/manifest.json"));
+        assert_settings_rows(&sibling_manifest, true);
+        assert_ne!(
+            sibling_manifest["entries"]["src/IWidget.cs"]["purpose"],
+            CURATED
+        );
+        assert_eq!(read_json(&fx.root.join(GIT_MANIFEST)), before);
     })
 }
 
 #[test]
-fn settings_manifest_ac_6_destination_identity() {
-    use std::os::unix::fs::symlink;
-
+fn settings_manifest_ac_6_non_git_destination() {
     crate::test_process::run_test(None, || {
-        let fx = settings_fixture("settings-alias");
-        run_map(&fx, ".");
-        assert!(!fx.root.join(LOCAL_MANIFEST).exists());
-        contaminate_manifests(&fx);
-        fx.remove(LOCAL_MANIFEST);
-        symlink(fx.root.join(SHARED_MANIFEST), fx.root.join(LOCAL_MANIFEST)).unwrap();
-        run_map(&fx, ".");
-        assert!(fs::symlink_metadata(fx.root.join(LOCAL_MANIFEST))
-            .unwrap()
-            .is_symlink());
-        assert_eq!(fx.read(LOCAL_MANIFEST), fx.read(SHARED_MANIFEST));
-        assert_settings_rows(&read_json(&fx.root.join(LOCAL_MANIFEST)), true);
-
-        fx.remove(LOCAL_MANIFEST);
-        contaminate_manifests(&fx);
-        fs::remove_file(fx.root.join(LOCAL_MANIFEST)).unwrap();
-        fs::hard_link(fx.root.join(SHARED_MANIFEST), fx.root.join(LOCAL_MANIFEST)).unwrap();
-        run_map(&fx, ".");
-        assert_settings_rows(&read_json(&fx.root.join(SHARED_MANIFEST)), true);
-        assert_settings_rows(&read_json(&fx.root.join(LOCAL_MANIFEST)), true);
-
+        let fx = settings_fixture("settings-non-git");
         let plain = fx.base.join("plain");
         fs::create_dir_all(plain.join(".scout")).unwrap();
         fs::write(plain.join("appsettings.json"), SETTINGS[0].1).unwrap();
         let out = fx.run_in(&plain, &["map", "."]);
         assert!(out.status.success(), "{out:?}");
         assert_eq!(
-            read_json(&plain.join(LOCAL_MANIFEST))["entries"]["appsettings.json"]["purpose"],
+            read_json(&plain.join(".scout/manifest.json"))["entries"]["appsettings.json"]
+                ["purpose"],
             "Application settings"
         );
     })

@@ -131,7 +131,7 @@ impl Fixture {
         let common = String::from_utf8(out.stdout).unwrap().trim().to_string();
         let common_path =
             fs::canonicalize(self.root.join(common)).expect("canonicalize common dir");
-        common_path.join("scout")
+        common_path.join("scout/index")
     }
 }
 

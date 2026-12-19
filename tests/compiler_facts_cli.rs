@@ -41,7 +41,7 @@ impl Fixture {
     // -> `graph_dir`), so a git checkout must exist BEFORE `init` runs, not
     // after -- initializing git first keeps every later command agreeing on
     // one location instead of `init` picking `.scout/graph` and a later
-    // command picking `.git/scout/graph`.
+    // command picking `.git/scout/index/graph`.
     fn new_in_git_checkout() -> (Self, String) {
         let fixture = Self::uninitialized();
         let head = init_git_checkout(&fixture.root);
@@ -89,7 +89,8 @@ impl Fixture {
     // under the shared git dir instead of `.scout` -- see
     // `graph::compiler_facts_json_path` -> `graph_dir` -> `git_common_dir`.
     fn artifact_path_in_git_checkout(&self) -> test_process::TestPath {
-        self.root.join(".git/scout/graph/compiler-facts-v1.json")
+        self.root
+            .join(".git/scout/index/graph/compiler-facts-v1.json")
     }
 
     fn import(&self, path: &Path) {

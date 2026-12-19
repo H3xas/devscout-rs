@@ -883,14 +883,16 @@ pub fn storage_page() -> String {
     page.push_str(NOTICE);
     page.push_str("\n\n## Where it stores things\n\n");
     page.push_str(
-        "Inside a git repository, artifacts live under the git common directory, so they never \
-         show up as untracked files. The index belongs to one worktree at a time — the worktree \
-         that last ran `map` there, named by its Git administrative directory:\n\n",
+        "Inside a Git repository, each worktree keeps its own index under its canonical Git \
+         administrative directory. These files never show up as untracked source files. The main \
+         checkout uses `.git/scout/index/`; a linked checkout uses its own \
+         `<git-common-dir>/worktrees/<entry>/scout/index/`:\n\n",
     );
     page.push_str("```text\n");
     let mut listing: Vec<(String, String)> = Vec::new();
-    let common = format!("<git-common-dir>/{}/", layout::SCOUT_DIR);
+    let common = format!("<git-admin-dir>/{}/index/", layout::SCOUT_DIR);
     let graph_dir = format!("{common}{}/", layout::GRAPH_DIR);
+    let shared = format!("<git-common-dir>/{}/", layout::SCOUT_DIR);
     for (path, purpose) in [
         (
             format!("{common}{}", layout::MANIFEST_FILE),
@@ -910,7 +912,7 @@ pub fn storage_page() -> String {
             "the lock a `map` holds while it publishes",
         ),
         (
-            format!("{common}{}/", layout::STATUS_INDEX_DIR),
+            format!("{shared}{}/", layout::STATUS_INDEX_DIR),
             "the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree \
              keeps, `<worktree>.publish.<pid>.<n>` prepares publication, \
              `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
@@ -957,7 +959,7 @@ pub fn storage_page() -> String {
              run|import` has admitted one",
         ),
         (
-            format!("{common}{}/{}", layout::LOG_DIR, layout::QUERIES_LOG_FILE),
+            format!("{shared}{}/{}", layout::LOG_DIR, layout::QUERIES_LOG_FILE),
             "query-verb telemetry, one JSON line per answered invocation (opt-in; \
              SCOUT_TELEMETRY=1)",
         ),
@@ -1064,21 +1066,43 @@ compatible fragments. Numeric fragment generation remains 65.
 
     page.push_str("## One owner per index\n\n");
     page.push_str(
-        "The paths above are shared by every linked worktree of a repository, but the index is \
-         not. A `map` records the worktree that produced it, and a query asked from any other \
-         worktree reports `unknown` with reason `other-worktree` rather than an answer labelled \
-         `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one \
-         worktree also reuses no extracted fragment another worktree wrote: the fragment cache \
-         carries its owner too. Nested worktrees resolve to themselves and are excluded from the \
-         outer map, while sharing the index owned by the last mapper.\n\n",
+        "Mapping one worktree changes none of another worktree's indexed answers or line spans. \
+         Run `devscout map .` or the intended registered scopes separately in each worktree, \
+         including nested worktrees. Nested roots are excluded from the outer map. Fragment \
+         caches are reused only within their owning worktree; fragments are never shared across \
+         worktrees. A copied foreign-owner artifact remains uncertifiable.\n\n",
     );
     page.push_str(
-        "The freshness record is written by atomic rename and before that is preceded by an \
-         in-progress marker, so a query racing a `map` — or reading after a crash — sees the \
-         previous generation intact or a run in flight, never a half-written pair. A `map` holds \
-         the lock above for the whole run, so two maps of one repository serialize instead of \
-         interleaving. The record is local to the repository; nothing about it is transmitted \
-         anywhere.\n\n",
+        "A map holds its own worktree's publication lock for the whole run. Same-worktree maps \
+         serialize; maps in different live worktrees progress independently. The in-progress \
+         marker precedes input reads, and the certifying record is published last. A query \
+         racing a map or following an interrupted map never certifies an unfinished generation. \
+         Attachment publication uses the same local lock.\n\n",
+    );
+    page.push_str(
+        "A successful `git worktree remove` immediately removes that worktree's complete index \
+         with its administrative directory. After a checkout folder is deleted by hand, the next \
+         map in a surviving worktree sweeps its orphan index. Queries, hooks and exports do not \
+         perform that scan. Locked entries, unreadable or malformed metadata and busy indexes \
+         are retained; a later map can retry a busy index. Cleanup removes only the recognized \
+         index namespace, preserving Git metadata and other stores. Malformed metadata at the \
+         selected root refuses with `unreadable worktree metadata`.\n\n",
+    );
+    page.push_str(
+        "Upgrades do not adopt or delete the old common-directory index or a Git root's legacy \
+         `.scout/manifest.json`. A worktree without its new local index starts unmapped. Remap \
+         each worktree and regenerate or re-import its compiler facts and imported edges. Legacy \
+         bytes remain available for rollback; see [Upgrading](../guides/upgrading.md). Common \
+         telemetry and the private Git-status cache keep their existing locations, and hook \
+         SQLite stores remain per-root under `.scout`.\n\n",
+    );
+    page.push_str(
+        "In Git checkouts, map and find use the worktree-local manifest. When map detects \
+         `<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one \
+         notice listing the paths it found. Those retired files can retain settings excerpts \
+         from an older release. Delete the listed files to remove the stored excerpts. Outside \
+         Git, `<root>/.scout/manifest.json` is the active manifest and map refreshes its settings \
+         purposes.\n\n",
     );
     page.push_str(&format!(
         "Outside a git repository the same tree is written to `<root>/{}/` instead. `devscout \

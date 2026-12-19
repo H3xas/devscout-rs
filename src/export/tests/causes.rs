@@ -43,34 +43,34 @@ fn freshness_cause_ac_5_generation_transition() {
 #[test]
 fn freshness_cause_ac_5_record_disappearance() {
     crate::test_process::run_test(None, || {
-        changed(|r| fs::remove_file(record::record_path(r)).unwrap());
+        changed(|r| fs::remove_file(record::record_path(r).unwrap()).unwrap());
     })
 }
 #[test]
 fn freshness_cause_ac_5_same_generation_record_replacement() {
     crate::test_process::run_test(None, || {
-        changed(|r| replace(&record::record_path(r)));
+        changed(|r| replace(&record::record_path(r).unwrap()));
     })
 }
 #[test]
 fn freshness_cause_ac_5_graph_replacement() {
     crate::test_process::run_test(None, || {
-        changed(|r| replace(&crate::graph::graph_json_path(r)));
+        changed(|r| replace(&crate::graph::graph_json_path(r).unwrap()));
     })
 }
 #[test]
 fn freshness_cause_ac_5_manifest_replacement() {
     crate::test_process::run_test(None, || {
-        changed(|r| replace(&validate::manifest_artifact_path(r)));
+        changed(|r| replace(&validate::manifest_artifact_path(r).unwrap()));
     })
 }
 #[test]
 fn freshness_cause_ac_5_transition_over_static_table_failure() {
     crate::test_process::run_test(None, || {
         let root = root("static-and-moving");
-        fs::remove_file(record::digest_path(&root)).unwrap();
+        fs::remove_file(record::digest_path(&root).unwrap()).unwrap();
         let begin = validate::begin(&root, &root);
-        replace(&crate::graph::graph_json_path(&root));
+        replace(&crate::graph::graph_json_path(&root).unwrap());
         assert_eq!(
             begin.finish().state,
             FreshnessState::Unknown {
@@ -83,9 +83,9 @@ fn freshness_cause_ac_5_transition_over_static_table_failure() {
 fn freshness_cause_ac_5_transition_over_static_artifact_failure() {
     crate::test_process::run_test(None, || {
         let root = root("static-and-moving-artifact");
-        replace(&crate::graph::graph_json_path(&root));
+        replace(&crate::graph::graph_json_path(&root).unwrap());
         let begin = validate::begin(&root, &root);
-        replace(&validate::manifest_artifact_path(&root));
+        replace(&validate::manifest_artifact_path(&root).unwrap());
         assert_eq!(
             begin.finish().state,
             FreshnessState::Unknown {
@@ -138,33 +138,42 @@ fn freshness_cause_ac_7_closing_generation_transition() {
 #[test]
 fn freshness_cause_ac_7_closing_record_disappearance() {
     crate::test_process::run_test(None, || {
-        export_changed(|_| {}, |r| fs::remove_file(record::record_path(r)).unwrap());
+        export_changed(
+            |_| {},
+            |r| fs::remove_file(record::record_path(r).unwrap()).unwrap(),
+        );
     })
 }
 #[test]
 fn freshness_cause_ac_7_closing_record_replacement() {
     crate::test_process::run_test(None, || {
-        export_changed(|_| {}, |r| replace(&record::record_path(r)));
+        export_changed(|_| {}, |r| replace(&record::record_path(r).unwrap()));
     })
 }
 #[test]
 fn freshness_cause_ac_7_closing_graph_replacement() {
     crate::test_process::run_test(None, || {
-        export_changed(|_| {}, |r| replace(&crate::graph::graph_json_path(r)));
+        export_changed(
+            |_| {},
+            |r| replace(&crate::graph::graph_json_path(r).unwrap()),
+        );
     })
 }
 #[test]
 fn freshness_cause_ac_7_closing_manifest_replacement() {
     crate::test_process::run_test(None, || {
-        export_changed(|_| {}, |r| replace(&validate::manifest_artifact_path(r)));
+        export_changed(
+            |_| {},
+            |r| replace(&validate::manifest_artifact_path(r).unwrap()),
+        );
     })
 }
 #[test]
 fn freshness_cause_ac_7_closing_transition_over_static_digest_failure() {
     crate::test_process::run_test(None, || {
         export_changed(
-            |r| fs::remove_file(record::digest_path(r)).unwrap(),
-            |r| replace(&crate::graph::graph_json_path(r)),
+            |r| fs::remove_file(record::digest_path(r).unwrap()).unwrap(),
+            |r| replace(&crate::graph::graph_json_path(r).unwrap()),
         );
     })
 }
@@ -173,7 +182,7 @@ fn freshness_cause_ac_7_closing_transition_over_static_digest_failure() {
 fn freshness_cause_ac_3_marker_without_published_artifacts() {
     crate::test_process::run_test(None, || {
         let root = root("marker-only");
-        fs::remove_file(crate::graph::graph_json_path(&root)).unwrap();
+        fs::remove_file(crate::graph::graph_json_path(&root).unwrap()).unwrap();
         record::write_marker(&root, &record::owner_of(&root).unwrap()).unwrap();
         let result = validate::begin(&root, &root).finish();
         assert_eq!(

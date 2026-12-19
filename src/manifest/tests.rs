@@ -77,7 +77,7 @@ fn value_unicode_round_trips_unescaped() {
 fn a_non_git_root_uses_the_legacy_scout_path() {
     crate::test_process::run_test(None, || {
         let root = unique_temp_dir("plain");
-        assert_eq!(manifest_path(&root), legacy_manifest_path(&root));
+        assert_eq!(manifest_path(&root).unwrap(), legacy_manifest_path(&root));
         assert_eq!(
             legacy_manifest_path(&root),
             root.join(".scout").join("manifest.json")

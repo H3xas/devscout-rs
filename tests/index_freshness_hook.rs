@@ -280,15 +280,15 @@ fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
         .unwrap()
         .is_none());
         let stdout = "a long output line for the hook\n".repeat(100);
-        let bash = serde_json::json!({
+        let mut bash = serde_json::json!({
             "tool_name": "Bash", "session_id": "nested-bash",
             "cwd": nested.as_path(),
             "tool_input": {"command": "cat src/NestedOnly.cs"},
             "tool_response": {"stdout": stdout, "stderr": "", "exitCode": 0}
-        })
-        .to_string();
-        assert!(hook_with_kind(&fx, &fx.root, &bash, None, "bash").is_empty());
-        let repeat = hook_with_kind(&fx, &fx.root, &bash, None, "bash");
+        });
+        let nested_bash = bash.to_string();
+        assert!(hook_with_kind(&fx, &fx.root, &nested_bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &fx.root, &nested_bash, None, "bash");
         assert!(
             repeat.contains("identical output already in context"),
             "{repeat}"
@@ -309,6 +309,14 @@ fn nested_worktree_root_ac_4_read_and_bash_use_nested_cache_identities() {
         )
         .unwrap()
         .is_none());
+        bash["cwd"] = serde_json::json!(fx.root.as_path());
+        let main_bash = bash.to_string();
+        assert!(hook_with_kind(&fx, &nested, &main_bash, None, "bash").is_empty());
+        let repeat = hook_with_kind(&fx, &nested, &main_bash, None, "bash");
+        assert!(
+            repeat.contains("identical output already in context"),
+            "{repeat}"
+        );
     })
 }
 
@@ -503,4 +511,42 @@ fn cache_open_ac_3_both_first_reads_offer_in_forty_fresh_nested_worktrees() {
             "completed 40 fresh nested-worktree cohorts, 80 offers and read records, zero failures"
         );
     })
+}
+
+#[test]
+fn worktree_index_ac_4_read_offers_remain_distinct_after_sibling_maps() {
+    crate::test_process::run_test(None, || {
+        let (fx, _) = Fixture::mapped("local-hook-offers", BASELINE);
+        let linked = fx.add_worktree("linked");
+        let body = BASELINE[0].1.replace("IWidget", "ISibling");
+        fs::write(linked.join("src/IWidget.cs"), &body).unwrap();
+        assert!(fx
+            .run_in(&linked, &["init", "--no-hooks", "--no-map"])
+            .status
+            .success());
+        assert!(fx.run_in(&linked, &["map", "."]).status.success());
+        let linked_offer = hook_read(
+            &fx,
+            &linked,
+            &full_read_payload(&linked.join("src/IWidget.cs"), &body, "linked-local-offer"),
+        );
+        assert!(
+            offers(&linked_offer) && linked_offer.contains("ISibling"),
+            "{linked_offer}"
+        );
+        let main_offer = hook_read(
+            &fx,
+            &fx.root,
+            &full_read_payload(
+                &fx.root.join("src/IWidget.cs"),
+                BASELINE[0].1,
+                "main-local-offer",
+            ),
+        );
+        assert!(
+            offers(&main_offer) && main_offer.contains("IWidget"),
+            "{main_offer}"
+        );
+        assert!(!main_offer.contains("ISibling"));
+    });
 }
