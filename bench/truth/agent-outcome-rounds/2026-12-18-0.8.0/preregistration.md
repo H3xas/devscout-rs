@@ -1,6 +1,6 @@
 # Agent-outcome pre-registration — round `2026-12-18-0.8.0`
 
-**Registered for the 2026-12-18 seal.** The manifest hashes these inputs before any lane runs.
+**Registered for the 2026-12-19 seal.** The manifest hashes these inputs before any lane runs.
 A new round uses a new preregistration. The driver and headline read the authoritative
 [`preregistration.json`](preregistration.json).
 
