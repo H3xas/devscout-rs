@@ -211,7 +211,7 @@ class SealedSourceTests(unittest.TestCase):
                     self.assertNotIn("Traceback", text)
         self.assertEqual(self.r.calls(), [])
         self.assertFalse((self.r.folder / seal.MANIFEST).exists())
-        self.assertEqual(list(self.r.bench_root.iterdir()), [])
+        self.assertEqual(self.r.retained(), [])
 
     def test_round_seed_may_not_repeat_an_earlier_round(self):
         earlier = self.r.repo / seal.round_path("2030-01-01-9.9.9")

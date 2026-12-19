@@ -42,7 +42,7 @@ class RehearsalTests(unittest.TestCase):
     def test_full_round_resumes_lanes_and_judges_and_publishes_one_headline(self):
         commit = self.open()
         self.assertEqual(self.line(), f"round {ROUND}: seal {commit[:12]} ok; 0/44 lanes final; 0/4 judge groups valid")
-        self.assertFalse((self.r.bench_root / "rounds").exists())
+        self.assertFalse((self.r.bench_root / "rounds" / ROUND).exists())
         self.r.act({"G2-none": [None, "unclassifiable"], "G3-index": [None, None, "hang"], "judge-G2": ["markup"],
                     "judge-G3": ["hang"]})
         self.stop_when("batch", lambda: len(self.lane_files()) >= 12 and "G3-index.3" in self.r.calls())

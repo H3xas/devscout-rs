@@ -14,11 +14,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from lanes import headline, judge_proof, policy, seal
+from lanes import headline, judge, judge_proof, policy, record, seal
 
 BENCH = Path(__file__).resolve().parents[2]
 ROUND = "2030-01-02-9.9.9"
 REPLACED = "2030-01-01-9.9.9"
+SOURCE = "2029-12-31-9.9.9"
+CANDIDATES = 10
 TICKETS = ("G1", "G2", "G3", "G4")
 CLI = "9.9.9"
 MODEL = "model-under-test"
@@ -40,9 +42,9 @@ tools = [t for t in value("--tools").split(",") if t]
 repaired = "--system-prompt" in argv
 labels = re.findall(r"^## Candidate (L\d\d)$", prompt, re.M)
 if labels:
-    report = re.search(r"Report for ([A-Z]\d)\.", prompt)
-    ticket = re.search(r"Symptom of (G\d)\.", prompt)
-    key = ("repaired-" if repaired else "control-") + report[1] if report else "judge-" + ticket[1]
+    ticket = re.search(r"Symptom of (G\d)\.", prompt)[1]
+    recorded = "recorded attempt" in prompt
+    key = ("repaired-" if repaired else "control-") + ticket if recorded else "judge-" + ticket
     default = "verdicts" if repaired else "markup"
 elif prompt.startswith("List the files"):
     key, default = "smoke-" + ("none" if "Grep" in tools else "index"), "turns"
@@ -59,7 +61,7 @@ while True:
     except FileExistsError:
         n += 1
 plan = json.loads((here / "actions.json").read_text()).get(key, [])
-action = plan[n - 1] if n <= len(plan) and plan[n - 1] else default
+action, _, price = (plan[n - 1] if n <= len(plan) and plan[n - 1] else default).partition("@")
 
 
 def emit(**event):
@@ -73,7 +75,8 @@ def say(text, mid="m1", **block):
 
 
 def result(text, **over):
-    emit(**dict(dict(type="result", subtype="success", is_error=False, result=text, stop_reason="end_turn"), **over))
+    paid = {{"total_cost_usd": float(price)}} if price else {{}}
+    emit(**dict(dict(type="result", subtype="success", is_error=False, result=text, stop_reason="end_turn"), **paid, **over))
 
 
 ZERO = dict.fromkeys(("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"), 0)
@@ -81,6 +84,9 @@ MARKUP = 'cd /work && ls\n<invoke name="Bash">\n<parameter name="command">ls</pa
 VERDICTS = "\n".join(f"{{label}}: partial - stand-in reason" for label in labels)
 emit(type="system", subtype="init", model=value("--model"), tools=tools, mcp_servers=[],
      claude_code_version="{cli}", permissionMode="dontAsk")
+if action == "late-limit":
+    time.sleep(1)
+    action = "limit"
 if action in ("limit", "transport"):
     text = "You've hit your session limit · resets 3pm" if action == "limit" else "API Error: 529 Overloaded"
     emit(type="assistant", message={{"id": "s", "model": "<synthetic>", "usage": ZERO,
@@ -98,8 +104,11 @@ elif action in ("cut", "cut-markup"):
 elif action == "hang":
     say("thinking")
     time.sleep(120)
-elif action in ("markup", "mixed", "verdicts", "malformed"):
-    text = {{"markup": MARKUP, "mixed": VERDICTS + "\n" + MARKUP, "verdicts": VERDICTS, "malformed": "L01: good"}}[action]
+elif action in ("markup", "mixed", "verdicts", "malformed", "slow"):
+    if action == "slow":
+        time.sleep(1)
+    text = {{"markup": MARKUP, "mixed": VERDICTS + "\n" + MARKUP, "verdicts": VERDICTS, "malformed": "L01: good",
+            "slow": VERDICTS}}[action]
     say(text)
     result(text)
 elif key.endswith("-void"):
@@ -125,8 +134,8 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _source(name, edits=()):
-    return "".join(f"    // {name} line {i} {'changed ' if i in edits else ''}{'text ' * 14}\n" for i in range(1, 121))
+def _source(name):
+    return "".join(f"    // {name} line {i} {'text ' * 14}\n" for i in range(1, 121))
 
 
 class RoundRepo:
@@ -156,21 +165,12 @@ class RoundRepo:
             git(self.history, "commit", "-q", "-m", message)
             return git(self.history, "rev-parse", "HEAD").strip()
 
-        def write(edits=()):
-            for name in names:
-                (self.history / "src" / f"{name}.cs").write_text(_source(name, edits))
-
-        write()
+        for name in names:
+            (self.history / "src" / f"{name}.cs").write_text(_source(name))
         self.bases = {}
         for ticket in TICKETS:
             (self.history / "README").write_text(f"{ticket}\n")
             self.bases[ticket] = commit(ticket)
-        self.fixes = {}
-        for i, packet in enumerate(judge_proof.NAMES):
-            write({5 + i, 35 + i, 65 + i, 95 + i})
-            self.fixes[packet] = commit(f"fix {packet}")
-            write()
-            commit(f"after {packet}")
 
     def _programs(self):
         for name, text in (("devscout", "#!/bin/sh\nexit 0\n"), ("rg", "#!/bin/sh\nexit 0\n"),
@@ -233,16 +233,40 @@ class RoundRepo:
         self.folder.mkdir(parents=True)
         (self.folder / "judge-system.md").write_text("You are a grader with no tools.\n")
         (self.folder / "judge-reply.md").write_text("## Reply\n\nReply with one line per label.\n")
-        packets = {"schema": judge_proof.PACKETS_SCHEMA, "round": ROUND, "corpus": "example/corpus", "seed": "proof-seed",
-                   "cuts": {name: "stand-in rule" for name in judge_proof.CUTS},
-                   "packets": {name: {"fix": self.fixes[name], "report": f"Report for {name}.", "sha256": "", "bytes": 0}
-                               for name in judge_proof.NAMES}}
-        for name, text in judge_proof.render(self.repo, packets, self.history).items():
-            packets["packets"][name].update(sha256=hashlib.sha256(text.encode()).hexdigest(), bytes=len(text.encode()))
-        self.packets = packets
-        self.write(self.folder / judge_proof.PACKETS, packets)
+        self.packets = {
+            "schema": judge_proof.PACKETS_SCHEMA, "round": ROUND, "source_round": SOURCE, "control_packet": "G4",
+            "earlier_proofs": [{"commit": "e" * 40, "packets": "stand-in packets", "control_sessions": 16,
+                                "control_failures": 0}],
+            "packets": {name: {"sha256": hashlib.sha256(text.encode()).hexdigest(), "bytes": len(text.encode()),
+                               "candidates": CANDIDATES} for name, text in self._source_round().items()}}
+        self.write(self.folder / judge_proof.PACKETS, self.packets)
         self.register()
         self.commit("register the round")
+
+    def _source_round(self):
+        """An earlier round with published verdicts and retained diffs. -> its judge packets"""
+        results = self.repo / "bench" / "results" / SOURCE
+        lanes = seal.round_root(self.bench_root, SOURCE) / "lanes"
+        p = {"round": SOURCE, "tickets": list(TICKETS), "shuffle_seed": "seed-of-" + SOURCE}
+        records = {}
+        for ticket in TICKETS:
+            for run in range(1, CANDIDATES // 2 + 1):
+                for arm in ("index", "none"):
+                    lane = f"{ticket}-{arm}-{run}"
+                    records[lane] = record.build(
+                        lane=lane, ticket=ticket, arm=arm, run=run, base=self.bases[ticket], state="completed",
+                        stop_reason="end_turn", attempts=[{"n": 1, "outcome": "completed"}], init={}, summary={},
+                        index_build_ms=None, touched_files=[], hunks={}, diff_sha256="0" * 64, stream_sha256="0" * 64,
+                        outside_paths=0)
+                    record.write(results / "lanes", records[lane])
+                    (lanes / lane / "attempt-1").mkdir(parents=True)
+                    (lanes / lane / "attempt-1" / "diff.patch").write_text(
+                        f"--- a/src/One.cs\n+++ b/src/One.cs\n@@ -1 +1 @@\n-a\n+recorded attempt {run} of {arm}\n")
+        self.write(results / "judge.json", {"schema": "judge/1", "verdicts": {}})
+        folder = self.repo / seal.round_path(SOURCE)
+        folder.mkdir(parents=True)
+        self.write(folder / "preregistration.json", p)
+        return judge.round_packets(p, records, lanes, self.repo / seal.SHARED_DIR)[0]
 
     def registration(self, **over):
         order = [f"{t}-{arm}-{r}" for r in range(1, self.runs + 1) for t in TICKETS for arm in ("index", "none")]
@@ -288,6 +312,12 @@ class RoundRepo:
             env["ANTHROPIC_API_KEY"] = "stand-in-credential"
         return env
 
+    def retained(self):
+        """Every path under the bench root except those of the source round."""
+        kept = seal.round_root(self.bench_root, SOURCE)
+        return sorted(str(p.relative_to(self.bench_root)) for p in self.bench_root.rglob("*")
+                      if p != kept.parent and p != kept and kept not in p.parents)
+
     def arguments(self, command, *more):
         out = [sys.executable, "-m", "lanes", command]
         if command != "seal" or more:
@@ -298,10 +328,16 @@ class RoundRepo:
             out += ["--history", str(self.history)]
         if command in ("batch", "judge-batch", "smoke"):
             out += ["--devscout", str(self.bin / "devscout")]
+        if command == "judge-proof":
+            for flag, value in (("--max-sessions", "40"), ("--max-price", "200")):
+                out += [] if flag in more else [flag, value]
         return out + list(more)
 
     def lanes(self, command, *more, credential=True, **extra):
-        return subprocess.run(self.arguments(command, *more), cwd=self.repo / "bench", capture_output=True, text=True,
+        return self.run(self.arguments(command, *more), credential, **extra)
+
+    def run(self, argv, credential=True, **extra):
+        return subprocess.run(argv, cwd=self.repo / "bench", capture_output=True, text=True,
                               env=self.environment(credential, **extra))
 
     def start(self, command, *more):
