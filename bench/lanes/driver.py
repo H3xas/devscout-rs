@@ -355,6 +355,12 @@ def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, 
                 os.killpg(proc.pid, sig)
             except ProcessLookupError:
                 pass
+            except PermissionError as error:
+                # macOS answers EPERM for a group whose only process is exiting or is not reaped yet.
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    raise error from None
 
         escalation = threading.Timer(5, signal_group, args=(signal.SIGKILL,))
         escalation.daemon = True
