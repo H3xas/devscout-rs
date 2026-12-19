@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from lanes import __main__ as cli
-from lanes import driver, record, seal
+from lanes import driver, policy, record, runtime, seal
 
 SECRET = "sk-test-SECRET-VALUE-0042"
 MODEL = "model-under-test"
@@ -204,6 +204,12 @@ class Env:
 
 
 class PlanTests(unittest.TestCase):
+    def test_historical_headline_check_has_no_runtime_dependency(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(cli, "cmd_headline", return_value=0) as call:
+            self.assertEqual(cli.main(["headline", "--round", "2026-12-16-0.8.0", "--doc", "result.md", "--check"]), 0)
+        self.assertIsNone(call.call_args.args[0].bench_root)
+
+
     def test_plan_has_44_lanes_in_registered_order(self):
         p = prereg()
         truth = {t: {"base": str(i) * 40} for i, t in enumerate(p["tickets"], 1)}
@@ -430,6 +436,40 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(res, {"returncode": 0, "stop": None})
         self.assertEqual(stream.read_text(), '{"type":"stub"}\n')
 
+    def stop_session(self, script, on_pid=lambda pid: None):
+        """Run `script`, which prints its process id first, and stop it at that line."""
+        base = Path(self.e.tmp.name)
+
+        def on_line(line):
+            on_pid(int(line))
+            return "spend-limit"
+
+        return driver.popen_runner(["/bin/sh", "-c", script], {"PATH": "/usr/bin:/bin"}, str(base), "",
+                                   str(base / "out"), str(base / "err"), on_line, 30)
+
+    def test_stop_of_a_session_that_has_just_exited_keeps_its_reason(self):
+        def wait_until_exited(pid):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+                if state.strip().startswith("Z"):
+                    return
+                time.sleep(0.01)
+            self.fail("the session did not exit")
+
+        res = self.stop_session("echo $$; exit 1", wait_until_exited)
+        self.assertEqual(res, {"returncode": 1, "stop": "spend-limit"})
+
+    def test_stop_of_a_session_that_is_exiting_keeps_its_reason(self):
+        with patch.object(driver.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")):
+            res = self.stop_session("echo $$; sleep 0.2; exit 1")
+        self.assertEqual(res, {"returncode": 1, "stop": "spend-limit"})
+
+    def test_stop_that_may_not_signal_a_running_session_is_an_error(self):
+        with patch.object(driver.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertRaises(PermissionError):
+                self.stop_session("echo $$; sleep 3")
+
     def test_missing_cli_refused_before_any_session(self):
         empty = Path(self.e.tmp.name) / "empty-bin"
         empty.mkdir()
@@ -580,7 +620,7 @@ class BatchTests(unittest.TestCase):
     def test_smoke_preserves_limit_failure_and_stops_before_any_lane(self):
         self.e.prereg["rules"] = {"spend_limit": "registered"}
         first = Fake(behave={0: "spend-limit"})
-        with self.assertRaisesRegex(driver.DriverError, "smoke gate failed"):
+        with self.assertRaisesRegex(driver.DriverError, "smoke paused after an account spend limit"):
             driver.run_batch(self.e.batch(first))
         self.assertEqual(len(first.calls), 1)
         self.assertFalse(self.e.records())
@@ -670,6 +710,222 @@ class BatchTests(unittest.TestCase):
                                     {"type": "tool_use", "id": "c", "name": "Read",
                                      "input": {"file_path": "src/ok.cs"}}])]
         self.assertEqual(driver.count_outside(lines, Path("/lanes/abc")), 2)
+
+
+class OutsidePathTests(unittest.TestCase):
+    root = Path("/lanes/clone")
+
+    def calls(self, *commands):
+        for n, (command, output, is_error) in enumerate(commands):
+            yield turn(f"m{n}", blocks=[{"type": "tool_use", "id": f"t{n}",
+                                        "name": "Bash", "input": {"command": command}}])
+            yield ev(type="user", message={"content": [{"type": "tool_result",
+                     "tool_use_id": f"t{n}", "content": output, "is_error": is_error}]})
+
+    def test_outside_path_integrity_in_clone_calls(self):
+        cases = (
+            (("cd src/transport && rg -n receiver ../../src", "src/a.cs:1:receiver", False),),
+            (("cd src/transport", "", False), ("rg -n receiver ../../src", "", False)),
+            (("cd src/transport", "", False), ("cd ../..; ls src", "a.cs", False)),
+            (("rg -l receiver src | grep -v /obj/", "src/a.cs", False),),
+            (("cd /lanes/clone; ls src", "a.cs", False),),
+            (("cd /lanes/clone; ls 'name;part'", "name;part", False),),
+        )
+        for calls in cases:
+            with self.subTest(calls=calls):
+                self.assertEqual(driver.count_outside(self.calls(*calls), self.root), 0)
+
+    def test_outside_path_integrity_attempted_and_executed_calls(self):
+        cases = (
+            (("ls ~/.nuget/packages/example", "Permission denied", True),),
+            (("ls /lanes/session/config", "projects", False),),
+            (("ls /lanes/clone-sibling/a ../other", "", False),),
+            (("cd src/missing && ls .", "bash: cd: src/missing: No such file or directory", True),
+             ("ls ../outside", "", False)),
+        )
+        for calls in cases:
+            with self.subTest(calls=calls):
+                self.assertEqual(driver.count_outside(self.calls(*calls), self.root, home="/lanes/session/home"), 1)
+
+    def test_outside_path_integrity_redirects(self):
+        cases = (
+            ("ls 2>/dev/null", "", False, 1),
+            ("ls 2> /dev/null", "", False, 1),
+            ("ls >/dev/null", "Permission denied", True, 1),
+            ("ls 2>&1", "", False, 0),
+            ("ls >../outside", "", False, 1),
+            ("ls >'../outside;name'", "", False, 1),
+            ("ls 2>/dev/null >../other", "", False, 1),
+            ("rg 'a>/dev/null' src", "", False, 0),
+            ("devscout impact ../outside --hops 2", "", False, 1),
+        )
+        for command, output, error, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(driver.count_outside(self.calls((command, output, error)), self.root), expected)
+
+    def test_outside_path_integrity_round_exempts_only_null_output(self):
+        cases = (("ls 2>/dev/null", 0), ("ls 2> /dev/null >../other", 1),
+                 ("ls >/dev/stdout", 1), ("ls >/dev/stderr", 1), ("ls </dev/null", 1),
+                 ("grep -r token . 2>/dev/null", 1))
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(driver.count_outside(self.calls((command, "", False)), self.root,
+                                                     policy_arm="index"), expected)
+
+    def test_outside_path_integrity_unclassifiable_calls(self):
+        for command in ("ls 'unfinished", "eval command", "ls $unknown"):
+            with self.subTest(command=command), self.assertRaises(driver.DriverError):
+                driver.count_outside(self.calls((command, "", False)), self.root)
+        with self.assertRaises(driver.DriverError):
+            driver.count_outside(self.calls(("ls .", "", False)), Path("relative"))
+
+    def test_classifier_errors_flag_once_and_known_paths_keep_their_counts(self):
+        cases = (
+            ("git log -n 3 --stat", {"outside_paths": 1, "classifier_error": True}),
+            ("find . -unknown", {"outside_paths": 1, "classifier_error": True}),
+            ("sed -n invalid filename", {"outside_paths": 1, "classifier_error": True}),
+            ("ls 'unfinished", {"outside_paths": 1, "classifier_error": True}),
+            ("ls ../sibling", {"outside_paths": 1}),
+            ("git log -3 --stat", {"outside_paths": 0}),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            stream = Path(temp) / "stream.jsonl"
+            for command, expected in cases:
+                with self.subTest(command=command):
+                    stream.write_text("\n".join(self.calls((command, "Permission denied", True))))
+                    self.assertEqual(driver.lane_integrity(stream, self.root, None, "index", conservative=True),
+                                     expected)
+            stream.write_text("{")
+            self.assertEqual(driver.lane_integrity(stream, self.root, None, "index", conservative=True),
+                             {"outside_paths": 1, "classifier_error": True})
+
+
+class EnforcedRoundTests(unittest.TestCase):
+    def setUp(self):
+        self.e = Env(tickets=("G1",), runs=1)
+        self.addCleanup(self.e.close)
+        self.p = dict(self.e.prereg, round=seal.ENFORCED_ROUND, arm_tools=policy.expected_tools(),
+                      setting_sources="", rules={"spend_limit": "registered"})
+
+    def enforced_batch(self, runner):
+        return self.e.batch(runner, round_id=seal.ENFORCED_ROUND, prereg=self.p, seal_gate=None,
+                            claude=str(self.e.claude))
+
+    def test_lane_tool_enforcement_validates_segments_and_redirects(self):
+        batch = self.enforced_batch(Fake())
+        clone = (self.e.bench_root / "fixture").resolve()
+        session = (self.e.bench_root / "session").resolve()
+        clone.mkdir()
+        driver._prepare_session(batch, "index", session, clone)
+
+        def request(command):
+            return {"hook_event_name": "PreToolUse", "cwd": str(clone), "tool_name": "Bash",
+                    "tool_input": {"command": command}}
+
+        approved = policy.evaluate(request("ls 2>/dev/null; devscout --version"), "index", clone, session / "bin")
+        self.assertIn(str(session / "bin" / "devscout"), approved["command"])
+        for command in ("grep -r token .", "ls && grep -r token .", "ls | grep token", "ls >out.txt",
+                        "ls >/dev/stdout", "ls >/dev/stderr", "ls </dev/null", "ls >&١", "ls $('ls')", "ls '", "ls ../"):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                policy.evaluate(request(command), "index", clone, session / "bin")
+
+    def test_lane_tool_enforcement_rejects_missing_policy_before_start(self):
+        fake = Fake()
+        batch = self.enforced_batch(fake)
+        clone = (self.e.bench_root / "fixture").resolve()
+        session = (self.e.bench_root / "session").resolve()
+        clone.mkdir()
+        argv, env = driver._prepare_session(batch, "index", session, clone)
+        (session / "guard/lanes/policy.py").unlink()
+        with self.assertRaisesRegex(driver.DriverError, "before launch"):
+            driver._session(batch, argv, env, clone, "fixture", clone, self.p["caps"])
+        self.assertEqual(fake.calls, [])
+
+    def test_enforced_round_refuses_foreign_receipt_and_competing_lock(self):
+        b = self.enforced_batch(Fake())
+        b.binding = {"round": b.round_id, "seal": "seal", "runtime": str(b.round_root)}
+        with runtime.lock(b.round_root):
+            runtime.bind(b, create=True)
+            with self.assertRaisesRegex(seal.SealError, "holds"):
+                with runtime.lock(b.round_root):
+                    self.fail("acquired a competing round lock")
+        other = self.enforced_batch(Fake())
+        other.binding = dict(b.binding, seal="old-seal")
+        with runtime.lock(other.round_root), self.assertRaisesRegex(seal.SealError, "authority differs"):
+            runtime.bind(other)
+
+    def test_enforced_round_resumes_start_only_attempt_and_keeps_final_lanes(self):
+        b = self.enforced_batch(Fake())
+        fake_gate = self.e.gate()
+        lane = driver.lane_plan(b.prereg, b.truth)[0]
+
+        def activate(batch):
+            batch.seal = fake_gate
+            batch.binding = {"round": b.round_id, "seal": fake_gate["commit"], "runtime": str(b.round_root)}
+
+        with patch.object(driver, "gate", activate):
+            self.assertTrue(driver.run_smoke(b)["passed"])
+            pending = b.lanes_root / lane["lane"] / "attempt-1"
+            driver._begin_attempt(pending, {"n": 1, "started_at": driver.now_iso(), "outcome": "started",
+                                            "authority": runtime.token(b.binding)})
+            original = (pending / "attempt.json").read_bytes()
+            self.assertEqual(driver.run_batch(b)["completed"], 3)
+            self.assertEqual((pending / "attempt.json").read_bytes(), original)
+            row = record.load_round(b.records_dir)[lane["lane"]]
+            self.assertEqual([attempt["outcome"] for attempt in row["attempts"]], ["interrupted", "completed"])
+            second = self.enforced_batch(Fake())
+            self.assertEqual(driver.run_batch(second)["completed"], 3)
+            self.assertEqual(second.runner.calls, [])
+
+    def flagged_round(self, **registration):
+        """A finished one-ticket round whose baseline lane has a command the classifier cannot read."""
+        self.p.update(registration)
+        fake_gate = self.e.gate()
+        count = driver.count_outside
+
+        def activate(batch):
+            batch.seal = fake_gate
+            batch.binding = {"round": batch.round_id, "seal": fake_gate["commit"], "runtime": str(batch.round_root)}
+
+        def classify(source, *args, **kwargs):
+            if Path(source.name).parent.parent.name == "G1-none-1":
+                raise driver.DriverError("unresolved outside-path evidence")
+            return count(source, *args, **kwargs)
+
+        self.enterContext(patch.object(driver, "gate", activate))
+        self.enterContext(patch.object(driver, "count_outside", classify))
+        fake = Fake()
+        batch = self.enforced_batch(fake)
+        return batch, fake, driver.run_batch(batch)
+
+    def test_classifier_error_flags_its_lane_and_the_batch_goes_on(self):
+        batch, fake, counts = self.flagged_round(classifier_rule="exclude")
+        self.assertEqual(counts["completed"], 3)
+        self.assertEqual(counts["classifier_flags_by_arm"], {"index": 0, "none": 1, "void": 0})
+        self.assertNotIn("judging", counts)
+        rows = record.load_round(batch.records_dir)
+        self.assertEqual(rows["G1-none-1"]["integrity"], {"outside_paths": 1, "classifier_error": True})
+        self.assertEqual(rows["G1-index-1"]["integrity"], {"outside_paths": 0})
+        self.assertEqual(len(rows["G1-none-1"]["attempts"]), 1)
+        judged = self.enforced_batch(Fake(turns=0))
+        out = driver.judge_batch(judged, None, None, prepare=lambda: (lambda t: f"judge packet for {t}", lambda t, o: []))
+        self.assertTrue(out["G1"]["valid"])
+
+    def test_classifier_error_without_an_exclusion_starts_no_judge(self):
+        for rule in ({"classifier_rule": "stop"}, {}):
+            with self.subTest(rule=rule):
+                self.setUp()
+                batch, fake, counts = self.flagged_round(**rule)
+                self.assertEqual(counts["completed"], 3)
+                self.assertIn("withheld", counts["judging"])
+                judge_session = Fake(turns=1)
+                with self.assertRaisesRegex(driver.Unresolved, "G1-none-1"):
+                    driver.judge_batch(self.enforced_batch(judge_session), None, None, prepare=lambda: self.fail("prepared"))
+                self.assertEqual(judge_session.calls, [])
+                self.doCleanups()
+
+    def test_exit_codes_tell_a_refusal_a_decision_and_a_pause_apart(self):
+        self.assertEqual([e.exit_code for e in (driver.DriverError, driver.Unresolved, driver.Paused)], [2, 1, 3])
 
 
 class JudgeTests(unittest.TestCase):

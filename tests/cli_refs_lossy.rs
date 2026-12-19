@@ -173,7 +173,7 @@ impl Fixture {
     }
 
     fn graph_bytes(&self) -> Vec<u8> {
-        fs::read(self.repo.join(".git/scout/graph/graph.json")).expect("read graph.json")
+        fs::read(self.repo.join(".git/scout/index/graph/graph.json")).expect("read graph.json")
     }
 
     /// Rewrites one mapped file with raw bytes. Nothing is remapped, so the

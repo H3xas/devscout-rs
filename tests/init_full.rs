@@ -416,7 +416,7 @@ fn first_map_runs_and_find_answers() {
         // The hooks step declining must not have suppressed the map line.
         assert!(out.contains("no settings file"), "got: {out}");
 
-        let manifest_path = root.join(".git/scout/manifest.json");
+        let manifest_path = root.join(".git/scout/index/manifest.json");
         assert!(
             manifest_path.is_file(),
             "first map must have written the manifest"
@@ -432,7 +432,7 @@ fn first_map_runs_and_find_answers() {
             .unwrap()
             .contains_key("src/notes.md"));
 
-        let graph_path = root.join(".git/scout/graph/graph.json");
+        let graph_path = root.join(".git/scout/index/graph/graph.json");
         assert!(
             graph_path.is_file(),
             "graph.json must exist after the first map (a .cs file was present)"
@@ -462,11 +462,11 @@ fn no_map_flag_skips_the_first_map() {
         assert!(out.contains("map: skipped (--no-map)"), "got: {out}");
 
         assert!(
-            !root.join(".git/scout/manifest.json").exists(),
+            !root.join(".git/scout/index/manifest.json").exists(),
             "no manifest should be written when --no-map is passed"
         );
         assert!(
-            !root.join(".git/scout/graph").exists(),
+            !root.join(".git/scout/index/graph").exists(),
             "no graph dir should be created when --no-map is passed"
         );
     })
@@ -506,7 +506,7 @@ fn both_flags_together_skip_hooks_and_map_but_census_still_runs() {
             before,
             "settings untouched when both flags skip the only step that would touch it"
         );
-        assert!(!root.join(".git/scout/manifest.json").exists());
+        assert!(!root.join(".git/scout/index/manifest.json").exists());
     })
 }
 

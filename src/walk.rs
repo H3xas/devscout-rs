@@ -63,6 +63,7 @@ use std::io;
 use std::path::Path;
 
 use crate::layout;
+use crate::repo_path::RepoPath;
 
 /// Directory names skipped outright (and never recursed into), regardless
 /// of depth. Exact-name match against a single path component -- not a
@@ -102,6 +103,25 @@ pub fn list_source_files(
     list_files_with_ext(root, dirs, SOURCE_EXT, ignored)
 }
 
+/// Matches paths admitted by map so freshness tracks changes to the same files.
+pub(crate) fn is_map_file(path: &RepoPath) -> bool {
+    has_extension(path, SOURCE_EXT) || path.is_manifest_settings_file()
+}
+
+/// Includes settings whose extensions fall outside the ordinary source set.
+pub(crate) fn list_map_files(
+    root: &Path,
+    dirs: &[String],
+    ignored: &Ignored,
+) -> io::Result<Vec<String>> {
+    list_matching_files(root, dirs, ignored, is_map_file)
+}
+
+fn has_extension(path: &RepoPath, exts: &[&str]) -> bool {
+    exts.iter()
+        .any(|ext| path.bytes().ends_with(ext.as_bytes()))
+}
+
 /// Enumerates files under each scope directory whose extension matches `exts`.
 ///
 /// The extension (including the leading dot) is matched against the
@@ -127,6 +147,15 @@ pub fn list_files_with_ext(
     exts: &[&str],
     ignored: &Ignored,
 ) -> io::Result<Vec<String>> {
+    list_matching_files(root, dirs, ignored, |path| has_extension(path, exts))
+}
+
+fn list_matching_files(
+    root: &Path,
+    dirs: &[String],
+    ignored: &Ignored,
+    matches: impl Fn(&RepoPath) -> bool,
+) -> io::Result<Vec<String>> {
     let common = crate::repo::find_repo_root(root).and_then(|r| crate::repo::git_common_dir(&r));
     let mut out = Vec::new();
     for d in dirs {
@@ -147,7 +176,7 @@ pub fn list_files_with_ext(
             continue;
         }
         if abs.exists() {
-            walk_with(root, &abs, exts, ignored, common.as_deref(), &mut out)?;
+            walk_with(root, &abs, &matches, ignored, common.as_deref(), &mut out)?;
         }
     }
     Ok(out)
@@ -156,7 +185,7 @@ pub fn list_files_with_ext(
 fn walk_with(
     root: &Path,
     dir: &Path,
-    exts: &[&str],
+    matches: &impl Fn(&RepoPath) -> bool,
     ignored: &Ignored,
     common: Option<&Path>,
     out: &mut Vec<String>,
@@ -179,10 +208,10 @@ fn walk_with(
             if is_ignored(root, &entry.path(), ignored) {
                 continue;
             }
-            walk_with(root, &entry.path(), exts, ignored, common, out)?;
+            walk_with(root, &entry.path(), matches, ignored, common, out)?;
         } else if file_type.is_file() {
-            let rel = crate::repo_path::RepoPath::relative_to(root, &entry.path())?;
-            if exts.iter().any(|ext| rel.bytes().ends_with(ext.as_bytes())) {
+            let rel = RepoPath::relative_to(root, &entry.path())?;
+            if matches(&rel) {
                 if is_ignored(root, &entry.path(), ignored) {
                     continue;
                 }

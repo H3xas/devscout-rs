@@ -42,6 +42,7 @@ pub mod freshness;
 pub mod graph;
 /// Agent-hook input processing.
 pub mod hookio;
+mod index_store;
 /// Repository initialization commands.
 pub mod initcmd;
 /// The artifact file names and directory segments devscout writes.

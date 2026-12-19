@@ -5,25 +5,18 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::layout;
-use crate::repo::{git_common_dir, scout_dir};
 
 // ---------------------------------------------------------------------------
 // Path resolution (private helpers for the graph directory and cache paths).
 // ---------------------------------------------------------------------------
 
-// The def/ref graph lives in the git COMMON dir (shared by every linked
-// worktree, alongside the manifest), one level down; a non-git root falls
-// back to `<root>/.scout/graph/`.
-pub(crate) fn graph_dir(root: &Path) -> PathBuf {
-    match git_common_dir(root) {
-        Some(common) => common.join(layout::SCOUT_DIR).join(layout::GRAPH_DIR),
-        None => scout_dir(root).join(layout::GRAPH_DIR),
-    }
+pub(crate) fn graph_dir(root: &Path) -> io::Result<PathBuf> {
+    Ok(crate::index_store::directory(root)?.join(layout::GRAPH_DIR))
 }
 
 /// Path to the graph artifact (`graph.json`) for `root`.
-pub fn graph_json_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::GRAPH_FILE)
+pub fn graph_json_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::GRAPH_FILE))
 }
 
 /// Path to the project-model staleness sidecar for `root`.
@@ -36,8 +29,8 @@ pub fn graph_json_path(root: &Path) -> PathBuf {
 /// by `rebuild_graph` only when a model exists and DELETED when one does not,
 /// so a repo that never had a `.csproj` never grows the file and one whose
 /// last `.csproj` was removed still sees a difference on the next run.
-pub fn project_units_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::PROJECT_UNITS_FILE)
+pub fn project_units_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::PROJECT_UNITS_FILE))
 }
 
 /// Path to the Rust crate-model sidecar for `root`.
@@ -47,8 +40,8 @@ pub fn project_units_path(root: &Path) -> PathBuf {
 /// freshly discovered model to notice a `Cargo.toml` edit, which moves no
 /// walked mtime. Written only when a package is in scope and deleted
 /// otherwise, the same rule as `project_units_path`.
-pub fn rust_crates_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::RUST_CRATES_FILE)
+pub fn rust_crates_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::RUST_CRATES_FILE))
 }
 
 /// Path to the transport-input sidecar for `root`.
@@ -58,8 +51,8 @@ pub fn rust_crates_path(root: &Path) -> PathBuf {
 /// settings file or of a project's implicit usings, which moves no graph
 /// source. Written only when a fragment holds a transport site and deleted
 /// otherwise.
-pub fn transport_inputs_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::TRANSPORT_INPUTS_FILE)
+pub fn transport_inputs_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::TRANSPORT_INPUTS_FILE))
 }
 
 /// Path to the TypeScript resolution-input sidecar for `root`.
@@ -67,14 +60,14 @@ pub fn transport_inputs_path(root: &Path) -> PathBuf {
 /// Holds the inputs the last rebuild's TypeScript resolution read. `map`
 /// compares it with a fresh read to notice a configuration edit, which moves
 /// no graph source.
-pub fn ts_inputs_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::TS_INPUTS_FILE)
+pub fn ts_inputs_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::TS_INPUTS_FILE))
 }
 
 // Release preparation advances the paired filename generation once. Source
 // changes within that release invalidate both headers through the build identity.
-pub(crate) fn fragments_cache_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::FRAGMENT_CACHE_FILE)
+pub(crate) fn fragments_cache_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::FRAGMENT_CACHE_FILE))
 }
 
 /// The fragment generation this build reads and writes.
@@ -89,8 +82,8 @@ pub fn fragment_generation() -> u32 {
         .expect("the fragment cache file name carries its generation")
 }
 
-pub(crate) fn fragments_index_path(root: &Path) -> PathBuf {
-    graph_dir(root).join(layout::FRAGMENT_INDEX_FILE)
+pub(crate) fn fragments_index_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(graph_dir(root)?.join(layout::FRAGMENT_INDEX_FILE))
 }
 
 // Every generation below the current one, not just the immediately previous:
@@ -230,7 +223,9 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
 pub(crate) fn remove_superseded_caches(root: &Path) {
     for name in SUPERSEDED_CACHE_FILES {
         // Best-effort cleanup only -- a leftover superseded file is inert.
-        let _ = fs::remove_file(graph_dir(root).join(name));
+        if let Ok(dir) = graph_dir(root) {
+            let _ = fs::remove_file(dir.join(name));
+        }
     }
 }
 

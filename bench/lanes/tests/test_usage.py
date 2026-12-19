@@ -90,5 +90,33 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(len(usage.parse([assistant("m1", []).encode()])["turns"]), 1)
 
 
+class PlanLimitTests(unittest.TestCase):
+    def limited(self, text, **over):
+        event = dict({"type": "result", "subtype": "success", "is_error": True, "terminal_reason": "api_error",
+                      "result": text}, **over)
+        return usage.parse([json.dumps(event)])["spend_limit"]
+
+    def test_subscription_limits_pause_like_an_account_limit(self):
+        for text in ("You've hit your session limit · resets 3pm", "You've hit your limit", "You've hit your usage limit",
+                     "You’ve hit your weekly limit · resets Monday", "You've hit your monthly spend limit",
+                     "You've reached your weekly usage limit", "You're out of extra usage", "You're out of usage credits."):
+            with self.subTest(text=text):
+                self.assertTrue(self.limited(text))
+                self.assertFalse(self.limited(text, is_error=False))
+                self.assertFalse(self.limited(text, terminal_reason="completed"))
+        for text in ("API Error: 529 Overloaded", "Server is temporarily limiting requests (not your usage limit)",
+                     "Request timed out"):
+            with self.subTest(text=text):
+                self.assertFalse(self.limited(text))
+
+    def test_rejected_limit_event_names_the_cause_of_an_error_result(self):
+        def parse(status, **over):
+            return usage.parse([json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": status}}),
+                                json.dumps(dict({"type": "result", "is_error": True, "result": "refused"}, **over))])
+        self.assertTrue(parse("rejected")["spend_limit"])
+        self.assertFalse(parse("allowed")["spend_limit"])
+        self.assertFalse(parse("rejected", is_error=False)["spend_limit"])
+
+
 if __name__ == "__main__":
     unittest.main()

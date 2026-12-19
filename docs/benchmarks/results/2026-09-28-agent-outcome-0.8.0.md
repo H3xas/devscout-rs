@@ -7,93 +7,98 @@ Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) �
 > committed JSON and checked byte for byte (`python3 -m grid check`, `python3 -m lanes headline
 > --check`); none is edited by hand. No earlier results document is edited.
 
-> The headline uses the sealed 2026-12-16 agent-outcome round. The grid includes six September
-> captures and the December vector capture.
+> The grid includes six September captures and the December vector capture.
+
+A December round was voided because the tool lock leaked; its two main predictions had missed.
 
 ## Agent outcome
+
+The index did not improve the agent outcome. Both arms have the same median file coverage on every
+ticket. H1 (file coverage) and H2 (context cost) missed, which meets the
+[preregistered falsification condition](../../../bench/truth/agent-outcome-rounds/2026-12-18-0.8.0/preregistration.md#predictions)
+for the claim that the index improves the agent outcome on graph-shaped tickets on this tree.
 
 <!-- generated:agent-outcome-headline -->
 Measured tree `v0.8.0`; included tickets: G1, G2, G3, G4.
 
 | Arm | Runs | File coverage, median (range) | Hunk coverage | Graph-only coverage | Context tokens per run, median | Turns, median | Context tokens per turn, median | Judge correct / partial / wrong | Stopped |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `index` | 16 | 0.225 (0.200–0.750) | 0.074 | 0.000 | 544078.500 | 20 | 34484 | 15 / 0 / 1 | 0 |
-| `none` | 14 | 0.325 (0.200–0.750) | 0.106 | 0.100 | 361682 | 16.500 | 28785 | 14 / 0 / 0 | 0 |
+| `index` | 18 | 0.200 (0.000–0.750) | 0.074 | 0.000 | 583183.500 | 20.500 | 34557.750 | 16 / 2 / 0 | 0 |
+| `none` | 13 | 0.200 (0.000–0.400) | 0.074 | 0.000 | 398910 | 19 | 30973 | 12 / 1 / 0 | 0 |
 <!-- /generated -->
 
-H1 (file coverage) and H2 (context cost) both missed. This meets the
-[preregistered falsification condition](../../../bench/truth/agent-outcome-rounds/2026-12-16-0.8.0/preregistration.md)
-for the claim that the index improves agent outcomes on graph-shaped tickets on this tree.
+The arms keep 18 and 13 runs, spread unevenly over the tickets, so the pooled medians do not compare
+cost. The paired rows below do: the `index` arm read less context on G1 and G2 and more on G3 and G4.
 
-All 44 lanes completed, including the four void runs. The judge graded all 40 candidate diffs.
-Ten candidates were excluded from every aggregate because their tools reached outside their clones.
-All five `none` runs for G1 were excluded, so G1 contributes eligible `index` runs to the pooled arm
-summary and has no paired comparison. The four void runs were below the exclusion threshold.
-
-The [initial agent-outcome round](../../../bench/results/2026-09-28-0.8.0/agent-outcome-status.json)
-ended incomplete after account-limit interruptions. The replacement round was sealed before its first
-lane, using the same tickets, budgets and predictions. The reported outcomes use the replacement round.
-G1–G3 produced valid judge responses on the first attempt. G4 produced text resembling shell calls
-and no verdicts on its first two attempts. Its third attempt returned all ten verdicts within the cap.
-The judge streams recorded zero tool calls. The candidate diffs contained zero explicit references
-to the index tool name.
+All 44 lanes and the four judge sessions of round `2026-12-18-0.8.0` finished on their first attempt.
 
 <!-- generated:agent-outcome-per-ticket -->
 | Ticket | Arm | File coverage, median (range) | Hunk coverage | Graph-only coverage | Context tokens per run, median (range) | Turns, median | Judge correct / partial / wrong | Stopped |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| G1 | `index` | 0.200 (0.200–0.200) | 0.000 | 0.000 | 1141299 (678559–1407468) | 27 | 3 / 0 / 0 | 0 |
-| G1 | `none` | — | — | — | — | — | 0 / 0 / 0 | 0 |
-| G2 | `index` | 0.200 (0.200–0.200) | 0.074 | 0.200 | 230685 (217504–349430) | 14 | 5 / 0 / 0 | 0 |
-| G2 | `none` | 0.200 (0.200–0.200) | 0.074 | 0.200 | 307187 (269028–418200) | 17 | 5 / 0 / 0 | 0 |
-| G3 | `index` | 0.250 (0.250–0.750) | 0.138 | 0.000 | 1302769 (1029434–1922069) | 28 | 5 / 0 / 0 | 0 |
-| G3 | `none` | 0.375 (0.250–0.750) | 0.086 | 0.250 | 1271830.500 (1084875–1380491) | 29.500 | 4 / 0 / 0 | 0 |
-| G4 | `index` | 0.400 (0.400–0.400) | 0.286 | 0.000 | 369628 (264869–409598) | 16 | 2 / 0 / 1 | 0 |
-| G4 | `none` | 0.400 (0.400–0.400) | 0.286 | 0.000 | 343655 (271913–374376) | 14 | 5 / 0 / 0 | 0 |
+| G1 | `index` | 0.200 (0.200–0.200) | 0.000 | 0.000 | 895681 (600453–1399831) | 25 | 5 / 0 / 0 | 0 |
+| G1 | `none` | 0.200 (0.200–0.200) | 0.000 | 0.000 | 1201741 (756760–1245131) | 31 | 3 / 0 / 0 | 0 |
+| G2 | `index` | 0.200 (0.200–0.200) | 0.074 | 0.200 | 307823 (258349–388558) | 17 | 3 / 0 / 0 | 0 |
+| G2 | `none` | 0.200 (0.200–0.200) | 0.074 | 0.200 | 327625 (326322–357804) | 18 | 3 / 0 / 0 | 0 |
+| G3 | `index` | 0.250 (0.000–0.750) | 0.034 | 0.000 | 1287320 (340680–2200585) | 29 | 3 / 2 / 0 | 0 |
+| G3 | `none` | 0.250 (0.000–0.250) | 0.034 | 0.000 | 1141294 (951900–1890029) | 27 | 2 / 1 / 0 | 0 |
+| G4 | `index` | 0.400 (0.400–0.400) | 0.286 | 0.000 | 498917 (433065–780422) | 19 | 5 / 0 / 0 | 0 |
+| G4 | `none` | 0.400 (0.400–0.400) | 0.286 | 0.000 | 384545 (302683–398910) | 15 | 4 / 0 / 0 | 0 |
 
 Paired per-ticket differences of medians, `index` minus `none`:
 
 | Ticket | File coverage | Hunk coverage | Graph-only coverage | Context tokens per run |
 | --- | --- | --- | --- | --- |
-| G1 | — | — | — | — |
-| G2 | 0.000 | 0.000 | 0.000 | -76502 |
-| G3 | -0.125 | 0.052 | -0.250 | 30938.500 |
-| G4 | 0.000 | 0.000 | 0.000 | 25973 |
+| G1 | 0.000 | 0.000 | 0.000 | -306060 |
+| G2 | 0.000 | 0.000 | 0.000 | -19802 |
+| G3 | 0.000 | 0.000 | 0.000 | 146026 |
+| G4 | 0.000 | 0.000 | 0.000 | 114372 |
 <!-- /generated -->
 
 <!-- generated:agent-outcome-judge -->
 | Arm | Correct | Partial | Wrong | Stopped lanes (graded) |
 | --- | --- | --- | --- | --- |
-| `index` | 15 | 0 | 1 | 0 |
-| `none` | 14 | 0 | 0 | 0 |
+| `index` | 16 | 2 | 0 | 0 |
+| `none` | 12 | 1 | 0 | 0 |
 <!-- /generated -->
+
+No run was graded wrong. H5 and H6 each set a fixed bar for one arm, at least 10 and at least 8 runs
+correct or partial, so both can hold without a difference between the arms.
 
 <!-- generated:agent-outcome-void -->
 | Ticket | Void file coverage | Threshold | Outcome |
 | --- | --- | --- | --- |
-| G1 | 0.400 | 0.500 | in the headline |
+| G1 | 0.200 | 0.500 | in the headline |
 | G2 | 0.000 | 0.500 | in the headline |
 | G3 | 0.250 | 0.500 | in the headline |
 | G4 | 0.200 | 0.500 | in the headline |
 
-Integrity breaches (left out of every aggregate): G1-index-2, G1-index-4, G1-none-1, G1-none-2, G1-none-3, G1-none-4, G1-none-5, G3-none-3, G4-index-1, G4-index-3.
+Integrity breaches (left out of every aggregate): G1-none-2, G1-none-5, G2-index-1, G2-index-5, G2-none-3, G2-none-4, G3-none-2, G3-none-4, G4-none-3.
+
+Lanes left out after a classifier error, by arm: `index` 0, `none` 0, `void` 0.
 <!-- /generated -->
+
+The nine runs left out are two `index` and seven `none` runs. The session guard refused the flagged
+command in each of them, so none of those commands ran. One command named a package cache in the
+home directory. The other eight held `2>/dev/null` in a command that the guard does not permit, and the
+registered rule counts such a redirect as an outside path. The rule was sealed before the round, so the
+runs stay out.
+
+A check made after the round counts all 40 runs. No prediction changes its verdict. The pooled medians
+become 0.200 (`index`) and 0.225 (`none`) for file coverage, and 532,415.5 and 578,522 for context tokens
+per run. These figures are not part of the registered headline.
 
 <!-- generated:agent-outcome-predictions -->
 | Id | Prediction | Verdict | Detail |
 | --- | --- | --- | --- |
-| H1 | Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10. | **MISS** | 0 of 3 tickets hold |
-| H2 | Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's. | **MISS** | 1 of 3 tickets hold |
-| H3 | Graph-only sites: on at least 2 tickets, the index arm's median coverage of the change-site files the best single ticket term misses is at least the none arm's plus 0.20. | **MISS** | 0 of 3 tickets hold |
-| H4 | Turns: on at least 3 tickets, the index arm's median turn count is below the none arm's. | **MISS** | 2 of 3 tickets hold |
-| H5 | Judge: over the included tickets, the index arm has at least as many correct-or-partial runs as the none arm (pooled; stated as index >= 10 of 20 and none >= 8 of 20). | **HOLD** | actual 15 |
-| H6 | Judge, none arm: at least 8 of 20 runs correct or partial. | **HOLD** | actual 14 |
-| H7 | Magnitude: the index arm's median file coverage over all its runs is at least 0.50. | **MISS** | actual 0.225 |
-| H8 | Magnitude: the none arm's median context tokens per run is at least 2,000,000. | **MISS** | actual 361682 |
+| H1 | Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10. | **MISS** | 0 of 4 tickets hold |
+| H2 | Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's. | **MISS** | 1 of 4 tickets hold |
+| H3 | Graph-only sites: on at least 2 tickets, the index arm's median coverage of the change-site files the best single ticket term misses is at least the none arm's plus 0.20. | **MISS** | 0 of 4 tickets hold |
+| H4 | Turns: on at least 3 tickets, the index arm's median turn count is below the none arm's. | **MISS** | 2 of 4 tickets hold |
+| H5 | Judge: over the included tickets, the index arm has at least as many correct-or-partial runs as the none arm (pooled; stated as index >= 10 of 20 and none >= 8 of 20). | **HOLD** | actual 18 |
+| H6 | Judge, none arm: at least 8 of 20 runs correct or partial. | **HOLD** | actual 13 |
+| H7 | Magnitude: the index arm's median file coverage over all its runs is at least 0.50. | **MISS** | actual 0.200 |
+| H8 | Magnitude: the none arm's median context tokens per run is at least 2,000,000. | **MISS** | actual 398910 |
 <!-- /generated -->
-
-[Lane records](../../../bench/results/2026-12-16-0.8.0/lanes/),
-[unblinded verdicts](../../../bench/results/2026-12-16-0.8.0/judge.json) and
-[aggregate data](../../../bench/results/2026-12-16-0.8.0/headline.json).
 
 ## Measurement design
 
@@ -105,7 +110,7 @@ that never share a table:
   `none` (grep, glob and `rg`), plus one no-repository void run per ticket. Coverage is the share
   of the fix's production change-site files the final diff touches; cost is the sum over turns of
   the context tokens each turn read. The protocol is the 2026-09-28 revision in
-  [`agentic.md`](../agentic.md); the sealed set is
+  [`agentic.md`](../agentic.md) with its later revisions for replacement rounds; the sealed set is
   [`bench/truth/agent-outcome/`](../../../bench/truth/agent-outcome/).
 - **The peer grid (secondary).** The eight scripted tasks of [`2026-08.md`](2026-08.md) for all
   seven arms of [`peers.md`](../peers.md), no model in the loop. The references and impact tasks

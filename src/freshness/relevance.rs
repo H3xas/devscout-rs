@@ -1,11 +1,10 @@
 //! Which paths a change to can invalidate an index.
 //!
-//! Two shapes qualify, and both are defined by reusing the constants the
+//! Two shapes qualify, and both are defined by reusing the rules the
 //! consumers already obey rather than by a second copy of their rules:
 //!
 //! - an **indexed path**: inside the record's scope, with no [`SKIP_DIRS`]
-//!   component, and an extension from [`SOURCE_EXT`] -- exactly the files
-//!   `walk::list_source_files` would hand `map`;
+//!   component, and a filename accepted by the map walk;
 //! - a **configuration input**: a `.csproj`, `Directory.Build.props` or
 //!   `Cargo.toml` that `project::discover` or `rsgraph::crates::discover`
 //!   reads, or a `tsconfig.json` or `tsconfig.base.json` that TypeScript
@@ -22,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use crate::tsgraph::PACKAGE_WALK_SKIP;
-use crate::walk::{SKIP_DIRS, SOURCE_EXT};
+use crate::walk::{is_map_file, SKIP_DIRS};
 
 /// Whether `rel` (a `/`-joined repo-relative path) falls under one of `scope`'s
 /// directories. `"."` covers everything; otherwise `dir` itself or anything
@@ -69,9 +68,7 @@ pub fn is_indexed_path(rel: &str, scope: &[String]) -> bool {
     !parts
         .iter()
         .any(|part| SKIP_DIRS.iter().any(|skip| part == &skip.as_bytes()))
-        && SOURCE_EXT
-            .iter()
-            .any(|ext| path.bytes().ends_with(ext.as_bytes()))
+        && is_map_file(&path)
 }
 
 /// The directories strictly between a scope directory and the repo root.

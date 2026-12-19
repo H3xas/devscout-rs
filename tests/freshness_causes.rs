@@ -19,7 +19,7 @@ fn artifacts(
         f.record_path(),
         f.digests_path(),
         f.graph_path(),
-        f.root.join(".git/scout/manifest.json"),
+        f.root.join(".git/scout/index/manifest.json"),
     ]
     .into_iter()
     .filter(|p| p.is_file())
@@ -150,7 +150,7 @@ fn freshness_cause_ac_4_graph_identity_mismatch() {
 fn freshness_cause_ac_4_manifest_identity_mismatch() {
     crate::test_process::run_test(None, || {
         table_failure(
-            |f| replace(&f.root.join(".git/scout/manifest.json")),
+            |f| replace(&f.root.join(".git/scout/index/manifest.json")),
             "no-index-state",
         );
     })
@@ -294,7 +294,7 @@ fn non_utf8_paths_ac_5_malformed_digest_identity_has_static_cause() {
 fn non_utf8_paths_ac_5_unsupported_manifest_encoding_is_static_uncertifiability() {
     crate::test_process::run_test(None, || {
         let (f, _) = Fixture::mapped("manifest-encoding", BASELINE);
-        let path = f.root.join(".git/scout/manifest.json");
+        let path = f.root.join(".git/scout/index/manifest.json");
         let mut value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         value["path_encoding"] = json!("unsupported");
         fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();

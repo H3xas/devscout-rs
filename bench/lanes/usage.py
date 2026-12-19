@@ -14,7 +14,8 @@ import re
 ACCOUNT_LIMIT = re.compile(
     r"\b(?:reached your specified api (?:spend(?:ing)?|usage) limits?|"
     r"(?:account(?:[- ]level)?|monthly)\s+(?:api\s+)?(?:spend(?:ing)?|usage)\s+(?:hard\s+)?limits?|"
-    r"spend(?:ing)?\s+limits?\s+(?:has been\s+)?(?:reached|exceeded))\b",
+    r"spend(?:ing)?\s+limits?\s+(?:has been\s+)?(?:reached|exceeded)|"
+    r"you['\u2019]ve (?:hit|reached) your\b[^.\u00b7\n]{0,40}\blimit|out of (?:extra usage|usage credits))\b",
     re.IGNORECASE,
 )
 TOKEN_COUNTERS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -45,6 +46,7 @@ class Parser:
         self._pending_broken = False
         self._last_text = ""
         self.context_total = 0
+        self._limit_status = None
 
     @property
     def turn_count(self):
@@ -84,6 +86,8 @@ class Parser:
             }
         elif kind == "assistant":
             self._assistant(event.get("message") or {})
+        elif kind == "rate_limit_event":
+            self._limit_status = (event.get("rate_limit_info") or {}).get("status")
         elif kind == "result":
             self.result = event
 
@@ -116,10 +120,14 @@ class Parser:
                 self._last_text = block["text"]
 
     def account_limit(self):
+        """An error result that an account limit explains: by its text, or by the last limit event before it."""
         result = self.result or {}
         text = result.get("result")
-        return (result.get("terminal_reason") == "api_error" and result.get("is_error") is True
-                and isinstance(text, str) and ACCOUNT_LIMIT.search(text) is not None)
+        if result.get("is_error") is not True:
+            return False
+        return self._limit_status == "rejected" or (
+            result.get("terminal_reason") == "api_error" and isinstance(text, str)
+            and ACCOUNT_LIMIT.search(text) is not None)
 
     def rejected_before_model(self):
         aggregate = self.result.get("usage")

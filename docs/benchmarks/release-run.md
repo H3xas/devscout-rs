@@ -26,20 +26,35 @@ Predictions come first, and each harness refuses to measure until they are commi
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
    `python3 -m grid check`. The `vector` arm needs its vector store and embedding server running.
-5. **Seal the lanes.** The sealed tickets and prompts in `bench/truth/agent-outcome/` are reused.
-   In `bench/truth/agent-outcome-rounds/<round>/`, write `preregistration.json` and its
-   Markdown twin (predictions as predicates, the
-   falsification condition, the void threshold, caps, lane order, shuffle seed, model, effort,
-   CLI version). For a new measured tree run `python3 -m lanes smoke --round <round> --before-seal`.
-   Run `python3 -m lanes prompts --round <round>`, `python3 -m lanes seal --round <round> --date <date>`
-   and `python3 -m lanes seal --round <round> --check`, and commit.
+5. **Register, prove and seal the lanes.** The sealed tickets and prompts in
+   `bench/truth/agent-outcome/` are reused. In `bench/truth/agent-outcome-rounds/<round>/`, write
+   `preregistration.json` and its Markdown twin (predictions as predicates, the falsification
+   condition, the void threshold, caps, lane order, a new shuffle seed, model, effort, CLI version,
+   enforced tool policy with the digest of every lane module, classifier rule, and the replaced round
+   with the reason), the two judge texts, and `judge-proof-packets.json`. Commit them.
+   - `judge-proof-packets.json` names an earlier round with published verdicts and retained diffs, the
+     packet on which its judge failed, the digest of each packet, and every earlier proof of this round.
+   - The operator runs `python3 -m lanes judge-proof --round <round> --max-sessions <n> --max-price <dollars>`.
+     It starts model sessions and stays within both limits. With `--status` it prints the next step and
+     starts nothing. The proof has passed when that line ends in `passed`: exit code 0 alone can also
+     mean that sessions are still to run. A pass writes `judge-proof.json`.
+   - Run `python3 -m lanes prompts --round <round>`, `python3 -m lanes seal --round <round> --date <date>`
+     and `python3 -m lanes seal --round <round> --check`, and commit. The seal refuses a round without a
+     passing proof. Smoke needs the signed seal.
+   - From the proof until the headline check passes, do not edit a module in `bench/lanes/`. An edit
+     needs a new proof.
 6. **Run the lanes.** The operator runs `python3 -m lanes batch` (44 lanes, at most five wide;
    re-running resumes), then `python3 -m lanes judge-batch`. Both start model sessions and need a
    credential in the environment. The batch runs the smoke gate before any ticket lane when
-   the round has no passing receipt for the registered CLI and model. The isolated runtime
-   directory is `<bench-root>/rounds/<round>/`.
-7. **Headline.** `python3 -m lanes unblind`, then `python3 -m lanes headline --doc <results>` and
-   `--check`.
+   the round has no passing receipt for its seal, CLI and enforcement identity. Keep the
+   isolated runtime directory `<bench-root>/rounds/<round>/` owner-only and reuse it on resume.
+   `python3 -m lanes status --round <round>` prints the seal, the final lanes and the valid judge
+   groups. Exit code 0 is done, 3 is a pause at an account limit that the same command resumes, 1 is an
+   outcome that needs a decision, and 2 is a refusal.
+7. **Headline.** Verify the final lane and blind judge receipts. Run `python3 -m lanes unblind`
+   and `python3 -m lanes headline --doc <results>` with the same `--round` and `--bench-root`,
+   then repeat the headline command with `--check`. The check reads committed files only and needs no
+   bench root.
 8. **Card.** Write `docs/benchmarks/progress/<version>.json` (every line measured, carried or
    not measured, each measured line with its registered prediction), then `python3 -m card render`
    and `python3 -m card check`. Deltas are computed against the most recent earlier release that
@@ -52,6 +67,14 @@ command, the 44 lanes in registered order with each session's command line and t
 the values) of its environment, and the exact batch and judge commands. To preview the plan
 against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tree release/0.11.0`.
 
+## Two kinds of round check
+
+- **Before work:** `judge-proof`, `seal`, `smoke`, `batch`, `judge-batch`, `status`, `unblind` and the
+  headline write need a working tree whose lane modules equal the registered digests.
+- **On the record:** `seal --check`, `plan` and `headline --check` compare the registered digests with the
+  files at the round's own seal commit. A later edit of a lane module does not break them. Keep the seal
+  commit reachable: a squash removes the evidence that these checks read.
+
 ## Rules
 
 - Nothing measured is re-run silently: an interrupted lane is re-run under the registered attempt
@@ -61,6 +84,24 @@ against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tr
   [benchmark contact policy](contact.md), with dated entries recording the disposition.
 - A lane setting (model, effort, toolsets, caps, prompts) cannot change after the first lane of a
   round; a change is a new round.
+
+
+### Enforced arms and resuming a round
+
+The index arm uses `devscout`, `ls`, Read, Edit and Write. The baseline uses `rg`, `ls`, Grep,
+Glob, Read, Edit and Write. Void lanes and blind judges have no tools. The session guard checks
+each Bash segment before execution. Only literal `/dev/null` output redirects in otherwise
+permitted commands are exempt from the replacement's outside-path rule.
+
+An account-limit rejection pauses the whole batch. Let in-flight attempts settle, wait for access
+to return and check the same seal. Rerun the same batch or judge command with the same runtime
+directory. A rejection with zero usage and no model turn is retained outside the cap. Partial
+attempts, interrupted siblings and start-only receipts count. The judge has its own cap. Paused,
+missing or exhausted work needs resolution before unblinding and headline generation.
+
+A command that the path classifier cannot read flags its own lane, and the batch goes on. The
+registered classifier rule says whether that lane is left out with a published count per arm
+(`exclude`) or holds back judging and the headline (`stop`).
 
 ## Publication prerequisites
 

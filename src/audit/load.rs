@@ -12,7 +12,7 @@ use super::model::{AuditOptions, DefRow, EdgeRow, Inputs, OracleRef, Tier, Unit}
 /// Reads graph.json, the oracle's `refs.jsonl`/`units.jsonl`/`defs.jsonl`,
 /// and the manifest, and assembles `Inputs`. No scoring happens here.
 pub fn load(root: &Path, opts: &AuditOptions) -> Result<Inputs, String> {
-    let graph_path = crate::graph::graph_json_path(root);
+    let graph_path = crate::graph::graph_json_path(root).map_err(|e| e.to_string())?;
     let graph_text = std::fs::read_to_string(&graph_path).map_err(|_| {
         format!(
             "no {} for this repo — run `devscout map` on a C# scope first",

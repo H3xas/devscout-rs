@@ -11,7 +11,8 @@ own context-token counter.
 Per lane: file coverage (share of sealed change-site files the final diff touches), hunk
 coverage, graph-only coverage, context tokens summed over turns, turns, median context per
 turn. Stopped lanes are graded like any other and counted. A lane whose tools reached outside
-its clone is an integrity breach: reported, and left out of every aggregate. A ticket whose void
+its clone is an integrity breach: reported, and left out of every aggregate. A lane whose commands
+the classifier could not read is left out in the same way, with a count per arm. A ticket whose void
 run reaches the registered void threshold is reported apart and left out of the headline.
 
 Prediction predicates (machine-readable, evaluated over the included tickets):
@@ -41,7 +42,7 @@ import operator
 import statistics
 
 import markers
-from lanes import coverage
+from lanes import coverage, record
 
 SCHEMA = "headline/1"
 AGENTIC_ARMS = ("index", "none")
@@ -137,6 +138,12 @@ def build(prereg, truths, records, verdicts):
             rec = by_lane[lane]
             if rec["ticket"] != g:
                 continue
+            if (rec.get("integrity") or {}).get("classifier_error"):
+                breaches.append(lane)
+                if rec["arm"] == "void":
+                    void[g] = {"lane": lane, "coverage": None, "threshold": prereg["void_threshold"],
+                               "excluded": False}
+                continue
             if rec["arm"] == "void":
                 cov = coverage.void_coverage(truth["files"], rec.get("void_answer") or [])
                 void[g] = {"lane": lane, "coverage": cov, "threshold": prereg["void_threshold"],
@@ -169,7 +176,7 @@ def build(prereg, truths, records, verdicts):
     predictions = [_evaluate(p, per_ticket, pooled, included) for p in prereg.get("predictions", [])]
     for g in per_ticket:
         per_ticket[g].pop("_runs")
-    return {
+    result = {
         "schema": SCHEMA,
         "tree": prereg["tree"], "model": prereg["model"], "effort": prereg["effort"],
         "cli_version": prereg.get("cli_version"),
@@ -178,6 +185,10 @@ def build(prereg, truths, records, verdicts):
         "integrity_breaches": sorted(breaches),
         "arms": arms_out, "predictions": predictions,
     }
+    if prereg.get("classifier_rule") or any((rec.get("integrity") or {}).get("classifier_error")
+                                            for rec in by_lane.values()):
+        result["classifier_flags_by_arm"] = record.classifier_flags(by_lane.values())
+    return result
 
 
 def _ticket_value(per_ticket, g, arm, metric):
@@ -317,6 +328,10 @@ def render_sections(h):
                      f"{'reported apart, left out of the headline' if v['excluded'] else 'in the headline'} |")
     lines += ["", "Integrity breaches (left out of every aggregate): "
               + (", ".join(h["integrity_breaches"]) if h["integrity_breaches"] else "none") + "."]
+    if "classifier_flags_by_arm" in h:
+        flags = h["classifier_flags_by_arm"]
+        lines += ["", "Lanes left out after a classifier error, by arm: "
+                  + ", ".join(f"`{arm}` {flags[arm]}" for arm in record.ARMS) + "."]
     void_body = "\n".join(lines) + "\n"
 
     lines = ["| Arm | Correct | Partial | Wrong | Stopped lanes (graded) |", "| --- | --- | --- | --- | --- |"]

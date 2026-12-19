@@ -1,0 +1,290 @@
+{
+ "arm": "index",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-19T10:10:44Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-19T10:06:45Z"
+  }
+ ],
+ "authority": "583cba8e165bc50b3af47da368ec3ee3e6da2b9f201e4b97e95f6181f5fe1621",
+ "base": "191607f2ef218e763d5d06b24d8624e7b8433b8f",
+ "context_total": 1287320,
+ "diff_sha256": "9902653111d7041523155c0512dd747fbf418df0cf21892407c06e352f19a510",
+ "ended_at": "2026-12-19T10:10:44Z",
+ "hunks": {
+  "src/MassTransit/Transports/ConsumerAgent.cs": [
+   [
+    215,
+    1
+   ],
+   [
+    231,
+    0
+   ],
+   [
+    237,
+    1
+   ],
+   [
+    240,
+    0
+   ]
+  ]
+ },
+ "index_build_ms": 3197.6,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": [
+   "Bash",
+   "Edit",
+   "Read",
+   "Write"
+  ]
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G3-index-2",
+ "output_total": 310,
+ "run": 2,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-19T10:06:45Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "c2f60c441e7a9eb6606d368b74cbb83d134a37de34775417780bec4edcfb2403",
+ "ticket": "G3",
+ "tool_uses": {
+  "Bash": 16,
+  "Edit": 2,
+  "Read": 16
+ },
+ "touched_files": [
+  "src/MassTransit/Transports/ConsumerAgent.cs"
+ ],
+ "turns": 31,
+ "usage": [
+  {
+   "cache_creation": 3072,
+   "cache_read": 3757,
+   "context": 6831,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1404,
+   "cache_read": 6829,
+   "context": 8235,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3673,
+   "cache_read": 8233,
+   "context": 11908,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 2986,
+   "cache_read": 11906,
+   "context": 14894,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 2387,
+   "cache_read": 14892,
+   "context": 17281,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3277,
+   "cache_read": 17279,
+   "context": 20558,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2742,
+   "cache_read": 20556,
+   "context": 23300,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2988,
+   "cache_read": 23298,
+   "context": 26288,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 226,
+   "cache_read": 26286,
+   "context": 26514,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 1091,
+   "cache_read": 26512,
+   "context": 27605,
+   "input": 2,
+   "output": 6
+  },
+  {
+   "cache_creation": 2809,
+   "cache_read": 27603,
+   "context": 30414,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3241,
+   "cache_read": 30412,
+   "context": 33655,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 930,
+   "cache_read": 33653,
+   "context": 34585,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 783,
+   "cache_read": 34583,
+   "context": 35368,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2594,
+   "cache_read": 35366,
+   "context": 37962,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1032,
+   "cache_read": 37960,
+   "context": 38994,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2287,
+   "cache_read": 38992,
+   "context": 41281,
+   "input": 2,
+   "output": 4
+  },
+  {
+   "cache_creation": 652,
+   "cache_read": 41279,
+   "context": 41933,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2521,
+   "cache_read": 41931,
+   "context": 44454,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 4256,
+   "cache_read": 44452,
+   "context": 48710,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2963,
+   "cache_read": 48708,
+   "context": 51673,
+   "input": 2,
+   "output": 5
+  },
+  {
+   "cache_creation": 575,
+   "cache_read": 51671,
+   "context": 52248,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3260,
+   "cache_read": 52246,
+   "context": 55508,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 9892,
+   "cache_read": 55506,
+   "context": 65400,
+   "input": 2,
+   "output": 3
+  },
+  {
+   "cache_creation": 713,
+   "cache_read": 65398,
+   "context": 66113,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 158,
+   "cache_read": 66111,
+   "context": 66271,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 459,
+   "cache_read": 66269,
+   "context": 66730,
+   "input": 2,
+   "output": 3
+  },
+  {
+   "cache_creation": 1666,
+   "cache_read": 66728,
+   "context": 68396,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 4070,
+   "cache_read": 68394,
+   "context": 72466,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 2903,
+   "cache_read": 72464,
+   "context": 75369,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1007,
+   "cache_read": 75367,
+   "context": 76376,
+   "input": 2,
+   "output": 3
+  }
+ ]
+}

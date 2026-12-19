@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16",
+  "date": "2026-12-19",
   "lines": [
     {
       "id": "graph.precise_precision",
@@ -199,8 +199,8 @@
       "source": "outcome",
       "status": "measured",
       "value": {
-        "index": 0.225,
-        "none": 0.325
+        "index": 0.2,
+        "none": 0.2
       }
     },
     {
@@ -213,8 +213,8 @@
       "source": "outcome",
       "status": "measured",
       "value": {
-        "index": 544078.5,
-        "none": 361682.0
+        "index": 583183.5,
+        "none": 398910
       }
     },
     {
@@ -339,7 +339,7 @@
     },
     {
       "id": "outcome_registration",
-      "path": "../../../bench/truth/agent-outcome-rounds/2026-12-16-0.8.0/preregistration.md#predictions",
+      "path": "../../../bench/truth/agent-outcome-rounds/2026-12-18-0.8.0/preregistration.md#predictions",
       "title": "Sealed agent-outcome predictions"
     }
   ],

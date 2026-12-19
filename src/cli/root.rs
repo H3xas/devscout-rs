@@ -27,12 +27,14 @@ pub(crate) fn require_repo(cwd: &Path) -> Result<PathBuf, String> {
 // sitting in a repo never has its root decided by an argument pointing outside
 // it.
 pub(crate) fn require_repo_for_path(cwd: &Path, arg_path: Option<&str>) -> Result<PathBuf, String> {
-    crate::repo::resolve_root(cwd)
+    let root = crate::repo::resolve_root(cwd)
         .or_else(|| root_from_arg(cwd, arg_path))
         .ok_or_else(|| {
             "no .scout or .git ancestor; run 'devscout init' from the repo or directory root"
                 .to_string()
-        })
+        })?;
+    crate::index_store::IndexStore::resolve(&root).map_err(|error| error.to_string())?;
+    Ok(root)
 }
 
 // Only a path-shaped argument naming something that is actually on disk is

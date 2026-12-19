@@ -8,7 +8,9 @@ the commit time is the proof that every sealed file existed before any lane.
 import datetime as dt
 import hashlib
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import gitutil
@@ -16,7 +18,18 @@ import gitutil
 SCHEMA = "agent-outcome-manifest/1"
 MANIFEST = "manifest.json"
 ORIGINAL_ROUND = "2026-09-28-0.8.0"
+COMPROMISED_ROUND = "2026-12-16-0.8.0"
+ENFORCED_ROUND = "2026-12-17-0.8.0"
 SHARED_DIR = "bench/truth/agent-outcome"
+SOURCE_DIR = "bench/lanes"
+REGISTRATION_V1 = "agent-outcome-prereg/1"
+REGISTRATION_V2 = "agent-outcome-prereg/2"
+JUDGE_TEXTS = ("judge-system.md", "judge-reply.md")
+PROOF_RECEIPT = "judge-proof.json"
+CLASSIFIER_RULES = ("exclude", "stop")
+
+POLICY_SOURCES = tuple(f"bench/lanes/{name}.py" for name in (
+    "__init__", "__main__", "driver", "integrity", "policy", "runtime", "seal", "shell"))
 
 
 class SealError(RuntimeError):
@@ -111,6 +124,173 @@ def require_sealed(repo, seal_dir_rel, *, shared_dir_rel=None):
         return gitutil.committed_clean(repo, seal_dir_rel)
     except gitutil.NotCommitted as e:
         raise SealError(str(e)) from None
+
+
+# ---------------------------------------------------------------- registration of an enforced round
+
+def read_json(path):
+    """A JSON object from `path`; a link, a repeated key or any other value is refused."""
+    path = Path(path)
+
+    def unique(pairs):
+        out = dict(pairs)
+        if len(out) != len(pairs):
+            raise ValueError("a key is given twice")
+        return out
+
+    if path.is_symlink():
+        raise SealError(f"{path.name}: linked file")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    except (OSError, ValueError) as error:
+        raise SealError(f"{path.name}: unreadable: {error}") from None
+    if not isinstance(value, dict):
+        raise SealError(f"{path.name}: not a JSON object")
+    return value
+
+
+def enforced(round_id):
+    """Every round runs under the enforced tool policy, except the two that came before it."""
+    round_path(round_id)
+    return round_id not in (ORIGINAL_ROUND, COMPROMISED_ROUND)
+
+
+def sources(repo):
+    """-> {path: sha256} of every lane module; the tests are not sealed."""
+    out = {}
+    for path in sorted((Path(repo) / SOURCE_DIR).glob("*.py")):
+        if path.is_symlink():
+            raise SealError(f"{path.name}: symbolic links are not sealed")
+        out[f"{SOURCE_DIR}/{path.name}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return out
+
+
+def is_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _count(value):
+    return type(value) is int and value >= 1
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _names(value):
+    return isinstance(value, list) and bool(value) and all(_text(item) for item in value)
+
+
+def _registration_problems(p, round_id):
+    """The first-order shape of a registration: what later code reads without asking again."""
+    def part(key):
+        value = p.get(key)
+        return value if isinstance(value, dict) else {}
+
+    tree, judge, caps, policy_, replaces = (part(k) for k in ("tree", "judge", "caps", "tool_policy", "replaces"))
+    digests = policy_.get("sources")
+    checks = {
+        "round": p.get("round") == round_id,
+        "schema": p.get("schema") == (REGISTRATION_V1 if round_id == ENFORCED_ROUND else REGISTRATION_V2),
+        "model, effort or CLI version": all(_text(p.get(k)) for k in ("model", "effort", "cli_version")),
+        "measured tree": _text(tree.get("ref")) and re.fullmatch(r"[0-9a-f]{40}", str(tree.get("commit"))),
+        "tickets, arms or lane order": all(_names(p.get(k)) for k in ("tickets", "arms", "lane_order")),
+        "run or attempt counts": all(_count(p.get(k)) for k in ("runs_per_arm", "void_runs", "attempts_max", "parallel")),
+        "void threshold": type(p.get("void_threshold")) in (int, float),
+        "caps": all(_count(caps.get(k)) for k in ("turns", "context_tokens", "wall_seconds")),
+        "judge": all(_text(judge.get(k)) for k in ("model", "effort")) and _count(judge.get("attempts_max")),
+        "shuffle seed": _text(p.get("shuffle_seed")),
+        "account limit rule": _text(part("rules").get("spend_limit")),
+        "predictions": isinstance(p.get("predictions"), list) and all(isinstance(x, dict) for x in p["predictions"]),
+        "arm toolsets": part("arm_tools") and all(isinstance(v, dict) for v in part("arm_tools").values()),
+        "ambient settings": p.get("setting_sources") == "",
+        "tool policy": (set(policy_) == {"version", "null_output", "sources"} and policy_["null_output"] == "/dev/null"
+                        and isinstance(digests, dict) and set(digests) >= set(POLICY_SOURCES)
+                        and all(name.startswith(SOURCE_DIR + "/") and is_digest(d) for name, d in digests.items())),
+    }
+    if p.get("schema") == REGISTRATION_V2:
+        checks.update({
+            "judge texts": (judge.get("system_text"), judge.get("reply_text")) == JUDGE_TEXTS,
+            "judge proof": p.get("judge_proof") == PROOF_RECEIPT,
+            "classifier rule": p.get("classifier_rule") in CLASSIFIER_RULES,
+            "replaced round and reason": (_text(replaces.get("round")) and replaces["round"] != round_id
+                                          and _text(replaces.get("reason"))),
+        })
+    return [name for name, ok in checks.items() if not ok]
+
+
+def registration(repo, round_id):
+    p = read_json(Path(repo) / round_path(round_id) / "preregistration.json")
+    if problems := _registration_problems(p, round_id):
+        raise SealError("invalid round registration: " + ", ".join(problems))
+    return p
+
+
+def _differing(registered, actual):
+    return sorted(name for name in registered.keys() | actual.keys() if registered.get(name) != actual.get(name))
+
+
+def _covered(p, digests):
+    """Version 1 of the registration sealed the launch modules only; version 2 seals every lane module."""
+    return digests if p["schema"] == REGISTRATION_V2 else {k: v for k, v in digests.items() if k in POLICY_SOURCES}
+
+
+def _matches_working_tree(repo, p):
+    from lanes import policy
+
+    if p["tool_policy"]["version"] != policy.VERSION or p["arm_tools"] != policy.expected_tools():
+        raise SealError("registered tool policy or arm roster differs from the implementation")
+    if changed := _differing(p["tool_policy"]["sources"], _covered(p, sources(repo))):
+        raise SealError("sealed sources differ in the working tree: " + ", ".join(changed))
+    others = [Path(repo) / SHARED_DIR / "preregistration-0.8.0.json"]
+    others += [folder / "preregistration.json" for folder in (Path(repo) / round_path(p["round"])).parent.iterdir()
+               if folder.name != p["round"]]
+    for other in others:
+        if other.is_file() and read_json(other).get("shuffle_seed") == p["shuffle_seed"]:
+            raise SealError("the shuffle seed repeats another round's seed")
+
+
+def live(repo, round_id):
+    """The registration, when the working tree is the one it sealed. Needed before a session starts and
+    before a score is written."""
+    if stale := sorted(name for name in os.environ if name.startswith("BENCH_CONTINUATION")):
+        raise SealError("a round takes no continuation authorization: unset " + ", ".join(stale))
+    p = registration(repo, round_id)
+    _matches_working_tree(repo, p)
+    specs = [f":(literal){name}" for name in p["tool_policy"]["sources"]]
+    try:
+        changed = gitutil._git(repo, "status", "--porcelain", "--untracked-files=all", "--", *specs)
+        tracked = gitutil._git(repo, "ls-files", "--", *specs).splitlines()
+    except gitutil.NotCommitted as error:
+        raise SealError(str(error)) from None
+    if changed.strip() or len(tracked) != len(specs):
+        raise SealError("sealed sources are not committed:\n" + changed.rstrip())
+    return p
+
+
+def recorded(repo, round_id):
+    """The registration, when it names the sources of the round's own seal commit. Later source edits do
+    not change the answer. Before the seal is committed, the working tree takes the place of that commit."""
+    p = registration(repo, round_id)
+    folder = round_path(round_id)
+    if not _blob(repo, "HEAD", f"{folder}/{MANIFEST}"):
+        _matches_working_tree(repo, p)
+        return p
+    try:
+        commit = gitutil.committed_clean(repo, folder)["commit"]
+        listed = gitutil._git(repo, "ls-tree", "--name-only", commit, f"{SOURCE_DIR}/").splitlines()
+    except gitutil.NotCommitted as error:
+        raise SealError(str(error)) from None
+    actual = {name: hashlib.sha256(_blob(repo, commit, name) or b"").hexdigest()
+              for name in listed if name.endswith(".py")}
+    if changed := _differing(p["tool_policy"]["sources"], _covered(p, actual)):
+        raise SealError(f"registered sources differ from seal commit {commit[:12]}: " + ", ".join(changed))
+    return p
+
+
+def _blob(repo, commit, name):
+    p = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", f"{commit}:{name}"], capture_output=True)
+    return p.stdout if p.returncode == 0 else None
 
 
 def _epoch(stamp):

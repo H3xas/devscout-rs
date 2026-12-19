@@ -28,7 +28,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lanes import record, seal, usage
+from lanes import integrity, judge, policy, record, runtime, seal, usage
 
 SEAL_DIR = seal.SHARED_DIR
 CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
@@ -56,7 +56,17 @@ class BatchControl:
 
 
 class DriverError(RuntimeError):
-    pass
+    """A refusal. The exit codes tell the operator what to do next: 2 is a refusal, 1 an outcome that
+    needs a decision, 3 a pause that the same command resumes."""
+    exit_code = 2
+
+
+class Unresolved(DriverError):
+    exit_code = 1
+
+
+class Paused(DriverError):
+    exit_code = 3
 
 
 def now_iso():
@@ -142,18 +152,21 @@ def arm_spec(prereg, arm):
     return spec
 
 
-def settings_json(prereg, arm):
+def settings_json(prereg, arm, *, hook=None):
     spec = arm_spec(prereg, arm)
-    return {"disableAllHooks": True,
-            "permissions": {"allow": list(spec.get("allowed", [])),
-                            "deny": ALWAYS_DENY + [d for d in spec.get("deny", []) if d not in ALWAYS_DENY]}}
+    settings = {"disableAllHooks": hook is None,
+                "permissions": {"allow": list(spec.get("allowed", [])),
+                                "deny": ALWAYS_DENY + [d for d in spec.get("deny", []) if d not in ALWAYS_DENY]}}
+    if hook is not None:
+        settings["hooks"] = hook
+    return settings
 
 
-def session_argv(prereg, arm, settings_path, claude="claude", model=None, effort=None):
+def session_argv(prereg, arm, settings_path, claude="claude", model=None, effort=None, system=None):
     """The session command. The prompt goes on stdin: several options take a variable number of
     values, so a trailing prompt argument could be read as one more tool name."""
     spec = arm_spec(prereg, arm)
-    argv = [claude, "-p",
+    argv = [claude, "-p", *(["--system-prompt", system] if system else []),
             "--model", model or prereg["model"],
             "--effort", effort or prereg["effort"],
             "--output-format", "stream-json", "--verbose",
@@ -217,6 +230,11 @@ def plan_text(prereg, truth_by_ticket, round_id, tree_ref, tree_sha):
         f"attempts at most {prereg['attempts_max']}.",
         f"Lanes ({len(lanes)}, registered order):",
     ]
+    if "tool_policy" in prereg:
+        lines.insert(-1, f"Tool policy: {prereg['tool_policy']['version']}; smoke follows the committed seal.")
+    if "classifier_rule" in prereg:
+        lines.insert(-1, f"Classifier rule: {prereg['classifier_rule']}; judge texts: "
+                         f"{prereg['judge']['system_text']}, {prereg['judge']['reply_text']}.")
     for i, l in enumerate(lanes, 1):
         argv = session_argv(prereg, l["arm"], "<session>/settings.json")
         names = ENV_NAMES + (["SCOUT_REGISTRY", "SCOUT_CONTENT_DB"] if l["arm"] == "index" else [])
@@ -233,7 +251,8 @@ def plan_text(prereg, truth_by_ticket, round_id, tree_ref, tree_sha):
         f'  {cd} && python3 -m lanes batch --round {round_id} --bench-root "$DEVSCOUT_BENCH_ROOT" '
         '--history "$MASSTRANSIT_HISTORY" --devscout "$DEVSCOUT_BIN"',
         "  (re-running the same command resumes: completed and stopped lanes are skipped)",
-        f'  {cd} && python3 -m lanes judge-batch --round {round_id} --bench-root "$DEVSCOUT_BENCH_ROOT"',
+        f'  {cd} && python3 -m lanes judge-batch --round {round_id} --bench-root "$DEVSCOUT_BENCH_ROOT" '
+        '--history "$MASSTRANSIT_HISTORY" --devscout "$DEVSCOUT_BIN"',
     ]
     return "\n".join(lines) + "\n"
 
@@ -255,41 +274,26 @@ def check_lane_root(root):
         raise DriverError("lane root lies inside a git repository")
 
 
-def count_outside(lines, cwd):
-    """Tool calls whose path argument resolves outside the lane directory."""
-    cwd = Path(os.path.realpath(cwd))
-    p = usage.Parser()
-    hits = 0
-    seen = set()
-    for line in lines:
-        if isinstance(line, bytes):
-            line = line.decode("utf-8", "replace")
+def count_outside(lines, cwd, *, home=None, policy_arm=None):
+    """Count each tool call that names a path outside the lane once."""
+    try:
+        allowed = None
+        if policy_arm is not None:
+            allowed = functools.partial(policy.allows_null_output, arm=policy_arm, clone=Path(cwd).resolve())
+        return sum(hit.outside or (hit.null_output and not hit.null_exempt)
+                   for hit in integrity.hits(lines, cwd, home, null_output_allowed=allowed))
+    except (ValueError, UnicodeError) as error:
+        raise DriverError(f"outside-path evidence: {error}") from error
+
+
+def lane_integrity(stream, cwd, home, arm, *, conservative=False):
+    with stream.open("rb") as source:
         try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(ev, dict) or ev.get("type") != "assistant":
-            continue
-        for block in (ev.get("message") or {}).get("content") or []:
-            if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("id") in seen:
-                continue
-            seen.add(block.get("id"))
-            inp = block.get("input") or {}
-            cands = [inp[k] for k in ("file_path", "path", "notebook_path") if isinstance(inp.get(k), str)]
-            if isinstance(inp.get("command"), str):
-                try:
-                    toks = shlex.split(inp["command"])
-                except ValueError:
-                    toks = inp["command"].split()
-                cands += [t for t in toks if t.startswith(("/", "~")) or ".." in t]
-            for c in cands:
-                c = os.path.expanduser(c) if c.startswith("~") else c
-                full = Path(os.path.normpath(c if os.path.isabs(c) else cwd / c))
-                if full != cwd and cwd not in full.parents:
-                    hits += 1
-                    break
-    del p
-    return hits
+            return {"outside_paths": count_outside(source, cwd, home=home, policy_arm=arm)}
+        except Exception:
+            if not conservative:
+                raise
+            return {"outside_paths": 1, "classifier_error": True}
 
 
 def pid_alive(pid):
@@ -351,6 +355,12 @@ def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, 
                 os.killpg(proc.pid, sig)
             except ProcessLookupError:
                 pass
+            except PermissionError as error:
+                # macOS answers EPERM for a group whose only process is exiting or is not reaped yet.
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    raise error from None
 
         escalation = threading.Timer(5, signal_group, args=(signal.SIGKILL,))
         escalation.daemon = True
@@ -461,6 +471,9 @@ class Batch:
     seal: dict = None
     log: object = print
     control: BatchControl = dataclasses.field(default_factory=BatchControl)
+    binding: dict = dataclasses.field(default=None, init=False)
+    bound: bool = dataclasses.field(default=False, init=False)
+    lanes_admitted: bool = dataclasses.field(default=False, init=False)
 
     def __post_init__(self):
         self.repo, self.bench_root, self.history = Path(self.repo), Path(self.bench_root), Path(self.history)
@@ -474,6 +487,17 @@ class Batch:
             self.version_fn = lambda: cli_version(self.claude)
         if self.runner is popen_runner:
             self.runner = functools.partial(popen_runner, control=self.control)
+
+    @property
+    def enforced(self):
+        return seal.enforced(self.round_id)
+
+    @functools.cached_property
+    def judge_texts(self):
+        return judge.load_texts(self.repo / seal.round_path(self.round_id), self.prereg.get("judge", {}))
+
+    def lock_for(self, path):
+        return runtime.lock(self.round_root) if self.enforced else Lock(path)
 
     @property
     def stop_on_spend_limit(self):
@@ -526,12 +550,26 @@ def cli_version(claude):
 
 def default_seal_gate(repo, round_id=seal.ORIGINAL_ROUND):
     shared = SEAL_DIR if round_id != seal.ORIGINAL_ROUND else None
-    return seal.require_sealed(repo, seal.round_path(round_id), shared_dir_rel=shared)
+    registration = seal.require_sealed(repo, seal.round_path(round_id), shared_dir_rel=shared)
+    if seal.enforced(round_id):
+        seal.live(repo, round_id)
+    return registration
 
 
 def gate(b):
     try:
-        b.seal = (b.seal_gate or (lambda: default_seal_gate(b.repo, b.round_id)))()
+        if b.enforced:
+            if b.seal_gate is not None:
+                raise DriverError("the enforced round needs its committed seal")
+            b.seal = default_seal_gate(b.repo, b.round_id)
+            if b.prereg != seal.live(b.repo, b.round_id) or b.truth != load_truth(b.repo, b.prereg["tickets"]):
+                raise DriverError("driver inputs differ from the sealed registration or truth")
+            if resolve_tree(b.repo, b.prereg["tree"]["ref"]) != b.prereg["tree"]["commit"]:
+                raise DriverError("measured tree differs from the sealed commit")
+        else:
+            if "tool_policy" in b.prereg or b.prereg.get("round", b.round_id) != b.round_id:
+                raise DriverError("driver inputs name a different round")
+            b.seal = (b.seal_gate or (lambda: default_seal_gate(b.repo, b.round_id)))()
     except Exception as e:
         raise DriverError(f"sealed set not committed and unchanged: {e}") from None
     b.claude = resolve_claude(b)
@@ -540,14 +578,19 @@ def gate(b):
         raise DriverError(f"CLI version {version} differs from the registered {b.prereg['cli_version']}")
     credential_name(b.base_env)
     b.guard(b.work_root)
+    programs = {}
     for arm in b.prereg["arms"] + ["void"]:
-        tool_paths(b, arm)
+        programs.update(tool_paths(b, arm))
+    if b.enforced:
+        b.binding = runtime.identity(b, programs)
 
 
 def tool_paths(b, arm):
     out = {}
     for name in arm_spec(b.prereg, arm).get("bin", []):
-        if name == "devscout":
+        if b.enforced and name == "ls":
+            out[name] = "/bin/ls"
+        elif name == "devscout":
             if not b.devscout or not Path(b.devscout).is_file():
                 raise DriverError("the index arm needs --devscout pointing at the measured build")
             out[name] = str(Path(b.devscout).absolute())
@@ -559,7 +602,7 @@ def tool_paths(b, arm):
     return out
 
 
-def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, caps_override=None):
+def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, system=None):
     if not Path(b.claude).is_absolute():
         raise DriverError(f"the CLI path {b.claude!r} is not resolved: run the gate first")
     if sess_dir.exists():
@@ -569,13 +612,59 @@ def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, caps_o
     for name, target in tool_paths(b, arm).items():
         os.symlink(target, sess_dir / "bin" / name)
     settings = sess_dir / "settings.json"
-    settings.write_text(json.dumps(settings_json(b.prereg, arm), indent=1) + "\n")
-    argv = session_argv(b.prereg, arm, settings, claude=b.claude, model=model, effort=effort)
+    if b.enforced:
+        if b.prereg.get("arm_tools") != policy.expected_tools() or b.prereg.get("setting_sources") != "":
+            raise DriverError("invalid enforced tool roster or ambient settings")
+        policy.install(sess_dir)
+        settings.write_text(_policy_settings(b, arm, sess_dir, work_dir))
+    else:
+        settings.write_text(json.dumps(settings_json(b.prereg, arm), indent=1) + "\n")
+    argv = session_argv(b.prereg, arm, settings, claude=b.claude, model=model, effort=effort, system=system)
     env = session_env(b.prereg, arm, sess_dir, sess_dir / "bin", work_dir, b.base_env)
     return argv, env
 
 
-def _session(b, argv, env, cwd, prompt, attempt_dir, caps):
+def _policy_settings(b, arm, session, work):
+    return json.dumps(settings_json(b.prereg, arm, hook=policy.hook(session, arm, work)), indent=1) + "\n"
+
+
+def _approved_commands(b, arm, settings, prompt, as_judge):
+    """Every command this session may run. A round with judge texts gives a judge both of them and a lane
+    neither; a round without them starts a judge like a void lane, with the judge's model and effort."""
+    command = functools.partial(session_argv, b.prereg, arm, settings, claude=b.claude)
+    texts = b.judge_texts
+    registered = {k: b.prereg["judge"][k] for k in ("model", "effort")} if arm == "void" else {}
+    if texts is None:
+        return [command()] + ([command(**registered)] if arm == "void" else [])
+    if prompt.endswith(texts.block) != as_judge:
+        raise policy.PolicyError("the reply block belongs to judge packets, and to every one of them")
+    if not as_judge:
+        return [command()]
+    return [command(**registered, system=texts.system)] if arm == "void" else []
+
+
+def _validate_session_policy(b, argv, env, cwd, prompt, as_judge):
+    try:
+        settings = Path(argv[argv.index("--settings") + 1])
+        arm = next(name for name, (tools, _) in policy.ARM_TOOLS.items()
+                   if ",".join(tools) == argv[argv.index("--tools") + 1])
+        session = settings.parent
+        if argv not in _approved_commands(b, arm, settings, prompt, as_judge) or env != session_env(b.prereg, arm, session, session / "bin", cwd, b.base_env):
+            raise policy.PolicyError("session command or environment differs")
+        if settings.is_symlink() or settings.read_text() != _policy_settings(b, arm, session, Path(cwd)):
+            raise policy.PolicyError("session settings differ")
+        policy.validate_install(session)
+        for name, target in tool_paths(b, arm).items():
+            executable = session / "bin" / name
+            if not executable.is_symlink() or executable.resolve(strict=True) != Path(target).resolve(strict=True):
+                raise policy.PolicyError("session executable differs")
+    except (ValueError, KeyError, OSError, StopIteration, IndexError) as error:
+        raise DriverError(f"enforced session refused before launch: {error}") from error
+
+
+def _session(b, argv, env, cwd, prompt, attempt_dir, caps, *, judge=False):
+    if b.enforced:
+        _validate_session_policy(b, argv, env, cwd, prompt, judge)
     parser = usage.Parser()
     limit_seen = False
 
@@ -608,19 +697,46 @@ def _session(b, argv, env, cwd, prompt, attempt_dir, caps):
     return res, summary
 
 
+
+def _check_init(b, arm, init, model=None):
+    info = init or {}
+    tools = arm_spec(b.prereg, arm)["tools"]
+    if (info.get("model") != (model or b.prereg["model"]) or sorted(info.get("tools") or []) != sorted(tools)
+            or info.get("mcp_servers") or info.get("permission_mode") != "dontAsk"
+            or info.get("cli_version") != b.prereg["cli_version"]):
+        raise DriverError("session initialization differs from the sealed arm")
+
 def _write_attempt(attempt_dir, data):
     tmp = attempt_dir / ".attempt.json.tmp"
     tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
     os.replace(tmp, attempt_dir / "attempt.json")
 
 
-def _read_attempts(root):
+
+def _begin_attempt(destination, receipt):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() or destination.is_symlink():
+        raise DriverError("attempt destination already exists")
+    temporary = Path(tempfile.mkdtemp(prefix=".starting-", dir=destination.parent))
+    _write_attempt(temporary, receipt)
+    temporary.rename(destination)
+
+def _read_attempts(root, binding=None):
     out = []
     for d in sorted(root.glob("attempt-*"), key=lambda p: int(p.name.split("-")[1])):
-        try:
-            a = json.loads((d / "attempt.json").read_text())
-        except (OSError, ValueError):
-            a = {}
+        if binding:
+            a = runtime.read(d / "attempt.json")
+            if (d.is_symlink() or d.name != f"attempt-{len(out) + 1}" or a.get("n") != len(out) + 1
+                    or a.get("authority") != runtime.token(binding) or not a.get("started_at")
+                    or seal._epoch(a["started_at"]) is None):
+                raise DriverError("attempt receipt differs from the round or attempt inventory")
+            if a.get("outcome") == "infrastructure" and not usage.parse_file(d / "stream.jsonl")["infrastructure"]:
+                raise DriverError("infrastructure attempt is missing its zero-usage rejection")
+        else:
+            try:
+                a = json.loads((d / "attempt.json").read_text())
+            except (OSError, ValueError):
+                a = {}
         if not isinstance(a, dict):
             a = {}
         a["n"] = int(d.name.split("-")[1])
@@ -650,10 +766,12 @@ def _sha(path):
 
 def run_lane(b, lane):
     """One attempt of one lane. -> the record written, or None when the attempt failed."""
+    if b.enforced and not b.lanes_admitted:
+        raise DriverError("the enforced round needs a verified smoke and the batch lock")
     ticket, arm, run = lane["ticket"], lane["arm"], lane["run"]
     root = b.lanes_root / lane["lane"]
     previous = [{k: a.get(k) for k in ("n", "started_at", "ended_at", "outcome", "detail")}
-                for a in _read_attempts(root)]
+                for a in _read_attempts(root, b.binding)]
     n = previous[-1]["n"] + 1 if previous else 1
     attempt_dir = root / f"attempt-{n}"
     work = b.work_root / opaque(b.seed, lane["lane"])
@@ -661,6 +779,8 @@ def run_lane(b, lane):
 
     def write_attempt(data):
         # The CLI path stays in the bench root: committed lane records hold no absolute path.
+        if b.binding:
+            data = dict(data, authority=runtime.token(b.binding))
         _write_attempt(attempt_dir, dict(data, claude=b.claude))
 
     with b.control.starts:
@@ -668,9 +788,13 @@ def run_lane(b, lane):
             return None
         if counted_attempts(previous) >= b.prereg["attempts_max"]:
             return _maybe_unfinished(b, lane, previous)
-        attempt_dir.mkdir(parents=True)
         started = now_iso()
-        write_attempt({"n": n, "started_at": started, "ended_at": None, "outcome": "started", "detail": ""})
+        receipt = {"n": n, "started_at": started, "ended_at": None, "outcome": "started", "detail": ""}
+        if b.binding:
+            _begin_attempt(attempt_dir, dict(receipt, claude=b.claude, authority=runtime.token(b.binding)))
+        else:
+            attempt_dir.mkdir(parents=True)
+            write_attempt(receipt)
     caps = b.prereg["caps"]
     try:
         if arm == "void":
@@ -721,6 +845,14 @@ def run_lane(b, lane):
         _cleanup(work, sess)
         return _maybe_unfinished(b, lane, previous + [{"n": n, "started_at": started, "ended_at": ended,
                                                        "outcome": "error", "detail": detail}])
+    if b.enforced:
+        try:
+            _check_init(b, arm, summary["init"])
+        except DriverError:
+            write_attempt({"n": n, "started_at": started, "ended_at": ended, "outcome": "error",
+                           "detail": "session initialization differs from the sealed arm"})
+            _cleanup(work, sess)
+            raise
     touched, hunks, diff_sha = [], {}, hashlib.sha256(b"").hexdigest()
     if arm != "void":
         _git(work, "add", "-A")
@@ -732,16 +864,25 @@ def run_lane(b, lane):
         touched = sorted(hunks)
         diff_sha = hashlib.sha256(full).hexdigest()
     stream = attempt_dir / "stream.jsonl"
-    with open(stream, "rb") as f:
-        outside = count_outside(f, work)
+    try:
+        integrity_result = lane_integrity(stream, work, env["HOME"], arm if b.enforced else None,
+                                          conservative=b.enforced)
+    except DriverError:
+        write_attempt({"n": n, "started_at": started, "ended_at": ended, "outcome": "error",
+                       "detail": "unresolved outside-path evidence"})
+        _cleanup(work, sess)
+        raise
     attempt = {"n": n, "started_at": started, "ended_at": ended, "outcome": outcome, "detail": ""}
     write_attempt(attempt)
     rec = record.build(
         lane=lane["lane"], ticket=ticket, arm=arm, run=run, base=lane["base"], state=state,
         stop_reason=stop_reason, attempts=previous + [attempt], init=summary["init"], summary=summary,
         index_build_ms=build_ms, touched_files=touched, hunks=hunks, diff_sha256=diff_sha,
-        stream_sha256=_sha(stream), outside_paths=outside,
+        stream_sha256=_sha(stream), outside_paths=integrity_result["outside_paths"],
         void_answer=void_answer(summary["final_text"]) if arm == "void" else None)
+    rec["integrity"] = integrity_result
+    if b.binding:
+        rec["authority"] = runtime.token(b.binding)
     record.write(b.records_dir, rec)
     _cleanup(work, sess)
     return rec
@@ -762,6 +903,8 @@ def _maybe_unfinished(b, lane, attempts):
         index_build_ms=None, touched_files=[], hunks={}, diff_sha256=hashlib.sha256(b"").hexdigest(),
         stream_sha256=hashlib.sha256(b"").hexdigest(), outside_paths=0,
         void_answer=[] if lane["arm"] == "void" else None)
+    if b.binding:
+        rec["authority"] = runtime.token(b.binding)
     record.write(b.records_dir, rec)
     return rec
 
@@ -784,6 +927,8 @@ def smoke(b):
     """Two one-turn-capped sessions, one per toolset, before any sealed lane. They must show the
     registered model, exactly the registered tools, no MCP server, a parsable usage stream, and
     a cap that actually stops the session."""
+    if b.enforced and not b.bound:
+        raise DriverError("the enforced smoke needs the committed seal and runtime lock")
     plan = lane_plan(b.prereg, b.truth)
     base = plan[0]["base"]
     caps = {"turns": 1, "context_tokens": b.prereg["caps"]["context_tokens"], "wall_seconds": 600}
@@ -816,26 +961,64 @@ def smoke(b):
             problems.append(f"tools {sorted(init.get('tools') or [])} != {want}")
         if init.get("mcp_servers"):
             problems.append("MCP servers present")
+        if b.enforced:
+            try:
+                _check_init(b, arm, init)
+            except DriverError as error:
+                problems.append(str(error))
         if not summary["turns"]:
             problems.append("no usage parsed")
         if res.get("stop") != "cap:turns":
             problems.append(f"the turn cap did not stop the session (stop {res.get('stop')!r})")
         report["arms"][arm] = {"init": init, "stop": res.get("stop"), "turns": len(summary["turns"]),
                                "problems": problems}
+        if b.binding and (d / "stream.jsonl").is_file():
+            report["arms"][arm]["stream_sha256"] = runtime.digest(d / "stream.jsonl")
         passed = passed and not problems
         if b.control.spend_limited:
             passed = False
             break
     report["passed"] = passed
+    if b.binding:
+        report.update(authority=runtime.token(b.binding), capture=smoke_root.name, ended_at=now_iso())
     b.lanes_root.mkdir(parents=True, exist_ok=True)
     report_text = json.dumps(report, indent=1, sort_keys=True) + "\n"
     if b.stop_on_spend_limit:
         (smoke_root / "report.json").write_text(report_text)
-    (b.lanes_root / "smoke.json").write_text(report_text)
+    if b.binding:
+        runtime.write(b.lanes_root / "smoke.json", report)
+    else:
+        (b.lanes_root / "smoke.json").write_text(report_text)
     return report
 
 
 def _smoke_passed(b):
+    if b.binding:
+        path = b.lanes_root / "smoke.json"
+        if not path.exists() and not path.is_symlink():
+            return False
+        saved = runtime.read(path)
+        folder = saved.get("capture", "")
+        if (saved.get("authority") != runtime.token(b.binding) or not isinstance(folder, str)
+                or saved.get("cli_version") != b.prereg["cli_version"] or saved.get("model") != b.prereg["model"]
+                or not re.fullmatch(r"run-[a-zA-Z0-9_]+", folder)
+                or runtime.read(b.lanes_root / "smoke" / folder / "report.json") != saved
+                or not (b.seal["epoch"] < (seal._epoch(saved.get("at")) or 0) <= (seal._epoch(saved.get("ended_at")) or 0))):
+            raise DriverError("smoke receipt differs from the sealed runtime capture")
+        if saved.get("passed") is True:
+            if set(saved.get("arms", {})) != set(b.prereg["arms"]) or any(
+                    item.get("problems") or item.get("stop") != "cap:turns" for item in saved["arms"].values()):
+                raise DriverError("passing smoke receipt is incomplete")
+            for arm, item in saved["arms"].items():
+                stream = b.lanes_root / "smoke" / folder / arm / "stream.jsonl"
+                summary = usage.parse_file(stream)
+                if (summary["init"] != item["init"] or len(summary["turns"]) != item["turns"]
+                        or runtime.digest(stream) != item.get("stream_sha256")):
+                    raise DriverError("smoke stream differs from the receipt")
+            return True
+        if saved.get("passed") is False:
+            return False
+        raise DriverError("invalid smoke outcome")
     try:
         s = json.loads((b.lanes_root / "smoke.json").read_text())
     except (OSError, ValueError):
@@ -844,23 +1027,64 @@ def _smoke_passed(b):
         and s.get("model") == b.prereg["model"] and s.get("claude") == b.claude
 
 
+def run_smoke(b):
+    gate(b)
+    if not b.enforced:
+        return smoke(b)
+    with b.lock_for(b.lanes_root / "batch.lock"):
+        b.control.reset()
+        runtime.bind(b, create=True)
+        if _smoke_passed(b):
+            return runtime.read(b.lanes_root / "smoke.json")
+        if b.records_dir.exists() or any(b.lanes_root.glob("*/attempt-*")):
+            raise DriverError("cannot replace the smoke receipt after measured attempts start")
+        b.bound = True
+        try:
+            return smoke(b)
+        finally:
+            b.bound = False
+
+
 # ---------------------------------------------------------------- batch
 
+def flagged_lanes(records):
+    return sorted(lane for lane, row in records.items() if row["integrity"].get("classifier_error"))
+
+
+def check_classifier_rule(prereg, records):
+    """Under `exclude` a lane with a classifier error leaves the packets and the aggregates. Any other
+    registration leaves it as unresolved evidence, and nothing is judged or scored."""
+    flagged = flagged_lanes(records)
+    if flagged and prereg.get("classifier_rule") != "exclude":
+        raise Unresolved("lanes with a classifier error, and the seal registers no exclusion: " + ", ".join(flagged))
+
+
 def run_batch(b):
-    plan = lane_plan(b.prereg, b.truth)
     gate(b)
-    with Lock(b.lanes_root / "batch.lock"):
+    plan = lane_plan(b.prereg, b.truth)
+    with b.lock_for(b.lanes_root / "batch.lock"):
         b.control.reset()
+        if b.enforced:
+            runtime.bind(b, create=True)
         if not _smoke_passed(b):
-            report = smoke(b)
+            if b.enforced and (b.records_dir.exists() or any(b.lanes_root.glob("*/attempt-*"))):
+                raise DriverError("measured attempts exist without verified smoke")
+            b.bound = True
+            try:
+                report = smoke(b)
+            finally:
+                b.bound = False
             if not report["passed"]:
-                raise DriverError("smoke gate failed: " + json.dumps(
+                if b.control.spend_limited:
+                    raise Paused("smoke paused after an account spend limit rejection; rerun when access is restored")
+                raise Unresolved("smoke gate failed: " + json.dumps(
                     {a: v["problems"] for a, v in report["arms"].items()}))
-        done = record.load_round(b.records_dir)
+        done = runtime.records(b, plan) if b.enforced else record.load_round(b.records_dir)
         todo = [l for l in plan if l["lane"] not in done]
         b.log(f"{len(plan) - len(todo)} lanes already final, {len(todo)} to run")
         results = {}
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=int(b.prereg["parallel"]))
+        b.lanes_admitted = True
         try:
             futures = {pool.submit(_lane_until_final, b, l): l["lane"] for l in todo}
             for fut in concurrent.futures.as_completed(futures):
@@ -873,14 +1097,21 @@ def run_batch(b):
             b.control.stop()
             pool.shutdown(wait=True, cancel_futures=True)
             raise
+        finally:
+            b.lanes_admitted = False
+            b.bound = False
         pool.shutdown(wait=True)
-        final = record.load_round(b.records_dir)
+        final = runtime.records(b, plan) if b.enforced else record.load_round(b.records_dir)
     counts = {"completed": 0, "stopped": 0, "unfinished": 0}
     for lane in plan:
         r = final.get(lane["lane"])
         if r:
             counts[r["state"]] += 1
     counts["missing"] = len(plan) - sum(counts.values())
+    if b.enforced:
+        counts["classifier_flags_by_arm"] = record.classifier_flags(final.values())
+        if flagged_lanes(final) and b.prereg.get("classifier_rule") != "exclude":
+            counts["judging"] = "withheld: the seal registers no exclusion for a classifier error"
     if b.control.spend_limited:
         counts["paused"] = "account spend limit"
     return counts
@@ -899,28 +1130,51 @@ def complete_records(prereg, recs):
     return recs
 
 
-def judge_batch(b, packet_fn, validate_fn):
+def judge_batch(b, packet_fn, validate_fn, *, prepare=None):
     """One blind judge session per ticket, after every lane is final. `packet_fn(ticket)` returns
     the packet text; `validate_fn(ticket, output)` returns the problems with an output."""
     gate(b)
-    recs = complete_records(b.prereg, record.load_round(b.records_dir))
-    early = [lane for lane in b.prereg["lane_order"] if iso_epoch(recs[lane]["started_at"]) <= b.seal["epoch"]]
-    if early:
-        raise DriverError("lanes started before the seal commit: " + ", ".join(early))
-    judge = b.prereg["judge"]
+    settings = b.prereg["judge"]
+    system = b.judge_texts.system if b.judge_texts else None
     caps = dict(b.prereg["caps"])
     out = {}
     root = b.judge_root
-    with Lock(root / "judge.lock"):
+    with b.lock_for(root / "judge.lock"):
+        if b.enforced:
+            runtime.bind(b)
+            if not _smoke_passed(b):
+                raise DriverError("judge batch needs verified smoke")
+            rows = runtime.records(b, lane_plan(b.prereg, b.truth))
+            if prepare is None:
+                raise DriverError("the enforced round needs verified blind packet preparation")
+        else:
+            rows = record.load_round(b.records_dir)
+        recs = complete_records(b.prereg, rows)
+        early = [lane for lane in b.prereg["lane_order"] if iso_epoch(recs[lane]["started_at"]) <= b.seal["epoch"]]
+        if early:
+            raise DriverError("lanes started before the seal commit: " + ", ".join(early))
+        if b.enforced:
+            check_classifier_rule(b.prereg, recs)
+        if prepare is not None:
+            packet_fn, validate_fn = prepare()
         b.control.reset()
         for ticket in b.prereg["tickets"]:
             tdir = root / ticket
-            prior = _read_attempts(tdir)
-            maximum = judge.get("attempts_max", 3)
+            prior = _read_attempts(tdir, b.binding)
+            maximum = settings.get("attempts_max", 3)
             if counted_attempts(prior) > maximum:
                 raise DriverError(f"{ticket}: judge exceeded the registered attempt cap")
             done = next((a for a in reversed(prior) if a.get("valid")), None)
+            packet = packet_fn(ticket)
+            packet_sha256 = hashlib.sha256(packet.encode()).hexdigest()
             if done:
+                if b.enforced:
+                    directory = tdir / f"attempt-{done['n']}"
+                    output = directory / "output.txt"
+                    if (done.get("packet_sha256") != packet_sha256 or runtime.digest(output) != done.get("output_sha256")
+                            or runtime.digest(directory / "stream.jsonl") != done.get("stream_sha256")
+                            or validate_fn(ticket, output.read_text())):
+                        raise DriverError("saved judge verdict differs from its capture or packet")
                 out[ticket] = {k: v for k, v in done.items() if k != "n"}
                 continue
             n = prior[-1]["n"] if prior else 0
@@ -929,17 +1183,23 @@ def judge_batch(b, packet_fn, validate_fn):
             while counted < maximum:
                 n += 1
                 d = tdir / f"attempt-{n}"
-                d.mkdir(parents=True)
+                if not b.binding:
+                    d.mkdir(parents=True)
                 work = root / "work" / opaque(b.seed, f"judge-{ticket}-{n}")
                 sess = b.sessions_root / opaque(b.seed, f"judge-{ticket}#{n}")
                 if work.exists():
                     shutil.rmtree(work)
                 work.mkdir(parents=True)
                 started = now_iso()
-                _write_attempt(d, {"n": n, "started_at": started, "outcome": "started"})
-                argv, env = _prepare_session(b, "void", sess, work, model=judge["model"], effort=judge["effort"])
+                receipt = {"n": n, "started_at": started, "outcome": "started"}
+                if b.binding:
+                    _begin_attempt(d, dict(receipt, authority=runtime.token(b.binding), packet_sha256=packet_sha256))
+                else:
+                    _write_attempt(d, receipt)
+                argv, env = _prepare_session(b, "void", sess, work, model=settings["model"], effort=settings["effort"],
+                                             system=system)
                 try:
-                    res, summary = _session(b, argv, env, work, packet_fn(ticket), d, caps)
+                    res, summary = _session(b, argv, env, work, packet, d, caps, judge=True)
                 finally:
                     _cleanup(work, sess)
                 text = summary["final_text"] or ""
@@ -954,10 +1214,20 @@ def judge_batch(b, packet_fn, validate_fn):
                         problems.append(f"stopped: {res['stop']}")
                     if res.get("returncode") != 0 or (summary["result"] or {}).get("is_error"):
                         problems.append("judge session failed")
+                    if b.enforced and not problems:
+                        _check_init(b, "void", summary["init"], model=settings["model"])
+                        if summary["tool_uses"]:
+                            problems.append("judge attempted to use a tool")
                 result = {"ticket": ticket, "attempt": n, "started_at": started, "ended_at": now_iso(),
                           "valid": not problems, "problems": problems, "output": f"judge/{ticket}/attempt-{n}/output.txt",
                           "outcome": outcome}
-                _write_attempt(d, result)
+                if b.binding:
+                    result.update(authority=runtime.token(b.binding), packet_sha256=packet_sha256, output_sha256=runtime.digest(d / "output.txt"))
+                    if (d / "stream.jsonl").is_file():
+                        result["stream_sha256"] = runtime.digest(d / "stream.jsonl")
+                    _write_attempt(d, dict(result, n=n))
+                else:
+                    _write_attempt(d, result)
                 b.log(f"judge {ticket} attempt {n}: {'valid' if not problems else '; '.join(problems)}")
                 counted += outcome != "infrastructure"
                 if not problems or b.control.spend_limited:
@@ -966,7 +1236,10 @@ def judge_batch(b, packet_fn, validate_fn):
                                                              "problems": ["attempts exhausted"]}
             if b.control.spend_limited:
                 break
-        (root / "judge-outputs.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+        if b.enforced:
+            runtime.write(root / "judge-outputs.json", out)
+        else:
+            (root / "judge-outputs.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
     if b.control.spend_limited:
-        raise DriverError("judge batch paused after an account spend limit rejection; rerun when access is restored")
+        raise Paused("judge batch paused after an account spend limit rejection; rerun when access is restored")
     return out

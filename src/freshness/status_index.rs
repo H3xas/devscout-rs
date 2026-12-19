@@ -137,11 +137,15 @@ mod unix {
     use super::verdict::{self, Verdict};
     use super::{inputs, pair, Cause, Outcome};
     use crate::atomic_file;
-    use crate::freshness::record::owner_of;
+    use crate::freshness::record::owner_of_git_dir;
     use crate::freshness::status::{parse_status, StatusError, StatusPaths, STATUS_ARGS};
     use crate::layout;
     use crate::repo::{git_common_dir, git_dir_for};
     use std::ffi::OsString;
+
+    fn owner_of(root: &Path) -> Option<String> {
+        git_dir_for(root).map(|dir| owner_of_git_dir(&dir))
+    }
 
     /// The hex digits of a worktree key and of an identity key.
     const KEY_LEN: usize = 16;

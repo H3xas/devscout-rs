@@ -74,6 +74,12 @@ def validate(r):
         problems.append("no attempts")
     if r["turns"] != len(r["usage"]):
         problems.append("turns differs from usage rows")
+    integrity = r["integrity"]
+    if (not isinstance(integrity, dict) or type(integrity.get("outside_paths")) is not int
+            or integrity["outside_paths"] < 0
+            or type(integrity.get("classifier_error", False)) is not bool
+            or (integrity.get("classifier_error") and integrity["outside_paths"] != 1)):
+        problems.append("invalid integrity result")
     for where in _abs_strings(r):
         problems.append(f"absolute path at {where}")
     return problems
@@ -130,3 +136,10 @@ def load_round(directory):
 
 def classify(r):
     return "missing" if r is None else r["state"]
+
+
+def classifier_flags(records):
+    counts = dict.fromkeys(ARMS, 0)
+    for row in records:
+        counts[row["arm"]] += bool(row["integrity"].get("classifier_error"))
+    return counts

@@ -143,3 +143,82 @@ driver refuses to start unless the seal is committed and unchanged.
 
 Peers stay in the scripted grid; no peer appears in an agentic table, and no byte proxy appears
 beside a counter figure.
+
+## Revision (2026-12-17): enforced arms and replacement rounds
+
+Replace an incomplete or invalid round only for a documented reason independent of its scores.
+Keep its captures, seal and results as separate historical evidence. The September agent-outcome
+round ended incomplete after account-limit interruptions. The December round is compromised by
+path-classification errors and recursive search outside the registered index tool policy. Its
+results remain separate from the replacement headline in the
+[results document](results/2026-09-28-agent-outcome-0.8.0.md).
+
+The replacement seal binds the shared tickets, truth, prompts and predictions, the measured
+commit, lane order, seed, caps, judge settings and the tool policy and its source hashes.
+Before dispatch the session policy permits `devscout`, `ls`, Read, Edit and Write for the index
+arm, and `rg`, `ls`, Grep, Glob, Read, Edit and Write for the baseline. Void and blind judge
+sessions have empty tool sets. Each Bash command segment must satisfy the registered grammar.
+Literal `/dev/null` output redirects in otherwise permitted commands are exempt from the
+replacement's outside-path rule. Other file redirects are denied. Descriptor duplication names
+no path. This exemption starts with the replacement round.
+
+The operator runs smoke after the signed seal, then measures and judges under the same runtime
+identity. A zero-usage account-limit rejection with no model turn is retained without consuming
+an attempt. It pauses the whole batch and interrupts running siblings. A partial response, an
+interrupted sibling and a start-only receipt each consume an attempt. Before opening an attempt,
+the driver checks the remaining cap. The same classification applies under the judge's separate
+cap. Resume with the same seal and round directory once access returns. A verified replacement
+supplies the headline, README scorecard and progress card.
+
+## Revision (2026-12-18): judge request, judge proof and round checks
+
+**Replacement.** Round `2026-12-17-0.8.0` is incomplete. One ticket's blind judge used its three
+registered attempts without a usable verdict: the outputs were tool calls instead of verdict lines.
+The round stays sealed and blind, and none of its scores was computed. Round `2026-12-18-0.8.0`
+replaces it with its own seed, seal, smoke, lanes and verdicts. Tickets, truth, rubric, lane
+prompts, predictions, model, effort, CLI version, caps and lane order are unchanged.
+
+**Judge request.** A judge session has no tools, but the earlier request carried the default system
+prompt of the CLI, which describes tools and a working directory. A round now registers two texts
+of its own beside its preregistration. `judge-system.md` replaces that system prompt, and
+`judge-reply.md` repeats the reply format at the end of every packet. The shared rubric is
+unchanged. An output that holds tool-call markup is invalid, even when it also holds verdict lines.
+
+**Judge proof.** Before the seal, `python3 -m lanes judge-proof` proves the request on the judge
+packets of an earlier round whose verdicts are published. `judge-proof-packets.json` names that round,
+the control packet and the packet digests, and is committed first. The packets are rebuilt from the
+retained diffs and must match the digests. The proof counts whether an output is valid. It reports no
+verdict, and none enters a score.
+
+1. The control sends the earlier request on the control packet, a packet whose judge is known to have
+   failed: four sessions, and four more only if none failed. A control session fails when it returns
+   tool-call markup in place of verdicts. If none of the eight fails, the proof ends without a pass.
+2. The new request then runs six times on the control packet and twice on each other packet. All 12
+   outputs must be valid. After the first one that is not, no session starts and the proof has failed.
+
+For round `2026-12-18-0.8.0` the packets come from the void round `2026-12-16-0.8.0`, and the control
+packet is `G4`, where two of three judge attempts failed. A first proof used two sets of four synthetic
+packets, each with ten candidates cut mechanically from one merged fix. The earlier request gave valid
+verdicts in all 16 control sessions, so that proof could not test the new request, which did not run.
+The two texts have not changed since.
+
+The caller sets two limits. Every session that reaches the model fills the session limit. A session
+starts only when the price limit has room for it and for every running one at a fixed reserve. A
+proof that runs out of room ends without a pass.
+
+A session that an account limit rejects or cuts off is kept, is not counted, and pauses the proof. A
+session that a closed terminal or a transport error leaves without a result is kept and runs again;
+the eleventh such session ends the proof. The published receipt lists every session and binds the
+CLI, the lane modules, the two texts and the packets. `python3 -m lanes seal` recomputes the bar from
+that list and refuses the round when it is missed.
+
+**Classifier rule.** Each registration names what happens when the path classifier cannot read a
+command after a session has ended. The error always flags its own lane only, and the batch goes on.
+Under `exclude`, the rule of round `2026-12-18-0.8.0`, the lane is left out of the blind packets and
+of every aggregate, and the results print the count per arm. Under `stop`, no judge starts and no
+headline is written while a lane is flagged.
+
+**Round checks.** The registration holds the digest of every lane module. A command that starts a
+session or writes a score needs a working tree that matches those digests. `seal --check`, `plan` and
+`headline --check` compare the digests with the files at the round's own seal commit, so a finished
+round stays checkable after a later source edit.

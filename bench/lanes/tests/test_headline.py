@@ -135,6 +135,28 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(h["integrity_breaches"], ["G1-index-1"])
         self.assertEqual(h["tickets"]["G1"]["arms"]["index"]["file_coverage"]["n"], 4)
 
+    def test_classifier_flags_are_counted_by_arm_without_entering_aggregates(self):
+        recs, verdicts = fixture()
+        for r in recs:
+            if r["lane"] in ("G1-index-1", "G1-none-2", "G2-void"):
+                r["integrity"] = {"outside_paths": 1, "classifier_error": True}
+                verdicts.pop(r["lane"], None)
+        h = headline.build(prereg(), TRUTH, recs, verdicts)
+        self.assertEqual(h["classifier_flags_by_arm"], {"index": 1, "none": 1, "void": 1})
+        self.assertEqual(h["integrity_breaches"], ["G1-index-1", "G1-none-2", "G2-void"])
+        self.assertIsNone(h["void"]["G2"]["coverage"])
+        self.assertFalse(h["void"]["G2"]["excluded"])
+        self.assertEqual(h["tickets"]["G1"]["arms"]["index"]["file_coverage"]["n"], 4)
+
+    def test_classifier_rule_prints_the_count_per_arm_even_when_it_is_zero(self):
+        recs, verdicts = fixture()
+        line = "Lanes left out after a classifier error, by arm: `index` 0, `none` 0, `void` 0."
+        ruled = headline.build(prereg(classifier_rule="exclude"), TRUTH, recs, verdicts)
+        self.assertIn(line, headline.render_sections(ruled)["agent-outcome-void"])
+        earlier = headline.build(prereg(), TRUTH, recs, verdicts)
+        self.assertNotIn("classifier_flags_by_arm", earlier)
+        self.assertNotIn("classifier", headline.render_sections(earlier)["agent-outcome-void"])
+
 
 def pred(pid, predicate):
     return {"id": pid, "text": pid, "predicate": predicate}
@@ -201,7 +223,7 @@ class CommandTests(unittest.TestCase):
         by_lane = {row["lane"]: dict(row, attempts=[{"outcome": "completed"}]) for row in records}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            round_id = "2026-01-01-0.8.0"
+            round_id = "2026-09-28-0.8.0"
             results = root / "bench" / "results" / round_id
             results.mkdir(parents=True)
             (results / "judge.json").write_text(json.dumps({"verdicts": verdicts}), encoding="utf-8")

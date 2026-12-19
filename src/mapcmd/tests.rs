@@ -279,8 +279,8 @@ fn a_csproj_edit_rebuilds_the_graph_and_lands_its_units_while_no_csproj_changes_
             "namespace Fixtures.MapCmd.B { public class B {} }\n",
         );
 
-        let graph_json = graph::graph_json_path(&root);
-        let sidecar = graph::project_units_path(&root);
+        let graph_json = graph::graph_json_path(&root).unwrap();
+        let sidecar = graph::project_units_path(&root).unwrap();
 
         // 1. No `.csproj` anywhere: the graph must not grow a `units` key and
         //    the sidecar must not be written at all -- an empty `[]` on disk

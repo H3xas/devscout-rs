@@ -15,6 +15,7 @@ use super::usings::{self, Inputs, Read};
 use crate::graph::{atomic_write_json, transport_inputs_path};
 use crate::project::inputs::{Observation, ProjectInputSnapshot};
 use crate::project::ProjectModel;
+use crate::repo_path::is_settings_file;
 
 /// What one map read for transport recognition, per project unit.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -43,24 +44,6 @@ pub struct SettingsFile {
     pub file: String,
     /// The SHA-256 of its content.
     pub digest: String,
-}
-
-/// Whether a repository path names a settings file a binding reads:
-/// `appsettings.json` or `appsettings.<name>.json`.
-pub(crate) fn is_settings_file(rel: &str) -> bool {
-    let Ok(path) = crate::repo_path::RepoPath::from_key(rel) else {
-        return false;
-    };
-    let Some(name) = path.components().last() else {
-        return false;
-    };
-    let Some(stem) = name.strip_suffix(b".json") else {
-        return false;
-    };
-    stem == b"appsettings"
-        || stem
-            .strip_prefix(b"appsettings.")
-            .is_some_and(|suffix| !suffix.is_empty())
 }
 
 fn parent_dir(rel: &str) -> String {
@@ -129,7 +112,10 @@ impl Inputs for ProjectInputSnapshot<'_> {
 /// missing sidecar is no difference: the last rebuild found no transport
 /// site, and a new one moves a source file.
 pub(crate) fn sidecar_differs(root: &Path, inputs: &TransportInputs) -> bool {
-    match fs::read(transport_inputs_path(root)) {
+    let Ok(path) = transport_inputs_path(root) else {
+        return true;
+    };
+    match fs::read(path) {
         Ok(bytes) => serde_json::to_vec(inputs).map_or(true, |fresh| fresh != bytes),
         Err(_) => false,
     }
@@ -145,7 +131,7 @@ pub(crate) fn write_sidecar(
     let Some(inputs) = inputs else {
         return Ok(());
     };
-    let path = transport_inputs_path(root);
+    let path = transport_inputs_path(root)?;
     if any_site {
         return atomic_write_json(&path, inputs);
     }

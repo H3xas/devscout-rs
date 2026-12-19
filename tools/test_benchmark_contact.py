@@ -304,12 +304,12 @@ class PublicationCommandTests(TestCase):
     def test_benchmark_contact_ac_6_grid_and_headline_share_metadata(self):
         gf = load_module("grid_fixture", BENCH / "grid/tests/test_render.py")
         lf = load_module("headline_fixture", BENCH / "lanes/tests/test_headline.py")
-        round_id = f"{DAY}-0.8.0"
+        round_id = lanes_cli.seal.ORIGINAL_ROUND
         round_dir = self.root / "bench/results" / round_id
         json_file(round_dir / "registration.json", {**gf.reg(), "registered": DAY})
         json_file(round_dir / "grid.json", gf.grid())
-        seal = self.root / "bench/truth"
-        json_file(self.root / lanes_cli.seal.round_path(round_id) / "preregistration.json",
+        seal = self.root / lanes_cli.seal.round_path(round_id)
+        json_file(seal / lanes_cli.PREREG,
                   lf.prereg(round=round_id, attempts_max=3))
         for ticket, truth in lf.TRUTH.items():
             entry = dict.fromkeys(lanes_cli.tickets.TRUTH_KEYS)

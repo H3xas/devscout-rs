@@ -115,13 +115,13 @@ fn non_utf8_paths_ac_2_native_map_keeps_collisions_separate() {
     crate::test_process::run_test(None, || {
         let (fx, keys) = mapped();
         for round in 0..3 {
-            let manifest = artifact(&fx, ".git/scout/manifest.json");
+            let manifest = artifact(&fx, ".git/scout/index/manifest.json");
             let entries = manifest["entries"].as_object().unwrap();
-            let digests = artifact(&fx, ".git/scout/index-digests.json");
+            let digests = artifact(&fx, ".git/scout/index/index-digests.json");
             let files = digests["files"].as_object().unwrap();
             for (artifact, field) in [
-                (".git/scout/manifest.json", "entries"),
-                (".git/scout/index-digests.json", "files"),
+                (".git/scout/index/manifest.json", "entries"),
+                (".git/scout/index/index-digests.json", "files"),
             ] {
                 let value: devscout_rs::manifest::Value =
                     serde_json::from_str(&fx.read(artifact)).unwrap();
@@ -152,7 +152,7 @@ fn non_utf8_paths_ac_2_native_map_keeps_collisions_separate() {
                     devscout_rs::layout::FRAGMENT_CACHE_FILE,
                     devscout_rs::layout::FRAGMENT_INDEX_FILE,
                 ] {
-                    fs::remove_file(fx.root.join(".git/scout/graph").join(name)).unwrap();
+                    fs::remove_file(fx.root.join(".git/scout/index/graph").join(name)).unwrap();
                 }
             }
             let map = fx.run(&["map", "."]);
@@ -280,7 +280,7 @@ fn non_utf8_paths_ac_4_native_changes_use_exact_baselines() {
             fixture::state_of(&fx.run(&["read", "Shape0", "--json"])),
             "stale"
         );
-        let manifest = fs::read(fx.root.join(".git/scout/manifest.json")).unwrap();
+        let manifest = fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap();
         let record = fs::read(fx.record_path()).unwrap();
         write_native(&fx, b"src/project-\xff.csproj", "<Project />\n");
         let out = fx.run(&["map", "."]);
@@ -288,7 +288,7 @@ fn non_utf8_paths_ac_4_native_changes_use_exact_baselines() {
         assert!(fixture::stdout_of(&out).contains("configuration paths must be valid UTF-8"));
         assert_eq!(fs::read(fx.record_path()).unwrap(), record);
         assert_eq!(
-            fs::read(fx.root.join(".git/scout/manifest.json")).unwrap(),
+            fs::read(fx.root.join(".git/scout/index/manifest.json")).unwrap(),
             manifest
         );
         assert_eq!(
@@ -307,13 +307,16 @@ fn non_utf8_paths_ac_5_native_publications_are_versioned() {
     crate::test_process::run_test(None, || {
         let (fx, _) = mapped();
         assert_eq!(fx.record()["version"], 3);
-        assert_eq!(artifact(&fx, ".git/scout/index-digests.json")["version"], 2);
         assert_eq!(
-            artifact(&fx, ".git/scout/graph/graph.json")["schema_version"],
+            artifact(&fx, ".git/scout/index/index-digests.json")["version"],
+            2
+        );
+        assert_eq!(
+            artifact(&fx, ".git/scout/index/graph/graph.json")["schema_version"],
             6
         );
         assert_eq!(
-            artifact(&fx, ".git/scout/manifest.json")["path_encoding"],
+            artifact(&fx, ".git/scout/index/manifest.json")["path_encoding"],
             "unix-hex-v1"
         );
         let context = crate::test_process::TestScope::current();

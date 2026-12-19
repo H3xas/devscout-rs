@@ -44,6 +44,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Git worktrees keep independent indexes and local publication locks. Removed worktrees reclaim
+  their indexes; manual deletion is cleaned on the next map ([Storage](docs/reference/storage.md)).
+
 - Contributor policy and CI now share an explicit-base preflight with identified diagnostic debt,
   base-owned suppression review and advisory file lengths. Lint configuration attributes refuse
   inspection instead of bypassing that policy. See [contributing](CONTRIBUTING.md).
@@ -314,6 +317,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
 
 ### Upgrade
+
+- Remap each Git worktree and regenerate or re-import its attachments for the new local index.
+  Legacy shared artifacts remain intact ([Upgrading](docs/guides/upgrading.md)).
 
 - Rebuild derived indexes after upgrading: record 3, digests 2 and graph 6 use exact native paths.
   Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage

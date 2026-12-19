@@ -42,7 +42,7 @@ fn temp_repo_root(label: &str) -> crate::test_process::TestPath {
 /// Mirrors `fixtureRoot`'s manifest half: every file in `manifestFiles`
 /// gets `{purpose:'x', mtime:1, source:'ast'}`.
 fn write_manifest_fixture(root: &Path, files: &[&str]) {
-    let dir = root.join(".git").join("scout");
+    let dir = root.join(".git").join("scout").join("index");
     fs::create_dir_all(&dir).unwrap();
     let mut entries = serde_json::Map::new();
     for f in files {
