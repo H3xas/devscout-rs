@@ -57,11 +57,15 @@ verdicts.
   prompt of the CLI. Every packet ends with [`judge-reply.md`](judge-reply.md). The shared rubric,
   the model, the effort, the empty tool set and the three-attempt cap are unchanged.
 - An output that holds tool-call markup is invalid, even when it also holds verdict lines.
-- The request was proven before the seal on synthetic packets
-  ([`judge-proof-packets.json`](judge-proof-packets.json)), made mechanically from merged fixes outside
-  the sealed tickets. The bar: at least one session with the earlier request returns tool-call markup
-  in place of verdicts, and 12 of 12 sessions with this request give valid verdicts. The seal binds
-  the receipt, `judge-proof.json`.
+- The request was proven before the seal on the four judge packets of round `2026-12-16-0.8.0`
+  ([`judge-proof-packets.json`](judge-proof-packets.json)). That round is void and its verdicts are
+  published. The bar: in at most eight sessions on `G4`, at least one with the earlier request returns
+  tool-call markup in place of verdicts. Then 12 of 12 sessions with this request give valid verdicts,
+  six on `G4` and two on each other packet. Only validity was counted. No verdict of the proof enters
+  this round. The seal binds the receipt, `judge-proof.json`.
+- An earlier proof used two sets of synthetic packets. The earlier request gave valid verdicts in all
+  16 control sessions, so that proof could not test the new request, which did not run. The two judge
+  texts have not changed since.
 
 ## Grading rules
 

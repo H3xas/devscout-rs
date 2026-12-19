@@ -30,8 +30,12 @@ Predictions come first, and each harness refuses to measure until they are commi
    condition, the void threshold, caps, lane order, a new shuffle seed, model, effort, CLI version,
    enforced tool policy with the digest of every lane module, classifier rule, and the replaced round
    with the reason), the two judge texts, and `judge-proof-packets.json`. Commit them.
-   - The operator runs `python3 -m lanes judge-proof --round <round>`. It starts model sessions. With
-     `--status` it prints the next step and starts nothing. A pass writes `judge-proof.json`.
+   - `judge-proof-packets.json` names an earlier round with published verdicts and retained diffs, the
+     packet on which its judge failed, the digest of each packet, and every earlier proof of this round.
+   - The operator runs `python3 -m lanes judge-proof --round <round> --max-sessions <n> --max-price <dollars>`.
+     It starts model sessions and stays within both limits. With `--status` it prints the next step and
+     starts nothing. The proof has passed when that line ends in `passed`: exit code 0 alone can also
+     mean that sessions are still to run. A pass writes `judge-proof.json`.
    - Run `python3 -m lanes prompts --round <round>`, `python3 -m lanes seal --round <round> --date <date>`
      and `python3 -m lanes seal --round <round> --check`, and commit. The seal refuses a round without a
      passing proof. Smoke needs the signed seal.
