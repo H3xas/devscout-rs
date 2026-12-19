@@ -170,7 +170,8 @@ def cmd_judge_proof(a):
     p = prereg(a.round, live=True)
     if p["schema"] != seal.REGISTRATION_V2:
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
-    return judge_proof.command(REPO, p, a.bench_root, a.history, status=a.status)
+    return judge_proof.command(REPO, p, a.bench_root, a.history, max_sessions=a.max_sessions, max_price=a.max_price,
+                               status=a.status)
 
 
 def cmd_status(a):
@@ -203,18 +204,9 @@ def cmd_status(a):
 
 
 def packet_inputs(b):
-    p = b.prereg
-    recs = driver.complete_records(p, record.load_round(b.records_dir))
-    diffs = {}
-    for lane, r in recs.items():
-        if r["arm"] == "void" or r["integrity"].get("classifier_error"):
-            continue
-        n = r["attempts"][-1]["n"]
-        diffs[lane] = (b.lanes_root / lane / f"attempt-{n}" / "diff.patch").read_text(encoding="utf-8")
-    tix = {g: {"text": tickets.ticket_text(SEAL_DIR / f"{g}-ticket.md"),
-               "fix_diff": (SEAL_DIR / f"{g}-fix.diff").read_text(encoding="utf-8")} for g in p["tickets"]}
-    jp = (SEAL_DIR / "prompts" / "judge.md").read_text(encoding="utf-8")
-    return judge.build_packets(tix, diffs, jp, p["shuffle_seed"], reply=b.judge_texts.reply if b.judge_texts else "")
+    recs = driver.complete_records(b.prereg, record.load_round(b.records_dir))
+    return judge.round_packets(b.prereg, recs, b.lanes_root, SEAL_DIR,
+                               reply=b.judge_texts.reply if b.judge_texts else "")
 
 
 def cmd_judge_batch(a):
@@ -441,6 +433,15 @@ def _headline(a, rdir, computed):
     print(f"wrote {hpath.relative_to(REPO)} and the headline sections of {doc.name}")
 
 
+def _at_least(kind, least):
+    def number(text):
+        value = kind(text)
+        if not least <= value < float("inf"):
+            raise ValueError(text)
+        return value
+    return number
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python3 -m lanes")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -459,6 +460,10 @@ def main(argv=None):
     s.add_argument("--round", required=True)
     s.add_argument("--bench-root", default=os.environ.get("DEVSCOUT_BENCH_ROOT"))
     s.add_argument("--history", default=os.environ.get("MASSTRANSIT_HISTORY"))
+    s.add_argument("--max-sessions", type=_at_least(int, 1), required=True,
+                   help="the most sessions of this proof that may reach the model")
+    s.add_argument("--max-price", type=_at_least(float, 0.01), required=True,
+                   help="the list price in dollars that this proof may reach")
     s.add_argument("--status", action="store_true", help="print the next step; start and write nothing")
     s = sub.add_parser("status")
     s.add_argument("--round", required=True)

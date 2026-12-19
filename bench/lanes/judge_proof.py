@@ -1,11 +1,14 @@
-"""Paid proof of a round's judge request, on synthetic packets, before the round is sealed.
+"""Paid proof of a round's judge request, on recorded packets, before the round is sealed.
 
-The control sends the request without the round's two judge texts, one session per packet, and once
-more only if none failed. A control session fails when it returns tool-call markup and leaves a
-candidate without a verdict. If no control session fails on packet set A, set B gets the same
-control. The repaired request then runs three times per packet on the set whose control failed, and
-all twelve outputs must be valid. After a miss the two texts may be reworded once, and the twelve
-sessions run again in full.
+The packets are the judge packets of an earlier round whose verdicts are published, rebuilt from its
+retained diffs and compared with registered digests. The proof counts whether an output is valid. It
+never reports a verdict.
+
+The control sends the request without the round's two judge texts on the control packet, a packet
+whose judge is known to have failed: four sessions, and four more only if none failed. A control
+session fails when it returns tool-call markup and leaves a candidate without a verdict. The repaired
+request then runs six times on the control packet and twice on every other packet. All of these
+outputs must be valid, so the first one that is not ends the proof: no session starts after it.
 
 Each session has one outcome:
   complete       the stream has a final result that is not an API error; counted
@@ -17,6 +20,10 @@ The slot of a session that is not counted runs again. The eleventh lost session 
 repaired session whose text already shows markup is counted as a miss. A lost control session is
 never the required failure.
 
+Two limits come from the caller. Every session that reached the model fills the session limit,
+whatever its outcome. A price is known only after a session, so a session starts only when the price
+limit has room for it and for every running one at RESERVE each.
+
 Outcomes are read from the captured streams, so a finished session counts even when its receipt was
 not written. `assess` decides the next step from the session list alone; `lanes seal` runs it again
 on the published receipt.
@@ -27,25 +34,21 @@ import dataclasses
 import functools
 import hashlib
 import json
+import math
 import re
 import shutil
 import threading
 from pathlib import Path
 
 import gitutil
-from lanes import admission, driver, judge, runtime, seal, tickets, usage
+from lanes import driver, judge, record, runtime, seal, usage
 
 PACKETS = "judge-proof-packets.json"
-PACKETS_SCHEMA = "judge-proof-packets/1"
+PACKETS_SCHEMA = "judge-proof-packets/2"
 RECEIPT = seal.PROOF_RECEIPT
-RECEIPT_SCHEMA = "judge-proof/1"
-SETS = ("A", "B")
-NAMES = tuple(f"{s}{i}" for s in SETS for i in range(1, 5))
-CUTS = ("whole", "empty", "first-file", "last-file", "without-first-file", "without-last-file",
-        "odd-hunks", "even-hunks", "first-half", "second-half")
-LABELS = tuple(f"L{i:02d}" for i in range(1, len(CUTS) + 1))
-MIN_BYTES, MAX_BYTES = 28216, 65093
-CONTROLS, REPEATS, WIDTH, MAX_LOST = 2, 3, 4, 10
+RECEIPT_SCHEMA = "judge-proof/2"
+CONTROL_WAVES, CONTROL_WAVE, CONTROL_REPEATS, OTHER_REPEATS, WIDTH, MAX_LOST = 2, 4, 6, 2, 4, 10
+RESERVE = 3.0
 OUTCOMES = ("complete", "stopped", "account-limit", "lost")
 
 
@@ -55,80 +58,54 @@ class ProofError(driver.DriverError):
 
 # ---------------------------------------------------------------- packets
 
-def cut(fix_diff, name):
-    """One candidate, made from whole files or whole hunks of the fix in their original order."""
-    files = []
-    for part in re.split(r"(?m)^(?=diff --git )", fix_diff):
-        if part:
-            head, *hunks = re.split(r"(?m)^(?=@@ )", part)
-            files.append((head, hunks))
-    count = sum(len(hunks) for _, hunks in files)
-    by_file = {"whole": slice(None), "empty": slice(0), "first-file": slice(1), "last-file": slice(-1, None),
-               "without-first-file": slice(1, None), "without-last-file": slice(-1)}
-    if name in by_file:
-        return "".join(head + "".join(hunks) for head, hunks in files[by_file[name]])
-    keep = {"odd-hunks": lambda n: n % 2 == 1, "even-hunks": lambda n: n % 2 == 0,
-            "first-half": lambda n: n <= count / 2, "second-half": lambda n: n > count / 2}[name]
-    out, n = [], 0
-    for head, hunks in files:
-        kept = []
-        for hunk in hunks:
-            n += 1
-            kept += [hunk] if keep(n) else []
-        out += [head, *kept] if kept else []
-    return "".join(out)
+def _labels(row):
+    return tuple(f"L{i:02d}" for i in range(1, row["candidates"] + 1))
 
 
-def _fix_diff(history, fix):
-    sites = admission.change_sites(history, fix)
-    if not sites["files"]:
-        raise ProofError(f"{fix[:12]}: the fix changes no production file")
-    return driver._git(history, "-c", "core.abbrev=12", "diff", "--no-color", "--no-ext-diff", "--no-renames",
-                       sites["parent"], fix, "--", *(f":(literal){f}" for f in sites["files"])).decode("utf-8")
+def _earlier_ok(item):
+    return (isinstance(item, dict) and set(item) == {"commit", "packets", "control_sessions", "control_failures"}
+            and re.fullmatch(r"[0-9a-f]{40}", str(item["commit"])) is not None
+            and isinstance(item["packets"], str) and bool(item["packets"].strip())
+            and type(item["control_sessions"]) is int and type(item["control_failures"]) is int
+            and 0 <= item["control_failures"] <= item["control_sessions"])
 
 
-def render(repo, packets, history):
-    """-> {packet name: text} in the production packet format, without a reply block."""
-    prompt = (Path(repo) / seal.SHARED_DIR / "prompts" / "judge.md").read_text(encoding="utf-8")
-    reports, diffs = {}, {}
-    for name, row in packets["packets"].items():
-        fix = _fix_diff(history, row["fix"])
-        reports[name] = {"text": row["report"], "fix_diff": fix}
-        diffs.update({f"{name}-{kind}": cut(fix, kind) for kind in CUTS})
-    texts, _ = judge.build_packets(reports, diffs, prompt, packets["seed"])
-    return texts
-
-
-def load_packets(repo, round_id, sealed_tickets):
+def load_packets(repo, round_id, tickets):
+    """The registered packet list. Its shape is checked here, its digests before a session starts."""
     data = seal.read_json(Path(repo) / seal.round_path(round_id) / PACKETS)
-    cuts, rows = data.get("cuts"), data.get("packets")
-    text = lambda value: isinstance(value, str) and bool(value.strip())
-    if (set(data) != {"schema", "round", "corpus", "seed", "cuts", "packets"} or data["schema"] != PACKETS_SCHEMA
-            or data["round"] != round_id or not text(data["corpus"]) or not text(data["seed"])
-            or not isinstance(cuts, dict) or set(cuts) != set(CUTS) or not all(map(text, cuts.values()))
-            or not isinstance(rows, dict) or set(rows) != set(NAMES)):
+    rows, earlier = data.get("packets"), data.get("earlier_proofs")
+    if (set(data) != {"schema", "round", "source_round", "control_packet", "earlier_proofs", "packets"}
+            or data["schema"] != PACKETS_SCHEMA or data["round"] != round_id
+            or not isinstance(data["source_round"], str) or data["source_round"] == round_id
+            or not isinstance(rows, dict) or set(rows) != set(tickets) or data["control_packet"] not in tickets
+            or not isinstance(earlier, list) or not all(map(_earlier_ok, earlier))):
         raise ProofError(f"{PACKETS}: invalid packet list")
+    seal.round_path(data["source_round"])
     for name, row in rows.items():
-        if (not isinstance(row, dict) or set(row) != {"fix", "report", "sha256", "bytes"} or not text(row["report"])
-                or not re.fullmatch(r"[0-9a-f]{40}", str(row["fix"])) or not seal.is_digest(row["sha256"])
-                or type(row["bytes"]) is not int):
-            raise ProofError(f"{PACKETS}: {name} needs a fix, a report, a digest and a size")
-    fixes = {row["fix"] for row in rows.values()}
-    sealed = {tickets.load_truth(Path(repo) / seal.SHARED_DIR / f"{t}-truth.json")["fix"] for t in sealed_tickets}
-    if len(fixes) != len(rows) or fixes & sealed:
-        raise ProofError(f"{PACKETS}: a fix is used twice or belongs to a sealed ticket")
+        if (not isinstance(row, dict) or set(row) != {"sha256", "bytes", "candidates"}
+                or not seal.is_digest(row["sha256"]) or type(row["bytes"]) is not int or type(row["candidates"]) is not int or row["candidates"] < 1):
+            raise ProofError(f"{PACKETS}: {name} needs a digest, a size and a candidate count")
     return data
 
 
-def _verified_packets(repo, packets, history, texts):
-    rendered = render(repo, packets, history)
+def rebuild(repo, bench_root, packets):
+    """-> {packet name: text} of the source round, equal to the registered digests."""
+    repo, source = Path(repo), packets["source_round"]
+    results = f"bench/results/{source}"
+    try:
+        gitutil.committed_clean(repo, f"{results}/judge.json")
+    except gitutil.NotCommitted:
+        raise ProofError(f"round {source} has no published verdicts, so its packets stay blind") from None
+    registered = seal.read_json(repo / seal.round_path(source) / "preregistration.json")
+    texts, keys = judge.round_packets(registered, record.load_round(repo / results / "lanes"),
+                                      seal.round_root(bench_root, source) / "lanes", repo / seal.SHARED_DIR)
+    if set(texts) != set(packets["packets"]):
+        raise ProofError(f"round {source} holds other packets than {PACKETS} names")
     for name, row in packets["packets"].items():
-        size = len(rendered[name].encode())
-        if size < MIN_BYTES or size + len(texts.block.encode()) > MAX_BYTES:
-            raise ProofError(f"packet {name}: {size} bytes is outside the recorded judge inputs")
-        if size != row["bytes"] or _sha(rendered[name]) != row["sha256"]:
+        if (_sha(texts[name]), len(texts[name].encode()), len(keys[name])) != (
+                row["sha256"], row["bytes"], row["candidates"]):
             raise ProofError(f"packet {name} differs from its registered digest")
-    return rendered
+    return texts
 
 
 def _sha(text):
@@ -142,20 +119,23 @@ class Slot:
     request: str
     packet: str
     run: int
-    wording: int = 0
 
     @property
     def name(self):
-        return "-".join([self.request, *([f"w{self.wording}"] if self.wording else []), self.packet, str(self.run)])
+        return f"{self.request}-{self.packet}-{self.run}"
 
 
-def _slots(request, packet_set, runs, wording=0):
-    return [Slot(request, f"{packet_set}{i}", run, wording) for run in runs for i in range(1, 5)]
-
-
-ALL_SLOTS = {slot.name: slot for s in SETS for slot in (
-    _slots("control", s, range(1, CONTROLS + 1))
-    + [x for w in (1, 2) for x in _slots("repaired", s, range(1, REPEATS + 1), w)])}
+class Order:
+    """The sessions of a proof over one packet list, in the order they start."""
+    def __init__(self, packets):
+        self.control, self.source = packets["control_packet"], packets["source_round"]
+        self.candidates = {name: row["candidates"] for name, row in packets["packets"].items()}
+        self.waves = [[Slot("control", self.control, wave * CONTROL_WAVE + i) for i in range(1, CONTROL_WAVE + 1)]
+                      for wave in range(CONTROL_WAVES)]
+        self.repaired = [Slot("repaired", self.control, run) for run in range(1, CONTROL_REPEATS + 1)]
+        self.repaired += [Slot("repaired", name, run) for name in sorted(self.candidates) if name != self.control
+                          for run in range(1, OTHER_REPEATS + 1)]
+        self.slots = {slot.name: slot for slot in [*sum(self.waves, []), *self.repaired]}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -165,12 +145,9 @@ class State:
     step: str
     todo: tuple = ()
     passed: bool = False
-    control_set: str = None
-    wording: int = 1
 
     def line(self, round_id):
-        return (f"judge proof {round_id}: {self.counted} sessions counted; {self.step}"
-                + (", reworded texts" if self.wording == 2 else ""))
+        return f"judge proof {round_id}: {self.counted} sessions counted; {self.step}"
 
 
 def is_counted(row):
@@ -178,12 +155,12 @@ def is_counted(row):
         row["outcome"] == "lost" and row["request"] == "repaired" and row["markup"])
 
 
-def control_failed(row):
-    return row["markup"] and row["verdicts"] < len(LABELS)
+def is_miss(row):
+    return row["request"] == "repaired" and is_counted(row) and not row["valid"]
 
 
-def assess(sessions, wording=1):
-    """-> the State after `sessions`. `wording` is 2 once the texts differ from those that missed."""
+def assess(sessions, order):
+    """-> the State after `sessions`."""
     counted = {}
     for row in sessions:
         if row["slot"] in counted:
@@ -201,44 +178,63 @@ def assess(sessions, wording=1):
         if stray := sorted({row["slot"] for row in sessions} - reached):
             raise ProofError("sessions outside the order of the proof: " + ", ".join(stray))
         if lost > MAX_LOST:
-            step, more = f"more than {MAX_LOST} lost sessions", {**more, "todo": (), "passed": False}
+            step, more = f"more than {MAX_LOST} lost sessions", {}
         return State(len(counted), lost, step, **more)
 
-    failed_set = None
-    for packet_set in SETS:
-        for run in range(1, CONTROLS + 1):
-            slots = _slots("control", packet_set, [run])
-            if todo := settle(slots):
-                return state(f"next control, set {packet_set}", todo=todo)
-            if any(control_failed(counted[slot.name]) for slot in slots):
-                failed_set = packet_set
-                break
-        if failed_set:
+    for wave in order.waves:
+        if todo := settle(wave):
+            return state(f"next control, packet {order.control} of round {order.source}", todo=todo)
+        if any(counted[slot.name]["markup"] and counted[slot.name]["verdicts"] < order.candidates[slot.packet]
+               for slot in wave):
             break
-    if failed_set is None:
-        return state("no control session failed on either packet set")
-    for attempt in (1, 2):
-        slots = _slots("repaired", failed_set, range(1, REPEATS + 1), attempt)
-        now = {"control_set": failed_set, "wording": attempt}
-        if todo := settle(slots):
-            return state(f"next repaired request, set {failed_set}", todo=todo, **now)
-        if all(counted[slot.name]["valid"] for slot in slots):
-            return state("passed", passed=True, **now)
-        if wording == attempt:
-            break
-    return state("the repaired request missed its bar" + (" twice" if attempt == 2 else ""), **now)
+    else:
+        return state(f"no control session failed on packet {order.control}")
+    todo = settle(order.repaired)
+    if any(map(is_miss, counted.values())):
+        return state("the repaired request missed its bar")
+    return state("next repaired request", todo=todo) if todo else state("passed", passed=True)
+
+
+@dataclasses.dataclass
+class Ledger:
+    """What the sessions so far have used of the caller's two limits."""
+    max_sessions: int
+    max_price: float
+    sessions: int = 0
+    price: float = 0.0
+    running: int = 0
+
+    def room(self):
+        return (self.sessions + self.running < self.max_sessions
+                and self.price + RESERVE * (self.running + 1) <= self.max_price)
+
+    def add(self, spend):
+        reached, price = spend
+        self.sessions += reached
+        self.price += price
+
+
+def _spend(summary, finished):
+    """-> (whether the session reached the model, its list price). An unknown price counts as RESERVE."""
+    result = summary["result"] or {}
+    price = result.get("total_cost_usd")
+    known = type(price) in (int, float) and math.isfinite(price) and price >= 0
+    if known and price == 0 and not summary["turns"] and not usage.has_token_usage(result):
+        return False, 0.0
+    return True, float(price) if known and finished else max(RESERVE, price if known else 0.0)
 
 
 # ---------------------------------------------------------------- sessions on disk
 
-def _observe(stream):
+def _observe(stream, labels):
     summary = usage.parse_file(stream) if stream.is_file() else usage.parse([])
     result = summary["result"]
     text = summary["final_text"] or ""
     api_error = bool(result) and result.get("is_error") is True and (
         result.get("terminal_reason") == "api_error" or str(result.get("result")).startswith("API Error"))
-    verdicts, problems = judge.validate(text, LABELS)
-    return {"summary": summary, "text": text, "finished": bool(result) and not api_error,
+    verdicts, problems = judge.validate(text, labels)
+    finished = bool(result) and not api_error
+    return {"summary": summary, "finished": finished, "spend": _spend(summary, finished),
             "limited": summary["spend_limit"], "markup": judge.has_markup(text), "verdicts": len(verdicts),
             "problems": problems + (["the session failed"] if (result or {}).get("is_error") else [])
             + (["a tool was used"] if summary["tool_uses"] else [])}
@@ -255,8 +251,9 @@ def _outcome(seen, stop):
 
 
 class Proof:
-    def __init__(self, repo, p, bench_root, history):
+    def __init__(self, repo, p, bench_root, history, max_sessions, max_price):
         self.repo, self.p, self.round_id = Path(repo), p, p["round"]
+        self.limits = max_sessions, max_price
         self.folder = self.repo / seal.round_path(self.round_id)
         if (self.folder / seal.MANIFEST).exists():
             raise ProofError(f"round {self.round_id} is already sealed")
@@ -264,8 +261,9 @@ class Proof:
         self.texts = judge.load_texts(self.folder, p["judge"])
         self.text_digests = {name: runtime.digest(self.folder / name) for name in seal.JUDGE_TEXTS}
         self.packets = load_packets(repo, self.round_id, p["tickets"])
-        self.prompts = _verified_packets(repo, self.packets, history, self.texts)
-        self.root = Path(bench_root) / "judge-proof" / self.round_id
+        self.order = Order(self.packets)
+        self.prompts = rebuild(repo, bench_root, self.packets)
+        self.root = Path(bench_root) / "judge-proof" / f"{self.round_id}-on-{self.packets['source_round']}"
         self.captures = self.root / "captures"
         self.batch = driver.Batch(repo=repo, round_id=self.round_id, bench_root=bench_root, history=history, prereg=p,
                                   truth={})
@@ -305,31 +303,33 @@ class Proof:
                 "packets": {name: row["sha256"] for name, row in self.packets["packets"].items()}}
 
     def sessions(self, authority):
-        """-> the session rows in slot order, each read again from its stream."""
+        """-> [(session row, spend)] in slot order, each read again from its stream."""
         if authority is None:
             return []
         known = {p.name for p in self.captures.iterdir()} if self.captures.is_dir() else set()
-        if unknown := sorted(known - set(ALL_SLOTS)):
+        if unknown := sorted(known - set(self.order.slots)):
             raise ProofError("unknown capture: " + ", ".join(unknown))
         rows = []
-        for name in (n for n in ALL_SLOTS if n in known):
+        for name in (n for n in self.order.slots if n in known):
             attempts = [d for d in (self.captures / name).iterdir() if not d.name.startswith(".starting-")]
             for n in range(1, len(attempts) + 1):
-                rows.append(self._row(ALL_SLOTS[name], n, runtime.token(authority)))
+                rows.append(self._read(self.order.slots[name], n, runtime.token(authority)))
         return rows
 
-    def _row(self, slot, n, token):
+    def _read(self, slot, n, token):
         directory = self.captures / slot.name / f"attempt-{n}"
         saved = runtime.read(directory / "attempt.json")
         where = f"{slot.name} attempt {n}"
+        if slot.request == "repaired" and saved.get("texts") != self.text_digests:
+            raise ProofError(f"{where}: the judge texts differ from those of the recorded session")
         if (saved.get("n") != n or saved.get("authority") != token or seal._epoch(saved.get("started_at")) is None
-                or not seal.is_digest(saved.get("prompt_sha256"))):
+                or saved.get("prompt_sha256") != _sha(self.prompt(slot))):
             raise ProofError(f"{where}: the receipt differs from the proof")
         stream = directory / "stream.jsonl"
-        seen = _observe(stream)
+        seen = self.observe(slot, stream)
         outcome = _outcome(seen, saved.get("stop"))
         digest = runtime.digest(stream) if stream.is_file() else None
-        if saved.get("outcome") != "started" and (outcome != saved.get("outcome") or digest != saved.get("stream_sha256")):
+        if saved.get("outcome") != "started" and (outcome, digest) != (saved.get("outcome"), saved.get("stream_sha256")):
             raise ProofError(f"{where}: the receipt differs from its stream")
         if outcome == "complete":
             driver._check_init(self.batch, "void", seen["summary"]["init"], model=self.p["judge"]["model"])
@@ -339,24 +339,22 @@ class Proof:
                "prompt_sha256": saved["prompt_sha256"], "stream_sha256": digest, "markup": seen["markup"],
                "verdicts": seen["verdicts"], "valid": outcome == "complete" and not failed}
         if slot.request == "repaired":
-            row["texts"] = saved.get("texts")
-            if not _is_texts(row["texts"]):
-                raise ProofError(f"{where}: the receipt names no judge texts")
-        if (slot.request == "control" or row["texts"] == self.text_digests) and row["prompt_sha256"] != _sha(self.prompt(slot)):
-            raise ProofError(f"{where}: the receipt names another packet")
-        return row
+            row["texts"] = saved["texts"]
+        return row, seen["spend"]
 
-    def state(self, rows):
-        """The State, once the texts in the round folder fit the sessions that used them."""
-        used = {w: [r["texts"] for r in rows if ALL_SLOTS[r["slot"]].wording == w] for w in (1, 2)}
-        first = used[1][0] if used[1] else self.text_digests
-        wording = 1 if first == self.text_digests else 2
-        if (any(t != first for t in used[1]) or any(t != self.text_digests for t in used[2])
-                or (used[2] and wording == 1)):
-            raise ProofError("the judge texts differ from those of the recorded sessions")
-        state = assess(rows, wording)
-        if wording == 2 and state.wording == 1 and state.control_set:
-            raise ProofError("the judge texts changed before their sessions finished or after they passed")
+    def observe(self, slot, stream):
+        return _observe(stream, _labels(self.packets["packets"][slot.packet]))
+
+    def ledger(self, read):
+        out = Ledger(*self.limits)
+        for _, spend in read:
+            out.add(spend)
+        return out
+
+    def state(self, read):
+        state = assess([row for row, _ in read], self.order)
+        if state.todo and not self.ledger(read).room():
+            return dataclasses.replace(state, step="a limit of the proof leaves no room for another session", todo=())
         return state
 
     # ------------------------------------------------------------ running
@@ -377,32 +375,53 @@ class Proof:
                 runtime.write(self.root / "authority.json", binding)
             elif saved != binding:
                 raise ProofError("the recorded sessions belong to another CLI or runtime")
-            while (state := self.state(self.sessions(binding))).todo:
-                self._run_stage(state, runtime.token(binding), log)
-                if b.control.spend_limited:
+            while (state := self.state(read := self.sessions(binding))).todo:
+                self._run_stage(state, self.ledger(read), runtime.token(binding), log)
+                if b.control.spend_limited and self.state(self.sessions(binding)).todo:
                     raise driver.Paused("judge proof paused after an account limit; run the same command again "
                                         "when access is back")
             if state.passed:
-                self._publish(state, self.sessions(binding), binding)
+                self._publish(state, [row for row, _ in read], binding)
             return state
 
-    def _run_stage(self, state, token, log):
-        lost, guard = [state.lost], threading.Lock()
+    def _run_stage(self, state, ledger, token, log):
+        lost, missed, turn = state.lost, False, threading.Condition()
+
+        def start():
+            """Wait until a limit has room or cannot get any. -> whether a session may start"""
+            with turn:
+                while True:
+                    if self.batch.control.abort.is_set() or missed or lost > MAX_LOST:
+                        return False
+                    if ledger.room():
+                        ledger.running += 1
+                        return True
+                    if not ledger.running:
+                        return False
+                    turn.wait(0.2)
 
         def settle(slot):
-            while not self.batch.control.abort.is_set():
-                with guard:
-                    if lost[0] > MAX_LOST:
-                        return
-                row = self._attempt(slot, token)
-                if row is None:
+            nonlocal lost, missed
+            while start():
+                done = None
+                try:
+                    done = self._attempt(slot, token)
+                finally:
+                    with turn:
+                        ledger.running -= 1
+                        if done:
+                            row, spend = done
+                            ledger.add(spend)
+                            missed |= is_miss(row)
+                            lost += row["outcome"] == "lost" and not is_counted(row)
+                        turn.notify_all()
+                if done is None:
                     return
                 log(f"{slot.name} attempt {row['attempt']}: {row['outcome']}, {row['verdicts']} verdicts, "
-                    f"markup {'yes' if row['markup'] else 'no'}")
+                    f"markup {'yes' if row['markup'] else 'no'}; {ledger.sessions} sessions and list price "
+                    f"{ledger.price:.2f} so far")
                 if is_counted(row) or row["outcome"] == "account-limit":
                     return
-                with guard:
-                    lost[0] += 1
 
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=WIDTH)
         try:
@@ -447,16 +466,17 @@ class Proof:
         (directory / "output.txt").write_text(summary["final_text"] or "", encoding="utf-8")
         driver._write_attempt(directory, dict(
             receipt, stop=stop, ended_at=driver.now_iso(), returncode=res.get("returncode"),
-            outcome=_outcome(_observe(stream), stop),
+            outcome=_outcome(self.observe(slot, stream), stop),
             stream_sha256=runtime.digest(stream) if stream.is_file() else None))
-        return self._row(slot, n, token)
+        return self._read(slot, n, token)
 
     def _publish(self, state, rows, binding):
         receipt = {
             "schema": RECEIPT_SCHEMA, "round": self.round_id, "cli_version": self.p["cli_version"],
             "cli_sha256": binding["cli_sha256"], "model": self.p["judge"]["model"], "effort": self.p["judge"]["effort"],
             "sources": self.p["tool_policy"]["sources"], "judge_texts": self.text_digests,
-            "packets": self.identity["packets"], "control_set": state.control_set, "wording": state.wording,
+            "packets": self.identity["packets"], "source_round": self.packets["source_round"],
+            "control_packet": self.packets["control_packet"], "earlier_proofs": self.packets["earlier_proofs"],
             "lost": state.lost, "sessions": rows}
         path = self.folder / RECEIPT
         if path.exists() or path.is_symlink():
@@ -469,73 +489,78 @@ class Proof:
 
 # ---------------------------------------------------------------- the published receipt
 
-def _is_texts(value):
-    return isinstance(value, dict) and set(value) == set(seal.JUDGE_TEXTS) and all(map(seal.is_digest, value.values()))
-
-
 ROW_FIELDS = {"slot", "request", "packet", "attempt", "outcome", "started_at", "ended_at", "prompt_sha256",
               "stream_sha256", "markup", "verdicts", "valid"}
 
 
-def _row_ok(row, packets):
-    if not isinstance(row, dict) or not isinstance(row.get("slot"), str) or row["slot"] not in ALL_SLOTS:
+def _row_ok(row, order, packets, texts):
+    if not isinstance(row, dict) or not isinstance(row.get("slot"), str) or row["slot"] not in order.slots:
         return False
-    slot = ALL_SLOTS[row["slot"]]
+    slot = order.slots[row["slot"]]
     repaired = slot.request == "repaired"
     if set(row) != ROW_FIELDS | ({"texts"} if repaired else set()):
         return False
-    started, ended = seal._epoch(row["started_at"]), row["ended_at"]
+    started, ended, candidates = seal._epoch(row["started_at"]), row["ended_at"], order.candidates[slot.packet]
     complete = row["outcome"] == "complete"
     return (row["request"] == slot.request and row["packet"] == slot.packet and type(row["attempt"]) is int
             and row["outcome"] in OUTCOMES and started is not None
             and (ended is None or started <= (seal._epoch(ended) or 0))
             and type(row["markup"]) is bool and type(row["valid"]) is bool
-            and type(row["verdicts"]) is int and 0 <= row["verdicts"] <= len(LABELS)
-            and (not row["valid"] or (complete and not row["markup"] and row["verdicts"] == len(LABELS)))
+            and type(row["verdicts"]) is int and 0 <= row["verdicts"] <= candidates
+            and (not row["valid"] or (complete and not row["markup"] and row["verdicts"] == candidates))
             and (seal.is_digest(row["stream_sha256"]) or (row["stream_sha256"] is None and not complete))
             and seal.is_digest(row["prompt_sha256"])
-            and (row["prompt_sha256"] != packets[slot.packet] if repaired else row["prompt_sha256"] == packets[slot.packet])
-            and (not repaired or _is_texts(row["texts"])))
+            and (row["prompt_sha256"] != packets[slot.packet]) == repaired
+            and (not repaired or row["texts"] == texts))
+
+
+def _in_order(rows, order):
+    """Whether every session of a phase starts after the counted sessions of the phase before it."""
+    settled = 0
+    for phase in (*order.waves, order.repaired):
+        names = {slot.name for slot in phase}
+        part = [row for row in rows if row["slot"] in names]
+        if any(seal._epoch(row["started_at"]) < settled for row in part):
+            return False
+        settled = max([settled, *(seal._epoch(row["ended_at"] or row["started_at"]) for row in part if is_counted(row))])
+    return True
 
 
 def check_receipt(repo, p):
     """Refuse a receipt that is missing, misses the bar, or names anything other than what the round seals."""
     folder = Path(repo) / seal.round_path(p["round"])
     receipt = seal.read_json(folder / RECEIPT)
-    packets = {k: v["sha256"] for k, v in load_packets(repo, p["round"], p["tickets"])["packets"].items()}
+    registered = load_packets(repo, p["round"], p["tickets"])
+    packets = {name: row["sha256"] for name, row in registered["packets"].items()}
     texts = {name: runtime.digest(folder / name) for name in seal.JUDGE_TEXTS}
     expected = {"schema": RECEIPT_SCHEMA, "round": p["round"], "cli_version": p["cli_version"],
                 "model": p["judge"]["model"], "effort": p["judge"]["effort"], "sources": p["tool_policy"]["sources"],
-                "judge_texts": texts, "packets": packets}
-    fields = set(expected) | {"cli_sha256", "control_set", "wording", "lost", "sessions"}
-    if set(receipt) != fields or not seal.is_digest(receipt["cli_sha256"]):
+                "judge_texts": texts, "packets": packets,
+                **{k: registered[k] for k in ("source_round", "control_packet", "earlier_proofs")}}
+    if set(receipt) != set(expected) | {"cli_sha256", "lost", "sessions"} or not seal.is_digest(receipt["cli_sha256"]):
         raise ProofError(f"{RECEIPT}: invalid receipt")
     if wrong := sorted(k for k, v in expected.items() if receipt[k] != v):
         raise ProofError(f"{RECEIPT} differs from what the round seals: " + ", ".join(wrong))
-    rows = receipt["sessions"]
-    if not isinstance(rows, list) or not all(_row_ok(row, packets) for row in rows):
+    rows, order = receipt["sessions"], Order(registered)
+    if not isinstance(rows, list) or not all(_row_ok(row, order, packets, texts) for row in rows):
         raise ProofError(f"{RECEIPT}: invalid or contradictory session")
-    attempts, prompts, wordings = {}, {}, {}
+    attempts, prompts = {}, {}
     for row in rows:
-        slot = ALL_SLOTS[row["slot"]]
-        attempts.setdefault(slot.name, []).append(row["attempt"])
-        if slot.wording:
-            prompts.setdefault((slot.wording, slot.packet), set()).add(row["prompt_sha256"])
-            wordings.setdefault(slot.wording, set()).add(json.dumps(row["texts"], sort_keys=True))
-    state = assess(rows, wording=2 if 2 in wordings else 1)
-    final = json.dumps(texts, sort_keys=True)
+        attempts.setdefault(row["slot"], []).append(row["attempt"])
+        prompts.setdefault((row["request"], row["packet"]), set()).add(row["prompt_sha256"])
+    state = assess(rows, order)
     if (any(n != list(range(1, len(n) + 1)) for n in attempts.values()) or any(len(v) != 1 for v in prompts.values())
-            or any(len(v) != 1 for v in wordings.values()) or wordings.get(state.wording) != {final}
-            or (state.wording == 2 and wordings[1] == {final})):
+            or not _in_order(rows, order)):
         raise ProofError(f"{RECEIPT}: the sessions do not belong to one proof")
     if not state.passed:
         raise ProofError(f"{RECEIPT} misses the bar: {state.step}")
-    if any(receipt[k] != getattr(state, k) for k in ("control_set", "wording", "lost")):
+    if receipt["lost"] != state.lost:
         raise ProofError(f"{RECEIPT}: the totals differ from the sessions")
 
 
-def command(repo, p, bench_root, history, *, status=False, log=functools.partial(print, flush=True)):
-    proof = Proof(repo, p, bench_root, history)
+def command(repo, p, bench_root, history, *, max_sessions, max_price, status=False,
+            log=functools.partial(print, flush=True)):
+    proof = Proof(repo, p, bench_root, history, max_sessions, max_price)
     state = proof.state(proof.sessions(proof.authority()))
     published = (proof.folder / RECEIPT).exists()
     if published:

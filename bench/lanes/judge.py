@@ -15,6 +15,8 @@ import random
 import re
 from pathlib import Path
 
+from lanes import tickets as ticket_files
+
 VERDICTS = ("correct", "partial", "wrong")
 LINE_RE = re.compile(r"^(L\d\d):\s*(\S+)\s+(?:—|-)\s*(.*)$")
 LABEL_LINE_RE = re.compile(r"^(L\d\d):")
@@ -86,6 +88,21 @@ def build_packets(tickets, diffs, judge_prompt, seed, reply=""):
         packets[g] = "\n".join(parts) + "\n"
         keys[g] = key
     return packets, keys
+
+
+def round_packets(prereg, records, lanes_root, shared_dir, reply=""):
+    """The packets of a finished round, from its records and the retained diff of each lane's last
+    attempt. A void lane and a lane with a classifier error are left out."""
+    shared, diffs = Path(shared_dir), {}
+    for lane, row in records.items():
+        if row["arm"] == "void" or row["integrity"].get("classifier_error"):
+            continue
+        diff = Path(lanes_root) / lane / f"attempt-{row['attempts'][-1]['n']}" / "diff.patch"
+        diffs[lane] = diff.read_text(encoding="utf-8")
+    tickets = {g: {"text": ticket_files.ticket_text(shared / f"{g}-ticket.md"),
+                   "fix_diff": (shared / f"{g}-fix.diff").read_text(encoding="utf-8")} for g in prereg["tickets"]}
+    return build_packets(tickets, diffs, (shared / "prompts" / "judge.md").read_text(encoding="utf-8"),
+                         prereg["shuffle_seed"], reply=reply)
 
 
 def validate(output_text, labels):
