@@ -436,6 +436,40 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(res, {"returncode": 0, "stop": None})
         self.assertEqual(stream.read_text(), '{"type":"stub"}\n')
 
+    def stop_session(self, script, on_pid=lambda pid: None):
+        """Run `script`, which prints its process id first, and stop it at that line."""
+        base = Path(self.e.tmp.name)
+
+        def on_line(line):
+            on_pid(int(line))
+            return "spend-limit"
+
+        return driver.popen_runner(["/bin/sh", "-c", script], {"PATH": "/usr/bin:/bin"}, str(base), "",
+                                   str(base / "out"), str(base / "err"), on_line, 30)
+
+    def test_stop_of_a_session_that_has_just_exited_keeps_its_reason(self):
+        def wait_until_exited(pid):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+                if state.strip().startswith("Z"):
+                    return
+                time.sleep(0.01)
+            self.fail("the session did not exit")
+
+        res = self.stop_session("echo $$; exit 1", wait_until_exited)
+        self.assertEqual(res, {"returncode": 1, "stop": "spend-limit"})
+
+    def test_stop_of_a_session_that_is_exiting_keeps_its_reason(self):
+        with patch.object(driver.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")):
+            res = self.stop_session("echo $$; sleep 0.2; exit 1")
+        self.assertEqual(res, {"returncode": 1, "stop": "spend-limit"})
+
+    def test_stop_that_may_not_signal_a_running_session_is_an_error(self):
+        with patch.object(driver.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertRaises(PermissionError):
+                self.stop_session("echo $$; sleep 3")
+
     def test_missing_cli_refused_before_any_session(self):
         empty = Path(self.e.tmp.name) / "empty-bin"
         empty.mkdir()
