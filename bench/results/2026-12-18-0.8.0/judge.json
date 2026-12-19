@@ -1,0 +1,252 @@
+{
+ "attempts": {
+  "G1": 1,
+  "G2": 1,
+  "G3": 1,
+  "G4": 1
+ },
+ "authority": "583cba8e165bc50b3af47da368ec3ee3e6da2b9f201e4b97e95f6181f5fe1621",
+ "schema": "judge/1",
+ "verdicts": {
+  "G1-index-1": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "The new switch arm treats an `OperationCanceledException` during stop, or with the processor token cancelled, as non-recycling, so the handler no longer re-stops the receiver and the stop completes.",
+   "verdict": "correct"
+  },
+  "G1-index-2": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "The cancellation arm, plus the early exit from the recycle branch while stopping, prevents the re-stop from the error handler that deadlocked the endpoint shutdown.",
+   "verdict": "correct"
+  },
+  "G1-index-3": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "Mapping an `OperationCanceledException` during stop, or with the processor token cancelled, to no recycle stops the error handler from re-stopping the receiver and deadlocking.",
+   "verdict": "correct"
+  },
+  "G1-index-4": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "The leading `OperationCanceledException` arm marks a shutdown cancellation as non-recycling, so the deadlocking re-stop from the processor's error handler never happens.",
+   "verdict": "correct"
+  },
+  "G1-index-5": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "It returns early from the error handler for a cancellation during stop and skips recycling while stopping, so the stop no longer waits on itself.",
+   "verdict": "correct"
+  },
+  "G1-none-1": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "Both the cancellation arm and the `!IsStopping` guard on the recycle branch stop the error handler from re-stopping the receiver while `StopProcessingAsync` waits on it, which removes the deadlock.",
+   "verdict": "correct"
+  },
+  "G1-none-2": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "Catching the processor-cancelled `OperationCanceledException` in `ServiceBusMessageReceiver.Handle` keeps it away from the error handler, like the reference does, and the `IsStopping` guard stops any re-stop that would deadlock.",
+   "verdict": "correct"
+  },
+  "G1-none-3": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "The added `OperationCanceledException when IsStopping => false` arm stops a consumer cancelled by the receiver's own stop from triggering a second stop, which was the hang.",
+   "verdict": "correct"
+  },
+  "G1-none-4": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "An early return for cancellation, plus `requiresRecycle` forced to false while stopping, prevents the self-waiting re-stop that hung the endpoint stop.",
+   "verdict": "correct"
+  },
+  "G1-none-5": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "It exits the error handler early for a cancellation caused by stopping, so no fault notification or re-stop runs and the stop completes.",
+   "verdict": "correct"
+  },
+  "G2-index-1": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "It switches the lookup to `MessageTypeCache<T>.Properties` with a public-getter filter, so properties inherited from base interfaces are now correlated as in the reference.",
+   "verdict": "correct"
+  },
+  "G2-index-2": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "It resolves the property from the full `MessageTypeCache<T>.Properties` list instead of `Type.GetProperty`, which fixes the base-interface case the same way the reference does.",
+   "verdict": "correct"
+  },
+  "G2-index-3": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "It replaces `typeof(T).GetProperty` with a lookup over `MessageTypeCache<T>.Properties`, which includes properties from base interfaces and base classes, so inherited identifier properties are found as in the reference fix.",
+   "verdict": "correct"
+  },
+  "G2-index-4": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "It finds the property through `MessageTypeCache<T>.Properties` with a public-getter check, so properties from base interfaces are resolved as in the reference.",
+   "verdict": "correct"
+  },
+  "G2-index-5": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "It finds the named property in `MessageTypeCache<T>.Properties`, which covers inherited interface and class properties, and this is the same list `ReadPropertyCache` reads from.",
+   "verdict": "correct"
+  },
+  "G2-none-1": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "It replaces `Type.GetProperty` with a filtered search of `MessageTypeCache<T>.Properties`, which includes base-interface and base-class properties, matching the reference in effect.",
+   "verdict": "correct"
+  },
+  "G2-none-2": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "It looks up the property in `MessageTypeCache<T>.Properties` with a public, readable, instance check, so inherited `Guid` or `Guid?` identifiers are found and read through the same cache.",
+   "verdict": "correct"
+  },
+  "G2-none-3": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "It looks the name up in `MessageTypeCache<T>.Properties`, which includes inherited properties and is the list `ReadPropertyCache` uses, so the fix matches the reference.",
+   "verdict": "correct"
+  },
+  "G2-none-4": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "It searches `MessageTypeCache<T>.Properties`, which contains inherited properties, so correlation works when the identifier is declared on a base interface.",
+   "verdict": "correct"
+  },
+  "G2-none-5": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "It uses `MessageTypeCache<T>.Properties` to locate the property by name, the same source the reference relies on through `ReadPropertyCache`, so inherited properties are found.",
+   "verdict": "correct"
+  },
+  "G3-index-1": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "Once the lock has been completed or faulted, TryEnqueue refuses further lock contexts and TryUpdate replaces the stale pending entry, so the redelivery after a fault is dispatched, equivalent in effect to the reference.",
+   "verdict": "correct"
+  },
+  "G3-index-2": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "The Faulted wrapper releases the pending entry before faulting the lock, and removal is conditional on the context, so the message is redelivered and consumed repeatedly.",
+   "verdict": "correct"
+  },
+  "G3-index-3": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "Same receipt-handle key change as L02 and L04, which avoids the false duplicate but removes MessageId duplicate tracking instead of fixing the pending-lock logic.",
+   "verdict": "partial"
+  },
+  "G3-index-4": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "The dispatch is restructured with a Faulted wrapper that removes the pending entry before the lock is released, plus a final removal guarded by the context, so the redelivery is consumed as a new delivery.",
+   "verdict": "correct"
+  },
+  "G3-index-5": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "Like L02, switching the tracking key to the receipt handle hides the symptom by turning off duplicate detection rather than fixing how a faulted pending delivery is tracked.",
+   "verdict": "partial"
+  },
+  "G3-none-1": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "Same as L01: the pending entry is removed on Faulted before the visibility change, and the completion continuation removes it only if it still belongs to the same context, so redeliveries reach the consumer.",
+   "verdict": "correct"
+  },
+  "G3-none-2": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "Same approach as L01: the pending entry is removed in the Faulted wrapper before the message is released, and removal is conditional on the context, so each redelivery is dispatched normally.",
+   "verdict": "correct"
+  },
+  "G3-none-3": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "The wrapper removes the pending entry before the lock is faulted, and later removal only deletes the entry if it still belongs to the same context, so the redelivered message is dispatched as a new delivery instead of being treated as a duplicate.",
+   "verdict": "correct"
+  },
+  "G3-none-4": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "The pending lock is marked released on Complete/Faulted and the entry is removed before release, so a later delivery replaces the stale entry and is dispatched rather than queued as a duplicate that never gets released.",
+   "verdict": "correct"
+  },
+  "G3-none-5": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "Keying by receipt handle stops the redelivery being flagged as a duplicate, but it does so by disabling MessageId-based duplicate detection for SQS rather than fixing the pending-lock tracking the reference repairs.",
+   "verdict": "partial"
+  },
+  "G4-index-1": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "It is the same change as L01, fixing the root cause in `SuperviseJobConsumer` and persisting the caller's reason in the saga.",
+   "verdict": "correct"
+  },
+  "G4-index-2": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "It is identical to L05: the requested reason now reaches the job cancel handle and the saga state, with `??` default handling.",
+   "verdict": "correct"
+  },
+  "G4-index-3": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "It forwards the requested reason in `SuperviseJobConsumer`, which is the root cause, and stores the message reason in the saga; the only difference is a `??` fallback instead of a whitespace check in the consumer.",
+   "verdict": "correct"
+  },
+  "G4-index-4": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "It forwards the requested reason in the consumer and the saga, and its extra reason assignment while allocating a job slot is harmless.",
+   "verdict": "correct"
+  },
+  "G4-index-5": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "It passes the requested reason through `SuperviseJobConsumer` and into the saga's stored `Reason`; the `??` fallbacks differ only for empty or whitespace reasons.",
+   "verdict": "correct"
+  },
+  "G4-none-1": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "Like the reference, it passes the cancel request's reason to `handle.Cancel` in `SuperviseJobConsumer`, falling back on null/whitespace, and it also feeds the message reason into the saga's stored `Reason`.",
+   "verdict": "correct"
+  },
+  "G4-none-2": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "It forwards the reason in the consumer with `??` and stores it in the saga with a whitespace-aware default, which fixes the lost explanation.",
+   "verdict": "correct"
+  },
+  "G4-none-3": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "It is the same change as L01: `SuperviseJobConsumer` forwards the requested reason and the saga persists it, falling back on null/whitespace.",
+   "verdict": "correct"
+  },
+  "G4-none-4": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "It fixes the reason being dropped in `SuperviseJobConsumer` and adds a reason-provider overload, so the saga stores the caller's explanation while the existing string overload keeps working.",
+   "verdict": "correct"
+  },
+  "G4-none-5": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "It is the same change as L01: the reason reaches the running job's cancel handle and is persisted to the saga with a whitespace-aware fallback.",
+   "verdict": "correct"
+  }
+ }
+}

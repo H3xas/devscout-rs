@@ -137,15 +137,17 @@ grades for references and impact, raw precision and recall, exclusions and setup
 | End-to-end retrieval | 1 correct; 1 partial | 2 correct | 2 not attempted | 2 correct | 2 correct | 2 wrong | 2 correct |
 
 **Agent outcome, devscout 0.8.0.** The 44-lane round used Opus 5.5 on four sealed MassTransit
-tickets. The headline excludes ten outside-path runs. Coverage measures how many of the
-reference fix's production files a run touched. Context tokens are summed over turns.
+tickets. Coverage measures how many of the reference fix's production files a run touched. Context
+tokens are summed over turns. The headline leaves out nine runs under a registered path rule, so the
+arms keep different numbers of runs and their pooled medians do not compare cost.
 
 | Arm | Runs | Median file coverage | Median context tokens per run | Judge correct / partial / wrong |
 | --- | ---: | ---: | ---: | ---: |
-| index | 16 | 22.5% | 544,078.5 | 15 / 0 / 1 |
-| none | 14 | 32.5% | 361,682 | 14 / 0 / 0 |
+| index | 18 | 20.0% | 583,183.5 | 16 / 2 / 0 |
+| none | 13 | 20.0% | 398,910 | 12 / 1 / 0 |
 
-Both primary predictions missed. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
+The index did not improve the outcome: both primary predictions missed, and median coverage was the
+same on every ticket. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
 and the [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md).
 
 ## Agent hooks
