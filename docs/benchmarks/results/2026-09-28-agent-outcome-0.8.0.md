@@ -59,8 +59,8 @@ Paired per-ticket differences of medians, `index` minus `none`:
 | `none` | 12 | 1 | 0 | 0 |
 <!-- /generated -->
 
-Every graded run in both arms was correct or partial. H5 compares pooled counts, 18 against 13, so its
-HOLD comes from the number of runs kept and shows no difference between the arms.
+No run was graded wrong. H5 and H6 each set a fixed bar for one arm, at least 10 and at least 8 runs
+correct or partial, so both can hold without a difference between the arms.
 
 <!-- generated:agent-outcome-void -->
 | Ticket | Void file coverage | Threshold | Outcome |
@@ -76,8 +76,8 @@ Lanes left out after a classifier error, by arm: `index` 0, `none` 0, `void` 0.
 <!-- /generated -->
 
 The nine runs left out are two `index` and seven `none` runs. The session guard refused the flagged
-command in each of them, so none of those commands ran. One command listed a package cache in the home
-directory. The other eight held `2>/dev/null` in a command that the guard does not permit, and the
+command in each of them, so none of those commands ran. One command named a package cache in the
+home directory. The other eight held `2>/dev/null` in a command that the guard does not permit, and the
 registered rule counts such a redirect as an outside path. The rule was sealed before the round, so the
 runs stay out.
 
