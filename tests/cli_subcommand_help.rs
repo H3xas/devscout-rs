@@ -577,6 +577,72 @@ fn subcommand_help_ac_5_declared_flags_keep_their_behavior() {
     })
 }
 
+fn has_single_bare_clear_breaking_note(changelog: &str) -> bool {
+    let mut section = "";
+    let mut expected = "[Unreleased]";
+    let mut note_section = None;
+    for line in changelog.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            section = heading;
+            if let Some(suffix) = heading.strip_prefix("[0.11.0]") {
+                let Some(date) = suffix.strip_prefix(" - ") else {
+                    return false;
+                };
+                if date.len() != 10
+                    || !date.bytes().enumerate().all(|(index, byte)| match index {
+                        4 | 7 => byte == b'-',
+                        _ => byte.is_ascii_digit(),
+                    })
+                {
+                    return false;
+                }
+                expected = heading;
+            }
+        } else if line.starts_with("- **Breaking: bare `clear` ")
+            && note_section.replace(section).is_some()
+        {
+            return false;
+        }
+    }
+    note_section == Some(expected)
+}
+
+#[test]
+fn bare_clear_breaking_note_tracks_the_release_cut() {
+    let unreleased = "## [Unreleased]\n\n";
+    let release = "## [0.11.0] - 2026-12-20\n\n";
+    let later = "## [0.12.0] - 2027-01-15\n\n- Later release note.\n\n";
+    let note = "- **Breaking: bare `clear` no longer removes the freshness cache.**\n\n";
+    let upgrade = "### Upgrade\n\n- Replace bare `clear` with `clear --all`.\n";
+
+    for changelog in [
+        format!("{unreleased}{note}{upgrade}"),
+        format!("{unreleased}{release}{note}{upgrade}"),
+        format!("{unreleased}{later}{release}{note}{upgrade}"),
+    ] {
+        assert!(
+            has_single_bare_clear_breaking_note(&changelog),
+            "{changelog}"
+        );
+    }
+
+    for changelog in [
+        format!("{unreleased}{release}{upgrade}"),
+        format!("{unreleased}{release}- **Breaking: another change.**\n{upgrade}"),
+        format!("{unreleased}{release}{note}{note}"),
+        format!("{unreleased}{note}{release}{note}"),
+        format!("{unreleased}{release}## Other changes\n\n{note}"),
+        format!("{unreleased}{note}{release}"),
+        format!("{unreleased}{later}{note}{release}"),
+        format!("{unreleased}## [0.11.0]\n\n{note}"),
+    ] {
+        assert!(
+            !has_single_bare_clear_breaking_note(&changelog),
+            "{changelog}"
+        );
+    }
+}
+
 #[test]
 fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
     crate::test_process::run_test(None, || {
@@ -620,14 +686,9 @@ fn subcommand_help_ac_6_one_usage_source_and_the_generated_pages() {
             "agent-hooks.md names clear --all"
         );
         let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).expect("read the changelog");
-        let unreleased = changelog
-            .split("## [Unreleased]")
-            .nth(1)
-            .and_then(|rest| rest.split("## [").next())
-            .expect("the unreleased section");
         assert!(
-            unreleased.contains("Breaking") && unreleased.contains("bare `clear`"),
-            "the changelog names the bare-clear change as breaking"
+            has_single_bare_clear_breaking_note(&changelog),
+            "the changelog records the bare-clear breaking change once in its release section"
         );
     })
 }
