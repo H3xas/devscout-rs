@@ -24,7 +24,13 @@ Predictions come first, and each harness refuses to measure until they are commi
    `Benchmark contact:` line with the project mailbox and a relative link to the
    [contact policy](contact.md), plus a `## Corrections` section with a dated
    entry for the added publication metadata. `<round>` is `<registration date>-<version>`.
-4. **Measure the grid.** `python3 -m grid setup` and `python3 -m grid run` per arm, then
+   Release-mode grid and TypeScript parity registrations use the same archived release build.
+   Freeze the grid oracle and report skeleton, and retain the TypeScript templates, sealed truth
+   and historical control. Complete the synthetic rehearsal and verify the peer and service pins
+   before admitting the timed window.
+4. **Measure the grid.** Hold the shared benchmark-host lease from setup through capture and
+   round-owned service teardown. Use a quiet host, with loopback service access confined to
+   the vector arm. The operator owns service start and stop. `python3 -m grid setup` and `python3 -m grid run` per arm, then
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
    `python3 -m grid check`. The `vector` arm needs its vector store and embedding server running.

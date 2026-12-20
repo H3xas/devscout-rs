@@ -152,6 +152,16 @@ class ContactGateTests(TestCase):
         self.publish("with spaces/new/comparison.md", later.read_text())
         self.assertEqual(checker.check(self.root), [])
 
+    def test_benchmark_contact_rejects_missing_contact_on_nested_ripwire_comparison(self):
+        write(self.roster, self.roster.read_text().replace(
+            PEER_ROWS, PEER_ROWS + "|`ripwire`|redhat-et/ripwire|Apache-2.0|local code map|\n"))
+        page = write(self.root / "docs/benchmarks/peers/local/compare.md",
+                     "# Local comparison\n\nRipwire returns use sites.\n")
+        self.git("add", ".")
+        self.assert_problem(page, "missing visible Benchmark contact")
+        self.publish("peers/local/compare.md", page.read_text())
+        self.assertEqual(checker.check(self.root), [])
+
     def test_benchmark_contact_ac_5_checks_alias_tokens_and_ignores_email_links(self):
         pattern = checker.tool_pattern(checker.peer_names(PEER_ROWS))
         self.assertEqual(checker.matching_tools(pattern, f"large and divergent; {MAILBOX}"), set())
