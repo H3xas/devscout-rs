@@ -28,10 +28,12 @@ run. Selection-rule checks: MIT; installs from PyPI and answers locally with no 
 (its embedding providers are an optional extra, not installed); release 2.3.7 is dated
 2026-07-18; a CLI and an MCP server. The bench uses four of its verbs — `build`, `status`,
 `query` and `impact` — installed by [`bench/peers/code-review-graph/install.sh`](../../bench/peers/code-review-graph/install.sh)
-from a hash-pinned requirements file. The 0.11.0 MassTransit registration also uses its MCP
-search, callers and inheritors, and impact calls. Ripwire v0.6.8 provides a local CLI with
+from a hash-pinned requirements file. The [0.11.0 MassTransit run](results/2026-12-20-masstransit-peer-grid-0.11.0.md)
+also uses its MCP search, callers and inheritors, and impact calls. Ripwire v0.6.8 provides a local CLI with
 literal and regex search, use sites, task retrieval and a two-hop reverse call-graph query.
-Both added grid arms use the defaults of their registered interfaces.
+Both grid arms use the defaults of their registered interfaces. The
+[dated Nx report](results/2026-12-20-typescript-reference-parity-0.11.0.md) records the CRG CLI
+arm, alongside the 0.11.0 release and historical DevScout 0.9.0 control.
 
 ## Capability matrix
 

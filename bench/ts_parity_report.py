@@ -550,19 +550,36 @@ def render_release(bench_dir, after, registration, date):
                                      f"from {code(arm)} {reg['arms'][arm]['version']} in this run.")
         sections = [
             f"# TypeScript reference parity, devscout {tp.peer_release.RELEASE_VERSION} — {date}", BANNER,
-            "The registered calls ran on the pinned Nx corpus against the sealed and raw October truth.",
+            "The registered calls ran on the pinned Nx corpus against the sealed and raw October truth. "
+            "The [frozen command templates](../../../bench/truth/typescript/templates.tsv) give the exact "
+            "argument boundaries, and Release provenance identifies the registration and builds.",
             gate_section(after, seeds), release_environment(reg, after, seeds, bench, arms),
             invocations_section(bench, after, arms), seeds_section(seeds), recall_section("refs", after, arms, seeds),
             recall_section("tests", after, arms, seeds), impact_section(after, arms, seeds),
             "## Predictions and observations\n\n" + predictions,
             misses_section(after, arms, seeds), peers_section(after, arms),
-            "## Release provenance\n\n" + table(("Input", "SHA-256"),
+            "## Release provenance\n\n" + table(("Input", "SHA256 digest"),
                 [("Registration", expected["registration_sha256"]), ("Build receipt", expected["build_receipt_sha256"]),
                  ("October manifest", reg["manifest_sha256"]), ("Templates", reg["templates_sha256"])]),
             RERUN,
         ]
+        tool_empty = []
+        for arm in arms:
+            for task, counts in sorted(after[arm]["evidence"].get("statuses", {}).items()):
+                count = counts.get("not_found", 0)
+                if count:
+                    tool_empty.append(f"- {code(arm)} {reg['arms'][arm]['version']} returned "
+                                      f"`not_found` on {count} of {sum(counts.values())} {code(task)} calls. "
+                                      "These are answers from the tool.")
+        if tool_empty:
+            sections.insert(9, "## Tool-reported empty answers\n\n" + "\n".join(tool_empty))
         if empty:
-            sections.insert(11, "## Empty matching results\n\n" + "\n".join(empty))
+            sections.insert(-2, "## Empty matching results\n\n" + "\n".join(empty))
+        sections.insert(-2, "## Scope\n\n"
+                        "This comparison covers the registered symbol, test and file-impact calls on "
+                        "the pinned Nx snapshot. Importer and default-depth observations are informational. "
+                        "The results give no estimate of performance on other repositories, versions, "
+                        "queries or workflows such as editing and refactoring.")
     except (KeyError, TypeError, ValueError) as error:
         raise SystemExit("refused: incomplete or malformed release score input") from error
     return "\n\n".join(sections) + "\n"

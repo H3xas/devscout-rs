@@ -356,7 +356,7 @@ def environment(b, reg, setup, cells, extra):
             "setup": setup_rows(setup, cells, reg["arm_order"]), "deviations": extra.get("deviations", [])}
 
 
-def sections_for(a, reg):
+def sections_for(a, reg_rel, reg):
     out = {"grid-registered": render.registered(reg)}
     gp = round_dir(a.round) / "grid.json"
     if gp.exists():
@@ -371,10 +371,10 @@ def sections_for(a, reg):
 
 def cmd_render(a):
     doc = Path(a.doc)
-    _, reg = registration(a)
+    reg_rel, reg = registration(a)
     text = publication.read_text(doc)
     present = markers.sections(text)
-    bodies = {k: v for k, v in sections_for(a, reg).items() if k in present}
+    bodies = {k: v for k, v in sections_for(a, reg_rel, reg).items() if k in present}
     rendered = publication.prepare_marked(doc, text, bodies, reg.get("registered", a.round[:10]))
     publication.write_text(doc, rendered)
     print("rendered", ", ".join(sorted(bodies)))
@@ -384,8 +384,8 @@ def cmd_check(a):
     doc = Path(a.doc)
     text = publication.read_text(doc)
     publication.validate(doc, text, reproducible=True)
-    _, reg = registration(a)
-    bodies = sections_for(a, reg)
+    reg_rel, reg = registration(a)
+    bodies = sections_for(a, reg_rel, reg)
     if not a.all_sections:
         present = markers.sections(text)
         bodies = {k: v for k, v in bodies.items() if k in present or k in ("grid-registered",)}
