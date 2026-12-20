@@ -1,0 +1,36 @@
+{
+  "control_packet": "G4",
+  "earlier_proofs": [
+    {
+      "commit": "a64571c187b40a2225f3cd2163e120a3c4af3867",
+      "control_failures": 0,
+      "control_sessions": 16,
+      "packets": "two sets of four synthetic packets, each with ten candidates cut mechanically from one merged fix"
+    }
+  ],
+  "packets": {
+    "G1": {
+      "bytes": 30259,
+      "candidates": 10,
+      "sha256": "4bf532f8340f0ccfe4a2a001cc9fea5ddd9d5ca802bd65c5bf4ae21db67d0d46"
+    },
+    "G2": {
+      "bytes": 28216,
+      "candidates": 10,
+      "sha256": "4a79d9b503d798c679f92cd574f7b848d149fd4584f500bb8338dad69f754409"
+    },
+    "G3": {
+      "bytes": 65093,
+      "candidates": 10,
+      "sha256": "d2b0cd8c5307897af441685b9d9981a9dbbaf39a430b31f13565c6660bb604ba"
+    },
+    "G4": {
+      "bytes": 37743,
+      "candidates": 10,
+      "sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb"
+    }
+  },
+  "round": "2026-12-20-0.11.0",
+  "schema": "judge-proof-packets/2",
+  "source_round": "2026-12-16-0.8.0"
+}

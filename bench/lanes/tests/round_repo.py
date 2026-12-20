@@ -36,7 +36,18 @@ here = Path(__file__).resolve().parent
 if sys.argv[1:] == ["--version"]:
     print("{cli} (stand-in)")
     sys.exit(0)
+if sys.argv[1:] == ["auth", "status"]:
+    assert "ANTHROPIC_API_KEY" not in os.environ and os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+    assert all(not tuple(Path(os.environ[key]).iterdir()) for key in ("HOME", "CLAUDE_CONFIG_DIR"))
+    print(json.dumps({{"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}}))
+    sys.exit(0)
 argv, prompt = sys.argv[1:], sys.stdin.read()
+if "--max-budget-usd" in argv:
+    assert "ANTHROPIC_API_KEY" not in os.environ and os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+    for key in ("HOME", "CLAUDE_CONFIG_DIR"):
+        profile = Path(os.environ[key])
+        assert profile.stat().st_mode & 0o777 == 0o700 and not tuple(profile.iterdir())
+        (profile / "generated").write_text("temporary")
 value = lambda flag: argv[argv.index(flag) + 1]
 tools = [t for t in value("--tools").split(",") if t]
 repaired = "--system-prompt" in argv

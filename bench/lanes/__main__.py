@@ -134,6 +134,7 @@ def batch(a, **kw):
     refuse_incomplete(a.round)
     p = prereg(a.round, live=True)
     kw.setdefault("release_authority", getattr(a, "release_authority", None))
+    kw.setdefault("subscription", getattr(a, "subscription", None))
     return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root,
                         history=a.history, prereg=p,
                         truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
@@ -180,7 +181,8 @@ def cmd_judge_proof(a):
     if p["schema"] not in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     return judge_proof.command(REPO, p, a.bench_root, a.history, max_sessions=a.max_sessions, max_price=a.max_price,
-                               status=a.status, release_authority=getattr(a, "release_authority", None))
+                               status=a.status, release_authority=getattr(a, "release_authority", None),
+                               subscription=getattr(a, "subscription", None), packet_root=getattr(a, "packet_root", None))
 
 
 def cmd_status(a):
@@ -459,7 +461,7 @@ def _at_least(kind, least):
     return number
 
 
-def main(argv=None, *, release_authority=None):
+def main(argv=None, *, release_authority=None, subscription=None, packet_root=None):
     ap = argparse.ArgumentParser(prog="python3 -m lanes")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("admit-check")
@@ -505,6 +507,8 @@ def main(argv=None, *, release_authority=None):
     s.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     a.release_authority = release_authority
+    a.subscription = subscription
+    a.packet_root = packet_root
     for need in ("bench_root", "history"):
         if a.cmd == "headline":
             continue

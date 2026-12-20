@@ -128,6 +128,7 @@ def release_identity(batch, *, versions=True):
     except (OSError, TypeError, gitutil.NotCommitted, subprocess.SubprocessError) as error:
         raise seal.SealError('release executable or build provenance is unavailable') from error
     return {'registration': registration_commit, 'registration_sha256': digest(batch.repo / registration),
+            'auth': registered['auth'],
             'predictions_sha256': digest(batch.repo / predictions),
             'build_receipt_sha256': digest(receipt), 'tree': tree, 'devscout': devscout, 'cli': cli}
 

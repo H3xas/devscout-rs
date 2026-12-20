@@ -25,6 +25,7 @@ SOURCE_DIR = "bench/lanes"
 REGISTRATION_V1 = "agent-outcome-prereg/1"
 REGISTRATION_V2 = "agent-outcome-prereg/2"
 REGISTRATION_V3 = "agent-outcome-prereg/3"
+SUBSCRIPTION = "subscription token"
 BUILD_INPUTS = ("src", "Cargo.toml", "Cargo.lock", "build.rs")
 HOST_SOURCE = "bench/benchmark_host.py"
 JUDGE_TEXTS = ("judge-system.md", "judge-reply.md")
@@ -235,6 +236,7 @@ def _registration_problems(p, round_id):
         inputs = tree.get("inputs")
         helpers = part("build_sources")
         checks.update({
+            "authentication": p.get("auth") == SUBSCRIPTION,
             "release ref": re.fullmatch(r"refs/heads/release/[0-9]+\.[0-9]+\.[0-9]+", str(tree.get("ref"))),
             "build inputs": (isinstance(inputs, dict) and set(inputs) == set(BUILD_INPUTS)
                              and all(re.fullmatch(r"[0-9a-f]{40}", str(oid)) for oid in inputs.values())),

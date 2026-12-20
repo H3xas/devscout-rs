@@ -712,6 +712,46 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(driver.count_outside(lines, Path("/lanes/abc")), 2)
 
 
+class SubscriptionStatusTests(unittest.TestCase):
+    def test_status_uses_an_empty_disposable_profile_and_verifies_the_route(self):
+        executable = "/pinned/executable"
+        marker = "disposable-fixture-value"
+        profiles = []
+
+        def capture(argv, *, env, cwd, **options):
+            self.assertEqual(argv, [executable, "auth", "status"])
+            self.assertTrue(options["capture_output"])
+            self.assertEqual(env[driver.SUBSCRIPTION_ENV], marker)
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            for label in ("HOME", "CLAUDE_CONFIG_DIR"):
+                profile = Path(env[label])
+                self.assertEqual(profile.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(list(profile.iterdir()), [])
+                profiles.append(profile)
+                (profile / "generated").write_text("disposable")
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps({
+                "loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty",
+                "subscriber": "discard this field"}))
+
+        checked = driver.subscription_status(executable, marker, run=capture)
+        self.assertEqual(checked.executable, executable)
+        self.assertNotIn(marker, repr(checked))
+        self.assertTrue(all(not profile.exists() for profile in profiles))
+
+        for status in ({"loggedIn": False, "authMethod": "oauth_token", "apiProvider": "firstParty"},
+                       {"loggedIn": True, "authMethod": "api_key", "apiProvider": "firstParty"},
+                       {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "thirdParty"}):
+            with self.subTest(status=status), self.assertRaisesRegex(driver.DriverError, "^subscription status refused$"):
+                driver.subscription_status(executable, marker, run=lambda argv, **_: subprocess.CompletedProcess(
+                    argv, 0, stdout=json.dumps(dict(status, subscriber=marker))))
+
+    def test_inherited_credential_or_provider_routes_refuse(self):
+        for name in ("ANTHROPIC_API_KEY", driver.SUBSCRIPTION_ENV, "ANTHROPIC_BASE_URL",
+                     "CLAUDE_CODE_USE_BEDROCK"):
+            with self.subTest(name=name), self.assertRaises(driver.DriverError):
+                driver.check_auth_environment({name: "fixture"})
+
+
 class OutsidePathTests(unittest.TestCase):
     root = Path("/lanes/clone")
 

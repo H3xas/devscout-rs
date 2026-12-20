@@ -189,7 +189,7 @@ class ReleaseRehearsalTests(unittest.TestCase):
             "here = Path(__file__).resolve().parent", f"here = Path({str(self.r.bin)!r})")
         self.pinned.write_text(stand_in)
         self.pinned.chmod(0o700)
-        self.r.register(schema=seal.REGISTRATION_V3, parallel=1, attempts_max=2,
+        self.r.register(schema=seal.REGISTRATION_V3, parallel=1, attempts_max=2, auth=seal.SUBSCRIPTION,
                         cli_sha256=sha(self.pinned), build_sources=seal.build_sources(self.r.repo),
                         judge=dict(self.r.registration()["judge"], attempts_max=2),
                         tree={"ref": ref, "commit": commit, "inputs": inputs, "binary_sha256": sha(self.binary)})
@@ -198,6 +198,7 @@ class ReleaseRehearsalTests(unittest.TestCase):
         self.lease = benchmark_host.acquire(path=self.r.base / "host" / "lock")
         self.addCleanup(benchmark_host.release, self.lease)
         self.authority = spend.Authority(self.lease, spend.Limits("12.00", "28.00", "40.00", "2.00", "4.00", 20))
+        self.subscription = driver.subscription_status(self.pinned, "inert-fixture-value")
 
     def command(self, name, *more, code=0, admitted=True):
         if name == "judge-proof":
@@ -207,9 +208,10 @@ class ReleaseRehearsalTests(unittest.TestCase):
             args[args.index("--devscout") + 1] = str(self.binary)
         captured = io.StringIO()
         with patch.multiple(cli, REPO=self.r.repo, SEAL_DIR=self.r.repo / seal.SHARED_DIR), patch.dict(
-                os.environ, self.r.environment(), clear=True), contextlib.redirect_stdout(captured), (
+                os.environ, self.r.environment(credential=False), clear=True), contextlib.redirect_stdout(captured), (
                 contextlib.redirect_stderr(captured)):
-            result = cli.main(args, release_authority=self.authority if admitted else None)
+            result = cli.main(args, release_authority=self.authority if admitted else None,
+                              subscription=self.subscription if admitted else None)
         self.assertEqual(result, code, captured.getvalue())
         return captured.getvalue()
 

@@ -45,6 +45,9 @@ Predictions come first, and each harness refuses to measure until they are commi
      passing proof. Smoke needs the signed seal.
    - From the proof until the headline check passes, do not edit a module in `bench/lanes/`. An edit
      needs a new proof.
+   - The [0.11.0 registration](../../bench/truth/agent-outcome-rounds/2026-12-20-0.11.0/preregistration.md)
+     uses the subscription operator entry points. Run the same-pin peer comparison first.
+     The reviewed proof uses a disposable profile and precedes the committed seal.
 6. **Run the lanes.** The operator runs `python3 -m lanes batch` (44 lanes, at most five wide;
    re-running resumes), then `python3 -m lanes judge-batch`. Both start model sessions and need a
    credential in the environment. The batch runs the smoke gate before any ticket lane when
@@ -53,6 +56,9 @@ Predictions come first, and each harness refuses to measure until they are commi
    `python3 -m lanes status --round <round>` prints the seal, the final lanes and the valid judge
    groups. Exit code 0 is done, 3 is a pause at an account limit that the same command resumes, 1 is an
    outcome that needs a decision, and 2 is a refusal.
+   The registered 0.11.0 operator command runs smoke, lanes and judges serially under one host
+   admission. A subscription pause preserves completed work and resumes with the same receipt
+   ledger and a fresh profile for each session.
 7. **Headline.** Verify the final lane and blind judge receipts. Run `python3 -m lanes unblind`
    and `python3 -m lanes headline --doc <results>` with the same `--round` and `--bench-root`,
    then repeat the headline command with `--check`. The check reads committed files only and needs no

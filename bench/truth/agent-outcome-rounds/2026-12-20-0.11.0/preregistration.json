@@ -1,0 +1,310 @@
+{
+  "arm_tools": {
+    "index": {
+      "allowed": [
+        "Read",
+        "Edit",
+        "Write"
+      ],
+      "bin": [
+        "devscout",
+        "ls"
+      ],
+      "tools": [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write"
+      ]
+    },
+    "none": {
+      "allowed": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob"
+      ],
+      "bin": [
+        "rg",
+        "ls"
+      ],
+      "tools": [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob"
+      ]
+    },
+    "void": {
+      "allowed": [],
+      "bin": [],
+      "tools": []
+    }
+  },
+  "arms": [
+    "index",
+    "none"
+  ],
+  "attempts_max": 2,
+  "auth": "subscription token",
+  "build_sources": {
+    "bench/benchmark_host.py": "251200167da57189749d77b2487ea7f34535d9baa399dda56e4e5c087bd084d7"
+  },
+  "caps": {
+    "context_tokens": 30000000,
+    "turns": 200,
+    "wall_seconds": 14400
+  },
+  "classifier_rule": "stop",
+  "cli_sha256": "00af078207e1f2d8b642a2efc3e8eff42df40417a48e6f897eca89a8b4d45616",
+  "cli_version": "2.1.353",
+  "corpus": {
+    "note": "each ticket's base is the parent of its merged fix",
+    "repo": "MassTransit/MassTransit"
+  },
+  "effort": "xhigh",
+  "falsification": {
+    "refuted_when": [
+      "H1",
+      "H2"
+    ],
+    "text": "The claim that the index improves the agent outcome on graph-shaped tickets is refuted for this tree when both H1 (coverage) and H2 (cost) are MISS."
+  },
+  "judge": {
+    "attempts_max": 2,
+    "effort": "xhigh",
+    "model": "claude-opus-5-5",
+    "reply_text": "judge-reply.md",
+    "system_text": "judge-system.md"
+  },
+  "judge_proof": "judge-proof.json",
+  "lane_order": [
+    "G1-index-1",
+    "G1-none-1",
+    "G2-index-1",
+    "G2-none-1",
+    "G3-index-1",
+    "G3-none-1",
+    "G4-index-1",
+    "G4-none-1",
+    "G1-index-2",
+    "G1-none-2",
+    "G2-index-2",
+    "G2-none-2",
+    "G3-index-2",
+    "G3-none-2",
+    "G4-index-2",
+    "G4-none-2",
+    "G1-index-3",
+    "G1-none-3",
+    "G2-index-3",
+    "G2-none-3",
+    "G3-index-3",
+    "G3-none-3",
+    "G4-index-3",
+    "G4-none-3",
+    "G1-index-4",
+    "G1-none-4",
+    "G2-index-4",
+    "G2-none-4",
+    "G3-index-4",
+    "G3-none-4",
+    "G4-index-4",
+    "G4-none-4",
+    "G1-index-5",
+    "G1-none-5",
+    "G2-index-5",
+    "G2-none-5",
+    "G3-index-5",
+    "G3-none-5",
+    "G4-index-5",
+    "G4-none-5",
+    "G1-void",
+    "G2-void",
+    "G3-void",
+    "G4-void"
+  ],
+  "model": "claude-opus-5-5",
+  "parallel": 1,
+  "predictions": [
+    {
+      "id": "H1",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.1,
+          "mode": "abs",
+          "op": ">="
+        },
+        "metric": "file_coverage",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10."
+    },
+    {
+      "id": "H2",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.8,
+          "mode": "ratio",
+          "op": "<="
+        },
+        "metric": "context_total",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's."
+    },
+    {
+      "id": "H3",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 0.2,
+          "mode": "abs",
+          "op": ">="
+        },
+        "metric": "graph_only_coverage",
+        "n": 2,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Graph-only sites: on at least 2 tickets, the index arm's median coverage of the change-site files the best single ticket term misses is at least the none arm's plus 0.20."
+    },
+    {
+      "id": "H4",
+      "predicate": {
+        "compare": {
+          "arm_a": "index",
+          "arm_b": "none",
+          "margin": 1.0,
+          "mode": "ratio",
+          "op": "<"
+        },
+        "metric": "turns",
+        "n": 3,
+        "scope": "at_least_n_tickets",
+        "stat": "median"
+      },
+      "text": "Turns: on at least 3 tickets, the index arm's median turn count is below the none arm's."
+    },
+    {
+      "id": "H5",
+      "predicate": {
+        "arm": "index",
+        "metric": "judge_correct_or_partial",
+        "op": ">=",
+        "value": 10
+      },
+      "text": "Judge: over the included tickets, the index arm has at least as many correct-or-partial runs as the none arm (pooled; stated as index >= 10 of 20 and none >= 8 of 20)."
+    },
+    {
+      "id": "H6",
+      "predicate": {
+        "arm": "none",
+        "metric": "judge_correct_or_partial",
+        "op": ">=",
+        "value": 8
+      },
+      "text": "Judge, none arm: at least 8 of 20 runs correct or partial."
+    },
+    {
+      "id": "H7",
+      "predicate": {
+        "arm": "index",
+        "metric": "file_coverage",
+        "op": ">=",
+        "value": 0.5
+      },
+      "text": "Magnitude: the index arm's median file coverage over all its runs is at least 0.50."
+    },
+    {
+      "id": "H8",
+      "predicate": {
+        "arm": "none",
+        "metric": "context_total",
+        "op": ">=",
+        "value": 2000000
+      },
+      "text": "Magnitude: the none arm's median context tokens per run is at least 2,000,000."
+    }
+  ],
+  "replaces": {
+    "reason": "Repeat the same four-ticket instrument on the reviewed release.",
+    "round": "2026-12-18-0.8.0"
+  },
+  "round": "2026-12-20-0.11.0",
+  "rules": {
+    "attempt_cap": "The driver checks the number of counted attempts before starting each attempt.",
+    "classifier": "An unresolved path classifier error withholds judging. Keep the affected lane and evidence.",
+    "enforcement": "The session-local guard validates Bash and native file tool paths before dispatch and rejects unsupported commands and file redirects. Void and judge tool sets are empty.",
+    "hunks": "truth and lane hunks come from git diff --unified=0 against the ticket base; a truth hunk is covered when a lane hunk in the same file overlaps its pre-image range; a pure insertion after line s occupies the boundary [s, s+1] between its two neighbouring lines",
+    "integrity": "Literal /dev/null output redirects are exempt from outside-path counts in allowed and denied calls. Other outside operands remain visible. A matched guard denial of cd retains the previous modeled directory.",
+    "interrupted": "An unfinished lane may resume from a fresh clone within its cap. Every attempt is retained. Interrupted or start-only work counts without verified subscription-limit evidence.",
+    "isolation": "one clone per lane at the ticket base from a local history source, no remote, no network or web tool, opaque equal-length directory names outside every repository with no instruction file in any ancestor; no commits in lanes, the final tree staged and captured with git diff",
+    "judge": "The registered system text, reply block and blind labels govern four judge groups, with two counted attempts per group. Tool markup or a missing, repeated or invalid verdict fails a group attempt.",
+    "judge_proof": "Before the seal, the request without the two judge texts must fail at least once in at most eight sessions on judge packet G4 of round 2026-12-16-0.8.0, and the request with them must give valid verdicts in 12 of 12 sessions, six on G4 and two on each of G1, G2 and G3. The first invalid one of these ends the proof. Only validity is counted. An earlier proof on synthetic packets had no control failure in 16 sessions. The seal binds the receipt.",
+    "runtime": "The reviewed proof precedes the committed seal, and verified smoke precedes the lanes. The owner-only runtime binds the sealed policy, executable identities and subscription-token route.",
+    "sources": "Every command that starts a session or writes a score needs a working tree whose lane modules equal the sealed digests. Record checks compare those digests with the files at the round's own seal commit.",
+    "spend_limit": "One session at a time shares the estimated list-price ledger. Verified subscription limits pause without a counted attempt. Terminal price and attempt eligibility are independent.",
+    "stopped": "a lane that reaches a cap is stopped, never retried, and graded on its diff at the stop, flagged",
+    "void": "the void lane has no tools and an empty directory and answers with paths in one fenced block; a named path covers a change site when the site's path ends with it on a '/' boundary; a ticket whose void file coverage reaches the void threshold is reported apart and left out of the headline"
+  },
+  "runs_per_arm": 5,
+  "schema": "agent-outcome-prereg/3",
+  "setting_sources": "",
+  "shuffle_seed": "agent-outcome-0.11.0-69c4fa64675bc58822a88c82df78550f",
+  "tickets": [
+    "G1",
+    "G2",
+    "G3",
+    "G4"
+  ],
+  "tool_policy": {
+    "null_output": "/dev/null",
+    "sources": {
+      "bench/lanes/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bench/lanes/__main__.py": "6d12fa76a65b632aee17ecafe23ee997754cdd0afe01b63a5bc36120c33edec5",
+      "bench/lanes/admission.py": "4c6c6a6e1860e660939644c0f7ba5570d9dacb195d87c48f4f245ed7593d2bec",
+      "bench/lanes/coverage.py": "dde67121acff9eb32c8e4ea18898e72e6e833cea8b22abd7ed209620503eb3f7",
+      "bench/lanes/driver.py": "5f3107acf47847ad70cd951018800ce2a9b5dfd9125286d6ce18ca75ce732262",
+      "bench/lanes/headline.py": "f65049aa3a83b5019ac03793d1d26102f048794d246a1e058c5faf4959196fdc",
+      "bench/lanes/integrity.py": "33e76c61832637039e58ee44f2ff88e75c7915138916ab93701f9f164a998a3d",
+      "bench/lanes/judge.py": "a20bb45368e1c26fc586c86f952b8d0c4cf57fbcaa47eee6aa90fd9dce76fa11",
+      "bench/lanes/judge_proof.py": "ca076a18dd9c0b7c2eab58e59916aac30a32400f68b0390fa3e350d7e05967fa",
+      "bench/lanes/policy.py": "7fde1483adb6ebf2b13ebb7f8a3e40a4f8457b077b81189392986edc921a0971",
+      "bench/lanes/prompts.py": "e9a0ac1bbcba60b55460da3eb73dc1efaf12f909ec78473fa158460e598e7b95",
+      "bench/lanes/record.py": "7b6f59194203e93ab98955cf697b841bc2a05938db21074a0fd3e09bd62b170a",
+      "bench/lanes/runtime.py": "76cd8eb317077b9586ef0c82d1a2a0d35325ef800185bcb69e6a14d39d609cbc",
+      "bench/lanes/seal.py": "ddc905d9b20286c9c141125961792facb5eb9afe8d47921482d2387f666275ce",
+      "bench/lanes/shell.py": "4e6da8367fc4f31ff2b2bb248f8b7267a08e68d1fc9ba398aafcb4d188c41966",
+      "bench/lanes/spend.py": "580ce06db3e1fa753af314fc9676285229369861a16f44f31e122ed4445190a6",
+      "bench/lanes/tickets.py": "c2cf106c78a313fdb8a25344344fbf816a683e44fe9caa325d54f36b618e83fc",
+      "bench/lanes/usage.py": "1bc7bc6c21137cfad6520dac4a0707c517047d62d9c340d9253e1fa4db7f6f46"
+    },
+    "version": "agent-outcome-tools/1"
+  },
+  "tree": {
+    "binary_sha256": "d82e49950f05df29b1cff445fc556202d40e62a88c7ce6c63f077ba124b56454",
+    "commit": "8f5f938bf1decf39d51d46fa5349048abffeb9d2",
+    "inputs": {
+      "Cargo.lock": "fb040fe3909313408440de717e9bff5b486de3a6",
+      "Cargo.toml": "4df9d78eac74a4becb38cafb38947fbe11ed0ab8",
+      "build.rs": "3bff6713a2d22afda484410ebe9f5ffb3ff5f9d1",
+      "src": "f0895c4c6b3b9de4316c293c4b1410c0380d8c7f"
+    },
+    "ref": "refs/heads/release/0.11.0"
+  },
+  "void_runs": 1,
+  "void_threshold": 0.5
+}

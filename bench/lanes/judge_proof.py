@@ -251,7 +251,8 @@ def _outcome(seen, stop):
 
 
 class Proof:
-    def __init__(self, repo, p, bench_root, history, max_sessions, max_price, *, release_authority=None):
+    def __init__(self, repo, p, bench_root, history, max_sessions, max_price, *, release_authority=None,
+                 subscription=None, packet_root=None):
         self.repo, self.p, self.round_id = Path(repo), p, p["round"]
         self.limits = max_sessions, max_price
         self.folder = self.repo / seal.round_path(self.round_id)
@@ -262,15 +263,15 @@ class Proof:
         self.text_digests = {name: runtime.digest(self.folder / name) for name in seal.JUDGE_TEXTS}
         self.packets = load_packets(repo, self.round_id, p["tickets"])
         self.order = Order(self.packets)
-        self.prompts = rebuild(repo, bench_root, self.packets)
+        self.prompts = rebuild(repo, packet_root or bench_root, self.packets)
         self.root = Path(bench_root) / "judge-proof" / f"{self.round_id}-on-{self.packets['source_round']}"
         self.captures = self.root / "captures"
         self.batch = driver.Batch(repo=repo, round_id=self.round_id, bench_root=bench_root, history=history, prereg=p,
-                                  truth={}, release_authority=release_authority)
+                                  truth={}, release_authority=release_authority, subscription=subscription)
         plain = {k: v for k, v in p["judge"].items() if k not in ("system_text", "reply_text")}
         self.control_batch = driver.Batch(repo=repo, round_id=self.round_id, bench_root=bench_root, history=history,
                                           prereg=dict(p, judge=plain), truth={}, control=self.batch.control,
-                                          release_authority=release_authority)
+                                          release_authority=release_authority, subscription=subscription)
 
     def _check_inputs_committed(self):
         driver.validate_order(self.p)
@@ -373,7 +374,8 @@ class Proof:
             b.claude = self.control_batch.claude = driver.resolve_claude(b)
             if (version := driver.cli_version(b.claude)) != self.p["cli_version"]:
                 raise ProofError(f"CLI version {version} differs from the registered {self.p['cli_version']}")
-        driver.credential_name(b.base_env)
+        if not b.release_round:
+            driver.credential_name(b.base_env)
         b.guard(self.root / "work")
         with runtime.lock(self.root):
             binding = dict(self.identity, runtime=str(self.root.resolve()), cli=str(Path(b.claude).resolve()),
@@ -498,6 +500,7 @@ class Proof:
             "lost": state.lost, "sessions": rows}
         if self.batch.release_round:
             receipt["registration_sha256"] = binding["release"]["registration_sha256"]
+            receipt["auth"] = self.p["auth"]
         path = self.folder / RECEIPT
         if path.exists() or path.is_symlink():
             if seal.read_json(path) != receipt:
@@ -562,6 +565,7 @@ def check_receipt(repo, p):
     if release:
         expected["registration_sha256"] = runtime.digest(folder / "preregistration.json")
         expected["cli_sha256"] = p["cli_sha256"]
+        expected["auth"] = p["auth"]
     if set(receipt) != set(expected) | {"cli_sha256", "lost", "sessions"} or not seal.is_digest(receipt["cli_sha256"]):
         raise ProofError(f"{RECEIPT}: invalid receipt")
     if wrong := sorted(k for k, v in expected.items() if receipt[k] != v):
@@ -584,8 +588,9 @@ def check_receipt(repo, p):
 
 
 def command(repo, p, bench_root, history, *, max_sessions, max_price, status=False,
-            log=functools.partial(print, flush=True), release_authority=None):
-    proof = Proof(repo, p, bench_root, history, max_sessions, max_price, release_authority=release_authority)
+            log=functools.partial(print, flush=True), release_authority=None, subscription=None, packet_root=None):
+    proof = Proof(repo, p, bench_root, history, max_sessions, max_price, release_authority=release_authority,
+                  subscription=subscription, packet_root=packet_root)
     state = proof.state(proof.sessions(proof.authority()))
     published = (proof.folder / RECEIPT).exists()
     if published:

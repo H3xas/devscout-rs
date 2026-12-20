@@ -21,6 +21,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
@@ -32,6 +33,13 @@ from lanes import integrity, judge, policy, record, runtime, seal, spend, usage
 
 SEAL_DIR = seal.SHARED_DIR
 CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+SUBSCRIPTION_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
+AUTH_OVERRIDES = frozenset((*CREDENTIAL_VARS, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                            "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+                            "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
+                            "CLAUDE_CODE_SKIP_VERTEX_AUTH", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
+                            "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL",
+                            "ANTHROPIC_VERTEX_BASE_URL"))
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", ".claude")
 BASE_PATH = "/usr/bin:/bin"
 ALWAYS_DENY = ["WebFetch", "WebSearch"]
@@ -190,22 +198,76 @@ def credential_name(base_env):
     raise DriverError("no credential in the environment: set one of " + " or ".join(CREDENTIAL_VARS))
 
 
-def session_env(prereg, arm, sess_dir, bin_dir, work_dir, base_env):
-    sess_dir = Path(sess_dir)
-    env = {
-        "PATH": f"{bin_dir}:{BASE_PATH}",
-        "HOME": str(sess_dir / "home"),
-        "TMPDIR": str(sess_dir / "tmp"),
-        "CLAUDE_CONFIG_DIR": str(sess_dir / "config"),
-        "DISABLE_AUTOUPDATER": "1",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-        "LANG": "en_US.UTF-8",
+def check_auth_environment(env):
+    if AUTH_OVERRIDES.intersection(env):
+        raise DriverError("inherited credential or provider override refused")
+
+
+def _fresh_profile(path):
+    state = path.lstat()
+    if (not stat.S_ISDIR(state.st_mode) or state.st_uid != os.geteuid()
+            or stat.S_IMODE(state.st_mode) != 0o700 or any(path.iterdir())):
+        raise DriverError("session profile must be an empty owner-only directory")
+
+
+def _make_profile(root):
+    for sub in ("home", "tmp", "config"):
+        (root / sub).mkdir(mode=0o700)
+
+
+@dataclasses.dataclass(frozen=True)
+class Subscription:
+    executable: str
+    value: str = dataclasses.field(repr=False)
+
+
+def subscription_status(executable, value, *, run=subprocess.run):
+    """Verify the subscription credential using a disposable status-only invocation."""
+    if not value:
+        raise DriverError("subscription admission requires an in-memory credential")
+    try:
+        with tempfile.TemporaryDirectory() as isolated:
+            root = Path(isolated)
+            _make_profile(root)
+            _fresh_profile(root / "home")
+            _fresh_profile(root / "config")
+            env = _profile_env(root, BASE_PATH)
+            env[SUBSCRIPTION_ENV] = value
+            result = run([str(executable), "auth", "status"], env=env, cwd=root,
+                         stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+            status = json.loads(result.stdout) if result.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        status = None
+    if (not isinstance(status, dict) or status.get("loggedIn") is not True
+            or status.get("authMethod") != "oauth_token" or status.get("apiProvider") != "firstParty"):
+        raise DriverError("subscription status refused")
+    return Subscription(str(executable), value)
+
+
+def _profile_env(sess_dir, path):
+    return {
+        "PATH": path, "HOME": str(sess_dir / "home"), "TMPDIR": str(sess_dir / "tmp"),
+        "CLAUDE_CONFIG_DIR": str(sess_dir / "config"), "DISABLE_AUTOUPDATER": "1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "LANG": "en_US.UTF-8",
     }
+
+
+def session_env(prereg, arm, sess_dir, bin_dir, work_dir, base_env, *, subscription=None):
+    sess_dir = Path(sess_dir)
+    env = _profile_env(sess_dir, f"{bin_dir}:{BASE_PATH}")
     if arm == "index":
         env["SCOUT_REGISTRY"] = str(sess_dir / "state" / "repos.json")
         env["SCOUT_CONTENT_DB"] = str(sess_dir / "state" / "content.db")
-    name = credential_name(base_env)
-    env[name] = base_env[name]
+    if prereg.get("schema") == seal.REGISTRATION_V3:
+        check_auth_environment(base_env)
+        if not subscription:
+            raise DriverError("subscription admission requires an in-memory credential")
+        env[SUBSCRIPTION_ENV] = subscription.value
+        env["BASH_ENV"] = str(sess_dir / "tool-environment.sh")
+        env["SHELL"] = "/bin/bash"
+    else:
+        name = credential_name(base_env)
+        env[name] = base_env[name]
     return env
 
 
@@ -216,14 +278,20 @@ ENV_NAMES = ["PATH", "HOME", "TMPDIR", "CLAUDE_CONFIG_DIR", "DISABLE_AUTOUPDATER
 def plan_text(prereg, truth_by_ticket, round_id, tree_ref, tree_sha):
     lanes = lane_plan(prereg, truth_by_ticket, tree_ref)
     caps = prereg["caps"]
-    lines = [
-        f"Measured tree: {tree_ref} ({tree_sha})",
-        "Build (outside every repository, in the bench root):",
-        f'  mkdir -p "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}" && git archive {tree_sha} | '
-        f'tar -x -C "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}"',
-        f'  cd "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}" && '
-        'CARGO_TARGET_DIR="$DEVSCOUT_BENCH_ROOT/target" cargo build --release --locked --offline',
-        '  DEVSCOUT_BIN="$DEVSCOUT_BENCH_ROOT/target/release/devscout"',
+    release = prereg.get("schema") == seal.REGISTRATION_V3
+    lines = [f"Measured tree: {tree_ref} ({tree_sha})"]
+    if release:
+        lines.append(f"Use the registered archive-built binary (SHA-256 {prereg['tree']['binary_sha256']}).")
+    else:
+        lines += [
+            "Build (outside every repository, in the bench root):",
+            f'  mkdir -p "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}" && git archive {tree_sha} | '
+            f'tar -x -C "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}"',
+            f'  cd "$DEVSCOUT_BENCH_ROOT/tree-{tree_sha[:12]}" && '
+            'CARGO_TARGET_DIR="$DEVSCOUT_BENCH_ROOT/target" cargo build --release --locked --offline',
+            '  DEVSCOUT_BIN="$DEVSCOUT_BENCH_ROOT/target/release/devscout"',
+        ]
+    lines += [
         f"Model {prereg['model']}, effort {prereg['effort']}, CLI {prereg['cli_version']}; "
         f"caps: {caps['turns']} turns, {caps['context_tokens']} context tokens, "
         f"{caps['wall_seconds']} s wall; at most {prereg['parallel']} lanes in flight; "
@@ -243,7 +311,13 @@ def plan_text(prereg, truth_by_ticket, round_id, tree_ref, tree_sha):
         if l["arm"] == "index":
             lines.append("  before: devscout map .   (index build time recorded apart)")
         lines.append("  argv: " + " ".join(shlex.quote(a) for a in argv) + f" < {l['prompt']}")
-        lines.append("  env:  " + " ".join(names) + " + " + " or ".join(CREDENTIAL_VARS) + " (by name)")
+        credentials = (SUBSCRIPTION_ENV,) if release else CREDENTIAL_VARS
+        lines.append("  env:  " + " ".join(names) + " + " + " or ".join(credentials) + " (by name)")
+    if release:
+        lines.extend(["Authentication: subscription token and operator admission; one session at a time.",
+                      "Run the proof against the reviewed registration, commit its receipt, then seal.",
+                      "The operator round resumes smoke, then the lanes, then the blind judges."])
+        return "\n".join(lines) + "\n"
     cd = 'cd "$(git rev-parse --show-toplevel)/bench"'
     lines += [
         "Operator commands, in order (environment: DEVSCOUT_BENCH_ROOT, MASSTRANSIT_HISTORY, DEVSCOUT_BIN,",
@@ -343,12 +417,14 @@ def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, 
     `on_line` returns a stop reason to end the session early; the wall cap ends it as `cap:wall`."""
     stop = {"reason": None}
     control = control or BatchControl()
+    secret = env[SUBSCRIPTION_ENV].encode() if "BASH_ENV" in env else None
     with open(stream_path, "wb") as out, open(stderr_path, "wb") as err:
         with control.starts:
             if control.abort.is_set():
                 return {"returncode": None, "stop": "interrupted"}
             proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=err, start_new_session=True, pass_fds=pass_fds)
+                                    stderr=subprocess.DEVNULL if secret else err,
+                                    start_new_session=True, pass_fds=pass_fds)
 
         terminate_lock = threading.Lock()
         done = threading.Event()
@@ -392,6 +468,8 @@ def popen_runner(argv, env, cwd, stdin_text, stream_path, stderr_path, on_line, 
             except BrokenPipeError:
                 pass
             for raw in proc.stdout:
+                if secret:
+                    raw = raw.replace(secret, b"[redacted]")
                 out.write(raw)
                 out.flush()
                 if stop["reason"] is None:
@@ -474,6 +552,7 @@ class Batch:
     seal: dict = None
     log: object = print
     release_authority: spend.Authority = None
+    subscription: Subscription = dataclasses.field(default=None, repr=False)
     control: BatchControl = dataclasses.field(default_factory=BatchControl)
     binding: dict = dataclasses.field(default=None, init=False)
     bound: bool = dataclasses.field(default=False, init=False)
@@ -594,7 +673,8 @@ def gate(b):
         version = b.version_fn()
         if version != b.prereg["cli_version"]:
             raise DriverError(f"CLI version {version} differs from the registered {b.prereg['cli_version']}")
-    credential_name(b.base_env)
+    if not b.release_round:
+        credential_name(b.base_env)
     b.guard(b.work_root)
     programs = {}
     for arm in b.prereg["arms"] + ["void"]:
@@ -605,11 +685,16 @@ def gate(b):
             b.binding["release"] = b.release_binding
 
 
-def release_gate(b):
+def release_gate(b, *, require_auth=True):
     if b.release_authority is None:
         raise DriverError("release model launch requires operator host and spend admission")
     b.release_authority.check_host()
+    check_auth_environment(b.base_env)
     b.release_binding = runtime.release_identity(b)
+    if require_auth and b.subscription is None:
+        raise DriverError("release model launch requires subscription status")
+    if b.subscription is not None and b.subscription.executable != b.release_binding["cli"]["path"]:
+        raise DriverError("subscription status belongs to another executable")
     b.spend_ledger = spend.Ledger(b.bench_root, b.round_id, b.release_binding, b.release_authority)
     b.spend_ledger.check_host()
     b.claude = b.release_binding["cli"]["path"]
@@ -647,8 +732,12 @@ def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, system
         raise DriverError(f"the CLI path {b.claude!r} is not resolved: run the gate first")
     if sess_dir.exists():
         shutil.rmtree(sess_dir)
-    for sub in ("home", "tmp", "config", "state", "bin"):
-        (sess_dir / sub).mkdir(parents=True)
+    sess_dir.mkdir(mode=0o700, parents=True)
+    _make_profile(sess_dir)
+    for sub in ("state", "bin"):
+        (sess_dir / sub).mkdir(mode=0o700)
+    if b.release_round:
+        (sess_dir / "tool-environment.sh").write_text(f"unset {SUBSCRIPTION_ENV}\n")
     for name, target in tool_paths(b, arm).items():
         os.symlink(target, sess_dir / "bin" / name)
     settings = sess_dir / "settings.json"
@@ -660,7 +749,8 @@ def _prepare_session(b, arm, sess_dir, work_dir, model=None, effort=None, system
     else:
         settings.write_text(json.dumps(settings_json(b.prereg, arm), indent=1) + "\n")
     argv = _session_command(b, arm, settings, model=model, effort=effort, system=system, smoke=smoke)
-    env = session_env(b.prereg, arm, sess_dir, sess_dir / "bin", work_dir, b.base_env)
+    env = session_env(b.prereg, arm, sess_dir, sess_dir / "bin", work_dir, b.base_env,
+                      subscription=b.subscription)
     return argv, env
 
 
@@ -690,7 +780,9 @@ def _validate_session_policy(b, argv, env, cwd, prompt, as_judge):
         arm = next(name for name, (tools, _) in policy.ARM_TOOLS.items()
                    if ",".join(tools) == argv[argv.index("--tools") + 1])
         session = settings.parent
-        if argv not in _approved_commands(b, arm, settings, prompt, as_judge) or env != session_env(b.prereg, arm, session, session / "bin", cwd, b.base_env):
+        expected_env = session_env(b.prereg, arm, session, session / "bin", cwd, b.base_env,
+                                   subscription=b.subscription)
+        if argv not in _approved_commands(b, arm, settings, prompt, as_judge) or env != expected_env:
             raise policy.PolicyError("session command or environment differs")
         if settings.is_symlink() or settings.read_text() != _policy_settings(b, arm, session, Path(cwd)):
             raise policy.PolicyError("session settings differ")
@@ -733,10 +825,20 @@ def _session(b, argv, env, cwd, prompt, attempt_dir, caps, *, judge=False, admis
             raise seal.SealError("release authority changed before session launch")
         if b.seal is not None and default_seal_gate(b.repo, b.round_id) != b.seal:
             raise seal.SealError("release seal changed before session launch")
+        profile = Path(env["HOME"]).parent
+        _fresh_profile(profile / "home")
+        _fresh_profile(profile / "config")
+        shell_env = Path(env["BASH_ENV"])
+        if shell_env.is_symlink() or shell_env.read_text() != f"unset {SUBSCRIPTION_ENV}\n":
+            raise DriverError("shell tool environment differs from the subscription policy")
         launch = b.spend_ledger.reserve(*admission, attempt_dir)
         runner_args["pass_fds"] = (b.release_authority.lease.fd,)
-    res = b.runner(argv, env, str(cwd), prompt, str(stream), str(attempt_dir / "stderr.txt"), on_line,
-                   caps["wall_seconds"], **runner_args)
+    try:
+        res = b.runner(argv, env, str(cwd), prompt, str(stream), str(attempt_dir / "stderr.txt"), on_line,
+                       caps["wall_seconds"], **runner_args)
+    finally:
+        if b.release_round:
+            _cleanup(Path(env["HOME"]), Path(env["CLAUDE_CONFIG_DIR"]), Path(env["TMPDIR"]))
     summary = usage.parse_file(stream) if stream.exists() else parser.summary()
     if launch is not None:
         settled = b.spend_ledger.settle(launch)
