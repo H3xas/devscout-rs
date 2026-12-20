@@ -83,10 +83,15 @@ def environment(grid):
 
 
 def setup_table(grid):
-    lines = ["| Arm | Setup step | Wall time | On-disk bytes | Break-even |", "| --- | --- | --- | --- | --- |"]
+    release = "release" in grid
+    heading = "Break-even (average across shared tasks)" if release else "Break-even"
+    lines = [f"| Arm | Setup step | Wall time | On-disk bytes | {heading} |", "| --- | --- | --- | --- | --- |"]
     for row in grid["environment"]["setup"]:
+        break_even = row.get("break_even", "not computed")
+        if release and break_even == "never here (slower than rg per task)":
+            break_even = "No break-even at the observed mean"
         lines.append(f"| `{row['arm']}` | {row['step']} | {row['time']} | {row.get('bytes', '—')} | "
-                     f"{row.get('break_even', 'not computed')} |")
+                     f"{break_even} |")
     return "\n".join(lines) + "\n"
 
 

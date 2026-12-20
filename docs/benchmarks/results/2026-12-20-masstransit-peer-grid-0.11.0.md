@@ -11,23 +11,24 @@ uses the same DevScout build.
 
 ## Observations
 
-- Across eight tasks, rg recorded six correct and two partial text-truth grades. Code-index-mcp
-  recorded six correct grades on the six tasks it attempted. Serena recorded five correct and
-  three partial. DevScout recorded four correct and four partial. On R2, DevScout's partial
-  text-truth grade becomes correct against the compiler oracle, while rg, ast-grep, Serena and
-  code-index-mcp move from correct to partial. Both truth sets remain visible below.
-- Ripwire's literal and regex calls returned the credited locate files on L1 and L2, and its
-  task retrieval returned the credited file on E2. Its I2 reverse-call query returned 15 files
+- Across eight tasks, ripgrep 15.2.0 recorded six correct and two partial text-truth grades.
+  Code-index-mcp 2.17.1 recorded six correct grades on the six tasks it attempted. Serena 1.7.0
+  recorded five correct and three partial. DevScout 0.11.0 recorded four correct and four partial.
+  On R2, DevScout 0.11.0 moves from partial on text truth to correct against the compiler oracle.
+  Ripgrep 15.2.0, ast-grep 0.45.1, Serena 1.7.0 and code-index-mcp 2.17.1 move from correct to
+  partial. Both truth sets remain visible below.
+- Ripwire 0.6.8 returned the credited locate files on L1 and L2 with its literal and regex calls.
+  Its task retrieval returned the credited file on E2. Its I2 reverse-call query returned 15 files
   and earned a partial grade against both truth sets. Ripwire labels the graph counts as floors
   and reports unresolved and ambiguous edges.
-- We did not observe answer rows from Ripwire for I1 or E1 in this run. I1 reported zero shown
+- We did not observe answer rows from Ripwire 0.6.8 for I1 or E1 in this run. I1 reported zero shown
   graph rows for the registered reverse-call expression. E1 reported `no_candidates` for the
   registered task cue. These were tool answers from a ready map. The two impact arguments use
   the pre-capture `file(all, ...)` correction, with the original anchored seed paths and hop count.
-- We did not observe matching graph search nodes for CRG on L1 or L2 in this run. Its reference
-  calls reported tool-level ambiguity on R1 and R2, so the candidate declarations did not earn
-  answer-row credit. Both impact responses reported truncation. CRG returned 20 distinct files
-  for E1 and earned a partial grade.
+- We did not observe matching graph search nodes for code-review-graph 2.3.7 on L1 or L2 in this run.
+  Its reference calls reported tool-level ambiguity on R1 and R2, so the candidate declarations
+  did not earn answer-row credit. Both impact responses reported truncation. Its E1 response
+  returned 20 distinct files and earned a partial grade.
 - We graded 62 of 72 cells. The ten `not_attempted` cells follow the registered call scope.
   All nine arms finished setup and every attempted grid call yielded a gradable response.
   A tool-produced empty answer has a grade and zero answer files. A refused, failed or unavailable
@@ -193,21 +194,31 @@ Deviations:
 
 ## Setup
 
+Break-even uses the mean warm-time saving against ripgrep 15.2.0 across tasks shared with that
+arm. Code-review-graph 2.3.7 was faster than ripgrep 15.2.0 on six of the eight shared tasks in
+this run. Across all eight, it averaged 146.7 ms more per task.
+
 <!-- generated:grid-setup -->
-| Arm | Setup step | Wall time | On-disk bytes | Break-even |
+| Arm | Setup step | Wall time | On-disk bytes | Break-even (average across shared tasks) |
 | --- | --- | --- | --- | --- |
-| `devscout` | index build, median of 5 cold rebuilds | 12.859 s | 134,427,660 | never here (slower than rg per task) |
+| `devscout` | index build, median of 5 cold rebuilds | 12.859 s | 134,427,660 | No break-even at the observed mean |
 | `rg` | none | — | — | n/a |
 | `astgrep` | none | — | — | n/a |
-| `serena` | server start and readiness calls | 34.681 s | — | never here (slower than rg per task) |
-| `codeindex` | server start and readiness calls | 12.957 s | — | never here (slower than rg per task) |
-| `repomap` | first map (tag cache build) | 89.410 s | 12,573,239 | never here (slower than rg per task) |
-| `vector` | server start and readiness calls | 541.996 s | — | never here (slower than rg per task) |
-| `crg` | server start and readiness calls | 44.258 s | — | never here (slower than rg per task) |
-| `ripwire` | first map (isolated cache) | 1.286 s | 19,153,185 | never here (slower than rg per task) |
+| `serena` | server start and readiness calls | 34.681 s | — | No break-even at the observed mean |
+| `codeindex` | server start and readiness calls | 12.957 s | — | No break-even at the observed mean |
+| `repomap` | first map (tag cache build) | 89.410 s | 12,573,239 | No break-even at the observed mean |
+| `vector` | server start and readiness calls | 541.996 s | — | No break-even at the observed mean |
+| `crg` | server start and readiness calls | 44.258 s | — | No break-even at the observed mean |
+| `ripwire` | first map (isolated cache) | 1.286 s | 19,153,185 | No break-even at the observed mean |
 <!-- /generated -->
 
 ## Cell observations
+
+The payload column counts bytes as returned, including absolute paths from the harness.
+Code-review-graph 2.3.7 repeated a 174-character scratch root in its answer paths. That made its returned byte
+counts and byte-based token estimates about 2.0 to 2.5 times the root-relative figures in this run.
+I1 returned 599,877 bytes versus 244,221 with relative paths. E2 returned 9,829 versus 4,957.
+Using the root-relative counts gives the same payload leaders in all four bands.
 
 <!-- generated:grid-cells -->
 | Task | Arm | Text grade rec/prec | Oracle grade rec/prec | Files | Payload bytes (tokens) | Cold / warm ms | Calls | Reach |
