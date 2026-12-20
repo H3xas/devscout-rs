@@ -34,7 +34,8 @@ import sys
 from pathlib import Path
 
 import markers
-from lanes import admission, driver, headline, judge, judge_proof, prompts, record, runtime, seal, tickets, usage
+from benchmark_host import HostAdmissionError
+from lanes import admission, driver, headline, judge, judge_proof, prompts, record, runtime, seal, spend, tickets, usage
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -103,7 +104,7 @@ def cmd_seal(a):
     p = prereg(a.round, live=not a.check)
     if a.check:
         problems = seal.check(root, shared_dir=shared)
-        if not problems and p["schema"] == seal.REGISTRATION_V2:
+        if not problems and p["schema"] in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
             judge_proof.check_receipt(REPO, p)
         for pr in problems:
             print(pr)
@@ -127,7 +128,8 @@ def batch(a, **kw):
     p = prereg(a.round, live=True)
     return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root,
                         history=a.history, prereg=p,
-                        truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
+                        truth=truths(p), devscout=getattr(a, "devscout", None),
+                        release_authority=a.release_authority, **kw)
 
 
 def cmd_plan(a):
@@ -168,10 +170,10 @@ def cmd_judge_proof(a):
     if not seal.enforced(a.round):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     p = prereg(a.round, live=True)
-    if p["schema"] != seal.REGISTRATION_V2:
+    if p["schema"] not in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     return judge_proof.command(REPO, p, a.bench_root, a.history, max_sessions=a.max_sessions, max_price=a.max_price,
-                               status=a.status)
+                               status=a.status, release_authority=a.release_authority)
 
 
 def cmd_status(a):
@@ -194,6 +196,9 @@ def cmd_status(a):
     final = sum(row["state"] in ("completed", "stopped") for row in rows.values())
     print(f"round {a.round}: seal {commit[:12]} ok; {final}/{len(p['lane_order'])} lanes final; "
           f"{sum(valid)}/{len(valid)} judge groups valid")
+    if p["schema"] == seal.REGISTRATION_V3 and authority and a.release_authority:
+        ledger = spend.Ledger(a.bench_root, a.round, authority["release"], a.release_authority)
+        print("Estimated list price and counted sessions:", json.dumps(ledger.status(), sort_keys=True))
     if final != len(rows):
         raise driver.Unresolved("a lane used its attempts without a result")
     if any(not ok and driver.counted_attempts(attempts) >= p["judge"]["attempts_max"]
@@ -324,7 +329,7 @@ def _check_lane_captures(b, rows):
         cwd = b.work_root / driver.opaque(b.seed, lane)
         home = b.sessions_root / driver.opaque(b.seed, f"{lane}#{n}") / "home"
         expected = driver.lane_integrity(stream, cwd, home, row["arm"],
-                                         conservative=b.enforced)
+                                         conservative=b.enforced, release_policy=b.release_round)
         if row["integrity"] != expected:
             raise driver.DriverError(f"{lane}: integrity result differs from the capture")
 
@@ -442,7 +447,7 @@ def _at_least(kind, least):
     return number
 
 
-def main(argv=None):
+def main(argv=None, *, release_authority=None):
     ap = argparse.ArgumentParser(prog="python3 -m lanes")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("admit-check")
@@ -487,6 +492,7 @@ def main(argv=None):
     s.add_argument("--bench-root", default=os.environ.get("DEVSCOUT_BENCH_ROOT"))
     s.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
+    a.release_authority = release_authority
     for need in ("bench_root", "history"):
         if a.cmd == "headline":
             continue
@@ -500,8 +506,11 @@ def main(argv=None):
     except driver.DriverError as e:
         print(f"lanes {a.cmd}: {e}", file=sys.stderr)
         return e.exit_code
+    except spend.Exhausted as e:
+        print(f"lanes {a.cmd}: {e}", file=sys.stderr)
+        return 1
     except (seal.SealError, headline.HeadlineError, judge.JudgeError,
-            admission.AdmissionError, tickets.TicketError, prompts.PromptError, ValueError, OSError) as e:
+            admission.AdmissionError, tickets.TicketError, prompts.PromptError, HostAdmissionError, ValueError, OSError) as e:
         print(f"lanes {a.cmd}: {e}", file=sys.stderr)
         return 2
 

@@ -76,7 +76,10 @@ def say(text, mid="m1", **block):
 
 def result(text, **over):
     paid = {{"total_cost_usd": float(price)}} if price else {{}}
-    emit(**dict(dict(type="result", subtype="success", is_error=False, result=text, stop_reason="end_turn"), **paid, **over))
+    if not price and "--max-budget-usd" in argv:
+        paid = {{"total_cost_usd": 0.02}}
+    event = dict(type="result", subtype="success", is_error=False, result=text, stop_reason="end_turn")
+    emit(**{{**event, **paid, **over}})
 
 
 ZERO = dict.fromkeys(("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"), 0)
@@ -91,9 +94,12 @@ if action in ("limit", "transport"):
     text = "You've hit your session limit · resets 3pm" if action == "limit" else "API Error: 529 Overloaded"
     emit(type="assistant", message={{"id": "s", "model": "<synthetic>", "usage": ZERO,
                                     "content": [{{"type": "text", "text": text}}]}})
-    result(text, is_error=True, terminal_reason="api_error", usage=ZERO, total_cost_usd=0)
+    result(text, is_error=True, terminal_reason="api_error", usage=ZERO, total_cost_usd=float(price) if price else 0)
     sys.exit(1)
-if action == "turns":
+if action == "turns" and "--max-turns" in argv:
+    say("fixture")
+    result("one turn", subtype="error_max_turns", is_error=True)
+elif action == "turns":
     for i in range(4):
         say("", mid=f"m{{i}}", id=f"t{{i}}", name="Read", input={{"file_path": "src/One.cs"}})
         time.sleep(0.05)
@@ -210,7 +216,7 @@ class RoundRepo:
         for path in (BENCH / "lanes").glob("*.py"):
             shutil.copy(path, lanes / path.name)
         (lanes / "tests" / "__init__.py").write_text("")
-        for name in ("gitutil.py", "markers.py"):
+        for name in ("benchmark_host.py", "gitutil.py", "markers.py"):
             shutil.copy(BENCH / name, self.repo / "bench" / name)
         shared = self.repo / seal.SHARED_DIR
         (shared / "prompts").mkdir(parents=True)

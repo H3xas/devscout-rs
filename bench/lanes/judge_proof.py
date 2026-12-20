@@ -150,24 +150,24 @@ class State:
         return f"judge proof {round_id}: {self.counted} sessions counted; {self.step}"
 
 
-def is_counted(row):
+def is_counted(row, *, release=False):
     return row["outcome"] in ("complete", "stopped") or (
-        row["outcome"] == "lost" and row["request"] == "repaired" and row["markup"])
+        row["outcome"] == "lost" and (release or row["request"] == "repaired" and row["markup"]))
 
 
-def is_miss(row):
-    return row["request"] == "repaired" and is_counted(row) and not row["valid"]
+def is_miss(row, *, release=False):
+    return row["request"] == "repaired" and is_counted(row, release=release) and not row["valid"]
 
 
-def assess(sessions, order):
+def assess(sessions, order, *, release=False):
     """-> the State after `sessions`."""
     counted = {}
     for row in sessions:
         if row["slot"] in counted:
             raise ProofError(f"{row['slot']}: a session follows the one that was counted")
-        if is_counted(row):
+        if is_counted(row, release=release):
             counted[row["slot"]] = row
-    lost = sum(row["outcome"] == "lost" and not is_counted(row) for row in sessions)
+    lost = sum(row["outcome"] == "lost" and not is_counted(row, release=release) for row in sessions)
     reached = set()
 
     def settle(slots):
@@ -190,7 +190,7 @@ def assess(sessions, order):
     else:
         return state(f"no control session failed on packet {order.control}")
     todo = settle(order.repaired)
-    if any(map(is_miss, counted.values())):
+    if any(is_miss(row, release=release) for row in counted.values()):
         return state("the repaired request missed its bar")
     return state("next repaired request", todo=todo) if todo else state("passed", passed=True)
 
@@ -251,7 +251,7 @@ def _outcome(seen, stop):
 
 
 class Proof:
-    def __init__(self, repo, p, bench_root, history, max_sessions, max_price):
+    def __init__(self, repo, p, bench_root, history, max_sessions, max_price, *, release_authority=None):
         self.repo, self.p, self.round_id = Path(repo), p, p["round"]
         self.limits = max_sessions, max_price
         self.folder = self.repo / seal.round_path(self.round_id)
@@ -266,10 +266,11 @@ class Proof:
         self.root = Path(bench_root) / "judge-proof" / f"{self.round_id}-on-{self.packets['source_round']}"
         self.captures = self.root / "captures"
         self.batch = driver.Batch(repo=repo, round_id=self.round_id, bench_root=bench_root, history=history, prereg=p,
-                                  truth={})
+                                  truth={}, release_authority=release_authority)
         plain = {k: v for k, v in p["judge"].items() if k not in ("system_text", "reply_text")}
         self.control_batch = driver.Batch(repo=repo, round_id=self.round_id, bench_root=bench_root, history=history,
-                                          prereg=dict(p, judge=plain), truth={}, control=self.batch.control)
+                                          prereg=dict(p, judge=plain), truth={}, control=self.batch.control,
+                                          release_authority=release_authority)
 
     def _check_inputs_committed(self):
         driver.validate_order(self.p)
@@ -352,8 +353,8 @@ class Proof:
         return out
 
     def state(self, read):
-        state = assess([row for row, _ in read], self.order)
-        if state.todo and not self.ledger(read).room():
+        state = assess([row for row, _ in read], self.order, release=self.batch.release_round)
+        if state.todo and not self.batch.release_round and not self.ledger(read).room():
             return dataclasses.replace(state, step="a limit of the proof leaves no room for another session", todo=())
         return state
 
@@ -362,21 +363,34 @@ class Proof:
     def run(self, log):
         """Run the proof to its next stop. -> the last State; raises Paused at an account limit."""
         b = self.batch
+        if b.release_round:
+            driver.release_gate(b)
+            if self.limits != (b.release_authority.limits.proof_sessions, float(b.release_authority.limits.proof)):
+                raise ProofError("proof limits differ from the shared spend authority")
+            for name in ("release_binding", "spend_ledger", "claude", "devscout"):
+                setattr(self.control_batch, name, getattr(b, name))
+        else:
+            b.claude = self.control_batch.claude = driver.resolve_claude(b)
+            if (version := driver.cli_version(b.claude)) != self.p["cli_version"]:
+                raise ProofError(f"CLI version {version} differs from the registered {self.p['cli_version']}")
         driver.credential_name(b.base_env)
-        b.claude = self.control_batch.claude = driver.resolve_claude(b)
-        if (version := driver.cli_version(b.claude)) != self.p["cli_version"]:
-            raise ProofError(f"CLI version {version} differs from the registered {self.p['cli_version']}")
         b.guard(self.root / "work")
         with runtime.lock(self.root):
             binding = dict(self.identity, runtime=str(self.root.resolve()), cli=str(Path(b.claude).resolve()),
                            cli_sha256=runtime.digest(b.claude))
             saved = self.authority()
+            if b.release_round:
+                binding["release"] = b.release_binding
+                b.spend_ledger.open(create=saved is None)
             if saved is None:
                 runtime.write(self.root / "authority.json", binding)
             elif saved != binding:
                 raise ProofError("the recorded sessions belong to another CLI or runtime")
             while (state := self.state(read := self.sessions(binding))).todo:
-                self._run_stage(state, self.ledger(read), runtime.token(binding), log)
+                if b.release_round:
+                    self._attempt(state.todo[0], runtime.token(binding))
+                else:
+                    self._run_stage(state, self.ledger(read), runtime.token(binding), log)
                 if b.control.spend_limited and self.state(self.sessions(binding)).todo:
                     raise driver.Paused("judge proof paused after an account limit; run the same command again "
                                         "when access is back")
@@ -438,9 +452,12 @@ class Proof:
         b = self.batch if repaired else self.control_batch
         prompt = self.prompt(slot)
         folder = self.captures / slot.name
+        admission = ("proof", slot.name, 1)
         with b.control.starts:
             if b.control.abort.is_set():
                 return None
+            if b.release_round:
+                b.spend_ledger.room(*admission)
             n = 1 + sum(1 for d in folder.glob("attempt-*")) if folder.is_dir() else 1
             directory = folder / f"attempt-{n}"
             receipt = {"n": n, "started_at": driver.now_iso(), "outcome": "started", "authority": token,
@@ -456,7 +473,8 @@ class Proof:
         try:
             argv, env = driver._prepare_session(b, "void", sess, work, model=settings["model"], effort=settings["effort"],
                                                 system=self.texts.system if repaired else None)
-            res, summary = driver._session(b, argv, env, work, prompt, directory, self.p["caps"], judge=True)
+            res, summary = driver._session(b, argv, env, work, prompt, directory, self.p["caps"], judge=True,
+                                           admission=admission)
         finally:
             driver._cleanup(work, sess)
         stop = res.get("stop")
@@ -478,6 +496,8 @@ class Proof:
             "packets": self.identity["packets"], "source_round": self.packets["source_round"],
             "control_packet": self.packets["control_packet"], "earlier_proofs": self.packets["earlier_proofs"],
             "lost": state.lost, "sessions": rows}
+        if self.batch.release_round:
+            receipt["registration_sha256"] = binding["release"]["registration_sha256"]
         path = self.folder / RECEIPT
         if path.exists() or path.is_symlink():
             if seal.read_json(path) != receipt:
@@ -514,7 +534,7 @@ def _row_ok(row, order, packets, texts):
             and (not repaired or row["texts"] == texts))
 
 
-def _in_order(rows, order):
+def _in_order(rows, order, *, release=False):
     """Whether every session of a phase starts after the counted sessions of the phase before it."""
     settled = 0
     for phase in (*order.waves, order.repaired):
@@ -522,7 +542,8 @@ def _in_order(rows, order):
         part = [row for row in rows if row["slot"] in names]
         if any(seal._epoch(row["started_at"]) < settled for row in part):
             return False
-        settled = max([settled, *(seal._epoch(row["ended_at"] or row["started_at"]) for row in part if is_counted(row))])
+        settled = max([settled, *(seal._epoch(row["ended_at"] or row["started_at"])
+                                   for row in part if is_counted(row, release=release))])
     return True
 
 
@@ -537,6 +558,10 @@ def check_receipt(repo, p):
                 "model": p["judge"]["model"], "effort": p["judge"]["effort"], "sources": p["tool_policy"]["sources"],
                 "judge_texts": texts, "packets": packets,
                 **{k: registered[k] for k in ("source_round", "control_packet", "earlier_proofs")}}
+    release = p["schema"] == seal.REGISTRATION_V3
+    if release:
+        expected["registration_sha256"] = runtime.digest(folder / "preregistration.json")
+        expected["cli_sha256"] = p["cli_sha256"]
     if set(receipt) != set(expected) | {"cli_sha256", "lost", "sessions"} or not seal.is_digest(receipt["cli_sha256"]):
         raise ProofError(f"{RECEIPT}: invalid receipt")
     if wrong := sorted(k for k, v in expected.items() if receipt[k] != v):
@@ -548,9 +573,9 @@ def check_receipt(repo, p):
     for row in rows:
         attempts.setdefault(row["slot"], []).append(row["attempt"])
         prompts.setdefault((row["request"], row["packet"]), set()).add(row["prompt_sha256"])
-    state = assess(rows, order)
+    state = assess(rows, order, release=release)
     if (any(n != list(range(1, len(n) + 1)) for n in attempts.values()) or any(len(v) != 1 for v in prompts.values())
-            or not _in_order(rows, order)):
+            or not _in_order(rows, order, release=release)):
         raise ProofError(f"{RECEIPT}: the sessions do not belong to one proof")
     if not state.passed:
         raise ProofError(f"{RECEIPT} misses the bar: {state.step}")
@@ -559,8 +584,8 @@ def check_receipt(repo, p):
 
 
 def command(repo, p, bench_root, history, *, max_sessions, max_price, status=False,
-            log=functools.partial(print, flush=True)):
-    proof = Proof(repo, p, bench_root, history, max_sessions, max_price)
+            log=functools.partial(print, flush=True), release_authority=None):
+    proof = Proof(repo, p, bench_root, history, max_sessions, max_price, release_authority=release_authority)
     state = proof.state(proof.sessions(proof.authority()))
     published = (proof.folder / RECEIPT).exists()
     if published:

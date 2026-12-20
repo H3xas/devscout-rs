@@ -24,6 +24,9 @@ SHARED_DIR = "bench/truth/agent-outcome"
 SOURCE_DIR = "bench/lanes"
 REGISTRATION_V1 = "agent-outcome-prereg/1"
 REGISTRATION_V2 = "agent-outcome-prereg/2"
+REGISTRATION_V3 = "agent-outcome-prereg/3"
+BUILD_INPUTS = ("src", "Cargo.toml", "Cargo.lock", "build.rs")
+HOST_SOURCE = "bench/benchmark_host.py"
 JUDGE_TEXTS = ("judge-system.md", "judge-reply.md")
 PROOF_RECEIPT = "judge-proof.json"
 CLASSIFIER_RULES = ("exclude", "stop")
@@ -165,6 +168,17 @@ def sources(repo):
     return out
 
 
+def build_sources(repo):
+    path = Path(repo) / HOST_SOURCE
+    if path.is_symlink():
+        raise SealError("shared harness source is a symbolic link")
+    return {HOST_SOURCE: hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def release_version(p):
+    return p["tree"]["ref"].rsplit("/", 1)[-1]
+
+
 def is_digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
@@ -191,7 +205,8 @@ def _registration_problems(p, round_id):
     digests = policy_.get("sources")
     checks = {
         "round": p.get("round") == round_id,
-        "schema": p.get("schema") == (REGISTRATION_V1 if round_id == ENFORCED_ROUND else REGISTRATION_V2),
+        "schema": p.get("schema") in ((REGISTRATION_V1,) if round_id == ENFORCED_ROUND
+                                      else (REGISTRATION_V2, REGISTRATION_V3)),
         "model, effort or CLI version": all(_text(p.get(k)) for k in ("model", "effort", "cli_version")),
         "measured tree": _text(tree.get("ref")) and re.fullmatch(r"[0-9a-f]{40}", str(tree.get("commit"))),
         "tickets, arms or lane order": all(_names(p.get(k)) for k in ("tickets", "arms", "lane_order")),
@@ -208,13 +223,26 @@ def _registration_problems(p, round_id):
                         and isinstance(digests, dict) and set(digests) >= set(POLICY_SOURCES)
                         and all(name.startswith(SOURCE_DIR + "/") and is_digest(d) for name, d in digests.items())),
     }
-    if p.get("schema") == REGISTRATION_V2:
+    if p.get("schema") in (REGISTRATION_V2, REGISTRATION_V3):
         checks.update({
             "judge texts": (judge.get("system_text"), judge.get("reply_text")) == JUDGE_TEXTS,
             "judge proof": p.get("judge_proof") == PROOF_RECEIPT,
             "classifier rule": p.get("classifier_rule") in CLASSIFIER_RULES,
             "replaced round and reason": (_text(replaces.get("round")) and replaces["round"] != round_id
                                           and _text(replaces.get("reason"))),
+        })
+    if p.get("schema") == REGISTRATION_V3:
+        inputs = tree.get("inputs")
+        helpers = part("build_sources")
+        checks.update({
+            "release ref": re.fullmatch(r"refs/heads/release/[0-9]+\.[0-9]+\.[0-9]+", str(tree.get("ref"))),
+            "build inputs": (isinstance(inputs, dict) and set(inputs) == set(BUILD_INPUTS)
+                             and all(re.fullmatch(r"[0-9a-f]{40}", str(oid)) for oid in inputs.values())),
+            "binary identities": (is_digest(tree.get("binary_sha256")) and is_digest(p.get("cli_sha256"))
+                                  and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(p.get("cli_version")))),
+            "serial caps": (p.get("parallel") == 1 and p.get("attempts_max") == judge.get("attempts_max") == 2),
+            "classifier stop": p.get("classifier_rule") == "stop",
+            "shared harness sources": set(helpers) == {HOST_SOURCE} and is_digest(helpers[HOST_SOURCE]),
         })
     return [name for name, ok in checks.items() if not ok]
 
@@ -232,7 +260,7 @@ def _differing(registered, actual):
 
 def _covered(p, digests):
     """Version 1 of the registration sealed the launch modules only; version 2 seals every lane module."""
-    return digests if p["schema"] == REGISTRATION_V2 else {k: v for k, v in digests.items() if k in POLICY_SOURCES}
+    return digests if p["schema"] != REGISTRATION_V1 else {k: v for k, v in digests.items() if k in POLICY_SOURCES}
 
 
 def _matches_working_tree(repo, p):
@@ -242,6 +270,8 @@ def _matches_working_tree(repo, p):
         raise SealError("registered tool policy or arm roster differs from the implementation")
     if changed := _differing(p["tool_policy"]["sources"], _covered(p, sources(repo))):
         raise SealError("sealed sources differ in the working tree: " + ", ".join(changed))
+    if p["schema"] == REGISTRATION_V3 and build_sources(repo) != p["build_sources"]:
+        raise SealError("registered shared harness differs from the working tree")
     others = [Path(repo) / SHARED_DIR / "preregistration-0.8.0.json"]
     others += [folder / "preregistration.json" for folder in (Path(repo) / round_path(p["round"])).parent.iterdir()
                if folder.name != p["round"]]
@@ -257,7 +287,8 @@ def live(repo, round_id):
         raise SealError("a round takes no continuation authorization: unset " + ", ".join(stale))
     p = registration(repo, round_id)
     _matches_working_tree(repo, p)
-    specs = [f":(literal){name}" for name in p["tool_policy"]["sources"]]
+    names = p["tool_policy"]["sources"].keys() | p.get("build_sources", {}).keys()
+    specs = [f":(literal){name}" for name in sorted(names)]
     try:
         changed = gitutil._git(repo, "status", "--porcelain", "--untracked-files=all", "--", *specs)
         tracked = gitutil._git(repo, "ls-files", "--", *specs).splitlines()
@@ -285,6 +316,10 @@ def recorded(repo, round_id):
               for name in listed if name.endswith(".py")}
     if changed := _differing(p["tool_policy"]["sources"], _covered(p, actual)):
         raise SealError(f"registered sources differ from seal commit {commit[:12]}: " + ", ".join(changed))
+    if p["schema"] == REGISTRATION_V3:
+        host = _blob(repo, commit, HOST_SOURCE)
+        if host is None or hashlib.sha256(host).hexdigest() != p["build_sources"][HOST_SOURCE]:
+            raise SealError("registered shared harness differs from the seal commit")
     return p
 
 

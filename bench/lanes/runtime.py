@@ -6,8 +6,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
+import subprocess
 import tempfile
 
+import gitutil
 from lanes import record, seal
 
 
@@ -21,15 +24,7 @@ def token(binding):
 
 
 def read(path):
-    if path.is_symlink():
-        raise seal.SealError(f'{path.name}: linked receipt')
-    try:
-        value = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError) as error:
-        raise seal.SealError(f'{path.name}: unreadable receipt: {error}') from error
-    if not isinstance(value, dict):
-        raise seal.SealError(f'{path.name}: receipt must be an object')
-    return value
+    return seal.read_json(path)
 
 
 def write(path, value):
@@ -40,6 +35,11 @@ def write(path, value):
             file.flush()
             os.fsync(file.fileno())
             os.replace(temporary, path)
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -67,6 +67,69 @@ def identity(batch, programs):
             'cli_sha256': digest(batch.claude),
             'programs': {name: {'path': str(Path(path).resolve()), 'sha256': digest(path)}
                          for name, path in sorted(programs.items())}}
+
+
+def _executable(path):
+    if not path.is_absolute() or path.resolve(strict=True) != path or not path.is_file() or not os.access(path, os.X_OK):
+        raise seal.SealError('release executable must be an absolute, regular executable inside its pinned layout')
+    return {'path': str(path), 'sha256': digest(path)}
+
+
+def _version(path):
+    with tempfile.TemporaryDirectory() as isolated:
+        result = subprocess.run([path, '--version'], check=True, capture_output=True, text=True, timeout=15,
+                                env={'HOME': isolated, 'TMPDIR': isolated, 'PATH': '/usr/bin:/bin',
+                                     'DISABLE_AUTOUPDATER': '1',
+                                     'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1'})
+    return result.stdout.strip().split()
+
+
+def release_identity(batch, *, versions=True):
+    """Verify the committed release registration against the private build and toolchain."""
+    p = batch.prereg
+    tree = p['tree']
+    root = batch.bench_root.resolve()
+    receipt = root / 'releases' / tree['commit'] / 'build.json'
+    folder = seal.round_path(batch.round_id)
+    registration = f"{folder}/preregistration.json"
+    predictions = f"{folder}/preregistration.md"
+    try:
+        owner = batch.bench_root.lstat()
+        if not stat.S_ISDIR(owner.st_mode) or owner.st_uid != os.geteuid() or owner.st_mode & 0o077:
+            raise seal.SealError('release benchmark root must be owner-only')
+        registration_commit = gitutil.committed_clean(batch.repo, registration)['commit']
+        gitutil.committed_clean(batch.repo, predictions)
+        ref = gitutil._git(batch.repo, 'rev-parse', '--verify', tree['ref'] + '^{commit}').strip()
+        inputs = {path: gitutil._git(batch.repo, 'rev-parse', '--verify', f'{ref}:{path}').strip()
+                  for path in seal.BUILD_INPUTS}
+        registered = seal.registration(batch.repo, batch.round_id)
+        seal._matches_working_tree(batch.repo, registered)
+        if registered['tree'] != tree or ref != tree['commit'] or inputs != tree['inputs']:
+            raise seal.SealError('release commit or build inputs differ from the registration')
+        saved = read(receipt)
+        expected = {'schema': 'agent-outcome-build/1', 'commit': ref, 'inputs': inputs,
+                    'version': seal.release_version(p), 'sha256': tree['binary_sha256']}
+        if saved.keys() != expected.keys() | {'binary'} or any(saved[k] != v for k, v in expected.items()):
+            raise seal.SealError('release build receipt differs from the registration')
+        binary = Path(saved['binary'])
+        if not binary.is_relative_to(receipt.parent) or (
+                batch.devscout is not None and Path(batch.devscout) != binary):
+            raise seal.SealError('release binary path differs from the build receipt')
+        devscout = _executable(binary)
+        cli_path = root / 'toolchain' / p['cli_version'] / 'claude.app' / 'Contents' / 'MacOS' / 'claude'
+        if batch.claude not in ('claude', str(cli_path)):
+            raise seal.SealError('CLI path differs from the private toolchain')
+        cli = _executable(cli_path)
+        if devscout['sha256'] != expected['sha256'] or cli['sha256'] != p['cli_sha256']:
+            raise seal.SealError('release binary or CLI digest differs from the registration')
+        if versions and (_version(binary) != ['devscout', expected['version']]
+                         or _version(cli_path)[:1] != [p['cli_version']]):
+            raise seal.SealError('release binary or CLI version differs from the registration')
+    except (OSError, TypeError, gitutil.NotCommitted, subprocess.SubprocessError) as error:
+        raise seal.SealError('release executable or build provenance is unavailable') from error
+    return {'registration': registration_commit, 'registration_sha256': digest(batch.repo / registration),
+            'predictions_sha256': digest(batch.repo / predictions),
+            'build_receipt_sha256': digest(receipt), 'tree': tree, 'devscout': devscout, 'cli': cli}
 
 
 def bind(batch, *, create=False):
