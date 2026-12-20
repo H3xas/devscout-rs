@@ -10,7 +10,7 @@ name: Release
 #     to dispatch against), using crates.io Trusted Publishing (OIDC) — no
 #     long-lived registry token is stored in this repository. See
 #     RELEASING.md for the one-time crates.io setup. A dry-run publish
-#     always runs, on every trigger, to keep the manifest publishable.
+#     runs after the tagged release notes pass preflight.
 on:
   push:
     tags:

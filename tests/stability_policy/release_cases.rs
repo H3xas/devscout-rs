@@ -651,6 +651,16 @@ fn release_asset_policy_requires_successful_notes_preflight() {
             "expected a success-gated job or step",
         ),
         (
+            "  release-preflight:\n",
+            "  release-preflight:\n    continue-on-error: true\n",
+            "unsupported key continue-on-error",
+        ),
+        (
+            "        id: notes\n",
+            "        id: notes\n        continue-on-error: true\n",
+            "unsupported key continue-on-error",
+        ),
+        (
             "          notes_file=$(python3 tools/check-release-notes.py \"$GITHUB_REF_NAME\")",
             "          notes_file=$(python3 tools/check-release-notes.py \"$GITHUB_REF_NAME\" || true)",
             "expected the pinned release notes checker",
