@@ -29,8 +29,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   surface a tier: Stable, Preview, Experimental or Internal. Each tier states its change
   rule. A deprecation ledger records the release that settles each surface.
 - A language support matrix publishes what devscout does for C#, TypeScript, JavaScript and Rust,
-  with the test behind each claim. `docs/reference/support-matrix.json` renders the
-  [matrix](docs/reference/support-matrix.md) page and README block and ships on each release.
+  with the test behind each claim. The matrix and README use a shipped schema-2 JSON file with
+  required `supporting_inputs` ([Data file](docs/reference/support-matrix.md#the-data-file)).
 - An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
   `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
   of contributor rules for coding agents.
@@ -40,6 +40,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
   first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
   `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
+- For JS/TS, `at` distinguishes class constructors from methods and includes multiline modifiers
+  and decorators in declaration spans. It reports decorated fields and accessors
+  ([JSON output](docs/reference/json-output.md#at)).
+- For JS/TS, `at` reports named arrows wrapped in parentheses and class-field functions.
+  Nested names keep object qualifiers and use decoded quoted or literal computed method keys
+  ([JSON output](docs/reference/json-output.md#at)).
 - **`devscout batch` answers stdin lines of `find`, `refs`, `read`, `impact` and `tests` calls**,
   one JSON record each, with one index load per root. It is Experimental: set
   `SCOUT_EXPERIMENTAL=batch` to use it ([CLI reference](docs/reference/cli.md#batch)).
@@ -48,8 +54,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Git worktrees keep independent indexes and local publication locks. Removed worktrees reclaim
-  their indexes; manual deletion is cleaned on the next map ([Storage](docs/reference/storage.md)).
+- Git worktrees keep independent indexes and publication locks. Nested worktrees map separately
+  and are excluded from the outer map. The next map reclaims manually deleted worktrees' indexes
+  ([Storage](docs/reference/storage.md#one-owner-per-index)).
+- **Breaking: `read`, `refs`, `impact` and `tests` move from JSON schema 1 to 2.**
+  Paths and file-derived identifiers with non-UTF-8 bytes use objects
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 
 - Contributor policy and CI now share an explicit-base preflight with identified diagnostic debt,
   base-owned suppression review and advisory file lengths. Lint configuration attributes refuse
@@ -73,16 +83,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `path-resolved edges`. A suffix with no language in the matrix keeps `(present, not indexed)`.
 - **Breaking: bare `clear` no longer removes the freshness cache.** Use `clear --all`
   for the whole store. Bare `clear`, a positional argument and two forms exit 2 and
-  leave the store in place ([Upgrading](docs/guides/upgrading.md)).
+  leave the store in place ([CLI reference](docs/reference/cli.md#clear)).
 - **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
   prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
   stay, as before ([Storage](docs/reference/storage.md)).
 - **The `init` census names indexed templates, markup and resources.** A counted `.html`, `.xaml`,
   `.resw` or `.resx` file prints on a `supporting inputs:` line instead of
   `(present, not indexed)` ([Support matrix](docs/reference/support-matrix.md#supporting-inputs)).
-- **Breaking: the support matrix is schema version 2.** `support-matrix.json` gains the required
-  `supporting_inputs` collection, and the reader refuses schema version 1
-  ([The data file](docs/reference/support-matrix.md#the-data-file)).
 - **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
   follow `a.M(…)`'s `bus-hop` rules; existing rows stay except for the guard exclusions below
   ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
@@ -104,8 +111,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - C# `read` and `refs` disclose interface members and their possible callers when querying
   an implementing member, with separate counts and `--no-dispatch` control.
 
-- [`at`](docs/reference/cli.md#at) keeps line-broken `static` modifiers with JS/TS methods,
-  including constructor-named methods, and includes their modifier/decorator lines in the span.
 - **The cinematic demo stands alone without the host conversation.** The page, the recording
   metadata and the README name the guided Codex investigation recorded on 2026-10-15 and the
   browser check of 2026-10-21 ([Cinematic demo](docs/prototypes/README.md)).
@@ -113,15 +118,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - C# calls keep their target edges and argument positions when source arguments contain
   undecodable bytes beside recoverable values or lambdas.
 
-- **`at` labels TypeScript and JavaScript class constructors as `constructor` in text and JSON.**
-  Static, computed and object methods keep `method` ([CLI reference](docs/reference/cli.md#at)).
-
-- `at` keeps named arrows wrapped in parentheses in TypeScript and JavaScript variable,
-  class-field and object-property bindings ([CLI reference](docs/reference/cli.md#at)).
-- `at` restores JavaScript class-field arrow and function rows and object-field qualifiers
-  ([CLI reference](docs/reference/cli.md#at)).
-- Nested linked worktrees now map and read their own sources and stay outside the outer map;
-  the shared index still belongs to the [last mapping worktree](docs/reference/storage.md).
 - Concurrent first reads retry cache initialization so both sessions receive indexed-file offers.
 
 - TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
@@ -129,17 +125,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([module resolution](docs/reference/typescript-modules.md)).
 - [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
   flag's effect and states that no flag drops `ext` edges.
-- `at` decodes quoted TypeScript/JavaScript method names and unwraps plain literal computed keys,
-  including nested names ([JSON reference](docs/reference/json-output.md#at)).
 - Angular structural expressions and explicit-template host bindings use the enclosing scope;
   new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
 
 - [Concepts](docs/concepts.md#edges) distinguishes language answer shape and content stability,
   with tested coverage highlights and links to the language support matrix.
 
-- Experimental `at` includes decorators across comments for classes, methods, fields and accessors
-  in TypeScript, TSX and JavaScript, with decorated scalar fields reported as properties
-  ([JSON contract](docs/reference/json-output.md#at)).
 - Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
   for that method across its parts, including duplicate retention and bus helper detection
   ([C# binding](docs/reference/support-matrix.md)).
@@ -163,7 +154,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
   landed directory entry follow TypeScript, in a `type: module` member too. A path above
   `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
-- Unix source filenames keep exact bytes through mapping, symbol queries and freshness.
+- Unix source filenames keep exact bytes through mapping, queries, source reads and freshness.
   Git ignored names match those bytes; required configuration paths still need valid UTF-8
   ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 - Angular quoted literals preserve URL ampersands and decode named references by context,
@@ -238,9 +229,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`read` and `find` keep the source of a file that is not valid UTF-8.** Before, one malformed
   byte blanked the span or the `find` line. Now they keep their text, and an undecodable byte
   shows as U+FFFD ([CLI reference](docs/reference/cli.md#flags-by-verb)).
-- Unix source filenames keep their exact bytes through indexing, source reads and freshness.
-  Required configuration paths remain UTF-8
-  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 - **A C# using or alias directive with a comment records its using or alias.** The comment can be
   between the keywords and the target, or before `;`, and the types the directive names resolve.
 - **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
@@ -303,8 +291,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   both members. The named and numeric forms agree, and so does a `&&` with no space
   ([Angular templates](docs/explanation/resolution.md#angular-templates)).
 - **`read` lists a reference on the first or last line of its declaration when it is outside it.**
-  `refs` lists it too. `map` marks each reference inside the declaration with the `inside` key of
-  `graph.json` schema 4, and `read` hides only those ([JSON output](docs/reference/json-output.md)).
+  `refs` lists it too. The schema-6 graph retains `inside` markers, which `read` uses to hide
+  references within the declaration ([Storage](docs/reference/storage.md#schema-versions)).
 - **A TypeScript configuration edit re-resolves at the next `map`.** A changed resolution input,
   such as `tsconfig.json`, an `extends` target or `package.json`, that Git does not ignore makes a
   query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
@@ -320,11 +308,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Refuse repository-tracked SQLite caches, content stores and their WAL/SHM sidecars before opening
+  ([Recovery](docs/reference/storage.md#sqlite-store-admission-and-recovery)).
 - Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
   ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
-- serde_json 1.0.157 fixes [advisory 0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+- serde_json fixes [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
   [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), and
-  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html).
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html) in 1.0.157.
 - Update serde to 1.0.230 to replace the yanked 1.0.229 release.
 
 ### Upgrade
@@ -333,15 +323,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and imported edges. Legacy shared artifacts remain intact
   ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
 - Rebuild derived indexes for exact native paths in record 3, digests 2 and graph 6.
-  Query schema 2 adds byte-path objects. Fact export requires UTF-8-only indexed coverage
-  ([Upgrading](docs/guides/upgrading.md#native-source-names)).
+  Fact export requires UTF-8-only indexed coverage
+  ([Rebuild and downgrade](docs/guides/upgrading.md#native-source-names)).
+- Update shared query readers to accept `schema_version: 2` and handle path or identifier objects
+  alongside strings ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
 - Replace bare `clear` in scripts with `clear --all` for the whole store,
   `clear --older-than <days>` or `clear --session <id>` for selective removal
-  ([Upgrading](docs/guides/upgrading.md), [CLI reference](docs/reference/cli.md#clear)).
+  ([CLI reference](docs/reference/cli.md#clear)).
 - Remove undeclared flags from scripts. The refusal names the token and prints usage
-  ([Upgrading](docs/guides/upgrading.md), [CLI reference](docs/reference/cli.md)).
-- Update support-matrix readers for [schema 2](docs/reference/support-matrix.md#the-data-file),
-  including its required `supporting_inputs` collection ([Upgrading](docs/guides/upgrading.md)).
+  ([CLI reference](docs/reference/cli.md#help-and-unknown-flags)).
 - The first `map` in each worktree also re-extracts source, rebuilds the schema-6 graph and
   refreshes application-settings purposes. Outside Git, run `map` for the active manifest
   ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
