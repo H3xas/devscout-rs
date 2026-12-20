@@ -41,6 +41,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`devscout batch` answers stdin lines of `find`, `refs`, `read`, `impact` and `tests` calls**,
   one JSON record each, with one index load per root. It is Experimental: set
   `SCOUT_EXPERIMENTAL=batch` to use it ([CLI reference](docs/reference/cli.md#batch)).
+- Benchmark comparisons include a contact for correction and takedown requests and a dated
+  corrections history on results pages. Report checks enforce the publication metadata.
 
 ### Changed
 
@@ -85,6 +87,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`Handle` and `Bind` are guard words.** They intentionally remove previously admitted member-call
   hops such as `HandlePublish` and `BindSend`. `HandlerPublish` and `BindingSend` remain admitted
   by the word rule ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- Map and find use the fixed purpose `Application settings` for `appsettings.json`
+  and `appsettings.<name>.json` files regardless of filename casing. Run `devscout map`
+  to refresh purposes in the worktree-local manifest or the active manifest outside Git.
+- In Git checkouts, map lists any retired `<root>/.scout/manifest.json` and
+  `<git-common-dir>/scout/manifest.json` files it finds in one notice. Delete the
+  listed files to remove settings excerpts that an older release may have left there.
 
 ### Removed
 
@@ -315,6 +323,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
   ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
+- serde_json 1.0.157 fixes [advisory 0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), and
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html).
+- Update serde to 1.0.230 to replace the yanked 1.0.229 release.
 
 ### Upgrade
 
