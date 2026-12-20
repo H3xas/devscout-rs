@@ -1,5 +1,7 @@
 # Methodology
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 How a benchmark run against this tool is constructed, what it measures, and how to rerun it.
 
 ## Task taxonomy

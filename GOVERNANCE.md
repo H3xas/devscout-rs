@@ -56,6 +56,11 @@ Decisions with broader or harder-to-reverse impact require explicit maintainer a
 Disagreements that cannot be resolved through discussion are decided by maintainer vote,
 with the existing maintainer(s) as tie-breakers.
 
+## Benchmark corrections and takedowns
+
+The [benchmark contact policy](docs/benchmarks/contact.md) describes how maintainers handle
+requests to correct or remove published comparison results.
+
 ## License Commitment
 
 `devscout` is licensed under `MIT OR Apache-2.0`. **The project will not be relicensed away

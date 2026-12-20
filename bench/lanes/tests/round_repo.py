@@ -216,7 +216,7 @@ class RoundRepo:
         for path in (BENCH / "lanes").glob("*.py"):
             shutil.copy(path, lanes / path.name)
         (lanes / "tests" / "__init__.py").write_text("")
-        for name in ("benchmark_host.py", "gitutil.py", "markers.py"):
+        for name in ("benchmark_host.py", "benchmark_publication.py", "gitutil.py", "markers.py"):
             shutil.copy(BENCH / name, self.repo / "bench" / name)
         shared = self.repo / seal.SHARED_DIR
         (shared / "prompts").mkdir(parents=True)

@@ -1,5 +1,7 @@
 # Results — Resolver precision, 2026-09 (Run 0)
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 > **Single run, no repeats.** This is Run 0 of the two-run protocol in
 > [`docs/benchmarks/methodology.md#resolver-precision`](../methodology.md#resolver-precision):
 > the current resolver, against the pinned public corpus, before any resolver change the
@@ -2245,3 +2247,7 @@ acquisition step is slower than it by a multiple above the criterion's own bound
 public corpus's own Run 8 result, the registered shipping gate's cost criterion is not met on one
 corpus and not demonstrated on the other; every other criterion is met on both. Full per-criterion
 figures are recorded privately, not in this public document.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

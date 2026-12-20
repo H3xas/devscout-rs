@@ -1,5 +1,7 @@
 # Stale-index latency — 2026-10-26
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 What a query costs on a tree whose Git index is stale for every tracked file, and no Git command
 refreshes it. The script is
 [`bench/freshness-latency.sh --stale-index`](../../../bench/freshness-latency.sh). The corpus and
@@ -51,3 +53,7 @@ names a new private copy. Three cases take the shared read and keep the baseline
 is an environment with `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE` or `GIT_COMMON_DIR` set. The
 second is an artifact directory that devscout cannot write. The third is a platform other than
 Unix. The figures are specific to this corpus, this seed and this machine.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

@@ -1,5 +1,7 @@
 # Stale-index latency after a vivified file — 2026-11-05
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 What a query costs on a tree whose Git index is stale for every tracked file. The private read
 runs Git on a snapshot. If only stat data and the permitted extensions changed, the read keeps the
 snapshot. If something else changed, the read drops it. The script is
@@ -94,3 +96,7 @@ on each query, because its status read cannot keep what Git refreshed.
 Each read pays for one copy of the index and one comparison. That cost lands on both states, so it
 raises both medians and moves their ratio towards one. The figures are specific to this corpus,
 this seed and this machine.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

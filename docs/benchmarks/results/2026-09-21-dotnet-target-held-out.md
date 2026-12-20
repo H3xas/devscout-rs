@@ -1,5 +1,7 @@
 # .NET target qualification -- held-out run (2026-09-21)
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Single-run banner: one repetition per stratum, per
 [docs/benchmarks/README.md](../../../docs/benchmarks/README.md)'s honesty statement.
 Predictions registered before this run in
@@ -57,3 +59,7 @@ worker, recorded here rather than silently skipped:
 - `net40`: not declared by the corpus's own TargetFrameworks on this worker (observed: `net8.0 net6.0 netstandard2.0`).
 - `net472`: not declared by the corpus's own TargetFrameworks on this worker (observed: `net8.0 net6.0 netstandard2.0`).
 - `net48`: not declared by the corpus's own TargetFrameworks on this worker (observed: `net8.0 net6.0 netstandard2.0`).
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

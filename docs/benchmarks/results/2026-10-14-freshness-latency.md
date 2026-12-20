@@ -1,5 +1,7 @@
 # Freshness-validation latency — 2026-10-14
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 What a query pays for certifying that the index still describes the working tree, against the
 previous release in the same state. The harness is
 [`bench/freshness-latency.sh`](../../../bench/freshness-latency.sh); the corpus and its pin are in
@@ -57,3 +59,7 @@ At the benchmarked 1,000-candidate state that is the difference between 172 ms a
 whole-tree-stale index it is about half a second per query, against about a tenth for a build
 whose status may write the index. [Limitations](../../limitations.md) carries this as a known
 gap.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

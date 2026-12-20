@@ -1,5 +1,7 @@
 # TypeScript module resolution
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Run date: 2026-10-15. Base: `f136d8ba30ad5f4d6f80f2c5c60173349abd599c`. Head: `a130facb0488ea5ff0c332f55597b387829803bd`.
 First registration: `2026-10-15-typescript-module-resolution.md`. This run scores the sites recorded by the extractor and lists excluded sites.
 
@@ -448,3 +450,7 @@ Truth: TypeScript 5.9.3 with declaration files excluded.
   - workspace-yarn apps/web.ts:1 `@sample/yarn`: expected `packages/lib/src/index.ts`; actual `none`
   - workspace-yarn apps/web.ts:2 `@sample/absent`: expected `unresolved:bare-package-outside-workspace`; actual `none`
 - head: 65/65 matching
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

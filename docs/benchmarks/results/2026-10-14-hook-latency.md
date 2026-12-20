@@ -1,5 +1,7 @@
 # First-read hook offer latency
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 **Single-run figures:** 200 measured invocations per arm after 20 warmups, with a separate
 settle pass discarded. This synthetic two-file C# fixture measures the offer's cost; it does
 not measure retrieval accuracy, compare peer tools, or establish a budget on another machine.
@@ -52,3 +54,7 @@ Absolute latency outside this environment is unbounded: another platform, colder
 slower disk or a more expensive Git invocation can cost more. A first read is roughly 20–27 ms
 here, with one Git process contributing most of the cost. These figures do not support the
 previous comment's claim of a first read below 10 ms.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

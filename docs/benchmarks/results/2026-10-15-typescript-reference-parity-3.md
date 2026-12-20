@@ -1,5 +1,7 @@
 # TypeScript reference parity — 2026-10-15
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 > **Single run.** One repetition per cell. Recall and precision here are counts over a fixed, sealed
 > truth set and do not vary between repetitions of the same binaries, but setup times are one
 > measurement each.
@@ -591,3 +593,7 @@ Scored before: `bench/ts_parity.py` as pre-registered (its manifest sha256 `2144
 
 The steps are in
 [`methodology.md` § TypeScript reference parity](../methodology.md#typescript-reference-parity).
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

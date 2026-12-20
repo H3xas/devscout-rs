@@ -1,6 +1,6 @@
 # Language support matrix
 
-Generated for devscout 0.10.0 from `support-matrix.json` by `tests/support_matrix.rs`. Regenerate with `BLESS=1 cargo test --test support_matrix`.
+Generated for devscout 0.11.0 from `support-matrix.json` by `tests/support_matrix.rs`. Regenerate with `BLESS=1 cargo test --test support_matrix`.
 
 What devscout does for each language, as of this release. Every cell with a status other than Not supported names the test or fixture that proves it, and `cargo test` fails when a claim outruns its evidence. The machine-readable copy of this page is `support-matrix.json`, attached to each GitHub release.
 
