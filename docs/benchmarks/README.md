@@ -185,6 +185,13 @@ calls in all four query kinds, largest on references (5.0 vs 11.8 per lane, ~2.4
 proxy, details under "Tool-call proxy" in
 [`docs/benchmarks/results/2026-08.md`](results/2026-08.md).
 
+Release 0.11.0 changes resolver output. JS/TS resolves lexical references to nested declarations,
+adds bounded `value-use` dependencies and reports partial reference coverage. C# `read` and
+`refs` can surface interface members and their possible callers when querying implementations.
+Transport facts can type receivers declared in another part of a partial type or on the
+repository class-base chain. Measurements for 0.11.0 are pending. See the
+[changelog](../../CHANGELOG.md) for the 0.11.0 changes.
+
 ## Results
 
 Dated result documents, one file per run, never edited in place:

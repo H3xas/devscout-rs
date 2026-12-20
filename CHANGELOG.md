@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-20
+
 ### Added
 
 - `scripts/install-windows.ps1` downloads and checks the Windows binary, or installs missing C++
@@ -88,17 +90,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hops such as `HandlePublish` and `BindSend`. `HandlerPublish` and `BindingSend` remain admitted
   by the word rule ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
 - Map and find use the fixed purpose `Application settings` for `appsettings.json`
-  and `appsettings.<name>.json` files regardless of filename casing. Run `devscout map`
-  to refresh purposes in the worktree-local manifest or the active manifest outside Git.
-- In Git checkouts, map lists any retired `<root>/.scout/manifest.json` and
-  `<git-common-dir>/scout/manifest.json` files it finds in one notice. Delete the
-  listed files to remove settings excerpts that an older release may have left there.
+  and `appsettings.<name>.json` files regardless of filename casing. A Git remap lists any
+  retired root and common-directory manifests in one notice.
 
 ### Removed
 
 - The moved pages `docs/answer-contract.md`, `docs/csharp-coverage.md`,
   `docs/dotnet-target-coverage.md` and `docs/call-site-evidence-matrix.md` are gone.
-  [Upgrading](docs/guides/upgrading.md) maps each old path to its new page.
+  [Upgrading](docs/guides/upgrading.md#moved-documentation-pages) lists the replacements.
 
 ### Fixed
 
@@ -330,25 +329,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrade
 
-- Remap each Git worktree and regenerate or re-import its attachments for the new local index.
-  Legacy shared artifacts remain intact ([Upgrading](docs/guides/upgrading.md)).
-
-- Rebuild derived indexes after upgrading: record 3, digests 2 and graph 6 use exact native paths.
-  Query schema 2 adds byte-path objects; fact export requires UTF-8-only indexed coverage
+- Remap each Git worktree in the intended scopes and regenerate or re-import compiler facts
+  and imported edges. Legacy shared artifacts remain intact
+  ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
+- Rebuild derived indexes for exact native paths in record 3, digests 2 and graph 6.
+  Query schema 2 adds byte-path objects. Fact export requires UTF-8-only indexed coverage
   ([Upgrading](docs/guides/upgrading.md#native-source-names)).
-
-- Bare `clear` is now a usage error. Update scripts to `clear --all` for the
-  whole-store form, `clear --older-than <days>` or `clear --session <id>`
-  ([Upgrading](docs/guides/upgrading.md)).
-- A verb now refuses a flag it does not declare. Remove stray flags from scripts.
-  The refusal names the token and prints the usage
-  ([CLI reference](docs/reference/cli.md)).
-- A consumer of `support-matrix.json` accepts `schema_version` 2 and the required
-  `supporting_inputs` collection. The schema version is independent of the crate version
-  ([The data file](docs/reference/support-matrix.md#the-data-file)).
-- Run `map` once after upgrading to re-extract source and rebuild the schema-6 graph.
-  This applies the extraction fixes above; legacy native-path graphs keep their prior read behavior
-  ([Storage](docs/reference/storage.md), [Upgrading](docs/guides/upgrading.md)).
+- Replace bare `clear` in scripts with `clear --all` for the whole store,
+  `clear --older-than <days>` or `clear --session <id>` for selective removal
+  ([Upgrading](docs/guides/upgrading.md), [CLI reference](docs/reference/cli.md#clear)).
+- Remove undeclared flags from scripts. The refusal names the token and prints usage
+  ([Upgrading](docs/guides/upgrading.md), [CLI reference](docs/reference/cli.md)).
+- Update support-matrix readers for [schema 2](docs/reference/support-matrix.md#the-data-file),
+  including its required `supporting_inputs` collection ([Upgrading](docs/guides/upgrading.md)).
+- The first `map` in each worktree also re-extracts source, rebuilds the schema-6 graph and
+  refreshes application-settings purposes. Outside Git, run `map` for the active manifest
+  ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
+- To discard stored application-settings excerpts, delete only the retired manifest files
+  listed in the Git remap notice ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
+- Update links to the four retired docs using the
+  [replacement paths](docs/guides/upgrading.md#moved-documentation-pages).
 
 ## [0.10.0] - 2026-10-19
 
@@ -1566,7 +1566,8 @@ in its own method"). Both change observable output, hence the minor bump.
 Initial public release: `map`, `find`, `refs`, `impact`, `init`, `stats`, `clear` over a
 C# and TypeScript/JavaScript index.
 
-[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/H3xas/devscout-rs/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/H3xas/devscout-rs/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/H3xas/devscout-rs/compare/v0.7.0...v0.8.0
