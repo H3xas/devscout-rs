@@ -20,8 +20,10 @@ Predictions come first, and each harness refuses to measure until they are commi
 3. **Register the grid.** Write `bench/results/<round>/registration.json`: the arms with their
    pinned versions, every task x arm invocation, every cell's predicted text and oracle grade,
    the continuity expectations (the previous release run's published cells), and the card-line
-   predictions. Commit it with the results document skeleton. `<round>` is
-   `<registration date>-<version>`.
+   predictions. Commit it with the results document skeleton. Include the visible
+   `Benchmark contact:` line with the project mailbox and a relative link to the
+   [contact policy](contact.md), plus a `## Corrections` section with a dated
+   entry for the added publication metadata. `<round>` is `<registration date>-<version>`.
 4. **Measure the grid.** `python3 -m grid setup` and `python3 -m grid run` per arm, then
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
