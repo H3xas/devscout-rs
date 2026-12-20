@@ -21,6 +21,53 @@ class DiagnosticTests(RepositoryTest):
         normalizer = Normalizer(root)
         return [normalizer.occurrence(warning(root, name)) for name in names]
 
+    def test_root_version_bump_preserves_only_matching_occurrences(self):
+        manifest = self.repo / "Cargo.toml"
+        manifest.write_text(manifest.read_text().replace('version="0.1.0"', 'version="0.2.0"'))
+        base = self.normalized(self.base_tree, "first")
+        same = self.normalized(self.repo, "first")
+        other_target = warning(self.repo)
+        other_target["target"]["name"] = "other"
+
+        with patch("builtins.print") as output:
+            self.assertEqual(compare(base, same), 0)
+            output.assert_called_with("identified diagnostics: base=1 candidate=1 new=0")
+            for case, candidate in (
+                ("same-count replacement", self.normalized(self.repo, "second")),
+                ("extra duplicate", same + same),
+                ("different target", [Normalizer(self.repo).occurrence(other_target)]),
+            ):
+                with self.subTest(case=case):
+                    output.reset_mock()
+                    self.assertEqual(compare(base, candidate), 1)
+                    output.assert_called_with(f"identified diagnostics: base=1 candidate={len(candidate)} new=1")
+
+    def test_invalid_root_version_refuses_on_each_side(self):
+        for root in (self.base_tree, self.repo):
+            manifest = root / "Cargo.toml"
+            original = manifest.read_text()
+            for invalid in ("", "version=1", 'version="0.1.0'):
+                with self.subTest(root=root.name, version=invalid):
+                    manifest.write_text(original.replace('version="0.1.0"', invalid))
+                    with self.assertRaisesRegex(Refusal, "diagnostic target"):
+                        Normalizer(root).occurrence(warning(root))
+
+    def test_nested_package_version_remains_part_of_mapped_identity(self):
+        occurrences = []
+        for root, version in ((self.base_tree, "0.1.0"), (self.repo, "0.2.0")):
+            manifest = root / "nested/Cargo.toml"
+            source = root / "nested/src/lib.rs"
+            source.parent.mkdir(parents=True)
+            source.write_bytes((root / "src/lib.rs").read_bytes())
+            manifest.write_text(f'[package]\nname="widget"\nversion="{version}"\n')
+            message = warning(root, source="nested/src/lib.rs")
+            message["manifest_path"] = str(manifest)
+            occurrences.append(Normalizer(root, {"nested/Cargo.toml": "Cargo.toml"}).occurrence(message))
+        base, candidate = occurrences
+        with patch("builtins.print") as output:
+            self.assertEqual(compare([base], [candidate]), 1)
+            output.assert_called_with("identified diagnostics: base=1 candidate=1 new=1")
+
     def test_same_lint_same_file_replacement_with_falling_total_fails(self):
         with patch("builtins.print"):
             self.assertEqual(compare(self.normalized(self.base_tree, "first", "first"),

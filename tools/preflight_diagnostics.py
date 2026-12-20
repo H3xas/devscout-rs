@@ -87,14 +87,16 @@ class Normalizer:
         try:
             manifest = self.path(record["manifest_path"])
             package = tomllib.loads((self.root / manifest).read_text())["package"]
-            if not isinstance(package["name"], str) or not isinstance(package["version"], str):
+            package_version = package["version"]
+            if not isinstance(package["name"], str) or not isinstance(package_version, str):
                 raise ValueError("nonliteral package identity")
             name = target["name"]
             kind = tuple(target["kind"])
             if not isinstance(name, str) or not kind or any(not isinstance(x, str) for x in kind):
                 raise ValueError("invalid target kind/name")
             source = self.path(target["src_path"])
-            return (package["name"], package["version"], self.mapped(manifest), kind, name,
+            version_key = None if manifest == "Cargo.toml" else package_version
+            return (package["name"], version_key, self.mapped(manifest), kind, name,
                     self.mapped(source), target["edition"], target["test"], target["doctest"])
         except (KeyError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:
             raise Refusal(f"diagnostic target: {error}") from None
