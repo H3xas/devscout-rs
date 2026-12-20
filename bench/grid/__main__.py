@@ -26,6 +26,7 @@ from pathlib import Path
 
 import gitutil
 import markers
+import peer_release
 from grid import capture, gridfile, oracle, render, tasks
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +34,8 @@ REPO = HERE.parent.parent
 
 
 def round_dir(r):
+    if Path(r).name != r or r in ("", ".", ".."):
+        raise gridfile.GridError("invalid round directory")
     return REPO / "bench" / "results" / r
 
 
@@ -60,7 +63,13 @@ def cmd_oracle(a):
 
 def registration(a):
     reg_rel = rel(round_dir(a.round) / "registration.json")
-    return reg_rel, load_json(REPO / reg_rel)
+    reg = load_json(REPO / reg_rel)
+    previous = load_json(round_dir("2026-09-28-0.8.0") / "registration.json") if (
+        reg.get("schema") == gridfile.RELEASE_REGISTRATION) else None
+    gridfile.validate_registration(reg, previous)
+    if reg.get("round") != a.round:
+        raise gridfile.GridError("registration round differs from its directory")
+    return reg_rel, reg
 
 
 def cmd_plan(a):
@@ -70,7 +79,7 @@ def cmd_plan(a):
 
 def bench(a):
     reg_rel, _ = registration(a)
-    return capture.Bench(REPO, reg_rel, a.bench_root, capture.load_config(a.config))
+    return capture.Bench(REPO, reg_rel, a.bench_root, capture.load_config(a.config), getattr(a, "admission", None))
 
 
 def cmd_setup(a):
@@ -80,8 +89,7 @@ def cmd_setup(a):
 
 def cmd_run(a):
     b = bench(a)
-    cells = [c for c in b.reg["cells"] if c["arm"] == a.arm and c["state"] == "run"]
-    cells += [c for c in b.reg.get("extra_cells", []) if c["arm"] == a.arm]
+    cells = b.registered_cells(a.arm)
     print(f"{a.arm}: {len(cells)} cells, host load {capture.host_load()}")
     b.run_arm(a.arm, cells)
     print(f"host load after {capture.host_load()}")
@@ -91,9 +99,15 @@ def text_truth_sets(b):
     """Text truth from the rg arm's clone, by the registered recipe."""
     rg = b.cfg["bins"]["rg"]
     out = {}
+    arm_dir = b.arm_dir("rg")
+    if b.release:
+        setups = b.attempts("setup", "rg")
+        if not setups:
+            raise gridfile.GridError("release text truth requires the completed rg setup")
+        arm_dir = setups[-1] / "arms" / "rg"
     for tid, recipe in tasks.TEXT_TRUTH.items():
         p = subprocess.run([rg, "-l", "-w", "-g", "*.cs", recipe["word"], "bench/corpora/csharp"],
-                           cwd=b.arm_dir("rg"), capture_output=True, text=True, env=b.env("rg"))
+                           cwd=arm_dir, capture_output=True, text=True, env=b.env("rg"))
         files = {line[len("bench/corpora/csharp/"):] for line in p.stdout.splitlines() if line}
         out[tid] = sorted(files - set(recipe["minus"]))
         if not out[tid]:
@@ -109,6 +123,32 @@ def stored(b, tid, arm):
     cj = capture.stream_path(b.out, tid, arm, "calls.json")
     calls = load_json(cj) if cj.exists() else {}
     return text, [tuple(x) for x in calls.get("answer") or []]
+
+
+def release_rows(b):
+    rows = {}
+    for arm in b.reg["arm_order"]:
+        attempts = b.attempts("run", arm)
+        if not attempts:
+            continue
+        attempt = attempts[-1]
+        complete = load_json(attempt / "complete.json")
+        setups = {p.name: p for p in b.attempts("setup", arm)}
+        setup = setups.get(complete.get("setup_attempt"))
+        if setup is None:
+            raise gridfile.GridError("capture cites an unavailable setup attempt")
+        root = setup / "arms" / arm / capture.arms.C
+        want = {c["task"] for c in b.registered_cells(arm)}
+        seen = set()
+        for row in load_json(attempt / f"run.{arm}.json"):
+            task = row.get("task")
+            if row.get("arm") != arm or task not in want or task in seen:
+                raise gridfile.GridError("capture contains an unexpected or duplicate row")
+            seen.add(task)
+            rows[(task, arm)] = (row, attempt, root)
+        if seen != want:
+            raise gridfile.GridError("completed capture has missing rows")
+    return rows
 
 
 def measured_rows(b):
@@ -171,30 +211,61 @@ def same(x, y):
 def cmd_grade(a):
     b = bench(a)
     reg_rel, reg = registration(a)
-    orc = load_json(round_dir(a.round) / "oracle.json")
+    oracle_path = round_dir(a.round) / "oracle.json"
+    if b.release:
+        peer_release.committed_registration(REPO, oracle_path, reg["oracle_sha256"])
+    orc = load_json(oracle_path)
     truth = text_truth_sets(b)
-    rows = measured_rows(b)
+    rows = release_rows(b) if b.release else measured_rows(b)
     carried = reg.get("carried_grades", {})
     cells = []
     for rc in reg["cells"] + reg.get("extra_cells", []):
         as_ = rc.get("grade_as", rc["task"])
         t = dict(tasks.TASKS[as_], oracle=as_)
-        text, answer = stored(b, rc["task"], rc["arm"])
-        m = rows.get((rc["task"], rc["arm"]))
+        key = rc["task"], rc["arm"]
+        m, root, call_log = rows.get(key), None, ()
+        if b.release:
+            text, answer = None, None
+            if m:
+                m, attempt, root = m
+                if "error" not in m:
+                    stream = capture.stream_path(attempt, *key, "stdout").read_bytes()
+                    if capture.sha256(stream) != m["stream_sha256"]:
+                        raise gridfile.GridError("stored answer stream differs from capture receipt")
+                    text = stream.decode("utf-8", "replace")
+                    calls_path = capture.stream_path(attempt, *key, "calls.json")
+                    stderr_path = capture.stream_path(attempt, *key, "stderr")
+                    if (peer_release.digest(calls_path) != m.get("calls_sha256")
+                            or peer_release.digest(stderr_path) != m.get("stderr_sha256")):
+                        raise gridfile.GridError("stored call log or diagnostic differs from capture receipt")
+                    saved = load_json(calls_path)
+                    answer, call_log = saved["answer"], saved["log"]
+                    if key[1] == "crg":
+                        replay = capture.arms.SEP.join(content.encode() for _, content in answer)
+                        if stream != replay:
+                            raise gridfile.GridError("stored CRG answer differs from its stream")
+        else:
+            text, answer = stored(b, *key)
         c = gridfile.build_cell(rc, t, m, text, answer, set(truth.get(t.get("truth"), [])),
-                                orc["sets"], carried.get(f"{rc['task']}.{rc['arm']}"))
+                                orc["sets"], carried.get(f"{key[0]}.{key[1]}"), root=root, log=call_log)
         if rc in reg.get("extra_cells", []):
             c["extra"] = rc.get("label", True)
         cells.append(c)
-    reg_info = gitutil.committed_clean(REPO, reg_rel)
+    reg_info = (peer_release.committed_registration(REPO, REPO / reg_rel, b.registration_sha256)
+                if b.release else gitutil.committed_clean(REPO, reg_rel))
     extra = notes(a)
     for c in cells:
-        if c["arm"] in extra.get("not_run", {}) and c["state"] != "not_attempted":
+        can_override = c["state"] == "not_run" if b.release else c["state"] != "not_attempted"
+        if c["arm"] in extra.get("not_run", {}) and can_override:
             c.update(state="not_run", reason=extra["not_run"][c["arm"]])
             for k in gridfile.GRADED_FIELDS + ("oracle", "stable_output"):
                 c.pop(k, None)
     setup = []
-    for f in sorted(b.out.glob("setup.*.json")):
+    sources = sorted(b.out.glob("setup.*.json"))
+    if b.release:
+        sources = [attempts[-1] / f"setup.{arm}.json" for arm in reg["arm_order"]
+                   if (attempts := b.attempts("setup", arm))]
+    for f in sources:
         setup.append({k: v for k, v in load_json(f).items() if k not in ("ready_log", "server")})
     grid = {"schema": gridfile.SCHEMA, "round": reg["round"], "arms": reg["arm_order"], "task_order": tasks.ORDER,
             "registration": {"path": reg_rel, "commit": reg_info["commit"],
@@ -204,6 +275,9 @@ def cmd_grade(a):
             "extra_cells": [c for c in cells if "extra" in c],
             "environment": environment(b, reg, setup, [c for c in cells if "extra" not in c], extra),
             "graded_at": capture.utc_now()}
+    if b.release:
+        grid["release"] = {"commit": reg["tree"]["commit"], "version": peer_release.RELEASE_VERSION,
+                           "corpus": reg["corpus"]["sha"]}
     early = [c for c in grid["cells"] + grid["extra_cells"] if c.get("captured_at") and
              epoch(c["captured_at"]) <= reg_info["epoch"]]
     if early:
@@ -238,6 +312,8 @@ def setup_rows(setup, cells, arm_order):
             step, ms = "index build, median of 5 cold rebuilds", r["median_s"] * 1000
         elif "ready_ms" in r:
             step, ms = "server start and readiness calls", r["start_ms"] + r["ready_ms"]
+        elif "map_ms" in r:
+            step, ms = "first map (isolated cache)", r["map_ms"]
         elif "first_map_ms" in r:
             step, ms = "first map (tag cache build)", r["first_map_ms"]
         else:
@@ -260,7 +336,7 @@ def environment(b, reg, setup, cells, extra):
         meta = reg["arms"][arm]
         states = {c["state"] for c in cells if c["arm"] == arm}
         entry = {"url": meta["url"], "version": meta["version"]}
-        if arm in extra.get("not_run", {}):
+        if arm in extra.get("not_run", {}) and (not b.release or "graded" not in states):
             entry.update(state="not_run", reason=extra["not_run"][arm])
         elif "graded" in states:
             entry.update(state="run")
@@ -284,7 +360,12 @@ def sections_for(a):
     out = {"grid-registered": render.registered(reg)}
     gp = round_dir(a.round) / "grid.json"
     if gp.exists():
-        out.update(render.sections(load_json(gp), reg))
+        grid = load_json(gp)
+        if reg["schema"] == gridfile.RELEASE_REGISTRATION:
+            gridfile.validate(grid, reg["arm_order"], tasks.ORDER)
+            if grid["registration"]["sha256"] != peer_release.digest(REPO / reg_rel):
+                raise gridfile.GridError("rendered grid does not match the registration")
+        out.update(render.sections(grid, reg))
     return out
 
 
@@ -309,7 +390,7 @@ def cmd_check(a):
     return 1 if problems else 0
 
 
-def main(argv=None):
+def main(argv=None, *, admission=None):
     ap = argparse.ArgumentParser(prog="python3 -m grid")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("oracle", "plan", "setup", "run", "continuity", "grade", "render", "check"):
@@ -332,8 +413,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if getattr(a, "config", "unset") is None or getattr(a, "bench_root", "unset") is None:
         ap.error("--config and --bench-root (or DEVSCOUT_BENCH_CONFIG / DEVSCOUT_BENCH_ROOT) are required")
+    a.admission = admission
     fn = globals()["cmd_" + a.cmd]
-    return fn(a) or 0
+    try:
+        return fn(a) or 0
+    except (capture.CaptureError, gridfile.GridError, peer_release.ReleaseError, gitutil.NotCommitted,
+            OSError, json.JSONDecodeError) as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

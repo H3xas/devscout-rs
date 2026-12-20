@@ -502,7 +502,76 @@ def render(bench_dir, before, after, date, base, head):
     return "\n\n".join(sections) + "\n"
 
 
+
+def release_environment(reg, after, seeds, bench, arms):
+    text = environment_section(bench, seeds, after, arms, tp.CONTROL_COMMIT, reg["tree"]["commit"])
+    base = reg["arms"]["devscout-base"]["version"]
+    head = reg["arms"]["devscout-head"]["version"]
+    return (text.replace("devscout-base   built from", f"devscout-base   {base}, historical control built from")
+            .replace("devscout-head   built from", f"devscout-head   {head}, measured release built from"))
+
+
+def render_release(bench_dir, after, registration, date):
+    bench = Path(bench_dir)
+    reg = tp.release_registration(registration, bench)
+    seeds = tp.read_json(bench / "seeds.json")
+    arms = list(tp.ARM_VERBS)
+    expected = {"registration_sha256": tp.sha256_file(registration), "arms": reg["arms"],
+                "build_receipt_sha256": reg["tree"]["build_receipt_sha256"]}
+    if after.get("release") != expected:
+        raise SystemExit("refused: scores do not bind the release registration")
+    problems = input_problems(bench, after, after, arms, date, tp.CONTROL_COMMIT, reg["tree"]["commit"])
+    if problems:
+        raise SystemExit("refused: " + "; ".join(problems))
+    try:
+        for arm in arms:
+            if after[arm]["gate"] != tp.gate(after[arm]["sealed"], seeds):
+                raise SystemExit(f"refused: {arm} gate differs from the registered thresholds")
+            if not isinstance(after[arm]["raw"], dict) or not after[arm]["raw"]:
+                raise SystemExit(f"refused: {arm} raw score is missing")
+        expected_leaders = [{"metric": metric, "leaders": leaders, "values": values}
+                            for metric, leaders, values in tp.peers_win({a: after[a]["sealed"] for a in arms})]
+        if after.get("wherePeersWin") != expected_leaders:
+            raise SystemExit("refused: score leaders differ from the stored figures")
+        predictions = table(("Arm", "Registered prediction", "Sealed refs recall",
+                             "Sealed tests recall", "Gate thresholds met"),
+                            [(code(a), reg["predictions"][a], pooled_cell(after[a]["sealed"]["refs"]),
+                              pooled_cell(after[a]["sealed"]["tests"]),
+                              "yes" if all(after[a]["gate"].values()) else "no") for a in arms])
+        empty = []
+        for arm in arms:
+            for task in ("refs", "tests"):
+                entries = after[arm]["sealed"][task]["perSeed"]
+                for name, row in sorted(entries.items()):
+                    if row["truth"] and not row.get("failed") and not row["recall"]:
+                        empty.append(f"- We did not observe a matching {task} answer for {code(name)} "
+                                     f"from {code(arm)} {reg['arms'][arm]['version']} in this run.")
+        sections = [
+            f"# TypeScript reference parity, devscout {tp.peer_release.RELEASE_VERSION} — {date}", BANNER,
+            "The registered calls ran on the pinned Nx corpus against the sealed and raw October truth.",
+            gate_section(after, seeds), release_environment(reg, after, seeds, bench, arms),
+            invocations_section(bench, after, arms), seeds_section(seeds), recall_section("refs", after, arms, seeds),
+            recall_section("tests", after, arms, seeds), impact_section(after, arms, seeds),
+            "## Predictions and observations\n\n" + predictions,
+            misses_section(after, arms, seeds), peers_section(after, arms),
+            "## Release provenance\n\n" + table(("Input", "SHA-256"),
+                [("Registration", expected["registration_sha256"]), ("Build receipt", expected["build_receipt_sha256"]),
+                 ("October manifest", reg["manifest_sha256"]), ("Templates", reg["templates_sha256"])]),
+            RERUN,
+        ]
+        if empty:
+            sections.insert(11, "## Empty matching results\n\n" + "\n".join(empty))
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit("refused: incomplete or malformed release score input") from error
+    return "\n\n".join(sections) + "\n"
+
+
 def main(argv):
+    if len(argv) == 7 and argv[1] == "release":
+        bench, registration, after, out, date = argv[2:]
+        text = render_release(bench, tp.read_json(after), registration, date)
+        Path(out).write_text(text, encoding="utf-8")
+        return 0
     if len(argv) != 8:
         print(__doc__.split("usage: ", 1)[1], file=sys.stderr)
         return 2
