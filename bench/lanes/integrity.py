@@ -220,7 +220,7 @@ def _shell_access(text, start, home, root, *, cd_failed=False, guard_denied=Fals
                 raise IntegrityError('unsupported directory change')
             destination = _absolute(args[0].value, cwd, home)
             outside |= not destination.is_relative_to(root)
-            if cd_failed and cmd.following in {'&&', '|'}:
+            if cd_failed and not guard_denied and cmd.following in {'&&', '|'}:
                 skip = True
             if not cd_failed and not guard_denied:
                 cwd = destination

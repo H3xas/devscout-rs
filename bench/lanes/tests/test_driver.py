@@ -806,6 +806,10 @@ class OutsidePathTests(unittest.TestCase):
         marker = driver.integrity.guard_refusal("t0", outside)
         self.assertEqual(driver.count_outside(self.calls((outside, marker, True), ("ls src", "", False)), self.root,
                                               release_policy=True), 1)
+        refused = "cd src && ls ../outside 2>/dev/null"
+        marker = driver.integrity.guard_refusal("t0", refused) + "\nbash: cd: src: Permission denied"
+        self.assertEqual(driver.count_outside(self.calls((refused, marker, True)), self.root,
+                                              release_policy=True), 1)
         mismatch = driver.integrity.guard_refusal("another-call", command)
         with self.assertRaisesRegex(driver.DriverError, "differs from the recorded tool call"):
             driver.count_outside(self.calls((command, mismatch, True), following), self.root,
