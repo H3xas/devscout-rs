@@ -133,10 +133,10 @@ def cmd_seal(a):
 def batch(a, **kw):
     refuse_incomplete(a.round)
     p = prereg(a.round, live=True)
+    kw.setdefault("release_authority", getattr(a, "release_authority", None))
     return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root,
                         history=a.history, prereg=p,
-                        truth=truths(p), devscout=getattr(a, "devscout", None),
-                        release_authority=a.release_authority, **kw)
+                        truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
 
 
 def cmd_plan(a):
@@ -180,7 +180,7 @@ def cmd_judge_proof(a):
     if p["schema"] not in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     return judge_proof.command(REPO, p, a.bench_root, a.history, max_sessions=a.max_sessions, max_price=a.max_price,
-                               status=a.status, release_authority=a.release_authority)
+                               status=a.status, release_authority=getattr(a, "release_authority", None))
 
 
 def cmd_status(a):
@@ -203,8 +203,9 @@ def cmd_status(a):
     final = sum(row["state"] in ("completed", "stopped") for row in rows.values())
     print(f"round {a.round}: seal {commit[:12]} ok; {final}/{len(p['lane_order'])} lanes final; "
           f"{sum(valid)}/{len(valid)} judge groups valid")
-    if p["schema"] == seal.REGISTRATION_V3 and authority and a.release_authority:
-        ledger = spend.Ledger(a.bench_root, a.round, authority["release"], a.release_authority)
+    release_authority = getattr(a, "release_authority", None)
+    if p["schema"] == seal.REGISTRATION_V3 and authority and release_authority:
+        ledger = spend.Ledger(a.bench_root, a.round, authority["release"], release_authority)
         print("Estimated list price and counted sessions:", json.dumps(ledger.status(), sort_keys=True))
     if final != len(rows):
         raise driver.Unresolved("a lane used its attempts without a result")
