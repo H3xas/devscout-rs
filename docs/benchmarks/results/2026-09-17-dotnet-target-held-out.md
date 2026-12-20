@@ -1,5 +1,7 @@
 # .NET target qualification -- held-out run (2026-09-17)
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 **Superseded by
 [2026-09-21-dotnet-target-held-out.md](2026-09-21-dotnet-target-held-out.md).** This run's own
 `expected-held-out.json` already registered an `unsupported_coverage` minimum per stratum, but
@@ -42,3 +44,7 @@ devscout's own compiler-fact edges against the pinned oracle only.
 
 `net471`, `net462`: Windows-conditional TFMs in this corpus's own `.csproj`,
 out of scope for this non-Windows run. Recorded here rather than silently skipped.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

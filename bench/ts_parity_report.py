@@ -7,14 +7,16 @@ devscout commits. Rendering the same inputs again writes the same bytes, so the 
 document can be checked by rerendering it.
 
 usage: python3 -B bench/ts_parity_report.py <bench truth dir> <scores before> <scores after> <out.md>
-           <run date> <devscout-base commit> <devscout-head commit>
+           <run date> <devscout-base commit> <devscout-head commit> [--check]
 """
 
+import argparse
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+import benchmark_publication as publication
 import ts_parity as tp
 
 GATED_ARM = "devscout-head"
@@ -567,17 +569,24 @@ def render_release(bench_dir, after, registration, date):
 
 
 def main(argv):
-    if len(argv) == 7 and argv[1] == "release":
-        bench, registration, after, out, date = argv[2:]
-        text = render_release(bench, tp.read_json(after), registration, date)
-        Path(out).write_text(text, encoding="utf-8")
-        return 0
-    if len(argv) != 8:
-        print(__doc__.split("usage: ", 1)[1], file=sys.stderr)
-        return 2
-    bench_dir, before_path, after_path, out, date, base, head = argv[1:]
-    text = render(bench_dir, tp.read_json(before_path), tp.read_json(after_path), date, base, head)
-    Path(out).write_text(text, encoding="utf-8")
+    release = len(argv) > 1 and argv[1] == "release"
+    parser = argparse.ArgumentParser()
+    fields = ("bench_dir", "registration", "after", "output", "date") if release else (
+        "bench_dir", "before", "after", "output", "date", "base", "head")
+    for name in fields:
+        parser.add_argument(name)
+    parser.add_argument("--check", action="store_true", help="compare the existing report without writing")
+    args = parser.parse_args(argv[2:] if release else argv[1:])
+    try:
+        after = tp.read_json(args.after)
+        if release:
+            text = render_release(args.bench_dir, after, args.registration, args.date)
+        else:
+            text = render(args.bench_dir, tp.read_json(args.before), after, args.date, args.base, args.head)
+        publication.write_report(Path(args.output), text, args.date, check=args.check)
+    except publication.PublicationError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

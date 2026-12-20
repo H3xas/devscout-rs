@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import benchmark_publication as publication
 import ts_parity as tp
 import ts_parity_report as report
 
@@ -112,7 +113,9 @@ class RenderTests(unittest.TestCase):
         first = out.read_bytes()
         self.assertEqual(report.main(args), 0)
         self.assertEqual(out.read_bytes(), first)
-        self.assertEqual(first.decode("utf-8"), self.render())
+        published = first.decode("utf-8")
+        self.assertEqual(publication.without_metadata(published, publication.validate(out, published)), self.render())
+        self.assertEqual(report.main([*args, "--check"]), 0)
 
     def test_scores_lacking_a_registered_arm_or_evidence_are_refused(self):
         missing = copy.deepcopy(self.after)

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Render one complete module resolution comparison from stored scores."""
 
+import argparse
 import json
-import sys
 from collections import defaultdict
 from pathlib import Path
+
+import benchmark_publication as publication
 
 
 def render(scores, date, base, head):
@@ -46,11 +48,19 @@ def render(scores, date, base, head):
 
 
 def main():
-    if len(sys.argv) < 6:
-        raise SystemExit("usage: ts_resolution_report.py <date> <base> <head> <output> <score.json>...")
-    date, base, head, output, *files = sys.argv[1:]
-    scores = [json.loads(Path(file).read_text()) for file in files]
-    Path(output).write_text(render(scores, date, base, head))
+    parser = argparse.ArgumentParser()
+    for name in ("date", "base", "head"):
+        parser.add_argument(name)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("scores", nargs="+", type=Path)
+    parser.add_argument("--check", action="store_true", help="compare the existing report without writing")
+    args = parser.parse_args()
+    scores = [json.loads(path.read_text(encoding="utf-8")) for path in args.scores]
+    try:
+        publication.write_report(args.output, render(scores, args.date, args.base, args.head),
+                                 args.date, check=args.check)
+    except publication.PublicationError as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

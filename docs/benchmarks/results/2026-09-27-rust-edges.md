@@ -1,5 +1,7 @@
 # Rust edges against rust-analyzer — updated 2026-09-28
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Precision and recall of devscout's Rust call edges and test-to-function pairs against the
 references `rust-analyzer lsif` writes for this repository. The method is
 [methodology.md § Rust edges](../methodology.md#rust-edges); the harness is
@@ -131,3 +133,7 @@ rust-analyzer resolves what this pass leaves out by design: method calls typed b
 the one `From::from` overload set above. An agent holding rust-analyzer gets those answers;
 devscout answers path calls, type uses and tests from a map built in under a second, with no
 build of the crate.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

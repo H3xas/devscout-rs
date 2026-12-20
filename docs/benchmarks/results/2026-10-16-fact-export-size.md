@@ -1,5 +1,7 @@
 # Fact export size receipt
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Run date: 2026-10-16. Head: `f417f5d1b24aaca888685d40ed005c68e15abfee`.
 
 What one `devscout export` costs on the two pinned corpora, beside the index it
@@ -91,3 +93,7 @@ $ /usr/bin/time -l devscout refs IBus --json > /dev/null
 
 The same four commands per corpus, with the seed the table above names. Map runs
 are not measured here; they are recorded by the extraction benchmarks.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

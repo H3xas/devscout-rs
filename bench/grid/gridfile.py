@@ -29,10 +29,11 @@ class GridError(ValueError):
 
 
 def validate_registration(reg, previous):
-    if not isinstance(reg, dict) or reg.get("schema") not in ("grid-registration/1", RELEASE_REGISTRATION):
+    if not isinstance(reg, dict) or reg.get("schema") not in (None, "grid-registration/1", RELEASE_REGISTRATION):
         raise GridError("unknown grid registration format")
-    if reg["schema"] != RELEASE_REGISTRATION:
-        if set(reg.get("arms", ())) & peer_calls.CALLS.keys():
+    if reg.get("schema") != RELEASE_REGISTRATION:
+        legacy_arms = set(reg.get("arms", ())) | set(reg.get("arm_order", ()))
+        if legacy_arms & peer_calls.CALLS.keys():
             raise GridError("the added peers require the release registration")
         return
     peer_release.validate_tree(reg.get("tree"))

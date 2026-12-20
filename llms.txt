@@ -47,4 +47,5 @@ The links below are relative to this file at the commit that contains it. Every 
 ## Optional
 
 - [Benchmarks](docs/benchmarks/README.md): the commands and results behind each claim.
+- [Benchmark corrections and takedowns](docs/benchmarks/contact.md): how to dispute a result.
 - [Compiler-backed enrichment design](docs/design/compiler-enrichment.md): a historical design record.

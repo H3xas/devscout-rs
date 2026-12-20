@@ -29,6 +29,9 @@ GATES = (
     Gate("submitted-comments", ("python3", "tools/check-comment-hygiene.py", "--commits", "{submitted-range}"), "submitted-head"),
     Gate("submitted-dco", ("sh", "tools/check-dco.sh", "{base}", "{submitted-head}"), "submitted-head"),
     Gate("docs-hygiene", ("sh", "tools/check-docs-hygiene.sh")),
+    Gate("benchmark-contact", ("python3", "-B", "tools/check-benchmark-contact.py")),
+    Gate("benchmark-contact-selftest", ("python3", "-B", "-m", "unittest", "discover", "-s", "tools",
+                                        "-p", "test_benchmark_contact.py")),
     Gate("architecture", ("sh", "tools/check-architecture.sh")),
     Gate("base-policy-and-size", ("sh", "tools/check-size-and-complexity.sh", "--base", "{base}")),
     Gate("shipped-complexity", ("cargo", "+1.97.1", "clippy", "--lib", "--bins", "--locked")),
@@ -157,6 +160,13 @@ class Preflight:
                 raise Refusal("docs-hygiene: relative link inspection failed")
             if status:
                 raise Violation("docs-hygiene: repair the named relative links")
+        elif gate.name == "benchmark-contact":
+            module = load_tool(tree, "tools/check-benchmark-contact.py", "benchmark_contact")
+            paths = [Path(p) for p in s.entries if p.lower().endswith(".md") or p == "llms.txt"]
+            if module.main(root=tree, inventory=paths):
+                raise Violation("benchmark-contact: repair the named publication inputs")
+        elif gate.name == "benchmark-contact-selftest":
+            child(runner, list(gate.argv), gate.name, tree)
         elif gate.name == "architecture":
             module = load_tool(tree, "tools/check-architecture.py", "architecture")
             if module.architecture(tree, s.entries):

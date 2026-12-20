@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+import benchmark_publication as publication
 import gitutil
 import markers
 import peer_release
@@ -67,7 +68,7 @@ def registration(a):
     previous = load_json(round_dir("2026-09-28-0.8.0") / "registration.json") if (
         reg.get("schema") == gridfile.RELEASE_REGISTRATION) else None
     gridfile.validate_registration(reg, previous)
-    if reg.get("round") != a.round:
+    if reg.get("round", a.round) != a.round:
         raise gridfile.GridError("registration round differs from its directory")
     return reg_rel, reg
 
@@ -355,13 +356,12 @@ def environment(b, reg, setup, cells, extra):
             "setup": setup_rows(setup, cells, reg["arm_order"]), "deviations": extra.get("deviations", [])}
 
 
-def sections_for(a):
-    reg_rel, reg = registration(a)
+def sections_for(a, reg):
     out = {"grid-registered": render.registered(reg)}
     gp = round_dir(a.round) / "grid.json"
     if gp.exists():
         grid = load_json(gp)
-        if reg["schema"] == gridfile.RELEASE_REGISTRATION:
+        if reg.get("schema") == gridfile.RELEASE_REGISTRATION:
             gridfile.validate(grid, reg["arm_order"], tasks.ORDER)
             if grid["registration"]["sha256"] != peer_release.digest(REPO / reg_rel):
                 raise gridfile.GridError("rendered grid does not match the registration")
@@ -371,15 +371,21 @@ def sections_for(a):
 
 def cmd_render(a):
     doc = Path(a.doc)
-    text = doc.read_text(encoding="utf-8")
-    bodies = {k: v for k, v in sections_for(a).items() if k in markers.sections(text)}
-    doc.write_text(markers.replace(text, bodies), encoding="utf-8")
+    _, reg = registration(a)
+    text = publication.read_text(doc)
+    present = markers.sections(text)
+    bodies = {k: v for k, v in sections_for(a, reg).items() if k in present}
+    rendered = publication.prepare_marked(doc, text, bodies, reg.get("registered", a.round[:10]))
+    publication.write_text(doc, rendered)
     print("rendered", ", ".join(sorted(bodies)))
 
 
 def cmd_check(a):
-    text = Path(a.doc).read_text(encoding="utf-8")
-    bodies = sections_for(a)
+    doc = Path(a.doc)
+    text = publication.read_text(doc)
+    publication.validate(doc, text, reproducible=True)
+    _, reg = registration(a)
+    bodies = sections_for(a, reg)
     if not a.all_sections:
         present = markers.sections(text)
         bodies = {k: v for k, v in bodies.items() if k in present or k in ("grid-registered",)}
@@ -417,6 +423,9 @@ def main(argv=None, *, admission=None):
     fn = globals()["cmd_" + a.cmd]
     try:
         return fn(a) or 0
+    except publication.PublicationError as error:
+        print(error, file=sys.stderr)
+        return 1
     except (capture.CaptureError, gridfile.GridError, peer_release.ReleaseError, gitutil.NotCommitted,
             OSError, json.JSONDecodeError) as error:
         print(f"refused: {error}", file=sys.stderr)

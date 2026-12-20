@@ -1,5 +1,7 @@
 # Benchmarks
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 Everything this project claims about its own speed, cost, or accuracy lives here, with the
 command that produced it. Nothing else in `docs/` grows past reference minimum — benchmarks
 are the one sanctioned place where new claims accumulate, and they carry their own discipline
@@ -18,6 +20,8 @@ in exchange for that room.
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
 
 The harness itself is in [`bench/`](../../bench/README.md).
+
+See the [benchmark corrections and takedown policy](contact.md) to dispute a result.
 
 ## The honesty statement
 
@@ -180,6 +184,13 @@ A separate scripted-lane run measured **tool calls issued per task**: the index 
 calls in all four query kinds, largest on references (5.0 vs 11.8 per lane, ~2.4x) — single-run
 proxy, details under "Tool-call proxy" in
 [`docs/benchmarks/results/2026-08.md`](results/2026-08.md).
+
+Release 0.11.0 changes resolver output. JS/TS resolves lexical references to nested declarations,
+adds bounded `value-use` dependencies and reports partial reference coverage. C# `read` and
+`refs` can surface interface members and their possible callers when querying implementations.
+Transport facts can type receivers declared in another part of a partial type or on the
+repository class-base chain. Measurements for 0.11.0 are pending. See the
+[changelog](../../CHANGELOG.md) for the 0.11.0 changes.
 
 ## Results
 
