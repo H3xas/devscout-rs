@@ -33,6 +33,7 @@ import os
 import sys
 from pathlib import Path
 
+import gitutil
 import markers
 from benchmark_host import HostAdmissionError
 from lanes import admission, driver, headline, judge, judge_proof, prompts, record, runtime, seal, spend, tickets, usage
@@ -118,6 +119,12 @@ def cmd_seal(a):
             raise seal.SealError("measured tree differs from the registered commit")
         judge.load_texts(root, p["judge"])
         judge_proof.check_receipt(REPO, p)
+        if p["schema"] == seal.REGISTRATION_V3:
+            proof_path = f"{seal.round_path(a.round)}/{seal.PROOF_RECEIPT}"
+            try:
+                gitutil.committed_clean(REPO, proof_path)
+            except gitutil.NotCommitted as error:
+                raise seal.SealError("commit the passing proof receipt before sealing") from error
     m = seal.build(root, a.date, shared_dir=shared)
     seal.write_manifest(root, m)
     print(f"sealed {len(m['files'])} files")

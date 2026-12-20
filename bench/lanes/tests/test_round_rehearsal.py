@@ -225,6 +225,8 @@ class ReleaseRehearsalTests(unittest.TestCase):
         proof_calls = len(self.r.calls())
         self.command("judge-proof")
         self.assertEqual(len(self.r.calls()), proof_calls)
+        self.assertIn("commit the passing proof", self.command("seal", "--date", "2030-01-02", code=2))
+        self.r.commit("record the fixture proof")
         self.command("seal", "--date", "2030-01-02")
         committed = self.r.commit("seal the fixture round")
         while time.time() < int(git(self.r.repo, "show", "-s", "--format=%ct", committed)) + 1:
