@@ -303,8 +303,8 @@ Use a visible Benchmark contact line before the first comparison table and dated
 entries on results and progress pages. Keep dispute notes outside generated sections. When adding
 a peer, register its names and aliases and add a failing missing-contact fixture.
 
-Stage new Markdown before running the publication checks. The tests render reports offline from
-fixture data.
+Stage new Markdown before running the publication checks. The policy preflight runs both checks
+in CI. The tests render reports offline from fixture data.
 
 ```sh
 python3 -B tools/check-benchmark-contact.py

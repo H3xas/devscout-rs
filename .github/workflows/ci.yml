@@ -21,11 +21,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Benchmark publication docs and offline report tests
-        run: |
-          python3 -B tools/check-benchmark-contact.py
-          python3 -B -m unittest discover -s tools -p test_benchmark_contact.py
-
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
         with:

@@ -120,8 +120,8 @@ def results_page(name):
     return any(part in {"results", "progress"} for part in name.relative_to(BENCHMARKS).parts[:-1])
 
 
-def check(root):
-    names = tracked_markdown(root)
+def check(root, *, inventory=None):
+    names = tracked_markdown(root) if inventory is None else inventory
     for required in (publication.POLICY, ROSTER):
         if required not in names:
             raise publication.unreadable(required, "required Markdown file is not tracked")
@@ -145,9 +145,9 @@ def check(root):
     return problems
 
 
-def main():
+def main(*, root=ROOT, inventory=None):
     try:
-        problems = check(ROOT.resolve())
+        problems = check(root.resolve(), inventory=inventory)
     except publication.PublicationError as error:
         problems = [str(error)]
     for problem in problems:
