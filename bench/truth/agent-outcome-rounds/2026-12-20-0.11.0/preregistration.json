@@ -288,7 +288,7 @@
       "bench/lanes/runtime.py": "76cd8eb317077b9586ef0c82d1a2a0d35325ef800185bcb69e6a14d39d609cbc",
       "bench/lanes/seal.py": "ddc905d9b20286c9c141125961792facb5eb9afe8d47921482d2387f666275ce",
       "bench/lanes/shell.py": "4e6da8367fc4f31ff2b2bb248f8b7267a08e68d1fc9ba398aafcb4d188c41966",
-      "bench/lanes/spend.py": "580ce06db3e1fa753af314fc9676285229369861a16f44f31e122ed4445190a6",
+      "bench/lanes/spend.py": "07ff5f0a71c9d6ddf9d53503a8e774e515f6ec071b04de36a0f4f71ed8dbffc1",
       "bench/lanes/tickets.py": "c2cf106c78a313fdb8a25344344fbf816a683e44fe9caa325d54f36b618e83fc",
       "bench/lanes/usage.py": "1bc7bc6c21137cfad6520dac4a0707c517047d62d9c340d9253e1fa4db7f6f46"
     },
