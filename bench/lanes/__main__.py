@@ -34,7 +34,9 @@ import sys
 from pathlib import Path
 
 import benchmark_publication as publication
-from lanes import admission, driver, headline, judge, judge_proof, prompts, record, runtime, seal, tickets, usage
+import gitutil
+from benchmark_host import HostAdmissionError
+from lanes import admission, driver, headline, judge, judge_proof, prompts, record, runtime, seal, spend, tickets, usage
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -101,9 +103,17 @@ def cmd_seal(a):
     root = REPO / seal.round_path(a.round)
     shared = SEAL_DIR if a.round != seal.ORIGINAL_ROUND else None
     p = prereg(a.round, live=not a.check)
+    amended = (seal.classifier_amendment(REPO, seal.registration(REPO, a.round))
+               if a.round == seal.CORRECTED_ROUND else None)
+    if amended:
+        if not a.check:
+            raise seal.SealError("a classifier amendment retains the original seal")
+        judge_proof.check_receipt(REPO, p)
+        print("seal: ok")
+        return 0
     if a.check:
         problems = seal.check(root, shared_dir=shared)
-        if not problems and p["schema"] == seal.REGISTRATION_V2:
+        if not problems and p["schema"] in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
             judge_proof.check_receipt(REPO, p)
         for pr in problems:
             print(pr)
@@ -117,6 +127,12 @@ def cmd_seal(a):
             raise seal.SealError("measured tree differs from the registered commit")
         judge.load_texts(root, p["judge"])
         judge_proof.check_receipt(REPO, p)
+        if p["schema"] == seal.REGISTRATION_V3:
+            proof_path = f"{seal.round_path(a.round)}/{seal.PROOF_RECEIPT}"
+            try:
+                gitutil.committed_clean(REPO, proof_path)
+            except gitutil.NotCommitted as error:
+                raise seal.SealError("commit the passing proof receipt before sealing") from error
     m = seal.build(root, a.date, shared_dir=shared)
     seal.write_manifest(root, m)
     print(f"sealed {len(m['files'])} files")
@@ -125,6 +141,8 @@ def cmd_seal(a):
 def batch(a, **kw):
     refuse_incomplete(a.round)
     p = prereg(a.round, live=True)
+    kw.setdefault("release_authority", getattr(a, "release_authority", None))
+    kw.setdefault("subscription", getattr(a, "subscription", None))
     return driver.Batch(repo=REPO, round_id=a.round, bench_root=a.bench_root,
                         history=a.history, prereg=p,
                         truth=truths(p), devscout=getattr(a, "devscout", None), **kw)
@@ -168,10 +186,13 @@ def cmd_judge_proof(a):
     if not seal.enforced(a.round):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     p = prereg(a.round, live=True)
-    if p["schema"] != seal.REGISTRATION_V2:
+    if a.round == seal.CORRECTED_ROUND and seal.CORRECTION in seal.registration(REPO, a.round):
+        raise driver.DriverError("the classifier correction permits only judging")
+    if p["schema"] not in (seal.REGISTRATION_V2, seal.REGISTRATION_V3):
         raise driver.DriverError("only a round with registered judge texts has a judge proof")
     return judge_proof.command(REPO, p, a.bench_root, a.history, max_sessions=a.max_sessions, max_price=a.max_price,
-                               status=a.status)
+                               status=a.status, release_authority=getattr(a, "release_authority", None),
+                               subscription=getattr(a, "subscription", None), packet_root=getattr(a, "packet_root", None))
 
 
 def cmd_status(a):
@@ -189,11 +210,17 @@ def cmd_status(a):
         if authority.get("round") != a.round or authority.get("seal") != commit:
             raise driver.DriverError("the runtime folder belongs to another round or seal")
     rows = record.load_round(REPO / "bench" / "results" / a.round / "lanes")
+    if a.round == seal.CORRECTED_ROUND and seal.CORRECTION in seal.registration(REPO, a.round):
+        rows = _read_scoring_records(_scoring_batch(a.round, a.bench_root))
     groups = [driver._read_attempts(root / "judge" / t, authority) for t in p["tickets"]]
     valid = [any(item.get("valid") for item in attempts) for attempts in groups]
     final = sum(row["state"] in ("completed", "stopped") for row in rows.values())
     print(f"round {a.round}: seal {commit[:12]} ok; {final}/{len(p['lane_order'])} lanes final; "
           f"{sum(valid)}/{len(valid)} judge groups valid")
+    release_authority = getattr(a, "release_authority", None)
+    if p["schema"] == seal.REGISTRATION_V3 and authority and release_authority:
+        ledger = spend.Ledger(a.bench_root, a.round, authority["release"], release_authority)
+        print("Estimated list price and counted sessions:", json.dumps(ledger.status(), sort_keys=True))
     if final != len(rows):
         raise driver.Unresolved("a lane used its attempts without a result")
     if any(not ok and driver.counted_attempts(attempts) >= p["judge"]["attempts_max"]
@@ -204,7 +231,7 @@ def cmd_status(a):
 
 
 def packet_inputs(b):
-    recs = driver.complete_records(b.prereg, record.load_round(b.records_dir))
+    recs = _read_scoring_records(b) if b.correction else driver.complete_records(b.prereg, record.load_round(b.records_dir))
     return judge.round_packets(b.prereg, recs, b.lanes_root, SEAL_DIR,
                                reply=b.judge_texts.reply if b.judge_texts else "")
 
@@ -214,7 +241,7 @@ def cmd_judge_batch(a):
     b = batch(a)
 
     def prepare():
-        if b.enforced:
+        if b.enforced and not b.correction:
             _read_scoring_records(b)
         packets, keys = packet_inputs(b)
         kdir = b.judge_root
@@ -302,7 +329,7 @@ def _validated_outputs(b, recs):
 
 
 
-def _check_lane_captures(b, rows):
+def _check_lane_captures(b, rows, *, amended=False):
     fields = ("input", "cache_read", "cache_creation", "context", "output")
     for lane, row in rows.items():
         n = row["attempts"][-1]["n"]
@@ -323,8 +350,9 @@ def _check_lane_captures(b, rows):
                 raise driver.DriverError(f"{lane}: hunk coordinates differ from the capture")
         cwd = b.work_root / driver.opaque(b.seed, lane)
         home = b.sessions_root / driver.opaque(b.seed, f"{lane}#{n}") / "home"
-        expected = driver.lane_integrity(stream, cwd, home, row["arm"],
-                                         conservative=b.enforced)
+        replay = (lambda path: runtime.correction_git_path(b, row, attempt, path)) if amended else None
+        expected = driver.lane_integrity(stream, cwd, home, row["arm"], conservative=b.enforced and not amended,
+                                         release_policy=b.release_round, replay=replay)
         if row["integrity"] != expected:
             raise driver.DriverError(f"{lane}: integrity result differs from the capture")
 
@@ -334,7 +362,8 @@ def _read_scoring_records(b):
         raise driver.DriverError("scoring needs verified smoke")
     plan = driver.lane_plan(b.prereg, b.truth)
     rows = driver.complete_records(b.prereg, runtime.records(b, plan))
-    _check_lane_captures(b, rows)
+    runtime.checked_correction(b, rows)
+    _check_lane_captures(b, rows, amended=bool(b.correction))
     driver.check_classifier_rule(b.prereg, rows)
     return rows
 
@@ -345,7 +374,10 @@ def cmd_unblind(a):
     if seal.enforced(a.round):
         b = _scoring_batch(a.round, a.bench_root)
         with runtime.lock(b.round_root):
-            out = _validated_outputs(b, _read_scoring_records(b))
+            rows = _read_scoring_records(b)
+            out = _validated_outputs(b, rows)
+            if b.correction:
+                runtime.write(b.records_dir.parent / seal.CORRECTION_RECEIPT, runtime.checked_correction(b, rows))
             runtime.write(b.records_dir.parent / "judge.json", out)
     else:
         _unblind_historical(a)
@@ -403,6 +435,11 @@ def _committed_headline(round_id, rdir):
     sealed = seal.require_sealed(REPO, seal.round_path(round_id), shared_dir_rel=driver.SEAL_DIR)
     recs = driver.complete_records(p, record.load_round(rdir / "lanes"))
     judged = seal.read_json(rdir / "judge.json")
+    if round_id == seal.CORRECTED_ROUND and (amended := seal.classifier_amendment(REPO, seal.registration(REPO, round_id))):
+        path = rdir / seal.CORRECTION_RECEIPT
+        for committed in (path, rdir / "lanes", rdir / "judge.json"):
+            gitutil.committed_clean(REPO, committed.relative_to(REPO).as_posix())
+        runtime.check_correction_public(amended, rdir / "lanes", recs, seal.read_json(path))
     driver.check_classifier_rule(p, recs)
     if set(recs) != set(p["lane_order"]) or {row.get("authority") for row in recs.values()} != {judged.get("authority")}:
         raise driver.DriverError("lane records and verdicts do not belong to one runtime of this round")
@@ -446,7 +483,7 @@ def _at_least(kind, least):
     return number
 
 
-def main(argv=None):
+def main(argv=None, *, release_authority=None, subscription=None, packet_root=None):
     ap = argparse.ArgumentParser(prog="python3 -m lanes")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("admit-check")
@@ -491,6 +528,9 @@ def main(argv=None):
     s.add_argument("--bench-root", default=os.environ.get("DEVSCOUT_BENCH_ROOT"))
     s.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
+    a.release_authority = release_authority
+    a.subscription = subscription
+    a.packet_root = packet_root
     for need in ("bench_root", "history"):
         if a.cmd == "headline":
             continue
@@ -504,8 +544,11 @@ def main(argv=None):
     except driver.DriverError as e:
         print(f"lanes {a.cmd}: {e}", file=sys.stderr)
         return e.exit_code
+    except spend.Exhausted as e:
+        print(f"lanes {a.cmd}: {e}", file=sys.stderr)
+        return 1
     except (seal.SealError, headline.HeadlineError, judge.JudgeError,
-            admission.AdmissionError, tickets.TicketError, prompts.PromptError, ValueError, OSError) as e:
+            admission.AdmissionError, tickets.TicketError, prompts.PromptError, HostAdmissionError, ValueError, OSError) as e:
         print(f"lanes {a.cmd}: {e}", file=sys.stderr)
         return 2
 

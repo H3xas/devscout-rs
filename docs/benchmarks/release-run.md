@@ -24,10 +24,21 @@ Predictions come first, and each harness refuses to measure until they are commi
    `Benchmark contact:` line with the project mailbox and a relative link to the
    [contact policy](contact.md), plus a `## Corrections` section with a dated
    entry for the added publication metadata. `<round>` is `<registration date>-<version>`.
-4. **Measure the grid.** `python3 -m grid setup` and `python3 -m grid run` per arm, then
+   Release-mode grid and TypeScript parity registrations use the same archived release build.
+   Freeze the grid oracle and report skeleton, and retain the TypeScript templates, sealed truth
+   and historical control. Complete the synthetic rehearsal and verify the peer and service pins
+   before admitting the timed window.
+4. **Measure the grid.** Hold the shared benchmark-host lease from setup through capture and
+   round-owned service teardown. Use a quiet host, with loopback service access confined to
+   the vector arm. The operator owns service start and stop. `python3 -m grid setup` and `python3 -m grid run` per arm, then
    `python3 -m grid continuity` (the text grader must reproduce the previous run's cells before
    anything new is graded), `python3 -m grid grade`, `python3 -m grid render` and
    `python3 -m grid check`. The `vector` arm needs its vector store and embedding server running.
+   Run the Nx parity arms under the same lease with a fresh origin-free clone per arm and the
+   [frozen Nx command templates](../../bench/truth/typescript/templates.tsv). The API
+   `ts_parity.run_arm(..., registration=..., build_receipt=..., admission=...)` requires the
+   live lease, matching binaries and committed registration. Record the end of capture, the
+   lease release and the disposition of the local services before the lanes start.
 5. **Register, prove and seal the lanes.** The sealed tickets and prompts in
    `bench/truth/agent-outcome/` are reused. In `bench/truth/agent-outcome-rounds/<round>/`, write
    `preregistration.json` and its Markdown twin (predictions as predicates, the falsification
@@ -45,6 +56,9 @@ Predictions come first, and each harness refuses to measure until they are commi
      passing proof. Smoke needs the signed seal.
    - From the proof until the headline check passes, do not edit a module in `bench/lanes/`. An edit
      needs a new proof.
+   - The [0.11.0 registration](../../bench/truth/agent-outcome-rounds/2026-12-20-0.11.0/preregistration.md)
+     uses the subscription operator entry points. Run the same-pin peer comparison first.
+     The reviewed proof uses a disposable profile and precedes the committed seal.
 6. **Run the lanes.** The operator runs `python3 -m lanes batch` (44 lanes, at most five wide;
    re-running resumes), then `python3 -m lanes judge-batch`. Both start model sessions and need a
    credential in the environment. The batch runs the smoke gate before any ticket lane when
@@ -53,6 +67,9 @@ Predictions come first, and each harness refuses to measure until they are commi
    `python3 -m lanes status --round <round>` prints the seal, the final lanes and the valid judge
    groups. Exit code 0 is done, 3 is a pause at an account limit that the same command resumes, 1 is an
    outcome that needs a decision, and 2 is a refusal.
+   The registered 0.11.0 operator command runs smoke, lanes and judges serially under one host
+   admission. A subscription pause preserves completed work and resumes with the same receipt
+   ledger and a fresh profile for each session.
 7. **Headline.** Verify the final lane and blind judge receipts. Run `python3 -m lanes unblind`
    and `python3 -m lanes headline --doc <results>` with the same `--round` and `--bench-root`,
    then repeat the headline command with `--check`. The check reads committed files only and needs no
@@ -68,6 +85,28 @@ Predictions come first, and each harness refuses to measure until they are commi
 command, the 44 lanes in registered order with each session's command line and the names (never
 the values) of its environment, and the exact batch and judge commands. To preview the plan
 against the 0.11.0 release line, run `python3 -m lanes plan --round <round> --tree release/0.11.0`.
+
+## Check the 0.11.0 peer reports
+
+The [MassTransit grid](results/2026-12-20-masstransit-peer-grid-0.11.0.md) links the pinned
+commands and setup. The [Nx report](results/2026-12-20-typescript-reference-parity-0.11.0.md)
+retains the historical control, both truth sets and the thresholds. From `bench/` the committed
+summaries reproduce both reports without running the peers.
+
+```sh
+python3 -B -m grid check --round 2026-12-20-0.11.0 --all-sections \
+  --doc ../docs/benchmarks/results/2026-12-20-masstransit-peer-grid-0.11.0.md
+python3 -B ts_parity_report.py release truth/typescript \
+  results/2026-12-20-0.11.0/parity-registration.json \
+  results/2026-12-20-0.11.0/parity-score.json \
+  ../docs/benchmarks/results/2026-12-20-typescript-reference-parity-0.11.0.md \
+  2026-12-20 --check
+```
+
+Given the three retained capture directories, rerun `ts_parity.py score-release` with the
+registration, truth directory, corpus root and output JSON, followed by
+`devscout-base=<capture-dir> devscout-head=<capture-dir> crg=<capture-dir>`. The scorer verifies
+the recorded calls and stream digests before using them.
 
 ## Two kinds of round check
 

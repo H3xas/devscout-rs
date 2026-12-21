@@ -24,6 +24,10 @@ SHARED_DIR = "bench/truth/agent-outcome"
 SOURCE_DIR = "bench/lanes"
 REGISTRATION_V1 = "agent-outcome-prereg/1"
 REGISTRATION_V2 = "agent-outcome-prereg/2"
+REGISTRATION_V3 = "agent-outcome-prereg/3"
+SUBSCRIPTION = "subscription token"
+BUILD_INPUTS = ("src", "Cargo.toml", "Cargo.lock", "build.rs")
+HOST_SOURCE = "bench/benchmark_host.py"
 JUDGE_TEXTS = ("judge-system.md", "judge-reply.md")
 PROOF_RECEIPT = "judge-proof.json"
 CLASSIFIER_RULES = ("exclude", "stop")
@@ -114,6 +118,10 @@ def check(seal_dir, *, shared_dir=None):
 
 
 def require_sealed(repo, seal_dir_rel, *, shared_dir_rel=None):
+    if seal_dir_rel == round_path(CORRECTED_ROUND):
+        p = registration(repo, CORRECTED_ROUND)
+        if amended := classifier_amendment(repo, p):
+            return amended['seal']
     shared = Path(repo) / shared_dir_rel if shared_dir_rel else None
     problems = check(Path(repo) / seal_dir_rel, shared_dir=shared)
     if problems:
@@ -165,6 +173,17 @@ def sources(repo):
     return out
 
 
+def build_sources(repo):
+    path = Path(repo) / HOST_SOURCE
+    if path.is_symlink():
+        raise SealError("shared harness source is a symbolic link")
+    return {HOST_SOURCE: hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def release_version(p):
+    return p["tree"]["ref"].rsplit("/", 1)[-1]
+
+
 def is_digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
@@ -191,7 +210,8 @@ def _registration_problems(p, round_id):
     digests = policy_.get("sources")
     checks = {
         "round": p.get("round") == round_id,
-        "schema": p.get("schema") == (REGISTRATION_V1 if round_id == ENFORCED_ROUND else REGISTRATION_V2),
+        "schema": p.get("schema") in ((REGISTRATION_V1,) if round_id == ENFORCED_ROUND
+                                      else (REGISTRATION_V2, REGISTRATION_V3)),
         "model, effort or CLI version": all(_text(p.get(k)) for k in ("model", "effort", "cli_version")),
         "measured tree": _text(tree.get("ref")) and re.fullmatch(r"[0-9a-f]{40}", str(tree.get("commit"))),
         "tickets, arms or lane order": all(_names(p.get(k)) for k in ("tickets", "arms", "lane_order")),
@@ -208,13 +228,27 @@ def _registration_problems(p, round_id):
                         and isinstance(digests, dict) and set(digests) >= set(POLICY_SOURCES)
                         and all(name.startswith(SOURCE_DIR + "/") and is_digest(d) for name, d in digests.items())),
     }
-    if p.get("schema") == REGISTRATION_V2:
+    if p.get("schema") in (REGISTRATION_V2, REGISTRATION_V3):
         checks.update({
             "judge texts": (judge.get("system_text"), judge.get("reply_text")) == JUDGE_TEXTS,
             "judge proof": p.get("judge_proof") == PROOF_RECEIPT,
             "classifier rule": p.get("classifier_rule") in CLASSIFIER_RULES,
             "replaced round and reason": (_text(replaces.get("round")) and replaces["round"] != round_id
                                           and _text(replaces.get("reason"))),
+        })
+    if p.get("schema") == REGISTRATION_V3:
+        inputs = tree.get("inputs")
+        helpers = part("build_sources")
+        checks.update({
+            "authentication": p.get("auth") == SUBSCRIPTION,
+            "release ref": re.fullmatch(r"refs/heads/release/[0-9]+\.[0-9]+\.[0-9]+", str(tree.get("ref"))),
+            "build inputs": (isinstance(inputs, dict) and set(inputs) == set(BUILD_INPUTS)
+                             and all(re.fullmatch(r"[0-9a-f]{40}", str(oid)) for oid in inputs.values())),
+            "binary identities": (is_digest(tree.get("binary_sha256")) and is_digest(p.get("cli_sha256"))
+                                  and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(p.get("cli_version")))),
+            "serial caps": (p.get("parallel") == 1 and p.get("attempts_max") == judge.get("attempts_max") == 2),
+            "classifier stop": p.get("classifier_rule") == "stop",
+            "shared harness sources": set(helpers) == {HOST_SOURCE} and is_digest(helpers[HOST_SOURCE]),
         })
     return [name for name, ok in checks.items() if not ok]
 
@@ -232,7 +266,7 @@ def _differing(registered, actual):
 
 def _covered(p, digests):
     """Version 1 of the registration sealed the launch modules only; version 2 seals every lane module."""
-    return digests if p["schema"] == REGISTRATION_V2 else {k: v for k, v in digests.items() if k in POLICY_SOURCES}
+    return digests if p["schema"] != REGISTRATION_V1 else {k: v for k, v in digests.items() if k in POLICY_SOURCES}
 
 
 def _matches_working_tree(repo, p):
@@ -242,6 +276,8 @@ def _matches_working_tree(repo, p):
         raise SealError("registered tool policy or arm roster differs from the implementation")
     if changed := _differing(p["tool_policy"]["sources"], _covered(p, sources(repo))):
         raise SealError("sealed sources differ in the working tree: " + ", ".join(changed))
+    if p["schema"] == REGISTRATION_V3 and build_sources(repo) != p["build_sources"]:
+        raise SealError("registered shared harness differs from the working tree")
     others = [Path(repo) / SHARED_DIR / "preregistration-0.8.0.json"]
     others += [folder / "preregistration.json" for folder in (Path(repo) / round_path(p["round"])).parent.iterdir()
                if folder.name != p["round"]]
@@ -256,8 +292,11 @@ def live(repo, round_id):
     if stale := sorted(name for name in os.environ if name.startswith("BENCH_CONTINUATION")):
         raise SealError("a round takes no continuation authorization: unset " + ", ".join(stale))
     p = registration(repo, round_id)
+    if amended := classifier_amendment(repo, p, working=True):
+        return amended['prereg']
     _matches_working_tree(repo, p)
-    specs = [f":(literal){name}" for name in p["tool_policy"]["sources"]]
+    names = p["tool_policy"]["sources"].keys() | p.get("build_sources", {}).keys()
+    specs = [f":(literal){name}" for name in sorted(names)]
     try:
         changed = gitutil._git(repo, "status", "--porcelain", "--untracked-files=all", "--", *specs)
         tracked = gitutil._git(repo, "ls-files", "--", *specs).splitlines()
@@ -272,6 +311,8 @@ def recorded(repo, round_id):
     """The registration, when it names the sources of the round's own seal commit. Later source edits do
     not change the answer. Before the seal is committed, the working tree takes the place of that commit."""
     p = registration(repo, round_id)
+    if amended := classifier_amendment(repo, p):
+        return amended['prereg']
     folder = round_path(round_id)
     if not _blob(repo, "HEAD", f"{folder}/{MANIFEST}"):
         _matches_working_tree(repo, p)
@@ -285,6 +326,10 @@ def recorded(repo, round_id):
               for name in listed if name.endswith(".py")}
     if changed := _differing(p["tool_policy"]["sources"], _covered(p, actual)):
         raise SealError(f"registered sources differ from seal commit {commit[:12]}: " + ", ".join(changed))
+    if p["schema"] == REGISTRATION_V3:
+        host = _blob(repo, commit, HOST_SOURCE)
+        if host is None or hashlib.sha256(host).hexdigest() != p["build_sources"][HOST_SOURCE]:
+            raise SealError("registered shared harness differs from the seal commit")
     return p
 
 
@@ -312,3 +357,101 @@ def lane_starts_after(seal_epoch, records):
         if not epochs or any(e is None or e <= seal_epoch for e in epochs):
             bad.append(r.get("lane"))
     return bad
+
+# The post-run declaration names a second authority while launch and chronology stay sealed.
+CORRECTION = "classifier_amendment"
+CORRECTED_ROUND = "2026-12-20-0.11.0"
+CORRECTED_SEAL = "fa57c9960fffb5f49ce8cd3cda76a4afed0da7d1"
+CORRECTED_REGISTRATION = "7e2ce69de2067c10498d2e3700e811a2b592cebaaafd47e3e2647bab06f5dd1c"
+CORRECTED_MANIFEST = "70252bab4daf7804a4bf66cc9925296189d6d93e77287334762487a206ba4f60"
+CORRECTED_LANES = ("G4-index-1", "G4-index-4")
+CORRECTION_RECEIPT = "classifier-amendment.json"
+CORRECTION_SOURCES = {f"bench/lanes/{name}.py" for name in (
+    "shell", "integrity", "runtime", "seal", "driver", "__main__", "judge_proof")}
+CORRECTION_DISCLOSURE = ("After the 44 lanes ran, a classifier correction on 2026-12-21 covered two "
+                         "literal-list shell loops and a chained Git diff with --stat and a literal file operand. "
+                         "Three genuine guard denials were retained, two fallback flags cleared, and no lanes were rerun.")
+CORRECTION_NOTE = "\n## Post-run classifier correction\n\n" + CORRECTION_DISCLOSURE + "\n"
+
+
+def _require_correction(ok, message):
+    if not ok:
+        raise SealError(message)
+
+
+def classifier_amendment(repo, p, *, working=False):
+    """Return original registration, original seal and independent committed correction."""
+    amendment = p.get(CORRECTION)
+    if CORRECTION not in p:
+        return None
+    _require_correction(p.get("round") == CORRECTED_ROUND and isinstance(amendment, dict),
+                        "classifier amendment is outside its registered round")
+    folder = round_path(p["round"])
+    reg, md = f"{folder}/preregistration.json", f"{folder}/preregistration.md"
+    manifest_path = f"{folder}/{MANIFEST}"
+    base = CORRECTED_SEAL
+    try:
+        submitted = gitutil.committed_clean(repo, reg)["commit"]
+        gitutil.committed_clean(repo, folder)
+        gitutil.committed_clean(repo, SHARED_DIR)
+        original = gitutil.committed_clean(repo, manifest_path)
+        _require_correction(original["commit"] == base and
+                            gitutil._git(repo, "rev-list", "--parents", "-n", "1", submitted).split() == [submitted, base],
+                            "classifier amendment is not a direct child of the original seal")
+        signer = gitutil._git(repo, "log", "-1", "--format=%an <%ae>", submitted).strip()
+        trailers = gitutil._git(repo, "log", "-1", "--format=%(trailers:key=Signed-off-by,valueonly)", submitted).splitlines()
+        _require_correction(signer in trailers, "classifier amendment lacks its sign-off")
+        paths = set(gitutil._git(repo, "diff", "--name-only", base, submitted).splitlines())
+        _require_correction(paths - {reg, md} - CORRECTION_SOURCES <= {
+            "bench/lanes/tests/test_integrity.py", "bench/lanes/tests/test_judge_proof.py",
+            "bench/lanes/tests/test_seal.py"},
+            "classifier amendment changes frozen paths")
+        changed = paths & CORRECTION_SOURCES
+        _require_correction(paths >= {reg, md} and changed >= {"bench/lanes/shell.py", "bench/lanes/integrity.py"},
+                            "classifier amendment is missing its declared paths")
+        old_bytes, manifest_bytes = _blob(repo, base, reg), _blob(repo, base, manifest_path)
+        _require_correction(old_bytes is not None and hashlib.sha256(old_bytes).hexdigest() == CORRECTED_REGISTRATION
+                            and manifest_bytes is not None and hashlib.sha256(manifest_bytes).hexdigest() == CORRECTED_MANIFEST,
+                            "original classifier seal or registration digest differs")
+        old, manifest = json.loads(old_bytes), json.loads(manifest_bytes)
+        expected = {"schema": "agent-outcome-classifier-amendment/1", "date": "2026-12-21", "round": CORRECTED_ROUND,
+                    "seal": base, "registration_sha256": CORRECTED_REGISTRATION, "manifest_sha256": CORRECTED_MANIFEST,
+                    "original_records_sha256": amendment.get("original_records_sha256"),
+                    "lanes": list(CORRECTED_LANES), "denials_retained": 3, "lane_reruns": 0,
+                    "disclosure": CORRECTION_DISCLOSURE,
+                    "sources": {name: hashlib.sha256(_blob(repo, submitted, name)).hexdigest() for name in sorted(changed)}}
+        _require_correction(amendment == expected and is_digest(expected["original_records_sha256"])
+                            and type(amendment["lane_reruns"]) is int and type(amendment["denials_retained"]) is int
+                            and {key: value for key, value in p.items() if key != CORRECTION} == old
+                            and old["classifier_rule"] == "stop", "classifier declaration differs from the signed delta")
+        _require_correction(_blob(repo, submitted, md) == _blob(repo, base, md) + CORRECTION_NOTE.encode(),
+                            "classifier disclosure changes the original predictions")
+        sealed = manifest["files"]
+        actual = _files(Path(repo) / folder)
+        _require_correction(actual.keys() == sealed.keys() and all(
+            hashlib.sha256(_blob(repo, base, f"{folder}/{name}")).hexdigest() == value
+            and (name in {"preregistration.json", "preregistration.md"} or actual[name] == value)
+            for name, value in sealed.items()), "original proof or sealed inputs differ")
+        _require_correction(not check(Path(repo) / SHARED_DIR) and
+                            hashlib.sha256((Path(repo) / SHARED_DIR / MANIFEST).read_bytes()).hexdigest() ==
+                            manifest["shared_manifest_sha256"], "shared classifier seal differs")
+        original_sources = old["tool_policy"]["sources"]
+        _require_correction(all(hashlib.sha256(_blob(repo, base, name)).hexdigest() == value
+                                for name, value in (original_sources | old["build_sources"]).items()),
+                            "original classifier source differs from the seal")
+        if working:
+            _matches_working_tree(repo, dict(old, tool_policy=dict(old["tool_policy"],
+                                  sources=original_sources | expected["sources"])))
+            for name in sorted(original_sources.keys() | old["build_sources"].keys()):
+                gitutil.committed_clean(repo, name)
+    except (OSError, KeyError, TypeError, ValueError, gitutil.NotCommitted) as error:
+        raise SealError("classifier correction authority cannot be verified") from error
+    return {"declaration": expected, "activation": submitted, "seal": original, "prereg": old,
+            "registration": gitutil._git(repo, "log", "-1", "--format=%H", base, "--", reg).strip(),
+            "predictions_sha256": hashlib.sha256(_blob(repo, base, md)).hexdigest()}
+
+
+def original_registration_digest(repo, p):
+    if p["round"] == CORRECTED_ROUND and (amended := classifier_amendment(repo, registration(repo, p["round"]))):
+        return amended["declaration"]["registration_sha256"]
+    return hashlib.sha256((Path(repo) / round_path(p["round"]) / "preregistration.json").read_bytes()).hexdigest()

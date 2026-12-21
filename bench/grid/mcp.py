@@ -50,15 +50,22 @@ def _utc():
 
 
 class Client:
-    def __init__(self, argv, env, cwd, stderr_path, timeout=120.0):
+    def __init__(self, argv, env, cwd, stderr_path, timeout=120.0, pass_fds=(), check=None):
         self.argv, self.timeout = list(argv), timeout
+        self.check = check
         self.transcript = []
         self._next_id = 1
         self._lines = queue.Queue()
         self._stderr = open(stderr_path, "ab")
         self._lock = threading.Lock()
-        self.proc = subprocess.Popen(self.argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=self._stderr, bufsize=0)
+        try:
+            if self.check:
+                self.check()
+            self.proc = subprocess.Popen(self.argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=self._stderr, bufsize=0, pass_fds=pass_fds)
+        except BaseException:
+            self._stderr.close()
+            raise
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -130,6 +137,8 @@ class Client:
                 return tools
 
     def call(self, name, arguments, timeout=None):
+        if self.check:
+            self.check()
         t0 = time.perf_counter()
         res = self._request("tools/call", {"name": name, "arguments": arguments}, timeout=timeout)
         ms = (time.perf_counter() - t0) * 1000

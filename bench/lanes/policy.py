@@ -67,10 +67,12 @@ def validate_install(session):
             raise PolicyError(f'session policy file {name} differs')
 
 
-def hook(session, arm, clone):
+def hook(session, arm, clone, *, match_refusals=False):
     main = session / 'guard' / 'lanes' / 'policy.py'
     command = shlex.join([str(Path(sys.executable).absolute()), '-I', '-c', _RUNNER,
                           str(CHECK_TIMEOUT), str(main), arm, str(clone.resolve()), str(session / 'bin')])
+    if match_refusals:
+        command += ' --match-refusals'
     return {'PreToolUse': [{'hooks': [{'type': 'command', 'command': command + ' || exit 2',
                                       'timeout': HOOK_TIMEOUT}]}]}
 
@@ -185,11 +187,18 @@ def evaluate(event, arm, clone, binaries):
 
 
 def main(argv):
-    arm, clone, binaries = argv
+    arm, clone, binaries, *mode = argv
+    event = None
     try:
-        updated = evaluate(json.load(sys.stdin), arm, Path(clone), Path(binaries))
+        event = json.load(sys.stdin)
+        updated = evaluate(event, arm, Path(clone), Path(binaries))
     except (ValueError, KeyError, TypeError, OSError, RuntimeError) as error:
-        result = {'permissionDecision': 'deny', 'permissionDecisionReason': str(error)}
+        reason = str(error)
+        if mode == ['--match-refusals'] and isinstance(event, dict) and event.get('tool_name') == 'Bash':
+            data, call_id = event.get('tool_input'), event.get('tool_use_id')
+            if isinstance(call_id, str) and call_id and isinstance(data, dict):
+                reason = f'{integrity.guard_refusal(call_id, data.get("command"))} {reason}'
+        result = {'permissionDecision': 'deny', 'permissionDecisionReason': reason}
     else:
         result = {'permissionDecision': 'allow'}
         if updated is not None:

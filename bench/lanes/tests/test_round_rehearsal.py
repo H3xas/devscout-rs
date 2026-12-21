@@ -1,11 +1,16 @@
+import contextlib
+import io
 import json
+import os
 import re
 import signal
 import time
 import unittest
+from unittest.mock import patch
 
-from lanes import judge_proof
-from lanes.tests.round_repo import ROUND, RoundRepo, sha
+import benchmark_host
+from lanes import __main__ as cli, driver, judge_proof, runtime, seal, spend
+from lanes.tests.round_repo import CLI, ROUND, RoundRepo, git, sha
 
 
 class RehearsalTests(unittest.TestCase):
@@ -155,6 +160,118 @@ class RehearsalTests(unittest.TestCase):
         receipt = self.r.folder / judge_proof.RECEIPT
         receipt.write_text(receipt.read_text().replace('"cli_sha256": "', '"cli_sha256": "0', 1))
         self.run_lanes("batch", code=2)
+
+
+class ReleaseRehearsalTests(unittest.TestCase):
+    def setUp(self):
+        self.r = RoundRepo(rule="stop")
+        self.addCleanup(self.r.close)
+        (self.r.repo / "src").mkdir()
+        (self.r.repo / "src" / "example").write_text("fixture")
+        for name in seal.BUILD_INPUTS[1:]:
+            (self.r.repo / name).write_text("fixture")
+        commit = self.r.commit("prepare a fixture release")
+        ref = "refs/heads/release/9.9.9"
+        git(self.r.repo, "update-ref", ref, commit)
+        inputs = {path: git(self.r.repo, "rev-parse", f"{commit}:{path}").strip() for path in seal.BUILD_INPUTS}
+        builds = self.r.bench_root / "releases" / commit
+        builds.mkdir(parents=True)
+        self.binary = builds / "devscout"
+        self.binary.write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "devscout 9.9.9"; fi\n')
+        self.binary.chmod(0o700)
+        self.build_receipt = builds / "build.json"
+        self.r.write(self.build_receipt, {
+            "schema": "agent-outcome-build/1", "commit": commit, "version": "9.9.9",
+            "inputs": inputs, "sha256": sha(self.binary), "binary": str(self.binary)})
+        self.pinned = self.r.bench_root / "toolchain" / CLI / "claude.app" / "Contents" / "MacOS" / "claude"
+        self.pinned.parent.mkdir(parents=True)
+        stand_in = (self.r.bin / "claude").read_text().replace(
+            "here = Path(__file__).resolve().parent", f"here = Path({str(self.r.bin)!r})")
+        self.pinned.write_text(stand_in)
+        self.pinned.chmod(0o700)
+        self.r.register(schema=seal.REGISTRATION_V3, parallel=1, attempts_max=2, auth=seal.SUBSCRIPTION,
+                        cli_sha256=sha(self.pinned), build_sources=seal.build_sources(self.r.repo),
+                        judge=dict(self.r.registration()["judge"], attempts_max=2),
+                        tree={"ref": ref, "commit": commit, "inputs": inputs, "binary_sha256": sha(self.binary)})
+        (self.r.folder / "preregistration.md").write_text("# Fixture predictions\n")
+        self.r.commit("register the fixture release round")
+        self.lease = benchmark_host.acquire(path=self.r.base / "host" / "lock")
+        self.addCleanup(benchmark_host.release, self.lease)
+        self.authority = spend.Authority(self.lease, spend.Limits("12.00", "28.00", "40.00", "2.00", "4.00", 20))
+        self.subscription = driver.subscription_status(self.pinned, "inert-fixture-value")
+
+    def command(self, name, *more, code=0, admitted=True):
+        if name == "judge-proof":
+            more = ("--max-sessions", "20", "--max-price", "12.00", *more)
+        args = self.r.arguments(name, *more)[3:]
+        if "--devscout" in args:
+            args[args.index("--devscout") + 1] = str(self.binary)
+        captured = io.StringIO()
+        with patch.multiple(cli, REPO=self.r.repo, SEAL_DIR=self.r.repo / seal.SHARED_DIR), patch.dict(
+                os.environ, self.r.environment(credential=False), clear=True), contextlib.redirect_stdout(captured), (
+                contextlib.redirect_stderr(captured)):
+            result = cli.main(args, release_authority=self.authority if admitted else None,
+                              subscription=self.subscription if admitted else None)
+        self.assertEqual(result, code, captured.getvalue())
+        return captured.getvalue()
+
+    def test_release_round_serial_resume_uses_one_proof_and_spend_authority(self):
+        self.command("judge-proof", "--status")
+        self.command("judge-proof", admitted=False, code=2)
+        self.command("seal", "--date", "2030-01-02", code=2)
+        self.assertEqual(self.r.calls(), [])
+        self.r.act({"control-G4": ["limit"], "smoke-none": ["limit"], "G1-index": ["limit@0.07"],
+                    "judge-G1": ["limit", "markup"]})
+        self.command("judge-proof", code=3)
+        self.assertIn("16 sessions counted; passed", self.command("judge-proof"))
+        proof_calls = len(self.r.calls())
+        self.command("judge-proof")
+        self.assertEqual(len(self.r.calls()), proof_calls)
+        self.assertIn("commit the passing proof", self.command("seal", "--date", "2030-01-02", code=2))
+        self.r.commit("record the fixture proof")
+        self.command("seal", "--date", "2030-01-02")
+        committed = self.r.commit("seal the fixture round")
+        while time.time() < int(git(self.r.repo, "show", "-s", "--format=%ct", committed)) + 1:
+            time.sleep(0.05)
+        self.command("seal", "--check")
+        self.command("batch", code=3)
+        self.command("batch", code=3)
+        self.command("batch")
+        self.assertEqual(self.r.calls("smoke-index"), ["smoke-index.1"])
+        self.command("judge-batch", code=3)
+        self.command("judge-batch")
+        self.assertIn("44/44 lanes final; 4/4 judge groups valid", self.command("status"))
+        self.command("unblind")
+        args = ("--bench-root", str(self.r.bench_root), "--doc", str(self.r.doc))
+        self.command("headline", *args)
+        self.command("headline", *args, "--check")
+        ledger = runtime.read(self.r.bench_root / "spend" / ROUND / "ledger.json")
+        entries = list(ledger["entries"].values())
+        pauses = [row for row in entries if row["terminal"]["account_limit"]]
+        self.assertEqual(len(pauses), 4)
+        self.assertEqual(len(entries), 71)
+        self.assertEqual(sorted(row["terminal"]["price"] for row in pauses), ["0", "0", "0", "0.07"])
+
+    def test_release_preflight_refuses_changed_build_and_cli_before_model_launch(self):
+        registered = seal.registration(self.r.repo, ROUND)
+        alternate = driver.Batch(self.r.repo, ROUND, self.r.bench_root, self.r.history, registered, {},
+                                 claude=str(self.r.bin / "claude"), release_authority=self.authority)
+        with self.assertRaisesRegex(seal.SealError, "CLI path"):
+            driver.release_gate(alternate)
+        saved = self.build_receipt.read_text()
+        self.build_receipt.write_text(saved.replace(registered["tree"]["commit"], "0" * 40))
+        self.assertIn("build receipt", self.command("judge-proof", code=2))
+        self.build_receipt.write_text(saved)
+        pin = self.pinned.read_text()
+        self.pinned.write_text(pin + "\n")
+        self.assertIn("CLI digest", self.command("judge-proof", code=2))
+        self.pinned.write_text(pin.replace(f"print(\"{CLI} (stand-in)\")", 'print("0.0.0 (stand-in)")'))
+        self.r.register(**dict(registered, cli_sha256=sha(self.pinned)))
+        self.r.commit("register a fixture with a version mismatch")
+        self.assertIn("CLI version", self.command("judge-proof", code=2))
+        git(self.r.repo, "update-ref", registered["tree"]["ref"], "HEAD")
+        self.assertIn("release commit", self.command("judge-proof", code=2))
+        self.assertEqual(self.r.calls(), [])
 
 
 if __name__ == "__main__":

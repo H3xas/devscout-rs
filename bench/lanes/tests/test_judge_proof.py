@@ -1,11 +1,17 @@
 import copy
+import contextlib
+import io
 import json
 import shutil
 import signal
+import tempfile
 import time
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from lanes import judge_proof, seal
+from lanes import __main__ as cli, judge_proof, runtime, seal
 from lanes.tests.round_repo import CANDIDATES, ROUND, SOURCE, RoundRepo, git
 
 NEXT_CONTROL = f"next control, packet G4 of round {SOURCE}"
@@ -350,6 +356,124 @@ class JudgeProofTests(unittest.TestCase):
         self.r.commit("seal")
         shutil.rmtree(self.r.bench_root)
         self.assertEqual(self.r.lanes("seal", "--check").returncode, 0)
+
+
+class AmendedProofTests(unittest.TestCase):
+    def setUp(self):
+        self.source = Path(__file__).resolve().parents[3]
+        self.round = judge_proof.AMENDED_ROUND
+        self.p = seal.registration(self.source, self.round)
+        self.registration_bytes = (self.source / seal.round_path(self.round) / "preregistration.json").read_bytes()
+        if seal.CORRECTION in self.p:
+            self.registration_bytes = seal._blob(self.source, self.p[seal.CORRECTION]["seal"],
+                                                f"{seal.round_path(self.round)}/preregistration.json")
+            self.p = json.loads(self.registration_bytes)
+        self.packets = judge_proof.load_packets(self.source, self.round, self.p["tickets"])
+        self.order = judge_proof.Order(self.packets)
+        self.amendment = judge_proof.registered_amendment(self.p, self.order)
+        stamp = {"started_at": "2026-12-21T04:30:00Z", "ended_at": None}
+        self.controls = [dict(row, **stamp, request="control", packet="G4", outcome="complete",
+                              valid=True, markup=False, verdicts=10) for row in self.amendment["controls"]]
+        folder = self.source / seal.round_path(self.round)
+        self.texts = {name: runtime.digest(folder / name) for name in seal.JUDGE_TEXTS}
+        self.repaired = [dict(stamp, slot=slot.name, packet=slot.packet, request="repaired", attempt=1,
+                              stream_sha256=f"{i:064x}", prompt_sha256="f" * 64, outcome="complete",
+                              markup=False, valid=True, verdicts=self.order.candidates[slot.packet], texts=self.texts)
+                         for i, slot in enumerate(self.order.repaired, 1)]
+
+    def assess(self, rows):
+        return judge_proof.assess(rows, self.order, release=True, amendment=self.amendment)
+
+    def test_exact_controls_keep_the_original_stop_and_open_only_the_first_repaired_slot(self):
+        original = judge_proof.assess(self.controls, self.order, release=True)
+        self.assertEqual(original.line(self.round), f"judge proof {self.round}: {self.amendment['original_result']}")
+        self.assertFalse(original.passed or original.todo)
+        amended = self.assess(self.controls)
+        self.assertEqual((amended.counted, [slot.name for slot in amended.todo]), (8, ["repaired-G4-1"]))
+        for rows in (self.controls[:-1], list(reversed(self.controls)), self.controls[:1] + self.controls,
+                     [dict(self.controls[0], attempt=2), *self.controls[1:]],
+                     [dict(self.controls[0], prompt_sha256="a" * 64), *self.controls[1:]],
+                     [dict(self.controls[0], stream_sha256="a" * 64), *self.controls[1:]],
+                     [dict(self.controls[0], valid=False), *self.controls[1:]]):
+            with self.subTest(rows=len(rows)), self.assertRaises(judge_proof.ProofError):
+                self.assess(rows)
+
+    def test_bad_amendment_cannot_select_another_rule(self):
+        p = dict(self.p)
+        p.pop(judge_proof.AMENDMENT)
+        self.assertIsNone(judge_proof.registered_amendment(p, self.order))
+        for value in (None, {}, dict(self.amendment, original_exit=True), dict(self.amendment, cli_version="2.1.339"),
+                      dict(self.amendment, controls=list(reversed(self.amendment["controls"])))):
+            with self.subTest(value=type(value)), self.assertRaises(judge_proof.ProofError):
+                judge_proof.registered_amendment(dict(p, proof_bar_amendment=value), self.order)
+        with self.assertRaises(judge_proof.ProofError):
+            judge_proof.registered_amendment(dict(self.p, round="2026-12-18-0.8.0"), self.order)
+
+    def test_pause_miss_and_exact_repaired_order(self):
+        paused = dict(self.repaired[0], valid=False, outcome="account-limit")
+        prefix = self.controls + [paused]
+        self.assertEqual((self.assess(prefix).counted, self.assess(prefix).todo[0].name), (8, "repaired-G4-1"))
+        passed = self.assess(prefix + [dict(self.repaired[0], attempt=2), *self.repaired[1:]])
+        self.assertTrue(passed.passed)
+        self.assertEqual(passed.counted, 20)
+        for outcome in ("complete", "stopped", "lost"):
+            miss = dict(self.repaired[0], valid=False, outcome=outcome)
+            stopped = self.assess(self.controls + [miss])
+            self.assertEqual(stopped.counted, 9)
+            self.assertFalse(stopped.passed or stopped.todo)
+            with self.assertRaises(judge_proof.ProofError):
+                self.assess(self.controls + [miss, self.repaired[1]])
+        with self.assertRaises(judge_proof.ProofError):
+            self.assess(self.controls + self.repaired[1:])
+        with self.assertRaises(judge_proof.ProofError):
+            self.assess(self.controls + [dict(self.repaired[0], request="control")])
+
+    def test_amended_receipt_is_required_at_seal(self):
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = repo / seal.round_path(self.round)
+        shutil.copytree(self.source / seal.round_path(self.round), folder,
+                        ignore=shutil.ignore_patterns(seal.MANIFEST, seal.PROOF_RECEIPT))
+        (folder / "preregistration.json").write_bytes(self.registration_bytes)
+        shutil.copytree(self.source / seal.SHARED_DIR, repo / seal.SHARED_DIR)
+        git(repo, "init", "-q")
+        git(repo, "config", "user.name", "Fixture")
+        git(repo, "config", "user.email", "fixture@example.invalid")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "Register fixture")
+        proof = judge_proof.Proof.__new__(judge_proof.Proof)
+        proof.repo, proof.folder, proof.p, proof.round_id = repo, folder, self.p, self.round
+        proof.packets, proof.text_digests, proof.amendment = self.packets, self.texts, self.amendment
+        proof.batch = SimpleNamespace(release_round=True)
+        binding = {"cli_sha256": self.p["cli_sha256"], "release": {
+            "registration_sha256": runtime.digest(folder / "preregistration.json")}}
+        rows = self.controls + self.repaired
+        args = SimpleNamespace(round=self.round, check=False, date="2026-12-21")
+        self.enterContext(patch.multiple(cli, REPO=repo, SEAL_DIR=repo / seal.SHARED_DIR))
+        self.enterContext(patch.object(cli, "prereg", return_value=self.p))
+        self.enterContext(patch.object(cli.driver, "resolve_tree", return_value=self.p["tree"]["commit"]))
+        with self.assertRaises((OSError, seal.SealError)):
+            cli.cmd_seal(args)
+        proof._publish(self.assess(rows), rows, binding)
+        path = folder / judge_proof.RECEIPT
+        good = seal.read_json(path)
+        self.assertEqual(good[judge_proof.AMENDMENT], self.amendment)
+        legacy = dict(good)
+        legacy.pop(judge_proof.AMENDMENT)
+        forged = [dict(rows[0], stream_sha256="9" * 64), *rows[1:]]
+        for receipt in (legacy, dict(good, sessions=rows[:-1]), dict(good, sessions=forged),
+                        dict(good, sessions=[*rows[:-1], dict(rows[-1], valid=False)]),
+                        dict(good, proof_bar_amendment=dict(self.amendment, original_exit=True))):
+            RoundRepo.write(path, receipt)
+            with self.assertRaises(judge_proof.ProofError):
+                cli.cmd_seal(args)
+            self.assertFalse((folder / seal.MANIFEST).exists())
+        RoundRepo.write(path, good)
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "Record passing fixture")
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.cmd_seal(args)
+            args.check = True
+            self.assertEqual(cli.cmd_seal(args), 0)
 
 
 if __name__ == "__main__":

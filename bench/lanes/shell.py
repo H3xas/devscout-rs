@@ -88,3 +88,52 @@ def commands(text):
     elif redirects or not parsed or parsed[-1].following not in {';', '\n'}:
         raise ShellError('missing command after shell operator')
     return parsed
+
+
+def replay_commands(text):
+    """Expand a bounded literal-list loop into commands with a static binding."""
+    parsed = commands(text)
+    pending = iter(parsed)
+    for cmd in pending:
+        if cmd.words[0].value != 'for':
+            yield cmd, None
+            continue
+        words = cmd.words
+        if (len(words) < 4 or len(words) > 67 or cmd.redirects or cmd.following not in {';', '\n'}
+                or not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', words[1].raw) or words[2].raw != 'in'
+                or any(word.expands or not word.value or re.search(r'[*?\[\]~{}\\]', word.raw)
+                       for word in words[3:])):
+            raise ShellError('unsupported literal loop list')
+        start = next(pending, None)
+        if not start or start.words[0].raw != 'do' or len(start.words) < 2:
+            raise ShellError('unsupported literal loop body')
+        body = [Command(start.words[1:], start.redirects, start.following)]
+        for item in pending:
+            if item.words[0].raw == 'done':
+                if (len(item.words) != 1 or item.redirects or item.following not in {'', ';', '\n'}
+                        or body[-1].following not in {';', '\n'}):
+                    raise ShellError('unsupported literal loop ending')
+                break
+            body.append(item)
+            if len(body) > 16:
+                raise ShellError('literal loop body exceeds replay bound')
+        else:
+            raise ShellError('literal loop has no ending')
+        if any(item.words[0].value in {'for', 'do', 'done'} for item in body):
+            raise ShellError('nested literal loop')
+        for value in words[3:]:
+            for item in body:
+                yield item, (words[1].value, value.value)
+
+
+def replay_word(word, binding):
+    name, literal = binding
+    pattern = re.compile(r'\$(?:\{' + re.escape(name) + r'\}|' + re.escape(name) + r'(?![\w]))')
+    if ('\\' in word.raw or "'" in word.raw or '"' in word.raw.strip('"')
+            or not pattern.search(word.value) or '$' in pattern.sub('', word.value)
+            or re.search(r'[`*?\[\]~]', word.raw)):
+        raise ShellError('unsupported literal loop expansion')
+    value = pattern.sub(lambda _: literal, word.value)
+    if value.startswith('-'):
+        raise ShellError('literal loop expansion produces an option')
+    return Word(shlex.quote(value), value)

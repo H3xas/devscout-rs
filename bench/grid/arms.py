@@ -73,12 +73,15 @@ def base_env(state_dir, extra=None, path_prefix=()):
 class CliArm:
     """Runs argv from the arm directory; the chain's calls are concatenated with `----\\n`."""
 
-    def __init__(self, cwd, env, subst):
+    def __init__(self, cwd, env, subst, pass_fds=(), check=None):
         self.cwd, self.env, self.subst = cwd, env, subst
+        self.pass_fds, self.check = pass_fds, check
 
     def run(self, argv):
+        if self.check:
+            self.check()
         t0 = time.perf_counter()
-        p = subprocess.run(argv, cwd=self.cwd, env=self.env, capture_output=True)
+        p = subprocess.run(argv, cwd=self.cwd, env=self.env, capture_output=True, pass_fds=self.pass_fds)
         return p.stdout, p.stderr, p.returncode, (time.perf_counter() - t0) * 1000
 
     def execute(self, calls):
@@ -236,8 +239,9 @@ class McpArm:
 
 
 class RepomapArm:
-    def __init__(self, python, shim, root, env, cwd):
+    def __init__(self, python, shim, root, env, cwd, pass_fds=(), check=None):
         self.python, self.shim, self.root, self.env, self.cwd = python, shim, root, env, cwd
+        self.pass_fds, self.check = pass_fds, check
 
     def argv(self, spec):
         a = [self.python, self.shim, "--root", self.root, "--model", spec["model"]]
@@ -255,7 +259,10 @@ class RepomapArm:
         if len(calls) != 1 or calls[0]["kind"] != "repomap":
             raise ValueError("repomap arm takes exactly one repomap call")
         spec = calls[0]
-        p = subprocess.run(self.argv(spec), cwd=self.cwd, env=self.env, capture_output=True)
+        if self.check:
+            self.check()
+        p = subprocess.run(self.argv(spec), cwd=self.cwd, env=self.env, capture_output=True,
+                           pass_fds=self.pass_fds)
         lines = [line for line in p.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
         if p.returncode != 0 or not lines:
             raise RuntimeError(f"repomap shim exit {p.returncode}: {p.stderr.decode('utf-8', 'replace')[-400:]}")
