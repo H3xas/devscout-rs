@@ -5,9 +5,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import textwrap
 import unittest
+
+import test_temp
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -95,11 +96,9 @@ finally:
 '''
 
 
-class ReleaseNotesTests(unittest.TestCase):
+class ReleaseNotesTests(test_temp.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(self.enterContext(test_temp.TemporaryDirectory()))
         self.notes = self.root / NOTES
         self.notes.parent.mkdir()
 
@@ -215,11 +214,9 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assert_refused(self.check(TAG), TAG, NOTES, PENDING)
 
 
-class SyncReleaseNotesTests(unittest.TestCase):
+class SyncReleaseNotesTests(test_temp.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(self.enterContext(test_temp.TemporaryDirectory()))
         tools = self.root / "tools"
         tools.mkdir()
         shutil.copyfile(TOOLS / "check-release-notes.py", tools / "check-release-notes.py")
