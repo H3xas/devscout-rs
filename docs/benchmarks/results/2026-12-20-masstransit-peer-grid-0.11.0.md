@@ -215,10 +215,11 @@ this run. Across all eight, it averaged 146.7 ms more per task.
 ## Cell observations
 
 The payload column counts bytes as returned, including absolute paths from the harness.
-Code-review-graph 2.3.7 repeated a 174-character scratch root in its answer paths. That made its returned byte
-counts and byte-based token estimates about 2.0 to 2.5 times the root-relative figures in this run.
-I1 returned 599,877 bytes versus 244,221 with relative paths. E2 returned 9,829 versus 4,957.
-Using the root-relative counts gives the same payload leaders in all four bands.
+Code-review-graph 2.3.7 repeated the 180-character scratch root in its answer paths.
+That made its returned byte counts and byte-based token estimates about 2.0 to 2.5 times the counts
+with the root shortened to a 6-character placeholder. I1 returned 599,877 bytes versus 244,221, and
+E2 9,829 versus 4,957.
+Using the placeholder counts gives the same payload leaders in all four bands.
 
 <!-- generated:grid-cells -->
 | Task | Arm | Text grade rec/prec | Oracle grade rec/prec | Files | Payload bytes (tokens) | Cold / warm ms | Calls | Reach |
