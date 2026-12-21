@@ -295,3 +295,64 @@ fn external_type_hint_ac4_query_recovery_preserves_strict_core_and_reuse() {
         assert!(crate::graph::read_graph_for_reuse(&root).is_err());
     })
 }
+
+#[test]
+fn graph_read_parse_ac3_query_and_reuse_do_not_parse_csharp() {
+    crate::test_process::run_test(None, || {
+        use crate::parse::{parse_csharp, take_csharp_parses, utf16_units};
+
+        let root = temp_dir("graph-reader-parse-count");
+        let mut graph = crate::resolve::resolve_graph(
+            &root,
+            &[(
+                "Use.cs".into(),
+                crate::graph::fragment_from_extraction(&crate::extract::extract(
+                    "class Holder { Absent field; }",
+                )),
+            )],
+        );
+        let spellings = [
+            ("Absent", None),
+            ("Δelta", Some("Outer.Δelta")),
+            ("@class", Some("Outer.Inner.@class")),
+            ("Widget_2", Some("Outer.Widget_2")),
+        ];
+        take_csharp_parses();
+        assert!(parse_csharp(&utf16_units("class Control {}")).is_some());
+        assert_eq!(take_csharp_parses(), 1);
+        let counts: Vec<_> = (0..=spellings.len())
+            .map(|size| {
+                graph.external_type_uses = spellings[..size]
+                    .iter()
+                    .map(|(name, qualified)| crate::graph::ExternalTypeUse {
+                        name: (*name).into(),
+                        qualified: qualified.map(str::to_owned),
+                        file: "Use.cs".into(),
+                        line: 1,
+                    })
+                    .collect();
+                write_graph(&root, &graph).unwrap();
+                take_csharp_parses();
+                let query = read_graph(&root).unwrap();
+                let query_count = take_csharp_parses();
+                let strict = crate::graph::read_graph_for_reuse(&root)
+                    .unwrap()
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "strict rejected {} rows: {:?}",
+                            size,
+                            serde_json::from_slice::<Graph>(
+                                &fs::read(graph_json_path(&root).unwrap()).unwrap()
+                            )
+                            .err()
+                        )
+                    });
+                let strict_count = take_csharp_parses();
+                assert_eq!(query.external_type_uses, graph.external_type_uses);
+                assert_eq!(strict.external_type_uses, graph.external_type_uses);
+                (query_count, strict_count)
+            })
+            .collect();
+        assert_eq!(counts, [(0, 0); 5], "C# parses by row count (query, reuse)");
+    })
+}
