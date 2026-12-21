@@ -3,51 +3,178 @@
   "lines": [
     {
       "id": "graph.precise_precision",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "Precise precision at least 0.996.",
+        "verdict": "HOLD"
+      },
+      "source": "default",
+      "status": "measured",
+      "value": 0.997
     },
     {
       "id": "graph.precise_fp_wrong",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "At most 54 precise wrong-target edges.",
+        "verdict": "MISS"
+      },
+      "source": "default",
+      "status": "measured",
+      "value": 55
     },
     {
       "id": "graph.precise_fp_external",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "No precise external false positives.",
+        "verdict": "HOLD"
+      },
+      "source": "default",
+      "status": "measured",
+      "value": 0
     },
     {
       "id": "graph.precise_structural",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "At most two structurally impossible edges across scored tiers.",
+        "verdict": "HOLD"
+      },
+      "source": "default",
+      "status": "measured",
+      "value": 0
     },
     {
       "id": "reach.default_precise_ext_recall",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "At least 0.575 on 57,607 in-graph sites.",
+        "verdict": "HOLD"
+      },
+      "source": "default",
+      "status": "measured",
+      "value": 0.576
     },
     {
       "id": "reach.enriched_precise_ext_recall",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "Within 0.001 of 0.921 in the audit-off pass.",
+        "verdict": "HOLD"
+      },
+      "source": "enriched",
+      "status": "measured",
+      "value": 0.922
     },
     {
       "id": "answers.text_grading",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "release_registration",
+        "text": "Registered devscout grades, plain R1 control and peer grades, file counts and reach.",
+        "verdict": "HOLD"
+      },
+      "source": "scorecard",
+      "status": "measured",
+      "value": {
+        "astgrep": {
+          "correct": 2,
+          "not_attempted": 6,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 0
+        },
+        "devscout": {
+          "correct": 4,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 4,
+          "wrong": 0
+        },
+        "rg": {
+          "correct": 6,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        }
+      }
     },
     {
       "id": "answers.oracle_grading",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "label": "References and impact grades, compiler-oracle truth (common-arm delta; crg and ripwire added)",
+      "prediction": {
+        "source": "oracle_registration",
+        "text": "per-arm oracle-grade totals over R1, R2, I1, I2",
+        "verdict": "MISS"
+      },
+      "source": "oracle_grid",
+      "status": "carried",
+      "value": {
+        "astgrep": {
+          "correct": 1,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 1,
+          "wrong": 0
+        },
+        "codeindex": {
+          "correct": 1,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 1,
+          "wrong": 0
+        },
+        "crg": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 4
+        },
+        "devscout": {
+          "correct": 2,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        },
+        "repomap": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 0,
+          "wrong": 4
+        },
+        "rg": {
+          "correct": 1,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 3,
+          "wrong": 0
+        },
+        "ripwire": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 1,
+          "wrong": 3
+        },
+        "serena": {
+          "correct": 0,
+          "not_attempted": 0,
+          "not_run": 0,
+          "partial": 4,
+          "wrong": 0
+        },
+        "vector": {
+          "correct": 0,
+          "not_attempted": 2,
+          "not_run": 0,
+          "partial": 2,
+          "wrong": 0
+        }
+      }
     },
     {
       "id": "outcome.coverage",
@@ -92,6 +219,43 @@
       "value": null
     }
   ],
+  "prior": [
+    {
+      "source": "release090",
+      "values": {
+        "answers.text_grading": {
+          "astgrep": {
+            "correct": 2,
+            "not_attempted": 6,
+            "not_run": 0,
+            "partial": 0,
+            "wrong": 0
+          },
+          "devscout": {
+            "correct": 4,
+            "not_attempted": 0,
+            "not_run": 0,
+            "partial": 4,
+            "wrong": 0
+          },
+          "rg": {
+            "correct": 6,
+            "not_attempted": 0,
+            "not_run": 0,
+            "partial": 2,
+            "wrong": 0
+          }
+        },
+        "graph.precise_fp_external": 0,
+        "graph.precise_fp_wrong": 55,
+        "graph.precise_precision": 0.997,
+        "graph.precise_structural": 0,
+        "reach.default_precise_ext_recall": 0.575,
+        "reach.enriched_precise_ext_recall": 0.921
+      },
+      "version": "0.9.0"
+    }
+  ],
   "schema": "progress-card/1",
   "sources": [
     {
@@ -108,6 +272,41 @@
       "id": "outcome_history",
       "path": "../results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome",
       "title": "0.8.0 agent-outcome results for descriptive comparison"
+    },
+    {
+      "id": "default",
+      "path": "../results/2026-12-21-release-0.11.0.md#default-lane",
+      "title": "0.11.0 default-lane audit"
+    },
+    {
+      "id": "enriched",
+      "path": "../results/2026-12-21-release-0.11.0.md#enriched-lane",
+      "title": "0.11.0 audit-off enriched lane"
+    },
+    {
+      "id": "scorecard",
+      "path": "../results/2026-12-21-release-0.11.0.md#scripted-scorecard",
+      "title": "0.11.0 scripted scorecard"
+    },
+    {
+      "id": "release_registration",
+      "path": "../results/2026-12-21-release-0.11.0.md#registered-predictions-2026-12-21-before-any-measurement",
+      "title": "Registered release-run predictions"
+    },
+    {
+      "id": "release090",
+      "path": "../results/2026-10-12-release-0.9.0.md",
+      "title": "0.9.0 release run"
+    },
+    {
+      "id": "oracle_grid",
+      "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#totals",
+      "title": "0.11.0 MassTransit peer-grid oracle totals"
+    },
+    {
+      "id": "oracle_registration",
+      "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#registered-calls-and-predictions",
+      "title": "Registered MassTransit peer-grid predictions"
     }
   ],
   "tree": {
