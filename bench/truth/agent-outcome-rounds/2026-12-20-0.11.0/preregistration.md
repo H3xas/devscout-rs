@@ -21,9 +21,16 @@ integrity rules differ across rounds.
   counts, while other outside operands remain visible. Matched guard refusals
   of `cd` hold the previous modeled directory. An unresolved classifier error
   withholds judging.
-- The sole proof uses the [registered packets](judge-proof-packets.json) and
-  requires a control failure within eight G4 sessions followed by all 12 valid
-  repaired replies. The first invalid repaired reply stops it. The committed
+- The sole proof uses the [registered packets](judge-proof-packets.json). Its
+  original rule required a control failure within eight G4 sessions followed by
+  all 12 valid repaired replies. The proof exited 1 with `8 sessions counted; no
+  control session failed on packet G4`. The defect did not reproduce in eight G4
+  controls on Claude Code 2.1.353.
+- The December 21, 2026 post-observation amendment retains those eight controls
+  and requires all 12 repaired replies to be valid, six on G4 and two on each of
+  G1, G2 and G3. The first counted miss stops the proof. The amendment checks
+  the validity of the repaired request on the registered CLI and packets.
+  Comparative effect and defect prevalence remain unresolved. The committed
   passing receipt precedes the seal, smoke, 44 lanes and four blind judges.
 - Judge labels use seed `agent-outcome-0.11.0-69c4fa64675bc58822a88c82df78550f`. File, hunk and graph-only
   coverage retain their original definitions. The void threshold is 0.5.

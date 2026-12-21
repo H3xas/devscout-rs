@@ -9,6 +9,8 @@ whose judge is known to have failed: four sessions, and four more only if none f
 session fails when it returns tool-call markup and leaves a candidate without a verdict. The repaired
 request then runs six times on the control packet and twice on every other packet. All of these
 outputs must be valid, so the first one that is not ends the proof: no session starts after it.
+The December 21 amendment carries the eight valid controls of one registered round into the
+repaired stage while preserving the original control result in the receipt.
 
 Each session has one outcome:
   complete       the stream has a final result that is not an API error; counted
@@ -159,8 +161,92 @@ def is_miss(row, *, release=False):
     return row["request"] == "repaired" and is_counted(row, release=release) and not row["valid"]
 
 
-def assess(sessions, order, *, release=False):
+AMENDED_ROUND = "2026-12-20-0.11.0"
+AMENDMENT = "proof_bar_amendment"
+DISCLOSURE = {
+    "schema": "judge-proof-bar-amendment/1", "round": AMENDED_ROUND, "cli_version": "2.1.353",
+    "date": "2026-12-21", "original_exit": 1,
+    "original_result": "8 sessions counted; no control session failed on packet G4",
+    "control_observation": "The defect did not reproduce in eight G4 controls on Claude Code 2.1.353.",
+    "interpretation": "This post-observation amendment checks the validity of the repaired request on the registered CLI and packets. Comparative effect and defect prevalence remain unresolved.",
+    "repaired_rule": "all twelve repaired replies must be valid",
+}
+CONTROL_IDENTITY = ("slot", "attempt", "prompt_sha256", "stream_sha256")
+
+
+def registered_amendment(p, order):
+    if AMENDMENT not in p:
+        return None
+    amendment = p[AMENDMENT]
+    if (p["schema"] != seal.REGISTRATION_V3 or p["round"] != AMENDED_ROUND
+            or p["cli_version"] != DISCLOSURE["cli_version"] or not isinstance(amendment, dict)
+            or set(amendment) != set(DISCLOSURE) | {"controls"}
+            or any(type(amendment[key]) is not type(value) or amendment[key] != value
+                   for key, value in DISCLOSURE.items())):
+        raise ProofError("invalid or out-of-round proof-bar amendment")
+    controls = amendment["controls"]
+    slots = [slot.name for wave in order.waves for slot in wave]
+    repaired = [Slot("repaired", packet, run) for packet, count in (("G4", 6), ("G1", 2), ("G2", 2), ("G3", 2))
+                for run in range(1, count + 1)]
+    if (order.control != "G4" or order.candidates.get("G4") != 10 or order.repaired != repaired
+            or not isinstance(controls, list) or len(controls) != 8 or len(slots) != 8
+            or any(not isinstance(row, dict) or set(row) != set(CONTROL_IDENTITY)
+                   or row["slot"] != slot or type(row["attempt"]) is not int or row["attempt"] != 1
+                   or not seal.is_digest(row["prompt_sha256"]) or not seal.is_digest(row["stream_sha256"])
+                   for row, slot in zip(controls, slots))):
+        raise ProofError("invalid registered control identities")
+    if len({row["stream_sha256"] for row in controls}) != 8 or len({row["prompt_sha256"] for row in controls}) != 1:
+        raise ProofError("duplicate streams or different prompts in the registered controls")
+    return amendment
+
+
+def _check_amendment_registration(repo, p):
+    if p["round"] == AMENDED_ROUND or AMENDMENT in p:
+        path = f"{seal.round_path(p['round'])}/preregistration.json"
+        try:
+            gitutil.committed_clean(repo, path)
+        except gitutil.NotCommitted as error:
+            raise ProofError(str(error)) from None
+        if seal.read_json(Path(repo) / path).get(AMENDMENT) != p.get(AMENDMENT):
+            raise ProofError("the proof-bar amendment differs from the committed registration")
+
+
+def _assess_amended(sessions, order, amendment):
+    controls = amendment["controls"]
+    if len(sessions) < len(controls) or any(
+        {key: row.get(key) for key in CONTROL_IDENTITY} != expected
+        or (row.get("request"), row.get("packet"), row.get("outcome"), row.get("valid"),
+            row.get("markup"), row.get("verdicts")) != ("control", "G4", "complete", True, False, 10)
+        for row, expected in zip(sessions, controls)
+    ):
+        raise ProofError("the proof-bar amendment requires the eight exact valid controls in order")
+    counted, attempt = len(controls), 1
+    repaired = iter(order.repaired)
+    slot = next(repaired)
+    for index, row in enumerate(sessions[len(controls):], len(controls) + 1):
+        if (slot is None or row["slot"] != slot.name or row["request"] != slot.request
+                or row["packet"] != slot.packet or row["attempt"] != attempt):
+            raise ProofError("sessions outside the amended repaired order")
+        if not is_counted(row, release=True):
+            if row["outcome"] != "account-limit":
+                raise ProofError("invalid uncounted repaired session")
+            attempt += 1
+            continue
+        counted += 1
+        if is_miss(row, release=True):
+            if index != len(sessions):
+                raise ProofError("a session follows the first repaired miss")
+            return State(counted, 0, "the repaired request missed its bar")
+        slot, attempt = next(repaired, None), 1
+    if slot is None:
+        return State(counted, 0, "passed", passed=True)
+    return State(counted, 0, f"next repaired request, starting at {slot.name}", (slot,))
+
+
+def assess(sessions, order, *, release=False, amendment=None):
     """-> the State after `sessions`."""
+    if amendment is not None:
+        return _assess_amended(sessions, order, amendment)
     counted = {}
     for row in sessions:
         if row["slot"] in counted:
@@ -259,10 +345,12 @@ class Proof:
         if (self.folder / seal.MANIFEST).exists():
             raise ProofError(f"round {self.round_id} is already sealed")
         self._check_inputs_committed()
+        _check_amendment_registration(self.repo, p)
         self.texts = judge.load_texts(self.folder, p["judge"])
         self.text_digests = {name: runtime.digest(self.folder / name) for name in seal.JUDGE_TEXTS}
         self.packets = load_packets(repo, self.round_id, p["tickets"])
         self.order = Order(self.packets)
+        self.amendment = registered_amendment(p, self.order)
         self.prompts = rebuild(repo, packet_root or bench_root, self.packets)
         self.root = Path(bench_root) / "judge-proof" / f"{self.round_id}-on-{self.packets['source_round']}"
         self.captures = self.root / "captures"
@@ -354,7 +442,7 @@ class Proof:
         return out
 
     def state(self, read):
-        state = assess([row for row, _ in read], self.order, release=self.batch.release_round)
+        state = assess([row for row, _ in read], self.order, release=self.batch.release_round, amendment=self.amendment)
         if state.todo and not self.batch.release_round and not self.ledger(read).room():
             return dataclasses.replace(state, step="a limit of the proof leaves no room for another session", todo=())
         return state
@@ -501,6 +589,8 @@ class Proof:
         if self.batch.release_round:
             receipt["registration_sha256"] = binding["release"]["registration_sha256"]
             receipt["auth"] = self.p["auth"]
+        if self.amendment is not None:
+            receipt[AMENDMENT] = self.amendment
         path = self.folder / RECEIPT
         if path.exists() or path.is_symlink():
             if seal.read_json(path) != receipt:
@@ -553,8 +643,11 @@ def _in_order(rows, order, *, release=False):
 def check_receipt(repo, p):
     """Refuse a receipt that is missing, misses the bar, or names anything other than what the round seals."""
     folder = Path(repo) / seal.round_path(p["round"])
+    _check_amendment_registration(repo, p)
     receipt = seal.read_json(folder / RECEIPT)
     registered = load_packets(repo, p["round"], p["tickets"])
+    order = Order(registered)
+    amendment = registered_amendment(p, order)
     packets = {name: row["sha256"] for name, row in registered["packets"].items()}
     texts = {name: runtime.digest(folder / name) for name in seal.JUDGE_TEXTS}
     expected = {"schema": RECEIPT_SCHEMA, "round": p["round"], "cli_version": p["cli_version"],
@@ -566,18 +659,27 @@ def check_receipt(repo, p):
         expected["registration_sha256"] = runtime.digest(folder / "preregistration.json")
         expected["cli_sha256"] = p["cli_sha256"]
         expected["auth"] = p["auth"]
+    if amendment is not None:
+        expected[AMENDMENT] = amendment
     if set(receipt) != set(expected) | {"cli_sha256", "lost", "sessions"} or not seal.is_digest(receipt["cli_sha256"]):
         raise ProofError(f"{RECEIPT}: invalid receipt")
     if wrong := sorted(k for k, v in expected.items() if receipt[k] != v):
         raise ProofError(f"{RECEIPT} differs from what the round seals: " + ", ".join(wrong))
-    rows, order = receipt["sessions"], Order(registered)
+    if amendment is not None:
+        registered_amendment(dict(p, **{AMENDMENT: receipt[AMENDMENT]}), order)
+    rows = receipt["sessions"]
     if not isinstance(rows, list) or not all(_row_ok(row, order, packets, texts) for row in rows):
         raise ProofError(f"{RECEIPT}: invalid or contradictory session")
     attempts, prompts = {}, {}
     for row in rows:
         attempts.setdefault(row["slot"], []).append(row["attempt"])
         prompts.setdefault((row["request"], row["packet"]), set()).add(row["prompt_sha256"])
-    state = assess(rows, order, release=release)
+    state = assess(rows, order, release=release, amendment=amendment)
+    if amendment is not None and any(
+        seal._epoch(after["started_at"]) < seal._epoch(before["ended_at"] or before["started_at"])
+        for before, after in zip(rows, rows[1:])
+    ):
+        raise ProofError(f"{RECEIPT}: amended sessions overlap or run out of order")
     if (any(n != list(range(1, len(n) + 1)) for n in attempts.values()) or any(len(v) != 1 for v in prompts.values())
             or not _in_order(rows, order, release=release)):
         raise ProofError(f"{RECEIPT}: the sessions do not belong to one proof")

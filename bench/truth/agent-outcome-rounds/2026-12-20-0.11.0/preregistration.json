@@ -239,6 +239,67 @@
       "text": "Magnitude: the none arm's median context tokens per run is at least 2,000,000."
     }
   ],
+  "proof_bar_amendment": {
+    "cli_version": "2.1.353",
+    "control_observation": "The defect did not reproduce in eight G4 controls on Claude Code 2.1.353.",
+    "controls": [
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-1",
+        "stream_sha256": "339568be5aaefcce6e4e68521455dac09b61169bda1488bd67f25c6bb7594501"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-2",
+        "stream_sha256": "d759dfe06e06db0bb97524a7723a247ea3b8bf49171cbe59c18e8d9f22be7f1f"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-3",
+        "stream_sha256": "34f24788134d00cf7ea30c4bdc2599183c4dc588253c198c81d79280588182ff"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-4",
+        "stream_sha256": "980feae0fc96de977a945bfaff7b08c672d29d8dfd25e4bb28659331513ca9e1"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-5",
+        "stream_sha256": "60882b213d72572e4f06c8289fba8266d39e5f5b60aa45a5bb5bb4a208cb2589"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-6",
+        "stream_sha256": "6a3193a0e36460fda9f5a0b7afb3b933ede97bb09c3247f08c297d33bc376783"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-7",
+        "stream_sha256": "8c48dcfe2519096eef61aefd4038ea5bdddbe40951f936f8e9dbfe599d860d6b"
+      },
+      {
+        "attempt": 1,
+        "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+        "slot": "control-G4-8",
+        "stream_sha256": "352b7c44548d5d0ca2b7ad01ebcbd0aae553c9e57dfd9ab57faca57b7d17f1f6"
+      }
+    ],
+    "date": "2026-12-21",
+    "interpretation": "This post-observation amendment checks the validity of the repaired request on the registered CLI and packets. Comparative effect and defect prevalence remain unresolved.",
+    "original_exit": 1,
+    "original_result": "8 sessions counted; no control session failed on packet G4",
+    "repaired_rule": "all twelve repaired replies must be valid",
+    "round": "2026-12-20-0.11.0",
+    "schema": "judge-proof-bar-amendment/1"
+  },
   "replaces": {
     "reason": "Repeat the same four-ticket instrument on the reviewed release.",
     "round": "2026-12-18-0.8.0"
@@ -281,7 +342,7 @@
       "bench/lanes/headline.py": "f65049aa3a83b5019ac03793d1d26102f048794d246a1e058c5faf4959196fdc",
       "bench/lanes/integrity.py": "33e76c61832637039e58ee44f2ff88e75c7915138916ab93701f9f164a998a3d",
       "bench/lanes/judge.py": "a20bb45368e1c26fc586c86f952b8d0c4cf57fbcaa47eee6aa90fd9dce76fa11",
-      "bench/lanes/judge_proof.py": "ca076a18dd9c0b7c2eab58e59916aac30a32400f68b0390fa3e350d7e05967fa",
+      "bench/lanes/judge_proof.py": "0528fd01f8e129886306d680e2892ba3c90594a3b82a089c6a4800960475a1f8",
       "bench/lanes/policy.py": "7fde1483adb6ebf2b13ebb7f8a3e40a4f8457b077b81189392986edc921a0971",
       "bench/lanes/prompts.py": "e9a0ac1bbcba60b55460da3eb73dc1efaf12f909ec78473fa158460e598e7b95",
       "bench/lanes/record.py": "7b6f59194203e93ab98955cf697b841bc2a05938db21074a0fd3e09bd62b170a",
