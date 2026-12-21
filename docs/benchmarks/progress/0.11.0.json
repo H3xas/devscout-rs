@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-21",
+  "lines": [
+    {
+      "id": "graph.precise_precision",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "graph.precise_fp_wrong",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "graph.precise_fp_external",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "graph.precise_structural",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "reach.default_precise_ext_recall",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "reach.enriched_precise_ext_recall",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "answers.text_grading",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "answers.oracle_grading",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "outcome.coverage",
+      "prediction": {
+        "source": "outcome_registration",
+        "text": "H1. Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10.",
+        "verdict": "MISS"
+      },
+      "source": "outcome",
+      "status": "measured",
+      "value": {
+        "index": 0.2,
+        "none": 0.225
+      }
+    },
+    {
+      "id": "outcome.cost",
+      "prediction": {
+        "source": "outcome_registration",
+        "text": "H2. Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's.",
+        "verdict": "MISS"
+      },
+      "source": "outcome",
+      "status": "measured",
+      "value": {
+        "index": 488725.0,
+        "none": 558545.5
+      }
+    },
+    {
+      "id": "breadth.dotnet_target_rows",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    },
+    {
+      "id": "breadth.languages",
+      "reason": "Outside the sealed agent-outcome round.",
+      "status": "not_measured",
+      "value": null
+    }
+  ],
+  "schema": "progress-card/1",
+  "sources": [
+    {
+      "id": "outcome",
+      "path": "../results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome",
+      "title": "0.11.0 agent-outcome results"
+    },
+    {
+      "id": "outcome_registration",
+      "path": "../../../bench/truth/agent-outcome-rounds/2026-12-20-0.11.0/preregistration.md#predictions",
+      "title": "Sealed agent-outcome predictions"
+    },
+    {
+      "id": "outcome_history",
+      "path": "../results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome",
+      "title": "0.8.0 agent-outcome results for descriptive comparison"
+    }
+  ],
+  "tree": {
+    "commit": "8f5f938bf1decf39d51d46fa5349048abffeb9d2",
+    "ref": "refs/heads/release/0.11.0"
+  },
+  "version": "0.11.0"
+}

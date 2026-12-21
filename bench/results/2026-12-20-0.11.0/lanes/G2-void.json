@@ -1,0 +1,62 @@
+{
+ "arm": "void",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-21T09:18:09Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-21T09:17:51Z"
+  }
+ ],
+ "authority": "c6ae89bed89df506e62fbab82b705da7096a9ba01dd9bf7faa230fec61e0c38d",
+ "base": "2f7eaa6f2582397d80fd38d77aceb5cf3a633378",
+ "context_total": 3005,
+ "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "ended_at": "2026-12-21T09:18:09Z",
+ "hunks": {},
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.353",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": []
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G2-void",
+ "output_total": 7,
+ "run": 0,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-21T09:17:51Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "ae2b7b354f208f5ecad7b795bda8eefb9efa228cdee8d3023ab71ffd5151d2b9",
+ "ticket": "G2",
+ "tool_uses": {},
+ "touched_files": [],
+ "turns": 1,
+ "usage": [
+  {
+   "cache_creation": 2354,
+   "cache_read": 649,
+   "context": 3005,
+   "input": 2,
+   "output": 7
+  }
+ ],
+ "void_answer": [
+  "src/MassTransit/Topology/Conventions/CorrelationId/PropertyCorrelationIdSelector.cs",
+  "src/MassTransit/SagaStateMachine/MassTransitStateMachine.cs",
+  "src/MassTransit/Topology/Conventions/CorrelationId/CorrelationIdConvention.cs",
+  "src/MassTransit/Topology/Conventions/CorrelationId/CorrelationIdMessageSendTopologyConvention.cs",
+  "src/MassTransit.Abstractions/Internals/Extensions/TypeExtensions.cs",
+  "src/MassTransit/Topology/Conventions/PropertyCorrelationIdSelector.cs",
+  "src/MassTransit/Topology/Conventions/CorrelationIdConvention.cs",
+  "src/MassTransit/SagaStateMachine/SagaStateMachine/Configuration/MassTransitEventCorrelationConfigurator.cs",
+  "src/MassTransit.AutomatonymousIntegration/MassTransitStateMachine.cs",
+  "src/MassTransit/Topology/Conventions/CorrelationId/NullableCorrelationIdSelector.cs"
+ ]
+}
