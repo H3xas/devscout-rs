@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 
 import benchmark_host
@@ -67,10 +67,13 @@ def terminal(path):
             return None
         summary = parser.summary()
         price = summary['result'].get('total_cost_usd')
-        known = type(price) in (int, float)
-        charge = format(Decimal(str(price)), 'f') if known else None
-        if charge is not None:
+        charge = None
+        if type(price) in (int, float):
+            value = Decimal(str(price))
+            if type(price) is float and value.is_finite() and value.as_tuple().exponent < -12:
+                value = value.quantize(Decimal('0.000000000001'), rounding=ROUND_CEILING)
             try:
+                charge = format(value, 'f')
                 _price(charge)
             except seal.SealError:
                 charge = None
@@ -165,7 +168,10 @@ class Ledger:
                 raise seal.SealError('settled launch has no witness')
             if row['terminal'] is not None:
                 self._validate_terminal(row['terminal'])
-                if runtime.read(marker.with_name('settlement.json')) != row['terminal']:
+                saved = runtime.read(marker.with_name('settlement.json'))
+                if saved != row['terminal'] and not (
+                        self._terminal_upgrade(launch, row, saved)
+                        and terminal(marker.with_name('stream.jsonl')) == saved):
                     raise seal.SealError('settlement witness differs from the spend ledger')
         if known != self._markers():
             raise seal.SealError('launch witnesses differ from the spend ledger')
@@ -202,19 +208,37 @@ class Ledger:
     def _write(self, entries):
         runtime.write(self.path, {'binding': self.binding, 'entries': entries})
 
+    def _terminal_upgrade(self, launch, row, seen, *, authorize=False):
+        previous = row['terminal']
+        if seen.get('price') is None or previous != dict(seen, price=None):
+            return False
+        path = self._marker(row).with_name('settlement-upgrade.json')
+        upgrade = {'launch': launch, 'previous': previous, 'settled': seen}
+        if path.exists() or path.is_symlink():
+            return runtime.read(path) == upgrade
+        if authorize:
+            # Persist the exact transition before either of the two records changes.
+            runtime.write(path, upgrade)
+        return authorize
+
     def _recover(self, entries):
         pending = [(key, row) for key, row in entries.items() if row['terminal'] is None or row['terminal']['price'] is None]
         if len(pending) > 1:
             raise seal.SealError('multiple unresolved model launches')
-        for _, row in pending:
+        for launch, row in pending:
             if row['host'] == self.authority.lease.generation:
                 raise seal.SealError('a model launch is active or requires a new host admission to recover')
             witness = self._marker(row)
             seen = terminal(witness.with_name('stream.jsonl')) if witness.exists() else None
-            if seen is None or seen['price'] is None or row['terminal'] not in (None, seen):
+            if seen is None or seen['price'] is None:
                 raise seal.SealError('previous model launch has unreconciled spend')
             recorded = witness.with_name('settlement.json')
-            if recorded.exists() and runtime.read(recorded) != seen:
+            saved = runtime.read(recorded) if recorded.exists() or recorded.is_symlink() else None
+            previous = row['terminal']
+            if previous is not None:
+                if not self._terminal_upgrade(launch, row, seen, authorize=saved == previous):
+                    raise seal.SealError('previous model launch has unreconciled spend')
+            elif saved not in (None, seen):
                 raise seal.SealError('recovered stream differs from the settlement witness')
             runtime.write(recorded, seen)
             row['terminal'] = seen

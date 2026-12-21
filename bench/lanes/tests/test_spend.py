@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import benchmark_host
 from lanes import runtime, seal, spend, usage
@@ -25,9 +26,13 @@ class SpendTests(unittest.TestCase):
 
     def reopen(self, *, create=False):
         lease = benchmark_host.acquire(path=self.lock_path)
-        self.addCleanup(benchmark_host.release, lease)
         ledger = spend.Ledger(self.root, self.round, self.binding, spend.Authority(lease, self.limits))
-        ledger.open(create=create)
+        try:
+            ledger.open(create=create)
+        except BaseException:
+            benchmark_host.release(lease)
+            raise
+        self.addCleanup(benchmark_host.release, lease)
         return ledger
 
     def reserve(self, slot, attempt=1, phase="round", cap=2):
@@ -48,6 +53,19 @@ class SpendTests(unittest.TestCase):
         launch, directory = self.reserve(slot, attempt, phase)
         self.capture(directory, price, limit=limit)
         return self.ledger.settle(launch)
+
+    def held_proof(self):
+        launch, directory = self.reserve("control", phase="proof", cap=1)
+        self.capture(directory, 0.5394618000000001)
+        previous = {"price": None, "account_limit": False,
+                    "stream_sha256": runtime.digest(directory / "stream.jsonl")}
+        with patch.object(spend, "terminal", return_value=previous):
+            self.assertEqual(self.ledger.settle(launch), previous)
+        return launch, directory, previous
+
+    def test_float_prices_round_up_only_beyond_ledger_precision(self):
+        self.assertEqual(self.complete("noisy", 0.5394618000000001)["price"], "0.539461800001")
+        self.assertEqual(self.complete("short", 0.25)["price"], "0.25")
 
     def test_serial_reservation_includes_overshoot_and_exact_boundaries(self):
         self.complete("proof", 10, phase="proof")
@@ -102,6 +120,58 @@ class SpendTests(unittest.TestCase):
         benchmark_host.release(self.ledger.authority.lease)
         ledger = self.reopen()
         self.assertEqual(next(iter(runtime.read(ledger.path)["entries"].values()))["terminal"]["price"], "0.25")
+
+    def test_resume_settles_a_held_terminal_from_its_unchanged_stream(self):
+        launch, directory, previous = self.held_proof()
+        benchmark_host.release(self.ledger.authority.lease)
+        ledger = self.reopen()
+        expected = dict(previous, price="0.539461800001")
+        self.assertEqual(runtime.read(ledger.path)["entries"][launch]["terminal"], expected)
+        self.assertEqual(runtime.read(directory / "settlement.json"), expected)
+        self.assertEqual(ledger.status()["proof"], {"counted": "1", "held": "0", "settled": expected["price"]})
+        self.assertEqual(ledger.status()["combined_held"], "0")
+        with self.assertRaisesRegex(spend.Exhausted, "attempt ceiling"):
+            ledger.room("proof", "control", 1)
+        ledger.room("proof", "next", 1)
+
+    def test_resume_rejects_changed_stream_for_a_held_terminal(self):
+        _, directory, previous = self.held_proof()
+        self.capture(directory, 0.539461800001)
+        benchmark_host.release(self.ledger.authority.lease)
+        with self.assertRaisesRegex(seal.SealError, "unreconciled"):
+            self.reopen()
+        self.assertEqual(runtime.read(directory / "settlement.json"), previous)
+
+    def test_resume_rejects_changed_account_limit_evidence_for_a_held_terminal(self):
+        launch, directory, previous = self.held_proof()
+        disputed = dict(previous, account_limit=True)
+        state = runtime.read(self.ledger.path)
+        state["entries"][launch]["terminal"] = disputed
+        runtime.write(self.ledger.path, state)
+        runtime.write(directory / "settlement.json", disputed)
+        benchmark_host.release(self.ledger.authority.lease)
+        with self.assertRaisesRegex(seal.SealError, "unreconciled"):
+            self.reopen()
+        self.assertEqual(runtime.read(directory / "settlement.json"), disputed)
+
+    def test_resume_rejects_a_priced_witness_without_a_recorded_upgrade(self):
+        _, directory, _ = self.held_proof()
+        runtime.write(directory / "settlement.json", spend.terminal(directory / "stream.jsonl"))
+        benchmark_host.release(self.ledger.authority.lease)
+        with self.assertRaisesRegex(seal.SealError, "settlement witness differs"):
+            self.reopen()
+
+    def test_resume_finishes_an_interrupted_terminal_upgrade(self):
+        launch, directory, previous = self.held_proof()
+        benchmark_host.release(self.ledger.authority.lease)
+        with patch.object(spend.Ledger, "_write", side_effect=OSError("interrupted ledger write")):
+            with self.assertRaisesRegex(OSError, "interrupted ledger write"):
+                self.reopen()
+        self.assertEqual(runtime.read(self.ledger.path)["entries"][launch]["terminal"], previous)
+        ledger = self.reopen()
+        expected = dict(previous, price="0.539461800001")
+        self.assertEqual(runtime.read(ledger.path)["entries"][launch]["terminal"], expected)
+        self.assertEqual(runtime.read(directory / "settlement.json"), expected)
 
     def test_missing_or_malformed_price_blocks_resume_after_either_start_boundary(self):
         _, directory = self.reserve("work")
