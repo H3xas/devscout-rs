@@ -7,7 +7,7 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use crate::freshness::record::{sha256_hex, MISSING_INPUT, UNREADABLE_INPUT};
-use crate::walk::{Ignored, SKIP_DIRS};
+use crate::walk::{Ignored, ProjectIgnore, SKIP_DIRS};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Observation {
@@ -24,7 +24,7 @@ pub(crate) struct ProjectInputSnapshot<'a> {
     required: BTreeSet<String>,
     evaluation_reads: BTreeSet<String>,
     evaluation_policy: BTreeMap<String, bool>,
-    required_policy: BTreeSet<String>,
+    project_ignore: ProjectIgnore<'a>,
 }
 
 impl<'a> ProjectInputSnapshot<'a> {
@@ -37,7 +37,7 @@ impl<'a> ProjectInputSnapshot<'a> {
             required: BTreeSet::new(),
             evaluation_reads: BTreeSet::new(),
             evaluation_policy: BTreeMap::new(),
-            required_policy: BTreeSet::new(),
+            project_ignore: ProjectIgnore::new(root),
         })
     }
 
@@ -55,7 +55,7 @@ impl<'a> ProjectInputSnapshot<'a> {
         let allowed = *self
             .evaluation_policy
             .entry(rel.into())
-            .or_insert_with(|| matches!(Ignored::path_is_ignored(self.root, rel), Ok(false)));
+            .or_insert_with(|| self.project_ignore.allows(rel));
         if !allowed {
             return Observation::Excluded;
         }
@@ -70,7 +70,6 @@ impl<'a> ProjectInputSnapshot<'a> {
     pub(crate) fn finish_evaluation(&mut self, _known: bool) {
         for rel in std::mem::take(&mut self.evaluation_reads) {
             if self.reads.get(&rel) != Some(&Observation::Excluded) {
-                self.required_policy.insert(rel.clone());
                 self.required.insert(rel);
             }
         }
@@ -80,17 +79,17 @@ impl<'a> ProjectInputSnapshot<'a> {
         if let Some(read) = self.reads.get(rel) {
             return read.clone();
         }
-        let read = self.observe(rel);
+        let read = Self::observe(self.root, &self.ignored, rel);
         self.reads.insert(rel.to_string(), read.clone());
         read
     }
 
-    fn observe(&self, rel: &str) -> Observation {
+    fn observe(root: &Path, ignored: &Ignored, rel: &str) -> Observation {
         let path = Path::new(rel);
-        if rel.is_empty() || path.is_absolute() || self.ignored.covers(rel) {
+        if rel.is_empty() || path.is_absolute() || ignored.covers(rel) {
             return Observation::Excluded;
         }
-        let mut abs = self.root.to_path_buf();
+        let mut abs = root.to_path_buf();
         for part in path.components() {
             let Component::Normal(name) = part else {
                 return Observation::Excluded;
@@ -147,27 +146,17 @@ impl<'a> ProjectInputSnapshot<'a> {
         Ok(())
     }
 
-    pub(crate) fn certify(&self) -> io::Result<()> {
+    pub(crate) fn certify(&mut self) -> io::Result<()> {
         #[cfg(test)]
         run_before_certify(self.root);
         let ignored = Ignored::for_scope(self.root, &[".".into()]).map_err(io::Error::other)?;
-        let current = Self {
-            root: self.root,
-            ignored,
-            reads: BTreeMap::new(),
-            required: BTreeSet::new(),
-            evaluation_reads: BTreeSet::new(),
-            evaluation_policy: BTreeMap::new(),
-            required_policy: BTreeSet::new(),
-        };
+        self.project_ignore.certify()?;
         for (rel, read) in self
             .reads
             .iter()
             .filter(|(rel, _)| self.required.contains(*rel))
         {
-            let policy_changed = self.required_policy.contains(rel)
-                && !matches!(Ignored::path_is_ignored(self.root, rel), Ok(false));
-            if policy_changed || *read == Observation::Excluded || current.observe(rel) != *read {
+            if *read == Observation::Excluded || Self::observe(self.root, &ignored, rel) != *read {
                 return Err(io::Error::other(format!(
                     "project input changed or cannot be certified: {rel}"
                 )));
