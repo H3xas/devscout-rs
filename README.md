@@ -126,6 +126,9 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
 
 Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](docs/benchmarks/contact.md).
 
+The [0.11.0 release benchmark](docs/benchmarks/results/2026-12-21-release-0.11.0.md) covers
+resolver precision and recall, candidate bus-hop reach, the opt-in enriched lane and the three-arm scripted scorecard.
+
 **Scripted peer grid, devscout 0.11.0.** Eight tasks on the pinned MassTransit snapshot.
 The [dated results](docs/benchmarks/results/2026-12-20-masstransit-peer-grid-0.11.0.md)
 report the text and compiler-oracle grades, setup cost, timed queries, and leading and tied cells.
