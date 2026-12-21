@@ -1,8 +1,10 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+
+use crate::freshness::record::ArtifactIdentity;
 
 use super::def::Def;
 use super::edge::{Edge, EdgesByKind, HeuristicByTier, SemanticStats};
@@ -299,13 +301,66 @@ fn query_external_type_uses<'de, D: serde::Deserializer<'de>>(
         .unwrap_or_default())
 }
 
+#[cfg(test)]
+thread_local! {
+    static GRAPH_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_graph_decodes() -> usize {
+    GRAPH_DECODES.with(|count| count.replace(0))
+}
+
 /// Reads and deserializes the repository graph, returning `None` on failure.
 pub fn read_graph(root: &Path) -> Option<Graph> {
-    let bytes = fs::read(graph_json_path(root).ok()?).ok()?;
+    decode_graph(&fs::read(graph_json_path(root).ok()?).ok()?)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct GraphEvidence {
+    pub(crate) identity: Option<ArtifactIdentity>,
+    pub(crate) admitted: bool,
+    pub(crate) changed: bool,
+}
+
+pub(crate) fn read_graph_observed(root: &Path) -> (Option<Graph>, GraphEvidence) {
+    let Some(mut file) = graph_json_path(root)
+        .ok()
+        .and_then(|path| fs::File::open(path).ok())
+    else {
+        return (None, GraphEvidence::default());
+    };
+    let identity = file_identity(&file);
+    let mut bytes = Vec::new();
+    let graph = file
+        .read_to_end(&mut bytes)
+        .ok()
+        .and_then(|_| decode_graph(&bytes));
+    let evidence = GraphEvidence {
+        identity,
+        admitted: graph.is_some(),
+        changed: identity != file_identity(&file),
+    };
+    (graph, evidence)
+}
+
+fn file_identity(file: &fs::File) -> Option<ArtifactIdentity> {
+    file.metadata()
+        .ok()
+        .map(|meta| ArtifactIdentity::from_metadata(&meta))
+}
+
+fn deserialize_graph<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+    #[cfg(test)]
+    GRAPH_DECODES.with(|count| count.set(count.get() + 1));
+    serde_json::from_slice(bytes)
+}
+
+fn decode_graph(bytes: &[u8]) -> Option<Graph> {
     let QueryGraph {
         mut core,
         external_type_uses,
-    } = serde_json::from_slice(&bytes).ok()?;
+    } = deserialize_graph(bytes).ok()?;
     match core.schema_version {
         GRAPH_SCHEMA_VERSION => core.external_type_uses = external_type_uses,
         5 => {}
@@ -318,7 +373,7 @@ pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>
     let Ok(bytes) = fs::read(graph_json_path(root)?) else {
         return Ok(None);
     };
-    match serde_json::from_slice::<Graph>(&bytes) {
+    match deserialize_graph::<Graph>(&bytes) {
         Ok(graph) => Ok((graph.schema_version == GRAPH_SCHEMA_VERSION).then_some(graph)),
         Err(error)
             if error

@@ -55,26 +55,31 @@ impl ArtifactIdentity {
     /// unreadable.
     #[must_use]
     pub fn of(path: &Path) -> Option<ArtifactIdentity> {
-        let meta = fs::metadata(path).ok()?;
-        let modified_ns = modified_ns(&meta);
+        fs::metadata(path)
+            .ok()
+            .map(|meta| Self::from_metadata(&meta))
+    }
+
+    pub(crate) fn from_metadata(meta: &fs::Metadata) -> Self {
+        let modified_ns = modified_ns(meta);
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            Some(ArtifactIdentity {
+            Self {
                 len: meta.len(),
                 modified_ns,
                 dev: Some(meta.dev()),
                 ino: Some(meta.ino()),
-            })
+            }
         }
         #[cfg(not(unix))]
         {
-            Some(ArtifactIdentity {
+            Self {
                 len: meta.len(),
                 modified_ns,
                 dev: None,
                 ino: None,
-            })
+            }
         }
     }
 }

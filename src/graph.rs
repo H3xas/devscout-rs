@@ -85,6 +85,8 @@
 
 mod argument_types;
 mod artifact;
+#[cfg(test)]
+pub(crate) use artifact::take_graph_decodes;
 mod cache;
 mod call_shape_types;
 mod compiler_facts;
@@ -106,7 +108,9 @@ pub use artifact::{
     read_graph, ExternalTypeUse, Graph, GraphName, GraphUnit, Stats, GRAPH_SCHEMA_VERSION,
     INSIDE_MARKER_SCHEMA_VERSION,
 };
-pub(crate) use artifact::{read_graph_for_reuse, type_spelling};
+pub(crate) use artifact::{
+    read_graph_for_reuse, read_graph_observed, type_spelling, GraphEvidence,
+};
 // Test-only: production code writes these artifacts through `map`, never through
 // a direct writer.
 #[cfg(test)]
