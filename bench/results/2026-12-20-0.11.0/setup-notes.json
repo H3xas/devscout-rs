@@ -1,0 +1,10 @@
+{
+  "block": {
+    "Runtime": "macOS arm64, Python 3.12.9"
+  },
+  "deviations": [
+    "The pinned MinIO image pull was denied during setup. This round used the earlier run's local-storage recipe with the same registered Milvus and etcd versions.",
+    "The two Ripwire impact calls used the file(all, ...) grammar verified before registration. The timed calls used the committed argv.",
+    "The operator retained the local vector services after capture. No arm was repeated."
+  ]
+}

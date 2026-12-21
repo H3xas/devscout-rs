@@ -136,6 +136,22 @@ class CheckTests(unittest.TestCase):
     def test_render_is_deterministic(self):
         self.assertEqual(render.sections(grid(), reg()), render.sections(copy.deepcopy(grid()), reg()))
 
+    def test_release_setup_describes_mean_break_even_and_preserves_legacy_output(self):
+        g = grid()
+        g["environment"]["setup"] = [
+            {"arm": "devscout", "step": "index", "time": "1.200 s", "bytes": "123",
+             "break_even": "never here (slower than rg per task)"},
+            {"arm": "rg", "step": "none", "time": "—", "break_even": "n/a"},
+        ]
+        legacy = render.setup_table(g)
+        self.assertIn("| Break-even |", legacy)
+        self.assertIn("1.200 s | 123 | never here (slower than rg per task) |", legacy)
+        g["release"] = {}
+        current = render.setup_table(g)
+        self.assertIn("| Break-even (average across shared tasks) |", current)
+        self.assertIn("1.200 s | 123 | No break-even at the observed mean |", current)
+        self.assertIn("| `rg` | none | — | — | n/a |", current)
+
     def test_predictions_hold_and_miss(self):
         text = render.predictions(grid(), reg())
         self.assertIn("| R1.devscout | correct / correct | correct / correct | **HOLD** |", text)

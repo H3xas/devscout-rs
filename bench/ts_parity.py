@@ -17,6 +17,10 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+import gitutil
+import peer_release
+from grid import peer_calls
+
 PEER_PACKAGE = "code-review-graph"
 PEER_MODULE = "code_review_graph"
 PEER_VERSION = "2.3.7"
@@ -738,7 +742,71 @@ def arm_problems(arm, binary, corpus, scratch, out_dir, bench_dir, head, home_of
     return problems
 
 
-def run_arm(arm, binary, corpus, scratch, out_dir, bench_dir):
+
+RELEASE_PARITY_SCHEMA = "ts-reference-parity/2"
+NX_PIN = "1ce5e91f5ec13cf8812f3e67e1fae33079336876"
+CONTROL_COMMIT = "f136d8ba30ad5f4d6f80f2c5c60173349abd599c"
+OCTOBER_MANIFEST = "9648f7b5b1e908954e5eac9d57a952b640529df17efef39189b2c88635d7c998"
+OCTOBER_TEMPLATES = "6ff8ab1b886f9e83526ed562e46d126f8ba3e108f378fc6eb1f67936f5972651"
+RELEASE_THRESHOLDS = {"refs_recall": 0.9, "tests_recall": 0.9, "impact_precision_depth_1": 0.5}
+
+
+def release_registration(path, bench):
+    reg = peer_release.read(path)
+    if not isinstance(reg, dict) or reg.get("schema") != RELEASE_PARITY_SCHEMA:
+        raise peer_release.ReleaseError("unrecognized parity release registration")
+    peer_release.validate_tree(reg.get("tree"))
+    if (reg.get("corpus") != NX_PIN or read_json(Path(bench) / "seeds.json")["pin"] != NX_PIN
+            or reg.get("manifest_sha256") != OCTOBER_MANIFEST
+            or reg.get("templates_sha256") != OCTOBER_TEMPLATES
+            or sha256_file(Path(bench) / "manifest.json") != OCTOBER_MANIFEST
+            or sha256_file(Path(bench) / "templates.tsv") != OCTOBER_TEMPLATES):
+        raise peer_release.ReleaseError("parity corpus, October manifest or call templates differ")
+    identities = reg.get("arms")
+    if not isinstance(identities, dict) or set(identities) != set(ARM_VERBS):
+        raise peer_release.ReleaseError("parity release registration needs all three arm identities")
+    head, control, crg = (identities[k] for k in ("devscout-head", "devscout-base", "crg"))
+    if (not all(isinstance(item, dict) and peer_release.is_hex(item.get("binary_sha256"), 64)
+                for item in identities.values())
+            or head != {"commit": reg["tree"]["commit"], "version": peer_release.RELEASE_VERSION,
+                        "binary_sha256": reg["tree"]["binary_sha256"]}
+            or control.get("commit") != CONTROL_COMMIT
+            or not isinstance(control.get("version"), str)
+            or not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.-]+)?", control["version"])
+            or crg != {"commit": peer_calls.CRG_TARGET, "version": PEER_VERSION,
+                       "wheel_sha256": peer_calls.CRG_WHEEL, "binary_sha256": crg["binary_sha256"]}):
+        raise peer_release.ReleaseError("parity arm identity differs from its pinned source")
+    predictions = reg.get("predictions")
+    if (reg.get("thresholds") != RELEASE_THRESHOLDS or not isinstance(predictions, dict)
+            or set(predictions) != set(ARM_VERBS)
+            or any(not isinstance(value, str) or not value.strip() for value in predictions.values())):
+        raise peer_release.ReleaseError("parity thresholds or predictions are incomplete")
+    return reg
+
+
+def release_run_binding(path, bench, arm, binary, receipt):
+    repo = gitutil.repo_root(Path(path).absolute().parent)
+    info = peer_release.committed_registration(repo, path)
+    reg = release_registration(path, bench)
+    peer_release.committed_registration(repo, path, info["sha256"])
+    peer_release.verify_build(repo, reg["tree"], receipt, binary if arm == "devscout-head" else None)
+    identity = reg["arms"][arm]
+    executable = peer_release.identity(binary, identity["binary_sha256"])
+    if arm == "devscout-base" and peer_release.version(executable) != f"devscout {identity['version']}":
+        raise peer_release.ReleaseError("historical control executable version differs")
+    if arm == "crg" and peer_binary_problems(executable):
+        raise peer_release.ReleaseError("parity CRG executable is not the guarded wheel installation")
+    binding = {"registration_sha256": info["sha256"],
+               "build_receipt_sha256": reg["tree"]["build_receipt_sha256"]}
+    relative = Path(path).resolve().relative_to(repo)
+    key = hashlib.sha256(relative.as_posix().encode()).hexdigest()
+    runtime = Path(receipt).resolve().parents[2] / "parity" / "registrations" / key
+    peer_release.bind_capture(runtime, binding)
+    return dict(binding, identity=identity)
+
+
+def run_arm(arm, binary, corpus, scratch, out_dir, bench_dir, *, registration=None,
+            build_receipt=None, admission=None):
     if not os.path.isabs(scratch):
         return refuse([f"the bench scratch root is not an absolute path: {scratch}"])
     # Resolved once: the child runs with the corpus as its working directory, so every path it
@@ -751,24 +819,40 @@ def run_arm(arm, binary, corpus, scratch, out_dir, bench_dir):
         return 1
     templates = read_templates(bench / "templates.tsv")
     seeds = read_json(bench / "seeds.json")
-    env = arm_env(arm, scratch)
+    binding = None
+    if registration is not None:
+        peer_release.host_fds(admission)
+        binding = release_run_binding(registration, bench, arm, binary, build_receipt)
+        if gitutil._git(corpus, "remote").strip():
+            raise peer_release.ReleaseError("release parity requires an origin-free corpus clone")
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=False)
+    if binding:
+        peer_release.write_complete(out / "started.json", dict(binding, started_ns=time.time_ns()))
+    env = arm_env(arm, out / "state" if binding else scratch)
     for key in ("HOME", "CRG_DATA_DIR"):
         if key in env:
             Path(env[key]).mkdir(parents=True, exist_ok=True)
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=False)
     log = []
     for number, (task, target, argv) in enumerate(invocations(templates, arm, seeds, binary, corpus)):
         started = time.monotonic()
-        run = subprocess.run(argv, cwd=corpus, env=env, capture_output=True)
+        fds = peer_release.host_fds(admission) if binding else ()
+        run = subprocess.run(argv, cwd=corpus, env=env, capture_output=True, pass_fds=fds)
         elapsed = time.monotonic() - started
         stem = f"{number:03d}-{task}"
         (out / f"{stem}.stdout").write_bytes(run.stdout)
         (out / f"{stem}.stderr").write_bytes(run.stderr)
         log.append({"n": number, "task": task, "target": target, "argv": argv, "exit": run.returncode,
                     "seconds": round(elapsed, 3), "stdout": f"{stem}.stdout", "stderr": f"{stem}.stderr"})
-    (out / "runs.json").write_text(json.dumps({"arm": arm, "env": env, "corpusHead": head, "runs": log},
-                                              indent=1) + "\n", encoding="utf-8")
+    record = {"arm": arm, "env": env, "corpusHead": head, "runs": log}
+    if binding:
+        for row in log:
+            row["stdout_sha256"] = peer_release.digest(out / row["stdout"])
+            row["stderr_sha256"] = peer_release.digest(out / row["stderr"])
+        record.update(release=binding, corpusRoot=corpus)
+        peer_release.write_complete(out / "runs.json", record)
+    else:
+        write_json(out / "runs.json", record)
     return 0
 
 
@@ -852,7 +936,7 @@ def registered_answers(answers, keys):
     return merged
 
 
-def run_record_problems(record, arm, templates, seeds, corpus_root):
+def run_record_problems(record, arm, templates, seeds, corpus_root, *, require_complete=False):
     """A stored arm record is scored only when it is the named arm's run at the pin and every
     invocation in it is one the registered templates expand to, each run once."""
     problems = []
@@ -875,6 +959,8 @@ def run_record_problems(record, arm, templates, seeds, corpus_root):
         elif key in seen:
             problems.append(f"the {arm} record runs one invocation twice: {' '.join(key[2])}")
         seen.add(key)
+    if require_complete and seen != expected:
+        problems.append(f"the {arm} record is missing registered invocations")
     return problems
 
 
@@ -1272,7 +1358,28 @@ def cmd_run(args):
     return run_arm(arm, binary, corpus, scratch, out_dir, bench_dir)
 
 
-def cmd_score(args):
+
+def validate_release_record(record, reg, reg_sha, arm, run_dir):
+    expected = {"registration_sha256": reg_sha, "build_receipt_sha256": reg["tree"]["build_receipt_sha256"],
+                "identity": reg["arms"][arm]}
+    if record.get("release") != expected:
+        raise peer_release.ReleaseError(f"{arm}: stored run has stale release provenance")
+    root = Path(record.get("corpusRoot", ""))
+    if not root.is_absolute():
+        raise peer_release.ReleaseError(f"{arm}: stored run has no corpus root")
+    for number, row in enumerate(record.get("runs", [])):
+        stem = f"{number:03d}-{row['task']}"
+        for suffix in ("stdout", "stderr"):
+            expected_name = f"{stem}.{suffix}"
+            path = Path(run_dir) / expected_name
+            if (not re.fullmatch(r"[a-z0-9-]+\.(?:stdout|stderr)", expected_name)
+                    or row.get(suffix) != expected_name or path.is_symlink()
+                    or peer_release.digest(path) != row.get(f"{suffix}_sha256")):
+                raise peer_release.ReleaseError(f"{arm}: stored run stream digest or path differs")
+    return root
+
+
+def cmd_score(args, *, registration=None):
     bench_dir, corpus_root, out, *runs = args
     bench = Path(bench_dir)
     if refuse(manifest_problems(bench, SCORE_INPUTS)):
@@ -1283,19 +1390,33 @@ def cmd_score(args):
     templates = read_templates(bench / "templates.tsv")
     raw_as_sealed = {"names": {name: {"files": sorted(entry["files"])} for name, entry in raw["names"].items()},
                      "targets": raw["targets"]}
+    release = None
+    if registration:
+        repo = gitutil.repo_root(Path(registration).absolute().parent)
+        info = peer_release.committed_registration(repo, registration)
+        release = release_registration(registration, bench)
+        peer_release.committed_registration(repo, registration, info["sha256"])
+        if sorted(spec.split("=", 1)[0] for spec in runs) != sorted(ARM_VERBS):
+            raise peer_release.ReleaseError("release scoring needs one completed run from each arm")
     result = {}
     for spec in runs:
         arm, run_dir = spec.split("=", 1)
         record = read_json(Path(run_dir) / "runs.json")
-        if refuse(run_record_problems(record, arm, templates, seeds, corpus_root)):
+        if record.get("release") and release is None:
+            raise peer_release.ReleaseError("release captures require their committed registration for scoring")
+        root = validate_release_record(record, release, info["sha256"], arm, run_dir) if release else corpus_root
+        if refuse(run_record_problems(record, arm, templates, seeds, root, require_complete=bool(release))):
             raise SystemExit(1)
-        answers = registered_answers(load_answers(run_dir, corpus_root), answer_keys(templates, arm, seeds))
+        answers = registered_answers(load_answers(run_dir, root), answer_keys(templates, arm, seeds))
         scores = score(sealed, seeds, answers)
         result[arm] = {"sealed": scores, "raw": score(raw_as_sealed, seeds, answers), "gate": gate(scores, seeds),
-                       "evidence": evidence(run_dir, corpus_root, seeds, sealed, scores)}
+                       "evidence": evidence(run_dir, root, seeds, sealed, scores)}
     cells = peers_win({arm: block["sealed"] for arm, block in result.items()})
     result["wherePeersWin"] = [{"metric": label, "leaders": leaders, "values": values}
                                for label, leaders, values in cells]
+    if release:
+        result["release"] = {"registration_sha256": info["sha256"], "arms": release["arms"],
+                             "build_receipt_sha256": release["tree"]["build_receipt_sha256"]}
     write_json(out, result)
     return 0
 
@@ -1313,7 +1434,17 @@ COMMANDS = {
 }
 
 
-def main(argv):
+def main(argv, *, admission=None):
+    if len(argv) > 1 and argv[1] in ("run-release", "score-release"):
+        try:
+            if argv[1] == "run-release" and len(argv) == 10:
+                return run_arm(*argv[2:8], registration=argv[8], build_receipt=argv[9], admission=admission)
+            if argv[1] == "score-release" and len(argv) == 9:
+                return cmd_score(argv[3:], registration=argv[2])
+            return refuse(["run-release needs run arguments, registration and build receipt; "
+                           "score-release needs registration, score arguments and the three arm runs"])
+        except (peer_release.ReleaseError, gitutil.NotCommitted, OSError, ValueError, KeyError) as error:
+            return refuse([str(error)])
     if len(argv) < 2 or argv[1] not in COMMANDS:
         print(f"usage: {argv[0]} {{{','.join(sorted(COMMANDS))}}} ...", file=sys.stderr)
         return 2

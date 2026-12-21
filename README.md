@@ -124,6 +124,32 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
 
 ## Benchmarks
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](docs/benchmarks/contact.md).
+
+**Scripted peer grid, devscout 0.11.0.** Eight tasks on the pinned MassTransit snapshot.
+The [dated results](docs/benchmarks/results/2026-12-20-masstransit-peer-grid-0.11.0.md)
+report the text and compiler-oracle grades, setup cost, timed queries, and leading and tied cells.
+The [registration](bench/results/2026-12-20-0.11.0/registration.json) gives the corpus commit and every call.
+
+| Arm and version | Correct | Partial | Wrong | Not attempted |
+| --- | ---: | ---: | ---: | ---: |
+| DevScout 0.11.0 | 4 | 4 | 0 | 0 |
+| ripgrep 15.2.0 | 6 | 2 | 0 | 0 |
+| ast-grep 0.45.1 | 2 | 0 | 0 | 6 |
+| Serena 1.7.0 | 5 | 3 | 0 | 0 |
+| code-index-mcp 2.17.1 | 6 | 0 | 0 | 2 |
+| Aider RepoMap 0.86.2 | 0 | 0 | 8 | 0 |
+| claude-context 0.1.15 | 3 | 2 | 1 | 2 |
+| code-review-graph 2.3.7 | 0 | 1 | 7 | 0 |
+| Ripwire 0.6.8 | 3 | 1 | 4 | 0 |
+
+These are text-truth grades for these eight tasks. The separate
+[TypeScript parity run](docs/benchmarks/results/2026-12-20-typescript-reference-parity-0.11.0.md)
+on pinned Nx reached sealed reference and test recall of 1.000 and 1.000 with DevScout 0.11.0,
+0.652 and 0.333 with DevScout 0.9.0, and 0.478 and 0.222 with code-review-graph 2.3.7.
+See the [Nx registration](bench/results/2026-12-20-0.11.0/parity-registration.json) and
+[command templates](bench/truth/typescript/templates.tsv) for that comparison.
+
 **Scripted peer grid, devscout 0.8.0.** The shipped `v0.8.0` tag on the pinned MassTransit
 corpus, with each arm driven through its own documented interface. These are text-truth grades;
 the [dated results](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md) also give compiler-oracle
@@ -146,8 +172,8 @@ arms keep different numbers of runs and their pooled medians do not compare cost
 | index | 18 | 20.0% | 583,183.5 | 16 / 2 / 0 |
 | none | 13 | 20.0% | 398,910 | 12 / 1 / 0 |
 
-The index did not improve the outcome: both primary predictions missed, and median coverage was the
-same on every ticket. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
+We did not observe an improvement in the index arm in this run. Both primary predictions missed,
+and median coverage was the same on every ticket. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
 and the [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md).
 
 **Agent outcome, devscout 0.11.0.** We did not observe the preregistered improvement for the

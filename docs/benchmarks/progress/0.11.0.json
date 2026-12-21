@@ -51,6 +51,7 @@
     },
     {
       "id": "outcome.coverage",
+      "label": "Change-site file coverage, median per arm (0.8.0 delta is descriptive only because CLI and integrity rules differ)",
       "prediction": {
         "source": "outcome_registration",
         "text": "H1. Coverage: on at least 3 of the 4 tickets, the index arm's median file coverage is at least the none arm's plus 0.10.",
@@ -65,6 +66,7 @@
     },
     {
       "id": "outcome.cost",
+      "label": "Context tokens summed over turns, median per arm (0.8.0 delta is descriptive only because CLI and integrity rules differ)",
       "prediction": {
         "source": "outcome_registration",
         "text": "H2. Cost: on at least 3 of the 4 tickets, the index arm's median context tokens are at most 0.80 of the none arm's.",
