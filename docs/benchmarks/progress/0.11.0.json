@@ -5,8 +5,8 @@
       "id": "graph.precise_precision",
       "prediction": {
         "source": "release_registration",
-        "text": "Precise precision at least 0.996.",
-        "verdict": "HOLD"
+        "text": "Precise-tier precision at least 0.996 and at most 54 precise wrong-target edges.",
+        "verdict": "MISS"
       },
       "source": "default",
       "status": "measured",
@@ -36,11 +36,7 @@
     },
     {
       "id": "graph.precise_structural",
-      "prediction": {
-        "source": "release_registration",
-        "text": "At most two structurally impossible edges across scored tiers.",
-        "verdict": "HOLD"
-      },
+      "label": "Precise-tier structurally impossible false positives",
       "source": "default",
       "status": "measured",
       "value": 0
