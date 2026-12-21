@@ -363,6 +363,11 @@ class AmendedProofTests(unittest.TestCase):
         self.source = Path(__file__).resolve().parents[3]
         self.round = judge_proof.AMENDED_ROUND
         self.p = seal.registration(self.source, self.round)
+        self.registration_bytes = (self.source / seal.round_path(self.round) / "preregistration.json").read_bytes()
+        if seal.CORRECTION in self.p:
+            self.registration_bytes = seal._blob(self.source, self.p[seal.CORRECTION]["seal"],
+                                                f"{seal.round_path(self.round)}/preregistration.json")
+            self.p = json.loads(self.registration_bytes)
         self.packets = judge_proof.load_packets(self.source, self.round, self.p["tickets"])
         self.order = judge_proof.Order(self.packets)
         self.amendment = judge_proof.registered_amendment(self.p, self.order)
@@ -426,7 +431,9 @@ class AmendedProofTests(unittest.TestCase):
     def test_amended_receipt_is_required_at_seal(self):
         repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
         folder = repo / seal.round_path(self.round)
-        shutil.copytree(self.source / seal.round_path(self.round), folder)
+        shutil.copytree(self.source / seal.round_path(self.round), folder,
+                        ignore=shutil.ignore_patterns(seal.MANIFEST, seal.PROOF_RECEIPT))
+        (folder / "preregistration.json").write_bytes(self.registration_bytes)
         shutil.copytree(self.source / seal.SHARED_DIR, repo / seal.SHARED_DIR)
         git(repo, "init", "-q")
         git(repo, "config", "user.name", "Fixture")

@@ -102,8 +102,9 @@ def release_identity(batch, *, versions=True):
         ref = gitutil._git(batch.repo, 'rev-parse', '--verify', tree['ref'] + '^{commit}').strip()
         inputs = {path: gitutil._git(batch.repo, 'rev-parse', '--verify', f'{ref}:{path}').strip()
                   for path in seal.BUILD_INPUTS}
-        registered = seal.registration(batch.repo, batch.round_id)
-        seal._matches_working_tree(batch.repo, registered)
+        registered = batch.correction['prereg'] if batch.correction else seal.registration(batch.repo, batch.round_id)
+        if not batch.correction:
+            seal._matches_working_tree(batch.repo, registered)
         if registered['tree'] != tree or ref != tree['commit'] or inputs != tree['inputs']:
             raise seal.SealError('release commit or build inputs differ from the registration')
         saved = read(receipt)
@@ -127,9 +128,11 @@ def release_identity(batch, *, versions=True):
             raise seal.SealError('release binary or CLI version differs from the registration')
     except (OSError, TypeError, gitutil.NotCommitted, subprocess.SubprocessError) as error:
         raise seal.SealError('release executable or build provenance is unavailable') from error
-    return {'registration': registration_commit, 'registration_sha256': digest(batch.repo / registration),
+    correction = batch.correction
+    return {'registration': correction['registration'] if correction else registration_commit,
+            'registration_sha256': correction['declaration']['registration_sha256'] if correction else digest(batch.repo / registration),
             'auth': registered['auth'],
-            'predictions_sha256': digest(batch.repo / predictions),
+            'predictions_sha256': correction['predictions_sha256'] if correction else digest(batch.repo / predictions),
             'build_receipt_sha256': digest(receipt), 'tree': tree, 'devscout': devscout, 'cli': cli}
 
 
@@ -179,3 +182,101 @@ def records(batch, plan):
         if row['arm'] != 'void' and digest(attempt / 'diff.patch') != row['diff_sha256']:
             raise seal.SealError(f'{lane}: diff digest differs')
     return rows
+
+
+CORRECTION_DIR = "classifier-amendment"
+
+
+def correction_git_path(batch, row, attempt, path):
+    """Prove the literal operand from the retained base and its diff without invoking the captured command."""
+    if Path(path).is_absolute() or any(part in {'.', '..'} for part in Path(path).parts):
+        return False
+    base = row['base']
+    if not isinstance(base, str) or len(base) != 40 or any(c not in '0123456789abcdef' for c in base):
+        return False
+    tracked = gitutil._git(batch.history, 'ls-tree', '-z', base, '--', f':(literal){path}')
+    metadata, _, named = tracked.rstrip('\0').partition('\t')
+    if not metadata.startswith(('100644 blob ', '100755 blob ')) or named != path:
+        return False
+    if any(line.startswith(('new file mode ', 'deleted file mode ', 'old mode ', 'new mode ',
+                            'rename from ', 'rename to ', 'copy from ', 'copy to '))
+           for line in (attempt / 'diff.patch').read_text(encoding='utf-8').splitlines()):
+        return False
+    probe = subprocess.run(['git', '-C', str(batch.history), 'rev-parse', '--verify', '--quiet',
+                            '--end-of-options', path], capture_output=True)
+    return probe.returncode == 1
+
+
+def correction_witnesses(batch, rows):
+    evidence = {}
+    files = ('attempt.json', 'stream.jsonl', 'launch.json', 'settlement.json')
+    for lane, row in rows.items():
+        expected = set()
+        for attempt in row['attempts']:
+            name = f"attempt-{attempt['n']}"
+            expected.add(name)
+            folder = batch.lanes_root / lane / name
+            paths = files + (('diff.patch', 'diff-u0.patch') if row['arm'] != 'void' else ())
+            hashes = {}
+            for file in paths:
+                path = folder / file
+                if path.resolve() != path or not path.is_file():
+                    raise seal.SealError("classifier capture is missing or linked")
+                hashes[file] = digest(path)
+            evidence[f'{lane}/{name}'] = hashes
+        if {path.name for path in (batch.lanes_root / lane).iterdir() if path.name.startswith('attempt-')} != expected:
+            raise seal.SealError("classifier replay found an unexpected lane attempt")
+    return evidence
+
+
+def correction_public(amendment, authority, original, corrected):
+    return {"schema": "agent-outcome-classifier-replay/1", "activation": amendment["activation"],
+            "declaration": amendment["declaration"], "authority": authority,
+            "original_records": original, "corrected_records": corrected,
+            "changes": {lane: {"before": {"outside_paths": 1, "classifier_error": True},
+                               "after": {"outside_paths": 0}} for lane in seal.CORRECTED_LANES}}
+
+
+def check_correction_public(amendment, directory, rows, receipt):
+    actual = {lane: digest(Path(directory) / f'{lane}.json') for lane in rows}
+    previous = actual.copy()
+    for lane in seal.CORRECTED_LANES:
+        row = rows.get(lane)
+        if not row or row.get('integrity') != {"outside_paths": 0}:
+            raise seal.SealError("corrected lane still has a classifier flag or outside hit")
+        original = dict(row, integrity={"outside_paths": 1, "classifier_error": True})
+        previous[lane] = hashlib.sha256(record.dumps(original).encode()).hexdigest()
+    authorities = {row.get("authority") for row in rows.values()}
+    if (set(rows) != set(amendment['prereg']['lane_order']) or len(authorities) != 1
+            or token(previous) != amendment['declaration']['original_records_sha256']
+            or not all(seal.is_digest(value) for value in authorities)
+            or receipt != correction_public(amendment, next(iter(authorities)), previous, actual)):
+        raise seal.SealError("classifier replay receipt differs from the original and corrected records")
+    return receipt
+
+
+def correction_completion(intent_path, intent):
+    return {"schema": "agent-outcome-classifier-completion/1", "intent_sha256": digest(intent_path),
+            "activation": intent["public"]["activation"], "authority": intent["public"]["authority"]}
+
+
+def checked_correction(batch, rows):
+    if not batch.correction:
+        return None
+    directory = batch.round_root / CORRECTION_DIR
+    intent_path, completion_path = directory / "intent.json", directory / "completed.json"
+    try:
+        private = directory.lstat()
+        if (directory.resolve() != directory or not stat.S_ISDIR(private.st_mode)
+                or private.st_uid != os.geteuid() or stat.S_IMODE(private.st_mode) != 0o700
+                or any(path.is_symlink() for path in (intent_path, completion_path))):
+            raise seal.SealError("classifier recovery evidence is not owner-only")
+        intent = read(intent_path)
+        if (read(completion_path) != correction_completion(intent_path, intent)
+                or intent['public']['authority'] != token(batch.binding)
+                or intent['smoke'] != digest(batch.lanes_root / 'smoke.json')
+                or intent['captures'] != correction_witnesses(batch, rows)):
+            raise seal.SealError("the completed classifier replay differs from the captures or authority")
+        return check_correction_public(batch.correction, batch.records_dir, rows, intent['public'])
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise seal.SealError("the completed classifier replay is missing or unreadable") from error

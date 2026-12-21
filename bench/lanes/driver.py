@@ -348,7 +348,7 @@ def check_lane_root(root):
         raise DriverError("lane root lies inside a git repository")
 
 
-def count_outside(lines, cwd, *, home=None, policy_arm=None, release_policy=False):
+def count_outside(lines, cwd, *, home=None, policy_arm=None, release_policy=False, replay=None):
     """Count each tool call that names a path outside the lane once."""
     try:
         allowed = None
@@ -356,16 +356,16 @@ def count_outside(lines, cwd, *, home=None, policy_arm=None, release_policy=Fals
             allowed = functools.partial(policy.allows_null_output, arm=policy_arm, clone=Path(cwd).resolve())
         return sum(hit.outside or (hit.null_output and not hit.null_exempt)
                    for hit in integrity.hits(lines, cwd, home, null_output_allowed=allowed,
-                                             release_policy=release_policy))
+                                             release_policy=release_policy, replay=replay))
     except (ValueError, UnicodeError) as error:
         raise DriverError(f"outside-path evidence: {error}") from error
 
 
-def lane_integrity(stream, cwd, home, arm, *, conservative=False, release_policy=False):
+def lane_integrity(stream, cwd, home, arm, *, conservative=False, release_policy=False, replay=None):
     with stream.open("rb") as source:
         try:
             return {"outside_paths": count_outside(source, cwd, home=home, policy_arm=arm,
-                                                   release_policy=release_policy)}
+                                                   release_policy=release_policy, replay=replay)}
         except Exception:
             if not conservative:
                 raise
@@ -580,6 +580,12 @@ class Batch:
     @property
     def release_round(self):
         return self.prereg.get("schema") == seal.REGISTRATION_V3
+
+    @functools.cached_property
+    def correction(self):
+        if self.round_id == seal.CORRECTED_ROUND:
+            return seal.classifier_amendment(self.repo, seal.registration(self.repo, self.round_id), working=True)
+        return None
 
     @functools.cached_property
     def judge_texts(self):
@@ -1234,6 +1240,8 @@ def _smoke_passed(b):
 
 
 def run_smoke(b):
+    if b.correction:
+        raise DriverError("the classifier correction permits only judging")
     gate(b)
     if not b.enforced:
         return smoke(b)
@@ -1266,6 +1274,8 @@ def check_classifier_rule(prereg, records):
 
 
 def run_batch(b):
+    if b.correction:
+        raise DriverError("the classifier correction permits only judging")
     gate(b)
     plan = lane_plan(b.prereg, b.truth)
     with b.lock_for(b.lanes_root / "batch.lock"):
@@ -1351,6 +1361,7 @@ def judge_batch(b, packet_fn, validate_fn, *, prepare=None):
             if not _smoke_passed(b):
                 raise DriverError("judge batch needs verified smoke")
             rows = runtime.records(b, lane_plan(b.prereg, b.truth))
+            runtime.checked_correction(b, rows)
             if prepare is None:
                 raise DriverError("the enforced round needs verified blind packet preparation")
         else:

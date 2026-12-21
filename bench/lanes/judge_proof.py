@@ -656,7 +656,7 @@ def check_receipt(repo, p):
                 **{k: registered[k] for k in ("source_round", "control_packet", "earlier_proofs")}}
     release = p["schema"] == seal.REGISTRATION_V3
     if release:
-        expected["registration_sha256"] = runtime.digest(folder / "preregistration.json")
+        expected["registration_sha256"] = seal.original_registration_digest(repo, p)
         expected["cli_sha256"] = p["cli_sha256"]
         expected["auth"] = p["auth"]
     if amendment is not None:

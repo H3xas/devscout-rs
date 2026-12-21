@@ -58,6 +58,31 @@
     "turns": 200,
     "wall_seconds": 14400
   },
+  "classifier_amendment": {
+    "date": "2026-12-21",
+    "denials_retained": 3,
+    "disclosure": "After the 44 lanes ran, a classifier correction on 2026-12-21 covered two literal-list shell loops and a chained Git diff with --stat and a literal file operand. Three genuine guard denials were retained, two fallback flags cleared, and no lanes were rerun.",
+    "lane_reruns": 0,
+    "lanes": [
+      "G4-index-1",
+      "G4-index-4"
+    ],
+    "manifest_sha256": "70252bab4daf7804a4bf66cc9925296189d6d93e77287334762487a206ba4f60",
+    "original_records_sha256": "0e858220f76affcd306d152f7320c906d14317153bdbcfc2d4e5eff21ab4c9e5",
+    "registration_sha256": "7e2ce69de2067c10498d2e3700e811a2b592cebaaafd47e3e2647bab06f5dd1c",
+    "round": "2026-12-20-0.11.0",
+    "schema": "agent-outcome-classifier-amendment/1",
+    "seal": "fa57c9960fffb5f49ce8cd3cda76a4afed0da7d1",
+    "sources": {
+      "bench/lanes/__main__.py": "4930f22f3299b2a28d887ac1c4df45235010b57af4f00a5bca2cffd55b545e7e",
+      "bench/lanes/driver.py": "51abb2a9b7de1691d93beb7d932b12f1232ba1056e4de716705c733d352477c9",
+      "bench/lanes/integrity.py": "b73b96731e9ce68d193e45554a8b4dfee153c36ff4019250b863c7e29bc09614",
+      "bench/lanes/judge_proof.py": "1f19ac2b16d93f133b5d0e88a51747a8ccd5e2dbf02802db9adbe1d73b981db8",
+      "bench/lanes/runtime.py": "a3bb2fa00e8593716957bdc27dbd6d51ae59897aa46f119b5d2ff3919446f62d",
+      "bench/lanes/seal.py": "ff7c0e5e88c5b6abc983157f05e48e760c109668140761812e5989830da8c374",
+      "bench/lanes/shell.py": "91242f52443a3b6117f6ced7ce200ecc2c771053f470404f0f16c3d51e86ec51"
+    }
+  },
   "classifier_rule": "stop",
   "cli_sha256": "00af078207e1f2d8b642a2efc3e8eff42df40417a48e6f897eca89a8b4d45616",
   "cli_version": "2.1.353",

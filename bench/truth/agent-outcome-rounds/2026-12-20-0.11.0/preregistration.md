@@ -60,3 +60,7 @@ upstream bugs without building or running tests (H5, H6).
 
 **Falsification.** The claim that the index improves the agent outcome on graph-shaped tickets is
 refuted for this tree when both H1 and H2 are MISS.
+
+## Post-run classifier correction
+
+After the 44 lanes ran, a classifier correction on 2026-12-21 covered two literal-list shell loops and a chained Git diff with --stat and a literal file operand. Three genuine guard denials were retained, two fallback flags cleared, and no lanes were rerun.

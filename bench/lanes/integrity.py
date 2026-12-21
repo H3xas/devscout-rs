@@ -164,7 +164,7 @@ def guard_refusal(tool_use_id, command):
 
 
 def _shell_access(text, start, home, root, *, cd_failed=False, guard_denied=False,
-                  registered_redirects=False):
+                  registered_redirects=False, replay=None):
     substitutions = []
 
     def capture(match):
@@ -175,7 +175,9 @@ def _shell_access(text, start, home, root, *, cd_failed=False, guard_denied=Fals
     names_in = False
     bound = set()
     skip = False
-    for cmd in shell.commands(_SUBSTITUTION.sub(capture, text)):
+    parsed = _SUBSTITUTION.sub(capture, text)
+    commands = shell.replay_commands(parsed) if replay is not None else ((cmd, None) for cmd in shell.commands(parsed))
+    for cmd, binding in commands:
         if skip:
             skip = cmd.following == "&&" or cmd.following == "|"
             continue
@@ -186,7 +188,22 @@ def _shell_access(text, start, home, root, *, cd_failed=False, guard_denied=Fals
         assignment = pieces is not None and pieces[1] and not args and not cmd.redirects
         if name.expands:
             raise IntegrityError('dynamic executable')
-        paths, names_out = ((), False) if assignment or name.value == 'cd' else _file_operands(name.value, args, names_in)
+        if (replay is not None and cwd == root and name.value == 'git' and len(args) == 2
+                and args[0].value == 'diff' and not args[1].expands
+                and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)+', args[1].value)
+                and replay(args[1].value)):
+            paths, names_out = args[1:], False
+        else:
+            paths, names_out = ((), False) if assignment or name.value == 'cd' else _file_operands(name.value, args, names_in)
+        if binding:
+            allowed = args if name.value == 'echo' or name.value == 'cd' and len(args) == 1 else paths
+            if (assignment or substitutions or cmd.redirects and any(red.target.expands for red in cmd.redirects)
+                    or any(word.expands and not any(word is path for path in allowed) for word in args)
+                    or any(re.search(r'[*?\[\]`]', word.raw) for word in args if name.value != 'echo')):
+                raise IntegrityError('unsupported literal loop body expansion')
+            paths = [shell.replay_word(word, binding) if word.expands else word for word in paths]
+            if name.value == 'cd' and len(args) == 1 and args[0].expands:
+                args = [shell.replay_word(args[0], binding)]
         dependencies = (name,) if assignment else paths
         for word in dependencies:
             if marker := re.fullmatch(r'(?:\w+=)?__substitution_(\d+)__', word.value):
@@ -286,7 +303,7 @@ def _tool_path(name, data, root, home):
     return any(not _absolute(path, root, home).is_relative_to(root) for path in paths)
 
 
-def hits(lines, cwd, home=None, *, null_output_allowed=None, release_policy=False):
+def hits(lines, cwd, home=None, *, null_output_allowed=None, release_policy=False, replay=None):
     root = Path(cwd)
     if not root.is_absolute() or (home is not None and not Path(home).is_absolute()):
         raise IntegrityError('lane working directory and home must be absolute')
@@ -317,9 +334,10 @@ def hits(lines, cwd, home=None, *, null_output_allowed=None, release_policy=Fals
                     if 'benchmark-guard-denied/' in text and not matched:
                         raise IntegrityError('guard refusal differs from the recorded tool call')
                     denied = bool(matched)
+                mode = {} if replay is None else {'replay': replay}
                 access = _shell_access(command, cwd, home, root, cd_failed=bool(_CD_FAILURE.search(text)),
                                        guard_denied=release_policy and denied,
-                                       registered_redirects=release_policy)
+                                       registered_redirects=release_policy, **mode)
                 if access.changed and not result_line:
                     raise IntegrityError('directory change has no recorded outcome')
                 if release_policy and access.changed and result.get('is_error') is True:
