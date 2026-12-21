@@ -204,15 +204,27 @@
     },
     {
       "id": "breadth.dotnet_target_rows",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "label": "Qualified .NET target rows (0.8.0 card: 34 rows, 0.11.0: 36 rows. The source row sets match at 36 rows each. The delta is descriptive only because the card totals differ.)",
+      "prediction": {
+        "source": "breadth_registration",
+        "text": "The pass count matches 0.8.0 at 25 rows.",
+        "verdict": "HOLD"
+      },
+      "source": "breadth_targets",
+      "status": "measured",
+      "unit": "of 36 rows (25 passing, 1 failing, 0 smoke-tested, 2 planned, 3 unavailable, 1 unqualified, 4 excluded)",
+      "value": 25
     },
     {
       "id": "breadth.languages",
-      "reason": "Outside the sealed agent-outcome round.",
-      "status": "not_measured",
-      "value": null
+      "prediction": {
+        "source": "breadth_registration",
+        "text": "The indexed language set is unchanged from 0.8.0: C#, TypeScript, and JavaScript.",
+        "verdict": "MISS"
+      },
+      "source": "breadth_languages",
+      "status": "measured",
+      "value": "C#, TypeScript, JavaScript, Rust"
     }
   ],
   "prior": [
@@ -303,6 +315,21 @@
       "id": "oracle_registration",
       "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#registered-calls-and-predictions",
       "title": "Registered MassTransit peer-grid predictions"
+    },
+    {
+      "id": "breadth_registration",
+      "path": "../../../bench/results/2026-12-20-0.11.0/breadth-registration.json",
+      "title": "Registered breadth predictions"
+    },
+    {
+      "id": "breadth_targets",
+      "path": "../../reference/dotnet-targets.md#net-target-coverage",
+      "title": "Target coverage at 6e10739c"
+    },
+    {
+      "id": "breadth_languages",
+      "path": "../../../README.md#language-support",
+      "title": "Language support at 6e10739c"
     }
   ],
   "tree": {
