@@ -177,23 +177,28 @@ fn cat_glob_and_pipe_are_excluded_by_classify() {
     })
 }
 
+fn absolute_fixture_path(relative: &str) -> PathBuf {
+    let cwd = env::current_dir().unwrap();
+    cwd.ancestors().last().unwrap().join(relative)
+}
+
 #[test]
 fn classify_git_c_anchors_to_dash_c_dir_ignoring_cwd() {
     crate::test_process::run_test(None, || {
-        let target = classify_bash(
-            "git -C /repo-root show HEAD:src/a.ts",
-            Some("/somewhere/else"),
-        )
-        .unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
+        let repo = absolute_fixture_path("repo-root");
+        let cwd = absolute_fixture_path("somewhere/else");
+        let command = format!("git -C {} show HEAD:src/a.ts", repo.display());
+        let target = classify_bash(&command, cwd.to_str()).unwrap();
+        assert_eq!(target.anchor_path, repo.join("src/a.ts"));
     })
 }
 
 #[test]
 fn classify_cat_resolves_relative_against_cwd() {
     crate::test_process::run_test(None, || {
-        let target = classify_bash("cat src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
+        let cwd = absolute_fixture_path("repo-root");
+        let target = classify_bash("cat src/a.ts", cwd.to_str()).unwrap();
+        assert_eq!(target.anchor_path, cwd.join("src/a.ts"));
     })
 }
 
@@ -249,24 +254,28 @@ fn rtk_read_glob_is_excluded_by_classify() {
 #[test]
 fn rtk_read_pipe_form_still_classifies_first_token_only() {
     crate::test_process::run_test(None, || {
-        let target = classify_bash("read a.ts | head", Some("/tmp")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/tmp/a.ts"));
+        let cwd = absolute_fixture_path("tmp");
+        let target = classify_bash("read a.ts | head", cwd.to_str()).unwrap();
+        assert_eq!(target.anchor_path, cwd.join("a.ts"));
     })
 }
 
 #[test]
 fn classify_rtk_read_resolves_relative_against_cwd() {
     crate::test_process::run_test(None, || {
-        let target = classify_bash("read src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/repo-root/src/a.ts"));
+        let cwd = absolute_fixture_path("repo-root");
+        let target = classify_bash("read src/a.ts", cwd.to_str()).unwrap();
+        assert_eq!(target.anchor_path, cwd.join("src/a.ts"));
     })
 }
 
 #[test]
 fn classify_rtk_read_absolute_path_passes_through() {
     crate::test_process::run_test(None, || {
-        let target = classify_bash("read /abs/src/a.ts", Some("/repo-root")).unwrap();
-        assert_eq!(target.anchor_path, Path::new("/abs/src/a.ts"));
+        let path = absolute_fixture_path("abs/src/a.ts");
+        let cwd = absolute_fixture_path("repo-root");
+        let target = classify_bash(&format!("read {}", path.display()), cwd.to_str()).unwrap();
+        assert_eq!(target.anchor_path, path);
     })
 }
 

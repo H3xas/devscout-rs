@@ -22,9 +22,9 @@ static NAME_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Creates the first free candidate name, writes `bytes` through the returned
 /// handle and returns the created path.
 ///
-/// A name whose exclusive create fails with `AlreadyExists` is skipped, and
-/// any other create error stops the write. A failed write or flush removes the
-/// file this run created. When every candidate is taken the result is
+/// An occupied name is skipped. Any other create error stops the write.
+/// A failed write or flush removes the file this run created.
+/// When every candidate is taken the result is
 /// `AlreadyExists` with the export writer's refusal text.
 pub(crate) fn create_exclusive(
     names: impl Iterator<Item = PathBuf>,
@@ -51,6 +51,14 @@ pub(crate) fn create_exclusive_with(
         {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            // Windows can return access denied for CREATE_NEW on an existing directory.
+            #[cfg(windows)]
+            Err(error)
+                if error.kind() == io::ErrorKind::PermissionDenied
+                    && fs::symlink_metadata(&name).is_ok_and(|meta| meta.is_dir()) =>
+            {
+                continue;
+            }
             Err(error) => return Err(error),
         };
         if let Err(error) = fill(&mut file).and_then(|()| file.flush()) {

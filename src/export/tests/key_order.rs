@@ -633,7 +633,11 @@ fn fact_export_key_order_ac_4_an_unreadable_table_fails() {
     crate::test_process::run_test(None, || {
         let page = page_text();
 
-        let no_heading = page.replacen(&format!("{HEADING}\n"), "", 1);
+        let no_heading = page
+            .lines()
+            .filter(|line| *line != HEADING)
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(!no_heading.contains(HEADING));
         let failure = check(&no_heading).expect_err("a page with no heading fails the guard");
         assert!(failure.contains(HEADING), "{failure}");

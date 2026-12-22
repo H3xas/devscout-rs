@@ -35,6 +35,8 @@ pub(super) fn site_identifier_json(file: &str, suffix: &str) -> J {
 
 #[cfg(test)]
 mod tests {
+    // The source identity uses a tagged Unix byte name.
+    #[cfg(unix)]
     #[test]
     fn non_utf8_paths_ac_8_import_text_is_not_a_source_identity() {
         let key = crate::repo_path::RepoPath::from_bytes(b"src/\xff.ts")
