@@ -86,31 +86,34 @@ fn io_err<E: std::fmt::Display>(e: E) -> io::Error {
 // ---------------------------------------------------------------------------
 
 mod hashkey {
-    use sha2::{Digest, Sha256};
-
     // First 8 bytes of the file's SHA-256 digest, big-endian, as an i64 -- used
-    // ONLY as an opaque reuse-cache key (see module header); never exposed as a
-    // content hash proper (no hex encoding kept, no full digest retained).
-    pub fn cache_key(bytes: &[u8]) -> i64 {
-        let digest = Sha256::digest(bytes);
+    // as an opaque reuse-cache key. Freshness uses the full digest.
+    pub fn cache_key(digest: &[u8; 32]) -> i64 {
         i64::from_be_bytes(digest[0..8].try_into().expect("sha256 digest is 32 bytes"))
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::freshness::record::sha256_bytes;
 
         #[test]
         fn same_bytes_produce_the_same_key() {
             crate::test_process::run_test(None, || {
-                assert_eq!(cache_key(b"hello"), cache_key(b"hello"));
+                assert_eq!(
+                    cache_key(&sha256_bytes(b"hello")),
+                    cache_key(&sha256_bytes(b"hello"))
+                );
             })
         }
 
         #[test]
         fn different_bytes_produce_different_keys() {
             crate::test_process::run_test(None, || {
-                assert_ne!(cache_key(b"hello"), cache_key(b"world"));
+                assert_ne!(
+                    cache_key(&sha256_bytes(b"hello")),
+                    cache_key(&sha256_bytes(b"world"))
+                );
             })
         }
     }
@@ -306,7 +309,8 @@ fn plan_entry(
             parsed: None,
         };
     };
-    let cache_key = hashkey::cache_key(&bytes);
+    let digest = freshness::record::sha256_bytes(&bytes);
+    let cache_key = hashkey::cache_key(&digest);
     // The fragments cache is keyed on this same value, so a cache entry can
     // only be reused when it describes these bytes.
     let fragment_ok = !dispatch::is_graph_source(rel) || graph_index.get(rel) == Some(&cache_key);
@@ -326,7 +330,7 @@ fn plan_entry(
     PlanEntry {
         rel: rel.to_string(),
         cache_key,
-        digest: Some(freshness::record::sha256_hex(&bytes)),
+        digest: Some(freshness::record::sha256_hex_digest(&digest)),
         prior_entry,
         reusable,
         heuristic,

@@ -510,13 +510,27 @@ pub fn is_content_digest(value: &str) -> bool {
 /// The lowercase-hex SHA-256 of `bytes`.
 #[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
+    sha256_hex_digest(&sha256_bytes(bytes))
+}
+
+pub(crate) fn sha256_hex_digest(digest: &[u8; 32]) -> String {
     let mut out = String::with_capacity(64);
-    for byte in digest.iter() {
+    for byte in digest {
         use std::fmt::Write as _;
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+pub(crate) fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
+    #[cfg(test)]
+    SHA256_CALLS.with(|calls| calls.set(calls.get() + 1));
+    Sha256::digest(bytes).into()
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SHA256_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 // Atomic write through the crate's one exclusive writer: a uniquely named

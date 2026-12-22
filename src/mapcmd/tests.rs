@@ -12,6 +12,62 @@ fn write_file(path: &Path, contents: &str) {
     fs::write(path, contents).expect("write file");
 }
 
+#[test]
+fn cold_map_source_digest_ac4_counts_successful_reads_and_preserves_warm_keys() {
+    crate::test_process::run_test(None, || {
+        use crate::freshness::record::SHA256_CALLS;
+
+        let root = temp_dir("source-digest");
+        let source = "module.ts";
+        fs::write(root.join(source), b"// \xff\nexport const x = 1;\n").unwrap();
+        fs::write(root.join("empty.ts"), []).unwrap();
+
+        let key = -5_779_702_527_319_198_532;
+        let hex = "afca5f2c6fb634bcd67646995889de04cfcef4ed0b4ba7a1fc7e859a0cbb40c4";
+        let mut fragments = graph::OrderedMap::new();
+        let mut prior = HashMap::new();
+        let no_parse = |_: &str, _: &str| None;
+
+        SHA256_CALLS.with(|count| count.set(0));
+        let cold = plan_entry(&root, source, &fragments, &prior, false, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 1);
+        assert_eq!(cold.cache_key, key);
+        assert_eq!(cold.digest.as_deref(), Some(hex));
+        assert!(!cold.reusable);
+
+        fragments.insert(source.into(), key);
+        prior.insert(
+            source.into(),
+            Value::object(vec![
+                ("mtime", Value::number(key)),
+                ("source", Value::string("ast")),
+            ]),
+        );
+        let warm = plan_entry(&root, source, &fragments, &prior, true, &|_, _| {
+            panic!("warm fragment should skip the parser")
+        });
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 2);
+        assert_eq!(warm.cache_key, key);
+        assert_eq!(warm.digest.as_deref(), Some(hex));
+        assert!(warm.reusable);
+
+        let empty = plan_entry(&root, "empty.ts", &fragments, &prior, true, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
+        assert_eq!(empty.cache_key, -2_039_914_840_885_289_964);
+        assert_eq!(
+            empty.digest.as_deref(),
+            Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        );
+
+        fs::remove_file(root.join(source)).unwrap();
+        let missing = plan_entry(&root, source, &fragments, &prior, true, &no_parse);
+        assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
+        assert_eq!(missing.cache_key, 0);
+        assert_eq!(missing.digest, None);
+        assert!(!missing.reusable);
+    })
+}
+
 // -- is_within_scope --------------------------------------------------
 
 #[test]
