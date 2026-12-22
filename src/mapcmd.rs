@@ -263,17 +263,27 @@ fn map_pathspecs<'a>(
 }
 
 // One walked file's plan: the content key and the content digest off ONE read,
-// its prior manifest entry, whether that entry is reusable, the heuristic
-// purpose the same text yields, and -- when the entry is not reusable -- the
-// reparse that same text produced.
+// the prior entry it can retain, the fallback purpose if needed, and the
+// reparse unless the existing fragment can already be reused.
 struct PlanEntry {
     rel: String,
     cache_key: i64,
     digest: Option<String>,
     prior_entry: Option<Value>,
-    reusable: bool,
+    retain_prior: bool,
     heuristic: String,
     parsed: Option<dispatch::ParsedFile>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static FALLBACK_PURPOSE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn fallback_purpose(text: &str) -> String {
+    #[cfg(test)]
+    FALLBACK_PURPOSE_CALLS.with(|count| count.set(count.get() + 1));
+    walk::default_purpose_detailed_in(text).text
 }
 
 // Reads `rel` once and derives everything this run needs from those bytes: the
@@ -300,7 +310,7 @@ fn plan_entry(
             cache_key: 0,
             digest: None,
             prior_entry,
-            reusable: false,
+            retain_prior: false,
             heuristic: if settings {
                 manifest::SETTINGS_PURPOSE.into()
             } else {
@@ -319,12 +329,27 @@ fn plan_entry(
         && prior_entry.as_ref().is_some_and(|entry| {
             entry_cache_key(entry) == Some(cache_key) && dispatch::carries_best_source(entry, rel)
         });
+    let retain_prior = reusable
+        || prior_entry.as_ref().is_some_and(|entry| {
+            entry_cache_key(entry) == Some(cache_key)
+                && entry.get("source").and_then(Value::as_str) == Some("agent")
+        });
     let (heuristic, parsed) = if settings {
         (manifest::SETTINGS_PURPOSE.into(), None)
+    } else if reusable {
+        (String::new(), None)
     } else {
         let text = String::from_utf8_lossy(&bytes);
-        let heuristic = walk::default_purpose_detailed_in(&text).text;
-        let parsed = if reusable { None } else { reparse(rel, &text) };
+        let parsed = reparse(rel, &text);
+        let heuristic = if retain_prior
+            || parsed
+                .as_ref()
+                .is_some_and(dispatch::ParsedFile::has_purpose)
+        {
+            String::new()
+        } else {
+            fallback_purpose(&text)
+        };
         (heuristic, parsed)
     };
     PlanEntry {
@@ -332,7 +357,7 @@ fn plan_entry(
         cache_key,
         digest: Some(freshness::record::sha256_hex_digest(&digest)),
         prior_entry,
-        reusable,
+        retain_prior,
         heuristic,
         parsed,
     }
@@ -514,12 +539,7 @@ fn map_locked(
         if let Some(digest) = &p.digest {
             digests.insert(p.rel.clone(), digest.clone());
         }
-        let curated = p.digest.is_some()
-            && p.prior_entry.as_ref().is_some_and(|prior| {
-                prior.get("source").and_then(Value::as_str) == Some("agent")
-                    && entry_cache_key(prior) == Some(p.cache_key)
-            });
-        if p.reusable || curated {
+        if p.retain_prior {
             let merged = with_ensured_source(
                 p.prior_entry
                     .as_ref()

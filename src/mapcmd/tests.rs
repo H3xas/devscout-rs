@@ -33,7 +33,7 @@ fn cold_map_source_digest_ac4_counts_successful_reads_and_preserves_warm_keys() 
         assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 1);
         assert_eq!(cold.cache_key, key);
         assert_eq!(cold.digest.as_deref(), Some(hex));
-        assert!(!cold.reusable);
+        assert!(!cold.retain_prior);
 
         fragments.insert(source.into(), key);
         prior.insert(
@@ -49,7 +49,7 @@ fn cold_map_source_digest_ac4_counts_successful_reads_and_preserves_warm_keys() 
         assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 2);
         assert_eq!(warm.cache_key, key);
         assert_eq!(warm.digest.as_deref(), Some(hex));
-        assert!(warm.reusable);
+        assert!(warm.retain_prior);
 
         let empty = plan_entry(&root, "empty.ts", &fragments, &prior, true, &no_parse);
         assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
@@ -64,7 +64,60 @@ fn cold_map_source_digest_ac4_counts_successful_reads_and_preserves_warm_keys() 
         assert_eq!(SHA256_CALLS.with(std::cell::Cell::get), 3);
         assert_eq!(missing.cache_key, 0);
         assert_eq!(missing.digest, None);
-        assert!(!missing.reusable);
+        assert!(!missing.retain_prior);
+    })
+}
+
+#[test]
+fn cold_map_extraction_ac1_only_evaluates_fallback_for_the_manifest_winner() {
+    crate::test_process::run_test(None, || {
+        let root = temp_dir("fallback-purpose");
+        let with_ast = "namespace Fixture; class Anchor {}";
+        let without_ast = "// a fallback purpose\n";
+        write_file(&root.join("anchor.cs"), with_ast);
+        write_file(&root.join("empty.cs"), without_ast);
+        write_file(&root.join("curated.cs"), without_ast);
+        write_file(&root.join("appsettings.json"), "{}");
+        let key = hashkey::cache_key(&freshness::record::sha256_bytes(without_ast.as_bytes()));
+        let fragments = graph::OrderedMap::new();
+        let prior = HashMap::from([(
+            "curated.cs".into(),
+            Value::object(vec![
+                ("mtime", Value::number(key)),
+                ("source", Value::string("agent")),
+                ("purpose", Value::string("A curated purpose")),
+            ]),
+        )]);
+        let parsers = std::sync::atomic::AtomicUsize::new(0);
+        let reparse = |rel: &str, text: &str| {
+            parsers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            dispatch::reparse(rel, text)
+        };
+        let plan = |rel| plan_entry(&root, rel, &fragments, &prior, false, &reparse);
+
+        FALLBACK_PURPOSE_CALLS.with(|count| count.set(0));
+        let ast = plan("anchor.cs");
+        assert!(ast.parsed.is_some());
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 0);
+
+        let fallback = plan("empty.cs");
+        assert!(fallback.parsed.is_some());
+        assert_eq!(
+            fallback.heuristic,
+            walk::default_purpose_detailed_in(without_ast).text
+        );
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+
+        let curated = plan("curated.cs");
+        assert!(curated.parsed.is_some());
+        assert!(curated.retain_prior);
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+
+        let settings = plan("appsettings.json");
+        assert!(settings.parsed.is_none());
+        assert_eq!(settings.heuristic, manifest::SETTINGS_PURPOSE);
+        assert_eq!(FALLBACK_PURPOSE_CALLS.with(std::cell::Cell::get), 1);
+        assert_eq!(parsers.load(std::sync::atomic::Ordering::Relaxed), 3);
     })
 }
 

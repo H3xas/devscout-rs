@@ -105,6 +105,16 @@ pub(super) enum ParsedFile {
     Html(String, HtmlFragment),
 }
 
+impl ParsedFile {
+    pub(super) fn has_purpose(&self) -> bool {
+        match self {
+            Self::CSharp(_, extraction) => extraction.purpose.is_some(),
+            Self::TsJs(_, purpose, _) | Self::Rust(_, purpose, _) => purpose.is_some(),
+            Self::Markup(..) | Self::Html(..) => false,
+        }
+    }
+}
+
 // One non-reusable plan entry's reparse: each file is dispatched to the C#
 // branch (purpose + graph fragment) or the TS/JS branch (purpose + TS
 // reference fragment) on the SAME parse. Both branches produce a fragment;

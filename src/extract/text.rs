@@ -50,12 +50,20 @@ pub(crate) enum ChildMode {
     All,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static SEMANTIC_CHILD_VISITS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn semantic_children<'t>(parent: Node<'t>, mode: ChildMode) -> Vec<Node<'t>> {
     let mut cursor = parent.walk();
     let children: Vec<_> = match mode {
         ChildMode::Named => parent.named_children(&mut cursor).collect(),
         ChildMode::All => parent.children(&mut cursor).collect(),
     };
+    #[cfg(test)]
+    SEMANTIC_CHILD_VISITS.with(|visits| visits.set(visits.get() + children.len()));
     if parent.has_error() || parent.is_missing() {
         return children;
     }
@@ -74,7 +82,17 @@ pub(crate) fn semantic_named_children(node: Node) -> Vec<Node> {
 }
 
 pub(crate) fn semantic_child(parent: Node, index: usize, mode: ChildMode) -> Option<Node> {
-    semantic_children(parent, mode).get(index).copied()
+    let keep_extras = parent.has_error() || parent.is_missing();
+    let mut cursor = parent.walk();
+    let keep = |child: &Node<'_>| {
+        #[cfg(test)]
+        SEMANTIC_CHILD_VISITS.with(|visits| visits.set(visits.get() + 1));
+        keep_extras || !comment_extra(*child)
+    };
+    match mode {
+        ChildMode::Named => parent.named_children(&mut cursor).filter(keep).nth(index),
+        ChildMode::All => parent.children(&mut cursor).filter(keep).nth(index),
+    }
 }
 
 pub(super) fn semantic_comma_count(parent: Node, src: &[u8]) -> usize {
