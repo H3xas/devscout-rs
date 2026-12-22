@@ -321,3 +321,123 @@ exec "$REAL_GIT" "$@"
         );
     })
 }
+
+#[cfg(unix)]
+const PROJECT_POLICY_GIT: &str = r#"#!/bin/sh
+(
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            -C|-c|--git-dir|--work-tree) shift 2 ;;
+            --no-optional-locks|--literal-pathspecs) shift ;;
+            *) break ;;
+        esac
+    done
+    case "$*" in
+        'config --includes --null --list') label=project-config ;;
+        'config --includes --null --path --get core.excludesFile')
+            label=project-excludes
+            if [ "$GIT_TEST_MODE" = refuse ]; then
+                printf '%s\n' "$label" >> "$GIT_COMMAND_LOG"
+                exit 128
+            fi ;;
+        'ls-files --stage -z') label=staged ;;
+        'ls-files --others --ignored '*) label=ignored ;;
+        'rev-parse HEAD') label=head ;;
+        *) label="$1" ;;
+    esac
+    printf '%s\n' "$label" >> "$GIT_COMMAND_LOG"
+    if [ "$label" = check-ignore ] && [ "$GIT_TEST_MODE" = change ]; then
+        "$REAL_GIT" -C "$GIT_TEST_ROOT" config core.excludesFile "$GIT_TEST_EXCLUDES" || exit 128
+    fi
+) || exit "$?"
+exec "$REAL_GIT" "$@"
+"#;
+
+#[cfg(unix)]
+#[test]
+fn cold_map_git_children_ac3_resolves_only_configured_excludes_paths() {
+    crate::test_process::run_test(None, || {
+        use std::os::unix::fs::PermissionsExt;
+
+        let fx = Fixture::empty("cold-map-project-policy");
+        fx.write("src/A/Anchor.cs", ANCHOR);
+        fx.write("src/A/App.csproj", PROJECT);
+        fx.write("Directory.Build.props", USING);
+        fx.commit_all("project");
+
+        let real_git = test_process::clean_command("/usr/bin/which")
+            .arg("git")
+            .output()
+            .unwrap();
+        assert!(real_git.status.success(), "{real_git:?}");
+        let tools = fx.base.join("tools");
+        fs::create_dir(&tools).unwrap();
+        let shim = tools.join("git");
+        fs::write(&shim, PROJECT_POLICY_GIT).unwrap();
+        fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(std::path::PathBuf::from(tools.as_os_str()))
+                .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        let global = fx.base.join("git.config");
+        let excludes = fx.base.join("git.excludes");
+        fs::write(&global, "").unwrap();
+        fs::write(&excludes, "").unwrap();
+
+        let run = |scope: &str, mode: &str| {
+            let log = fx.base.join("git.log");
+            let index = fs::read(fx.root.join(".git/index")).unwrap();
+            fs::write(&log, "").unwrap();
+            let output = fx
+                .devscout_in(&fx.root)
+                .args(["map", scope])
+                .env("PATH", &path)
+                .env("REAL_GIT", String::from_utf8_lossy(&real_git.stdout).trim())
+                .env("GIT_CONFIG_GLOBAL", &global)
+                .env("GIT_COMMAND_LOG", &log)
+                .env("GIT_TEST_MODE", mode)
+                .env("GIT_TEST_ROOT", &fx.root)
+                .env("GIT_TEST_EXCLUDES", &excludes)
+                .output()
+                .unwrap();
+            assert_eq!(fs::read(fx.root.join(".git/index")).unwrap(), index);
+            assert!(!fx.root.join(".git/index.lock").exists());
+            (output, fs::read_to_string(log).unwrap())
+        };
+        let count = |log: &str, name: &str| log.lines().filter(|line| *line == name).count();
+
+        let (clean, log) = run(".", "");
+        assert!(clean.status.success(), "{clean:?}");
+        assert_eq!(facts(&fx).len(), 1);
+        assert_eq!(count(&log, "project-excludes"), 0, "{log}");
+        assert_eq!(count(&log, "project-config"), 2, "{log}");
+        assert_eq!(count(&log, "ignored"), 3, "{log}");
+        assert_eq!(count(&log, "staged"), 1, "{log}");
+        assert_eq!(count(&log, "check-ignore"), 1, "{log}");
+        assert_eq!(count(&log, "status"), 2, "{log}");
+        assert_eq!(count(&log, "head"), 2, "{log}");
+
+        let (changed, log) = run("src/A", "change");
+        assert!(!changed.status.success(), "{changed:?}");
+        assert!(
+            String::from_utf8_lossy(&changed.stdout).contains("project ignore policy changed"),
+            "{changed:?}"
+        );
+        assert_eq!(count(&log, "project-config"), 2, "{log}");
+        assert_eq!(count(&log, "project-excludes"), 1, "{log}");
+
+        let (configured, log) = run(".", "");
+        assert!(configured.status.success(), "{configured:?}");
+        assert_eq!(count(&log, "project-excludes"), 2, "{log}");
+
+        let (refused, log) = run(".", "refuse");
+        assert!(!refused.status.success(), "{refused:?}");
+        assert!(
+            String::from_utf8_lossy(&refused.stdout)
+                .contains("project ignore policy could not be read"),
+            "{refused:?}"
+        );
+        assert_eq!(count(&log, "project-excludes"), 1, "{log}");
+    })
+}

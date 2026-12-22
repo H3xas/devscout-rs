@@ -466,11 +466,31 @@ impl Policy {
             let path = root.join(native_path(path)?);
             files.insert(path.clone(), file_stamp(&path)?);
         }
-        if let Some(path) = excludes_file(root)? {
+        // Git's complete listing establishes absence. An explicit setting can
+        // use Git-specific path expansion and still needs Git's path lookup.
+        let excludes = if excludes_unconfigured(&config) {
+            default_excludes_file(root)
+        } else {
+            excludes_file(root)?
+        };
+        if let Some(path) = excludes {
             files.insert(path.clone(), file_stamp(&path)?);
         }
         Ok(Self { config, files })
     }
+}
+
+fn excludes_unconfigured(config: &[u8]) -> bool {
+    if config.is_empty() {
+        return true;
+    }
+    let Some(records) = config.strip_suffix(b"\0") else {
+        return false;
+    };
+    records.split(|byte| *byte == 0).all(|record| {
+        let key = record.splitn(2, |byte| *byte == b'\n').next().unwrap();
+        !key.is_empty() && key != b"core.excludesfile"
+    })
 }
 
 fn excludes_file(root: &Path) -> io::Result<Option<PathBuf>> {
@@ -489,19 +509,23 @@ fn excludes_file(root: &Path) -> io::Result<Option<PathBuf>> {
             let path = output.stdout.strip_suffix(b"\0").ok_or_else(unreadable)?;
             Ok(Some(root.join(native_path(path)?)))
         }
-        Some(1) => Ok(std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .filter(|value| !value.is_empty())
-                    .map(PathBuf::from)
-                    .or_else(std::env::home_dir)
-                    .map(|home| home.join(".config"))
-            })
-            .map(|config| root.join(config).join("git").join("ignore"))),
+        Some(1) => Ok(default_excludes_file(root)),
         _ => Err(unreadable().into()),
     }
+}
+
+fn default_excludes_file(root: &Path) -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+                .or_else(std::env::home_dir)
+                .map(|home| home.join(".config"))
+        })
+        .map(|config| root.join(config).join("git").join("ignore"))
 }
 
 fn native_path(bytes: &[u8]) -> io::Result<PathBuf> {
