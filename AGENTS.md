@@ -101,6 +101,7 @@ Policy violations exit 1; completed applicable inventory exits 0.
 producer installation and permitted repairs, plus the exact commands/prerequisites/applicability
 of the separate build/test, fact-export, native compile, package dry-run, semantic/oracle,
 supply-chain and additional workflow lanes. Read that table before reporting full CI coverage.
-Policy CI runs on pushes to `main`/`release/**` and PRs targeting them. Its PR range uses the event
-submitted head; push policy uses the before commit without submitted context. The separate DCO
-workflow remains. Native Windows compilation does not imply Windows shell preflight support.
+Policy CI runs on pushes to `main`/`release/**` and PRs targeting them. PR policy uses the target
+branch and submitted head. Push policy uses the before commit for updates and the fetched default
+branch tip for branch creation. Pushes omit submitted context. The separate DCO workflow remains.
+Native Windows compilation does not imply Windows shell preflight support.

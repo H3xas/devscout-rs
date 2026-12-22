@@ -217,10 +217,11 @@ URLs and heading fragments are not checked. Every canonical architecture row fol
 integration test or immediate support/fixture folder; missing/stale/duplicate/malformed rows fail.
 
 Policy success is one lane. CI runs on pushes to `main` and `release/**`, and on PRs targeting
-those branches. PR policy receives the event target and submitted head; push policy receives the
-before commit and no submitted context. A zero/unavailable before commit refuses and needs a
-usable target; it does not produce a clean scan. The separate DCO workflow also checks submitted
-PR commits. Native Windows shell preflight is outside the supported policy platforms.
+those branches. PR policy receives the event target and submitted head. Ordinary pushes use the
+before commit. A branch-creating push has a zero before SHA, so CI resolves the event repository's
+default branch from the origin refs fetched by checkout. CI refuses if that branch cannot provide
+a usable comparison commit. Pushes omit submitted context. The separate DCO workflow also checks
+submitted PR commits. Native Windows shell preflight is outside the supported policy platforms.
 
 The other CI lanes remain separate, with these prerequisites and applicability:
 
