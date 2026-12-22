@@ -144,6 +144,43 @@ fn map_in_progress_ac_3_an_early_error_puts_the_record_back_byte_for_byte() {
 }
 
 #[test]
+fn cold_map_freshness_refusals_ac5_failed_project_policy_leaves_an_unusable_generation() {
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("failed-project-policy", BASELINE);
+        fx.write("src/App.csproj", r#"<Project Sdk="Microsoft.NET.Sdk"/>"#);
+        let indexed = fx.run(&["map", "."]);
+        assert!(indexed.status.success(), "{indexed:?}");
+        let previous_digests = fs::read(fx.digests_path()).unwrap();
+        let before = fx.run(&["refs", "IWidget"]);
+
+        let mut map = PausedMap::start(&fx, "check-ignore", AfterRelease::Fail);
+        map.wait_until_held();
+        assert_index_changed(&refs_json(&fx));
+        map.release();
+        assert_eq!(
+            map.wait().code(),
+            Some(1),
+            "{}{}",
+            map.stdout(),
+            map.stderr()
+        );
+        assert!(map
+            .stdout()
+            .contains("project ignore policy could not be read"));
+        assert_index_changed(&refs_json(&fx));
+        assert_eq!(fs::read(fx.digests_path()).unwrap(), previous_digests);
+
+        let repaired = fx.run(&["map", "."]);
+        assert!(repaired.status.success(), "{repaired:?}");
+        assert_eq!(state_of(&refs_json(&fx)), "fresh");
+        let after = fx.run(&["refs", "IWidget"]);
+        assert_eq!(after.status.code(), before.status.code());
+        assert_eq!(after.stdout, before.stdout);
+        assert_eq!(after.stderr, before.stderr);
+    })
+}
+
+#[test]
 fn map_in_progress_ac_3_an_early_error_with_no_record_removes_the_marker() {
     crate::test_process::run_test(None, || {
         let (fx, _sha) = Fixture::mapped("mip-ac3-none", BASELINE);

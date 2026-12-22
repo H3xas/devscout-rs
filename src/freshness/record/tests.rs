@@ -46,6 +46,72 @@ fn a_record_round_trips() {
 }
 
 #[test]
+fn cold_map_output_parity_ac5_matched_publication_metadata_preserves_raw_bytes() {
+    crate::test_process::run_test(None, || {
+        let root = scratch("matched-publication");
+        let generation = "c3c4a95caaef4f88b2d8879d47dd25be";
+        let mut record = sample();
+        record.owner = "/example/repo/.git".into();
+        record.generation = generation.into();
+        record.artifacts.graph = Some(ArtifactIdentity {
+            len: 4096,
+            modified_ns: 1729,
+            dev: Some(19),
+            ino: Some(23),
+        });
+        write_digests(
+            &root,
+            generation,
+            &BTreeMap::from([("src/a.cs".into(), sha256_hex(b""))]),
+        )
+        .unwrap();
+        write_record(&root, &record).unwrap();
+        assert_eq!(
+            fs::read(record_path(&root).unwrap()).unwrap(),
+            br#"{
+  "format": "devscout-index-state",
+  "version": 3,
+  "state": "published",
+  "owner": "/example/repo/.git",
+  "generation": "c3c4a95caaef4f88b2d8879d47dd25be",
+  "indexed_head": "abc",
+  "scope": [
+    "."
+  ],
+  "indexed_at": "2026-01-01T00:00:00Z",
+  "file_count": 2,
+  "dirty_at_map": [
+    "src/a.cs"
+  ],
+  "config_inputs": {},
+  "artifacts": {
+    "graph": {
+      "len": 4096,
+      "modified_ns": 1729,
+      "dev": 19,
+      "ino": 23
+    },
+    "manifest": null
+  }
+}
+"#
+        );
+        assert_eq!(
+            fs::read(digest_path(&root).unwrap()).unwrap(),
+            br#"{
+  "format": "devscout-index-digests",
+  "version": 2,
+  "generation": "c3c4a95caaef4f88b2d8879d47dd25be",
+  "files": {
+    "src/a.cs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}
+"#
+        );
+    })
+}
+
+#[test]
 fn the_legacy_shape_is_uncertifiable() {
     crate::test_process::run_test(None, || {
         let dir = scratch("legacy");
