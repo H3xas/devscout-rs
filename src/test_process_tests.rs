@@ -33,6 +33,42 @@ fn commit_repo(dir: &Path) -> String {
 }
 
 #[test]
+fn fixture_git_starts_no_background_maintenance() {
+    crate::test_process::run_test(None, || {
+        let dir = fresh_dir("no-maintenance");
+        commit_repo(&dir);
+        let linked = fresh_dir("no-maintenance-linked");
+        run_git(
+            &dir,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                linked.to_str().unwrap(),
+            ],
+        );
+        for root in [&dir, &linked] {
+            let output = git_command()
+                .args(["commit", "-q", "--allow-empty", "-m", "traced"])
+                .env("GIT_TRACE", "1")
+                .current_dir(root)
+                .output()
+                .expect("git must run");
+            let trace = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{trace}");
+            assert!(trace.contains("commit"), "git wrote no trace: {trace}");
+            for background in ["maintenance run", "gc --auto"] {
+                assert!(
+                    !trace.contains(background),
+                    "a fixture commit started `git {background}`: {trace}"
+                );
+            }
+        }
+    })
+}
+
+#[test]
 fn fixture_dir_claim_ac_2_the_unit_seam_skips_a_taken_base_name() {
     crate::test_process::run_test(None, || {
         let parent = fresh_dir("unit-claims");
