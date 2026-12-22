@@ -82,7 +82,7 @@ fn read_page(path: &str) -> String {
 /// The runner gives this builder the process environment, so a hook that
 /// exported a `SCOUT_` name cannot reach a Git process the runner starts.
 fn git_command_from(vars: &[(OsString, OsString)]) -> test_process::TestCommand {
-    let mut command = test_process::clean_command_from("git", vars);
+    let mut command = test_process::git_command_from(vars);
     for (name, _) in vars {
         if test_process::is_inherited_scout_name(name) {
             command.env_remove(name);

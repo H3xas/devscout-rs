@@ -225,7 +225,18 @@ fn release_asset_policy_ac_4_workflow_inventory() {
         ),
     );
     assert_eq!(coverage(&changed, &expanded).unwrap().assets.len(), 12);
-    let extra_job = "\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release upload v1 --repo owner/repo --clobber 'docs/reference/new-contract.json'\n";
+    let extra_job = r#"
+  extra:
+    needs: release-preflight
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES_PATH: ${{ needs.release-preflight.outputs.notes_path }}
+        run: bash tools/sync-release-notes.sh "$GITHUB_REF_NAME" "$RELEASE_NOTES_PATH"
+      - run: gh release upload v1 --repo owner/repo --clobber 'docs/reference/new-contract.json'
+"#;
     refused(
         &format!("{workflow}{extra_job}"),
         &policy,
@@ -351,16 +362,16 @@ fn release_asset_policy_ac_5_workflow_structure_refusals() {
         "jobs:\n  literal:\n    steps:\n      - run: gh release upload v1 \"$ASSET_NAME\"\n";
     refused(unbound, &policy, "unbound ASSET_NAME");
     let mut no_uploads = workflow.clone();
-    no_uploads = replace(&no_uploads, "gh release upload \"${{ github.ref_name }}\" \\\n            \"$ASSET_NAME\" \"$ASSET_NAME.sha256\" \"$ASSET_NAME.sigstore.json\" \\\n            --clobber", "cargo publish --locked");
+    no_uploads = replace(&no_uploads, "gh release upload \"${{ github.ref_name }}\" \\\n            \"$ASSET_NAME\" \"$ASSET_NAME.sha256\" \"$ASSET_NAME.sigstore.json\" \\\n            --clobber", "cargo install cargo-cyclonedx --locked");
     no_uploads = replace(
         &no_uploads,
         "gh release upload \"${{ github.ref_name }}\" devscout-sbom.cdx.json --clobber",
-        "cargo publish --locked",
+        "cargo install cargo-cyclonedx --locked",
     );
     no_uploads = replace(
         &no_uploads,
         "gh release upload \"${{ github.ref_name }}\" docs/reference/support-matrix.json --clobber",
-        "cargo publish --locked",
+        "cargo install cargo-cyclonedx --locked",
     );
     refused(&no_uploads, &policy, "empty upload inventory");
     let mixed = format!("{workflow}\n  unknown:\n    steps:\n      - run: bash hidden-upload.sh\n");
@@ -610,6 +621,108 @@ fn release_asset_policy_ac_5_audited_script_controls() {
         "        run: \"\\fcargo install cargo-cyclonedx --locked\"",
     );
     refused(&changed, &policy, "control character in run");
+}
+
+#[test]
+fn release_asset_policy_requires_successful_notes_preflight() {
+    let (workflow, policy) = real();
+    for job in ["build-release", "sbom", "crates-io"] {
+        let job_line = format!("  {job}:\n");
+        let dependency = format!("{job_line}    needs: release-preflight\n");
+        refused(
+            &replace(&workflow, &dependency, &job_line),
+            &policy,
+            "missing needs",
+        );
+        refused(
+            &replace(
+                &workflow,
+                &dependency,
+                &format!("{dependency}    continue-on-error: true\n"),
+            ),
+            &policy,
+            "expected a success-gated job or step",
+        );
+    }
+    for (from, to, reason) in [
+        (
+            "    needs: release-preflight\n    name: crates.io publish",
+            "    needs: release-preflight\n    if: always()\n    name: crates.io publish",
+            "expected a success-gated job or step",
+        ),
+        (
+            "  release-preflight:\n",
+            "  release-preflight:\n    continue-on-error: true\n",
+            "unsupported key continue-on-error",
+        ),
+        (
+            "        id: notes\n",
+            "        id: notes\n        continue-on-error: true\n",
+            "unsupported key continue-on-error",
+        ),
+        (
+            "          notes_file=$(python3 tools/check-release-notes.py \"$GITHUB_REF_NAME\")",
+            "          notes_file=$(python3 tools/check-release-notes.py \"$GITHUB_REF_NAME\" || true)",
+            "expected the pinned release notes checker",
+        ),
+        (
+            "          if [[ \"$GITHUB_REF_TYPE\" != tag ]]; then",
+            "          if false; then",
+            "expected the pinned release notes checker",
+        ),
+        (
+            "      notes_path: ${{ steps.notes.outputs.path }}",
+            "      notes_path: release-notes/1.0.0.md",
+            "notes_path must be",
+        ),
+        (
+            "  GIT_CONFIG_VALUE_0: \"false\"\n",
+            "",
+            "missing GIT_CONFIG_VALUE_0",
+        ),
+        (
+            "      - name: Upload release assets\n        shell: bash",
+            "      - name: Upload release assets\n        if: always()\n        shell: bash",
+            "expected a success-gated job or step",
+        ),
+        (
+            "      - name: cargo publish\n        if: github.event_name == 'workflow_dispatch' && inputs.publish",
+            "      - name: cargo publish\n        if: always()",
+            "expected a success-gated job or step",
+        ),
+    ] {
+        refused(&replace(&workflow, from, to), &policy, reason);
+    }
+}
+
+#[test]
+fn release_asset_policy_requires_sync_before_upload() {
+    let (workflow, policy) = real();
+    let upload = workflow
+        .find("      - name: Upload release assets")
+        .unwrap();
+    let sync = workflow[..upload]
+        .rfind("      - name: Sync release notes")
+        .unwrap();
+    let mut omitted = workflow.clone();
+    omitted.replace_range(sync..upload, "");
+    refused(
+        &omitted,
+        &policy,
+        "upload requires successful release notes sync first",
+    );
+    let changed = workflow.replacen(
+        "          RELEASE_NOTES_PATH: ${{ needs.release-preflight.outputs.notes_path }}",
+        "          RELEASE_NOTES_PATH: release-notes/1.0.0.md",
+        1,
+    );
+    refused(&changed, &policy, "RELEASE_NOTES_PATH must be");
+    let masked = workflow.replacen(
+        "      - name: Sync release notes",
+        "      - name: Sync release notes\n        continue-on-error: true",
+        1,
+    );
+    refused(&masked, &policy, "expected a success-gated job or step");
 }
 
 #[test]

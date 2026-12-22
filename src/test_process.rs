@@ -116,7 +116,20 @@ pub fn clean_command<S: AsRef<OsStr>>(program: S) -> TestCommand {
     clean_command_from(program, &env::vars_os().collect::<Vec<_>>())
 }
 
+/// A Git command with every `GIT_` name in `vars` removed and automatic
+/// maintenance off.
+///
+/// A commit can leave detached maintenance running, which adds and removes
+/// files under `.git` while a test reads or deletes the repository. The
+/// controls are command options because tests compare `.git/config` bytes and
+/// set `GIT_CONFIG_COUNT` themselves.
+pub fn git_command_from(vars: &[(OsString, OsString)]) -> TestCommand {
+    let mut command = clean_command_from("git", vars);
+    command.args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"]);
+    command
+}
+
 /// A Git command with the inherited environment cleaned.
 pub fn git_command() -> TestCommand {
-    clean_command("git")
+    git_command_from(&env::vars_os().collect::<Vec<_>>())
 }

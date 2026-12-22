@@ -347,7 +347,7 @@ class MarkdownLinks(test_temp.TestCase):
     def test_ac_5_ci_registration(self):
         from preflight import GATES
         workflow = (TOOLS.parent / '.github/workflows/ci.yml').read_text()
-        self.assertIn('sh tools/preflight.sh --base "$BASE"', workflow)
+        self.assertIn('run: sh tools/ci-policy-preflight.sh', workflow)
         self.assertIn("branches: [main, 'release/**']", workflow)
         self.assertIn("branches: [main, 'release/**', fix/test-temp-directory-cleanup]", workflow)
         commands = {gate.name: gate.argv for gate in GATES}

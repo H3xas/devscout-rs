@@ -1,0 +1,35 @@
+{
+  "release": "0.11.0",
+  "registered": "2026-12-21",
+  "tree": {
+    "commit": "6e10739ca86017f439974ad3300c67cdf35fb06a",
+    "ref": "refs/heads/release/0.11.0"
+  },
+  "baseline": {
+    "release": "0.8.0",
+    "card": "../../../docs/benchmarks/progress/0.8.0.json"
+  },
+  "predictions": {
+    "card": {
+      "breadth.dotnet_target_rows": {
+        "text": "The pass count matches 0.8.0 at 25 rows.",
+        "value": 25,
+        "source": "docs/reference/dotnet-targets.md",
+        "measure": "Count data rows across the coverage tables with explicit State passing. Record the total and the count per legend state, including zeros. Compare row inventories with 0.8.0 before interpreting the delta.",
+        "miss": "The count of passing rows differs from 25."
+      },
+      "breadth.languages": {
+        "text": "The indexed language set is unchanged from 0.8.0: C#, TypeScript, and JavaScript.",
+        "value": [
+          "C#",
+          "TypeScript",
+          "JavaScript"
+        ],
+        "source": "README.md#language-support",
+        "measure": "Use the README Language support table. Compare language names, with TSX under TypeScript as a file suffix.",
+        "miss": "A language in the baseline is absent or the indexed set includes an additional language."
+      }
+    }
+  },
+  "basis": "Hold-forward predictions use the 0.8.0 card. The source documents already existed at registration."
+}

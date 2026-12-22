@@ -217,10 +217,13 @@ URLs and heading fragments are not checked. Every canonical architecture row fol
 integration test or immediate support/fixture folder; missing/stale/duplicate/malformed rows fail.
 
 Policy success is one lane. CI runs on pushes to `main` and `release/**`, and on PRs targeting
-those branches. PR policy receives the event target and submitted head; push policy receives the
-before commit and no submitted context. A zero/unavailable before commit refuses and needs a
-usable target; it does not produce a clean scan. The separate DCO workflow also checks submitted
-PR commits. Native Windows shell preflight is outside the supported policy platforms.
+those branches. Ordinary PRs use the event target for policy and submitted commits. Ordinary pushes
+use the before commit. For branch creation, a zero before SHA selects the fetched default branch.
+For the 0.11 release line, the CI adapter verifies and uses the reviewed release policy commit
+for creation, release PRs into the default branch and their verified merge pushes. Use a two-parent
+release merge and keep the source branch on origin until merge CI has fetched it. Release PRs
+retain the actual target for submitted comments and DCO through `--submitted-base`. Pushes omit
+submitted context. Native Windows shell preflight is outside the supported policy platforms.
 
 The other CI lanes remain separate, with these prerequisites and applicability:
 
