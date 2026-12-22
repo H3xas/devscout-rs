@@ -4,6 +4,21 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+const PREFLIGHT: &str = "release-preflight";
+const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
+const CRATES_AUTH: &str =
+    "rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18";
+const ATTEST: &str = "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8";
+const TOKEN: &str = "${{ secrets.GITHUB_TOKEN }}";
+const TAG_PUSH: &str = "github.event_name == 'push'";
+const MANUAL_PUBLISH: &str = "github.event_name == 'workflow_dispatch' && inputs.publish";
+const NOTES_PATH: &str = "${{ needs.release-preflight.outputs.notes_path }}";
+const CHECKOUT_ENV: &[(&str, &str)] = &[
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "core.autocrlf"),
+    ("GIT_CONFIG_VALUE_0", "false"),
+];
+
 #[derive(Debug)]
 pub(super) struct Inventory {
     pub assets: BTreeMap<String, String>,
@@ -18,6 +33,54 @@ fn environment(node: &Node, allowed: &[(&str, &str)]) -> Result<(), String> {
         {
             return Err(value.error(&format!("unsupported env binding {key}")));
         }
+    }
+    Ok(())
+}
+
+fn expect(node: &Node, key: &str, value: &str) -> Result<(), String> {
+    let field = node.field(key)?;
+    if field.scalar()? != value {
+        return Err(field.error(&format!("{key} must be {value}")));
+    }
+    Ok(())
+}
+
+fn require_success(node: &Node, condition: Option<&str>) -> Result<(), String> {
+    let fields = node.map()?;
+    let actual = fields.get("if").map(Node::scalar).transpose()?;
+    if actual != condition || fields.contains_key("continue-on-error") {
+        return Err(node.error("expected a success-gated job or step"));
+    }
+    Ok(())
+}
+
+fn require_preflight(job_id: &str, job: &Node) -> Result<(), String> {
+    expect(job, "needs", PREFLIGHT)?;
+    let condition = matches!(job_id, "build-release" | "sbom").then_some(TAG_PUSH);
+    require_success(job, condition)
+}
+
+fn preflight(job: &Node) -> Result<(), String> {
+    job.keys(&["name", "runs-on", "permissions", "outputs", "steps"])?;
+    expect(job, "runs-on", "ubuntu-latest")?;
+    let permissions = job.field("permissions")?;
+    permissions.keys(&["contents"])?;
+    expect(permissions, "contents", "read")?;
+    let outputs = job.field("outputs")?;
+    outputs.keys(&["notes_path"])?;
+    expect(outputs, "notes_path", "${{ steps.notes.outputs.path }}")?;
+
+    let [checkout, check] = job.field("steps")?.sequence()? else {
+        return Err(job.error("preflight requires checkout and the notes checker"));
+    };
+    checkout.keys(&["uses"])?;
+    expect(checkout, "uses", CHECKOUT)?;
+    check.keys(&["name", "id", "shell", "run"])?;
+    expect(check, "id", "notes")?;
+    expect(check, "shell", "bash")?;
+    let run = check.field("run")?;
+    if run.scalar()?.replace("\r\n", "\n").trim() != templates::NOTES_CHECK {
+        return Err(run.error("expected the pinned release notes checker"));
     }
     Ok(())
 }
@@ -153,11 +216,9 @@ fn action(step: &Node, bound: bool) -> Result<(), String> {
         .map(|(k, v)| Ok((k.as_str(), v.scalar()?)))
         .collect::<Result<_, String>>()?;
     let allowed = match name {
-        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        CHECKOUT
         | "sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6"
-        | "rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18" => {
-            actual.is_empty()
-        }
+        | CRATES_AUTH => actual.is_empty(),
         "dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067" => {
             actual == BTreeMap::from([("toolchain", "stable")])
                 || actual
@@ -166,9 +227,7 @@ fn action(step: &Node, bound: bool) -> Result<(), String> {
                         ("targets", "${{ matrix.target }}"),
                     ])
         }
-        "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8" => {
-            bound && actual == BTreeMap::from([("subject-path", "${{ env.ASSET_NAME }}")])
-        }
+        ATTEST => bound && actual == BTreeMap::from([("subject-path", "${{ env.ASSET_NAME }}")]),
         _ => false,
     };
     if !allowed || step.map()?.contains_key("env") {
@@ -189,7 +248,9 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
         "run-name",
     ])?;
     if let Some(env) = root.map()?.get("env") {
-        environment(env, &[("CARGO_TERM_COLOR", "always")])?;
+        let mut allowed = CHECKOUT_ENV.to_vec();
+        allowed.push(("CARGO_TERM_COLOR", "always"));
+        environment(env, &allowed)?;
     }
     let jobs = root.field("jobs")?;
     if jobs.map()?.is_empty() {
@@ -200,6 +261,10 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
         binaries: BTreeSet::new(),
     };
     for (job_id, job) in jobs.map()? {
+        if job_id == PREFLIGHT {
+            preflight(job)?;
+            continue;
+        }
         job.keys(&[
             "name",
             "if",
@@ -213,6 +278,10 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
             "continue-on-error",
             "concurrency",
         ])?;
+        let release_job = matches!(job_id.as_str(), "build-release" | "sbom" | "crates-io");
+        if release_job {
+            require_preflight(job_id, job)?;
+        }
         if let Some(env) = job.map()?.get("env") {
             environment(env, &[("CARGO_TERM_COLOR", "always")])?;
         }
@@ -224,6 +293,7 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
         let names = matrix(job)?;
         let steps = job.field("steps")?.sequence()?;
         let mut bound = false;
+        let mut synced = false;
         for (index, step) in steps.iter().enumerate() {
             let context = |e: String| format!("job {job_id} step {}: {e}", index + 1);
             let apply = || -> Result<(), String> {
@@ -251,18 +321,21 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
             };
             apply().map_err(context)?;
             if step.map()?.contains_key("uses") {
+                let name = step.field("uses")?.scalar()?;
+                if name == CRATES_AUTH && job_id != "crates-io" {
+                    return Err(context(
+                        step.error("crates.io authentication requires its publish job"),
+                    ));
+                }
+                if name == ATTEST || name == CRATES_AUTH {
+                    require_preflight(job_id, job).map_err(context)?;
+                }
+                if release_job || name == ATTEST {
+                    require_success(step, (name == CRATES_AUTH).then_some(MANUAL_PUBLISH))
+                        .map_err(context)?;
+                }
                 action(step, bound).map_err(context)?;
                 continue;
-            }
-            if let Some(env) = step.map()?.get("env") {
-                environment(
-                    env,
-                    &[
-                        ("GITHUB_TOKEN", "${{ secrets.GITHUB_TOKEN }}"),
-                        ("CARGO_REGISTRY_TOKEN", "${{ steps.auth.outputs.token }}"),
-                    ],
-                )
-                .map_err(context)?;
             }
             if step.map()?.contains_key("with") {
                 return Err(context(step.error("run step has action inputs")));
@@ -274,6 +347,38 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                 .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
             {
                 return Err(context(run.error("control character in run")));
+            }
+            let script_text = script.trim();
+            if script_text == templates::NOTES_SYNC {
+                require_preflight(job_id, job).map_err(context)?;
+                require_success(step, None).map_err(context)?;
+                expect(step, "shell", "bash").map_err(context)?;
+                let env = step.field("env")?;
+                env.keys(&["GITHUB_TOKEN", "RELEASE_NOTES_PATH"])?;
+                expect(env, "GITHUB_TOKEN", TOKEN).map_err(context)?;
+                expect(env, "RELEASE_NOTES_PATH", NOTES_PATH).map_err(context)?;
+                if synced {
+                    return Err(context(run.error("duplicate release notes sync")));
+                }
+                synced = true;
+                continue;
+            }
+            let publish = script_text == templates::SCRIPT_8;
+            if publish && job_id != "crates-io" {
+                return Err(context(run.error("cargo publish requires its publish job")));
+            }
+            if release_job {
+                require_success(step, publish.then_some(MANUAL_PUBLISH)).map_err(context)?;
+            }
+            if let Some(env) = step.map()?.get("env") {
+                environment(
+                    env,
+                    &[
+                        ("GITHUB_TOKEN", TOKEN),
+                        ("CARGO_REGISTRY_TOKEN", "${{ steps.auth.outputs.token }}"),
+                    ],
+                )
+                .map_err(context)?;
             }
             if binding(&script) {
                 if !step.map()?.contains_key("shell") {
@@ -290,7 +395,7 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                 bound = true;
                 continue;
             }
-            if templates::NONPUBLISHING.iter().any(|s| script.trim() == *s) {
+            if publish || templates::NONPUBLISHING.contains(&script_text) {
                 if !default_bash
                     && !step.map()?.contains_key("shell")
                     && (script.contains('\n') || script.contains("||"))
@@ -309,6 +414,13 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                     run.error("upload requires explicit bash for this runner"),
                 ));
             }
+            require_preflight(job_id, job).map_err(context)?;
+            require_success(step, None).map_err(context)?;
+            if !synced {
+                return Err(context(
+                    run.error("upload requires successful release notes sync first"),
+                ));
+            }
             for (name, line) in files {
                 let location = format!(
                     "release.yml:{} job {job_id} step {} run line {line}",
@@ -325,6 +437,11 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
     }
     if inventory.assets.is_empty() {
         return Err("release.yml: empty upload inventory".to_string());
+    }
+    jobs.field(PREFLIGHT)?;
+    let env = root.field("env")?;
+    for (key, value) in CHECKOUT_ENV {
+        expect(env, key, value)?;
     }
     Ok(inventory)
 }
