@@ -658,24 +658,60 @@ fn strict_external_type_uses<'de, D: serde::Deserializer<'de>>(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(remote = "ExternalTypeUse", deny_unknown_fields)]
+struct KnownExternalTypeUse {
+    name: String,
+    #[serde(default)]
+    qualified: Option<String>,
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
+    file: String,
+    line: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct QueryTypeUse(#[serde(with = "KnownExternalTypeUse")] ExternalTypeUse);
+
 fn query_external_type_uses<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<ExternalTypeUse>, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    Ok(serde_json::from_value::<Vec<ExternalTypeUse>>(value)
-        .ok()
-        .filter(|rows| rows.iter().all(ExternalTypeUse::valid))
-        .unwrap_or_default())
+    let raw = <&serde_json::value::RawValue>::deserialize(d)?;
+    let rows = match serde_json::from_str::<Vec<QueryTypeUse>>(raw.get()) {
+        Ok(rows) => rows.into_iter().map(|row| row.0).collect(),
+        Err(_) => recover_external_type_uses(raw.get()).map_err(serde::de::Error::custom)?,
+    };
+    Ok(if rows.iter().all(ExternalTypeUse::valid) {
+        rows
+    } else {
+        Vec::new()
+    })
+}
+
+fn recover_external_type_uses(text: &str) -> serde_json::Result<Vec<ExternalTypeUse>> {
+    #[cfg(test)]
+    OPTIONAL_VALUE_DECODES.with(|count| count.set(count.get() + 1));
+    // Keep Value's last-wins treatment of duplicate row keys and its validation
+    // of unknown values. The enclosing array restores the graph object's depth
+    // in the decoder's recursion budget.
+    let [value] = serde_json::from_str::<[serde_json::Value; 1]>(&format!("[{text}]"))?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 #[cfg(test)]
 thread_local! {
     static GRAPH_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static OPTIONAL_VALUE_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
 pub(crate) fn take_graph_decodes() -> usize {
     GRAPH_DECODES.with(|count| count.replace(0))
+}
+
+#[cfg(test)]
+pub(super) fn take_optional_value_decodes() -> usize {
+    OPTIONAL_VALUE_DECODES.with(|count| count.replace(0))
 }
 
 /// Reads and deserializes the repository graph, returning `None` on failure.
