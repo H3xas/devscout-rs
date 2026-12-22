@@ -27,7 +27,7 @@ GATES = (
     Gate("scanner-selfcheck", ("python3", ".claude/hooks/comment-hygiene.py", "--selfcheck")),
     Gate("source-comments", ("python3", "tools/check-comment-hygiene.py")),
     Gate("submitted-comments", ("python3", "tools/check-comment-hygiene.py", "--commits", "{submitted-range}"), "submitted-head"),
-    Gate("submitted-dco", ("sh", "tools/check-dco.sh", "{base}", "{submitted-head}"), "submitted-head"),
+    Gate("submitted-dco", ("sh", "tools/check-dco.sh", "{submitted-base}", "{submitted-head}"), "submitted-head"),
     Gate("docs-hygiene", ("sh", "tools/check-docs-hygiene.sh")),
     Gate("benchmark-contact", ("python3", "-B", "tools/check-benchmark-contact.py")),
     Gate("benchmark-contact-selftest", ("python3", "-B", "-m", "unittest", "discover", "-s", "tools",
@@ -55,7 +55,7 @@ def arguments(args):
     i = 0
     while i < len(args):
         flag = args[i]
-        if flag not in ("--base", "--submitted-head", "--list") or flag in values:
+        if flag not in ("--base", "--submitted-head", "--submitted-base", "--list") or flag in values:
             raise Refusal(f"command declaration: unknown or duplicate option {display(flag)}")
         if flag == "--list":
             values[flag] = True
@@ -72,6 +72,11 @@ def arguments(args):
         raise Refusal("command declaration: --base <target-ref> is required")
     if "--submitted-head" in values and not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", values["--submitted-head"]):
         raise Refusal("submitted head: expected a full commit object id")
+    if "--submitted-base" in values and (
+        "--submitted-head" not in values
+        or not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", values["--submitted-base"])
+    ):
+        raise Refusal("submitted base: expected a full commit object id and --submitted-head")
     return values
 
 
@@ -117,15 +122,20 @@ class Preflight:
         s = self.snapshot
         check_classifier(s.base_tree, s.candidate)
         self.renames = rename_map(git(self.runner, root, "diff", "-M", "--name-status", "-z", s.merge_base, "--"))
-        self.submitted, self.submitted_range = None, None
+        self.submitted, self.submitted_range, self.submitted_base = None, None, None
         if "--submitted-head" in values:
-            target, submitted, floor = comparison(self.runner, root, s.base, values["--submitted-head"])
+            target, submitted, floor = comparison(
+                self.runner, root, values.get("--submitted-base", s.base), values["--submitted-head"]
+            )
+            self.submitted_base = target
             self.submitted = submitted
             self.submitted_range = floor + ".." + submitted
             count = git(self.runner, root, "rev-list", "--count", self.submitted_range).decode().strip()
             if not count.isdecimal() or int(count) == 0:
                 raise Refusal("submitted commit range: no submitted commits")
         print(f"comparison: target={s.base} candidate={s.head} merge-base={s.merge_base} submitted={self.submitted or 'not applicable'}", flush=True)
+        if "--submitted-base" in values:
+            print(f"submitted comparison: target={self.submitted_base} range={self.submitted_range}", flush=True)
         print("scope: tracked working-tree inputs and staged additions; untracked and ignored source is outside the scan", flush=True)
         self.producer = Producer(self.runner, s.base_tree, s.candidate)
 
@@ -148,7 +158,7 @@ class Preflight:
             if module.scan_commits(root, self.submitted_range, runner):
                 raise Violation("submitted-comments: repair the submitted commit messages")
         elif gate.name == "submitted-dco":
-            child(runner, ["sh", "tools/check-dco.sh", s.base, self.submitted], gate.name, root)
+            child(runner, ["sh", "tools/check-dco.sh", self.submitted_base, self.submitted], gate.name, root)
         elif gate.name == "docs-hygiene":
             paths = [p for p in s.entries if p.endswith(".md") or p == "llms.txt"]
             for start in range(0, len(paths), 100):

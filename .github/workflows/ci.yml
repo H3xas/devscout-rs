@@ -69,7 +69,11 @@ jobs:
       - name: Policy preflight
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-          SUBMITTED_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
+          SUBMITTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_TARGET_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TARGET: ${{ github.base_ref }}
+          PR_SOURCE: ${{ github.head_ref }}
+          PR_SAME_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id }}
           CREATED: ${{ github.event.created }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: sh tools/ci-policy-preflight.sh
