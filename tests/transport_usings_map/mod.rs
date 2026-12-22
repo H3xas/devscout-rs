@@ -321,3 +321,150 @@ exec "$REAL_GIT" "$@"
         );
     })
 }
+
+#[cfg(unix)]
+const PROJECT_POLICY_GIT: &str = r#"#!/bin/sh
+classify() {
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            -C|-c|--git-dir|--work-tree) shift 2 ;;
+            --no-optional-locks|--literal-pathspecs) shift ;;
+            *) break ;;
+        esac
+    done
+    case "$*" in
+        'config --includes --null --list') label=project-config ;;
+        'config --includes --null --path --get core.excludesFile') label=project-excludes ;;
+        'ls-files --stage -z') label=staged ;;
+        'ls-files --others --ignored '*) label=ignored ;;
+        'rev-parse --path-format=absolute --git-path index --git-path info/exclude --shared-index-path')
+            label=project-paths ;;
+        'rev-parse HEAD') label=head ;;
+        *) label="$1" ;;
+    esac
+}
+classify "$@"
+printf '%s\n' "$label" >> "$GIT_COMMAND_LOG"
+if [ "$GIT_TEST_MODE" = transient ]; then
+    if [ "$label" = project-paths ] && [ ! -e "$GIT_WINDOW_MARKER" ]; then
+        "$REAL_GIT" -C "$GIT_TEST_ROOT" config core.excludesFile "$GIT_TEST_EXCLUDES" || exit 128
+        : > "$GIT_WINDOW_MARKER"
+    elif [ "$label" = check-ignore ]; then
+        "$REAL_GIT" "$@"
+        status=$?
+        "$REAL_GIT" -C "$GIT_TEST_ROOT" config --unset core.excludesFile || exit 128
+        exit "$status"
+    fi
+fi
+exec "$REAL_GIT" "$@"
+"#;
+
+#[cfg(unix)]
+fn project_policy_fixture(label: &str) -> Fixture {
+    let fx = Fixture::empty(label);
+    fx.write("src/A/Anchor.cs", ANCHOR);
+    fx.write("src/A/App.csproj", PROJECT);
+    fx.write("Directory.Build.props", USING);
+    fx.commit_all("project");
+    fx
+}
+
+#[cfg(unix)]
+fn map_with_project_policy_log(fx: &Fixture, mode: &str) -> (std::process::Output, String) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let real_git = test_process::clean_command("/usr/bin/which")
+        .arg("git")
+        .output()
+        .unwrap();
+    assert!(real_git.status.success(), "{real_git:?}");
+    let tools = fx.base.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let shim = tools.join("git");
+    fs::write(&shim, PROJECT_POLICY_GIT).unwrap();
+    fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(std::path::PathBuf::from(tools.as_os_str()))
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let global = fx.base.join("git.config");
+    let excludes = fx.base.join("git.excludes");
+    let log = fx.base.join("git.log");
+    let marker = fx.base.join("window-entered");
+    fs::write(&global, "").unwrap();
+    fs::write(&excludes, "Directory.Build.props\n").unwrap();
+    let config = fs::read(fx.root.join(".git/config")).unwrap();
+    let index = fs::read(fx.root.join(".git/index")).unwrap();
+    let output = fx
+        .devscout_in(&fx.root)
+        .args(["map", "."])
+        .env("PATH", &path)
+        .env("REAL_GIT", String::from_utf8_lossy(&real_git.stdout).trim())
+        .env("GIT_CONFIG_GLOBAL", &global)
+        .env("GIT_COMMAND_LOG", &log)
+        .env("GIT_TEST_MODE", mode)
+        .env("GIT_TEST_ROOT", &fx.root)
+        .env("GIT_TEST_EXCLUDES", &excludes)
+        .env("GIT_WINDOW_MARKER", &marker)
+        .output()
+        .unwrap();
+    assert_eq!(fs::read(fx.root.join(".git/config")).unwrap(), config);
+    assert_eq!(fs::read(fx.root.join(".git/index")).unwrap(), index);
+    assert!(!fx.root.join(".git/index.lock").exists());
+    if mode == "transient" {
+        assert!(marker.exists(), "{output:?}");
+    }
+    (output, fs::read_to_string(log).unwrap())
+}
+
+#[cfg(unix)]
+#[test]
+fn cold_map_git_children_ac3_pins_the_clean_project_observation_count() {
+    crate::test_process::run_test(None, || {
+        let fx = project_policy_fixture("cold-project-git-count");
+        let (output, log) = map_with_project_policy_log(&fx, "");
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(facts(&fx).len(), 1);
+        assert_eq!(log.lines().count(), 18, "{log}");
+        for (command, expected) in [
+            ("project-excludes", 2),
+            ("project-config", 2),
+            ("project-paths", 2),
+            ("ignored", 3),
+            ("staged", 1),
+            ("check-ignore", 1),
+            ("status", 2),
+            ("head", 2),
+        ] {
+            assert_eq!(
+                log.lines().filter(|line| *line == command).count(),
+                expected,
+                "{log}"
+            );
+        }
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn cold_map_git_policy_window_ac3_refuses_a_transient_excludes_change() {
+    crate::test_process::run_test(None, || {
+        let fx = project_policy_fixture("transient-project-excludes");
+        let (output, log) = map_with_project_policy_log(&fx, "transient");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(
+            output.stdout,
+            b"error: incomplete index publication: project ignore policy changed\n"
+        );
+        assert!(output.stderr.is_empty(), "{output:?}");
+        assert_eq!(fx.record()["state"], "in-progress");
+        assert_eq!(
+            log.lines()
+                .filter(|line| *line == "project-excludes")
+                .count(),
+            2,
+            "{log}"
+        );
+    })
+}
