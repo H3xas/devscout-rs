@@ -460,7 +460,7 @@ fn index_freshness_ac_7_a_bounded_check_still_compares_bytes_not_timestamps() {
     crate::test_process::run_test(None, || {
         let (fx, _sha) = Fixture::mapped("ac7-bytes-compare", BASELINE);
         let path = fx.root.join("src/IWidget.cs");
-        let when = fs::metadata(&path).unwrap().modified().unwrap();
+        let when = fx.restorable_mtime("src/IWidget.cs");
         let body = fx.read("src/IWidget.cs");
 
         // Same size, same modification time, different bytes.
