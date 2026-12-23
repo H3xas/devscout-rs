@@ -173,15 +173,20 @@ fn generations_are_unique_and_are_32_hex_characters() {
 }
 
 #[test]
-fn rewriting_the_record_changes_nothing_about_how_it_is_written_but_a_new_file_gets_a_new_inode() {
+fn freshness_identity_ac3_detects_a_same_length_atomic_replacement() {
     crate::test_process::run_test(None, || {
         let dir = scratch("identity");
         let path = dir.join("artifact.json");
         fs::write(&path, b"one").unwrap();
         let first = ArtifactIdentity::of(&path).unwrap();
-        fs::write(&path, b"two").unwrap();
-        let rewritten = ArtifactIdentity::of(&path).unwrap();
-        assert_ne!(first, rewritten, "a rewrite must be visible");
+        crate::atomic_file::replace(&path, b"one").unwrap();
+        let replacement = ArtifactIdentity::of(&path).unwrap();
+        assert_eq!(first.len, replacement.len);
+        #[cfg(any(unix, windows))]
+        {
+            assert_eq!(first.dev, replacement.dev);
+            assert_ne!(first.ino, replacement.ino);
+        }
     })
 }
 

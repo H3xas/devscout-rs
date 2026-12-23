@@ -747,10 +747,16 @@ pub(crate) fn read_graph_observed(root: &Path) -> (Option<Graph>, GraphEvidence)
     (graph, evidence)
 }
 
+#[cfg(not(windows))]
 fn file_identity(file: &fs::File) -> Option<ArtifactIdentity> {
     file.metadata()
         .ok()
         .map(|meta| ArtifactIdentity::from_metadata(&meta))
+}
+
+#[cfg(windows)]
+fn file_identity(file: &fs::File) -> Option<ArtifactIdentity> {
+    ArtifactIdentity::from_file(file)
 }
 
 fn deserialize_graph<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {

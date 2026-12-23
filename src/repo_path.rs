@@ -55,7 +55,7 @@ impl RepoPath {
         #[cfg(not(unix))]
         {
             let text = rel.to_str().ok_or_else(invalid)?;
-            Self::from_bytes(text.replace(std::path::MAIN_SEPARATOR, "/").as_bytes())
+            windows_relative_path(text)
         }
     }
 
@@ -446,6 +446,13 @@ pub(crate) fn validate_key(key: &str) -> io::Result<()> {
 }
 
 fn validate_bytes(bytes: &[u8]) -> io::Result<()> {
+    #[cfg(not(unix))]
+    validate_windows_bytes(bytes)?;
+
+    validate_components(bytes)
+}
+
+fn validate_components(bytes: &[u8]) -> io::Result<()> {
     if bytes.is_empty()
         || bytes.contains(&0)
         || bytes
@@ -454,21 +461,24 @@ fn validate_bytes(bytes: &[u8]) -> io::Result<()> {
     {
         return Err(invalid());
     }
-    #[cfg(not(unix))]
-    {
-        let text = std::str::from_utf8(bytes).map_err(|_| invalid())?;
-        if text.contains('\\')
-            || Path::new(text).components().any(|component| {
-                matches!(
-                    component,
-                    std::path::Component::Prefix(_) | std::path::Component::RootDir
-                )
-            })
-        {
-            return Err(invalid());
-        }
+    Ok(())
+}
+
+#[cfg(any(not(unix), test))]
+fn validate_windows_bytes(bytes: &[u8]) -> io::Result<()> {
+    let path = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+    if path.contains('\\') || matches!(bytes, [drive, b':', ..] if drive.is_ascii_alphabetic()) {
+        return Err(invalid());
     }
     Ok(())
+}
+
+#[cfg(any(not(unix), test))]
+fn windows_relative_path(text: &str) -> io::Result<RepoPath> {
+    let key = text.replace('\\', "/").into_bytes();
+    validate_windows_bytes(&key)?;
+    validate_components(&key)?;
+    Ok(RepoPath(key))
 }
 
 /// Orders validated source keys by native identity.

@@ -11,11 +11,9 @@ fn source_files(root: &Path, dir: &Path, files: &mut Vec<String>) {
             source_files(root, &path, files);
         } else if path.extension().is_some_and(|extension| extension == "ts") {
             files.push(
-                path.strip_prefix(root)
+                crate::repo_path::RepoPath::relative_to(root, &path)
                     .unwrap()
-                    .to_str()
-                    .unwrap()
-                    .to_owned(),
+                    .key(),
             );
         }
     }
