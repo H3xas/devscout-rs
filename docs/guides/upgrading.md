@@ -3,6 +3,25 @@
 [CHANGELOG.md](../../CHANGELOG.md) lists what each release changes. This guide covers the steps an
 upgrade can need.
 
+## Replace the binary
+
+1. `devscout --version` prints the version you have, and the
+   [latest release](https://github.com/H3xas/devscout-rs/releases/latest) is the newest one.
+2. Upgrade the way you installed:
+   - **Release binary:** run the [install block](../install.md#release-binary) for your platform
+     again. It replaces the copy in the directory it names and nothing else. On Linux it is safe
+     while devscout is running.
+   - **cargo:** `cargo install devscout-rs --locked`.
+3. `devscout --version` again. If it still prints the old version, an older copy comes first on
+   your `PATH`; `which -a devscout` (`where.exe devscout` on Windows) lists them.
+4. Run `devscout map` in each repository you use.
+
+Keep the binary at the same path. The [agent hooks](agent-hooks.md) call it by the absolute path it
+had when `init` ran.
+
+To go back, install the older version by its number, as
+[Install](../install.md#release-binary) shows, and run `devscout map` again.
+
 ## Artifact layout before 1.0
 
 While the version is `0.x`, minor bumps may change artifact layout — delete the artifact directory

@@ -31,7 +31,8 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
   compiler-derived fact artifact.
 - [Cross-repo impact](guides/cross-repo-impact.md): load an edge export so `impact` reaches other
   repositories.
-- [Upgrading](guides/upgrading.md): artifact layout changes, graph schema history, moved pages.
+- [Upgrading](guides/upgrading.md): replacing the binary, artifact layout changes, graph schema
+  history, moved pages.
 - [Troubleshooting](guides/troubleshooting.md): stale, empty and ambiguous answers.
 
 ## Reference
@@ -50,7 +51,8 @@ Plain Markdown, versioned with the code: the copy under a release tag describes 
   profiles the compiler-fact path is qualified on.
 - [Call-site evidence](reference/call-site-evidence.md): what each surface records about a call
   site.
-- [Install](install.md): crates.io, release binaries, building from source, verifying a download.
+- [Install](install.md): release binaries, cargo, hosts without internet access, building from
+  source, uninstalling, verifying a download.
 
 ## Explanation
 
@@ -69,6 +71,10 @@ command that produced it, the scorecard, and the dated results.
 Historical records, kept as written:
 
 - [Compiler-backed enrichment layer](design/compiler-enrichment.md).
+
+Proposals, not implemented:
+
+- [Self-upgrade and failure reports](design/self-upgrade.md).
 
 ## Contributing
 

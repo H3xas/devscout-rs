@@ -29,14 +29,17 @@ Add `--json` for a versioned, machine-readable answer
 
 ## Install
 
+**Release binary** for Linux x86-64, macOS on Apple silicon, and Windows x86-64: copy the block for
+your platform from [Install](docs/install.md#release-binary). It takes seconds, checks the download
+and needs no `sudo`. The same block [upgrades](docs/guides/upgrading.md#replace-the-binary) it later.
+
+**With cargo** on any other machine (Rust 1.90 or later and a C compiler):
+
 ```sh
-cargo install devscout-rs --locked   # installs the `devscout` binary
+cargo install devscout-rs --locked   # installs the `devscout` command
 ```
 
-Signed binaries for Linux, macOS and Windows are on the
-[releases page](https://github.com/H3xas/devscout-rs/releases).
-[Verify a download](docs/install.md#verify-a-download), or build from source as
-[Install](docs/install.md) describes.
+Every release binary is signed: [verify a download](docs/install.md#verify-a-download).
 
 ## Quickstart
 
