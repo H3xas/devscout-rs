@@ -311,6 +311,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On Windows, `init` writes [hook commands](docs/guides/agent-hooks.md#what-init-installs) that Git
   Bash can run. The earlier commands held a path that Bash could not find, so no hook ran.
+- On Windows, `init` installs the hooks from PowerShell, where `HOME` is not set. The registry and
+  the content store use the [user profile folder](docs/reference/environment.md) there too.
 - On Windows, C# projects that import a file through `$(MSBuildThisFileDirectory)` or
   `[MSBuild]::GetPathOfFileAbove` keep their global `using` evidence for message facts.
 - On Windows, the cache store opens when `-C` names the repository by its `\\?\` path.
@@ -348,6 +350,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   listed in the Git remap notice ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
 - On Windows, delete the `hook read` and `hook bash` entries that an earlier `init` wrote, then run
   `init` again ([Remove the hooks](docs/guides/agent-hooks.md#remove-the-hooks)).
+- If you ran `init` in PowerShell, run it again in each repository. Earlier versions wrote the
+  registry to `repos.json` in the current folder, and it is not read any more.
 - Update links to the four retired docs using the
   [replacement paths](docs/guides/upgrading.md#moved-documentation-pages).
 

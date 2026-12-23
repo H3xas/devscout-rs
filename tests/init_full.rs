@@ -242,6 +242,46 @@ fn hooks_install_adds_both_entries_with_correct_shape_and_creates_backup() {
     })
 }
 
+// PowerShell and `cmd` start programs without HOME. A Unix start without it has
+// no home to fall back to, so a stray USERPROFILE there must change nothing.
+#[test]
+fn init_without_home_uses_the_user_profile_on_windows_only() {
+    crate::test_process::run_test(None, || {
+        let root = init_git_repo_with_source("no-home");
+        let env_vars = fresh_env("no-home");
+        seed_settings(&env_vars, WELL_FORMED_SETTINGS);
+
+        let output = test_process::devscout_command()
+            .arg("init")
+            .current_dir(&root)
+            .env_remove("HOME")
+            .env_remove("SCOUT_REGISTRY")
+            .env("SCOUT_CONTENT_DB", &env_vars.content_db)
+            .env("USERPROFILE", &env_vars.home)
+            .output()
+            .expect("devscout binary must be built");
+        let out = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{output:?}");
+
+        let settings = fs::read_to_string(settings_path(&env_vars)).unwrap();
+        let registry = env_vars
+            .home
+            .join(".claude")
+            .join("scout")
+            .join("repos.json");
+        if cfg!(windows) {
+            assert!(out.contains("hooks: installed (Read, Bash)"), "got: {out}");
+            assert!(settings.contains("devscout.exe hook read"), "{settings}");
+            assert!(registry.is_file());
+            assert!(!root.join("repos.json").exists());
+        } else {
+            assert!(out.contains("hooks: error: HOME is not set"), "got: {out}");
+            assert_eq!(settings, WELL_FORMED_SETTINGS);
+            assert!(!registry.exists());
+        }
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Idempotency: re-run adds nothing, settings byte-identical, no 2nd backup.
 // ---------------------------------------------------------------------------
