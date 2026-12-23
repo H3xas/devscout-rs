@@ -7,11 +7,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- Remeasured the 0.11.0 release executable on MassTransit and refreshed the [release results](https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/results/2026-12-21-release-0.11.0.md#final-0110-remeasurement) and [progress card](https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/progress/0.11.0.md).
-
-## [0.11.0] - 2026-12-20
+## [0.11.0] - 2026-12-24
 
 ### Added
 
@@ -103,6 +99,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Map and find use the fixed purpose `Application settings` for `appsettings.json`
   and `appsettings.<name>.json` files regardless of filename casing. A Git remap lists any
   retired root and common-directory manifests in one notice.
+
+- Remeasured the 0.11.0 release executable on MassTransit and refreshed the
+  [release results][0.11.0 benchmark results] and [progress card][0.11.0 progress card].
 
 ### Removed
 
@@ -1560,6 +1559,8 @@ in its own method"). Both change observable output, hence the minor bump.
 Initial public release: `map`, `find`, `refs`, `impact`, `init`, `stats`, `clear` over a
 C# and TypeScript/JavaScript index.
 
+[0.11.0 benchmark results]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/results/2026-12-21-release-0.11.0.md#final-0110-remeasurement
+[0.11.0 progress card]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/progress/0.11.0.md
 [Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.11.0...HEAD
 [0.11.0]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/H3xas/devscout-rs/compare/v0.9.0...v0.10.0
