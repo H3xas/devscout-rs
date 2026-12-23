@@ -61,6 +61,7 @@ impl ArtifactIdentity {
             .map(|meta| Self::from_metadata(&meta))
     }
 
+    #[cfg(not(windows))]
     pub(crate) fn from_metadata(meta: &fs::Metadata) -> Self {
         let modified_ns = modified_ns(meta);
         #[cfg(unix)]
