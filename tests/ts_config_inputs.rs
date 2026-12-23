@@ -195,7 +195,7 @@ fn ts_config_inputs_ac_2_an_edit_that_keeps_size_and_mtime_reads_stale_then_re_r
         let (fx, _) = Fixture::mapped("ac2-same-stat", ALIAS_TREE);
         assert_eq!(ALIAS_A.len(), ALIAS_B.len());
         let path = fx.root.join("tsconfig.json");
-        let when = fs::metadata(&path).unwrap().modified().unwrap();
+        let when = fx.restorable_mtime("tsconfig.json");
         let warm = change_step(&fx, ".", "same size and mtime", |fx| {
             fx.write("tsconfig.json", ALIAS_B);
             fs::File::options()
