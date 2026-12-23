@@ -19,6 +19,12 @@ PROFILE = 'devscout-rs'
 EXTENSIONS = ('rs', 'cs', 'ts', 'tsx', 'js', 'py', 'sh', 'yml', 'yaml', 'toml')
 
 
+def creatable(paths):
+    """The paths this platform can hold: Windows refuses a quote in a name and
+    reads a backslash as a separator."""
+    return tuple(p for p in paths if os.name != 'nt' or not set(p) & set('"\\'))
+
+
 class Contract(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='hygiene-scope-')
@@ -108,8 +114,9 @@ class Contract(unittest.TestCase):
         self.assertEqual(result.stdout, path.encode('utf-8') + b'\0')
 
     def check_utf8_source_path(self):
-        paths = ('source/naïve.rs', 'sourcé/ordinary.rs', 'source/double"quote.rs',
-                 'source/back\\slash.rs', 'source/interior space.rs', 'source/ leading.rs')
+        paths = creatable(('source/naïve.rs', 'sourcé/ordinary.rs', 'source/double"quote.rs',
+                           'source/back\\slash.rs', 'source/interior space.rs',
+                           'source/ leading.rs'))
         self.write('source/ordinary.rs', '// Cache keys include the schema version.\n')
         self.git('add', '--', 'source/ordinary.rs')
         for quote_path in ('true', 'false'):
@@ -137,9 +144,9 @@ class Contract(unittest.TestCase):
         skipped = ('.claude/hooks/comment-hygiene.py', 'tests/data/example.rs',
                    'nested/tests/data/example.py', 'operator notes=examples.md',
                    'tests/data/naïve.rs', 'operator naïve.md')
-        controls = ('tests/database/example.rs', 'tests/other/data/example.rs',
-                    'fixtures/source.rs', 'mytests/data/example.rs', 'tests/datax/example.rs',
-                    'fixtures/double"quote.rs')
+        controls = creatable(('tests/database/example.rs', 'tests/other/data/example.rs',
+                              'fixtures/source.rs', 'mytests/data/example.rs',
+                              'tests/datax/example.rs', 'fixtures/double"quote.rs'))
         for quote_path in ('true', 'false'):
             self.git('config', 'core.quotePath', quote_path)
             for path in (*skipped, *controls):

@@ -11,9 +11,13 @@ mod test_process;
 mod fixture;
 
 use std::fs;
+#[cfg(unix)]
 use std::path::Path;
-use std::process::{Command, Output};
+#[cfg(unix)]
+use std::process::Command;
+use std::process::Output;
 
+use devscout_rs::repo::git_path;
 use fixture::{state_of, stdout_of, Fixture};
 
 const SLUGIFY_TS: &str = "export function slugify(s: string) { return s.trim(); }\n";
@@ -114,6 +118,7 @@ fn run_with_path(fx: &Fixture, args: &[&str], path: &str) -> Output {
     command.output().expect("devscout must run")
 }
 
+#[cfg(unix)]
 fn real_git() -> String {
     let out = Command::new("sh")
         .args(["-c", "command -v git"])
@@ -124,6 +129,7 @@ fn real_git() -> String {
     path
 }
 
+#[cfg(unix)]
 fn path_with(dir: &Path) -> String {
     format!(
         "{}:{}",
@@ -133,7 +139,9 @@ fn path_with(dir: &Path) -> String {
 }
 
 /// A directory holding a `git` shim that replaces the `ls-files` answer and
-/// delegates every other subcommand to the real binary.
+/// delegates every other subcommand to the real binary. Windows starts only
+/// `git.exe` by that name, so a script cannot stand in for it there.
+#[cfg(unix)]
 fn shim_dir(fx: &Fixture, name: &str, body: &str) -> test_process::TestPath {
     let dir = fx.base.join(name);
     fs::create_dir_all(&dir).unwrap();
@@ -146,12 +154,21 @@ fn shim_dir(fx: &Fixture, name: &str, body: &str) -> test_process::TestPath {
         ),
     )
     .unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
     dir
+}
+
+/// The `PATH` values under which the `ls-files` query fails: no Git at all, and
+/// where a script can replace it, a Git that fails that one subcommand.
+fn failing_query_paths(fx: &Fixture) -> Vec<String> {
+    let no_git = fx.base.join("no-git");
+    fs::create_dir_all(&no_git).unwrap();
+    vec![
+        no_git.display().to_string(),
+        #[cfg(unix)]
+        path_with(&shim_dir(fx, "shim-128", "exit 128")),
+    ]
 }
 
 fn assert_ignore_query_refused(out: &Output) {
@@ -224,7 +241,10 @@ fn ignored_output_ac_1_global_excludes_file_is_honoured() {
         fs::write(&excludes, "/build/\n").unwrap();
         fs::write(
             fx.home.join(".gitconfig"),
-            format!("[core]\n\texcludesFile = {}\n", excludes.display()),
+            format!(
+                "[core]\n\texcludesFile = {}\n",
+                git_path(&excludes).display()
+            ),
         )
         .unwrap();
         fx.write("src/slug.ts", SLUGIFY_TS);
@@ -429,18 +449,18 @@ fn ignored_output_ac_4_failed_query_refuses_and_keeps_the_prior_index() {
     crate::test_process::run_test(None, || {
         let fx = mapped_twice("ac4-causes");
 
-        let no_git = fx.base.join("no-git");
-        fs::create_dir_all(&no_git).unwrap();
-        assert_refused_query_keeps_the_index(&fx, &no_git.display().to_string());
+        for path in failing_query_paths(&fx) {
+            assert_refused_query_keeps_the_index(&fx, &path);
+        }
 
-        let exits = shim_dir(&fx, "shim-128", "exit 128");
-        assert_refused_query_keeps_the_index(&fx, &path_with(&exits));
-
-        let empty = shim_dir(&fx, "shim-empty", "printf 'a\\0\\0'; exit 0");
-        assert_refused_query_keeps_the_index(&fx, &path_with(&empty));
-
-        let unterminated = shim_dir(&fx, "shim-unterminated", "printf 'build/'; exit 0");
-        assert_refused_query_keeps_the_index(&fx, &path_with(&unterminated));
+        #[cfg(unix)]
+        for (name, body) in [
+            ("shim-empty", "printf 'a\\0\\0'; exit 0"),
+            ("shim-unterminated", "printf 'build/'; exit 0"),
+        ] {
+            let shim = shim_dir(&fx, name, body);
+            assert_refused_query_keeps_the_index(&fx, &path_with(&shim));
+        }
     })
 }
 
@@ -596,14 +616,15 @@ fn ignored_output_ac_5_init_reports_a_failed_query_and_completes() {
         fx.write("src/A.cs", A_CS);
         fx.commit_all("init");
 
-        let exits = shim_dir(&fx, "shim-init-128", "exit 128");
-        let out = run_with_path(&fx, &["init", "--no-hooks", "--no-map"], &path_with(&exits));
-        assert_eq!(out.status.code(), Some(0), "init still completes: {out:?}");
-        let text = stdout_of(&out);
-        assert!(
-            text.contains("languages: error walking sources (ignore query failed ("),
-            "the census reports the walk error in its own line: {text}"
-        );
+        for path in failing_query_paths(&fx) {
+            let out = run_with_path(&fx, &["init", "--no-hooks", "--no-map"], &path);
+            assert_eq!(out.status.code(), Some(0), "init still completes: {out:?}");
+            let text = stdout_of(&out);
+            assert!(
+                text.contains("languages: error walking sources (ignore query failed ("),
+                "the census reports the walk error in its own line: {text}"
+            );
+        }
     })
 }
 
@@ -615,14 +636,15 @@ fn ignored_output_ac_5_init_map_line_reports_the_refusal() {
         fx.write("src/A.cs", A_CS);
         fx.commit_all("init");
 
-        let exits = shim_dir(&fx, "shim-init-map-128", "exit 128");
-        let out = run_with_path(&fx, &["init", "--no-hooks"], &path_with(&exits));
-        assert_eq!(out.status.code(), Some(0), "init still completes: {out:?}");
-        let text = stdout_of(&out);
-        assert!(
-            text.contains("map: error: ignore query failed ("),
-            "the first map reports the refusal in its own line: {text}"
-        );
+        for path in failing_query_paths(&fx) {
+            let out = run_with_path(&fx, &["init", "--no-hooks"], &path);
+            assert_eq!(out.status.code(), Some(0), "init still completes: {out:?}");
+            let text = stdout_of(&out);
+            assert!(
+                text.contains("map: error: ignore query failed ("),
+                "the first map reports the refusal in its own line: {text}"
+            );
+        }
     })
 }
 

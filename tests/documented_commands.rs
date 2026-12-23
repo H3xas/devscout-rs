@@ -1491,13 +1491,17 @@ fn runner_scout_env_ac_1_the_git_builder_removes_each_inherited_scout_name() {
             Some(None),
             "a non-utf-8 SCOUT_ name is not removed"
         );
-        for name in ["XSCOUT_A", "scout_a"] {
-            assert_eq!(
-                last_env(command.get_envs(), OsStr::new(name)),
-                None,
-                "{name} reaches the start"
-            );
-        }
+        assert_eq!(
+            last_env(command.get_envs(), OsStr::new("XSCOUT_A")),
+            None,
+            "XSCOUT_A reaches the start"
+        );
+        // Windows gives `scout_a` and `SCOUT_A` one variable, so both must go.
+        assert_eq!(
+            last_env(command.get_envs(), OsStr::new("scout_a")),
+            cfg!(windows).then_some(None),
+            "scout_a follows the native name rules"
+        );
         for (name, value) in [
             ("GIT_AUTHOR_NAME", test_process::FIXTURE_NAME),
             ("GIT_AUTHOR_EMAIL", test_process::FIXTURE_EMAIL),

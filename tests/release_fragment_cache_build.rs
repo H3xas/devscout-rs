@@ -142,6 +142,19 @@ fn compiled_identity(root: &Path) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
+/// A file name that the platform can create and the source identity refuses.
+fn unsafe_name() -> std::ffi::OsString {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        std::ffi::OsString::from_wide(&[0xd800])
+    }
+    #[cfg(not(windows))]
+    {
+        "unsafe\nname".into()
+    }
+}
+
 #[test]
 fn release_fragment_cache_ac_1_cargo_reruns_in_a_gitless_source_tree() {
     crate::test_process::run_test(None, || {
@@ -197,7 +210,7 @@ fn release_fragment_cache_ac_1_cargo_reruns_in_a_gitless_source_tree() {
         fs::remove_file(tree.0.join("src/nested/input.bin")).unwrap();
         fs::create_dir(tree.0.join("Cargo.lock.invalid")).unwrap();
         fs::rename(tree.0.join("src/nested"), tree.0.join("src/moved")).unwrap();
-        fs::write(tree.0.join("src/unsafe\nname"), []).unwrap();
+        fs::write(tree.0.join("src").join(unsafe_name()), []).unwrap();
         let out = test_process::clean_command(env!("CARGO"))
             .args(["build", "--offline", "--locked"])
             .env("RUSTC_WRAPPER", "")
