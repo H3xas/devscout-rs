@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Remeasured the 0.11.0 release executable on MassTransit and refreshed the [release results](https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/results/2026-12-21-release-0.11.0.md#final-0110-remeasurement) and [progress card](https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/progress/0.11.0.md).
+
 ## [0.11.0] - 2026-12-20
 
 ### Added
