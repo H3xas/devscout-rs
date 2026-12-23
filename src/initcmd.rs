@@ -524,14 +524,12 @@ fn hooks_line(no_hooks: bool) -> String {
 }
 
 // `$HOME/.claude/settings.json` -- respects the `HOME` env var (the test seam),
-// never hardcodes a path. `Err` only when `HOME` itself is unset, which this
-// function treats as a hard error (there is no live-settings hazard here: with
-// no `HOME`, there is no path to touch).
+// never hardcodes a path. `Err` only when `repo::home_dir` finds no home, which
+// this function treats as a hard error (there is no live-settings hazard here:
+// with no home, there is no path to touch).
 fn settings_path() -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
-    Ok(PathBuf::from(home)
-        .join(layout::AGENT_DIR)
-        .join("settings.json"))
+    let home = repo::home_dir().ok_or_else(|| "HOME is not set".to_string())?;
+    Ok(home.join(layout::AGENT_DIR).join("settings.json"))
 }
 
 // The absolute path to the CURRENTLY RUNNING binary -- what the installed hook
