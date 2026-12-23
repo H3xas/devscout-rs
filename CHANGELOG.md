@@ -309,6 +309,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
   answer after a qualified retry, choosing text search by outcome and capability.
 
+- On Windows, `init` writes [hook commands](docs/guides/agent-hooks.md#what-init-installs) that Git
+  Bash can run. The earlier commands held a path that Bash could not find, so no hook ran.
+- On Windows, C# projects that import a file through `$(MSBuildThisFileDirectory)` or
+  `[MSBuild]::GetPathOfFileAbove` keep their global `using` evidence for message facts.
+- On Windows, the cache store opens when `-C` names the repository by its `\\?\` path.
+
 ### Security
 
 - Refuse repository-tracked SQLite caches, content stores and their WAL/SHM sidecars before opening
@@ -340,6 +346,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
 - To discard stored application-settings excerpts, delete only the retired manifest files
   listed in the Git remap notice ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
+- On Windows, delete the `hook read` and `hook bash` entries that an earlier `init` wrote, then run
+  `init` again ([Remove the hooks](docs/guides/agent-hooks.md#remove-the-hooks)).
 - Update links to the four retired docs using the
   [replacement paths](docs/guides/upgrading.md#moved-documentation-pages).
 

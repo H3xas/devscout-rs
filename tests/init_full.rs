@@ -207,18 +207,16 @@ fn hooks_install_adds_both_entries_with_correct_shape_and_creates_backup() {
             .flat_map(|e| e["hooks"].as_array().unwrap())
             .map(|h| h["command"].as_str().unwrap())
             .collect();
-        assert!(
-            commands
-                .iter()
-                .any(|c| c.ends_with(" hook read") && c.starts_with('/')),
-            "commands: {commands:?}"
-        );
-        assert!(
-            commands
-                .iter()
-                .any(|c| c.ends_with(" hook bash") && c.starts_with('/')),
-            "commands: {commands:?}"
-        );
+        // The shell that runs a hook drops an unquoted backslash.
+        for hook in [" hook read", " hook bash"] {
+            assert!(
+                commands
+                    .iter()
+                    .filter_map(|c| c.strip_suffix(hook))
+                    .any(|bin| Path::new(bin).is_absolute() && !bin.contains('\\')),
+                "commands: {commands:?}"
+            );
+        }
         // The pre-existing, unrelated entries must survive untouched.
         assert!(commands.contains(&"node /somewhere/scout-read-hook.js"));
         assert!(commands.contains(&"node /somewhere/scout-bash-hook.js"));
