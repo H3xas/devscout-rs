@@ -14,7 +14,8 @@ failure there never fails `init`. On Windows, `$HOME` is your user profile folde
 not set, as in PowerShell.
 
 The two entries match the `Read` and `Bash` tools and run the absolute path of the `devscout`
-binary that ran `init`:
+binary that ran `init`. A path with a space, or with another character that a shell would act on,
+is in double quotes:
 
 ```json
 {
@@ -85,8 +86,9 @@ rule alone does not remove existing tracking; devscout never performs recovery a
 ## Remove the hooks
 
 1. Open `$HOME/.claude/settings.json`.
-2. Under `hooks.PostToolUse`, delete the two entries whose `command` ends in `devscout hook read`
-   and `devscout hook bash`. If `PostToolUse` is then empty, delete it too.
+2. Under `hooks.PostToolUse`, delete the two entries whose `command` is the path of the `devscout`
+   binary, with or without quotes, followed by `hook read` or `hook bash`. If `PostToolUse` is then
+   empty, delete it too.
 3. Or restore the backup `init` printed: copy `settings.json.bak.<timestamp>` over
    `settings.json`. This also drops any change made to the file since the backup.
 4. Optionally delete the read-freshness cache, `<root>/.scout/cache.db`, and the content store

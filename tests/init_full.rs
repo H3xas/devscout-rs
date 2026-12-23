@@ -19,6 +19,7 @@
 mod test_process;
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -213,6 +214,7 @@ fn hooks_install_adds_both_entries_with_correct_shape_and_creates_backup() {
                 commands
                     .iter()
                     .filter_map(|c| c.strip_suffix(hook))
+                    .map(|bin| bin.trim_matches('"'))
                     .any(|bin| Path::new(bin).is_absolute() && !bin.contains('\\')),
                 "commands: {commands:?}"
             );
@@ -239,6 +241,79 @@ fn hooks_install_adds_both_entries_with_correct_shape_and_creates_backup() {
             original_bytes,
             "backup preserves the ORIGINAL bytes verbatim, pre-modification"
         );
+    })
+}
+
+// The path is the ordinary home of a Windows account with a full name. Only a
+// shell shows whether the installed command reaches the binary.
+#[test]
+fn an_installed_hook_runs_from_a_folder_with_a_space() {
+    crate::test_process::run_test(None, || {
+        let root = init_git_repo_with_source("space");
+        let env_vars = fresh_env("space");
+        seed_settings(&env_vars, r#"{"hooks": {}}"#);
+        let folder = temp_dir("space-bin").join("First Last");
+        fs::create_dir_all(&folder).unwrap();
+        let binary = folder.join(format!("devscout{}", std::env::consts::EXE_SUFFIX));
+        // A separate process writes the copy: a file that this process still holds
+        // open for writing cannot be started on Linux.
+        let copied = test_process::clean_command("cp")
+            .arg(env!("CARGO_BIN_EXE_devscout"))
+            .arg(&binary)
+            .status()
+            .expect("cp must be on PATH");
+        assert!(copied.success());
+
+        let command = |program: &std::ffi::OsStr| {
+            let mut command = test_process::clean_command(program);
+            command
+                .current_dir(&root)
+                .env("SCOUT_REGISTRY", &env_vars.registry)
+                .env("SCOUT_CONTENT_DB", &env_vars.content_db)
+                .env("HOME", &env_vars.home);
+            command
+        };
+        for line in ["hooks: installed (Read, Bash)", "hooks: already installed"] {
+            let init = command(binary.as_os_str()).arg("init").output().unwrap();
+            let out = String::from_utf8_lossy(&init.stdout);
+            assert!(init.status.success() && out.contains(line), "{init:?}");
+        }
+
+        let settings: serde_json::Value =
+            serde_json::from_slice(&fs::read(settings_path(&env_vars)).unwrap()).unwrap();
+        let entries = settings["hooks"]["PostToolUse"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        let hook = entries[0]["hooks"][0]["command"].as_str().unwrap();
+
+        let source = root.join("src").join("Widget.cs");
+        let text = fs::read_to_string(&source).unwrap();
+        let lines = text.lines().count();
+        let payload = serde_json::json!({
+            "session_id": "space",
+            "tool_name": "Read",
+            "tool_input": { "file_path": source.to_string_lossy() },
+            "tool_response": { "type": "text", "file": {
+                "filePath": source.to_string_lossy(),
+                "content": text,
+                "numLines": lines,
+                "startLine": 1,
+                "totalLines": lines,
+            }},
+        });
+        let mut child = command("sh".as_ref())
+            .args(["-c", hook])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("sh must be on PATH");
+        // A shell that cannot find the binary closes the pipe before the payload
+        // is through; the exit status below reports that case.
+        let _ = write!(child.stdin.take().unwrap(), "{payload}");
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{hook}: {output:?}");
+        let answer = String::from_utf8_lossy(&output.stdout);
+        assert!(answer.contains("devscout read Widget"), "{output:?}");
     })
 }
 
@@ -271,7 +346,8 @@ fn init_without_home_uses_the_user_profile_on_windows_only() {
             .join("repos.json");
         if cfg!(windows) {
             assert!(out.contains("hooks: installed (Read, Bash)"), "got: {out}");
-            assert!(settings.contains("devscout.exe hook read"), "{settings}");
+            assert!(settings.contains("/devscout.exe"), "{settings}");
+            assert!(settings.contains(" hook read"), "{settings}");
             assert!(registry.is_file());
             assert!(!root.join("repos.json").exists());
         } else {

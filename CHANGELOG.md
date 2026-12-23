@@ -313,6 +313,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Bash can run. The earlier commands held a path that Bash could not find, so no hook ran.
 - On Windows, `init` installs the hooks from PowerShell, where `HOME` is not set. The registry and
   the content store use the [user profile folder](docs/reference/environment.md) there too.
+- `init` quotes the binary path in [hook commands](docs/guides/agent-hooks.md#what-init-installs)
+  when a shell would split or expand it. A path with a space made each hook fail, while `init`
+  reported the hooks as installed.
 - On Windows, C# projects that import a file through `$(MSBuildThisFileDirectory)` or
   `[MSBuild]::GetPathOfFileAbove` keep their global `using` evidence for message facts.
 - On Windows, the cache store opens when `-C` names the repository by its `\\?\` path.
@@ -348,8 +351,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
 - To discard stored application-settings excerpts, delete only the retired manifest files
   listed in the Git remap notice ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
-- On Windows, delete the `hook read` and `hook bash` entries that an earlier `init` wrote, then run
-  `init` again ([Remove the hooks](docs/guides/agent-hooks.md#remove-the-hooks)).
+- On Windows, and on any platform where the path of the `devscout` binary has a space, delete the
+  `hook read` and `hook bash` entries that an earlier `init` wrote, then run `init` again
+  ([Remove the hooks](docs/guides/agent-hooks.md#remove-the-hooks)).
 - If you ran `init` in PowerShell, run it again in each repository. Earlier versions wrote the
   registry to `repos.json` in the current folder, and it is not read any more.
 - Update links to the four retired docs using the
