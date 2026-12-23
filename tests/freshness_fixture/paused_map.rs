@@ -213,7 +213,7 @@ if [ "$sub" = "@SUB@" ]; then
   call=1
   while ! mkdir "@DIR@/call-$call" 2>/dev/null; do call=$((call + 1)); done
   if [ "$call" -ne @CALL@ ]; then exec "@GIT@" "$@"; fi
-  trap 'exec </dev/null >/dev/null 2>/dev/null; : > "@DIR@/finished"' EXIT
+  trap 'printf "" > "@DIR@/finished" || :; exec </dev/null >/dev/null 2>/dev/null' EXIT
   echo $$ > "@DIR@/entered.tmp"
   mv "@DIR@/entered.tmp" "@DIR@/entered"
   n=0
