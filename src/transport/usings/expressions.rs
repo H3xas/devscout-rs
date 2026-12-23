@@ -22,7 +22,7 @@ impl<I: Inputs> Evaluator<'_, I> {
                         .root()
                         .join(parent(file))
                         .to_string_lossy()
-                        .trim_end_matches('/')
+                        .trim_end_matches(std::path::is_separator)
                 )
             } else if expression.eq_ignore_ascii_case("MSBuildThisFileFullPath") {
                 self.inputs.root().join(file).to_string_lossy().into_owned()

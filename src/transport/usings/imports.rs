@@ -9,14 +9,15 @@ impl<I: Inputs> Evaluator<'_, I> {
             return Err(());
         }
         let text = text.replace('\\', "/");
-        if text.as_bytes().get(1) == Some(&b':') {
+        let path = Path::new(&text);
+        if text.as_bytes().get(1) == Some(&b':') && !path.is_absolute() {
             return Err(());
         }
-        let path = Path::new(&text);
         let joined = if path.is_absolute() {
-            path.strip_prefix(self.inputs.root())
-                .map_err(|_| ())?
-                .to_path_buf()
+            // The reserved directory properties expand to paths under the root,
+            // so the root takes the same separators before the comparison.
+            let root = self.inputs.root().to_string_lossy().replace('\\', "/");
+            path.strip_prefix(&root).map_err(|_| ())?.to_path_buf()
         } else {
             Path::new(base).join(path)
         };

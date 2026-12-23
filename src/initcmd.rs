@@ -538,11 +538,12 @@ fn settings_path() -> Result<PathBuf, String> {
 // command actually invokes. `current_exe` + `canonicalize` (falling back to the
 // uncanonicalized path if that fails, e.g. a since-deleted binary mid-run)
 // resolves through any symlink so the installed command keeps working even if a
-// PATH symlink is later repointed.
+// PATH symlink is later repointed. On Windows the canonical form is a verbatim
+// `\\?\` path with backslashes, which the shell that runs the hook would drop.
 fn current_binary_path() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = fs::canonicalize(&exe).unwrap_or(exe);
-    Ok(exe.to_string_lossy().into_owned())
+    Ok(crate::repo::git_path(&exe).to_string_lossy().into_owned())
 }
 
 fn install_hooks() -> Result<HookOutcome, String> {

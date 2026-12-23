@@ -4,7 +4,12 @@ use std::fs;
 #[test]
 fn tracked_sqlite_store_ac_4_nested_literal_paths_and_index_forms() {
     crate::test_process::run_test(None, || {
-        for name in ["nested", "space é [literal]*?"] {
+        let literal = if cfg!(windows) {
+            "space é [literal]"
+        } else {
+            "space é [literal]*?"
+        };
+        for name in ["nested", literal] {
             let f = Fixture::new(true);
             let root = f.root.join(name);
             fs::create_dir_all(root.join(".scout")).unwrap();
@@ -90,6 +95,47 @@ fn tracked_sqlite_store_ac_4_linked_worktree_has_its_own_index() {
         assert!(devscout_rs::store::open_store(&linked.root)
             .unwrap_err()
             .is_admission_refusal());
+    })
+}
+
+// A caller that canonicalizes its paths passes a verbatim `\\?\` root, and a
+// junction hides the real one. Both must reach the index that owns the store:
+// refused when it tracks the store, opened otherwise.
+#[cfg(windows)]
+#[test]
+fn tracked_sqlite_store_ac_4_junctions_and_verbatim_roots_reach_the_owner() {
+    crate::test_process::run_test(None, || {
+        for tracked in [false, true] {
+            let f = Fixture::new(true);
+            if tracked {
+                fs::write(f.db(), b"invalid").unwrap();
+                f.stage(&f.db());
+            }
+            let outside = super::test_process::fresh_dir("junction");
+            let junction = outside.join("link");
+            let output = super::test_process::clean_command("cmd.exe")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junction)
+                .arg(&f.root)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let verbatim = fs::canonicalize(&f.root).unwrap();
+            for root in [junction.as_path(), verbatim.as_path()] {
+                let refusal = devscout_rs::store::open_store(root)
+                    .err()
+                    .map(|error| (error.is_admission_refusal(), error.to_string()));
+                if tracked {
+                    let (admission, message) = refusal.expect("a tracked store is refused");
+                    assert!(
+                        admission && !message.contains("tracking check failed"),
+                        "{message}"
+                    );
+                } else {
+                    assert_eq!(refusal, None, "{}", root.display());
+                }
+            }
+        }
     })
 }
 
