@@ -93,7 +93,12 @@ fn fixture_packages_ac_3() {
             .expect_err("a failing package must fail the guard");
 
         assert!(message.contains("failing-package"), "{message}");
-        assert!(message.contains("exit status"), "{message}");
+        let exit = if cfg!(windows) {
+            "exit code"
+        } else {
+            "exit status"
+        };
+        assert!(message.contains(exit), "{message}");
         assert!(message.contains("the_failing_test"), "{message}");
     })
 }

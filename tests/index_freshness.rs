@@ -203,14 +203,19 @@ fn index_freshness_ac_3_names_with_spaces_quotes_and_non_ascii_are_counted() {
         let (fx, _sha) = Fixture::mapped("ac3-names", &files);
         let committed = fx.read("src/plain.cs");
 
-        for name in ["src/has space.cs", "src/has\"quote.cs", "src/café.cs"] {
+        let mut names = vec!["src/has space.cs", "src/café.cs"];
+        // Windows refuses a quote in a file name.
+        if !cfg!(windows) {
+            names.push("src/has\"quote.cs");
+        }
+        for name in &names {
             fx.write(name, &committed);
         }
         let out = fx.run(&["refs", "Plain", "--json"]);
         assert_eq!(state_of(&out), "stale", "{out:?}");
         assert_eq!(
             fixture::freshness_of(&out)["changedFiles"].as_u64(),
-            Some(3),
+            Some(names.len() as u64),
             "{out:?}"
         );
     })

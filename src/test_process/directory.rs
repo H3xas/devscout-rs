@@ -136,7 +136,7 @@ impl TestPath {
     }
     pub fn canonicalize(&self) -> std::io::Result<Self> {
         Ok(Self {
-            path: self.path.canonicalize()?,
+            path: without_verbatim_prefix(self.path.canonicalize()?),
             _owner: self._owner.clone(),
         })
     }
@@ -146,6 +146,26 @@ impl TestPath {
     pub fn as_path(&self) -> &Path {
         &self.path
     }
+}
+
+/// Windows canonical paths start with `\\?\`, a spelling that Git and shells
+/// refuse and that no caller types. Fixtures hand out the ordinary drive path.
+#[cfg(windows)]
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    use std::path::{Component, Prefix};
+    match (path.components().next(), path.to_str()) {
+        (Some(Component::Prefix(prefix)), Some(text))
+            if matches!(prefix.kind(), Prefix::VerbatimDisk(_)) =>
+        {
+            PathBuf::from(&text[4..])
+        }
+        _ => path,
+    }
+}
+
+#[cfg(not(windows))]
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    path
 }
 
 pub fn claim_dir(wanted: impl AsRef<Path>) -> TestPath {
