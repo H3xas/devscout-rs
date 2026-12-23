@@ -113,9 +113,6 @@ jobs:
 
   native-temp-cleanup:
     name: Native temporary folder cleanup (${{ matrix.os }})
-    # The Windows suite does not pass yet. Its job still runs and shows its own
-    # result, but only the macOS entry can fail the workflow.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +143,9 @@ jobs:
         run: python3 tools/check-test-temp-cleanup.py --selftest
       - name: Complete applicable Cargo suite
         run: python3 tools/check-test-temp-cleanup.py -- cargo test --locked --all-targets
+      # The pinned snapshot SDK exists for Linux and macOS only.
       - name: Python tool ownership
+        if: runner.os != 'Windows'
         run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_dotnet_snapshots.py
       - name: Historical test-folder cleanup command
         run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_historical_cleanup.py
