@@ -1,5 +1,7 @@
 use super::*;
 
+// Unix names can contain raw non-UTF-8 bytes and literal backslashes.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_2_codec_separates_native_identities() {
     let names: &[&[u8]] = &[
@@ -49,6 +51,8 @@ fn non_utf8_paths_ac_5_malformed_keys_are_refused() {
     }
 }
 
+// The parent directory is represented by a raw Unix byte.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_2_native_parent_and_join_keep_components() {
     let path = RepoPath::from_bytes(b"src/dir-\xff/entry.ts").unwrap();
@@ -79,6 +83,8 @@ fn non_utf8_paths_ac_2_native_parent_and_join_keep_components() {
     );
 }
 
+// The display label describes a raw Unix byte name.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_8_human_paths_are_explicit_byte_literals() {
     let path = RepoPath::from_bytes(b"src/\xff\\name.cs").unwrap();
@@ -89,6 +95,8 @@ fn non_utf8_paths_ac_8_human_paths_are_explicit_byte_literals() {
     assert_eq!(human_path("src/�.cs"), "src/�.cs");
 }
 
+// The ordering comparison includes non-UTF-8 Unix names.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_2_stored_source_maps_use_native_order() {
     #[derive(serde::Serialize)]
@@ -117,4 +125,39 @@ fn non_utf8_paths_ac_2_stored_source_maps_use_native_order() {
         .map(|(key, _)| RepoPath::from_key(key).unwrap().bytes().to_vec())
         .collect();
     assert_eq!(actual, paths);
+}
+
+#[test]
+fn windows_relative_path_ac2_accepts_native_and_mixed_separators() {
+    for input in [r"src\sub\café.ts", r"src\sub/café.ts", "src/sub/café.ts"] {
+        let path = windows_relative_path(input).unwrap();
+        assert_eq!(path.key(), "src/sub/café.ts");
+        assert_eq!(RepoPath::from_key(&path.key()).unwrap(), path);
+    }
+}
+
+#[test]
+fn windows_relative_path_ac2_rejects_noncanonical_components_and_roots() {
+    for input in [
+        "",
+        r"\file.ts",
+        "/file.ts",
+        r"C:\file.ts",
+        "z:file.ts",
+        r"\\server\share\file.ts",
+        r"\\?\C:\file.ts",
+        r"src\..\file.ts",
+        r"src\.\file.ts",
+        r"src\\file.ts",
+        "src\\",
+        "a\0b",
+    ] {
+        assert_eq!(
+            windows_relative_path(input).unwrap_err().to_string(),
+            INVALID_ENCODING,
+            "{input:?}"
+        );
+    }
+    assert!(validate_windows_bytes(br"src\file.ts").is_err());
+    assert!(validate_windows_bytes(b"src/\xff.ts").is_err());
 }

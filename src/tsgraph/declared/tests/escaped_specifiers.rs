@@ -162,6 +162,7 @@ fn escaped_string_values_ac_5_the_legacy_base_url_join_reads_a_backslash_as_slas
     })
 }
 
+#[cfg(unix)]
 fn native_relative_files() -> [String; 2] {
     [
         b"app/dir-\xff\\literal/use.ts".as_slice(),
@@ -170,6 +171,8 @@ fn native_relative_files() -> [String; 2] {
     .map(|bytes| crate::repo_path::RepoPath::from_bytes(bytes).unwrap().key())
 }
 
+// The relative lookup preserves the raw-byte Unix parent directory.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_3_legacy_relative_specifiers_preserve_native_parent() {
     crate::test_process::run_test(None, || {
@@ -186,6 +189,8 @@ fn non_utf8_paths_ac_3_legacy_relative_specifiers_preserve_native_parent() {
     })
 }
 
+// The declaring file and target share a raw-byte Unix parent.
+#[cfg(unix)]
 #[test]
 fn non_utf8_paths_ac_3_declared_relative_specifiers_preserve_native_parent() {
     crate::test_process::run_test(None, || {

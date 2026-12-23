@@ -42,10 +42,10 @@ pub struct ArtifactIdentity {
     pub len: u64,
     /// The file's modification time in nanoseconds since the Unix epoch.
     pub modified_ns: u64,
-    /// The containing device, on platforms that expose one.
+    /// Unix device or Windows volume serial number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev: Option<u64>,
-    /// The inode, on platforms that expose one.
+    /// Unix inode or Windows file index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ino: Option<u64>,
 }
@@ -54,6 +54,7 @@ impl ArtifactIdentity {
     /// The identity of the file at `path`, or `None` when it is absent or
     /// unreadable.
     #[must_use]
+    #[cfg(not(windows))]
     pub fn of(path: &Path) -> Option<ArtifactIdentity> {
         fs::metadata(path)
             .ok()
@@ -82,8 +83,73 @@ impl ArtifactIdentity {
             }
         }
     }
+
+    /// The identity of the file at the path, from the same handle as its times and size.
+    #[must_use]
+    #[cfg(windows)]
+    pub fn of(path: &Path) -> Option<ArtifactIdentity> {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const FILE_READ_ATTRIBUTES: u32 = 0x80;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        // A directory in place of an artifact still has an observable identity.
+        let file = fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+            .ok()?;
+        Self::from_file(&file)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn from_file(file: &fs::File) -> Option<Self> {
+        use std::ffi::c_void;
+        use std::mem::MaybeUninit;
+        use std::os::windows::io::AsRawHandle;
+
+        #[repr(C)]
+        struct FileInformation {
+            attributes: u32,
+            creation_time: [u32; 2],
+            last_access_time: [u32; 2],
+            last_write_time: [u32; 2],
+            volume_serial: u32,
+            size_high: u32,
+            size_low: u32,
+            link_count: u32,
+            index_high: u32,
+            index_low: u32,
+        }
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetFileInformationByHandle(
+                handle: *mut c_void,
+                information: *mut FileInformation,
+            ) -> i32;
+        }
+
+        const UNIX_EPOCH_FILETIME: u64 = 116_444_736_000_000_000;
+        let mut info = MaybeUninit::uninit();
+        // The live file owns the handle and Win32 initializes the buffer on success.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) } == 0 {
+            return None;
+        }
+        let info = unsafe { info.assume_init() };
+        let [time_low, time_high] = info.last_write_time;
+        let filetime = (u64::from(time_high) << 32) | u64::from(time_low);
+        Some(Self {
+            len: (u64::from(info.size_high) << 32) | u64::from(info.size_low),
+            modified_ns: filetime
+                .saturating_sub(UNIX_EPOCH_FILETIME)
+                .saturating_mul(100),
+            dev: Some(u64::from(info.volume_serial)),
+            ino: Some((u64::from(info.index_high) << 32) | u64::from(info.index_low)),
+        })
+    }
 }
 
+#[cfg(not(windows))]
 fn modified_ns(meta: &fs::Metadata) -> u64 {
     #[cfg(unix)]
     {

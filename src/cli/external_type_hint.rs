@@ -194,6 +194,8 @@ mod tests {
             assert!(hint(&g, "Other.Élément").is_none());
         })
     }
+    // The ordering comparison includes a non-UTF-8 Unix source name.
+    #[cfg(unix)]
     #[test]
     fn external_type_hint_ac1_location_orders_native_paths_before_storage_encoding() {
         crate::test_process::run_test(None, || {

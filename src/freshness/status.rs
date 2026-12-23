@@ -334,11 +334,19 @@ mod tests {
     fn untracked_files_and_paths_with_spaces_quotes_and_non_ascii_parse() {
         crate::test_process::run_test(None, || {
             let dir = repo("names");
-            for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
+            let names = [
+                "has space.cs",
+                // Windows forbids double quotes in filenames.
+                #[cfg(unix)]
+                "has\"quote.cs",
+                "café.cs",
+                "plain.cs",
+            ];
+            for name in names {
                 fs::write(dir.join(name), "class A {}\n").unwrap();
             }
             let set = git_status_paths(&dir, &[".".to_string()], None).unwrap();
-            for name in ["has space.cs", "has\"quote.cs", "café.cs", "plain.cs"] {
+            for name in names {
                 assert!(set.utf8.contains(name), "{name} missing from {set:?}");
             }
         })
@@ -419,6 +427,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn native(bytes: &[u8]) -> StatusPaths {
         StatusPaths {
             native: [crate::repo_path::RepoPath::from_bytes(bytes).unwrap().key()]
@@ -548,6 +557,8 @@ mod tests {
         })
     }
 
+    // The Git record contains a raw Unix filename byte.
+    #[cfg(unix)]
     #[test]
     fn non_utf8_status_ac_1_a_lone_non_utf8_record_is_kept_apart() {
         crate::test_process::run_test(None, || {
@@ -561,6 +572,8 @@ mod tests {
         })
     }
 
+    // The middle Git record names a raw-byte Unix file.
+    #[cfg(unix)]
     #[test]
     fn non_utf8_status_ac_1_a_non_utf8_record_between_utf8_records_is_kept_apart() {
         crate::test_process::run_test(None, || {
@@ -582,6 +595,8 @@ mod tests {
         })
     }
 
+    // The status variants refer to a raw-byte Unix name.
+    #[cfg(unix)]
     #[test]
     fn non_utf8_status_ac_1_each_status_letter_keeps_the_record_apart() {
         crate::test_process::run_test(None, || {
@@ -599,6 +614,8 @@ mod tests {
         })
     }
 
+    // The cap includes a valid raw-byte Unix path.
+    #[cfg(unix)]
     #[test]
     fn non_utf8_status_ac_1_the_cap_counts_a_non_utf8_record() {
         crate::test_process::run_test(None, || {
