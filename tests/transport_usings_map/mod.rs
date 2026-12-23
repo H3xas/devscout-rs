@@ -382,7 +382,7 @@ fn map_with_project_policy_log(fx: &Fixture, mode: &str) -> (std::process::Outpu
     fs::create_dir(&tools).unwrap();
     let shim = tools.join("git");
     fs::write(&shim, PROJECT_POLICY_GIT).unwrap();
-    fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
     let path = std::env::join_paths(
         std::iter::once(std::path::PathBuf::from(tools.as_os_str()))
             .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
@@ -394,7 +394,17 @@ fn map_with_project_policy_log(fx: &Fixture, mode: &str) -> (std::process::Outpu
     let marker = fx.base.join("window-entered");
     fs::write(&global, "").unwrap();
     fs::write(&excludes, "Directory.Build.props\n").unwrap();
-    let config = fs::read(fx.root.join(".git/config")).unwrap();
+    let local = fx.root.join(".git/config");
+    // Whole-second timestamp checks also run on files created by the fixture.
+    for path in [&shim, &global, &local] {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+    }
+    let config = fs::read(&local).unwrap();
     let index = fs::read(fx.root.join(".git/index")).unwrap();
     let output = fx
         .devscout_in(&fx.root)
@@ -409,7 +419,7 @@ fn map_with_project_policy_log(fx: &Fixture, mode: &str) -> (std::process::Outpu
         .env("GIT_WINDOW_MARKER", &marker)
         .output()
         .unwrap();
-    assert_eq!(fs::read(fx.root.join(".git/config")).unwrap(), config);
+    assert_eq!(fs::read(&local).unwrap(), config);
     assert_eq!(fs::read(fx.root.join(".git/index")).unwrap(), index);
     assert!(!fx.root.join(".git/index.lock").exists());
     if mode == "transient" {
