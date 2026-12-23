@@ -326,6 +326,50 @@ fn ts_purpose_upgrades_from_heuristic_and_then_reuses_unchanged() {
 }
 
 #[test]
+fn changed_source_downgrades_a_curated_purpose() {
+    crate::test_process::run_test(None, || {
+        let root = temp_dir("changed-curated-purpose");
+        let source = "module.ts";
+        let original = "export function original() {}\n";
+        write_file(&root.join(source), original);
+        let key = hashkey::cache_key(&freshness::record::sha256_bytes(original.as_bytes()));
+        let curated = Value::object(vec![
+            ("mtime", Value::number(key)),
+            ("source", Value::string("agent")),
+            ("purpose", Value::string("Curated module")),
+        ]);
+        manifest::write_manifest(
+            &root,
+            &Value::object(vec![
+                ("path_encoding", Value::string(manifest::PATH_ENCODING)),
+                ("scoped_dirs", Value::array(vec![])),
+                ("entries", Value::object(vec![(source, curated)])),
+            ]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            map_repo(&root, &[], MapOptions::default())
+                .unwrap()
+                .preserved,
+            1
+        );
+        write_file(&root.join(source), "export function changed() {}\n");
+        let changed = map_repo(&root, &[], MapOptions::default()).unwrap();
+
+        assert_eq!(changed.preserved, 0);
+        assert_eq!(changed.downgraded, 1);
+        let manifest = manifest::read_manifest(&root).unwrap().unwrap();
+        let entry = manifest.get("entries").unwrap().get(source).unwrap();
+        assert_eq!(entry.get("source").and_then(Value::as_str), Some("ast"));
+        assert_eq!(
+            entry.get("purpose").and_then(Value::as_str),
+            Some("function changed")
+        );
+    })
+}
+
+#[test]
 fn unchanged_second_run_reuses_everything() {
     crate::test_process::run_test(None, || {
         let root = temp_dir("reuse");
