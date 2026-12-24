@@ -44,9 +44,10 @@ the script, the script of an earlier version, and a reviewer.
 but `map` can write the position, the step and the target of each row. The `compiler-facts` output
 says what the name at that position binds, and `names.jsonl` says from the syntax tree whether it is
 read or written. A row is right when the compiler binds a call or a read whose own name stands there
-to the member and to the declaration of the row: name, file and number of type parameters. One
-occurrence proves one row. A row on a write, on another owner or on a name without a binding is
-wrong. Every added row counts, and only a right row counts as right.
+to the member and to the declaration of the row: name, file and number of type parameters. Every
+project that compiles the file must say so, and one occurrence proves one row. A row on a write, on
+another owner or on a position without a name is wrong. A name that the compiler does not resolve
+leaves the row not decidable. Every added row counts, and only a right row counts as right.
 
 | Part | Added | Right | Not decidable | Wrong | Lost base rows |
 |---|---|---|---|---|---|

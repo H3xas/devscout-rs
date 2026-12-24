@@ -150,9 +150,10 @@ only join key that does not silently misalign a qualifier and member name split 
   which rows a change adds or loses. With `--facts`, `--names` and `--edges`, it judges each added
   row by the position of the reference that the row came from. `map` writes these positions to the
   path in `SCOUT_EDGE_PROVENANCE`. A row is right when the compiler binds a call or a read whose own
-  name stands at that position to its member and to the declaration of its owner, and one occurrence
-  proves one row. A write, another owner or no binding there makes it wrong. A candidate that the
-  compiler did not choose leaves the row undecided, which never counts as right. This check never reads the `name` records.
+  name stands at that position to its member and to the declaration of its owner, in every project
+  that compiles the file, and one occurrence proves one row. A write, another owner or no name there
+  makes it wrong. A name that the compiler does not resolve, or that two projects bind differently,
+  leaves the row undecided, which never counts as right. This check never reads the `name` records.
   A `refs.jsonl` from before the `name` shape counts each right bare read as wrong; make the
   file again before you score a build that records them.
 - **Failed units** (`status != "ok"` in `units.jsonl`) drop their files from the scored

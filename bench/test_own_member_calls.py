@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import own_member_calls
@@ -121,7 +122,7 @@ class PositionTests(unittest.TestCase):
                 report, not_right, _ = judge(sites, [], rows, refs)
                 self.assertEqual(figures(report), expected)
                 self.assertEqual(figures(report, "addedByRecords"), expected)
-                self.assertEqual([(e["at"], v) for e, v in not_right],
+                self.assertEqual([(e["at"], v) for e, v, _ in not_right],
                                  [([[2, 6]], "wrong")] * expected[2])
 
     def test_a_row_on_a_write_is_wrong_when_the_read_is_missing(self):
@@ -151,7 +152,7 @@ class PositionTests(unittest.TestCase):
         # The base graph had the row of the access, so the bare read is the new one.
         for rows in ([(2, 4, "Total"), access], [access, (2, 4, "Total")]):
             report, _, shared = judge(sites, [role(2, 4)], rows, before=[(2, "Total")])
-            self.assertEqual([e["at"] for e, _ in shared], [[[2, 4]]])
+            self.assertEqual([e["at"] for e, *_ in shared], [[[2, 4]]])
             self.assertEqual((figures(report, "reads"), figures(report, "calls")),
                              ((1, 0, 0), (0, 0, 0)))
 
@@ -204,6 +205,71 @@ class PositionTests(unittest.TestCase):
         report, _, _ = judge(sites, [role(2, 0)], [(2, 0, "Total"), (2, 0, "Total", ACCESS)])
         self.assertEqual(figures(report), (2, 0, 0))
 
+    def test_a_linked_file_needs_one_answer_in_every_project(self):
+        def in_project(name, **extra):
+            return {**call(2, 0), "target": bound("N.Box<T>.A", "Own", "()", name), **extra}
+        linked = [declared("N.Box<T>.A", assembly=name) for name in ("App", "Lib")]
+        apart = [linked[0], declared("N.Box<T>.A", "Other.cs", "Lib")]
+        nothing = in_project("Lib", target=None, resolution="unresolved", candidates=[])
+        no_member = in_project("Lib", target={"assembly": "Lib", "type": "N.Own"})
+        for label, second, symbols, expected in (
+                ("one declaration", in_project("Lib"), linked, (1, 0, 0)),
+                ("another file", in_project("Lib"), apart, (0, 1, 0)),
+                ("no binding", nothing, linked, (0, 1, 0)),
+                ("a type of that name", no_member, linked, (0, 1, 0))):
+            for sites in ([in_project("App"), second], [second, in_project("App")]):
+                report, _, _ = judge(sites, [], [(2, 0, "Own")], symbols=symbols)
+                self.assertEqual(figures(report), expected, label)
+
+    def test_a_name_that_the_compiler_cannot_resolve_decides_nothing(self):
+        for found, names in ((call(2, 0), []), (site(2, 0), []), (site(2, 0), [role(2, 0)])):
+            member = found["target"]["member"]
+            sites = [{**found, "target": None, "resolution": "unresolved", "candidates": []}]
+            report, _, _ = judge(sites, names, [(2, 0, member)])
+            self.assertEqual(figures(report), (0, 1, 0))
+            self.assertEqual(report["names"]["reads"]["sites"], 0)
+            # It says nothing about another position.
+            report, _, _ = judge(sites, names, [(2, 9, member)])
+            self.assertEqual(figures(report), (0, 0, 1))
+        # Total.Lost: the unresolved name shares its start with a resolved one.
+        lost = {**site(2, 6, start=0, shape="access"), "target": None, "candidates": []}
+        for sites in ([site(2, 0), lost], [lost, site(2, 0)]):
+            report, _, _ = judge(sites, [role(2, 0)], [(2, 0, "Total")])
+            self.assertEqual(figures(report), (1, 0, 0))
+
+    def test_a_row_to_another_file_is_not_taken_for_the_old_row(self):
+        # Both rows name N.Box+A on line 2. Only the one to Wrong.cs is new.
+        old, new = edge(2, "Own", OWNER), edge(2, "Own", OWNER, to_file="Wrong.cs")
+        listed = [{"file": "A.cs", "line": 2, "to": OWNER, "to_file": to_file, "member": "Own",
+                   "tier": "precise", "step": step, "at": [[2, char]], "to_arity": None}
+                  for to_file, char, step in (("T.cs", 0, STEPS["Own"]), ("Wrong.cs", 8, ACCESS))]
+        for edges in (listed, listed[::-1]):
+            report, not_right, _ = own_member_calls.compare(
+                [record(1, "Load", None)], {"edges": [old]},
+                {"defs": [{"id": OWNER}], "edges": [old, new]},
+                facts={"symbols": SYMBOLS, "occurrences": {"sites": [call(2, 0)]}}, edges=edges)
+            self.assertEqual(figures(report), (0, 0, 1))
+            self.assertEqual([row["to_file"] for row, *_ in not_right], ["Wrong.cs"])
+
+    def test_an_old_row_keeps_the_occurrence_that_proves_it(self):
+        parts = [declared("N.Box<T>.A", file) for file in ("T.cs", "T.Members.cs")]
+        old, new = edge(2, "Own", OWNER), edge(2, "Own", OWNER, to_file="T.Members.cs")
+        listed = [{"file": "A.cs", "line": 2, "to": OWNER, "to_file": to_file, "member": "Own",
+                   "tier": "precise", "step": STEPS["Own"], "at": [[2, 0]], "to_arity": 0}
+                  for to_file in ("T.Members.cs", "T.cs")]
+        report, _, _ = own_member_calls.compare(
+            [record(1, "Load", None)], {"edges": [old]},
+            {"defs": [{"id": OWNER}], "edges": [new, old]},
+            facts={"symbols": parts, "occurrences": {"sites": [call(2, 0)]}}, edges=listed)
+        self.assertEqual(figures(report), (0, 0, 1))
+
+    def test_the_list_gives_the_verdict_of_each_check(self):
+        _, not_right, _ = judge([call(2, 0)], [], [(2, 0, "Own"), (3, 0, "Own")])
+        self.assertEqual([(row["line"], *verdicts) for row, *verdicts in not_right],
+                         [(2, "right", "wrong"), (3, "wrong", "wrong")])
+        self.assertEqual(json.loads(own_member_calls.listed(not_right[0]))["byRecords"], "wrong")
+        self.assertEqual(json.loads(own_member_calls.listed(not_right[0]))["byPosition"], "right")
+
     def test_a_wrong_row_counts_as_new_first(self):
         sites = [call(2, 0)]
         report, _, _ = judge(sites, [], [(2, 0, "Own"), (2, 9, "Own")], before=[(2, "Own")])
@@ -247,7 +313,7 @@ class PositionTests(unittest.TestCase):
                                      [record(2, "Own", OWNER), *ambiguous])
         self.assertEqual(figures(report), (3, 0, 0))
         self.assertEqual(figures(report, "addedByRecords"), (1, 0, 2))
-        self.assertEqual([e["line"] for e, _ in not_right], [3, 4])
+        self.assertEqual([e["line"] for e, *_ in not_right], [3, 4])
 
     def test_edges_of_another_graph_are_refused(self):
         with self.assertRaisesRegex(ValueError, "1 missing, 0 more"):

@@ -40,10 +40,11 @@ or not at all.
 
 A C# call written `M(…)` or `M<T>(…)`, and a field, property or constant read as `Name`, follow the
 order of the language: names bound in the member first, then each enclosing type from the inside
-out, and in each type the type itself before its base classes. The first type that holds the name
-decides. The answer is one precise edge or none; no heuristic tier guesses at such a name. As for
-every reference, the edge names the type, and its file is the first part of a partial type by path,
-also when the member stands in another part.
+out, and in each type the type itself before its base classes. For a read, the first
+type that holds the name decides. For a call, it is the first type with an overload that takes the
+number of arguments. The answer is one precise edge or none; no heuristic tier guesses at such a
+name. As for every reference, the edge names the type, and its file is the first part of a partial
+type by path, also when the member stands in another part.
 
 A name bound in the member counts only where C# keeps it in scope: a lambda parameter inside its
 lambda, a loop variable inside the loop, a range variable from its clause to the end of the query.
