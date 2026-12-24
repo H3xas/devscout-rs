@@ -1136,15 +1136,16 @@ compatible fragments. The numeric fragment generation of this release is 66.
          the current `payload` form and the owning worktree. The index header also has `graph_sha256`, \
          the digest of the `graph.json` that the same `map` wrote. Reuse admits the entire pair, its \
          matching entry keys and that graph before extraction planning. If the graph has other bytes, \
-         `map` extracts every file again. It does the same for a file of an older pair whose \
-         modification time is equal to or later than that of the index, or if one of the two times \
-         cannot be read. Missing, malformed, incompatible or \
+         `map` extracts every file again. It does the same for a regular file on the \
+         superseded list whose modification time is equal to or later than that of the index, or if \
+         one of the two times cannot be read. Missing, malformed, incompatible or \
          disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
          The next `map` extracts again and atomically replaces the same release-named files, \
          including recovery from an interruption between their writes. No digest-named files \
          accumulate. An identical build with unchanged input and configuration stays warm without \
-         extraction or graph rebuild; strict fact export refuses an \
-         unusable pair, or a pair of another graph, until remapped.\n\n",
+         extraction or graph rebuild when the graph and cache pass the reuse checks. A superseded \
+         file that survives cleanup can still force extraction under the timestamp rule. Strict fact \
+         export refuses an unusable pair, or a pair of another graph, until remapped.\n\n",
     );
 
     page.push_str("## One owner per index\n\n");
