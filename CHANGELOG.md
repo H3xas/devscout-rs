@@ -85,8 +85,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrade
 
-- The next `map` in each worktree extracts every file again once, at fragment generation 66, and
-  removes the older pair ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
+- On a normal upgrade, the next `map` in each worktree re-extracts the indexed files at fragment
+  generation 66 and tries to remove the older pair
+  ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
 - Check scripts that read the exit code of `find` or `init`. `find` without a usable index, `init`
   with a failed map, and `init` without a place for its registry now exit 1, as Changed describes.
 - A script that passes a bare member name to `refs` or `read` must handle both changes. Name the

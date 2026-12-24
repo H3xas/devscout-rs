@@ -37,8 +37,8 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
-The current fragment pair is `fragments-v66.json` and `fragments-index-v66.json`. The first
-`map` after upgrading extracts each file again once. Both headers require the current build's
+The current fragment pair is `fragments-v66.json` and `fragments-index-v66.json`. On a
+normal upgrade, the first `map` re-extracts the indexed files. Both headers require the current build's
 source-content identity, payload form and owner. A different build within the same release also
 re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.
 Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
@@ -107,8 +107,11 @@ Two consequences follow for an upgrade, and one for a downgrade:
   yourself after each change between releases, in both directions.
 - **Going back and upgrading again is safe.** Two releases can use the same `graph.json` and keep
   their own `fragments-v<N>.json` pair beside it. From 0.11.1, `map` reuses its pair only with the
-  graph that it wrote itself. If another release has mapped the worktree since then, `map` extracts
-  every file again, rebuilds the graph and removes the older pair. You do not have to delete a file.
+  graph that it wrote itself. If another release has mapped the worktree since then, `map` normally
+  extracts every file again, rebuilds the graph and tries to remove the older pair. You do not have
+  to delete a file. Two cases differ, and the graph is right in both. An older file that `map` cannot
+  remove can make later runs extract again. If the clock went back and the graph has the same bytes,
+  `map` can skip the extraction.
 
 ## Graph schema history
 
