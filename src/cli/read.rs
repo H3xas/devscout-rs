@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
+use crate::index_coverage::Subject;
 use crate::query;
 use crate::render;
 use crate::usage::READ_USAGE;
@@ -15,7 +16,7 @@ use super::answer::{
     with_next_trailer, ZERO_HIT_READ,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
-use super::refs::{member_models_out, refs_model_row_count};
+use super::refs::{member_models_out, refs_model_row_count, refs_subject};
 use super::root::{require_graph, require_repo};
 use super::sections::{self, SectionAnswer};
 use super::session::{self, begin_validation};
@@ -93,7 +94,7 @@ pub(crate) fn cmd_read(
     };
     let note = (answer.outcome != query::Outcome::ZeroHit)
         .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_READ));
-    let (code, out) = finish_query(&root, "read", q, start, json, answer.into_tuple());
+    let (code, out) = finish_query(&root, "read", q, start, json, &index.coverage, answer);
     (code, out, note)
 }
 
@@ -123,6 +124,7 @@ fn read_answer(
         query::ReadResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
+                .with_subject(Subject::Unresolved)
         }
         query::ReadResult::Ambiguous(ids) => {
             let count = ids.len();
@@ -151,6 +153,7 @@ fn read_answer(
                 with_next_trailer(render::render_read_text(&model), &next)
             };
             SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
+                .with_subject(refs_subject(std::slice::from_ref(&model.refs)))
         }
     }
 }

@@ -43,6 +43,7 @@ mod git_command;
 pub mod graph;
 /// Agent-hook input processing.
 pub mod hookio;
+mod index_coverage;
 mod index_store;
 /// Repository initialization commands.
 pub mod initcmd;

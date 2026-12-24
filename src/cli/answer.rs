@@ -8,12 +8,14 @@ use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT};
 use crate::freshness::FreshnessState;
+use crate::index_coverage::{self, IndexCoverage};
 use crate::query;
 use crate::query::json::J;
 use crate::suggest;
 use crate::telemetry;
 
 use super::root::require_repo;
+use super::sections::SectionAnswer;
 use super::session;
 
 // These four notes go to STDERR, never stdout, so a zero hit leaves stdout
@@ -250,22 +252,22 @@ pub(crate) fn with_next_trailer(out: String, next: &[Vec<String>]) -> String {
     }
 }
 
-// Splices a top-level `freshness` key onto an already-rendered `--json`
-// answer, as its new last key (after `outcome`) -- string surgery on the
+// Splices a top-level key onto an already-rendered `--json` answer, as its
+// new last key -- `freshness` after `outcome`, then `indexCoverage` -- string surgery on the
 // finished object rather than a second pass through the `J` tree, because
 // every caller here already rendered a complete, correct object of its own
 // and re-building it from scratch risks a byte drift the existing builders
 // do not have today. Safe because every `--json` answer this crate renders
 // is exactly one top-level object (`J::Obj(...).to_json_string()`), which
 // always ends in exactly one `}` and never in trailing whitespace.
-fn append_freshness(out: &str, state: &FreshnessState) -> String {
+fn append_key(out: &str, key: &str, value: &J) -> String {
     debug_assert!(
         out.ends_with('}'),
         "a --json answer must be exactly one top-level object: {out}"
     );
     let mut spliced = out.strip_suffix('}').unwrap_or(out).to_string();
-    spliced.push_str(",\"freshness\":");
-    spliced.push_str(&freshness_json(state).to_json_string());
+    spliced.push_str(&format!(",\"{key}\":"));
+    spliced.push_str(&value.to_json_string());
     spliced.push('}');
     spliced
 }
@@ -275,7 +277,8 @@ fn append_freshness(out: &str, state: &FreshnessState) -> String {
 // record can never describe a different answer than the caller was handed.
 // `json` gates the `freshness` splice: only a `--json` answer is a single
 // top-level object this can safely append to, and `find` (which never
-// produces one) always passes `false`. Freshness is spliced BEFORE the
+// produces one) always passes `false`. The note on what the index leaves out
+// goes in here too, for every verb and both modes. Both are added BEFORE the
 // telemetry call so `result_bytes` counts what is actually printed.
 pub(crate) fn finish_query(
     root: &Path,
@@ -283,25 +286,32 @@ pub(crate) fn finish_query(
     seed: &str,
     start: Instant,
     json: bool,
-    answer: (i32, String, query::Outcome, usize),
+    coverage: &IndexCoverage,
+    answer: SectionAnswer,
 ) -> (i32, String) {
-    let (code, mut out, outcome, candidate_count) = answer;
+    let mut out = answer.out;
     if json {
         let state = session::validation_for(root)
             .map(|v| v.state)
             .unwrap_or_else(|| session::fallback_validation(root, root).state);
-        out = append_freshness(&out, &state);
+        out = append_key(&out, "freshness", &freshness_json(&state));
+        if let Some(note) = index_coverage::json_value(coverage, answer.subject) {
+            out = append_key(&out, "indexCoverage", &note);
+        }
+    } else {
+        let note = index_coverage::text_line(coverage, answer.subject);
+        out = index_coverage::with_text_note(out, note);
     }
     telemetry::record(
         root,
         &telemetry::QueryEvent {
             verb,
             seed,
-            outcome,
-            candidate_count,
+            outcome: answer.outcome,
+            candidate_count: answer.count,
         },
         start.elapsed(),
         out.len(),
     );
-    (code, out)
+    (answer.code, out)
 }

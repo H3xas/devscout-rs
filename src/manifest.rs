@@ -452,11 +452,14 @@ pub fn find_in_manifest(root: &Path, query: &str) -> Result<Vec<FindHit>, FindEr
 
 /// `find_in_manifest_detailed`'s return shape: the hits plus which pool
 /// answered.
+#[derive(Default)]
 pub struct FindResult {
     /// The hits value.
     pub hits: Vec<FindHit>,
     /// The fallback value.
     pub fallback: bool,
+    /// What the last `map` left out, from the same manifest read.
+    pub(crate) coverage: crate::index_coverage::IndexCoverage,
 }
 
 /// Same search as `find_in_manifest`, plus WHICH pool answered: `fallback: true`
@@ -491,12 +494,7 @@ pub fn find_in_manifest_detailed(
 ) -> Result<FindResult, FindError> {
     let manifest = match read_manifest(root)? {
         Some(m) => m,
-        None => {
-            return Ok(FindResult {
-                hits: Vec::new(),
-                fallback: false,
-            })
-        }
+        None => return Ok(FindResult::default()),
     };
 
     let tokens: Vec<String> = query
@@ -505,10 +503,7 @@ pub fn find_in_manifest_detailed(
         .map(String::from)
         .collect();
     if tokens.is_empty() {
-        return Ok(FindResult {
-            hits: Vec::new(),
-            fallback: false,
-        });
+        return Ok(FindResult::default());
     }
 
     let entries = manifest
@@ -560,7 +555,11 @@ pub fn find_in_manifest_detailed(
             source: s.source.clone(),
         })
         .collect();
-    Ok(FindResult { hits, fallback })
+    Ok(FindResult {
+        hits,
+        fallback,
+        coverage: crate::index_coverage::IndexCoverage::from_manifest(&manifest),
+    })
 }
 
 // ---------------------------------------------------------------------------

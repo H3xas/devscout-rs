@@ -58,6 +58,7 @@ mod ignored;
 pub(crate) use ignored::{submodules, ProjectIgnore};
 pub use ignored::{IgnoreQueryError, Ignored};
 
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 use std::fs::{self, DirEntry};
 use std::io;
@@ -109,13 +110,44 @@ pub(crate) fn is_map_file(path: &RepoPath) -> bool {
     has_extension(path, SOURCE_EXT) || path.is_manifest_settings_file()
 }
 
-/// Includes settings whose extensions fall outside the ordinary source set.
-pub(crate) fn list_map_files(
+/// The files `map` reads, with settings whose extensions fall outside the
+/// ordinary source set, and how many files of each type in
+/// [`UNREAD_EXT`](crate::index_coverage::UNREAD_EXT) the same walk passed.
+pub(crate) fn list_map_files_and_unread(
     root: &Path,
     dirs: &[String],
     ignored: &Ignored,
-) -> io::Result<Vec<String>> {
-    list_matching_files(root, dirs, ignored, is_map_file)
+) -> io::Result<(Vec<String>, BTreeMap<String, u64>)> {
+    let seen = list_matching_files(root, dirs, ignored, |path| {
+        is_map_file(path) || unread_extension(path.bytes()).is_some()
+    })?;
+    let mut unread: BTreeMap<String, u64> = BTreeMap::new();
+    let mut counted = HashSet::new();
+    let mut files = Vec::with_capacity(seen.len());
+    for file in seen {
+        match RepoPath::from_key(&file)
+            .ok()
+            .and_then(|path| unread_extension(path.bytes()))
+        {
+            // Scopes can overlap, and a file counts once.
+            Some(ext) if !counted.contains(&file) => {
+                *unread.entry(ext.to_string()).or_default() += 1;
+                counted.insert(file);
+            }
+            Some(_) => {}
+            None => files.push(file),
+        }
+    }
+    Ok((files, unread))
+}
+
+/// The unread type of a file, whatever the case of its extension.
+fn unread_extension(path: &[u8]) -> Option<&'static str> {
+    crate::index_coverage::UNREAD_EXT.into_iter().find(|ext| {
+        path.len()
+            .checked_sub(ext.len())
+            .is_some_and(|at| path[at..].eq_ignore_ascii_case(ext.as_bytes()))
+    })
 }
 
 fn has_extension(path: &RepoPath, exts: &[&str]) -> bool {

@@ -72,6 +72,7 @@ use rayon::prelude::*;
 
 use crate::freshness;
 use crate::graph::{self, GraphFile};
+use crate::index_coverage::IndexCoverage;
 use crate::manifest::{self, Value};
 use crate::project;
 use crate::repo;
@@ -128,6 +129,7 @@ pub use options::MapOptions;
 // The per-language reparse dispatch lives in its own sibling file,
 // `mapcmd/dispatch.rs`, for the same ceiling reason.
 mod compat;
+mod coverage;
 mod dispatch;
 
 /// Counts + timing `devscout map`'s CLI line reports, plus the scoped-merge
@@ -175,38 +177,8 @@ pub struct MapReport {
     /// The rebuilt graph's `stats.lane` record, printed after the summary
     /// line; `None` when the graph was not rebuilt or owed no record.
     pub lane: Option<graph::LaneStats>,
-}
-
-impl MapReport {
-    /// The one-line `out` string `devscout map` reports. On a genuinely scoped
-    /// run this describes the SCOPED work (`scoped_file_count`/`scope`), which is
-    /// what this run actually decided; the out-of-scope merge is a silent,
-    /// additional safety property the summary line does not mention.
-    pub fn summary_line(&self) -> String {
-        let graph_note = match (
-            self.graph_rebuilt,
-            self.graph_def_count,
-            self.graph_edge_count,
-        ) {
-            (true, Some(defs), Some(edges)) => {
-                format!(
-                    "graph rebuilt in {:.2}s ({defs} defs, {edges} edges)",
-                    self.graph_seconds
-                )
-            }
-            _ => "graph unchanged".to_string(),
-        };
-        format!(
-            "mapped {} files under {} (preserved {} agent purposes, downgraded {} changed, {} new, {} removed, {} ast signatures); {graph_note}",
-            self.scoped_file_count,
-            self.scope.join(", "),
-            self.preserved,
-            self.downgraded,
-            self.added,
-            self.removed,
-            self.parsed_ast,
-        )
-    }
+    /// What the index leaves out, one line each after the summary.
+    pub(crate) coverage: IndexCoverage,
 }
 
 // The `mtime` field read for the reuse comparison. Under content-hash reuse this
@@ -476,7 +448,11 @@ fn map_locked(
     // artifact write, so a query that cannot be answered fails the run and the
     // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
-    let files = walk::list_map_files(root, &scope, &ignored)?;
+    let (files, unread) = walk::list_map_files_and_unread(root, &scope, &ignored)?;
+    let coverage = IndexCoverage {
+        unread,
+        ..Default::default()
+    };
 
     // A cold rebuild can keep curation and carry scoped settings even when its
     // graph has lost certification. Only the owner can carry these rows.
@@ -614,7 +590,7 @@ fn map_locked(
     }
     let total_manifest_entries = entries.len();
 
-    let manifest_value = Value::object(vec![
+    let manifest_fields = vec![
         (
             "built_at_head",
             head0.clone().map(Value::string).unwrap_or(Value::Null),
@@ -625,7 +601,8 @@ fn map_locked(
         ),
         ("entries", Value::Object(entries)),
         ("path_encoding", Value::string(manifest::PATH_ENCODING)),
-    ]);
+    ];
+    let manifest_value = coverage::manifest(manifest_fields, &coverage);
 
     let graph_files: Vec<GraphFile> = plan
         .iter()
@@ -817,6 +794,7 @@ fn map_locked(
         graph_def_count,
         graph_edge_count,
         lane: outcome.lane().cloned(),
+        coverage,
     })
 }
 

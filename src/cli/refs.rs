@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
+use crate::index_coverage::Subject;
 use crate::query;
 use crate::render;
 use crate::usage::REFS_USAGE;
@@ -26,11 +27,7 @@ use super::session::{self, begin_validation};
 // out of the rendered answer. The TS tables count too, so a TypeScript answer
 // never reports zero rows beside a non-empty table.
 pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
-    let mut n = model.inbound.inherits.rows.len()
-        + model.inbound.uses_type.rows.len()
-        + model.inbound.uses_member.rows.len()
-        + ts_row_count(&model.inbound.ts)
-        + model.possible_caller_counts().1;
+    let mut n = inbound_row_count(model);
     if let Some(ob) = &model.outbound {
         n += ob.inherits.rows.len()
             + ob.uses_type.rows.len()
@@ -39,6 +36,24 @@ pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
             + ts_row_count(&ob.ts);
     }
     n
+}
+
+fn inbound_row_count(model: &query::RefsModel) -> usize {
+    model.inbound.inherits.rows.len()
+        + model.inbound.uses_type.rows.len()
+        + model.inbound.uses_member.rows.len()
+        + ts_row_count(&model.inbound.ts)
+        + model.possible_caller_counts().1
+}
+
+/// Whether anything reaches the symbols of `models`, for the note on what the
+/// index leaves out. Outbound rows say nothing about callers.
+pub(crate) fn refs_subject(models: &[query::RefsModel]) -> Subject {
+    let declared = models.first().and_then(|model| model.sites.first());
+    Subject::of(
+        models.iter().map(inbound_row_count).sum(),
+        declared.map(|site| site.file.as_str()),
+    )
 }
 
 fn ts_row_count<R>(tables: &query::TsTables<R>) -> usize {
@@ -111,7 +126,7 @@ pub(crate) fn member_models_out(
         with_next_trailer(body, &union)
     };
     let count = models.iter().map(refs_model_row_count).sum();
-    SectionAnswer::new(code, out, outcome, count, union)
+    SectionAnswer::new(code, out, outcome, count, union).with_subject(refs_subject(models))
 }
 
 // `refs`. Check order: `--compact`+`--json` conflict, then missing query, THEN
@@ -200,7 +215,7 @@ pub(crate) fn cmd_refs(
 
     let note = (answer.outcome != query::Outcome::ZeroHit)
         .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_REFS));
-    let (code, out) = finish_query(&root, "refs", q, start, json, answer.into_tuple());
+    let (code, out) = finish_query(&root, "refs", q, start, json, &index.coverage, answer);
     (code, out, note)
 }
 
@@ -256,6 +271,7 @@ fn refs_answer(
             let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
             let out = qualify(index, q, &[], out, json);
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
+                .with_subject(Subject::Unresolved)
         }
         query::RefsResult::Ambiguous(ids) => {
             let count = ids.len();
@@ -297,6 +313,7 @@ fn refs_answer(
                 EXIT_OK
             };
             SectionAnswer::new(code, out, outcome, count, next)
+                .with_subject(refs_subject(std::slice::from_ref(&model)))
         }
     };
     answer.with_reference_coverage(partial)

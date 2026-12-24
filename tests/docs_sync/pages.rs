@@ -491,6 +491,11 @@ pub fn cli_page(help: &str) -> String {
          `git` cannot be run, or its answer cannot be read, `map` exits 1 with `error: ignore \
          query failed (…)` and leaves the previous index in place.\n\n",
     );
+    page.push_str(
+        r#"The first line is the summary. When the walk passed files that can call C# code and that `map` does not read, a second line counts them by type: `not read: 12 .cshtml, 3 .vb`.
+
+"#,
+    );
     page.push_str("### clear\n\n");
     page.push_str(&usage_block("CLEAR_ALL_USAGE"));
     page.push_str(&usage_block("CLEAR_OLDER_THAN_USAGE"));
@@ -738,8 +743,19 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("```\n\n");
     page.push_str(
-        "The line is written to be pasted, so an argument a shell would read as its own — a \
-         space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved \
+        r#"When the last `map` left something out, an answer can carry one more line, directly before `next:`:
+
+```text
+index coverage: only src; not read: 12 .cshtml, 3 .vb
+```
+
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
+
+"#,
+    );
+    page.push_str(
+        "The `next:` line is written to be pasted, so an argument a shell would read as its own — \
+         a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved \
          against the verb it names before it was printed, so each command on the line runs as it \
          stands. An answer with nothing left to suggest omits the line entirely. Under `--json` \
          the same suggestions arrive as a `next` array of argv arrays, without the binary name; \
@@ -1026,9 +1042,14 @@ pub fn storage_page() -> String {
     page.push_str(&format!(
         "\nThe fragment pair and the compiler-facts artifact carry their version in the name; \
          the rest carry a `version` field. `{}` carries none: the manifest is an ordered JSON \
-         object whose own shape is its schema.\n\n",
+         object whose own shape is its schema.",
         layout::MANIFEST_FILE
     ));
+    page.push_str(
+        r#" Its optional last key `coverage` holds what the last `map` saw and did not read; it is absent when there is nothing to state.
+
+"#,
+    );
 
     page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
     page.push_str(

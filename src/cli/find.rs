@@ -6,12 +6,14 @@ use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
+use crate::index_coverage::Subject;
 use crate::manifest;
 use crate::query;
 use crate::usage::FIND_USAGE;
 
 use super::answer::finish_query;
 use super::root::require_repo;
+use super::sections::SectionAnswer;
 use super::session::{self, begin_validation};
 
 // Output caps: an uncapped find can dump the whole near-match pool (measured
@@ -110,7 +112,8 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
             }
         };
     match manifest::find_in_manifest_detailed(&root, query_str, &inbound_counts) {
-        Ok(r) => {
+        Ok(mut r) => {
+            let coverage = std::mem::take(&mut r.coverage);
             let answer = find_result_out(
                 graph.as_deref(),
                 query_str,
@@ -120,7 +123,7 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
                 trailer,
                 r,
             );
-            finish_query(&root, "find", query_str, start, false, answer)
+            finish_query(&root, "find", query_str, start, false, &coverage, answer)
         }
         Err(e) => (EXIT_FAILURE, format!("error: {e}")),
     }
@@ -137,11 +140,13 @@ fn find_result_out(
     decl_lines: Vec<String>,
     trailer: Option<String>,
     r: manifest::FindResult,
-) -> (i32, String, query::Outcome, usize) {
+) -> SectionAnswer {
     if r.hits.is_empty() && decl_lines.is_empty() {
         let out =
             format!("no matches for \"{query_str}\" (run 'devscout map' if manifest is missing)");
-        return (EXIT_NO_RESULT, out, query::Outcome::FallbackAdvised, 0);
+        let outcome = query::Outcome::FallbackAdvised;
+        return SectionAnswer::new(EXIT_NO_RESULT, out, outcome, 0, Vec::new())
+            .with_subject(Subject::Unresolved);
     }
     let cap = if r.fallback {
         FIND_FALLBACK_CAP
@@ -183,10 +188,11 @@ fn find_result_out(
     if let Some(line) = trailer {
         lines.push(line);
     }
-    (
+    SectionAnswer::new(
         EXIT_OK,
         lines.join("\n"),
         query::Outcome::Hit,
         candidate_count,
+        Vec::new(),
     )
 }
