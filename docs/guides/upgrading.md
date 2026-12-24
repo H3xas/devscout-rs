@@ -51,6 +51,17 @@ The native source-path storage transition establishes generation 65. Subsequent 
 within this release use the automatic build identity. Release preparation advances the numeric
 generation when opening or preparing a new release; feature work keeps that established number.
 
+## Bare member names in 0.11.1
+
+`refs` and `read` with a bare member name, such as `refs Save`, choose between the types that declare
+the member [by their recorded uses](../reference/cli.md#bare-member-names). Uses without a receiver now
+count too, so the same call can change in both directions: callers with exit 0 can become a list of
+candidates with exit 1, and a list can become one answer with exit 0. RELEASE_BENCHMARK_PENDING
+
+A script that expects exit 0 for a bare member name should name the type, as in
+`devscout refs Type.Member`. The bare name with `--pick all` answers for each candidate in its own
+section.
+
 ## Native source names
 
 Unix source filenames and descendant directories may contain non-UTF-8 bytes under a UTF-8 root.
