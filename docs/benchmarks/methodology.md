@@ -96,8 +96,8 @@ answer instead of finding it. Re-run any query three times for the warm figure;
 A second, independent benchmark family: instead of grading retrieval on a task, it scores
 devscout's `uses-member` edges against a **compiler** ground truth. The oracle is
 [`tools/scout-semantic`](../../tools/scout-semantic/README.md), a Roslyn console tool that
-walks a compiled C# solution and emits one record per member-access, conditional-access, or
-bare-invocation site it finds. The scoring verb is `devscout audit --semantic <refs.jsonl>
+walks a compiled C# solution and emits one record per member-access, conditional-access,
+bare-invocation or bare-read site it finds. The scoring verb is `devscout audit --semantic <refs.jsonl>
 --units <units.jsonl>`; [`bench/semantic.sh`](../../bench/semantic.sh) runs the oracle and the
 audit in sequence against one corpus solution.
 
@@ -112,10 +112,15 @@ audit in sequence against one corpus solution.
   `defs.jsonl`, or an enum member's enum id). Reported for `precise`-only, `precise+ext`, and
   all tiers together, and broken down by `receiverKind` (`ident`, `qualified`, `this`, `base`,
   `call`).
-- **External-receiver leak.** Sites where every oracle record is `external` — no in-tree
-  target could ever be correct there. `silent` when devscout emits no edge at such a site,
-  `leak` when it emits one anyway: a guess-tier false positive that name-collision alone could
-  never have produced a true positive for.
+- **External-receiver leak.** Sites where every `access` record is `external`, so no in-tree
+  target could be correct for an access there. `silent` when devscout emits no edge at such a
+  site, or only edges that a `bare` or `name` record of the same line confirms (the read of
+  `_logger` in `_logger.LogInformation()`); `leak` when it emits any other edge: a guess-tier
+  false positive that name-collision alone could never have produced a true positive for. An edge
+  whose name the line also uses on an external receiver (`Write(); _log.Write();`) is never
+  confirmed, because it can stand for either call.
+  Results up to 0.11.0 used an earlier rule, which had no `name` records and counted every edge
+  on a line where all oracle records are external.
 - **Structural impossibility.** An edge whose target unit is unreachable from its source
   unit's project-reference closure (or, run without `--units`, whose target is a test-only
   definition referenced from non-test code): a guess that is wrong regardless of naming,
@@ -137,11 +142,18 @@ only join key that does not silently misalign a qualifier and member name split 
 - **External targets** (`external: true` in the oracle record) never enter the recall
   denominator — the graph cannot resolve to a definition it never indexed — and are scored
   separately, as silent-correct or leaked, never as an ordinary graph miss.
-- **`conditional` (`?.`) and `bare` (unqualified invocation) shapes** are reported on their
+- **`conditional` (`?.`), `bare` (unqualified invocation) and `name` (bare read of a field,
+  property or constant) shapes** are reported on their
   own, outside the headline recall figure, so that figure keeps one denominator across
   releases. Their edges do count in the precision of their tier. `bench/own_member_calls.py`
-  compares two graphs and reports how many `bare` calls each one names, and which rows a
-  change adds or loses.
+  compares two graphs and reports how many `bare` calls and `name` reads each one names, and
+  which rows a change adds or loses. There one record proves one added row, and a row that shares
+  its line, member and owner with a write or with a second receiver is reported as not decidable.
+  With `--facts` and `--names`, it judges the added rows a second time, by occurrence, against the
+  `compiler-facts` output and the role that the syntax tree gives each name, without the `name`
+  records, and compares the two.
+  A `refs.jsonl` from before the `name` shape counts each right bare read as wrong; make the
+  file again before you score a build that records them.
 - **Failed units** (`status != "ok"` in `units.jsonl`) drop their files from the scored
   universe on both sides — an oracle that could not compile a project has no ground truth for
   edges inside it, and a graph edge into or out of it cannot be judged either.
@@ -400,7 +412,8 @@ through type inference.
   are printed apart.
 - Bands are unchanged. The admissible set is the text truth set, so a file either set holds is
   never counted outside; oracle precision counts files in the core or the admissible set.
-- `refs.jsonl` holds member-access sites only, so the oracle set is a member-use set: a file
+- The builder uses the member accesses and calls of `refs.jsonl` and leaves out its `name`
+  records of bare reads, so the oracle set is a member-use set: a file
   that names a type only as a type has no record. That is why both grades are published side by
   side, and why neither replaces the other.
 - The builder records the input's sha256 and refuses an empty set or a type no record targets.

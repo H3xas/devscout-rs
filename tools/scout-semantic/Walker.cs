@@ -169,6 +169,9 @@ internal sealed class Walker
     private readonly RepoPaths _paths;
     private readonly IReadOnlyDictionary<string, string> _assemblyToUnit;
 
+    /// <summary>Takes one row per bare name of a field, property or event, when set.</summary>
+    public List<NameSite>? NameSites { get; init; }
+
     public Walker(RepoPaths paths, IReadOnlyDictionary<string, string> assemblyToUnit)
     {
         _paths = paths;
@@ -184,6 +187,24 @@ internal sealed class Walker
             string receiverKind;
             ExpressionSyntax? receiverExpr;
             SyntaxToken nameToken;
+
+            if (node is IdentifierNameSyntax identifier)
+            {
+                if (NameReads.Bound(model, identifier) is not { } bound)
+                {
+                    continue;
+                }
+
+                if (bound.Role == NameReads.Read)
+                {
+                    sink.Add(NameRecord(tree, identifier, bound.Symbol.OriginalDefinition, relFile, unit));
+                }
+
+                var at = tree.GetLineSpan(identifier.Span).StartLinePosition;
+                NameSites?.Add(new NameSite(relFile, at.Line + 1, at.Character, bound.Role));
+
+                continue;
+            }
 
             switch (node)
             {
@@ -277,6 +298,28 @@ internal sealed class Walker
                 });
             }
         }
+    }
+
+    private RefRecord NameRecord(SyntaxTree tree, IdentifierNameSyntax name, ISymbol symbol, string relFile, string unit)
+    {
+        var line = LineOf(tree, name.SpanStart);
+        var (target, targetKind) = Ids.MemberTarget(symbol);
+        return new RefRecord
+        {
+            File = relFile,
+            StartLine = line,
+            Line = line,
+            Shape = NameReads.Shape,
+            ReceiverKind = "implicit",
+            Member = symbol.Name,
+            MemberKind = Ids.MemberKind(symbol),
+            Target = target,
+            TargetKind = targetKind,
+            TargetFile = TargetFileOf(symbol),
+            TargetUnit = UnitOf(symbol),
+            External = symbol.DeclaringSyntaxReferences.Length == 0,
+            Unit = unit,
+        };
     }
 
     /// <summary>In-tree named types and enum members of one document (§3.8).</summary>

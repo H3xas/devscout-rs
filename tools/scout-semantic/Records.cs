@@ -27,7 +27,12 @@ internal sealed class RefRecord
     [JsonPropertyName("ambiguous")] [JsonPropertyOrder(15)] public bool Ambiguous { get; init; }
     [JsonPropertyName("unit")] [JsonPropertyOrder(16)] public string Unit { get; init; } = "";
 
-    /// <summary>The sort/dedup key of §3.6: (file, startLine, line, member, target, ambiguous).</summary>
+    /// <summary>
+    /// The sort/dedup key of §3.6: (file, startLine, line, member, target, ambiguous),
+    /// then the <c>name</c> shape after every other one. A bare read can share the whole
+    /// tuple with a qualified access (<c>X = X + this.X</c>), and neither may absorb the
+    /// other.
+    /// </summary>
     public int CompareKeyTo(RefRecord other)
     {
         int c = string.CompareOrdinal(File, other.File);
@@ -40,7 +45,9 @@ internal sealed class RefRecord
         if (c != 0) return c;
         c = string.CompareOrdinal(Target ?? "", other.Target ?? "");
         if (c != 0) return c;
-        return Ambiguous.CompareTo(other.Ambiguous);
+        c = Ambiguous.CompareTo(other.Ambiguous);
+        if (c != 0) return c;
+        return (Shape == NameReads.Shape).CompareTo(other.Shape == NameReads.Shape);
     }
 }
 
@@ -67,3 +74,13 @@ internal sealed class DefRecord
     [JsonPropertyName("unit")] [JsonPropertyOrder(4)] public string Unit { get; init; } = "";
     [JsonPropertyName("test")] [JsonPropertyOrder(5)] public bool Test { get; init; }
 }
+
+/// <summary>
+/// The place of one bare name in the source (`line` from 1, `char` from 0) and its role there:
+/// <c>read</c>, <c>written</c>, <c>nameof</c>, <c>event</c> or <c>selector</c>.
+/// </summary>
+internal sealed record NameSite(
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("char")] int Char,
+    [property: JsonPropertyName("role")] string Role);
