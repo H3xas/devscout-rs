@@ -1,0 +1,130 @@
+{
+  "release": "0.11.1",
+  "registered": "2026-12-24",
+  "blind": false,
+  "baseline": {
+    "release": "0.11.0",
+    "binary_sha256": "0791e5aa5c48e328248380ca4853ea1f3ac17570e0d69ead1bcb3eb624c40e20",
+    "results": "../../../docs/benchmarks/results/2026-12-21-release-0.11.0.md"
+  },
+  "corpora": {
+    "MassTransit": "855cf1752c94ca9498e0c45ce8d09fdc9e957dd6",
+    "Nx": "1ce5e91f5ec13cf8812f3e67e1fae33079336876"
+  },
+  "reference": {
+    "earlier_refs_sha256": "f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6",
+    "refs_with_names_sha256": "abd2aca0b5386cff41902b9dc9f11c3a18f0e646ff2d0a814d870aac06b964a3",
+    "units_sha256": "3b7137cfff70996059ae07cadd6ff55e315f9fdaa29ef01ce1c1f0a4bc2c8fc6"
+  },
+  "predictions": {
+    "card": {
+      "graph.precise_precision": {
+        "text": "Precise-tier precision at least 0.996, unrounded, with the reference file that records bare reads.",
+        "miss": "A lower value.",
+        "minimum": 0.996
+      },
+      "graph.precise_fp_wrong": {
+        "text": "At most 8 more precise wrong-target edges than the shipped 0.11.0 build in the same session.",
+        "miss": "A higher count.",
+        "maximum_added": 8
+      },
+      "graph.precise_fp_external": {
+        "text": "No precise external false positives.",
+        "miss": "One or more.",
+        "value": 0
+      },
+      "graph.precise_structural": {
+        "text": "No structurally impossible precise edge.",
+        "miss": "One or more.",
+        "value": 0
+      },
+      "reach.default_precise_ext_recall": {
+        "text": "57,607 sites and the precise+ext recall of the shipped 0.11.0 build at three decimals.",
+        "miss": "Another number of sites, or a lower recall.",
+        "sites": 57607
+      },
+      "reach.enriched_precise_ext_recall": {
+        "text": "Within 0.001 of 0.922 in the audit-off pass.",
+        "miss": "A value outside the bound.",
+        "value": 0.922,
+        "tolerance": 0.001
+      },
+      "answers.text_grading": {
+        "text": "No devscout grade below its 0.11.0 grade on the eight tasks and the plain R1 control.",
+        "miss": "One lower grade."
+      },
+      "answers.oracle_grading": {
+        "text": "No devscout grade below its 0.11.0 grade on R1, R2, I1 and I2.",
+        "miss": "One lower grade."
+      },
+      "breadth.dotnet_target_rows": {
+        "text": "25 passing rows of 36.",
+        "miss": "Another count.",
+        "value": 25
+      },
+      "breadth.languages": {
+        "text": "C#, TypeScript, JavaScript and Rust.",
+        "miss": "Another set.",
+        "value": [
+          "C#",
+          "TypeScript",
+          "JavaScript",
+          "Rust"
+        ]
+      }
+    },
+    "other": {
+      "bare_calls": {
+        "text": "6,651 of 6,680 added rows right by the script.",
+        "miss": "Another figure.",
+        "value": [
+          6651,
+          6680
+        ]
+      },
+      "bare_reads": {
+        "text": "27,098 of 27,101 added rows right by the script.",
+        "miss": "Another figure.",
+        "value": [
+          27098,
+          27101
+        ]
+      },
+      "nx_sealed_recall": {
+        "text": "1.000 for references and 1.000 for tests.",
+        "miss": "A lower value.",
+        "value": [
+          1.0,
+          1.0
+        ]
+      },
+      "recorded_calls": {
+        "text": "No lost right row and no difference without a known cause in 216 calls.",
+        "miss": "One of either.",
+        "calls": 216
+      },
+      "map_instructions_ratio": {
+        "text": "1.16 times 0.11.0, at most 1.25.",
+        "miss": "A ratio above 1.25.",
+        "value": 1.16,
+        "maximum": 1.25
+      },
+      "find_instructions_ratio": {
+        "text": "1.14 times 0.11.0, at most 1.25.",
+        "miss": "A ratio above 1.25.",
+        "value": 1.14,
+        "maximum": 1.25
+      },
+      "index_bytes_ratio": {
+        "text": "About 1.20 times 0.11.0.",
+        "miss": "A ratio below 1.15 or above 1.25.",
+        "minimum": 1.15,
+        "maximum": 1.25
+      }
+    }
+  },
+  "not_measured": {
+    "outcome.coverage": "No agent round ran on 0.11.1.",
+    "outcome.cost": "No agent round ran on 0.11.1."
+  }
+}
