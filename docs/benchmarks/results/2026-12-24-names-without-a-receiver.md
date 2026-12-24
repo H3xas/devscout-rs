@@ -61,6 +61,13 @@ restored every project for that framework, but `MassTransit.Analyzers` is compil
 `netstandard2.0` and `MassTransit.MartenIntegration.Tests` for `net8.0`. In these 2 of the 56 projects
 the compiler had no reference outside the solution.
 
+One limit stays. The facts name a local function like a method of its type, and leave out a name that
+binds a local variable. The script sees a missing name when a second project compiles the file, and a
+local function by its signature. It cannot see a local function with the name and the signature of a
+method of the type. No row is affected here: a scan of the syntax trees at all 33,781 positions found
+none with a local function, a local or a parameter of its name in the same member, and no local
+function of its name in the same file. No file of this corpus belongs to two projects.
+
 `refs.jsonl` was made without these positions. It holds a record for the line, member and owner of
 each of the 33,749 right rows and for none of the 8 wrong ones.
 

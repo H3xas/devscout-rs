@@ -73,8 +73,8 @@ def bound(owner, member, signature="", assembly="App"):
             "overloadSignature": signature}
 
 
-def declared(owner, file="T.cs", assembly="App"):
-    return {"assembly": assembly, "type": owner, "file": file}
+def declared(owner, file="T.cs", assembly="App", **method):
+    return {"assembly": assembly, "type": owner, "file": file, **method}
 
 
 def call(line, char, **extra):
@@ -88,7 +88,7 @@ def role(line, char, name="read"):
 SYMBOLS = [declared("N.Box<T>.A"), declared("N.Other", "O.cs")]
 
 
-def judge(sites, names, rows, refs=(), before=(), symbols=SYMBOLS):
+def judge(sites, names, rows, refs=(), before=(), symbols=SYMBOLS, units=None):
     """`rows` are (line, char, member[, step]) of the later graph, `before` (line, member)."""
     rows = [(*row, STEPS[row[2]])[:4] for row in rows]
     graph = {"defs": [{"id": OWNER}, {"id": "N.Other"}],
@@ -99,7 +99,7 @@ def judge(sites, names, rows, refs=(), before=(), symbols=SYMBOLS):
              for line, char, member, step in rows]
     old = {"edges": [edge(line, member, OWNER) for line, member in before]}
     return own_member_calls.compare(
-        [record(1, "Load", None, shape="access"), *refs], old, graph,
+        [record(1, "Load", None, shape="access"), *refs], old, graph, units,
         facts={"symbols": symbols, "occurrences": {"sites": sites}}, names=names, edges=edges)
 
 
@@ -220,6 +220,34 @@ class PositionTests(unittest.TestCase):
             for sites in ([in_project("App"), second], [second, in_project("App")]):
                 report, _, _ = judge(sites, [], [(2, 0, "Own")], symbols=symbols)
                 self.assertEqual(figures(report), expected, label)
+
+    def test_a_project_without_an_answer_takes_away_the_proof(self):
+        # int X = 2; under #if OTHER hides the field in one of two projects.
+        # The tool writes no occurrence for a local variable.
+        def unit(name, files=("A.cs",)):
+            return {"status": "ok", "path": name, "tfm": "net9.0", "files": list(files)}
+        found = {**site(2, 8), "compilation": {"identity": {
+            "projectPath": "App", "effectiveTfm": "net9.0"}}}
+        for units, expected in (([unit("App")], (1, 0, 0)),
+                                ([unit("App"), unit("Lib", ["B.cs"])], (1, 0, 0)),
+                                ([unit("App"), unit("Lib")], (0, 1, 0))):
+            report, _, _ = judge([found], [role(2, 8)], [(2, 8, "Total")], units=units)
+            self.assertEqual(figures(report), expected)
+        # Without the units, another name of the file shows the second project.
+        other = {**site(5, 0), "compilation": {"identity": {
+            "projectPath": "Lib", "effectiveTfm": "net9.0"}}}
+        report, _, _ = judge([found, other], [role(2, 8)], [(2, 8, "Total")])
+        self.assertEqual(figures(report), (0, 1, 0))
+
+    def test_a_method_that_the_type_does_not_declare_is_no_proof(self):
+        # void Own(int i) {} void F() { void Own() {} Own(); }
+        # The tool names a local function like a method of the type.
+        own = declared("N.Box<T>.A", member="Own", genericArity=0, overloadSignature="(int)")
+        for signature, expected in (("(int)", (1, 0, 0)), ("()", (0, 1, 0))):
+            found = call(2, 0)
+            found["target"]["overloadSignature"] = signature
+            report, _, _ = judge([found], [], [(2, 0, "Own")], symbols=[own])
+            self.assertEqual(figures(report), expected)
 
     def test_a_name_that_the_compiler_cannot_resolve_decides_nothing(self):
         for found, names in ((call(2, 0), []), (site(2, 0), []), (site(2, 0), [role(2, 0)])):

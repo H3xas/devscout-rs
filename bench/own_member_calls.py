@@ -42,10 +42,14 @@ The report then has these parts:
   owner there or has only such candidates, or when another row already has the
   occurrence. Otherwise it is `notDecidable`: the name has no
   candidate at all, or the owner is only a candidate, or only some projects give
-  it, or more than one type fits it. `precision` counts every row and only
+  it, or more than one type fits it, or the type declares no method with the
+  signature that the compiler reports. `precision` counts every row and only
   these right ones.
   `sharedLine` counts the rows whose line also has another use of the same
   member and owner: without the position, such a row could stand for that use.
+  One limit stays: FACTS name a local function like a method of its type. A row
+  is taken for right when a local function has the name and the whole signature
+  of a method of that type and the call binds the local function.
 - `calls` and `reads`: the same figures for the two kinds of use.
 - `addedByRecords`: the same rows, where a right row also needs a record of
   REFS that names its line, member and owner. `added` never reads REFS.
@@ -172,19 +176,32 @@ def arity_of(type_name):
     return 0 if commas is None else commas + 1
 
 
+def signature_of(method):
+    return method["member"], method.get("genericArity", 0), method["overloadSignature"]
+
+
 class Declarations:
-    """Which types the compiler declares, and in which files."""
+    """Which types the compiler declares, in which files, and their methods."""
 
     def __init__(self, facts, graph):
         self.ids = {d["id"].replace("+", "."): d["id"] for d in graph["defs"]}
         self.files, self.types = defaultdict(set), defaultdict(set)
+        self.methods = defaultdict(set)
         for symbol in facts["symbols"]:
             name, file = symbol["type"], symbol["file"]
+            if symbol.get("member"):
+                self.methods[(symbol["assembly"], name)].add(signature_of(symbol))
             self.files[(symbol["assembly"], name)].add(file)
             self.types[(self.id_of(name), file)].add(name)
 
     def id_of(self, type_name):
         return self.ids.get(without_type_arguments(type_name))
+
+    def is_method(self, target):
+        """Whether the type declares this method. The tool names a local function
+        like a method of its type, and only the signature can tell them apart."""
+        declared = self.methods.get((target["assembly"], target["type"]))
+        return declared is None or signature_of(target) in declared
 
     def named_by(self, edge):
         """The types that the owner of an edge can mean."""
@@ -199,6 +216,7 @@ class Occurrence:
 
     def __init__(self, span):
         self.span, self.contexts, self.taken = span, [], False
+        self.projects, self.complete = set(), True
 
     def members(self):
         return {t["member"] for _, _, targets in self.contexts for t in targets}
@@ -212,16 +230,17 @@ class Occurrence:
                 return "no"
             if not targets:
                 return "open"
-            if not any(t["member"] == edge["member"] and t["type"] in possible
-                       and edge["to_file"] in declarations.files[(t["assembly"], t["type"])]
-                       for t in targets):
+            fits = [t for t in targets if t["member"] == edge["member"] and t["type"] in possible
+                    and edge["to_file"] in declarations.files[(t["assembly"], t["type"])]]
+            if not fits:
                 return "no"
-            return "right" if resolved and len(possible) == 1 else "open"
+            certain = use != "call" or all(map(declarations.is_method, fits))
+            return "right" if resolved and certain and len(possible) == 1 else "open"
 
         answers = {answer(*context) for context in self.contexts}
         if answers == {"no"}:
             return None
-        return "right" if answers == {"right"} else "notDecidable"
+        return "right" if answers == {"right"} and self.complete else "notDecidable"
 
 
 def use_of(site, targets, roles):
@@ -235,9 +254,21 @@ def use_of(site, targets, roles):
     return next(iter(roles)) if roles in ({"read"}, {"written"}) else "other"
 
 
-def occurrences(facts, names):
+def project_of(site):
+    identity = site.get("compilation", {}).get("identity", {})
+    return identity.get("projectPath"), identity.get("effectiveTfm")
+
+
+def occurrences(facts, names, units=None):
     """Each name that the compiler looked up, by its position. Only a resolved
-    name is bound; a failed one keeps its candidates, or has no target."""
+    name is bound; a failed one keeps its candidates, or has no target. The tool
+    leaves out a name that binds a local variable, so an occurrence is complete
+    only when each project that compiles the file has it."""
+    projects = defaultdict(set)
+    for unit in units or ():
+        if unit["status"] == "ok":
+            for file in unit["files"]:
+                projects[file].add((unit.get("path"), unit.get("tfm")))
     roles = defaultdict(set)
     for n in names:
         roles[(n["file"], n["line"], n["char"])].add(n["role"])
@@ -248,7 +279,12 @@ def occurrences(facts, names):
         members = [t for t in targets if t.get("member")]
         use = "other" if targets and not members else use_of(site, members, roles.get(at, set()))
         resolved = site.get("target") is not None and site["resolution"] == "confirmed"
-        found.setdefault(at, Occurrence(site["span"])).contexts.append((use, resolved, members))
+        occurrence = found.setdefault(at, Occurrence(site["span"]))
+        occurrence.contexts.append((use, resolved, members))
+        occurrence.projects.add(project_of(site))
+        projects[site["file"]].add(project_of(site))
+    for (file, _, _), occurrence in found.items():
+        occurrence.complete = occurrence.projects == projects[file]
     return found
 
 
@@ -356,9 +392,9 @@ def shares_line(uses, edge):
     return sum(found.values()) > found["call"] + found["read"]
 
 
-def score_added(added, old, new, files, refs, facts, names, edges, graph):
+def score_added(added, old, new, files, refs, units, facts, names, edges, graph):
     declarations = Declarations(facts, graph)
-    found = occurrences(facts, names)
+    found = occurrences(facts, names, units)
     uses = uses_per_line(found, declarations)
     edges = [e for e in edges if e["tier"] == "precise" and e["file"] in files]
     check_edges(edges, new)
@@ -408,7 +444,7 @@ def compare(refs, before, after, units=None, facts=None, names=(), edges=()):
     if not facts:
         return report, [], []
     judged, not_right, shared = score_added(
-        added, old, new, files, refs, facts, names, edges, after)
+        added, old, new, files, refs, units, facts, names, edges, after)
     return {**report, **judged}, not_right, shared
 
 

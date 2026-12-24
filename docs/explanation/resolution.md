@@ -99,8 +99,9 @@ a `join` clause (`join y in _rows`), and a constant in a pattern other than a re
   parameter;
 - the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
   `Status Status`), because C# can then take the type. An array or a nullable type
-  counts by its element type. For a type that the index does not record, such as `string`, any type
-  of that name in the index is enough;
+  counts by its element type. When the index has no type recorded for the field or
+  property itself, as for a predefined type such as `string`, any indexed type of that name is
+  enough;
 - two base interfaces declare it.
 
 Neither a call nor a read gives an edge to a farther type when:
