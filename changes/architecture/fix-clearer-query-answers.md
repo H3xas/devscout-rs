@@ -14,4 +14,5 @@
 ## Language extraction and resolution
 
 | `tests/cli_printable_output.rs` | The binary's text output for names, paths and source lines with control characters or direction marks. | Each value stays on its own row, and `--json` keeps the exact value. |
+| `tests/cli_nested_seed.rs` | Seeds that spell a nested C# type or its member with dots, in all four graph verbs. | The answer equals the one the full id gives, several matches are listed, and a seed that names something else keeps its answer. |
 | `tests/cli_rows_after_edit.rs` | Answers after a mapped file was edited or deleted: member and type rows, interface callers, `--pick`, `batch`, `find`, `read` and a folder without Git. | A recorded caller stays at its recorded line with a mark, and the next `map` clears the mark. |

@@ -73,6 +73,12 @@ declaring type answers as that member; `impact` and `tests` answer as the member
 (they have no member-shaped answer of their own), while `refs` and `read` answer with the member's
 own inbound references.
 
+A nested C# type is indexed as `App.Outer+Nested`. A seed can spell it with dots: `Outer.Nested`,
+`Nested.Member`, `Outer.Nested.Member` or the full name. This reading is the last one, so a seed that
+also names something else keeps that answer, and several matching nested types are listed. When
+one `Order` has a property `Status` and an `Order` of another namespace holds a nested type
+`Status`, the seed `Order.Status` answers as the property; `Depot.Order.Status` names the type.
+
 A member seed carried by more than one type lists one row per **candidate** — its declaring type,
 file, and line — rather than guessing between them or printing a bare list of types. Pass
 `--pick N` (one-based) to select the nth row from that list; an out-of-range `N` is a usage error
