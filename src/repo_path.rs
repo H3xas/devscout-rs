@@ -512,5 +512,18 @@ pub(crate) fn source_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     RepoPath::from_key(key)?.under(root)
 }
 
+/// The bytes of a regular file, also through a link. Anything else is refused
+/// before it is opened, because a pipe or a device can block without an end.
+pub(crate) fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+    if std::fs::metadata(path)?.is_file() {
+        std::fs::read(path)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests;

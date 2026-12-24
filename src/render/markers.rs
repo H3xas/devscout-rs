@@ -85,6 +85,16 @@ pub(crate) fn compact_marker(heuristic: bool, tier: Option<HeuristicTier>) -> &'
     }
 }
 
+// `--compact`'s spelling of a row whose file changed since the map, after the
+// tier marker (`5s`, `5hs`).
+pub(crate) fn stale_marker(stale: bool) -> &'static str {
+    if stale {
+        "s"
+    } else {
+        ""
+    }
+}
+
 // The full-count suffix every query renderer puts on its first line, after two
 // spaces: `total` is what the answer counted before its model cap, `shown` what
 // it actually printed. Without it a reader sees a capped table and has nothing
@@ -95,10 +105,12 @@ pub(crate) fn count_suffix(noun: &str, total: usize, shown: usize) -> String {
 }
 
 // The source snippet, two spaces then the text, appended AFTER the heuristic
-// suffix by `ref_kind_block`. Only inbound rows ever carry a source line; every
-// other table's rows leave it empty and render no suffix.
-pub(crate) fn source_suffix(source: &str) -> String {
-    if source.is_empty() {
+// suffix by `ref_kind_block`. A row of a file that changed since the map shows
+// that instead; a row with neither renders no suffix.
+pub(crate) fn source_suffix(source: &str, stale: bool) -> String {
+    if stale {
+        format!("  {}", query::CHANGED_SINCE_MAP)
+    } else if source.is_empty() {
         String::new()
     } else {
         format!("  {}", crate::printable::source_line(source))

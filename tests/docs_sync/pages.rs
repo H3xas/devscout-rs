@@ -536,9 +536,11 @@ pub fn cli_page(help: &str) -> String {
          record on stdout, in input order, written before the next line is read. The record \
          holds the exit status, stdout and stderr of the single call with the same arguments, \
          from the directory the batch started in. A batch reads the graph of each root once \
-         and builds each index once. A line that is not an array of strings, or that names \
-         another verb, gets a usage record and runs nothing. The batch exits 0 after its last \
-         line; see [JSON output](json-output.md#batch).\n\n",
+         and builds each index once. It checks the whole index once for each root. Each later \
+         line compares the files that its answer shows, and checks the whole index again when \
+         one of them differs from the last check. A change in any other file shows in the next \
+         batch, or after the next such check. A line that is not an array of strings, or that names another verb, gets a usage record and runs \
+         nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).\n\n",
     );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
@@ -555,7 +557,7 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str(
         "| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` \
-         (`ext`) and `h` (`guess`) |\n",
+         (`ext`) and `h` (`guess`), and a row of a file that changed since the map `s` |\n",
     );
     page.push_str(
         "| `--pick N`, `all` | all four | Answer the nth (one-based) candidate of an ambiguous \

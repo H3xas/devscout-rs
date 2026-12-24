@@ -36,7 +36,7 @@
 // has NUMERICALLY MEANINGLESS `mtime` values by wall-clock standards, by design.
 // Collision risk (two distinct files' 8-byte SHA-256 prefixes colliding) is
 // astronomically below any concern for a reuse cache key, which this is -- not a
-// content-addressing guarantee. See `hashkey::cache_key`.
+// content-addressing guarantee. See `content_key::cache_key`.
 //
 // ## Parallel extraction determinism
 //
@@ -70,6 +70,7 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
+use crate::content_key;
 use crate::freshness;
 use crate::graph::{self, GraphFile};
 use crate::manifest::{self, Value};
@@ -79,44 +80,6 @@ use crate::walk;
 
 fn io_err<E: std::fmt::Display>(e: E) -> io::Error {
     io::Error::other(e.to_string())
-}
-
-// ---------------------------------------------------------------------------
-// Content-hash cache key (see module header).
-// ---------------------------------------------------------------------------
-
-mod hashkey {
-    // First 8 bytes of the file's SHA-256 digest, big-endian, as an i64 -- used
-    // as an opaque reuse-cache key. Freshness uses the full digest.
-    pub fn cache_key(digest: &[u8; 32]) -> i64 {
-        i64::from_be_bytes(digest[0..8].try_into().expect("sha256 digest is 32 bytes"))
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        use crate::freshness::record::sha256_bytes;
-
-        #[test]
-        fn same_bytes_produce_the_same_key() {
-            crate::test_process::run_test(None, || {
-                assert_eq!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"hello"))
-                );
-            })
-        }
-
-        #[test]
-        fn different_bytes_produce_different_keys() {
-            crate::test_process::run_test(None, || {
-                assert_ne!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"world"))
-                );
-            })
-        }
-    }
 }
 
 // `MapOptions` lives in its own sibling file, `mapcmd/options.rs` -- this
@@ -320,7 +283,7 @@ fn plan_entry(
         };
     };
     let digest = freshness::record::sha256_bytes(&bytes);
-    let cache_key = hashkey::cache_key(&digest);
+    let cache_key = content_key::cache_key(&digest);
     // The fragments cache is keyed on this same value, so a cache entry can
     // only be reused when it describes these bytes.
     let fragment_ok = !dispatch::is_graph_source(rel) || graph_index.get(rel) == Some(&cache_key);

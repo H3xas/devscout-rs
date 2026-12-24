@@ -155,6 +155,8 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
         Err(e) => return e,
     };
     let index = session::index(&root, &g, index_options(args));
+    // One cache for the whole answer, so its sections read a file once.
+    let mut cache = query::LineCache::for_index(&index);
 
     let holds_iface = !args.iter().any(|a| a == "--no-iface");
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer
@@ -174,7 +176,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
     let answer = match (pick, build) {
         (Some(pick), query::ImpactResult::MemberAmbiguous(candidates)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_members(q, &candidates),
+                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
                 pick,
                 json,
                 IMPACT_USAGE,
@@ -188,6 +190,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
                         hops,
                         iface_max_fanin,
                         hub_max_indegree,
+                        &mut cache,
                     )
                 },
             );
@@ -198,7 +201,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
         }
         (Some(pick), query::ImpactResult::Ambiguous { ids, .. }) => {
             let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids),
+                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
                 pick,
                 json,
                 IMPACT_USAGE,
@@ -212,6 +215,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
                         hops,
                         iface_max_fanin,
                         hub_max_indegree,
+                        &mut cache,
                     )
                 },
             );
@@ -220,8 +224,9 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
                 Err(e) => return e,
             }
         }
-        (_, result) => impact_answer(&index, &root, q, result, flags),
+        (_, result) => impact_answer(&index, &root, q, result, flags, &mut cache),
     };
+    session::settle(&root, &cache);
     finish_query(&root, "impact", q, start, json, answer.into_tuple())
 }
 
@@ -241,6 +246,7 @@ fn impact_candidate_out(
     hops: u32,
     iface_max_fanin: usize,
     hub_max_indegree: usize,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     let model = query::pick_impact(
         index,
@@ -251,7 +257,7 @@ fn impact_candidate_out(
         iface_max_fanin,
         hub_max_indegree,
     );
-    impact_answer(index, root, q, model, flags)
+    impact_answer(index, root, q, model, flags, cache)
 }
 
 /// The rendering AND telemetry facts for an `impact` answer.
@@ -261,6 +267,7 @@ fn impact_answer(
     q: &str,
     result: query::ImpactResult,
     flags: ImpactFlags,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     match result {
         query::ImpactResult::NotFound { kind } => {
@@ -277,15 +284,20 @@ fn impact_answer(
         }
         query::ImpactResult::Ambiguous { ids, .. } => {
             let count = ids.len();
-            let (code, out) = ambiguous_candidates_out(index, q, &ids, flags.json);
+            let (code, out) = ambiguous_candidates_out(index, q, &ids, flags.json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::ImpactResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
-            let (code, out) = member_ambiguous_out(q, &candidates, flags.json);
+            let (code, out) = member_ambiguous_out(&index.root, q, &candidates, flags.json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
-        query::ImpactResult::Resolved(model) => resolved_out(index, root, q, &model, flags),
+        query::ImpactResult::Resolved(model) => {
+            let format = query::Format::of(flags.json, flags.compact);
+            let next = query::impact_next(index, &model);
+            session::compare_shown(root, cache, format, &model.shown_files(format), &next);
+            resolved_out(root, q, &model, next, flags)
+        }
     }
 }
 
@@ -293,10 +305,10 @@ fn impact_answer(
 /// configured, the rendered model, the exit code the two together earn, and
 /// the model's own suggestions.
 fn resolved_out(
-    index: &query::GraphIndex,
     root: &Path,
     q: &str,
     model: &query::ImpactModel,
+    next: Vec<query::NextArgv>,
     flags: ImpactFlags,
 ) -> SectionAnswer {
     // `--no-imports` answers exactly as if the artifact were absent -- it is
@@ -312,7 +324,6 @@ fn resolved_out(
             )
         })
     };
-    let next = query::impact_next(index, model);
     let out = match (&imported, flags.json, flags.compact) {
         (Some((section, prov)), true, _) => {
             query::json::impact_model_to_json_with_imports_and_next(q, model, section, prov, &next)

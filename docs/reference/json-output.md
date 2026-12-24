@@ -247,7 +247,7 @@ candidate vocabularies below produced it: `schema_version` first, `outcome: "amb
 `query` string, and a `candidates` array, at exit code 1. A type seed's candidates carry `{id,
 file, line, kind}` (`ambiguous_candidates_out` in `src/cli.rs`); a member seed's carry `{owner,
 name, file, line}` (`member_ambiguous_out`), naming the declaring type and the member instead of
-a graph id.
+a graph id. A candidate of a changed file ends with [`stale`](#stale).
 
 The two examples below are real `--json` runs on `fixtures/candidate-sections/`, copied into its
 own throwaway git repository and mapped.
@@ -577,12 +577,34 @@ human, computed from the same validation and never able to disagree with it. No 
 tier is upgraded or downgraded by this key -- it says whether the index is current, not whether
 any individual row is trustworthy.
 
+## `stale`
+
+A row of an inbound or outbound table on `refs`/`read` carries `"stale": true` when its file was
+edited or deleted since the map. `line` is then the recorded line, and `source` is absent. The key
+is the row's last key and is absent from a row of an unchanged file. It compares the file with the
+content that `map` recorded, so it also works in a folder without Git, where `freshness` is
+`unknown`.
+
+A declaring site in `sites` carries the same key after `line` when its file changed. A candidate of
+an `ambiguous` answer carries it last, on `refs`, `read`, `impact` and `tests`, and so does the
+candidate object of a `--pick all` section.
+
+`read` puts the same key last in `span` when the declaring file changed. `source` is empty when the
+recorded first line no longer holds the declared name.
+
+Text output shows `(file changed since map)` in place of the source, and `--compact` adds `s` to
+the line number. A `def:` line, a candidate row and a file row of `find` end with the same words.
+
+This key is additive under the forward-compatibility rule above, and `schema_version` does not
+move.
+
 ## `occurrenceIndex`
 
 Two rows of one inbound or outbound table on `refs`/`read` can otherwise serialize to
 byte-identical JSON objects -- for example, two calls to the same target on the same line. When
 that happens, each of the colliding rows carries `occurrenceIndex`: a 0-based integer, assigned in
-the table's existing stable emission order, appended as the row's last key (after `why`) and
+the table's existing stable emission order, appended after `why` (only [`stale`](#stale) can follow
+it) and
 omitted (`Option::is_none`) on every row that has no such collision. It is present **only** when
 two or more rows of the *same table* of the *same answer* would otherwise be indistinguishable on
 every other field they carry.

@@ -62,7 +62,8 @@ the same suggestions arrive as a `next` array of argv arrays, without the binary
 [next section](reference/json-output.md#next) states the rules in full.
 
 Each `--json` answer carries a freshness object. A fresh index needs nothing. A stale index prints
-a warning and names the changed files. Run `devscout map .` to refresh it. The
+a warning and counts the changed files. A row marked `(file changed since map)`, or `"stale": true`
+under `--json`, names a recorded line that can be wrong now. Run `devscout map .` to refresh it. The
 [freshness section](reference/json-output.md#freshness) lists the three states and their reasons.
 
 ## Heuristic rows and possible routes

@@ -31,6 +31,7 @@ Known, rather than hidden. One line per limit; each links the page that details 
 - The content store follows `HOME` by default: [Environment variables](reference/environment.md#the-content-store-follows-home).
 - No watch mode: `map` is incremental, but you run it: [Freshness](concepts.md#freshness).
 - Artifact ordering is deterministic but not a stability promise across minor versions: [Storage](reference/storage.md#ordering).
+- A row of a file that changed since the map keeps its recorded line, which can be wrong by now, and a new call is absent until the next `map`: [Freshness](concepts.md#freshness).
 - Freshness validation is bounded by three caps — 5,000 `git status` entries, 2,048 candidate paths and 16 MiB of candidate bytes — and answers `unknown` with reason `validation-budget` past any of them: [Freshness](reference/json-output.md#freshness).
 - The index belongs to one worktree at a time: a query from any other worktree reports `unknown` with reason `other-worktree` until it runs `map`: [Storage](reference/storage.md#one-owner-per-index).
 - In a Git root the walk skips untracked files Git ignores, so build output cannot duplicate a source definition; an ignore-rule edit waits for the next `map`, submodules and nested non-submodule repositories follow only the outer repository's answer, and a root with no `.git` entry ignores nothing: [Freshness](concepts.md#freshness).

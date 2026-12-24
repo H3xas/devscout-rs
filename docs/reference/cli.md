@@ -182,7 +182,7 @@ usage: devscout batch < lines.jsonl
        each line is a JSON array of arguments for find, refs, read, impact or tests
 ```
 
-`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON record on stdout, in input order, written before the next line is read. The record holds the exit status, stdout and stderr of the single call with the same arguments, from the directory the batch started in. A batch reads the graph of each root once and builds each index once. A line that is not an array of strings, or that names another verb, gets a usage record and runs nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).
+`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON record on stdout, in input order, written before the next line is read. The record holds the exit status, stdout and stderr of the single call with the same arguments, from the directory the batch started in. A batch reads the graph of each root once and builds each index once. It checks the whole index once for each root. Each later line compares the files that its answer shows, and checks the whole index again when one of them differs from the last check. A change in any other file shows in the next batch, or after the next such check. A line that is not an array of strings, or that names another verb, gets a usage record and runs nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).
 
 ### refs, read, impact and tests
 
@@ -211,7 +211,7 @@ A `read` answer keeps its declaration span when the source file is not valid UTF
 | Flag | Verbs | Effect |
 | --- | --- | --- |
 | `--json` | all four | A versioned, machine-readable answer; see [JSON output](json-output.md) |
-| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` (`ext`) and `h` (`guess`) |
+| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` (`ext`) and `h` (`guess`), and a row of a file that changed since the map `s` |
 | `--pick N`, `all` | all four | Answer the nth (one-based) candidate of an ambiguous seed, or every candidate in its own section with `all`. A member seed's candidates are its declaring types, and a type seed's are the defs its name matches; an out-of-range `N` and a value that is neither a positive integer nor `all` are usage errors (exit code 2) |
 | `--no-guess` | all four | Drop the `guess` tier, keeping `ext` |
 | `--no-dispatch` | all four | Drop the `implements` and `overrides` edges that dependency-injection registrations record |

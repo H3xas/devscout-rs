@@ -44,6 +44,8 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
         Err(e) => return e,
     };
     let index = session::index(&root, &g, index_options(args));
+    // One cache for the whole answer, so its sections read a file once.
+    let mut cache = query::LineCache::for_index(&index);
 
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer
     // narrows one candidate of an ambiguous seed, and `--pick all` answers
@@ -51,11 +53,11 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
     let answer = match (pick, query::build_tests_model(&index, q)) {
         (Some(pick), query::TestsResult::MemberAmbiguous(candidates)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_members(q, &candidates),
+                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
                 pick,
                 json,
                 TESTS_USAGE,
-                |picked| tests_candidate_out(&index, q, json, compact, picked),
+                |picked| tests_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
@@ -64,19 +66,20 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
         }
         (Some(pick), query::TestsResult::Ambiguous(ids)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids),
+                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
                 pick,
                 json,
                 TESTS_USAGE,
-                |picked| tests_candidate_out(&index, q, json, compact, picked),
+                |picked| tests_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
                 Err(e) => return e,
             }
         }
-        (_, result) => tests_answer(&index, q, json, compact, result),
+        (_, result) => tests_answer(&index, q, json, compact, result, &mut cache),
     };
+    session::settle(&root, &cache);
     finish_query(&root, "tests", q, start, json, answer.into_tuple())
 }
 
@@ -89,8 +92,10 @@ fn tests_candidate_out(
     json: bool,
     compact: bool,
     picked: &query::PickedSeed,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
-    tests_answer(index, q, json, compact, query::pick_tests(index, picked))
+    let result = query::pick_tests(index, picked);
+    tests_answer(index, q, json, compact, result, cache)
 }
 
 // The rendering AND telemetry facts for a `tests` answer.
@@ -100,6 +105,7 @@ fn tests_answer(
     json: bool,
     compact: bool,
     result: query::TestsResult,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     match result {
         query::TestsResult::NotFound => {
@@ -108,17 +114,20 @@ fn tests_answer(
         }
         query::TestsResult::Ambiguous(ids) => {
             let count = ids.len();
-            let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let (code, out) = ambiguous_candidates_out(index, q, &ids, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::TestsResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
-            let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let (code, out) = member_ambiguous_out(&index.root, q, &candidates, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::TestsResult::Resolved(model) => {
+            let format = query::Format::of(json, compact);
+            let shown = model.shown_files(format);
             let count = model.rows.len();
             let next = query::tests_next(index, &model);
+            session::compare_shown(&index.root, cache, format, &shown, &next);
             let out = if json {
                 query::json::tests_model_to_json_with_next(&model, &next)
             } else if compact {

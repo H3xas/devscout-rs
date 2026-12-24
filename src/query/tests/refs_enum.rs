@@ -146,7 +146,8 @@ fn build_refs_model_on_enum_member_def_site_plus_inbound_uses_member() {
             model.sites,
             vec![DefSite {
                 file: "Enums/PostType.cs".into(),
-                line: 6
+                line: 6,
+                stale: false
             }]
         );
         assert_eq!(model.inbound.uses_member.total, 1);

@@ -336,6 +336,8 @@ fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a 
 
 /// Reads the selected manifest. Absence means unmapped.
 pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
+    #[cfg(test)]
+    tests::READS.with(|reads| reads.set(reads.get() + 1));
     let path = manifest_path(root).map_err(|e| ManifestError::Io {
         path: root.to_path_buf(),
         detail: e.to_string(),
@@ -448,9 +450,8 @@ struct Scored {
 }
 
 /// AND across whitespace-split, lowercased tokens over `path + ' ' + purpose`;
-/// no all-token match falls back to ANY-token matches, best hit first.
-///
-/// Reads every entry's inbound-edge count at 0 -- see `find_in_manifest_detailed`.
+/// else ANY-token matches, best hit first. Every inbound-edge count reads 0,
+/// see `find_in_manifest_detailed`.
 pub fn find_in_manifest(root: &Path, query: &str) -> Result<Vec<FindHit>, FindError> {
     Ok(find_in_manifest_detailed(root, query, &HashMap::new())?.hits)
 }
@@ -494,34 +495,33 @@ pub fn find_in_manifest_detailed(
     query: &str,
     inbound: &HashMap<String, usize>,
 ) -> Result<FindResult, FindError> {
-    let manifest = match read_manifest(root)? {
-        Some(m) => m,
-        None => {
-            return Ok(FindResult {
-                hits: Vec::new(),
-                fallback: false,
-            })
-        }
-    };
+    find_in(read_manifest(root)?.as_ref(), query, inbound)
+}
 
+/// [`find_in_manifest_detailed`] over a manifest that the caller already read.
+pub(crate) fn find_in(
+    manifest: Option<&Value>,
+    query: &str,
+    inbound: &HashMap<String, usize>,
+) -> Result<FindResult, FindError> {
     let tokens: Vec<String> = query
         .to_lowercase()
         .split_whitespace()
         .map(String::from)
         .collect();
-    if tokens.is_empty() {
+    let Some(manifest) = manifest.filter(|_| !tokens.is_empty()) else {
         return Ok(FindResult {
             hits: Vec::new(),
             fallback: false,
         });
-    }
+    };
 
     let entries = manifest
         .get("entries")
         .and_then(Value::as_object)
         .ok_or(FindError::EntriesNotObject)?;
 
-    if !has_current_paths(&manifest) {
+    if !has_current_paths(manifest) {
         return Err(FindError::InvalidPathEncoding);
     }
 
@@ -629,4 +629,4 @@ mod atomic_write_tests;
 mod test_support;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

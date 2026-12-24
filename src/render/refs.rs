@@ -3,7 +3,7 @@ use crate::query;
 
 use super::blocks::{compact_block, ref_kind_block, ref_kind_block_if_any};
 use super::markers::{
-    compact_marker, count_suffix, heuristic_suffix, source_suffix, BUS_HOP_UNVERIFIED,
+    compact_marker, count_suffix, heuristic_suffix, source_suffix, stale_marker, BUS_HOP_UNVERIFIED,
 };
 use super::ts_tables;
 
@@ -31,6 +31,20 @@ fn refs_head_line(model: &query::RefsModel) -> String {
         count_suffix(label, total, shown),
         possible
     )
+}
+
+/// One declaring site as a `def:` line shows it.
+pub(super) fn site_text(site: &query::DefSite) -> String {
+    format!(
+        "{}:{}{}",
+        crate::repo_path::human_path(&site.file),
+        site.line,
+        source_suffix("", site.stale)
+    )
+}
+
+fn sites_text(sites: &[query::DefSite]) -> String {
+    sites.iter().map(site_text).collect::<Vec<_>>().join("  ")
 }
 
 // The one line that splits an enum's inbound member edges by which MEMBER they
@@ -88,15 +102,7 @@ pub(super) fn bus_hop_line(r: &query::BusHopRow) -> String {
 pub fn render_refs_text(model: &query::RefsModel) -> String {
     let mut out: Vec<String> = Vec::new();
     out.push(refs_head_line(model));
-    out.push(format!(
-        "def: {}",
-        model
-            .sites
-            .iter()
-            .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
-            .collect::<Vec<_>>()
-            .join("  ")
-    ));
+    out.push(format!("def: {}", sites_text(&model.sites)));
 
     out.push("inbound:".to_string());
     ref_kind_block(
@@ -109,7 +115,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         },
     );
@@ -123,7 +129,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         },
     );
@@ -137,7 +143,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 crate::repo_path::human_path(&r.file),
                 r.line,
                 heuristic_suffix(r.heuristic, r.tier),
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         },
     );
@@ -150,7 +156,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 "{}:{}  implements{}",
                 crate::repo_path::human_path(&r.file),
                 r.line,
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         },
     );
@@ -163,7 +169,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 "{}:{}  overrides{}",
                 crate::repo_path::human_path(&r.file),
                 r.line,
-                source_suffix(&r.source)
+                source_suffix(&r.source, r.stale)
             )
         },
     );
@@ -204,7 +210,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     r.line,
                     crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -219,7 +225,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     r.line,
                     crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -234,7 +240,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     r.line,
                     crate::repo_path::human_path(&r.to_file),
                     heuristic_suffix(r.heuristic, r.tier),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -248,7 +254,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     crate::repo_path::human_path(&r.file),
                     r.line,
                     crate::repo_path::human_path(&r.to_file),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -262,7 +268,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     crate::repo_path::human_path(&r.file),
                     r.line,
                     crate::repo_path::human_path(&r.to_file),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -276,7 +282,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     crate::repo_path::human_path(&r.file),
                     r.line,
                     inline(&r.target),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 )
             },
         );
@@ -331,6 +337,19 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
     out.join("\n")
 }
 
+fn compact_line(
+    line: usize,
+    heuristic: bool,
+    tier: Option<crate::graph::HeuristicTier>,
+    stale: bool,
+) -> String {
+    format!(
+        "{line}{}{}",
+        compact_marker(heuristic, tier),
+        stale_marker(stale)
+    )
+}
+
 /// `--compact` `refs` rendering.
 #[allow(
     clippy::too_many_lines,
@@ -339,15 +358,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
 pub fn render_refs_compact(model: &query::RefsModel) -> String {
     let mut out: Vec<String> = Vec::new();
     out.push(refs_head_line(model));
-    out.push(format!(
-        "def: {}",
-        model
-            .sites
-            .iter()
-            .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
-            .collect::<Vec<_>>()
-            .join("  ")
-    ));
+    out.push(format!("def: {}", sites_text(&model.sites)));
 
     // `file_of_*` are explicitly typed as `fn(&R) -> &str` (not left to
     // inference) so the closure is assigned its higher-ranked signature
@@ -357,7 +368,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
     // coerce back down at `compact_block`'s `fn` parameter on the second
     // and later call sites below.
     // The one-character marker is `compact_marker`'s (`x` extension, `h`
-    // guess); neither collides with a line number, and the run-length collapse
+    // guess) or `stale_marker`'s (`s`); none collides with a line number, and the run-length collapse
     // treats `5`, `5h` and `5x` as the three distinct entries they are -- a `5x`
     // seen twice reads `5xx2`.
     //
@@ -365,8 +376,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
     // leaves no slot for a per-hit source line -- the snippet is a
     // default-renderer and `--json` affordance only.
     let file_of_ib: fn(&query::InboundRow) -> &str = |r| r.file.as_str();
-    let line_ib =
-        |r: &query::InboundRow| format!("{}{}", r.line, compact_marker(r.heuristic, r.tier));
+    let line_ib = |r: &query::InboundRow| compact_line(r.line, r.heuristic, r.tier, r.stale);
     compact_block(
         &mut out,
         "in:inherits",
@@ -402,7 +412,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
         file_of_ib,
         line_ib,
     );
-    ts_tables::compact_blocks(&mut out, "in", &model.inbound.ts, file_of_ib, |r| r.line);
+    ts_tables::compact_blocks(&mut out, "in", &model.inbound.ts, file_of_ib, line_ib);
     // The direction letter ('i'/'o') stands in for the full `in`/`out` word --
     // compact strips message/evidence to the same terse shape every other
     // block here already takes. The trailing '?' is the possible-route
@@ -420,8 +430,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
 
     if let Some(ob) = &model.outbound {
         let file_of_ob: fn(&query::OutboundRow) -> &str = |r| r.file.as_str();
-        let line_ob =
-            |r: &query::OutboundRow| format!("{}{}", r.line, compact_marker(r.heuristic, r.tier));
+        let line_ob = |r: &query::OutboundRow| compact_line(r.line, r.heuristic, r.tier, r.stale);
         compact_block(
             &mut out,
             "out:inherits",
@@ -459,7 +468,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
         );
 
         let file_of_imp: fn(&query::ImportRow) -> &str = |r| r.file.as_str();
-        let line_imp = |r: &query::ImportRow| r.line.to_string();
+        let line_imp = |r: &query::ImportRow| compact_line(r.line, false, None, r.stale);
         compact_block(
             &mut out,
             "out:imports",
@@ -467,7 +476,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
             file_of_imp,
             line_imp,
         );
-        ts_tables::compact_blocks(&mut out, "out", &ob.ts, file_of_ob, |r| r.line);
+        ts_tables::compact_blocks(&mut out, "out", &ob.ts, file_of_ob, line_ob);
     }
 
     let amb_in = &model.ambiguous.inbound;
@@ -573,15 +582,7 @@ fn interface_caller_blocks(out: &mut Vec<String>, model: &query::RefsModel, comp
             "interface member: {}",
             crate::repo_path::human_identifier(&group.interface_member)
         ));
-        out.push(format!(
-            "  def: {}",
-            group
-                .sites
-                .iter()
-                .map(|s| format!("{}:{}", crate::repo_path::human_path(&s.file), s.line))
-                .collect::<Vec<_>>()
-                .join("  ")
-        ));
+        out.push(format!("  def: {}", sites_text(&group.sites)));
         let t = &group.callers;
         out.push(format!(
             "  possible callers: total={} shown={} dropped={}",
@@ -595,7 +596,7 @@ fn interface_caller_blocks(out: &mut Vec<String>, model: &query::RefsModel, comp
                 "possible:uses-member",
                 Some(t),
                 |r| &r.file,
-                |r| format!("{}{}", r.line, compact_marker(r.heuristic, r.tier)),
+                |r| compact_line(r.line, r.heuristic, r.tier, r.stale),
             );
         } else {
             for r in &t.rows {
@@ -604,7 +605,7 @@ fn interface_caller_blocks(out: &mut Vec<String>, model: &query::RefsModel, comp
                     crate::repo_path::human_path(&r.file),
                     r.line,
                     heuristic_suffix(r.heuristic, r.tier),
-                    source_suffix(&r.source)
+                    source_suffix(&r.source, r.stale)
                 ));
             }
         }

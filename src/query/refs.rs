@@ -119,9 +119,21 @@ fn clip_source(text: &str) -> String {
 }
 
 // The one trimmed, clipped line of source a refs hit sits on, so a caller can
-// judge the hit without opening the file.
-pub(super) fn hit_source(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
-    clip_source(trim_source(cache.line(root, file, line)))
+// judge the hit without opening the file, and whether the file changed since
+// the map. A changed file has no text: its line can hold anything now.
+pub(super) fn hit_source(
+    root: &Path,
+    file: &str,
+    line: usize,
+    cache: &mut LineCache,
+) -> (String, bool) {
+    if cache.changed(root, file) {
+        return (String::new(), true);
+    }
+    (
+        clip_source(trim_source(cache.line(root, file, line))),
+        false,
+    )
 }
 
 // A `uses-member` edge records the member's declaring TYPE, the file and the
@@ -185,7 +197,8 @@ pub(super) enum MemberRefsOutcome {
 // on ONE type are one group (one entry in `owners`, several sites), never an
 // ambiguity.
 // One owner's inbound `uses-member` edges, kept only if the edge records
-// `name` and the line it starts on carries `name` as a whole token, ranked the
+// `name` and the line it starts on carries `name` as a whole token or belongs
+// to a file that changed since the map, ranked the
 // same way a type's own inbound table is: precise before guessed, the
 // declaring type's own project before every other, then file, then line.
 fn verified_member_edges(
@@ -216,7 +229,10 @@ fn verified_member_edges(
             return false;
         }
         let (file, line) = edge_loc(&edges[e]);
-        line_has_token(cache.line(&index.root, file, line), name)
+        // The recorded line of a changed file is no evidence against the
+        // edge, and the edge still records the member.
+        cache.changed(&index.root, file)
+            || line_has_token(cache.line(&index.root, file, line), name)
     });
     let foreign = |e: usize| usize::from(project_of(edge_loc(&edges[e]).0) != owner_project);
     kept.sort_by(|a, b| {
@@ -263,7 +279,7 @@ fn member_group_model(
     let mut rows = Vec::new();
     for &(e, heuristic) in &kept[..take] {
         let (file, line) = edge_loc(&edges[e]);
-        let source = hit_source(&index.root, file, line, cache);
+        let (source, stale) = hit_source(&index.root, file, line, cache);
         rows.push(InboundRow {
             file: file.to_string(),
             line,
@@ -274,6 +290,7 @@ fn member_group_model(
             ),
             source,
             occurrence_index: None,
+            stale,
         });
     }
     tag_inbound_rows(&mut rows);
@@ -281,13 +298,15 @@ fn member_group_model(
     let (mut implements_rows, mut overrides_rows) =
         dispatch::split_dispatch_rows(edges, &dispatch, |e| {
             let (file, line) = edge_loc(&edges[e]);
+            let (source, stale) = hit_source(&index.root, file, line, cache);
             InboundRow {
                 file: file.to_string(),
                 line,
                 heuristic: false,
                 tier: None,
-                source: hit_source(&index.root, file, line, cache),
+                source,
                 occurrence_index: None,
+                stale,
             }
         });
     tag_inbound_rows(&mut implements_rows);
@@ -296,7 +315,7 @@ fn member_group_model(
         query: seed.to_string(),
         id: format!("{owner}.{name}"),
         kind: "member".to_string(),
-        sites,
+        sites: cache.marked(&index.root, sites),
         inbound: InboundTables {
             inherits: empty_table(),
             uses_type: empty_table(),
@@ -415,6 +434,37 @@ struct RankedInbound {
     heuristic: bool,
 }
 
+/// What one `refs` answer includes: the outbound tables, the caps of the
+/// tables, and `--all`, which lifts the inbound and the outbound cap.
+#[derive(Clone, Copy)]
+pub(crate) struct RefsLimits {
+    pub(crate) out: bool,
+    pub(crate) cap: usize,
+    pub(crate) inbound: usize,
+    pub(crate) outbound: usize,
+    pub(crate) all: bool,
+}
+
+/// [`build_refs_model`] with the file cache of the answer that it belongs to.
+pub(crate) fn build_refs_model_in(
+    index: &GraphIndex,
+    query: &str,
+    limits: RefsLimits,
+    cache: &mut LineCache,
+) -> RefsResult {
+    build_refs_model_inner(
+        index,
+        query,
+        limits.out,
+        limits.cap,
+        limits.inbound,
+        limits.outbound,
+        limits.all,
+        false,
+        cache,
+    )
+}
+
 /// Build the `refs` model for `query`. `out` includes the outbound tables;
 /// `cap`/`inbound_cap`/`outbound_cap` bound the tables; `all_out` (`--all`)
 /// lifts the inbound and outbound caps.
@@ -427,17 +477,14 @@ pub fn build_refs_model(
     outbound_cap: usize,
     all_out: bool,
 ) -> RefsResult {
-    build_refs_model_inner(
-        index,
-        query,
+    let limits = RefsLimits {
         out,
         cap,
-        inbound_cap,
-        outbound_cap,
-        all_out,
-        false,
-        &mut LineCache::new(),
-    )
+        inbound: inbound_cap,
+        outbound: outbound_cap,
+        all: all_out,
+    };
+    build_refs_model_in(index, query, limits, &mut LineCache::for_index(index))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -566,7 +613,7 @@ pub(super) fn build_refs_model_inner(
     let mut rows: [Vec<InboundRow>; 10] = Default::default();
     for r in shown_inbound {
         let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(&index.root, file, line, cache);
+        let (source, stale) = hit_source(&index.root, file, line, cache);
         rows[r.kind].push(InboundRow {
             file: file.to_string(),
             line,
@@ -577,6 +624,7 @@ pub(super) fn build_refs_model_inner(
             ),
             source,
             occurrence_index: None,
+            stale,
         });
     }
     // Tagged per kind, AFTER capping and BEFORE the `Table` wrapper is built:
@@ -636,7 +684,7 @@ pub(super) fn build_refs_model_inner(
         query: query.to_string(),
         id: id.clone(),
         kind: def.kind.clone(),
-        sites: def_sites(index, &id),
+        sites: cache.marked(&index.root, def_sites(index, &id)),
         inbound,
         outbound,
         ambiguous,

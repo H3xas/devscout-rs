@@ -78,7 +78,7 @@ fn cold_map_extraction_ac1_only_evaluates_fallback_for_the_manifest_winner() {
         write_file(&root.join("empty.cs"), without_ast);
         write_file(&root.join("curated.cs"), without_ast);
         write_file(&root.join("appsettings.json"), "{}");
-        let key = hashkey::cache_key(&freshness::record::sha256_bytes(without_ast.as_bytes()));
+        let key = content_key::cache_key(&freshness::record::sha256_bytes(without_ast.as_bytes()));
         let fragments = graph::OrderedMap::new();
         let prior = HashMap::from([(
             "curated.cs".into(),
@@ -332,7 +332,7 @@ fn changed_source_downgrades_a_curated_purpose() {
         let source = "module.ts";
         let original = "export function original() {}\n";
         write_file(&root.join(source), original);
-        let key = hashkey::cache_key(&freshness::record::sha256_bytes(original.as_bytes()));
+        let key = content_key::cache_key(&freshness::record::sha256_bytes(original.as_bytes()));
         let curated = Value::object(vec![
             ("mtime", Value::number(key)),
             ("source", Value::string("agent")),

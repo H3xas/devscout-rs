@@ -69,6 +69,7 @@ pub fn qualified_member_owners(
         let site = DefSite {
             file: n.file.clone(),
             line: n.line,
+            stale: false,
         };
         match at.get(n.owner.as_str()) {
             Some(&i) => out[i].1.push(site),
@@ -109,6 +110,7 @@ pub fn exact_member_owner(
         sites.push(DefSite {
             file: n.file.clone(),
             line: n.line,
+            stale: false,
         });
     }
     if sites.is_empty() {

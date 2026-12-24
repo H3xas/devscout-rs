@@ -1,6 +1,7 @@
 use crate::query;
 
-use super::refs::{render_refs_compact, render_refs_text};
+use super::markers::source_suffix;
+use super::refs::{render_refs_compact, render_refs_text, site_text};
 
 // The `def:` line both `read` renderers open with: the declaring sites in
 // refs' own order, with the PRIMARY site carrying the recorded span
@@ -18,12 +19,13 @@ fn read_def_line(model: &query::ReadModel) -> String {
         .enumerate()
         .map(|(i, s)| match (i, &model.span) {
             (0, Some(sp)) => format!(
-                "{}:{}-{}",
+                "{}:{}-{}{}",
                 crate::repo_path::human_path(&sp.file),
                 sp.start_line,
-                sp.end_line
+                sp.end_line,
+                source_suffix("", sp.stale)
             ),
-            _ => format!("{}:{}", crate::repo_path::human_path(&s.file), s.line),
+            _ => site_text(s),
         })
         .collect();
     format!("def: {}", rendered.join("  "))
@@ -39,7 +41,9 @@ pub fn render_read_text(model: &query::ReadModel) -> String {
     if out.len() > 1 {
         out[1] = read_def_line(model);
     }
-    if let Some(sp) = &model.span {
+    // A changed file whose recorded line lost the name has no body to quote.
+    let quoted = |sp: &&query::ReadSpan| !sp.stale || !sp.source.is_empty();
+    if let Some(sp) = model.span.as_ref().filter(quoted) {
         let body = crate::printable::block(&sp.source);
         out.splice(2..2, body.split('\n').map(str::to_string));
     }

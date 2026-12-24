@@ -320,7 +320,8 @@ fn interface_callers_ac_1_query_preserves_direct_answer_and_declared_sites() {
             m.sites,
             vec![DefSite {
                 file: "Widgets/Widget.cs".into(),
-                line: 7
+                line: 7,
+                stale: false
             }]
         );
         let group = &m.interface_callers[0];
@@ -329,7 +330,8 @@ fn interface_callers_ac_1_query_preserves_direct_answer_and_declared_sites() {
             group.sites,
             vec![DefSite {
                 file: "Widgets/IContract.cs".into(),
-                line: 5
+                line: 5,
+                stale: false
             }]
         );
         assert_eq!(group.callers.rows[0].source, "contract.Handle();");

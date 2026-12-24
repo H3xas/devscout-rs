@@ -14,7 +14,7 @@
 use crate::exit::{EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::query;
 
-use super::answer::{member_candidate_object, type_candidate_object};
+use super::answer::{marked_row, member_candidate_object, type_candidate_object};
 use super::args::Pick;
 
 /// One candidate's rendered answer, before `finish_query` splices freshness
@@ -76,11 +76,24 @@ pub(crate) struct Candidates {
 
 impl Candidates {
     /// The rows of a member ambiguity, in the order the refusal prints them.
-    pub(crate) fn from_members(q: &str, candidates: &[query::MemberCandidate]) -> Candidates {
+    pub(crate) fn from_members(
+        q: &str,
+        index: &query::GraphIndex,
+        candidates: &[query::MemberCandidate],
+        pick: Pick,
+        cache: &mut query::LineCache,
+    ) -> Candidates {
+        let files = candidates.iter().map(|c| c.file.as_str());
+        let stale = changed_files(index, files, pick, cache);
+        let marked = || candidates.iter().zip(stale.iter().copied());
         Candidates {
             query: q.to_string(),
-            rows: candidates.iter().map(query::member_candidate_row).collect(),
-            objects: candidates.iter().map(member_candidate_object).collect(),
+            rows: marked()
+                .map(|(c, stale)| marked_row(query::member_candidate_row(c), stale))
+                .collect(),
+            objects: marked()
+                .map(|(c, stale)| member_candidate_object(c, stale))
+                .collect(),
             picked: candidates
                 .iter()
                 .cloned()
@@ -92,21 +105,44 @@ impl Candidates {
     /// The rows of a type ambiguity, in the order the refusal prints them --
     /// taken from the refusal's own ordering, so `--pick n` answers the row a
     /// caller read at line `n`.
-    pub(crate) fn from_types(q: &str, index: &query::GraphIndex, ids: &[String]) -> Candidates {
+    pub(crate) fn from_types(
+        q: &str,
+        index: &query::GraphIndex,
+        ids: &[String],
+        pick: Pick,
+        cache: &mut query::LineCache,
+    ) -> Candidates {
         let ordered = query::type_candidates_in_refusal_order(index, ids);
+        let defs = ordered.iter().map(|id| query::candidate_def(index, id));
+        let stale = changed_files(index, defs.map(|d| d.file.as_str()), pick, cache);
+        let marked = || ordered.iter().zip(stale.iter().copied());
         Candidates {
             query: q.to_string(),
-            rows: ordered
-                .iter()
-                .map(|id| query::type_candidate_row(id, query::candidate_def(index, id)))
+            rows: marked()
+                .map(|(id, stale)| {
+                    let d = query::candidate_def(index, id);
+                    marked_row(query::type_candidate_row(id, d), stale)
+                })
                 .collect(),
-            objects: ordered
-                .iter()
-                .map(|id| type_candidate_object(index, id))
+            objects: marked()
+                .map(|(id, stale)| type_candidate_object(index, id, stale))
                 .collect(),
             picked: ordered.into_iter().map(query::PickedSeed::Type).collect(),
         }
     }
+}
+
+// Which candidate files changed since the map. A `--pick <n>` answer prints no
+// candidate row, so it compares no file for one.
+fn changed_files<'a>(
+    index: &query::GraphIndex,
+    files: impl Iterator<Item = &'a str>,
+    pick: Pick,
+    cache: &mut query::LineCache,
+) -> Vec<bool> {
+    files
+        .map(|file| pick == Pick::All && cache.place_changed(&index.root, file))
+        .collect()
 }
 
 /// Answer `pick` against the candidates an ambiguous seed produced.
@@ -123,17 +159,17 @@ pub(crate) fn narrow<F>(
     pick: Pick,
     json: bool,
     usage: &'static str,
-    answer_for: F,
+    mut answer_for: F,
 ) -> Result<SectionAnswer, (i32, String)>
 where
-    F: Fn(&query::PickedSeed) -> SectionAnswer,
+    F: FnMut(&query::PickedSeed) -> SectionAnswer,
 {
     match pick {
         Pick::Nth(n) => match candidates.picked.get(n - 1) {
             Some(picked) => Ok(answer_for(picked)),
             None => Err((EXIT_USAGE, usage.to_string())),
         },
-        Pick::All => Ok(all_sections(&candidates, json, &answer_for)),
+        Pick::All => Ok(all_sections(&candidates, json, answer_for)),
     }
 }
 
@@ -143,9 +179,9 @@ where
 // stderr note describe the answer as a whole. The row count is the sum of the
 // sections', and the suggestions are their union, by the same merge the
 // bare-member wrapper uses.
-fn all_sections<F>(candidates: &Candidates, json: bool, answer_for: &F) -> SectionAnswer
+fn all_sections<F>(candidates: &Candidates, json: bool, answer_for: F) -> SectionAnswer
 where
-    F: Fn(&query::PickedSeed) -> SectionAnswer,
+    F: FnMut(&query::PickedSeed) -> SectionAnswer,
 {
     let answers: Vec<SectionAnswer> = candidates.picked.iter().map(answer_for).collect();
     let outcome = if answers.iter().any(|a| a.outcome == query::Outcome::Hit) {

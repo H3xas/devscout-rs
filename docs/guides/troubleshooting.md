@@ -5,7 +5,9 @@
 Re-run `devscout map .` after edits; it re-parses only what changed and leaves the graph alone
 when nothing moved (`... 0 new, 0 removed ...; graph unchanged`). If the index falls behind
 `HEAD`, queries print a staleness warning on stderr rather than silently answering from stale
-data. Nothing watches the filesystem for you; see [Freshness](../concepts.md#freshness).
+data. When files changed, a text answer also says `index is stale: N files changed since map`, and
+each row of a changed file shows `(file changed since map)` at its recorded line. Nothing watches
+the filesystem for you; see [Freshness](../concepts.md#freshness).
 
 ## A query answers zero hits
 

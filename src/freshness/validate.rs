@@ -116,17 +116,32 @@ impl Begin {
     /// Runs the validation, once per invocation.
     #[must_use]
     pub fn finish(&self) -> Validation {
-        self.finish_with_graph(|| crate::graph::read_graph_observed(&self.root).1)
+        self.finish_with(
+            || crate::graph::read_graph_observed(&self.root).1,
+            || {
+                let manifest = crate::manifest::read_manifest(&self.root).ok().flatten();
+                manifest.is_some_and(|value| crate::manifest::has_current_paths(&value))
+            },
+            &mut BTreeSet::new(),
+        )
     }
 
-    pub(crate) fn finish_with_graph(&self, graph: impl FnOnce() -> GraphEvidence) -> Validation {
+    /// [`Begin::finish`] over the graph and the manifest that the call has
+    /// already read. `manifest_current` says whether that manifest is usable.
+    /// `changed` receives the files that a stale verdict counts.
+    pub(crate) fn finish_with(
+        &self,
+        graph: impl FnOnce() -> GraphEvidence,
+        manifest_current: impl FnOnce() -> bool,
+        changed: &mut BTreeSet<String>,
+    ) -> Validation {
         let id = repo_id(&self.root);
         let published = match self.certifiable_record(&id) {
             Ok(record) => record,
             Err(validation) => return validation,
         };
 
-        let result = self.validate_published(&published, &id, graph);
+        let result = self.validate_published(&published, &id, graph, manifest_current, changed);
         if self.observed_change() {
             return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id)));
         }
@@ -156,6 +171,8 @@ impl Begin {
         published: &Record,
         id: &str,
         graph: impl FnOnce() -> GraphEvidence,
+        manifest_current: impl FnOnce() -> bool,
+        changed: &mut BTreeSet<String>,
     ) -> Validation {
         let root = self.root.as_path();
         if self.graph_identity != published.artifacts.graph
@@ -192,21 +209,15 @@ impl Begin {
         {
             return unknown(UnknownReason::IndexChanged, Some(index_changed_line(id)));
         }
-        if !graph.admitted
-            || graph.identity.is_none()
-            || !crate::manifest::read_manifest(root)
-                .ok()
-                .flatten()
-                .as_ref()
-                .is_some_and(crate::manifest::has_current_paths)
-        {
+        if !graph.admitted || graph.identity.is_none() || !manifest_current() {
             return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
         }
 
-        let changed_files = match changed_candidates(root, published, &candidates, &digests) {
-            Ok(count) => count,
+        match changed_candidates(root, published, &candidates, &digests) {
+            Ok(files) => *changed = files,
             Err(validation) => return validation,
-        };
+        }
+        let changed_files = changed.len();
 
         let indexed_head = published.indexed_head.clone().unwrap_or_default();
         if published.indexed_head.as_deref() == Some(head.as_str()) && changed_files == 0 {
@@ -326,14 +337,14 @@ impl Begin {
     }
 }
 
-// How many candidates differ from the bytes the record certifies, inside the
+// The candidates that differ from the bytes the record certifies, inside the
 // byte cap.
 fn changed_candidates(
     root: &Path,
     published: &Record,
     candidates: &BTreeSet<String>,
     digests: &DigestTable,
-) -> Result<usize, Validation> {
+) -> Result<BTreeSet<String>, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
         if recorded_digest(published, digests, candidate)
@@ -371,9 +382,10 @@ fn changed_candidates(
     }
 
     Ok(reads
-        .iter()
+        .into_iter()
         .filter(|read| differs(recorded_digest(published, digests, &read.path), read))
-        .count())
+        .map(|read| read.path)
+        .collect())
 }
 
 // Whether a candidate's bytes now differ from what the record holds for it.
@@ -465,7 +477,7 @@ fn read_candidate(root: &Path, rel: &str, missing: bool) -> CandidateRead {
         };
     };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
-    match fs::read(&path) {
+    match crate::repo_path::read_regular(&path) {
         Ok(bytes) => CandidateRead {
             path: rel.to_string(),
             bytes: Some(bytes.len() as u64),
