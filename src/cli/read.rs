@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject};
 use crate::query;
 use crate::render;
 use crate::usage::READ_USAGE;
@@ -130,7 +130,7 @@ fn read_answer(
         query::ReadResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::ReadResult::Ambiguous(ids) => {
             let count = ids.len();

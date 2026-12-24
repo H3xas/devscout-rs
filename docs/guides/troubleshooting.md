@@ -43,6 +43,9 @@ advises a text-search fallback (`rg` or `grep`) rather than rephrasing. When the
 the answer is simply empty, the outcome is `zero-hit`; [Outcomes](../concepts.md#outcomes) tells
 the cases apart.
 
+An empty answer does not mean that the symbol is unused. Its `index coverage:` line lists the uses
+that the index does not record, such as a C# call on a cast. Search the text for those.
+
 A name in a language or construct the index does not record cannot be found either:
 [Limitations](../limitations.md) lists what is not indexed or not resolved.
 

@@ -363,13 +363,13 @@ A text or `--compact` answer to `refs`, `read`, `tests` and `impact`, and a text
 next: devscout tests Widgetworks.Catalog.InMemoryCatalogStore | devscout impact InMemoryCatalogStore.cs
 ```
 
-When the last `map` left something out, an answer can carry one more line, directly before `next:`:
+When the last `map` left something out, or when a resolved answer has no row, an answer can carry one more line, directly before `next:`:
 
 ```text
 index coverage: only src; not read: 12 .cshtml, 3 .vb
 ```
 
-`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. `not indexed` lists the uses that the index does not record, on a resolved answer without a row about a C#, Rust, TypeScript or JavaScript symbol. The exit code does not change. Under `--json`, [`indexCoverage`](json-output.md#indexcoverage) holds the facts of `only`, `not read` and `skipped` on every answer, also where the text line does not show them. It names at most 20 skipped files beside their full count, and it is absent when there is nothing to state. A file that Git ignores is in no count.
 
 The `next:` line is written to be pasted, so an argument a shell would read as its own — a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved against the verb it names before it was printed, so each command on the line runs as it stands. An answer with nothing left to suggest omits the line entirely. Under `--json` the same suggestions arrive as a `next` array of argv arrays, without the binary name; see [JSON output](json-output.md#next).
 

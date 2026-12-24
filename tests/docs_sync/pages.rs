@@ -175,7 +175,9 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
                       `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
                       any `init`, with or without `--no-map`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
-                      `export` run that finished its work.",
+                      `export` run that finished its work. Also an answer without a row: `refs` \
+                      and `read` about a C# type, an enum member or a Rust item, `read` about a \
+                      TypeScript declaration, and every resolved `tests` answer.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
@@ -213,9 +215,11 @@ pub const EXIT_CODES: &[ExitRow] = &[
         value: devscout_rs::exit::EXIT_NO_RESULT as i64,
         meaning: "The search ran and the answer is empty: the index was read, and it holds either \
                   no row for the name or no such name. Neither success nor failure.",
-        produced_by: "`refs`, `read`, `impact`, `tests` and `find`, when the index was searched \
-                      and no row matched, also for a seed that the graph does not hold; and `at`, \
-                      when no declaration holds the line.",
+        produced_by: "`find`, `refs`, `read`, `impact` and `tests`, when nothing matches the \
+                      seed; `impact`, when the seed reaches no other file, also for a C# type or \
+                      a Rust item; `refs` and `read` about a C# member that is not an enum member, \
+                      and `refs` about a TypeScript declaration, when the answer holds no row; and \
+                      `at`, when no declaration holds the line.",
     },
 ];
 
@@ -766,13 +770,13 @@ A C# file whose syntax tree is more than 4,000 levels deep is skipped, and the o
     );
     page.push_str("```\n\n");
     page.push_str(
-        r#"When the last `map` left something out, an answer can carry one more line, directly before `next:`:
+        r#"When the last `map` left something out, or when a resolved answer has no row, an answer can carry one more line, directly before `next:`:
 
 ```text
 index coverage: only src; not read: 12 .cshtml, 3 .vb
 ```
 
-`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. `not indexed` lists the uses that the index does not record, on a resolved answer without a row about a C#, Rust, TypeScript or JavaScript symbol. The exit code does not change. Under `--json`, [`indexCoverage`](json-output.md#indexcoverage) holds the facts of `only`, `not read` and `skipped` on every answer, also where the text line does not show them. It names at most 20 skipped files beside their full count, and it is absent when there is nothing to state. A file that Git ignores is in no count.
 
 "#,
     );

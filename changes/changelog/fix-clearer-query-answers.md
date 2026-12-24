@@ -15,6 +15,9 @@
 - Rust library: `DefSite`, `ReadSpan`, `InboundRow`, `OutboundRow` and `ImportRow` have a new public
   field, `stale`. Code that builds one of them must set it. `GraphIndex` has a private field, so
   only `load_graph_index` and `load_graph_index_with` can build one.
+- An empty `refs`, `read`, `tests` or `impact` answer about a C#, Rust, TypeScript or JavaScript
+  symbol lists the uses that the index does not record, such as a C# call on a cast.
+  `--json` carries them in `indexCoverage.unindexedCallShapes`. No exit code changes for this.
 
 ### Fixed
 
@@ -26,4 +29,8 @@
 - A query in a submodule or nested repository that the outer index answers names both folders and
   `devscout init`, instead of advice that could not help.
 - `map` and `init` show Git's own text when Git refuses the folder, and name the path when they
-  cannot write.
+  cannot write ([Troubleshooting](docs/guides/troubleshooting.md#map-or-init-fails)).
+- The agent guide and the exit-code page give the codes that the binary returns. An unknown name is
+  3. An empty `impact` is 3, also for a C# type or a Rust item, and an empty `tests` is 0.
+- An empty `refs` or `read` is 0 for a C# type, a C# enum member or a Rust item, and 3 for any other
+  C# member. For a TypeScript declaration, an empty `refs` is 3 and an empty `read` is 0.

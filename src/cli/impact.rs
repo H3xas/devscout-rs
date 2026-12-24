@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject, SymbolKind};
 use crate::query;
 use crate::render;
 use crate::usage::IMPACT_USAGE;
@@ -18,6 +18,7 @@ use super::answer::{
     with_next_trailer,
 };
 use super::args::{index_options, output_flags, parse_int_js, parse_pick, Pick};
+use super::coverage::{named_kind, picked_kind};
 use super::root::{repo_relative_arg, require_graph, require_repo_for_path};
 use super::sections::{self, SectionAnswer};
 use super::session::{self, begin_validation};
@@ -174,58 +175,38 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
         iface_max_fanin,
         hub_max_indegree,
     );
-    let answer = match (pick, build) {
-        (Some(pick), query::ImpactResult::MemberAmbiguous(candidates)) => {
-            let picked = sections::narrow(
-                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
-                pick,
-                json,
-                IMPACT_USAGE,
-                |picked| {
-                    impact_candidate_out(
-                        &index,
-                        &root,
-                        q,
-                        picked,
-                        flags,
-                        hops,
-                        iface_max_fanin,
-                        hub_max_indegree,
-                        &mut cache,
-                    )
-                },
-            );
-            match picked {
-                Ok(a) => a,
-                Err(e) => return e,
-            }
+    let candidates = match (pick, &build) {
+        (Some(pick), query::ImpactResult::MemberAmbiguous(found)) => {
+            let found = sections::Candidates::from_members(q, &index, found, pick, &mut cache);
+            Some((pick, found))
         }
         (Some(pick), query::ImpactResult::Ambiguous { ids, .. }) => {
-            let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
-                pick,
-                json,
-                IMPACT_USAGE,
-                |picked| {
-                    impact_candidate_out(
-                        &index,
-                        &root,
-                        q,
-                        picked,
-                        flags,
-                        hops,
-                        iface_max_fanin,
-                        hub_max_indegree,
-                        &mut cache,
-                    )
-                },
-            );
-            match picked {
-                Ok(a) => a,
-                Err(e) => return e,
-            }
+            let found = sections::Candidates::from_types(q, &index, ids, pick, &mut cache);
+            Some((pick, found))
         }
-        (_, result) => impact_answer(&index, &root, q, result, flags, &mut cache),
+        _ => None,
+    };
+    let answer = if let Some((pick, candidates)) = candidates {
+        let picked = sections::narrow(candidates, pick, json, IMPACT_USAGE, |picked| {
+            impact_candidate_out(
+                &index,
+                &root,
+                q,
+                picked,
+                flags,
+                hops,
+                iface_max_fanin,
+                hub_max_indegree,
+                &mut cache,
+            )
+        });
+        match picked {
+            Ok(a) => a,
+            Err(e) => return e,
+        }
+    } else {
+        let kind = named_kind(&index, q);
+        impact_answer(&index, &root, q, kind, build, flags, &mut cache)
     };
     session::settle(&root, &cache);
     finish_query(&root, "impact", q, start, json, &index.coverage, answer)
@@ -258,7 +239,15 @@ fn impact_candidate_out(
         iface_max_fanin,
         hub_max_indegree,
     );
-    impact_answer(index, root, q, model, flags, cache)
+    impact_answer(
+        index,
+        root,
+        q,
+        picked_kind(index, picked),
+        model,
+        flags,
+        cache,
+    )
 }
 
 /// The rendering AND telemetry facts for an `impact` answer.
@@ -266,6 +255,7 @@ fn impact_answer(
     index: &query::GraphIndex,
     root: &Path,
     q: &str,
+    kind: SymbolKind,
     result: query::ImpactResult,
     flags: ImpactFlags,
     cache: &mut query::LineCache,
@@ -282,7 +272,7 @@ fn impact_answer(
                 ),
             );
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::ImpactResult::Ambiguous { ids, .. } => {
             let count = ids.len();
@@ -298,7 +288,7 @@ fn impact_answer(
             let format = query::Format::of(flags.json, flags.compact);
             let next = query::impact_next(index, &model);
             session::compare_shown(root, cache, format, &model.shown_files(format), &next);
-            resolved_out(root, q, &model, next, flags)
+            resolved_out(root, q, kind, &model, next, flags)
         }
     }
 }
@@ -309,6 +299,7 @@ fn impact_answer(
 fn resolved_out(
     root: &Path,
     q: &str,
+    kind: SymbolKind,
     model: &query::ImpactModel,
     next: Vec<query::NextArgv>,
     flags: ImpactFlags,
@@ -347,11 +338,12 @@ fn resolved_out(
     // unresolved one -- empty -- and gets the same signal.
     let imported_count = imported.as_ref().map_or(0, |(s, _)| s.rows.len());
     let count = model.rows.len() + imported_count;
-    if count == 0 {
-        let seed = model.seed_files.first().map(String::as_str);
-        SectionAnswer::new(EXIT_NO_RESULT, out, query::Outcome::ZeroHit, 0, next)
-            .with_subject(Subject::of(0, seed))
+    let (code, outcome) = if count == 0 {
+        (EXIT_NO_RESULT, query::Outcome::ZeroHit)
     } else {
-        SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
-    }
+        (EXIT_OK, query::Outcome::Hit)
+    };
+    let seed = model.seed_files.first().map(String::as_str);
+    SectionAnswer::new(code, out, outcome, count, next)
+        .with_subject(Subject::of(count, Seed::Declared(seed, kind)))
 }

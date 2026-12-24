@@ -121,6 +121,7 @@ pub use impact::{
     ImpactRow, ImpactWalkResult, KindLines, SeedKind, VisitedEntry, DEFAULT_HOPS,
     DEFAULT_IFACE_MAX_FANIN,
 };
+pub(crate) use impact_seed::declaration_named;
 pub use impact_seed::{looks_like_file_path, resolve_impact_seed, SeedResolution};
 pub use imported::{build_imported_section, ImportedRow, ImportedSection};
 pub(crate) use index::load_graph_index_from;

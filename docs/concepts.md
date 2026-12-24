@@ -109,7 +109,9 @@ top-level **outcome**: `hit`, `zero-hit`, `ambiguous`, or `fallback-advised` (no
 carries the seed at all, and the zero-hit note on stderr advises a text-search fallback instead).
 `zero-hit` means the seed resolved and the answer is empty: `impact`'s empty blast radius, or a
 `refs`/`read` member declared by exactly one type with nothing referencing it; `tests` with no rows
-still answers `hit`. Every hit row also carries a `why` naming the rule or tier that produced it.
+still answers `hit`, and so does `refs` or `read` on a C# type or a Rust item. An answer without a
+row names the uses that the index does not record, because zero rows never prove that a symbol is
+unused ([`indexCoverage`](reference/json-output.md#indexcoverage)). Every hit row also carries a `why` naming the rule or tier that produced it.
 See [JSON output](reference/json-output.md) for the full contract, the `why` vocabulary, and a
 worked example per verb.
 

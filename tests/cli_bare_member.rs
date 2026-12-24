@@ -170,6 +170,7 @@ fn a_member_no_edge_line_names_keeps_its_exit_code_and_resolves_to_an_empty_list
          \x20 inherits (0):\n\
          \x20 uses-type (0):\n\
          \x20 uses-member (0):\n\
+         index coverage: not indexed: a use without a receiver, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value; an empty answer does not mean that the symbol is unused\n\
          next: devscout tests App.Books.Ledger.Reconcile | devscout impact src/Ledger.cs\n"
         );
     })

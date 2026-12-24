@@ -98,6 +98,13 @@ pub struct TestsModel {
     pub name_hint: Vec<NameHintRow>,
 }
 
+impl TestsModel {
+    /// The rows of both sections. A file name hint is not a row.
+    pub(crate) fn row_total(&self) -> usize {
+        self.rows.len() + self.bus.total
+    }
+}
+
 /// The outcome of a `tests` query: resolved, ambiguous, or not found.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TestsResult {

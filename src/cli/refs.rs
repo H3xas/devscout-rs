@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject, SymbolKind};
 use crate::query;
 use crate::render;
 use crate::usage::REFS_USAGE;
@@ -27,7 +27,11 @@ use super::session::{self, begin_validation};
 // out of the rendered answer. The TS tables count too, so a TypeScript answer
 // never reports zero rows beside a non-empty table.
 pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
-    let mut n = inbound_row_count(model);
+    let mut n = model.inbound.inherits.rows.len()
+        + model.inbound.uses_type.rows.len()
+        + model.inbound.uses_member.rows.len()
+        + ts_row_count(&model.inbound.ts)
+        + model.possible_caller_counts().1;
     if let Some(ob) = &model.outbound {
         n += ob.inherits.rows.len()
             + ob.uses_type.rows.len()
@@ -38,21 +42,16 @@ pub(crate) fn refs_model_row_count(model: &query::RefsModel) -> usize {
     n
 }
 
-fn inbound_row_count(model: &query::RefsModel) -> usize {
-    model.inbound.inherits.rows.len()
-        + model.inbound.uses_type.rows.len()
-        + model.inbound.uses_member.rows.len()
-        + ts_row_count(&model.inbound.ts)
-        + model.possible_caller_counts().1
-}
-
-/// Whether anything reaches the symbols of `models`, for the note on what the
-/// index leaves out. Outbound rows say nothing about callers.
+/// Whether an answer of `models` has a row, for the note on what the index
+/// leaves out.
 pub(crate) fn refs_subject(models: &[query::RefsModel]) -> Subject {
     let declared = models.first().and_then(|model| model.sites.first());
+    let kind = models.first().map_or(SymbolKind::Any, |model| {
+        SymbolKind::of_declaration(&model.kind)
+    });
     Subject::of(
-        models.iter().map(inbound_row_count).sum(),
-        declared.map(|site| site.file.as_str()),
+        models.iter().map(query::RefsModel::row_total).sum(),
+        Seed::Declared(declared.map(|site| site.file.as_str()), kind),
     )
 }
 
@@ -261,7 +260,7 @@ fn refs_answer(
             let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             let out = qualify(index, q, &[], out, json);
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::RefsResult::Ambiguous(ids) => {
             let count = ids.len();

@@ -54,10 +54,10 @@ enum so no caller can spell a fifth one into existence:
 
 | `outcome` | Meaning |
 | --- | --- |
-| `hit` | The seed resolved (a type, a member, or a file) and the answer is the ordinary shape a caller reads. |
+| `hit` | The seed resolved (a type, a member, or a file) and the answer is the ordinary shape a caller reads. It can hold no row: `refs` and `read` on a C# type, an enum member or a Rust item, `read` on a TypeScript declaration, and every resolved `tests` answer keep `hit` and exit code 0 then. |
 | `zero-hit` | The seed resolved but the answer itself is empty: `impact`'s "resolved seed, zero affected rows" case, or `refs`/`read` on a member declared by exactly one type with nothing referencing it -- `read`'s answer there is `refs`' own inbound list, so the two are byte-identical on stdout. Exit code 3; `impact` adds its zero-hit note on stderr, `refs`/`read` leave stderr empty. |
 | `ambiguous` | The seed named more than one candidate (a type, or a member across more than one declaring type) and nothing was guessed between them. |
-| `fallback-advised` | Nothing in the graph carries the seed at all; the caller's zero-hit note advises a text-search fallback. |
+| `fallback-advised` | Nothing in the graph carries the seed at all; the caller's zero-hit note advises a text-search fallback. Exit code 3. |
 
 ## `next`
 
@@ -602,8 +602,9 @@ move.
 ## `indexCoverage`
 
 `refs`, `read`, `impact` and `tests` append `indexCoverage` after `freshness` when the last `map`
-left something out. It states facts of the index, so it is present on every outcome, also beside
-rows, and absent when there is nothing to state.
+left something out, or when a resolved answer holds no row. What `map` left out is a fact of the
+index, so it is present on every outcome, also beside rows. The key is absent when there is nothing
+to state.
 
 ```json
 "indexCoverage": {
@@ -618,9 +619,12 @@ rows, and absent when there is nothing to state.
 | `unreadFiles` | File type to count: files that can call C# code and that `map` does not read. |
 | `skippedFiles` | C# files that `map` skipped because they are nested too deeply, at most 20 paths. |
 | `skippedFileCount` | How many files were skipped in all. Present with `skippedFiles`. |
+| `unindexedCallShapes` | Uses of the symbol that the index does not record, only on a resolved answer without a row about C#, Rust, TypeScript or JavaScript. The list depends on whether the answer is about a type or a member. `tests` and `impact` answer a member as its declaring type, so a member or a file gets both lists there. |
 
-Each key is present only when it is not empty. The text formats print the same facts as one line,
-`index coverage: …`, before the `next:` line; see [the command reference](cli.md#output-formats).
+Each key is present only when it is not empty. The text formats print one line, `index coverage: …`,
+before the `next:` line. It leaves out `unreadFiles` and `skippedFiles` where they do not matter: it
+shows `unreadFiles` only when a C# symbol has no row or nothing matches the name, and `skippedFiles`
+only on an answer without a row; see [the command reference](cli.md#output-formats).
 The key changes no exit code and no `outcome`.
 
 ## `occurrenceIndex`

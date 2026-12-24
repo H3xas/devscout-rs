@@ -279,9 +279,9 @@ fn rows_after_edit_ac_4_answer_line() {
             let lines: Vec<&str> = text.lines().collect();
             let at = lines.iter().position(|line| *line == LINE);
             let at = at.unwrap_or_else(|| panic!("{args:?}: {text}"));
+            let mut after = lines[at + 1..].iter();
             assert!(
-                at == lines.len() - 1
-                    || at == lines.len() - 2 && lines[at + 1].starts_with("next: "),
+                after.all(|l| l.starts_with("index coverage: ") || l.starts_with("next: ")),
                 "{args:?}: {text}"
             );
         }

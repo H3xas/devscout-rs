@@ -8,7 +8,7 @@ use std::time::Instant;
 use crate::content_key::ContentKeys;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
-use crate::index_coverage::{IndexCoverage, Subject};
+use crate::index_coverage::{IndexCoverage, Seed, Subject};
 use crate::manifest;
 use crate::printable::{inline, source_line};
 use crate::query;
@@ -164,14 +164,15 @@ fn find_result_out(
     r: manifest::FindResult,
     mut changed: impl FnMut(&str) -> bool,
 ) -> SectionAnswer {
-    if r.hits.is_empty() && decl_lines.is_empty() {
+    let subject = Subject::of(decl_lines.len() + r.hits.len(), Seed::Unknown);
+    if subject == Subject::Unresolved {
         let out = format!(
             "no matches for \"{}\" (run 'devscout map' if manifest is missing)",
             inline(query_str)
         );
         let outcome = query::Outcome::FallbackAdvised;
         return SectionAnswer::new(EXIT_NO_RESULT, out, outcome, 0, Vec::new())
-            .with_subject(Subject::Unresolved);
+            .with_subject(subject);
     }
     let cap = if r.fallback {
         FIND_FALLBACK_CAP

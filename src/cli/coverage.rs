@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{Seed, Subject, SymbolKind};
 use crate::query;
 use crate::render;
 use crate::usage::TESTS_USAGE;
@@ -78,7 +78,15 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
                 Err(e) => return e,
             }
         }
-        (_, result) => tests_answer(&index, q, json, compact, result, &mut cache),
+        (_, result) => tests_answer(
+            &index,
+            q,
+            json,
+            compact,
+            named_kind(&index, q),
+            result,
+            &mut cache,
+        ),
     };
     session::settle(&root, &cache);
     finish_query(&root, "tests", q, start, json, &index.coverage, answer)
@@ -96,7 +104,31 @@ fn tests_candidate_out(
     cache: &mut query::LineCache,
 ) -> SectionAnswer {
     let result = query::pick_tests(index, picked);
-    tests_answer(index, q, json, compact, result, cache)
+    tests_answer(
+        index,
+        q,
+        json,
+        compact,
+        picked_kind(index, picked),
+        result,
+        cache,
+    )
+}
+
+/// Whether `seed` names a type or a function, for a verb that answers a member
+/// as its declaring type.
+pub(crate) fn named_kind(index: &query::GraphIndex, seed: &str) -> SymbolKind {
+    query::declaration_named(index, seed).map_or(SymbolKind::Any, |declared| {
+        SymbolKind::of_declaration(&declared.kind)
+    })
+}
+
+/// [`named_kind`] of a `--pick` candidate.
+pub(crate) fn picked_kind(index: &query::GraphIndex, picked: &query::PickedSeed) -> SymbolKind {
+    match picked {
+        query::PickedSeed::Type(id) => named_kind(index, id),
+        query::PickedSeed::Member(_) => SymbolKind::Any,
+    }
 }
 
 // The rendering AND telemetry facts for a `tests` answer.
@@ -105,6 +137,7 @@ fn tests_answer(
     q: &str,
     json: bool,
     compact: bool,
+    kind: SymbolKind,
     result: query::TestsResult,
     cache: &mut query::LineCache,
 ) -> SectionAnswer {
@@ -112,7 +145,7 @@ fn tests_answer(
         query::TestsResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
-                .with_subject(Subject::Unresolved)
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::TestsResult::Ambiguous(ids) => {
             let count = ids.len();
@@ -138,8 +171,9 @@ fn tests_answer(
                 with_next_trailer(render::render_tests_text(&model), &next)
             };
             let declared = model.def_files.first().map(String::as_str);
-            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
-                .with_subject(Subject::of(count, declared))
+            SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next).with_subject(
+                Subject::of(model.row_total(), Seed::Declared(declared, kind)),
+            )
         }
     }
 }

@@ -47,10 +47,17 @@ lists the words.
 
 The answer names one of four outcomes:
 
-- `hit` (exit 0): the seed resolved and the answer holds rows.
+- `hit` (exit 0): the seed resolved. The answer can still be empty: `refs` and `read` about a C# type,
+  a C# enum member or a Rust item, `read` about a TypeScript declaration, and every `tests` answer.
+  Read the count line.
 - `zero-hit` (exit 3): the seed resolved but the answer is empty. This is an answer, not a failure.
+  An empty `impact` always gives it, also for a C# type or a Rust item.
 - `ambiguous` (exit 1): one name has several candidates and nothing was guessed between them.
 - `fallback-advised` (exit 3): nothing in the graph carries the seed. Go to text search.
+
+Zero rows never prove that a symbol is unused. An empty answer about a C#, Rust, TypeScript or
+JavaScript symbol says so, and its `index coverage:` line, or `unindexedCallShapes` under `--json`,
+lists the uses that the index does not record. Search the text for those.
 
 The [outcome section](reference/json-output.md#outcome) defines each word, and the
 [exit code reference](reference/exit-codes.md) lists every status a verb returns.

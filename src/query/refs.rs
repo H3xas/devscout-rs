@@ -52,6 +52,35 @@ pub struct RefsModel {
 }
 
 impl RefsModel {
+    /// The rows of every section, before any cap: both directions, the possible
+    /// callers through an interface, the bus hops and the ambiguous references.
+    pub(crate) fn row_total(&self) -> usize {
+        super::inbound_reference_counts(&self.inbound).0
+            + self.outbound_total()
+            + self.possible_caller_counts().0
+            + self.bus.total
+            + self.ambiguous.inbound.total
+            + self.ambiguous.outbound.total
+    }
+
+    /// The rows of the outbound tables, before any cap.
+    pub(super) fn outbound_total(&self) -> usize {
+        self.outbound.as_ref().map_or(0, |tables| {
+            tables.inherits.total
+                + tables.uses_type.total
+                + tables.uses_member.total
+                + tables.implements.total
+                + tables.overrides.total
+                + tables.imports.total
+                + tables
+                    .ts
+                    .named()
+                    .iter()
+                    .map(|(_, t)| t.total)
+                    .sum::<usize>()
+        })
+    }
+
     /// Total, shown and dropped possible caller occurrences across interface groups.
     pub fn possible_caller_counts(&self) -> (usize, usize, usize) {
         self.interface_callers

@@ -206,7 +206,12 @@ fn freshness_cause_ac_6_shared_query_controls() {
             if verb != "find" {
                 assert_eq!(freshness_of(&fresh), json!({"state":"fresh"}));
                 let text = String::from_utf8_lossy(&fresh.stdout);
-                assert!(text.trim().ends_with("\"fresh\"}}"), "{text}");
+                let last = if verb == "tests" {
+                    "]}}"
+                } else {
+                    "\"fresh\"}}"
+                };
+                assert!(text.trim().ends_with(last), "{verb}: {text}");
             }
             f.write(BASELINE[1].0, &format!("{}\n", BASELINE[1].1));
             let stale = f.run(&args);

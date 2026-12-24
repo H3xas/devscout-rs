@@ -12,10 +12,10 @@
 // from.
 
 use crate::exit::{EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
-use crate::index_coverage::Subject;
+use crate::index_coverage::{self, IndexCoverage, Subject};
 use crate::query;
 
-use super::answer::{marked_row, member_candidate_object, type_candidate_object};
+use super::answer::{append_key, marked_row, member_candidate_object, type_candidate_object};
 use super::args::Pick;
 
 /// One candidate's rendered answer, before `finish_query` splices freshness
@@ -182,11 +182,15 @@ where
 // stderr note describe the answer as a whole. The row count is the sum of the
 // sections', and the suggestions are their union, by the same merge the
 // bare-member wrapper uses.
-fn all_sections<F>(candidates: &Candidates, json: bool, answer_for: F) -> SectionAnswer
+fn all_sections<F>(candidates: &Candidates, json: bool, mut answer_for: F) -> SectionAnswer
 where
     F: FnMut(&query::PickedSeed) -> SectionAnswer,
 {
-    let answers: Vec<SectionAnswer> = candidates.picked.iter().map(answer_for).collect();
+    let answers: Vec<SectionAnswer> = candidates
+        .picked
+        .iter()
+        .map(|picked| with_own_shapes(answer_for(picked), json))
+        .collect();
     let outcome = if answers.iter().any(|a| a.outcome == query::Outcome::Hit) {
         query::Outcome::Hit
     } else {
@@ -217,15 +221,26 @@ where
     } else {
         out
     };
-    // One empty section is enough for the note, which the wrapper states once.
-    let subject = answers
-        .iter()
-        .map(|a| a.subject)
-        .find(|subject| *subject != Subject::Rows)
-        .unwrap_or(Subject::Rows);
+    // One empty section is enough for the note on what `map` left out, which
+    // the wrapper states once.
+    let subject = Subject::of_sections(answers.iter().map(|a| &a.subject));
     SectionAnswer::new(code, out, outcome, count, next)
         .with_reference_coverage(answers.iter().any(|a| a.reference_coverage_partial))
         .with_subject(subject)
+}
+
+// The call shapes depend on the candidate, so they belong to its section.
+fn with_own_shapes(mut answer: SectionAnswer, json: bool) -> SectionAnswer {
+    let whole = IndexCoverage::default();
+    if json {
+        if let Some(note) = index_coverage::json_value(&whole, &answer.subject) {
+            answer.out = append_key(&answer.out, "indexCoverage", &note);
+        }
+    } else {
+        let note = index_coverage::text_line(&whole, &answer.subject);
+        answer.out = index_coverage::with_text_note(answer.out, note);
+    }
+    answer
 }
 
 // The section bodies, each under its own label line and separated by one

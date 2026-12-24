@@ -291,7 +291,7 @@ pub(crate) fn with_next_trailer(out: String, next: &[Vec<String>]) -> String {
 // do not have today. Safe because every `--json` answer this crate renders
 // is exactly one top-level object (`J::Obj(...).to_json_string()`), which
 // always ends in exactly one `}` and never in trailing whitespace.
-fn append_key(out: &str, key: &str, value: &J) -> String {
+pub(super) fn append_key(out: &str, key: &str, value: &J) -> String {
     debug_assert!(
         out.ends_with('}'),
         "a --json answer must be exactly one top-level object: {out}"
@@ -342,12 +342,12 @@ pub(crate) fn finish_query(
         .state;
     if json {
         out = append_key(&out, "freshness", &freshness_json(&state));
-        if let Some(note) = index_coverage::json_value(coverage, answer.subject) {
+        if let Some(note) = index_coverage::json_value(coverage, &answer.subject) {
             out = append_key(&out, "indexCoverage", &note);
         }
     } else {
         out = index_coverage::with_text_note(out, stale_note(&state));
-        let note = index_coverage::text_line(coverage, answer.subject);
+        let note = index_coverage::text_line(coverage, &answer.subject);
         out = index_coverage::with_text_note(out, note);
     }
     telemetry::record(
