@@ -5,6 +5,7 @@ use std::rc::Rc;
 use tree_sitter::Node;
 
 use super::member_scope::MemberTable;
+use super::own_member_calls::BoundNames;
 use super::receivers::{collect_member_facts, collect_type_facts, FactTable};
 use super::refs::{member_qualifier_info, type_parameter_names};
 use super::text::{declared_name, semantic_named_children as named_children, text};
@@ -49,6 +50,11 @@ pub(super) struct Scope<'a> {
     /// scan is a second traversal of the member's subtree. Laziness is
     /// invisible in the output -- the same table, only built on demand.
     member_facts: OnceCell<Option<MemberTable>>,
+    /// What the enclosing type's own fields and events bind, shared by every
+    /// member scope under it.
+    type_names: Rc<BoundNames<'a>>,
+    /// What this scope's own member binds; empty at type-body level.
+    member_names: BoundNames<'a>,
 }
 
 impl<'a> Scope<'a> {
@@ -59,6 +65,8 @@ impl<'a> Scope<'a> {
             type_name: None,
             node: None,
             member_facts: OnceCell::new(),
+            type_names: Rc::new(BoundNames::of(None)),
+            member_names: BoundNames::of(None),
         }
     }
 
@@ -71,6 +79,8 @@ impl<'a> Scope<'a> {
             type_name: if name.is_empty() { None } else { Some(name) },
             node: None,
             member_facts: OnceCell::new(),
+            type_names: Rc::new(BoundNames::of(Some(node))),
+            member_names: BoundNames::of(None),
         }
     }
 
@@ -81,6 +91,8 @@ impl<'a> Scope<'a> {
             type_name: self.type_name.clone(),
             node: Some(node),
             member_facts: OnceCell::new(),
+            type_names: Rc::clone(&self.type_names),
+            member_names: BoundNames::of(Some(node)),
         }
     }
 
@@ -142,6 +154,33 @@ impl<'a> Scope<'a> {
     // `None`.
     pub(super) fn name_is_claimed(&self, name: &str, src: &[u8]) -> bool {
         self.has_local_fact(name, src) || self.type_facts.contains_key(name)
+    }
+
+    // `true` when a call written `name(…)` cannot be proven to name a method:
+    // a local, a parameter, a local function, or a field or event of the
+    // enclosing type carries the name.
+    pub(super) fn binds_call_name(&self, name: &str, src: &[u8]) -> bool {
+        self.name_is_claimed(name, src)
+            || self.member_names.contains(name, src)
+            || self.type_names.contains(name, src)
+    }
+
+    // The receiver fact of the enclosing type itself, whose own type
+    // parameters are wildcards at every site inside it.
+    pub(super) fn enclosing_type_fact(&self, type_name: &str) -> Fact {
+        Fact {
+            type_name: type_name.to_string(),
+            qualified_type: None,
+            descriptor: None,
+            receiver_admissible: true,
+            args: (!self.type_params.is_empty())
+                .then(|| vec!["*".to_string(); self.type_params.len()]),
+            call: None,
+            awaited: false,
+            is_array: false,
+            nullable: false,
+            lambda: None,
+        }
     }
 }
 
@@ -235,24 +274,8 @@ pub(super) fn resolve_member_qualifier(
     // itself. Both keywords name the enclosing type whatever its own arity,
     // so neither ever carries a type-argument count.
     if kind == "this" || kind == "base" {
-        let receiver_args = if scope.type_params.is_empty() {
-            None
-        } else {
-            Some(vec!["*".to_string(); scope.type_params.len()])
-        };
         return Some(QualifierResolution {
-            receiver: Some(Fact {
-                type_name: qt.clone(),
-                qualified_type: None,
-                descriptor: None,
-                receiver_admissible: true,
-                args: receiver_args,
-                call: None,
-                awaited: false,
-                is_array: false,
-                nullable: false,
-                lambda: None,
-            }),
+            receiver: Some(scope.enclosing_type_fact(&qt)),
             text: qt,
             generic,
             arity: None,

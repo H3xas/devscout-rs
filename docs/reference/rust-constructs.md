@@ -4,8 +4,8 @@ Every Rust construct the extractor meets, with what `map` records for it. Each r
 a definition with a span, which `find` lists and `read` quotes. On top of the items, `map`
 resolves Rust paths through the module tree and `use` scope, with no type inference, and records
 the calls, type uses and trait implementations they name as edges of the kinds C# already uses,
-so `refs`, `impact` and `tests` answer on Rust code. Method calls are never typed by their
-receiver. The catalogue is pinned by [`fixtures/rust-definitions/`](../../fixtures/rust-definitions/)
+so `refs`, `impact` and `tests` answer on Rust code. A method call is never typed by its
+receiver, except a call on `self` in an `impl`. The catalogue is pinned by [`fixtures/rust-definitions/`](../../fixtures/rust-definitions/)
 with [`tests/cli_rust_definitions.rs`](../../tests/cli_rust_definitions.rs) and by
 [`fixtures/rust-edges/`](../../fixtures/rust-edges/) with
 [`tests/cli_rust_edges.rs`](../../tests/cli_rust_edges.rs), with the extractor's and resolver's own
@@ -205,7 +205,8 @@ so it never changes a C# or TypeScript answer.
 | `impl Trait for T` with a crate trait | type-level `implements` from the line of the trait path, and `uses-type` for `T` |
 | `impl std::fmt::Display for T` | `uses-type` for `T` only |
 | `use` declaration | none: it binds a name |
-| method call `x.f(…)`, field access | none: no receiver typing |
+| method call `self.f(…)` in an `impl`, with or without a turbofish | the edge `Self::f(…)` gives; none when the type's own `impl` blocks hold no `f`, in a trait body, in an `impl` for a generic parameter, and in a method that takes `self` in a wrapper (`self: Rc<Self>`). An `f` from `impl Trait for T` gives a guess when `Trait` is not known to be in scope at the call |
+| any other method call `x.f(…)`, field access | none: no receiver typing |
 | a function, const or static named outside callee position | none |
 | a macro invocation's name | none |
 | `Self` itself, a module segment | none |
@@ -271,8 +272,8 @@ and `test_def_count` counts the Rust tests. `ambiguous_count`, `ambiguous_pct`,
 
 ## Known gaps
 
-- **No receiver typing, trait dispatch, generics or macro expansion.** A method call gives no
-  edge, a call through a generic parameter or a trait object binds nothing, and a call a macro
+- **No receiver typing, trait dispatch, generics or macro expansion.** A method call on
+  anything but `self` gives no edge, a call through a generic parameter or a trait object binds nothing, and a call a macro
   generates is invisible.
 - **No `cfg` evaluation.** Every `cfg` branch is recorded (with `-N` suffixes where paths
   repeat) and resolved, and a path inside a `cfg`-disabled region binds like any other.

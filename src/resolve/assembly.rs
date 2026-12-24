@@ -11,9 +11,8 @@ use super::ladder::{
 };
 use super::levels::{extension_level_winner, namespace_prefixes};
 use super::members::{
-    base_member_declared, base_member_for_ref, declares_here_for_ref, extension_closure_key,
-    inherited_member_declared, member_shape, member_vouched, typed_receiver_base_member,
-    typed_receiver_precise_target,
+    base_member_declared, declares_here_for_ref, extension_closure_key, inherited_member_declared,
+    member_shape, member_vouched, typed_receiver_base_member, typed_receiver_precise_target,
 };
 use super::overload_abstention::abstains;
 use super::private_members::private_member_in_closure;
@@ -232,25 +231,19 @@ pub(crate) fn resolve_graph_with_read(
                 // would only silence it. It belongs to the method-return
                 // hop below, which reads the same bit and starts the
                 // lookup at the bases for exactly the same reason.
-                if r.receiver_base && r.receiver_call_owner.is_none() {
-                    if let Resolution::Resolved(start, _) = &result {
-                        if let Some(target) =
-                            base_member_for_ref(&index, &file_contexts, *start, r, file)
-                        {
-                            if !abstains(&index, &file_contexts, target, r, file) {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::BaseMember);
-                                edges_by_kind.uses_member += 1;
-                            }
-                        }
-                    }
+                //
+                // A call written without a receiver takes the same exit, for
+                // its own fixed lookup order (see `own_member_calls`).
+                if super::own_member_calls::has_fixed_lookup(r) {
+                    super::own_member_calls::emit(
+                        &index,
+                        &file_contexts,
+                        &result,
+                        r,
+                        file,
+                        &mut edges,
+                        &mut edges_by_kind,
+                    );
                     emitted = true;
                 } else if let Resolution::Resolved(idx, via) = &result {
                     let (idx, via) = (*idx, *via);

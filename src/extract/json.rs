@@ -480,6 +480,9 @@ fn ref_to_json(r: &RefRecord) -> Json {
     if let Some(qualified) = &r.receiver_type_qualified {
         fields.push(("receiverTypeQualified", Json::Str(qualified.clone())));
     }
+    if r.unqualified_call {
+        fields.push(("unqualifiedCall", Json::Bool(true)));
+    }
     Json::Obj(fields)
 }
 

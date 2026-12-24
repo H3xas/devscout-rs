@@ -6,6 +6,7 @@ use super::argument_types::stamp_arg_types;
 use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
 use super::lambda_shape::stamp_lambda_arg_shape;
+use super::own_member_calls::record_own_member_call;
 use super::point::Point;
 use super::qualifiers::{
     member_name_text, resolve_call_chain_tail, resolve_member_qualifier, Scope, MEMBER_SCOPE_NODES,
@@ -529,9 +530,12 @@ fn walk<'a>(
         // its own method, so the publish rule reads the same name node a
         // member access's `name` field supplies. Only an invocation's own
         // `function` qualifies, which is what keeps an ordinary identifier
-        // used as a value or a type argument out of this arm's publish path.
+        // used as a value or a type argument out of both records here.
         "identifier" | "generic_name" => {
-            record_publish(node, ns, type_stack, src, scope, out);
+            if let Some(arg_count) = invocation_arg_count(node) {
+                record_publish(node, ns, type_stack, src, scope, out);
+                record_own_member_call(node, arg_count, ns, type_stack, src, scope, out);
+            }
             walk_list(
                 named_children(node),
                 ns.to_string(),

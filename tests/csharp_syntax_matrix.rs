@@ -446,6 +446,8 @@ const EDGES: &[Edge] = &[
     // U09: Generic type arguments in annotations and creations
     Edge("Generics.cs", 88, "uses-type", "Syntax.Generics.GenericItem", "", Tier::Precise),
     Edge("Generics.cs", 94, "uses-type", "Syntax.Generics.GenericItem", "", Tier::Precise),
+    // Call without a receiver, declared by the other part of the type
+    Edge("PartialTypesB.cs", 14, "uses-member", "Syntax.Partial.PartialHost", "Alpha", Tier::Precise),
     // U10: Nullable and array annotations (`T?`, `T[]`, `T[][]`)
     Edge("MemberAccess.cs", 8, "uses-type", "Syntax.Access.AccessTarget", "", Tier::Precise),
     // U11: Tuple type annotation (`(int Id, string Name)`)

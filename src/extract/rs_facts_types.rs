@@ -36,6 +36,10 @@ pub struct RsImpl {
     /// The item paths recorded inside the block, in source order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// For `impl Trait for T`, the trait's path as written without generic
+    /// arguments; empty when it has none.
+    #[serde(rename = "implTrait", default, skip_serializing_if = "Option::is_none")]
+    pub impl_trait: Option<String>,
 }
 
 /// One `mod x;` declaration whose file a `path` attribute decides.
@@ -125,6 +129,10 @@ pub struct RsSite {
     /// One point per segment, written only when the path spans lines.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ats: Vec<Point>,
+    /// Whether the site is a method call `self.f(…)`, recorded as `Self::f`.
+    /// Only traits in scope take part in such a call.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub method: bool,
 }
 
 impl RsSite {

@@ -1,5 +1,11 @@
 use super::*;
 
+/// A member reference with a receiver in the source. The tests of receiver
+/// facts read these alone; a name without one has tests of its own.
+fn names_a_written_receiver(r: &RefRecord) -> bool {
+    r.kind == "uses-member" && !r.unqualified_call
+}
+
 fn extract_src(src: &str) -> Extraction {
     extract(src)
 }
@@ -32,6 +38,7 @@ mod method_type_arity_facts;
 mod misc_ref_edge_cases;
 mod names_list;
 mod outer_types_stack;
+mod own_member_calls;
 mod points;
 mod preproc_duplicate_header;
 mod preproc_fluent_chain;

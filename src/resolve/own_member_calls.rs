@@ -1,0 +1,294 @@
+use std::collections::HashMap;
+
+use crate::graph::{Edge, EdgesByKind, FragRef};
+
+use super::argument_compatibility::{canonical_primitives, overload_count_admits};
+use super::arity::{base_arity, call_arity, resolve_ref_by_arity, CallArity};
+use super::index::{name_probe, DefIndex, MethodOverloadParams};
+use super::ladder::Resolution;
+use super::members::{
+    base_member_for_ref, declares_here_for_ref, declares_member_any_visibility,
+    first_base_declaring,
+};
+use super::overload_abstention::abstains;
+use super::provenance::{self, Step};
+use super::scope::FileContext;
+
+// Every method of `System.Object`. The lookup in the innermost type always
+// finds these names, so a call of one never reaches an outer type.
+const OBJECT_METHODS: [&str; 7] = [
+    "Equals",
+    "Finalize",
+    "GetHashCode",
+    "GetType",
+    "MemberwiseClone",
+    "ReferenceEquals",
+    "ToString",
+];
+
+/// Whether the reference has one fixed lookup, a `base.` member or a call
+/// written without a receiver, so that no other tier may answer it.
+///
+/// A chain tail behind `base.` is excluded: it carries the bit for the
+/// method-return hop, which starts at the bases on its own.
+pub(super) fn has_fixed_lookup(r: &FragRef) -> bool {
+    r.unqualified_call || (r.receiver_base && r.receiver_call_owner.is_none())
+}
+
+/// Pushes the one precise edge of a reference `has_fixed_lookup` accepts, or
+/// nothing when its target is not proven.
+pub(super) fn emit(
+    index: &DefIndex,
+    contexts: &HashMap<String, FileContext>,
+    enclosing: &Resolution,
+    r: &FragRef,
+    file: &str,
+    edges: &mut Vec<Edge>,
+    edges_by_kind: &mut EdgesByKind,
+) {
+    let (target, step) = if r.unqualified_call {
+        (
+            own_member_target(index, contexts, r, file),
+            Step::OwnMemberCall,
+        )
+    } else if let Resolution::Resolved(start, _) = enclosing {
+        let target = base_member_for_ref(index, contexts, *start, r, file);
+        (target, Step::BaseMember)
+    } else {
+        (None, Step::BaseMember)
+    };
+    let Some(target) = target.filter(|&t| !abstains(index, contexts, t, r, file)) else {
+        return;
+    };
+    edges.push(Edge::uses_member(
+        file.to_string(),
+        r.line,
+        index.defs[target].id.clone(),
+        index.defs[target].file.clone(),
+        r.member.clone(),
+        None,
+    ));
+    provenance::note(edges, step);
+    edges_by_kind.uses_member += 1;
+}
+
+// C# simple-name lookup of an invoked name: each enclosing type from the
+// inside out, and in each the type itself before its bases. The first type
+// whose lookup finds the name decides. Every case this index cannot decide
+// answers `None`, because a wrong owner is worse than a missing row.
+fn own_member_target(
+    index: &DefIndex,
+    contexts: &HashMap<String, FileContext>,
+    r: &FragRef,
+    file: &str,
+) -> Option<usize> {
+    let member = r.member.as_deref()?;
+    let call = call_arity(r)?;
+    let ns = r.namespace.as_deref().unwrap_or("");
+    let innermost = r.outer_types.len();
+    for depth in (1..=innermost).rev() {
+        let arity = (depth == innermost).then(|| r.receiver_args.as_ref().map_or(0, Vec::len));
+        let start = enclosing_def(index, ns, &r.outer_types[..depth], arity)?;
+        let chain = lookup_chain(index, contexts, start);
+        if chain.iter().any(|&idx| holds_value(index, idx, member)) {
+            return None;
+        }
+        let nearest = chain.iter().position(|&idx| {
+            declares_method(index, idx, member)
+                && declares_member_any_visibility(index, idx, Some(member), Some(call))
+        });
+        if let Some(at) = nearest {
+            let target = chain[at];
+            let contested = object_method_contests(index, target, member, call)
+                || chain[at + 1..]
+                    .iter()
+                    .any(|&farther| contests(index, target, farther, member, call));
+            return (!contested && declares_here_for_ref(index, contexts, target, r, true, file))
+                .then_some(target);
+        }
+        if OBJECT_METHODS.contains(&member)
+            || chain.iter().any(|&idx| {
+                declares_method(index, idx, member) || has_unread_base(index, contexts, idx)
+            })
+        {
+            return None;
+        }
+    }
+    None
+}
+
+// The one def of an enclosing type. The reference records the innermost
+// type's own arity only, so an outer type whose id two arities share has no
+// provable def.
+fn enclosing_def(
+    index: &DefIndex,
+    ns: &str,
+    chain: &[String],
+    arity: Option<usize>,
+) -> Option<usize> {
+    let nested = chain.join("+");
+    let id = if ns.is_empty() {
+        nested
+    } else {
+        format!("{ns}.{nested}")
+    };
+    if let Some(arity) = arity {
+        return index
+            .qualified_name_and_arity_to_def
+            .get(&(id, arity))
+            .copied();
+    }
+    let mut same_id = index
+        .simple_name_to_defs
+        .get(chain.last()?)?
+        .iter()
+        .copied()
+        .filter(|&idx| index.defs[idx].id == id);
+    let only = same_id.next()?;
+    same_id.next().is_none().then_some(only)
+}
+
+// `start`, then every base its member lookup reads, nearest first. A class
+// does not take the members of its interfaces; an interface does.
+fn lookup_chain(
+    index: &DefIndex,
+    contexts: &HashMap<String, FileContext>,
+    start: usize,
+) -> Vec<usize> {
+    let mut chain = vec![start];
+    let skip_interfaces = index.defs[start].kind != "interface";
+    first_base_declaring(index, contexts, start, skip_interfaces, |_, idx| {
+        if !chain.contains(&idx) {
+            chain.push(idx);
+        }
+        false
+    });
+    chain
+}
+
+// Whether `idx` can have a base this index does not hold and whose members a
+// lookup would read. A struct's bases are interfaces, and a class has one
+// base class at most, so beside a base class in the graph every other name is
+// an interface.
+fn has_unread_base(index: &DefIndex, contexts: &HashMap<String, FileContext>, idx: usize) -> bool {
+    let def = &index.defs[idx];
+    if def.kind == "struct" {
+        return false;
+    }
+    let Some(ctx) = contexts.get(&def.file) else {
+        return true;
+    };
+    let mut unread = false;
+    for base in &index.member_lists[idx].bases {
+        match resolve_ref_by_arity(
+            name_probe(base.clone(), &def.namespace, Vec::new()),
+            Some(base_arity(index, idx, base)),
+            &ctx.usings,
+            &def.namespace,
+            index,
+            &ctx.aliases,
+            contexts,
+        ) {
+            Resolution::Resolved(found, _) => {
+                if def.kind != "interface" && index.defs[found].kind != "interface" {
+                    return false;
+                }
+            }
+            _ => unread = true,
+        }
+    }
+    unread
+}
+
+fn holds_value(index: &DefIndex, idx: usize, member: &str) -> bool {
+    let lists = &index.member_lists[idx];
+    lists.properties.iter().any(|p| p == member) || lists.fields.iter().any(|f| f == member)
+}
+
+// An explicit interface implementation is never found by its simple name.
+fn declares_method(index: &DefIndex, idx: usize, member: &str) -> bool {
+    let lists = &index.member_lists[idx];
+    let named = index.defs[idx].methods.iter().any(|m| m == member)
+        || lists.non_public_methods.iter().any(|m| m == member);
+    let explicit_only = lists
+        .method_params
+        .get(member)
+        .is_some_and(|overloads| !overloads.is_empty() && overloads.iter().all(|o| o.explicit));
+    named && !explicit_only
+}
+
+fn fitting<'a>(
+    index: &'a DefIndex,
+    idx: usize,
+    member: &str,
+    call: CallArity,
+) -> Vec<&'a MethodOverloadParams> {
+    index.member_lists[idx]
+        .method_params
+        .get(member)
+        .into_iter()
+        .flatten()
+        .filter(|o| !o.explicit && overload_count_admits(o, call.values, call.type_args))
+        .collect()
+}
+
+// Whether a type farther up the chain has an overload that also takes this
+// argument count and is not a method the nearer type overrides or hides. C#
+// then chooses by argument type, which this index often cannot see.
+fn contests(
+    index: &DefIndex,
+    nearest: usize,
+    farther: usize,
+    member: &str,
+    call: CallArity,
+) -> bool {
+    if !declares_method(index, farther, member)
+        || !declares_member_any_visibility(index, farther, Some(member), Some(call))
+    {
+        return false;
+    }
+    let near = fitting(index, nearest, member, call);
+    let far = fitting(index, farther, member, call);
+    let overrides = index.member_lists[nearest]
+        .override_methods
+        .iter()
+        .any(|m| m == member);
+    far.is_empty()
+        || far.iter().any(|f| {
+            !near
+                .iter()
+                .any(|n| same_parameters(&n.params, &f.params, overrides))
+        })
+}
+
+// A wildcard stands for a type parameter of its own declaration, so two equal
+// descriptors that hold one need not be the same type: a derived
+// `Filter<T>` differs from the `Filter<TItem>` of its base `Items<Row<T>>`.
+// Only an override proves that the base method is the same method.
+fn same_parameters(near: &[String], far: &[String], overrides: bool) -> bool {
+    near.len() == far.len()
+        && near.iter().zip(far).all(|(n, f)| {
+            if f.contains('*') {
+                overrides
+            } else {
+                canonical_primitives(n) == canonical_primitives(f)
+            }
+        })
+}
+
+// `contests` for the two overloaded names of `System.Object`, which no
+// fragment declares.
+fn object_method_contests(index: &DefIndex, nearest: usize, member: &str, call: CallArity) -> bool {
+    let takes_objects = match member {
+        "Equals" => matches!(call.values, 1 | 2),
+        "ReferenceEquals" => call.values == 2,
+        _ => false,
+    };
+    takes_objects
+        && !fitting(index, nearest, member, call).iter().any(|o| {
+            o.params.len() == call.values
+                && o.params
+                    .iter()
+                    .all(|p| canonical_primitives(p).trim_end_matches('?') == "object")
+        })
+}

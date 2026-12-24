@@ -172,3 +172,46 @@ fn a_trait_inside_a_function_body_gives_its_self_paths_no_owner() {
         "a body-local trait is not the module-level trait of the same path"
     );
 }
+
+#[test]
+fn own_member_calls_ac_4_a_call_on_self_reads_as_a_self_path() {
+    let src = "impl Lamp {\n    fn a(&self) {\n        self.b();\n        self.c::<Bulb>(self.d());\n        self\n            .e();\n        let f = || self.g();\n    }\n    fn h(self: &Self) { self.i(); }\n}\n";
+    let got: Vec<(RsRole, String, usize, Option<usize>)> = sites(src)
+        .into_iter()
+        .filter(|s| s.path.starts_with("Self"))
+        .map(|s| (s.role, s.path, s.line, s.self_impl))
+        .collect();
+    let call = |path: &str, line| (Call, path.to_string(), line, Some(0));
+    assert_eq!(
+        got,
+        vec![
+            call("Self::b", 3),
+            call("Self::c", 4),
+            call("Self::d", 4),
+            call("Self::e", 6),
+            call("Self::g", 7),
+            call("Self::i", 9),
+        ]
+    );
+    assert!(brief(src).contains(&s(Type, "Bulb", 4)));
+}
+
+#[test]
+fn own_member_calls_ac_4_other_receivers_and_places_give_no_site() {
+    for body in [
+        "impl Lamp { fn a(&self) { self.bulb.b(); } }",
+        "impl Lamp { fn a(&self) { (self.b)(); } }",
+        "impl Lamp { fn a(&self) { self.b; } }",
+        "impl Lamp { fn a(&self) { self.0(); } }",
+        "impl Lamp { fn a(&self) { other.b(); } }",
+        "impl Lamp { fn a(self: Rc<Self>) { self.b(); } }",
+        "impl Lamp { fn a(self: &Rc<Self>) { self.b(); } }",
+        "trait Shine { fn a(&self) { self.b(); } }",
+    ] {
+        let found: Vec<String> = sites(body).into_iter().map(|s| s.path).collect();
+        assert!(
+            !found.iter().any(|p| p.contains("Self::")),
+            "{body}: {found:?}"
+        );
+    }
+}

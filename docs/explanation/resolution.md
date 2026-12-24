@@ -31,10 +31,28 @@ lookup, including global uniqueness, continues.
 
 Receiver typing covers `this.` and `base.` qualifiers, `?.` bindings, a local's `await`ed
 initializer, cast- and pattern-designated locals, typed `out` parameters, and a one-hop call-chain
-tail. A bare unqualified call, a chain more than one hop deep or through `?.`, a lambda parameter
-neither lambda rule below types, a receiver typed only by inference the syntax itself does not show,
-a `dynamic` receiver, and a `using static` import stay unrecorded, so those shapes resolve through
-the untyped name-only tiers or not at all.
+tail. A chain more than one hop deep or through `?.`, a lambda parameter neither lambda rule below
+types, a receiver typed only by inference the syntax itself does not show, a `dynamic` receiver, and
+a `using static` import stay unrecorded, so those shapes resolve through the untyped name-only tiers
+or not at all.
+
+### Calls without a receiver
+
+A C# call written `M(…)` or `M<T>(…)` follows the order of the language: names bound in the member
+first, then each enclosing type from the inside out, and in each type the type itself before its base
+classes. The first type that holds the name decides. The answer is one precise edge or none; no
+heuristic tier guesses at such a call.
+
+It gives no edge when:
+
+- a local, a parameter, a local function, or a field or event of the type carries the name;
+- a type farther up the base chain has a method of that name that takes the same number of
+  arguments but declares other parameter types, because C# then chooses by argument type. The
+  overloads of `object.Equals` and `object.ReferenceEquals` count. An override does not;
+- the nearest type that holds the name has no overload for the argument count;
+- only an outer type could answer, and a nearer type has a base outside the index;
+- a type in the chain has a field or property of that name;
+- only a `using static` import supplies the name.
 
 ### Lambda parameters
 

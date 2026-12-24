@@ -505,6 +505,9 @@ pub struct RefRecord {
     pub at: Option<Point>,
     /// Unknown classification must not establish an ordinary named-type use.
     pub type_parameter: Option<bool>,
+    /// `true` for a call written without a receiver (`M(…)`), whose receiver
+    /// fact names the enclosing type only as the place its lookup starts.
+    pub unqualified_call: bool,
 }
 
 /// The descriptor an interpolated string argument records instead of `string`.

@@ -641,6 +641,11 @@ pub struct FragRef {
         deserialize_with = "optional_type_parameter"
     )]
     pub type_parameter: Option<bool>,
+    /// A call written without a receiver: its lookup starts at the enclosing
+    /// type and may continue in the types around it. Appended LAST of all,
+    /// after `typeParameter`, and omitted when false.
+    #[serde(default, rename = "unqualifiedCall", skip_serializing_if = "is_false")]
+    pub unqualified_call: bool,
 }
 
 fn optional_type_parameter<'de, D: serde::Deserializer<'de>>(

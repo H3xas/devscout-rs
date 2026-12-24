@@ -96,7 +96,7 @@ public class Host
     let owners: Vec<_> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.qualified.as_deref().unwrap_or(r.name.as_str()),

@@ -101,9 +101,10 @@ fn guessed_edge_at_an_all_external_site_scores_as_a_leaked_false_positive() {
             collect_fp_sites: false,
         });
 
-        assert_eq!(report.tiers.len(), 1);
-        let (tier, ts) = &report.tiers[0];
-        assert_eq!(*tier, Tier::Guess);
+        // The own call `Compute()` is the one precise edge of this source.
+        let tiers: Vec<Tier> = report.tiers.iter().map(|(tier, _)| *tier).collect();
+        assert_eq!(tiers, vec![Tier::Precise, Tier::Guess]);
+        let ts = &report.tiers[1].1;
         assert_eq!(ts.tp, 0);
         assert_eq!(ts.fp, 1);
         assert_eq!(ts.fp_external_site, 1);

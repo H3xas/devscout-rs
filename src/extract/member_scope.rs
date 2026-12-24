@@ -357,7 +357,7 @@ fn pattern_designated_names(node: Node, src: &[u8]) -> Vec<String> {
 // whole point: without an entry, the resolver's bare-identifier fallback
 // would type `d` from a same-named field of the enclosing type or one of its
 // bases and emit a precise edge the language never binds.
-fn query_binding_names(n: Node, src: &[u8]) -> Vec<String> {
+pub(super) fn query_binding_names(n: Node, src: &[u8]) -> Vec<String> {
     match n.kind() {
         // `from [T] d in xs` -- the only clause that names its range
         // variable with a field.

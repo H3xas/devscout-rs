@@ -138,9 +138,10 @@ only join key that does not silently misalign a qualifier and member name split 
   denominator — the graph cannot resolve to a definition it never indexed — and are scored
   separately, as silent-correct or leaked, never as an ordinary graph miss.
 - **`conditional` (`?.`) and `bare` (unqualified invocation) shapes** are reported on their
-  own, outside the headline recall figure: devscout's extractor accepts neither as a
-  member-access qualifier today, so they are a documented recall bound rather than noise to
-  average into the main number.
+  own, outside the headline recall figure, so that figure keeps one denominator across
+  releases. Their edges do count in the precision of their tier. `bench/own_member_calls.py`
+  compares two graphs and reports how many `bare` calls each one names, and which rows a
+  change adds or loses.
 - **Failed units** (`status != "ok"` in `units.jsonl`) drop their files from the scored
   universe on both sides — an oracle that could not compile a project has no ground truth for
   edges inside it, and a graph edge into or out of it cannot be judged either.

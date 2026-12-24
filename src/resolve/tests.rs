@@ -44,6 +44,7 @@ mod method_type_arity;
 mod nested_end_to_end;
 mod nested_step;
 mod overload_abstention;
+mod own_member_calls;
 mod partial_explicit_fallback;
 mod partial_explicit_fallback_cases;
 mod partial_explicit_fallback_readers;
@@ -188,6 +189,7 @@ fn type_ref(kind: &str, name: &str, qualified: Option<&str>, ns: &str) -> FragRe
         receiver_type_qualified: None,
         arg_types: None,
         type_parameter: None,
+        unqualified_call: false,
         at: None,
     }
 }
@@ -221,6 +223,7 @@ fn member_ref(name: &str, qualified: Option<&str>, member: &str, ns: &str) -> Fr
         receiver_type_qualified: None,
         arg_types: None,
         type_parameter: None,
+        unqualified_call: false,
         at: None,
     }
 }

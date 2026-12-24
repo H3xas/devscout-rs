@@ -186,6 +186,14 @@ fn generic_receiver_path_ac_1_foreach_catch_using_and_out_receivers_take_the_wal
         .iter()
         .map(|marker| ("App.Widgets.Box", line_of(OTHER_DECLARATION_SHAPES, marker)))
         .collect();
+        // The unqualified call of the own method.
+        expected.push((
+            "App.Site",
+            line_of(
+                OTHER_DECLARATION_SHAPES,
+                "TryFill(out Widgets.Box<int> produced)",
+            ),
+        ));
         expected.sort_unstable();
         assert_eq!(
             site_edges(&g, "App/Site.cs"),

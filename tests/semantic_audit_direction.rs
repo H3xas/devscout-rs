@@ -136,19 +136,17 @@ fn audit_scores_the_direction_fixture_against_the_committed_oracle_snapshot() {
         // a base declaring Stamp AND explicitly implements an interface's Stamp:
         // the explicit implementation is no member of the class itself, so the
         // call reaches the base's public Stamp.
-        assert_eq!(v["tiers"]["precise"]["edges"], 60, "{stdout}");
-        assert_eq!(v["tiers"]["precise"]["tp"], 59, "{stdout}");
+        assert_eq!(v["tiers"]["precise"]["edges"], 64, "{stdout}");
+        assert_eq!(v["tiers"]["precise"]["tp"], 63, "{stdout}");
         assert_eq!(v["tiers"]["precise"]["fp"], 1, "{stdout}");
         assert!(
             v["tiers"]["ext"].is_null() && v["tiers"]["guess"].is_null(),
             "the fixture has no extension methods and every receiver resolves in-graph, so no \
          heuristic tier emits: {stdout}"
         );
-        // Six oracle records earn no edge at all, every one outside this
-        // fixture's question: four bare unqualified calls (unrecorded, and
-        // excluded from recall's denominator, which counts `access` records
-        // only), one cast receiver `((IContract)x).Fulfil()` (untyped), and one
-        // `internal override` (invisible to a non-`this` receiver). Recall's own
+        // Two oracle records earn no edge at all, both outside this fixture's
+        // question: one cast receiver `((IContract)x).Fulfil()` (untyped), and
+        // one `internal override` (invisible to a non-`this` receiver). Recall's
         // three misses over its 62 sites are the two no-edge access records plus
         // the false-positive site above, whose edge names the wrong type.
         let recall_all = v["recall"]["all"].as_f64().expect("recall.all is a number");

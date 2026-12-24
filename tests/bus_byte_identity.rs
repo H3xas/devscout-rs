@@ -135,8 +135,10 @@ const SEMANTIC_SHA256: &str = "66e6ff4d5c72e43c37bdd31b94d19d34eec2200bad6aa264e
 // `shadow.InheritedProp` selects Root instead of ShadowField. Every other
 // graph byte stays unchanged.
 // Re-derived for schema 4 by the same rule: four edges gained the key.
-const DIRECTION_LEN: usize = 29917;
-const DIRECTION_SHA256: &str = "1d1fe92bb393515efbda2438a44430fb2a9cdfcfb80e19156f6b4c219255bb8a";
+// Re-derived when a call without a receiver gained an edge: four calls were
+// added and the `uses-member` count follows. Every other byte is unchanged.
+const DIRECTION_LEN: usize = 30523;
+const DIRECTION_SHA256: &str = "040a9ebcfb164c5510eee76713ba4103952700dcfe324cc2d2b356fed1097b06";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {
