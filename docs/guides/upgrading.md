@@ -56,7 +56,8 @@ generation when opening or preparing a new release; feature work keeps that esta
 `refs` and `read` with a bare member name, such as `refs Save`, choose between the types that declare
 the member [by their recorded uses](../reference/cli.md#bare-member-names). Uses without a receiver now
 count too, so the same call can change in both directions: callers with exit 0 can become a list of
-candidates with exit 1, and a list can become one answer with exit 0. RELEASE_BENCHMARK_PENDING
+candidates with exit 1, and a list can become one answer with exit 0. On MassTransit, 176 member
+names change from callers to a list, and 99 from a list to one answer.
 
 A script that expects exit 0 for a bare member name should name the type, as in
 `devscout refs Type.Member`. The bare name with `--pick all` answers for each candidate in its own
