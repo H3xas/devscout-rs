@@ -2,6 +2,17 @@
   "release": "0.11.1",
   "registered": "2026-12-24",
   "blind": false,
+  "code": {
+    "commit": "d6a9b7e794006cb6888e30ca01b861774a156389",
+    "text": "The last code change of 0.11.1. The release build adds the version, the cache generation and documents.",
+    "build_inputs": {
+      "src": "828e7d530ce20d5a3a54e5e78b6a767037bf5b75",
+      "Cargo.toml": "bc837a4749c949dccbaccac90b5d95bde1562b52",
+      "Cargo.lock": "2c2c0f92ee180934c41533d5e856d165ac35c106",
+      "build.rs": "3bff6713a2d22afda484410ebe9f5ffb3ff5f9d1",
+      "docs/reference/support-matrix.json": "c050307f1325e8f07a32b210507b23a5337d25cd"
+    }
+  },
   "baseline": {
     "release": "0.11.0",
     "binary_sha256": "0791e5aa5c48e328248380ca4853ea1f3ac17570e0d69ead1bcb3eb624c40e20",
@@ -126,5 +137,13 @@
   "not_measured": {
     "outcome.coverage": "No agent round ran on 0.11.1.",
     "outcome.cost": "No agent round ran on 0.11.1."
-  }
+  },
+  "replaced": [
+    {
+      "commit": "e54ad9566d4c5847caa0545002261a11a61bdefa",
+      "sha256": "a26c8ba5d8fcbab745d4dd65f9545c312d25ffc0fb4051a5fe77905c8b269f79",
+      "reason": "Written for an earlier state of the code. The code of names without a receiver changed after that. No release build was measured under it.",
+      "changed": "The code commit and the build inputs are named. Every prediction is the same."
+    }
+  ]
 }
