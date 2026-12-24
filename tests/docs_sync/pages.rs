@@ -145,7 +145,9 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     EnvRow {
         name: "HOME",
         effect: "Locates the registry, the content database and the agent settings file. On \
-                 Windows, the user profile folder is used when `HOME` is not set.",
+                 Windows, the user profile folder is used when `HOME` is not set. An empty \
+                 `HOME` counts as not set for the registry and the settings file. Without a \
+                 home folder, `init` needs `SCOUT_REGISTRY`, and `map` uses no registry.",
         default_value: DefaultValue::Text("the value the process was started with"),
     },
 ];
@@ -175,18 +177,23 @@ pub const EXIT_CODES: &[ExitRow] = &[
         meaning: "The command completed and answered.",
         produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
                       `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
-                      any `init`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
-                      `export` run that finished its work.",
+                      any `init`, with or without `--no-map`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
+                      `export` run that finished its work. Also an answer without a row: `refs` \
+                      and `read` about a C# type, an enum member or a Rust item, `read` about a \
+                      TypeScript declaration, and every resolved `tests` answer.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
         value: devscout_rs::exit::EXIT_FAILURE as i64,
         meaning: "The command ran and could not answer: a refusal, an ambiguous seed, an \
                   environment it cannot read.",
-        produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
+        produced_by: "an ambiguous seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; an `at` switch refusal or file refusal; a `batch` \
+                      `map` before it writes; an `init` whose first map failed, after it \
+                      registered the root and installed the hooks, or one that finds no place \
+                      for the registry, before it writes; a query, `find` included, without an \
+                      index that this version can read; an `at` switch refusal or file refusal; a `batch` \
                       switch refusal, or a `batch` stdin that cannot be read; the usage \
                       paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
@@ -209,10 +216,13 @@ pub const EXIT_CODES: &[ExitRow] = &[
     ExitRow {
         constant: "EXIT_NO_RESULT",
         value: devscout_rs::exit::EXIT_NO_RESULT as i64,
-        meaning: "A query resolved but reached nothing: the index was read and the answer is \
-                  empty. Neither success nor failure.",
-        produced_by: "`refs`, `read`, `impact` and `tests`, when the graph was searched and no \
-                      row matched; and `at`, when no declaration holds the line.",
+        meaning: "The search ran and the answer is empty: the index was read, and it holds either \
+                  no row for the name or no such name. Neither success nor failure.",
+        produced_by: "`find`, `refs`, `read`, `impact` and `tests`, when nothing matches the \
+                      seed; `impact`, when the seed reaches no other file, also for a C# type or \
+                      a Rust item; `refs` and `read` about a C# member that is not an enum member, \
+                      and `refs` about a TypeScript declaration, when the answer holds no row; and \
+                      `at`, when no declaration holds the line.",
     },
 ];
 
@@ -497,6 +507,11 @@ pub fn cli_page(help: &str) -> String {
          [Agent hooks](../guides/agent-hooks.md) |\n",
     );
     page.push_str("| `--no-map` | Register the root without running the first map |\n\n");
+    page.push_str(
+        "`init` registers the root and installs the hooks before it maps. When only the map \
+         fails, it says so and exits 1; use `--no-map` in a script that only registers. \
+         Without a home folder and without `SCOUT_REGISTRY` it stops before its first write.\n\n",
+    );
     page.push_str("### map\n\n");
     page.push_str(&usage_block("MAP_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");
@@ -515,6 +530,15 @@ pub fn cli_page(help: &str) -> String {
          list alone, with no `git` needed. In a Git root the ignore query is required: when \
          `git` cannot be run, or its answer cannot be read, `map` exits 1 with `error: ignore \
          query failed (…)` and leaves the previous index in place.\n\n",
+    );
+    page.push_str(
+        r#"The first line is the summary. When the walk passed files that can call C# code and that `map` does not read, a second line counts them by type: `not read: 12 .cshtml, 3 .vb`.
+
+A `map` with a narrower scope keeps only the files of that scope in the graph. When it takes source files out of the index, it says how many: `left the index: 40 source files outside src`. Until the next `map` with a wider scope, every answer names the mapped folders.
+
+A C# file whose syntax tree is more than 4,000 levels deep is skipped, and the other files are indexed as usual: `skipped: 1 file nested too deeply (src/Generated.cs)`.
+
+"#,
     );
     page.push_str("### clear\n\n");
     page.push_str(&usage_block("CLEAR_ALL_USAGE"));
@@ -561,9 +585,11 @@ pub fn cli_page(help: &str) -> String {
          record on stdout, in input order, written before the next line is read. The record \
          holds the exit status, stdout and stderr of the single call with the same arguments, \
          from the directory the batch started in. A batch reads the graph of each root once \
-         and builds each index once. A line that is not an array of strings, or that names \
-         another verb, gets a usage record and runs nothing. The batch exits 0 after its last \
-         line; see [JSON output](json-output.md#batch).\n\n",
+         and builds each index once. It checks the whole index once for each root. Each later \
+         line compares the files that its answer shows, and checks the whole index again when \
+         one of them differs from the last check. A change in any other file shows in the next \
+         batch, or after the next such check. A line that is not an array of strings, or that names another verb, gets a usage record and runs \
+         nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).\n\n",
     );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
@@ -580,7 +606,7 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str(
         "| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` \
-         (`ext`) and `h` (`guess`) |\n",
+         (`ext`) and `h` (`guess`), and a row of a file that changed since the map `s` |\n",
     );
     page.push_str(
         "| `--pick N`, `all` | all four | Answer the nth (one-based) candidate of an ambiguous \
@@ -729,6 +755,12 @@ pub fn cli_page(help: &str) -> String {
 
     page.push_str("## Output formats\n\n");
     page.push_str(
+        "Text output shows a control character or a direction mark in a name, a path or a source \
+         line as an escape, such as `\\n`, `\\x1b` or `\\u{202e}`, so each row stays on one line. A \
+         source line keeps its tabs, and the source block of `read` also keeps its line breaks. \
+         `--json` holds the exact value.\n\n",
+    );
+    page.push_str(
         "`refs`, `read`, `impact`, and `tests` also take `--json` (machine-readable) or \
          `--compact` (one line per hit, for piping). A zero-hit query is reported as a zero hit, \
          not as an error — the tool never guesses a different symbol on your behalf, and an \
@@ -767,8 +799,19 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("```\n\n");
     page.push_str(
-        "The line is written to be pasted, so an argument a shell would read as its own — a \
-         space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved \
+        r#"When the last `map` left something out, or when a resolved answer has no row, an answer can carry one more line, directly before `next:`:
+
+```text
+index coverage: only src; not read: 12 .cshtml, 3 .vb
+```
+
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. `not indexed` lists the uses that the index does not record, on a resolved answer without a row about a C#, Rust, TypeScript or JavaScript symbol. The exit code does not change. Under `--json`, [`indexCoverage`](json-output.md#indexcoverage) holds the facts of `only`, `not read` and `skipped` on every answer, also where the text line does not show them. It names at most 20 skipped files beside their full count, and it is absent when there is nothing to state. A file that Git ignores is in no count.
+
+"#,
+    );
+    page.push_str(
+        "The `next:` line is written to be pasted, so an argument a shell would read as its own — \
+         a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved \
          against the verb it names before it was printed, so each command on the line runs as it \
          stands. An answer with nothing left to suggest omits the line entirely. Under `--json` \
          the same suggestions arrive as a `next` array of argv arrays, without the binary name; \
@@ -1055,9 +1098,14 @@ pub fn storage_page() -> String {
     page.push_str(&format!(
         "\nThe fragment pair and the compiler-facts artifact carry their version in the name; \
          the rest carry a `version` field. `{}` carries none: the manifest is an ordered JSON \
-         object whose own shape is its schema.\n\n",
+         object whose own shape is its schema.",
         layout::MANIFEST_FILE
     ));
+    page.push_str(
+        r#" Its optional last key `coverage` holds what the last `map` saw and did not read: counts by file type, and the files nested too deeply; it is absent when there is nothing to state.
+
+"#,
+    );
 
     page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
     page.push_str(

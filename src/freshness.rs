@@ -17,7 +17,8 @@
 //!   bracketing the artifacts the answer came from, inside three caps;
 //! - [`crate::freshness::status`] owns the one `git status` reader both sides call;
 //! - `crate::freshness::status_index` owns that reader's private index copy;
-//! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index.
+//! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index;
+//! - `crate::freshness::unchanged` owns which status hits are no change.
 //!
 //! The stderr lines live here, next to the states they describe, so a reader
 //! can compare the human wording with the machine word in one place.
@@ -27,12 +28,14 @@ pub mod record;
 pub mod relevance;
 pub mod status;
 mod status_index;
+mod unchanged;
 pub mod validate;
 
 use std::path::Path;
 
 pub use record::{DigestTable, Record, RecordState};
 pub use status::StatusError;
+pub(crate) use unchanged::{still_unchanged, unchanged};
 
 /// The query-time freshness state of an indexed root. Scoped to one root at
 /// the moment it is computed; carries no cross-query identity of its own.
@@ -103,10 +106,8 @@ impl UnknownReason {
 /// the 0.9.0 stale line used.
 #[must_use]
 pub fn repo_id(root: &Path) -> String {
-    root.file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("repo")
-        .to_string()
+    let name = root.file_name().and_then(|n| n.to_str());
+    crate::printable::inline(name.unwrap_or("repo")).into_owned()
 }
 
 fn short(head: &str) -> &str {
@@ -128,6 +129,19 @@ pub fn stale_line(repo: &str, indexed_head: &str, current_head: &str, changed: u
 pub fn other_worktree_line(repo: &str) -> String {
     format!(
         "devscout: index for {repo} was built in another worktree — run devscout map here to use it"
+    )
+}
+
+/// The line for a nested repository that has no index of its own, so the
+/// repository around it answered.
+#[must_use]
+pub fn nested_repository_line(outer: &Path, nested: &Path) -> String {
+    let outer = outer.to_string_lossy();
+    let nested = nested.to_string_lossy();
+    let nested = crate::printable::inline(&nested);
+    format!(
+        "devscout: this answer comes from the index of the outer repository {}, not of the nested repository {nested} — run devscout init in {nested} to give it its own index",
+        crate::printable::inline(&outer)
     )
 }
 

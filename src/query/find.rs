@@ -5,7 +5,7 @@ use crate::graph;
 use crate::suggest::kind_rank;
 
 use super::refs::trim_source;
-use super::source::LineCache;
+use super::source::{LineCache, CHANGED_SINCE_MAP};
 
 // ============================================================================
 // The full name index, and the source line a hit points at.
@@ -22,13 +22,20 @@ pub fn source_line(root: &Path, file: &str, line: usize, cache: &mut LineCache) 
 
 /// The row `find` prints for one declaration: `file:line  <text>`, or a bare
 /// `file:line` when the line has no text to show.
+///
+/// A file that changed since the map shows [`CHANGED_SINCE_MAP`] instead of a
+/// line it no longer vouches for.
 pub fn declaration_row(root: &Path, file: &str, line: usize, cache: &mut LineCache) -> String {
+    let changed = cache.changed(root, file);
     let text = source_line(root, file, line, cache);
     let file = crate::repo_path::human_path(file);
+    if changed {
+        return format!("{file}:{line}  {CHANGED_SINCE_MAP}");
+    }
     if text.is_empty() {
         format!("{file}:{line}")
     } else {
-        format!("{file}:{line}  {text}")
+        format!("{file}:{line}  {}", crate::printable::source_line(&text))
     }
 }
 

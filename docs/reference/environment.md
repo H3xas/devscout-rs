@@ -14,7 +14,7 @@
 | `SCOUT_EXPERIMENTAL` | Turns on the Experimental surfaces that its value names. The value is a comma-separated list of lowercase names such as `at`. Any other value is one refusal that names the variable, and a name the build does not know is ignored. Only an Experimental surface reads it. | unset — every Experimental surface is off |
 | `SCOUT_COMPILER_ENGINE` | Path to a built compiler-facts engine executable. Read only by `compiler-facts run`. | unset — no engine is located and nothing is downloaded |
 | `SCOUT_EDGE_PROVENANCE` | Path to a diagnostic artifact `map` writes while it resolves C# `uses-member` edges: one record per edge in graph order, naming the emission step that produced it, the line and character of its reference, and the number of type parameters of its target when the step proves one type. Rust edges are not in it. Written beside the artifacts named under [Storage](storage.md). No command reads it back; `bench/own_member_calls.py` does. | unset — the diagnostic artifact is not written |
-| `HOME` | Locates the registry, the content database and the agent settings file. On Windows, the user profile folder is used when `HOME` is not set. | the value the process was started with |
+| `HOME` | Locates the registry, the content database and the agent settings file. On Windows, the user profile folder is used when `HOME` is not set. An empty `HOME` counts as not set for the registry and the settings file. Without a home folder, `init` needs `SCOUT_REGISTRY`, and `map` uses no registry. | the value the process was started with |
 
 ## Retired variables
 

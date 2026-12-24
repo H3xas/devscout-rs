@@ -104,6 +104,12 @@ fn push_occurrence(fields: &mut Vec<(&'static str, J)>, occurrence_index: Option
         fields.push(("occurrenceIndex", J::UInt(i as u64)));
     }
 }
+// Last in its object, and absent on a row whose file is unchanged.
+fn push_stale(fields: &mut Vec<(&'static str, J)>, stale: bool) {
+    if stale {
+        fields.push(("stale", J::Bool(true)));
+    }
+}
 fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
     let mut fields = vec![
         ("file", path_json(&r.file)),
@@ -120,6 +126,7 @@ fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
         J::Str(why_for_row(kind, r.heuristic, r.tier).as_str().to_string()),
     ));
     push_occurrence(&mut fields, r.occurrence_index);
+    push_stale(&mut fields, r.stale);
     J::Obj(fields)
 }
 fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
@@ -140,6 +147,7 @@ fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
         J::Str(why_for_row(kind, r.heuristic, r.tier).as_str().to_string()),
     ));
     push_occurrence(&mut fields, r.occurrence_index);
+    push_stale(&mut fields, r.stale);
     J::Obj(fields)
 }
 fn j_import_row(r: &query::ImportRow) -> J {
@@ -152,6 +160,7 @@ fn j_import_row(r: &query::ImportRow) -> J {
         fields.push(("source", J::Str(r.source.clone())));
     }
     fields.push(("why", J::Str(Why::Imports.as_str().to_string())));
+    push_stale(&mut fields, r.stale);
     J::Obj(fields)
 }
 // A `bus-hop` row names both ends of the edge regardless of `direction`,
@@ -269,16 +278,15 @@ pub(super) fn read_model_fields(model: &query::ReadModel) -> Vec<(&'static str, 
     // line.
     let tail = fields.split_off(5);
     if let Some(sp) = &model.span {
-        fields.push((
-            "span",
-            J::Obj(vec![
-                ("file", path_json(&sp.file)),
-                ("startLine", J::UInt(sp.start_line as u64)),
-                ("endLine", J::UInt(sp.end_line as u64)),
-                ("source", J::Str(sp.source.clone())),
-                ("why", J::Str(Why::Declaration.as_str().to_string())),
-            ]),
-        ));
+        let mut span = vec![
+            ("file", path_json(&sp.file)),
+            ("startLine", J::UInt(sp.start_line as u64)),
+            ("endLine", J::UInt(sp.end_line as u64)),
+            ("source", J::Str(sp.source.clone())),
+            ("why", J::Str(Why::Declaration.as_str().to_string())),
+        ];
+        push_stale(&mut span, sp.stale);
+        fields.push(("span", J::Obj(span)));
     }
     fields.extend(tail);
     fields
@@ -415,6 +423,20 @@ fn j_outbound_tables(t: &query::OutboundTables) -> J {
     )
 }
 
+fn j_sites(sites: &[query::DefSite]) -> J {
+    let site = |s: &query::DefSite| {
+        let mut fields = vec![
+            ("file", path_json(&s.file)),
+            ("line", J::UInt(s.line as u64)),
+        ];
+        if s.stale {
+            fields.push(("stale", J::Bool(true)));
+        }
+        J::Obj(fields)
+    };
+    J::Arr(sites.iter().map(site).collect())
+}
+
 pub(super) fn refs_model_fields(
     model: &query::RefsModel,
     outcome: query::Outcome,
@@ -425,21 +447,7 @@ pub(super) fn refs_model_fields(
         ("query", identifier_json(&model.query)),
         ("id", identifier_json(&model.id)),
         ("kind", J::Str(model.kind.clone())),
-        (
-            "sites",
-            J::Arr(
-                model
-                    .sites
-                    .iter()
-                    .map(|s| {
-                        J::Obj(vec![
-                            ("file", path_json(&s.file)),
-                            ("line", J::UInt(s.line as u64)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
+        ("sites", j_sites(&model.sites)),
         ("inbound", j_inbound_tables(&model.inbound)),
     ];
     if let Some(ob) = &model.outbound {
@@ -523,21 +531,7 @@ pub(super) fn refs_model_fields(
 fn j_interface_callers(group: &query::InterfaceCallerGroup) -> J {
     J::Obj(vec![
         ("interfaceMember", identifier_json(&group.interface_member)),
-        (
-            "sites",
-            J::Arr(
-                group
-                    .sites
-                    .iter()
-                    .map(|s| {
-                        J::Obj(vec![
-                            ("file", path_json(&s.file)),
-                            ("line", J::UInt(s.line as u64)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
+        ("sites", j_sites(&group.sites)),
         (
             "callers",
             j_table(&group.callers, |r| {

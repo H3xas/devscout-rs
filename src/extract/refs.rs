@@ -683,6 +683,7 @@ pub(super) fn record_single_type(
     type_stack: &[String],
     src: &[u8],
     refs: &mut Vec<RefRecord>,
+    root: Node,
 ) {
     let Some(node) = node else {
         return;
@@ -699,6 +700,7 @@ pub(super) fn record_single_type(
                 type_stack,
                 src,
                 refs,
+                root,
             );
         }
         return;
@@ -730,7 +732,7 @@ pub(super) fn record_single_type(
     }
     if let Some(last) = refs.last_mut() {
         last.type_arg_count = arity;
-        last.type_parameter = super::type_use::classify(node, src);
+        last.type_parameter = super::type_use::classify(root, node, src);
     }
 }
 
@@ -786,6 +788,7 @@ pub(super) fn record_base_list(
     type_stack: &[String],
     src: &[u8],
     refs: &mut Vec<RefRecord>,
+    root: Node,
 ) {
     let Some(bl) = named_children(node)
         .into_iter()
@@ -805,9 +808,10 @@ pub(super) fn record_base_list(
                 type_stack,
                 src,
                 refs,
+                root,
             );
             continue;
         }
-        record_single_type(Some(child), "inherits", ns, type_stack, src, refs);
+        record_single_type(Some(child), "inherits", ns, type_stack, src, refs, root);
     }
 }

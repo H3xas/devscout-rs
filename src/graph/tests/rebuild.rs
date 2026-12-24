@@ -138,7 +138,7 @@ fn rebuild_graph_without_a_lane_record_writes_the_same_bytes_as_no_decision() {
         rebuild_graph(&dir, &[], &HashMap::new(), true, None, None).unwrap();
         let no_decision = fs::read(graph_json_path(&dir).unwrap()).unwrap();
 
-        let absent = crate::semantic::decide_lane(&dir, false);
+        let absent = crate::semantic::decide_lane(&dir, false, &Default::default());
         assert!(absent.record().is_none());
         let outcome = rebuild_graph(&dir, &[], &HashMap::new(), true, None, Some(&absent)).unwrap();
         assert_eq!(outcome.lane(), None);
@@ -152,7 +152,7 @@ fn rebuild_graph_without_a_lane_record_writes_the_same_bytes_as_no_decision() {
 fn rebuild_graph_writes_a_due_lane_record_as_the_last_stats_key() {
     crate::test_process::run_test(None, || {
         let dir = temp_dir("rebuild-lane-no-semantic");
-        let decision = crate::semantic::decide_lane(&dir, true);
+        let decision = crate::semantic::decide_lane(&dir, true, &Default::default());
         let outcome =
             rebuild_graph(&dir, &[], &HashMap::new(), true, None, Some(&decision)).unwrap();
         let expected = LaneStats::not_applied(LaneReason::NoSemantic, None);

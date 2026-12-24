@@ -10,6 +10,7 @@
 // record existed. The same condition forces `map` to rebuild, so the record
 // on disk always describes the current run.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::graph::{CompilationTally, LaneReason, LaneStats, Stats};
@@ -49,7 +50,13 @@ impl LaneDecision {
 /// Decides the lane for a `map` run at `root`. `--no-semantic` never reads
 /// the artifact; every load failure, whatever its cause, is
 /// `artifact-unreadable`.
-pub fn decide(root: &Path, no_semantic: bool) -> LaneDecision {
+///
+/// `unchanged` names the status hits that are no change to the tree.
+pub fn decide(
+    root: &Path,
+    no_semantic: bool,
+    unchanged: &BTreeMap<String, String>,
+) -> LaneDecision {
     if no_semantic {
         return LaneDecision {
             layer: None,
@@ -64,7 +71,7 @@ pub fn decide(root: &Path, no_semantic: bool) -> LaneDecision {
             tally: None,
         };
     }
-    let Some(layer) = SemanticLayer::load(root) else {
+    let Some(layer) = SemanticLayer::load(root, unchanged) else {
         return LaneDecision {
             layer: None,
             record: Some(LaneStats::not_applied(LaneReason::ArtifactUnreadable, None)),
@@ -152,7 +159,7 @@ mod tests {
         crate::test_process::run_test(None, || {
             let dir = scratch_dir("no-semantic");
             plant(&dir, b"not json");
-            let decision = decide(&dir, true);
+            let decision = decide(&dir, true, &BTreeMap::new());
             assert!(decision.layer().is_none());
             assert_eq!(
                 decision.record(),
@@ -166,7 +173,7 @@ mod tests {
     fn no_artifact_owes_no_record_and_forces_nothing() {
         crate::test_process::run_test(None, || {
             let dir = scratch_dir("absent");
-            let decision = decide(&dir, false);
+            let decision = decide(&dir, false, &BTreeMap::new());
             assert!(decision.layer().is_none());
             assert!(decision.record().is_none());
             assert!(!decision.forces_rebuild());
@@ -182,7 +189,7 @@ mod tests {
             std::fs::create_dir_all(crate::graph::compiler_facts_json_path(&directory).unwrap())
                 .unwrap();
             for dir in [&garbage, &directory] {
-                let decision = decide(dir, false);
+                let decision = decide(dir, false, &BTreeMap::new());
                 assert!(decision.layer().is_none());
                 assert_eq!(
                     decision.record(),
@@ -238,7 +245,7 @@ mod tests {
             ))
             .unwrap();
             let dir = scratch_dir("record");
-            record(Some(&decide(&dir, true)), &mut stats);
+            record(Some(&decide(&dir, true, &BTreeMap::new())), &mut stats);
             assert_eq!(stats.lane, Some(not_applied(LaneReason::NoSemantic, None)));
             record(None, &mut stats);
             assert_eq!(stats.lane, None);

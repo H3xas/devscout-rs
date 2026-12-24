@@ -76,7 +76,10 @@ fn write_export(
     let bytes = stream.bytes();
     match out {
         Some(path) => stream::write_out(path, &bytes).map_err(|error| {
-            ExportError::Output(format!("cannot write {}: {error}", path.display()))
+            ExportError::Output(format!(
+                "cannot write {}: {error}",
+                crate::printable::path(path)
+            ))
         }),
         None => {
             let stdout = std::io::stdout();

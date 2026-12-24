@@ -114,8 +114,49 @@ fn non_local_step(index: &GraphIndex, candidates: &[usize]) -> Option<Resolution
     }
 }
 
-/// Resolve a file-local declaration after graph and member lookup miss.
+/// Resolve a file-local declaration after graph and member lookup miss, and
+/// then a type by its nested spelling, `Outer.Nested`.
+///
+/// The nested step is last, so it answers only a seed that names nothing else.
+/// It also gives a caller that skips [`resolve_symbol`] the namespace tail.
 pub fn resolve_local_symbol(index: &GraphIndex, query: &str) -> Resolution {
+    match resolve_file_local(index, query) {
+        Resolution::NotFound => nested_type_step(index, query).unwrap_or(Resolution::NotFound),
+        found => found,
+    }
+}
+
+/// Whether `spelling` names `id` or a tail of it when the `+` before a nested
+/// type reads as a `.`. An id with a `#` belongs to TypeScript or Rust, which
+/// have their own path rules.
+pub(super) fn nested_spelling_matches(id: &str, spelling: &str) -> bool {
+    if id.contains('#') {
+        return false;
+    }
+    let dotted = id.replace('+', ".");
+    dotted
+        .strip_suffix(spelling)
+        .is_some_and(|head| head.is_empty() || head.ends_with('.'))
+}
+
+fn nested_type_step(index: &GraphIndex, query: &str) -> Option<Resolution> {
+    if !query.contains('.') {
+        return None;
+    }
+    let matches: Vec<usize> = index
+        .graph
+        .defs
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| nested_spelling_matches(&d.id, query))
+        .map(|(i, _)| i)
+        .collect();
+    non_local_step(index, &matches)
+}
+
+/// The file-local steps alone. A nested member owner asks them first, because
+/// a declaration that they find keeps its answer.
+pub(super) fn resolve_file_local(index: &GraphIndex, query: &str) -> Resolution {
     if query.contains('.') || query.contains('#') {
         if let Some(result) = ts_nested_step(index, query) {
             return result;
@@ -206,5 +247,22 @@ fn ts_nested_step(index: &GraphIndex, query: &str) -> Option<Resolution> {
         0 => None,
         1 => Some(Resolution::Resolved(ids.remove(0))),
         _ => Some(Resolution::Ambiguous(ids)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nested_spelling_matches;
+
+    #[test]
+    fn nested_seed_ac_6_a_nested_spelling_starts_on_a_segment() {
+        let id = "App.Constants+Codes";
+        for spelling in ["Codes", "Constants.Codes", "App.Constants.Codes"] {
+            assert!(nested_spelling_matches(id, spelling), "{spelling}");
+        }
+        for spelling in ["stants.Codes", "Constants", "Lib.App.Constants.Codes"] {
+            assert!(!nested_spelling_matches(id, spelling), "{spelling}");
+        }
+        assert!(!nested_spelling_matches("src/a.ts#Outer.Codes", "Codes"));
     }
 }

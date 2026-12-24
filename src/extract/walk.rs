@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use super::argument_types::stamp_arg_types;
 use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
+use super::depth::{self, TooDeep};
 use super::lambda_shape::stamp_lambda_arg_shape;
 use super::own_member_calls::record_own_member_call;
 use super::own_member_reads::record_own_member_read;
@@ -39,6 +40,7 @@ fn walk_list<'a>(
     src: &[u8],
     out: &mut Extraction,
     scope: &Scope<'a>,
+    root: Node<'a>,
 ) {
     for node in named_children(parent) {
         if node.kind() == "file_scoped_namespace_declaration" {
@@ -56,7 +58,7 @@ fn walk_list<'a>(
         if matches!(node.kind(), "identifier" | "generic_name") {
             record_bare_name(node, parent, &ns, type_stack, src, scope, out);
         }
-        walk(node, &ns, type_stack, src, out, scope);
+        walk(node, &ns, type_stack, src, out, scope, root);
     }
 }
 
@@ -140,6 +142,7 @@ fn walk<'a>(
     src: &[u8],
     out: &mut Extraction,
     scope: &Scope<'a>,
+    root: Node<'a>,
 ) {
     // Entering a member declaration installs a fresh (lazily built)
     // local/param table over the enclosing type's field table, for this
@@ -162,7 +165,7 @@ fn walk<'a>(
             } else {
                 format!("{ns}.{name}")
             };
-            walk_list(node, new_ns, type_stack, src, out, scope);
+            walk_list(node, new_ns, type_stack, src, out, scope, root);
         }
         "using_directive" => {
             record_using(node, ns, src, &mut out.usings, &mut out.refs);
@@ -187,7 +190,7 @@ fn walk<'a>(
                 &mut out.names,
                 &type_params,
             );
-            record_base_list(node, ns, type_stack, src, &mut out.refs);
+            record_base_list(node, ns, type_stack, src, &mut out.refs, root);
             // The nested sibling of `base_generic_args` (see bus.rs), set on
             // the def `record_type_def` just pushed: a base's inner
             // type-argument descriptor needs the same base_list walk
@@ -211,7 +214,15 @@ fn walk<'a>(
             // closes any enclosing member scope (`node: None` -- a type body
             // is not a member body).
             let type_scope = scope.for_type(node, src);
-            walk_list(node, ns.to_string(), &new_stack, src, out, &type_scope);
+            walk_list(
+                node,
+                ns.to_string(),
+                &new_stack,
+                src,
+                out,
+                &type_scope,
+                root,
+            );
         }
         "enum_declaration" => {
             record_type_def(
@@ -246,8 +257,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "field_declaration" => {
             let vd = named_children(node)
@@ -260,8 +272,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "property_declaration" => {
             record_single_type(
@@ -271,8 +284,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "parameter" => {
             record_single_type(
@@ -282,8 +296,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         // One 'ctor-param' fact per constructor parameter,
         // ALONGSIDE (never instead of) the plain 'uses-type' ref the
@@ -320,7 +335,7 @@ fn walk<'a>(
                     }
                 }
             }
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         // `Method(out SomeEnum x)` / `obj is SomeEnum x` inline-declaration
         // sites -- a `type` + `name` pair, same shape as `parameter`, just in
@@ -335,8 +350,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "method_declaration" => {
             record_single_type(
@@ -346,8 +362,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "object_creation_expression" => {
             record_single_type(
@@ -357,8 +374,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "typeof_expression" => {
             record_single_type(
@@ -368,8 +386,9 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         // Covers every position a member access can appear in -- cast-to-int
         // values over a work-type enum, argument lists, switch/pattern arms,
@@ -476,7 +495,7 @@ fn walk<'a>(
                     }
                 }
             }
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         // `a?.B` / `a?.B(...)` -- a conditional-access window emits the
         // SAME uses-member ref an unconditional `a.B` would, through the
@@ -529,16 +548,24 @@ fn walk<'a>(
                     }
                 }
             }
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         "type_argument_list" => {
             for arg in named_children(node) {
-                record_single_type(Some(arg), "uses-type", ns, type_stack, src, &mut out.refs);
+                record_single_type(
+                    Some(arg),
+                    "uses-type",
+                    ns,
+                    type_stack,
+                    src,
+                    &mut out.refs,
+                    root,
+                );
             }
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
         _ => {
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
+            walk_list(node, ns.to_string(), type_stack, src, out, scope, root);
         }
     }
 }
@@ -552,10 +579,20 @@ fn walk<'a>(
 ///
 /// The source is first stripped of inactive conditional-compilation arms,
 /// so only the arm that would actually compile is indexed.
+///
+/// # Panics
+///
+/// When the syntax tree is deeper than the passes accept. `map` skips such a
+/// file instead.
 pub fn extract(source: &str) -> Extraction {
+    try_extract(source).unwrap_or_else(|too_deep| panic!("C# source is {too_deep}"))
+}
+
+/// [`extract`], or a refusal before the first recursive pass.
+pub(crate) fn try_extract(source: &str) -> Result<Extraction, TooDeep> {
     let mut parser = new_parser();
     // At most one arm of every `#if` group reaches the parser (see `preproc`).
-    let source = crate::preproc::strip_inactive(source);
+    let source = crate::preproc::try_strip(source, &[])?;
     let source = source.as_ref();
     let units = crate::parse::utf16_units(source);
     let utf16 = crate::parse::utf16_bytes(&units);
@@ -563,6 +600,7 @@ pub fn extract(source: &str) -> Extraction {
         .parse_utf16_le(&units, None)
         .expect("parse returned no tree");
     let root = tree.root_node();
+    depth::check(root)?;
     let src = &utf16[..];
 
     let purpose_parts: Vec<SegmentParts> = namespace_level_types(root)
@@ -581,10 +619,18 @@ pub fn extract(source: &str) -> Extraction {
         handler_registrations: Vec::new(),
         transport: Vec::new(),
     };
-    walk_list(root, String::new(), &[], src, &mut out, &Scope::root());
+    walk_list(
+        root,
+        String::new(),
+        &[],
+        src,
+        &mut out,
+        &Scope::root(),
+        root,
+    );
 
     out.purpose = format_segments(purpose_parts);
     out.transport = crate::transport::sites(source, root, src);
 
-    out
+    Ok(out)
 }

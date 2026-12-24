@@ -527,12 +527,17 @@ impl fmt::Display for RegistryError {
             RegistryError::NotValidJson { path, detail } => {
                 write!(
                     f,
-                    "registry at {} is not valid JSON: {detail}",
-                    path.display()
+                    "registry at {} is not valid JSON: {}",
+                    crate::printable::path(path),
+                    crate::printable::inline(detail)
                 )
             }
             RegistryError::NoRootsArray { path } => {
-                write!(f, "registry at {} has no \"roots\" array", path.display())
+                write!(
+                    f,
+                    "registry at {} has no \"roots\" array",
+                    crate::printable::path(path)
+                )
             }
         }
     }
@@ -540,19 +545,35 @@ impl fmt::Display for RegistryError {
 
 impl std::error::Error for RegistryError {}
 
-/// The registry file path: the `SCOUT_REGISTRY` env var when set, otherwise
-/// `default_registry_path()`. Only an entirely *unset* var falls back; an
-/// explicitly empty value is used verbatim.
-///
-/// There is no reliable way to derive an install root from wherever this binary
-/// lives at runtime, so `default_registry_path` uses a runtime substitute (see
-/// its doc comment). Every caller that cares about determinism already sets
-/// `SCOUT_REGISTRY` explicitly, as this module's own tests do.
+/// The registry file path, or a relative `repos.json` when nothing names a
+/// place for it. The binary itself reads and writes the registry only where
+/// `registry_location` finds one.
 pub fn registry_path() -> PathBuf {
+    registry_location().unwrap_or_else(|| PathBuf::from(crate::layout::REGISTRY_FILE))
+}
+
+/// Where the registry lives: the `SCOUT_REGISTRY` env var when set, otherwise
+/// `.claude/scout/repos.json` in the user's home folder, the conventional
+/// install location for this tool. `None` without either, and for an empty
+/// variable: a path below the current folder would put the registry of all
+/// repositories into one of them.
+pub(crate) fn registry_location() -> Option<PathBuf> {
     match env::var("SCOUT_REGISTRY") {
-        Ok(v) => PathBuf::from(v),
-        Err(_) => default_registry_path(),
+        Ok(v) => (!v.is_empty()).then(|| PathBuf::from(v)),
+        Err(_) => user_home().map(|home| {
+            home.join(crate::layout::AGENT_DIR)
+                .join(crate::layout::SCOUT_DIR)
+                .join(crate::layout::REGISTRY_FILE)
+        }),
     }
+}
+
+/// The home folder for a file that `init` writes. An empty `HOME` names no
+/// folder, so it counts as unset.
+pub(crate) fn user_home() -> Option<PathBuf> {
+    home_dir()
+        .filter(|home| !home.as_os_str().is_empty())
+        .or_else(|| cfg!(windows).then(env::home_dir).flatten())
 }
 
 /// The folder that holds the agent directory: `HOME` when it is set, otherwise
@@ -565,36 +586,16 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
         .or_else(|| cfg!(windows).then(env::home_dir).flatten())
 }
 
-// Derived from `home_dir` -- the same test seam `initcmd.rs`'s
-// `settings_path` establishes -- joined with `.claude/scout/repos.json`, the
-// conventional install location for this tool. This assumes the tool is
-// installed at `~/.claude/scout`; an install elsewhere (e.g. `cargo install`
-// dropping the binary in `~/.cargo/bin` with no `~/.claude/scout` beside it)
-// will not find a registry there.
-//
-// A missing home is not a hard error here the way it is in `settings_path` (a
-// write path): this is read-only and `read_registry` already treats a
-// missing/unreadable file as an empty registry, so an unresolvable path
-// degrades gracefully to a bare relative `repos.json` (cwd-relative).
-fn default_registry_path() -> PathBuf {
-    match home_dir() {
-        Some(home) => home
-            .join(crate::layout::AGENT_DIR)
-            .join(crate::layout::SCOUT_DIR)
-            .join(crate::layout::REGISTRY_FILE),
-        None => PathBuf::from(crate::layout::REGISTRY_FILE),
-    }
-}
-
-/// Reads the registry. A missing file reads as an empty registry, not an error
-/// (absence and corruption are deliberately distinguished: silently losing
-/// every configured scope would look exactly like a repo that never had one).
-/// A present-but-corrupt file returns `Err(RegistryError)`.
+/// Reads the registry. A missing file, or no place for one, reads as an empty
+/// registry, not an error.
+///
+/// Absence and corruption are deliberately distinguished: silently losing every
+/// configured scope would look exactly like a repo that never had one. A
+/// present-but-corrupt file returns `Err(RegistryError)`.
 pub fn read_registry() -> Result<Registry, RegistryError> {
-    let path = registry_path();
-    if !path.exists() {
+    let Some(path) = registry_location().filter(|path| path.exists()) else {
         return Ok(Registry::default());
-    }
+    };
     let text = match fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {

@@ -72,7 +72,8 @@ fn run(cwd: &Path, args: &[String]) -> Result<(i32, String), String> {
             i += 1;
         } else {
             return Err(format!(
-                "error: unrecognized argument '{flag}'\n{AUDIT_USAGE}"
+                "error: unrecognized argument '{}'\n{AUDIT_USAGE}",
+                crate::printable::inline(flag)
             ));
         }
     }
@@ -98,8 +99,12 @@ fn run(cwd: &Path, args: &[String]) -> Result<(i32, String), String> {
     let report = score(inputs);
     if let Some(fp_path) = fp_sites_path {
         let abs = crate::repo::resolve_from(cwd, Path::new(&fp_path));
-        std::fs::write(&abs, super::fp_sites::render(&report.fp_sites))
-            .map_err(|e| format!("error: failed to write {}: {e}", abs.display()))?;
+        std::fs::write(&abs, super::fp_sites::render(&report.fp_sites)).map_err(|e| {
+            format!(
+                "error: failed to write {}: {e}",
+                crate::printable::path(&abs)
+            )
+        })?;
     }
     let json_string = render_json(&report);
     let mut out = if json {
@@ -110,8 +115,12 @@ fn run(cwd: &Path, args: &[String]) -> Result<(i32, String), String> {
 
     if let Some(assert_path) = assert_path {
         let abs = crate::repo::resolve_from(cwd, Path::new(&assert_path));
-        let text = std::fs::read_to_string(&abs)
-            .map_err(|e| format!("error: failed to read {}: {e}", abs.display()))?;
+        let text = std::fs::read_to_string(&abs).map_err(|e| {
+            format!(
+                "error: failed to read {}: {e}",
+                crate::printable::path(&abs)
+            )
+        })?;
         let violations = evaluate_assert(&json_string, &text).map_err(|e| format!("error: {e}"))?;
         if !violations.is_empty() {
             if json {

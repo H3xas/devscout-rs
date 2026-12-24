@@ -110,7 +110,7 @@ pub(super) fn first_read_offer(root: &Path, rel: &str, input: &JVal) -> Option<S
         (Some(s), None) => (s, usize::MAX),
         (None, _) => (1, usize::MAX),
     };
-    nearest_def(&defs, rs, re).map(|d| offer_text(&g, d))
+    nearest_def(&defs, rs, re).and_then(|d| offer_text(&g, d))
 }
 
 // Gap between a def's declaration span and the requested range: zero on any
@@ -145,8 +145,9 @@ fn nearest_def<'a>(
 // The offer sentence itself. The symbol is named the way the verb can take
 // it: the simple name when no other def shares it (the resolver answers a
 // unique name directly), the full def id when the bare name would print an
-// ambiguity -- never a guess between the two.
-fn offer_text(g: &crate::graph::Graph, chosen: &crate::graph::Def) -> String {
+// ambiguity -- never a guess between the two. A subject with a control
+// character gets no offer, as `next:` leaves such a command out.
+fn offer_text(g: &crate::graph::Graph, chosen: &crate::graph::Def) -> Option<String> {
     let ambiguous = g
         .defs
         .iter()
@@ -156,7 +157,7 @@ fn offer_text(g: &crate::graph::Graph, chosen: &crate::graph::Def) -> String {
     } else {
         chosen.name.as_str()
     };
-    format!(
-        "[devscout: this file is indexed — 'devscout read {subject}' shows its declaration span and inbound references.]"
-    )
+    (!crate::printable::needs_escape(subject)).then(|| {
+        format!("[devscout: this file is indexed — 'devscout read {subject}' shows its declaration span and inbound references.]")
+    })
 }

@@ -32,6 +32,7 @@ pub(super) fn build(
                 .iter()
                 .map(|&(e, heuristic)| {
                     let (file, line) = edge_loc(&edges[e]);
+                    let (source, stale) = hit_source(&index.root, file, line, cache);
                     InboundRow {
                         file: file.to_string(),
                         line,
@@ -40,15 +41,16 @@ pub(super) fn build(
                             heuristic,
                             edges[e].tier() == Some(graph::HeuristicTier::Ext),
                         ),
-                        source: hit_source(&index.root, file, line, cache),
+                        source,
                         occurrence_index: None,
+                        stale,
                     }
                 })
                 .collect::<Vec<_>>();
             tag_inbound_rows(&mut rows);
             InterfaceCallerGroup {
                 interface_member,
-                sites,
+                sites: cache.marked(&index.root, sites),
                 callers: Table {
                     total,
                     dropped: total - take,

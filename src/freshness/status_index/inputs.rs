@@ -92,7 +92,9 @@ impl Record {
 }
 
 fn run(root: &Path, args: &[&str], remove: &str) -> Option<Output> {
-    super::unix::git_command(root)
+    crate::git_command::config_reader()
+        .arg("-C")
+        .arg(root)
         .args(args)
         .env_remove(remove)
         .stdin(Stdio::null())

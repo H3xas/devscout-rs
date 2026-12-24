@@ -18,8 +18,10 @@ use super::coverage::{tests_model_for_id, TestsResult};
 use super::impact::{impact_model_for_seed, ImpactResult, SeedKind};
 use super::index::GraphIndex;
 use super::member::{exact_member_owner, qualified_seed, MemberCandidate};
-use super::read::{build_read_model, read_result_from_refs, ReadResult};
-use super::refs::{build_refs_model, member_refs_from_owners, MemberRefsOutcome, RefsResult};
+use super::read::{build_read_model_in, read_result_from_refs, ReadResult};
+use super::refs::{
+    build_refs_model_in, member_refs_from_owners, MemberRefsOutcome, RefsLimits, RefsResult,
+};
 use super::refs_tables::{DEFAULT_CAP, INBOUND_CAP, OUTBOUND_CAP};
 use super::source::LineCache;
 
@@ -44,7 +46,7 @@ pub fn type_candidate_row(id: &str, d: &graph::Def) -> String {
         crate::repo_path::human_identifier(id),
         crate::repo_path::human_path(&d.file),
         d.line,
-        d.kind
+        crate::printable::inline(&d.kind)
     )
 }
 
@@ -53,7 +55,7 @@ pub fn member_candidate_row(c: &MemberCandidate) -> String {
     format!(
         "{}.{}  {}:{}",
         crate::repo_path::human_identifier(&c.owner),
-        c.name,
+        crate::printable::inline(&c.name),
         crate::repo_path::human_path(&c.file),
         c.line
     )
@@ -96,42 +98,66 @@ pub fn pick_refs(
     outbound_cap: usize,
     all_out: bool,
 ) -> RefsResult {
+    let limits = RefsLimits {
+        out,
+        cap,
+        inbound: inbound_cap,
+        outbound: outbound_cap,
+        all: all_out,
+    };
+    pick_refs_in(index, picked, limits, &mut LineCache::for_index(index))
+}
+
+/// [`pick_refs`] with the file cache of the answer that it belongs to, so the
+/// sections of one `--pick all` answer read a file once between them.
+pub(crate) fn pick_refs_in(
+    index: &GraphIndex,
+    picked: &PickedSeed,
+    limits: RefsLimits,
+    cache: &mut LineCache,
+) -> RefsResult {
+    let possible_cap = if limits.all {
+        usize::MAX
+    } else {
+        limits.inbound
+    };
     match picked {
-        PickedSeed::Type(id) => {
-            build_refs_model(index, id, out, cap, inbound_cap, outbound_cap, all_out)
-        }
-        PickedSeed::Member(c) => match member_refs_for_candidate(
-            index,
-            c,
-            inbound_cap,
-            if all_out { usize::MAX } else { inbound_cap },
-        ) {
-            Some(MemberRefsOutcome::Models(models)) => RefsResult::Members(models),
-            Some(MemberRefsOutcome::Ambiguous(candidates)) => {
-                RefsResult::MemberAmbiguous(candidates)
+        PickedSeed::Type(id) => build_refs_model_in(index, id, limits, cache),
+        PickedSeed::Member(c) => {
+            match member_refs_for_candidate(index, c, limits.inbound, possible_cap, cache) {
+                Some(MemberRefsOutcome::Models(models)) => RefsResult::Members(models),
+                Some(MemberRefsOutcome::Ambiguous(candidates)) => {
+                    RefsResult::MemberAmbiguous(candidates)
+                }
+                None => RefsResult::NotFound,
             }
-            None => RefsResult::NotFound,
-        },
+        }
     }
 }
 
 /// The `read` answer for one candidate.
 pub fn pick_read(index: &GraphIndex, picked: &PickedSeed) -> ReadResult {
+    pick_read_in(index, picked, &mut LineCache::for_index(index))
+}
+
+/// [`pick_read`] with the file cache of the answer that it belongs to.
+pub(crate) fn pick_read_in(
+    index: &GraphIndex,
+    picked: &PickedSeed,
+    cache: &mut LineCache,
+) -> ReadResult {
     match picked {
-        PickedSeed::Type(id) => build_read_model(index, id),
+        PickedSeed::Type(id) => build_read_model_in(index, id, cache),
         PickedSeed::Member(_) => {
-            let refs = pick_refs(
-                index,
-                picked,
-                false,
-                DEFAULT_CAP,
-                INBOUND_CAP,
-                OUTBOUND_CAP,
-                false,
-            );
-            // A member candidate carries no declaration span, so this cache is
-            // never read; it exists because the mapping takes one cache.
-            read_result_from_refs(index, refs, &mut LineCache::new())
+            let limits = RefsLimits {
+                out: false,
+                cap: DEFAULT_CAP,
+                inbound: INBOUND_CAP,
+                outbound: OUTBOUND_CAP,
+                all: false,
+            };
+            let refs = pick_refs_in(index, picked, limits, cache);
+            read_result_from_refs(index, refs, cache)
         }
     }
 }
@@ -198,6 +224,7 @@ fn member_refs_for_candidate(
     c: &MemberCandidate,
     inbound_cap: usize,
     possible_cap: usize,
+    cache: &mut LineCache,
 ) -> Option<MemberRefsOutcome> {
     let owners = exact_member_owner(index, &c.name, &c.owner)
         .into_iter()
@@ -209,6 +236,6 @@ fn member_refs_for_candidate(
         owners,
         inbound_cap,
         possible_cap,
-        &mut LineCache::new(),
+        cache,
     )
 }

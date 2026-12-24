@@ -36,7 +36,7 @@
 // has NUMERICALLY MEANINGLESS `mtime` values by wall-clock standards, by design.
 // Collision risk (two distinct files' 8-byte SHA-256 prefixes colliding) is
 // astronomically below any concern for a reuse cache key, which this is -- not a
-// content-addressing guarantee. See `hashkey::cache_key`.
+// content-addressing guarantee. See `content_key::cache_key`.
 //
 // ## Parallel extraction determinism
 //
@@ -70,8 +70,11 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
+use crate::content_key;
 use crate::freshness;
 use crate::graph::{self, GraphFile};
+use crate::index_coverage::IndexCoverage;
+use crate::index_store::{self, with_map_command};
 use crate::manifest::{self, Value};
 use crate::project;
 use crate::repo;
@@ -79,44 +82,6 @@ use crate::walk;
 
 fn io_err<E: std::fmt::Display>(e: E) -> io::Error {
     io::Error::other(e.to_string())
-}
-
-// ---------------------------------------------------------------------------
-// Content-hash cache key (see module header).
-// ---------------------------------------------------------------------------
-
-mod hashkey {
-    // First 8 bytes of the file's SHA-256 digest, big-endian, as an i64 -- used
-    // as an opaque reuse-cache key. Freshness uses the full digest.
-    pub fn cache_key(digest: &[u8; 32]) -> i64 {
-        i64::from_be_bytes(digest[0..8].try_into().expect("sha256 digest is 32 bytes"))
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        use crate::freshness::record::sha256_bytes;
-
-        #[test]
-        fn same_bytes_produce_the_same_key() {
-            crate::test_process::run_test(None, || {
-                assert_eq!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"hello"))
-                );
-            })
-        }
-
-        #[test]
-        fn different_bytes_produce_different_keys() {
-            crate::test_process::run_test(None, || {
-                assert_ne!(
-                    cache_key(&sha256_bytes(b"hello")),
-                    cache_key(&sha256_bytes(b"world"))
-                );
-            })
-        }
-    }
 }
 
 // `MapOptions` lives in its own sibling file, `mapcmd/options.rs` -- this
@@ -128,6 +93,7 @@ pub use options::MapOptions;
 // The per-language reparse dispatch lives in its own sibling file,
 // `mapcmd/dispatch.rs`, for the same ceiling reason.
 mod compat;
+mod coverage;
 mod dispatch;
 
 /// Counts + timing `devscout map`'s CLI line reports, plus the scoped-merge
@@ -175,38 +141,10 @@ pub struct MapReport {
     /// The rebuilt graph's `stats.lane` record, printed after the summary
     /// line; `None` when the graph was not rebuilt or owed no record.
     pub lane: Option<graph::LaneStats>,
-}
-
-impl MapReport {
-    /// The one-line `out` string `devscout map` reports. On a genuinely scoped
-    /// run this describes the SCOPED work (`scoped_file_count`/`scope`), which is
-    /// what this run actually decided; the out-of-scope merge is a silent,
-    /// additional safety property the summary line does not mention.
-    pub fn summary_line(&self) -> String {
-        let graph_note = match (
-            self.graph_rebuilt,
-            self.graph_def_count,
-            self.graph_edge_count,
-        ) {
-            (true, Some(defs), Some(edges)) => {
-                format!(
-                    "graph rebuilt in {:.2}s ({defs} defs, {edges} edges)",
-                    self.graph_seconds
-                )
-            }
-            _ => "graph unchanged".to_string(),
-        };
-        format!(
-            "mapped {} files under {} (preserved {} agent purposes, downgraded {} changed, {} new, {} removed, {} ast signatures); {graph_note}",
-            self.scoped_file_count,
-            self.scope.join(", "),
-            self.preserved,
-            self.downgraded,
-            self.added,
-            self.removed,
-            self.parsed_ast,
-        )
-    }
+    /// What the index leaves out, one line each after the summary.
+    pub(crate) coverage: IndexCoverage,
+    /// Source files that the prior index held and this scope does not cover.
+    pub(crate) left_index: usize,
 }
 
 // The `mtime` field read for the reuse comparison. Under content-hash reuse this
@@ -320,7 +258,7 @@ fn plan_entry(
         };
     };
     let digest = freshness::record::sha256_bytes(&bytes);
-    let cache_key = hashkey::cache_key(&digest);
+    let cache_key = content_key::cache_key(&digest);
     // The fragments cache is keyed on this same value, so a cache entry can
     // only be reused when it describes these bytes.
     let fragment_ok = !dispatch::is_graph_source(rel) || graph_index.get(rel) == Some(&cache_key);
@@ -398,14 +336,14 @@ fn map_with_extractor(
     // other process sees.
     let store = crate::index_store::IndexStore::resolve(root)?;
     crate::index_store::cleanup::sweep(&store);
-    let mut session = freshness::publish::begin(root)?;
+    let mut session = freshness::publish::begin(root).map_err(with_map_command)?;
 
     // The prior record is read once, just before the marker replaces it, and
     // that one read decides how much of the previous run this one may reuse.
     // The marker lands before the HEAD read, the status read and the walk, so a
     // query, the read hook or `export` running beside any of them sees a map in
     // progress rather than the prior publication.
-    let prior_record = match session.mark_in_progress()? {
+    let prior_record = match session.mark_in_progress().map_err(with_map_command)? {
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
@@ -413,6 +351,7 @@ fn map_with_extractor(
     manifest::notice_retired_manifests(&store);
 
     map_locked(root, scope, opts, &mut session, prior_record, reparse).map_err(|error| {
+        let error = with_map_command(error);
         if session.artifact_writes_started() {
             return io::Error::new(
                 error.kind(),
@@ -476,7 +415,11 @@ fn map_locked(
     // artifact write, so a query that cannot be answered fails the run and the
     // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
-    let files = walk::list_map_files(root, &scope, &ignored)?;
+    let (files, unread) = walk::list_map_files_and_unread(root, &scope, &ignored)?;
+    let mut coverage = IndexCoverage {
+        unread,
+        ..Default::default()
+    };
 
     // A cold rebuild can keep curation and carry scoped settings even when its
     // graph has lost certification. Only the owner can carry these rows.
@@ -517,10 +460,13 @@ fn map_locked(
     // result is folded into order-erasing maps immediately below, before
     // anything artifact-affecting reads it, so artifact byte order stays walk
     // order regardless of which worker finished which file first.
-    let mut plan: Vec<PlanEntry> = files
-        .par_iter()
-        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, prior_mine, reparse))
-        .collect();
+    let mut plan: Vec<PlanEntry> = crate::extract::depth::pool()?.install(|| {
+        files
+            .par_iter()
+            .map(|rel| plan_entry(root, rel, graph_index, &prior_index, prior_mine, reparse))
+            .collect()
+    });
+    coverage.skipped = coverage::skipped(&plan, prior_manifest.as_ref());
 
     if !compatible && plan.iter().any(|entry| entry.digest.is_none()) {
         return Err(io::Error::other("source unreadable during index rebuild"));
@@ -613,8 +559,9 @@ fn map_locked(
         }
     }
     let total_manifest_entries = entries.len();
+    let left_index = coverage::left_index(prior_manifest.as_ref().filter(|_| prior_mine), &scope);
 
-    let manifest_value = Value::object(vec![
+    let manifest_fields = vec![
         (
             "built_at_head",
             head0.clone().map(Value::string).unwrap_or(Value::Null),
@@ -625,7 +572,8 @@ fn map_locked(
         ),
         ("entries", Value::Object(entries)),
         ("path_encoding", Value::string(manifest::PATH_ENCODING)),
-    ]);
+    ];
+    let manifest_value = coverage::manifest(manifest_fields, &coverage);
 
     let graph_files: Vec<GraphFile> = plan
         .iter()
@@ -648,7 +596,14 @@ fn map_locked(
     let project_model = project::discover_for_map(root, &scope, &ignored, &mut project_inputs)?;
     // The enriched-lane decision (`semantic::decide_lane`): the layer
     // resolution may use, if any, and the `stats.lane` record this run owes.
-    let lane = crate::semantic::decide_lane(root, opts.no_semantic);
+    let unchanged = freshness::unchanged(
+        root,
+        prior_record.as_ref().filter(|_| prior_mine),
+        head0.as_deref(),
+        status0.as_ref(),
+        &digests,
+    );
+    let lane = crate::semantic::decide_lane(root, opts.no_semantic, &unchanged);
 
     let rs_files: Vec<String> = graph_files
         .iter()
@@ -742,7 +697,9 @@ fn map_locked(
     // An unsupported configuration path leaves that union unknown: recording
     // its display spelling could hide an edit to another native identity.
     let pathspecs2 = map_pathspecs(&scope, config_digests.keys());
-    let status2 = freshness::status::git_status_paths(root, &pathspecs2, None).ok();
+    let status2 = (!crate::git_command::refused_a_status())
+        .then(|| freshness::status::git_status_paths(root, &pathspecs2, None).ok())
+        .flatten();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
         (Some(t0), Some(t2)) => {
             let relevant_lossy = [t0, t2].iter().any(|status| {
@@ -776,11 +733,7 @@ fn map_locked(
         session.write_digests(&digests)?;
     }
     let flag = repo::scout_dir(root).join("refresh-needed");
-    match fs::remove_file(flag) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    index_store::remove(&flag)?;
 
     // Readers can trust the generation only after every artifact write.
     if session.owner().is_some() {
@@ -808,6 +761,8 @@ fn map_locked(
         graph_def_count,
         graph_edge_count,
         lane: outcome.lane().cloned(),
+        coverage,
+        left_index,
     })
 }
 

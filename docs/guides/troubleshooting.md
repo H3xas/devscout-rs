@@ -5,7 +5,35 @@
 Re-run `devscout map .` after edits; it re-parses only what changed and leaves the graph alone
 when nothing moved (`... 0 new, 0 removed ...; graph unchanged`). If the index falls behind
 `HEAD`, queries print a staleness warning on stderr rather than silently answering from stale
-data. Nothing watches the filesystem for you; see [Freshness](../concepts.md#freshness).
+data. When files changed, a text answer also says `index is stale: N files changed since map`, and
+each row of a changed file shows `(file changed since map)` at its recorded line. Nothing watches
+the filesystem for you; see [Freshness](../concepts.md#freshness).
+
+## A query says that there is no index
+
+Every query, `find` included, exits 1 when it has no index that it can read, and names the command
+to run. `there is no index yet` means that this checkout was never mapped. `written by an older
+devscout version` means that an upgrade changed the format. Run `devscout map` in both cases. Exit 3
+always means that the index was read and holds nothing for the query.
+
+## A query in a nested repository answers from the outer one
+
+A submodule or a nested repository without its own index is answered from the index around it.
+stderr names both folders. Run `devscout init` in the nested folder to give it its own index.
+
+## `map` or `init` fails
+
+`init` registers the repository and installs the hooks before it maps. When only the map fails, it
+exits 1 and says that the other steps are done. Correct the cause and run `devscout map`. A script
+that only registers repositories can use `devscout init --no-map`.
+
+- **Git refuses the folder.** Git does not work in a folder of another owner until you allow it, so
+  devscout cannot see which files are ignored. The message holds Git's own text with the
+  `git config --global --add safe.directory` command.
+- **The folder is read-only.** The message names the path that could not be written. Correct
+  this and run `devscout map`.
+- **No home folder.** The registry of all repositories lives in the home folder. With neither `HOME`
+  nor `SCOUT_REGISTRY` set, `init` writes nothing and exits 1. `map` works without a registry.
 
 ## A query answers zero hits
 
@@ -14,6 +42,9 @@ symbol on your behalf. When nothing in the graph carries the seed at all, the no
 advises a text-search fallback (`rg` or `grep`) rather than rephrasing. When the seed resolved and
 the answer is simply empty, the outcome is `zero-hit`; [Outcomes](../concepts.md#outcomes) tells
 the cases apart.
+
+An empty answer does not mean that the symbol is unused. Its `index coverage:` line lists the uses
+that the index does not record, such as a C# call on a cast. Search the text for those.
 
 A name in a language or construct the index does not record cannot be found either:
 [Limitations](../limitations.md) lists what is not indexed or not resolved.

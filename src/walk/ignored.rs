@@ -81,7 +81,7 @@ impl Ignored {
         if !root.join(".git").exists() {
             return Ok(Ignored::default());
         }
-        let mut cmd = Command::new("git");
+        let mut cmd = crate::git_command::git();
         cmd.arg("-C")
             .arg(crate::repo::git_path(root).as_os_str())
             .args([
@@ -102,10 +102,7 @@ impl Ignored {
             .output()
             .map_err(|e| IgnoreQueryError(format!("could not run git: {e}")))?;
         if !output.status.success() {
-            return Err(IgnoreQueryError(format!(
-                "git exited with {}",
-                output.status
-            )));
+            return Err(IgnoreQueryError(refusal(&output)));
         }
         Self::parse(&output.stdout)
     }
@@ -391,7 +388,7 @@ fn ignore_field(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
 }
 
 fn git(root: &Path) -> Command {
-    let mut command = Command::new("git");
+    let mut command = crate::git_command::git();
     command
         .arg("-C")
         .arg(crate::repo::git_path(root).as_os_str())
@@ -433,6 +430,18 @@ fn gitlinks(root: &Path) -> io::Result<HashSet<Vec<u8>>> {
         }
     }
     Ok(links)
+}
+
+/// The checked-out submodules of `root`, one level deep.
+pub(crate) fn submodules(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    for link in gitlinks(root)? {
+        let path = root.join(native_path(&link)?);
+        if path.join(".git").exists() {
+            roots.push(path);
+        }
+    }
+    Ok(roots)
 }
 
 #[derive(PartialEq, Eq)]
@@ -581,6 +590,19 @@ fn is_repo_relative(rel: &[u8]) -> bool {
             .all(|part| !part.is_empty() && part != b"." && part != b"..")
 }
 
+// Git's own text names the cause and, for a folder of another owner, the
+// command that admits it, so it follows the status. Git prints a line break in a
+// path as it is, and the path can be of any file that Git reads. A line break of
+// the text and one of a path look the same, so the whole text is one line.
+fn refusal(output: &Output) -> String {
+    let status = format!("git exited with {}", output.status);
+    let text = String::from_utf8_lossy(&output.stderr);
+    match crate::printable::inline(text.trim()) {
+        text if text.is_empty() => status,
+        text => format!("{status}\n  {text}"),
+    }
+}
+
 fn unreadable() -> IgnoreQueryError {
     IgnoreQueryError("unreadable output".to_string())
 }
@@ -589,6 +611,26 @@ fn unreadable() -> IgnoreQueryError {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[cfg(unix)]
+    #[test]
+    fn first_use_ac_8_no_control_character_of_git_is_printed() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let refused = |stderr: &str| {
+            refusal(&Output {
+                status: std::process::ExitStatus::from_raw(128 << 8),
+                stdout: Vec::new(),
+                stderr: stderr.as_bytes().to_vec(),
+            })
+        };
+        let status = "git exited with exit status: 128";
+        assert_eq!(
+            refused("fatal: in file a\nnext: x\r\n\tgit \u{1b}[2J\u{2028}b\n"),
+            format!("{status}\n  fatal: in file a\\nnext: x\\r\\n\\tgit \\x1b[2J\\u{{2028}}b")
+        );
+        assert_eq!(refused(" \n"), status);
+    }
 
     fn parse(records: &[&str]) -> Result<Ignored, IgnoreQueryError> {
         let mut bytes = Vec::new();
