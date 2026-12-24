@@ -53,7 +53,10 @@ fn walk_list<'a>(
             };
             continue;
         }
-        walk(node, parent, &ns, type_stack, src, out, scope);
+        if matches!(node.kind(), "identifier" | "generic_name") {
+            record_bare_name(node, parent, &ns, type_stack, src, scope, out);
+        }
+        walk(node, &ns, type_stack, src, out, scope);
     }
 }
 
@@ -98,6 +101,31 @@ fn record_publish<'a>(
     }
 }
 
+// A callee written without a receiver: `M(…)` or `M<T>(…)`. It names its own
+// method, so the publish rule reads the same name node a member access's
+// `name` field supplies. Only an invocation's own `function` qualifies for it
+// and for the own-member call. The read record takes the other identifiers, in
+// the positions it lists.
+fn record_bare_name<'a>(
+    node: Node<'a>,
+    parent: Node<'a>,
+    ns: &str,
+    type_stack: &[String],
+    src: &[u8],
+    scope: &Scope<'a>,
+    out: &mut Extraction,
+) {
+    let arg_count = (parent.kind() == "invocation_expression")
+        .then(|| invocation_arg_count(node))
+        .flatten();
+    if let Some(arg_count) = arg_count {
+        record_publish(node, ns, type_stack, src, scope, out);
+        record_own_member_call(node, arg_count, ns, type_stack, src, scope, out);
+    } else {
+        record_own_member_read(node, parent, ns, type_stack, src, scope, out);
+    }
+}
+
 // type_stack (see type_id) also doubles as the "am I inside a type" signal
 // for nothing else -- ref extraction runs at every depth regardless of
 // nesting.
@@ -107,7 +135,6 @@ fn record_publish<'a>(
 )]
 fn walk<'a>(
     node: Node<'a>,
-    parent: Node<'a>,
     ns: &str,
     type_stack: &[String],
     src: &[u8],
@@ -448,23 +475,6 @@ fn walk<'a>(
                         stamp_arg_types(&mut out.refs, node, src, scope, type_stack);
                     }
                 }
-            }
-            walk_list(node, ns.to_string(), type_stack, src, out, scope);
-        }
-        // A callee written without a receiver: `M(…)` or `M<T>(…)`. It names
-        // its own method, so the publish rule reads the same name node a
-        // member access's `name` field supplies. Only an invocation's own
-        // `function` qualifies for it and for the own-member call. The read
-        // record takes the other identifiers, in the positions it lists.
-        "identifier" | "generic_name" => {
-            let arg_count = (parent.kind() == "invocation_expression")
-                .then(|| invocation_arg_count(node))
-                .flatten();
-            if let Some(arg_count) = arg_count {
-                record_publish(node, ns, type_stack, src, scope, out);
-                record_own_member_call(node, arg_count, ns, type_stack, src, scope, out);
-            } else {
-                record_own_member_read(node, parent, ns, type_stack, src, scope, out);
             }
             walk_list(node, ns.to_string(), type_stack, src, out, scope);
         }

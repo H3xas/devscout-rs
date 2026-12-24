@@ -32,7 +32,10 @@ fn edges_under(
         .collect()
 }
 
-pub(super) fn assert_edges(cases: &[(&str, &[(&str, &str)], &str, &[&str])]) {
+/// A label, the files as (path, source), the member, and its edges.
+type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str, &'a [&'a str]);
+
+pub(super) fn assert_edges(cases: &[Case]) {
     for (label, files, member, expected) in cases {
         assert_eq!(edges_of(files, member), *expected, "{label}");
     }
