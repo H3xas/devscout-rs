@@ -55,7 +55,7 @@
 
 mod ignored;
 
-pub(crate) use ignored::ProjectIgnore;
+pub(crate) use ignored::{submodules, ProjectIgnore};
 pub use ignored::{IgnoreQueryError, Ignored};
 
 use std::ffi::OsStr;

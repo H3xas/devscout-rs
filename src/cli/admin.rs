@@ -39,7 +39,15 @@ pub(crate) fn cmd_map(cwd: &Path, args: &[String]) -> (i32, String) {
         no_semantic,
         ..mapcmd::MapOptions::from_env()
     };
-    match mapcmd::map_repo(&root, &dirs, opts) {
+    let mapped = mapcmd::map_repo(&root, &dirs, opts);
+    let unused = crate::git_command::unused_settings();
+    if mapped.is_ok() && !unused.is_empty() {
+        eprintln!(
+            "devscout map: Git ran without these settings of the repository: {}",
+            unused.join(", ")
+        );
+    }
+    match mapped {
         Ok(report) => match &report.lane {
             Some(lane) => (
                 EXIT_OK,

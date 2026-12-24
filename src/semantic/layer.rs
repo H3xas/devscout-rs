@@ -19,7 +19,7 @@
 // here rather than crossing a `pub(crate)` seam into a sibling module for a
 // handful of lines.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use serde_json::Value;
@@ -458,7 +458,9 @@ impl SemanticLayer {
     /// ever ran here" state) or its bytes do not parse as this module
     /// expects; both are fail-open, not errors -- the whole run proceeds as
     /// a syntax-only build.
-    pub fn load(root: &Path) -> Option<SemanticLayer> {
+    ///
+    /// `unchanged` is what `freshness::evaluate` takes.
+    pub fn load(root: &Path, unchanged: &BTreeMap<String, String>) -> Option<SemanticLayer> {
         let admitted = read_compiler_facts(root)?;
         let raw = parse_raw(&admitted.bytes)?;
         let imports: Vec<freshness::ImportRef> = raw
@@ -471,6 +473,7 @@ impl SemanticLayer {
             raw.source_head_sha.as_deref(),
             raw.source_dirty,
             &imports,
+            unchanged,
         );
 
         let mut by_site: HashMap<(String, usize, String), Vec<usize>> = HashMap::new();

@@ -18,7 +18,6 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
@@ -573,7 +572,7 @@ pub fn find_in_manifest_detailed(
 /// on any failure (spawn failure, non-zero exit, e.g. no commits yet or not a
 /// repo).
 pub fn git_head(root: &Path) -> Option<String> {
-    let output = Command::new("git")
+    let output = crate::git_command::git()
         .arg("-C")
         .arg(crate::repo::git_path(root).as_os_str())
         .args(["rev-parse", "HEAD"])

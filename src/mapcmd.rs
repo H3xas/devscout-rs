@@ -648,7 +648,14 @@ fn map_locked(
     let project_model = project::discover_for_map(root, &scope, &ignored, &mut project_inputs)?;
     // The enriched-lane decision (`semantic::decide_lane`): the layer
     // resolution may use, if any, and the `stats.lane` record this run owes.
-    let lane = crate::semantic::decide_lane(root, opts.no_semantic);
+    let unchanged = freshness::unchanged(
+        root,
+        prior_record.as_ref().filter(|_| prior_mine),
+        head0.as_deref(),
+        status0.as_ref(),
+        &digests,
+    );
+    let lane = crate::semantic::decide_lane(root, opts.no_semantic, &unchanged);
 
     let rs_files: Vec<String> = graph_files
         .iter()
@@ -742,7 +749,9 @@ fn map_locked(
     // An unsupported configuration path leaves that union unknown: recording
     // its display spelling could hide an edit to another native identity.
     let pathspecs2 = map_pathspecs(&scope, config_digests.keys());
-    let status2 = freshness::status::git_status_paths(root, &pathspecs2, None).ok();
+    let status2 = (!crate::git_command::refused_a_status())
+        .then(|| freshness::status::git_status_paths(root, &pathspecs2, None).ok())
+        .flatten();
     let dirty_at_map: Option<Vec<String>> = match (status0.as_ref(), status2.as_ref()) {
         (Some(t0), Some(t2)) => {
             let relevant_lossy = [t0, t2].iter().any(|status| {
