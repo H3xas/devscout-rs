@@ -110,7 +110,10 @@ also gives no edge when:
 Neither a call nor a read gives an edge when the parser could not read a part of the member that
 holds it, because the names that the member binds are then not known. The grammar has neither the
 C# 14 assignment `a?.B = c` nor `extension` blocks. Where one of them hides the end of a member, the
-rest of the type gives no edge either.
+rest of the type gives no edge either, and neither does a name that only the rest declares. The
+parser can then also end the type too early and take its last members as members of the type around
+it, so the same holds for that type. A type that is declared behind such a place keeps the edges to
+its own members, but gives none to its bases or to the types around it.
 
 Neither a call nor a read gives an edge to a farther type when:
 

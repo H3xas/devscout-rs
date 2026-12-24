@@ -1,4 +1,4 @@
-use super::own_member_calls::assert_edges;
+use super::own_member_calls::{assert_edges, edges_of};
 
 #[test]
 fn own_member_reads_ac_7_a_read_binds_the_type_that_declares_the_name() {
@@ -199,5 +199,75 @@ fn own_member_reads_ac_7_an_unproven_owner_gives_no_edge() {
                 &[],
             ),
         ]);
+    })
+}
+
+#[test]
+fn own_member_reads_ac_7_a_lost_end_of_a_nested_type_gives_no_edge_to_the_outer_one() {
+    crate::test_process::run_test(None, || {
+        let torn = "void Go() { _next?.K = 0; }";
+        let edges = |source: &str, member: &str| edges_of(&[("A.cs", source)], member);
+        for later in [
+            "int Size() => N;",
+            "void Size() { Use(N); }",
+            "int Size() { var a = 1; return N; }",
+            "class Deep { int Size() => N; }",
+            "class Deep { class Deeper { int Size() => N; } }",
+        ] {
+            let source = format!(
+                "class Pool {{ int N; class Lease {{ Lease _next; int K; int N; {torn} {later} }} }}"
+            );
+            assert_eq!(edges(&source, "N"), Vec::<String>::new(), "{later}");
+        }
+        let calls = format!(
+            "class Pool {{ void M() {{}} class Lease {{ Lease _next; int K; int N; {torn} void M() {{}} void Run() {{ M(); }} }} }}"
+        );
+        assert_eq!(edges(&calls, "M"), Vec::<String>::new());
+        for body in [
+            format!("int Size() => N; class Lease {{ Lease _next; int K; {torn} int N; }}"),
+            "Pool _next; int K; int Size() => N; void Go() { _next?.K = 0; int N = 1; }"
+                .to_string(),
+        ] {
+            let source =
+                format!("class Root {{ protected int N; }} class Pool : Root {{ {body} }}");
+            assert_eq!(edges(&source, "N"), Vec::<String>::new(), "{body}");
+        }
+    })
+}
+
+#[test]
+fn own_member_reads_ac_7_a_lost_end_leaves_the_other_members_searchable() {
+    crate::test_process::run_test(None, || {
+        let edges = |source: &str| edges_of(&[("A.cs", source)], "N");
+        let torn = "class Lease { Lease _next; int K; int N; void Go() { _next?.K = 0; } }";
+        for (source, target) in [
+            (format!("class Pool {{ int N; int Size() => N; {torn} }}"), "Pool:1"),
+            (
+                format!("class Pool {{ {torn} class Deep {{ int N; int Size() => N; }} }}"),
+                "Deep:1",
+            ),
+            (
+                format!("class Top {{ class Pool {{ {torn} class Deep {{ int N; int Size() => N; }} }} }}"),
+                "Top+Deep:1",
+            ),
+            (
+                format!("namespace A {{ class Pool {{ {torn} }} class Deep {{ int N; int Size() => N; }} }}"),
+                "Deep:1",
+            ),
+            (
+                "class Pool { Pool _next; int K; int Size() => N; int N { set { _next?.K = value; } } }".to_string(),
+                "Pool:1",
+            ),
+            (
+                "class Pool { int N; class Lease { int Bad = ; } int Size() => N; }".to_string(),
+                "Pool:1",
+            ),
+            (
+                "class Pool { int N; class Lease { Lease _next; int K; void Go() { _next?.K = 0; Use(K); } } int Size() => N; }".to_string(),
+                "Pool:1",
+            ),
+        ] {
+            assert_eq!(edges(&source), vec![target], "{source}");
+        }
     })
 }

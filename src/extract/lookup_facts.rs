@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
+use super::own_member_calls::is_behind_a_tear;
 use super::text::{
     declared_name, is_explicit_implementation, is_private, is_public,
     semantic_named_children as named_children, text,
@@ -26,7 +27,8 @@ pub struct LookupFacts {
     /// Whether the declaration is written `partial`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
-    /// Whether the parser could not read a part of the declaration.
+    /// Whether the parser could not read a part of the declaration, or lost the
+    /// end of something before it in a type around it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
     /// Whether a base is written with `::`, `@` or an escape. The stored name
@@ -46,7 +48,7 @@ pub(super) fn lookup_facts(node: Node, src: &[u8], kind: &str) -> LookupFacts {
     let mut facts = LookupFacts {
         parameters: primary_parameters(node, src),
         partial: has_modifier(node, src, "partial"),
-        unread: node.has_error(),
+        unread: node.has_error() || is_behind_a_tear(node, src),
         respelled_base: has_respelled_base(node, src),
         ..LookupFacts::default()
     };
@@ -112,7 +114,7 @@ pub(crate) fn is_respelled(text: &str) -> bool {
 }
 
 // The names of a method, property or field declaration; none for any other.
-fn declared_names(member: Node, src: &[u8]) -> Vec<String> {
+pub(super) fn declared_names(member: Node, src: &[u8]) -> Vec<String> {
     match member.kind() {
         "method_declaration" | "property_declaration" => vec![declared_name(member, src)],
         "field_declaration" => named_children(member)

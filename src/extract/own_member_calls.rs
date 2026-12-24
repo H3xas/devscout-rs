@@ -6,6 +6,7 @@ use tree_sitter::Node;
 
 use super::argument_types::stamp_arg_types;
 use super::lambda_shape::stamp_lambda_arg_shape;
+use super::lookup_facts::declared_names;
 use super::member_scope::{argument_identifiers, misparsed_generic_variable, query_binding_names};
 use super::own_member_reads::in_member_code;
 use super::point::Point;
@@ -39,7 +40,7 @@ pub(super) fn record_own_member_call<'a>(
     };
     if member == "nameof"
         || scope.binds_call_name(&member, callee.start_byte(), src)
-        || scope.is_misread(callee, src)
+        || scope.is_misread(callee, &member, src)
         || (["value", "field"].contains(&member.as_str())
             && !in_member_code(&scope.path_in_type(callee), &member, src))
     {
@@ -75,8 +76,7 @@ pub(super) fn record_own_member_call<'a>(
 pub(super) struct BoundNames<'a> {
     root: Option<Node<'a>>,
     names: OnceCell<Names>,
-    /// Where the first member starts whose end the parser missed.
-    torn_from: OnceCell<usize>,
+    tear: OnceCell<Tear>,
 }
 
 type Span = (usize, usize);
@@ -134,7 +134,7 @@ impl<'a> BoundNames<'a> {
         BoundNames {
             root,
             names: OnceCell::new(),
-            torn_from: OnceCell::new(),
+            tear: OnceCell::new(),
         }
     }
 
@@ -152,17 +152,27 @@ impl<'a> BoundNames<'a> {
     /// Whether the parser failed so that the names bound at `node` are not
     /// known. `member` is the member of the type that holds it, if it has a
     /// scope of its own.
-    pub(super) fn is_misread(&self, node: Node<'a>, member: Option<Node>, src: &[u8]) -> bool {
+    pub(super) fn is_misread(
+        &self,
+        node: Node<'a>,
+        name: &str,
+        member: Option<Node>,
+        src: &[u8],
+    ) -> bool {
         let at = node.start_byte();
         let Some(root) = self.root.filter(|root| root.byte_range().contains(&at)) else {
             return true;
         };
-        root.has_error()
-            && (at >= *self.torn_from.get_or_init(|| torn_from(root, src))
-                || member.map_or_else(
-                    || self.path_to(node).get(2).is_none_or(Node::has_error),
-                    |member| member.has_error(),
-                ))
+        if !root.has_error() {
+            return false;
+        }
+        let tear = self.tear.get_or_init(|| Tear::of(root, src));
+        at >= tear.from
+            || tear.moved.contains(plain_name(name).as_ref())
+            || member.map_or_else(
+                || self.path_to(node).get(2).is_none_or(Node::has_error),
+                |member| member.has_error(),
+            )
     }
 
     pub(super) fn is_field(&self, name: &str, src: &[u8]) -> bool {
@@ -188,15 +198,52 @@ impl<'a> BoundNames<'a> {
     }
 }
 
-// The grammar has no `a?.B = c` and no `extension` block. It can end the member
-// or the head of the type there and read the rest as members of the type.
+/// Where a type declaration loses the end of a member, if it does.
+struct Tear {
+    /// See `torn_from`.
+    from: usize,
+    /// The names that only the members after that one declare. Each may be a local,
+    /// or a member of another type.
+    moved: HashSet<String>,
+}
+
+impl Tear {
+    fn of(root: Node, src: &[u8]) -> Self {
+        let from = torn_from(root, src);
+        let members = root.child_by_field_name("body").map(named_children);
+        let (behind, before): (Vec<_>, Vec<_>) = members
+            .into_iter()
+            .flatten()
+            .partition(|member| member.start_byte() > from);
+        let names = |members: Vec<Node>| -> HashSet<String> {
+            let names = members.into_iter().flat_map(|m| declared_names(m, src));
+            names.map(|name| plain_name(&name).into_owned()).collect()
+        };
+        let moved = &names(behind) - &names(before);
+        Tear { from, moved }
+    }
+}
+
+/// Whether a type around `node` lost its end or a member's end before `node`,
+/// so that `node` may stand in another type than the syntax tree says.
+pub(super) fn is_behind_a_tear(node: Node, src: &[u8]) -> bool {
+    std::iter::successors(node.parent(), Node::parent)
+        .filter(|around| type_kind_label(around.kind()).is_some())
+        .any(|outer| outer.has_error() && torn_from(outer, src) <= node.start_byte())
+}
+
+// Where the first member starts whose end the parser missed. The grammar has no
+// `a?.B = c` and no `extension` block. It can end the member or the head of the
+// type there and read the rest as members of the type. A nested type then ends
+// too early, and its last members stand in the type around it.
 fn torn_from(root: Node, src: &[u8]) -> usize {
     let is_torn = |part: &Node| {
         part.has_error()
             && match part.kind() {
                 "ERROR" | "field_declaration" => true,
-                "constructor_declaration" => bound_names(*part, src) == ["extension"],
-                _ => false,
+                "constructor_declaration" if bound_names(*part, src) == ["extension"] => true,
+                "declaration_list" => false,
+                _ => has_open_brace(*part),
             }
     };
     let first_in = |parent: Node| {
@@ -207,6 +254,28 @@ fn torn_from(root: Node, src: &[u8]) -> usize {
     first_in(root)
         .or_else(|| root.child_by_field_name("body").and_then(first_in))
         .unwrap_or(usize::MAX)
+}
+
+// Whether `node` has another number of `{` than of `}`, so that a brace of it
+// closed something else.
+fn has_open_brace(node: Node) -> bool {
+    let mut open = 0_i32;
+    let mut cursor = node.walk();
+    loop {
+        match cursor.node().kind() {
+            "{" if !cursor.node().is_missing() => open += 1,
+            "}" if !cursor.node().is_missing() => open -= 1,
+            _ => {}
+        }
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return open != 0;
+            }
+        }
+    }
 }
 
 // A construct whose end is the end of every name declared directly in it.

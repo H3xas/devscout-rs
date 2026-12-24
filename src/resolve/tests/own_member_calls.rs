@@ -2,7 +2,7 @@ use super::*;
 
 /// Every member edge of `member` from `A.cs`, precise or not, as
 /// (target, line), with the guessed ones marked. One project owns every file.
-fn edges_of(files: &[(&str, &str)], member: &str) -> Vec<String> {
+pub(super) fn edges_of(files: &[(&str, &str)], member: &str) -> Vec<String> {
     let model = model_of(vec![unit("All.csproj", &[], false)]);
     edges_under(Some(&model), files, member)
 }
