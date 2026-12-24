@@ -100,7 +100,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `appsettings.<name>.json` files regardless of filename casing. A Git remap lists any
   retired root and common-directory manifests in one notice.
 
-- Remeasured the 0.11.0 release executable on MassTransit and refreshed the
+- Remeasured a 0.11.0 build on MassTransit and refreshed the
   [release results][0.11.0 benchmark results] and [progress card][0.11.0 progress card].
 
 ### Removed
