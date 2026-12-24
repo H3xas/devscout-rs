@@ -352,6 +352,26 @@ pub fn own_refusal_line(rule: &OwnRefusal) -> String {
     )
 }
 
+const BARE_MEMBER_NAMES: &str = "\
+### Bare member names
+
+When several types declare a member, `refs Member` and `read Member` choose by recorded uses:
+
+- If exactly one of the types has a recorded use of the member, the answer is for that type, with exit code 0.
+- If two or more of them have one, the answer lists those types as candidates, with exit code 1.
+- If none has one, the answer lists all of them, with exit code 1.
+
+A use inside the type itself counts, also one without a receiver, such as `Find(id)` in the class that declares `Find`. So the name of an interface member that other files call becomes ambiguous when the implementing class calls its own member of that name. `impact` and `tests` do not look at uses: they list the candidates whenever several types declare the member.
+
+Two forms get to the callers from a candidate list:
+
+- `devscout refs Type.Member` answers for one type.
+- The bare name with `--pick all` answers for each candidate in its own section.
+
+A member answer shows at most 30 `uses-member` rows for each candidate, also with `--all`. Its first line gives the full count, as in `40 inbound (showing 30)`.
+
+";
+
 /// Render `docs/reference/cli.md`.
 pub fn cli_page(help: &str) -> String {
     let mut page = String::new();
@@ -577,7 +597,10 @@ pub fn cli_page(help: &str) -> String {
          classification these verbs had before them |\n",
     );
     page.push_str("| `--out` | `refs` | Also list outbound references |\n");
-    page.push_str("| `--all` | `refs` | Lift the inbound and outbound row caps |\n");
+    page.push_str(
+        "| `--all` | `refs` | Lift the inbound and outbound row caps of a type answer. A \
+         [member answer](#bare-member-names) keeps its cap |\n",
+    );
     page.push_str("| `--hops N` | `impact` | How many hops from the seed to walk (at least 1) |\n");
     page.push_str(
         "| `--no-iface` | `impact` | Do not widen through an interface to its implementations' \
@@ -603,6 +626,7 @@ pub fn cli_page(help: &str) -> String {
          really references. A file name is not a test reference, so the block is a hint and never \
          evidence, and it leaves every row, count and outcome untouched.\n\n",
     );
+    page.push_str(BARE_MEMBER_NAMES);
     page.push_str("### import-edges\n\n");
     page.push_str(&usage_block("IMPORT_EDGES_USAGE"));
     page.push_str(

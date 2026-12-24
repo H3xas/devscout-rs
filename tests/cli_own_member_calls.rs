@@ -167,3 +167,79 @@ fn own_member_calls_ac_6_find_counts_inherited_calls_from_other_files_only() {
         );
     })
 }
+
+#[test]
+fn own_member_calls_ac_6_a_bare_member_name_lists_the_types_with_a_use() {
+    test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "bare-name-list",
+            &[
+                (
+                    "IFinder.cs",
+                    "namespace Shop;\n\npublic interface IFinder\n{\n    int Find(int id);\n}\n",
+                ),
+                (
+                    "Finder.cs",
+                    "namespace Shop;\n\npublic class Finder : IFinder\n{\n    public int Find(int id) => id;\n    public int First() => Find(1);\n}\n",
+                ),
+                (
+                    "Desk.cs",
+                    "namespace Shop;\n\npublic class Desk\n{\n    public int Open(IFinder finder) => finder.Find(2);\n}\n",
+                ),
+            ],
+        );
+        for verb in ["refs", "read"] {
+            let bare = fx.run(&[verb, "Find"]);
+            let text = String::from_utf8(bare.stdout).expect("utf-8 stdout");
+            assert_eq!(bare.status.code(), Some(1), "{verb}: {text}");
+            assert!(text.contains("2 candidates"), "{verb}: {text}");
+            assert!(text.contains("Shop.Finder.Find"), "{verb}: {text}");
+            assert!(text.contains("Shop.IFinder.Find"), "{verb}: {text}");
+        }
+        for (name, row) in [
+            ("IFinder.Find", "Desk.cs:5"),
+            ("Finder.Find", "Finder.cs:6"),
+        ] {
+            let picked = fx.json(&["refs", name, "--json"]);
+            assert_eq!(member_rows(&picked), vec![row], "{name}: {picked}");
+        }
+        let all = fx.run(&["refs", "Find", "--pick", "all"]);
+        let text = String::from_utf8(all.stdout).expect("utf-8 stdout");
+        assert_eq!(all.status.code(), Some(0), "{text}");
+        for part in [
+            "candidate 1 of 2",
+            "candidate 2 of 2",
+            "Desk.cs:5",
+            "Finder.cs:6",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    })
+}
+
+#[test]
+fn own_member_calls_ac_6_a_bare_member_name_answers_for_the_only_type_with_a_use() {
+    test_process::run_test(None, || {
+        let fx = Fixture::new(
+            "bare-name-one",
+            &[
+                (
+                    "Used.cs",
+                    "namespace Shop;\n\npublic class Used\n{\n    private void Seal() { }\n    public void Go() { Seal(); }\n}\n",
+                ),
+                (
+                    "Idle.cs",
+                    "namespace Shop;\n\npublic class Idle\n{\n    public void Seal() { }\n}\n",
+                ),
+            ],
+        );
+        for verb in ["refs", "read"] {
+            let bare = fx.run(&[verb, "Seal"]);
+            let text = String::from_utf8(bare.stdout).expect("utf-8 stdout");
+            assert_eq!(bare.status.code(), Some(0), "{verb}: {text}");
+            assert!(text.contains("Shop.Used.Seal"), "{verb}: {text}");
+            assert!(text.contains("1 inbound"), "{verb}: {text}");
+            assert!(text.contains("Used.cs:6"), "{verb}: {text}");
+        }
+    })
+}
