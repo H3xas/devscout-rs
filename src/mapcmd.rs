@@ -179,6 +179,8 @@ pub struct MapReport {
     pub lane: Option<graph::LaneStats>,
     /// What the index leaves out, one line each after the summary.
     pub(crate) coverage: IndexCoverage,
+    /// Source files that the prior index held and this scope does not cover.
+    pub(crate) left_index: usize,
 }
 
 // The `mtime` field read for the reuse comparison. Under content-hash reuse this
@@ -589,6 +591,7 @@ fn map_locked(
         }
     }
     let total_manifest_entries = entries.len();
+    let left_index = coverage::left_index(prior_manifest.as_ref().filter(|_| prior_mine), &scope);
 
     let manifest_fields = vec![
         (
@@ -795,6 +798,7 @@ fn map_locked(
         graph_edge_count,
         lane: outcome.lane().cloned(),
         coverage,
+        left_index,
     })
 }
 

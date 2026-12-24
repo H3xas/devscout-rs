@@ -1,8 +1,9 @@
 //! What a `map` run says about its own work: the summary line, and one line for
 //! each thing the index leaves out.
 
-use super::MapReport;
-use crate::index_coverage::IndexCoverage;
+use super::{dispatch, MapReport};
+use crate::freshness::relevance::is_within_scope;
+use crate::index_coverage::{one_line, IndexCoverage};
 use crate::manifest::Value;
 
 impl MapReport {
@@ -27,7 +28,7 @@ impl MapReport {
         format!(
             "mapped {} files under {} (preserved {} agent purposes, downgraded {} changed, {} new, {} removed, {} ast signatures); {graph_note}",
             self.scoped_file_count,
-            self.scope.join(", "),
+            self.folders(),
             self.preserved,
             self.downgraded,
             self.added,
@@ -36,10 +37,32 @@ impl MapReport {
         )
     }
 
+    fn folders(&self) -> String {
+        let folders: Vec<String> = self.scope.iter().map(|dir| one_line(dir)).collect();
+        folders.join(", ")
+    }
+
+    /// How many source files a narrower scope took out of the index.
+    fn left_text(&self) -> Option<String> {
+        let files = if self.left_index == 1 {
+            "file"
+        } else {
+            "files"
+        };
+        (self.left_index > 0).then(|| {
+            format!(
+                "left the index: {} source {files} outside {}",
+                self.left_index,
+                self.folders()
+            )
+        })
+    }
+
     /// The summary line, then one line for each gap. A run without a gap prints
     /// the summary line alone.
     pub fn text(&self) -> String {
         let mut lines = vec![self.summary_line()];
+        lines.extend(self.left_text());
         lines.extend(self.coverage.unread_text());
         lines.extend(self.coverage.skipped_text());
         lines.join("\n")
@@ -50,4 +73,30 @@ impl MapReport {
 pub(super) fn manifest(mut fields: Vec<(&str, Value)>, coverage: &IndexCoverage) -> Value {
     fields.extend(coverage.manifest_value().map(|value| ("coverage", value)));
     Value::object(fields)
+}
+
+/// The source files that the prior index held and that `scope` no longer
+/// covers. Their manifest entries stay, so an entry that an earlier narrower run
+/// already kept lies outside `scoped_dirs` and is not counted again.
+pub(super) fn left_index(prior: Option<&Value>, scope: &[String]) -> usize {
+    let Some(prior) = prior else { return 0 };
+    let Some(Value::Array(dirs)) = prior.get("scoped_dirs") else {
+        return 0;
+    };
+    let covered: Vec<String> = dirs
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    prior
+        .get("entries")
+        .and_then(Value::as_object)
+        .unwrap_or_default()
+        .iter()
+        .filter(|(rel, _)| {
+            dispatch::is_graph_source(rel)
+                && is_within_scope(rel, &covered)
+                && !is_within_scope(rel, scope)
+        })
+        .count()
 }

@@ -49,7 +49,7 @@ impl IndexCoverage {
             })
             .collect();
         IndexCoverage {
-            scope: Vec::new(),
+            scope: scope_of(manifest),
             unread,
             skipped: strings(coverage.and_then(|c| c.get("skipped"))),
         }
@@ -90,7 +90,7 @@ impl IndexCoverage {
             .skipped
             .iter()
             .take(TEXT_SKIPPED_CAP)
-            .map(|file| human_path(file))
+            .map(|file| one_line(file))
             .collect();
         if total > TEXT_SKIPPED_CAP {
             names.push(format!("+{} more", total - TEXT_SKIPPED_CAP));
@@ -102,6 +102,31 @@ impl IndexCoverage {
                 names.join(", ")
             )
         })
+    }
+}
+
+/// A path for a one-line note. Its control characters are escaped, so a line
+/// break in a name cannot start a line of its own.
+pub(crate) fn one_line(path: &str) -> String {
+    human_path(path)
+        .chars()
+        .fold(String::new(), |mut text, char| {
+            if char.is_control() {
+                text.extend(char.escape_default());
+            } else {
+                text.push(char);
+            }
+            text
+        })
+}
+
+/// The mapped folders, or nothing when one of them is the whole repository.
+fn scope_of(manifest: &Value) -> Vec<String> {
+    let scope = strings(manifest.get("scoped_dirs"));
+    if scope.iter().any(|dir| dir == ".") {
+        Vec::new()
+    } else {
+        scope
     }
 }
 
@@ -178,7 +203,7 @@ fn call_shapes(subject: Subject) -> &'static [&'static str] {
 pub(crate) fn text_line(coverage: &IndexCoverage, subject: Subject) -> Option<String> {
     let mut parts = Vec::new();
     if !coverage.scope.is_empty() {
-        let folders: Vec<String> = coverage.scope.iter().map(|dir| human_path(dir)).collect();
+        let folders: Vec<String> = coverage.scope.iter().map(|dir| one_line(dir)).collect();
         parts.push(format!("only {}", folders.join(", ")));
     }
     if matches!(
@@ -320,6 +345,19 @@ mod tests {
         assert_eq!(
             Subject::of(0, Some("src/page.html")),
             Subject::NoRows(Language::Other)
+        );
+    }
+
+    #[test]
+    fn index_coverage_ac_4_a_line_break_stays_in_the_note() {
+        let coverage = IndexCoverage {
+            scope: vec!["a\nb".to_string()],
+            unread: BTreeMap::new(),
+            skipped: vec!["src/x\r\n\u{1b}[2Jé.cs".to_string()],
+        };
+        assert_eq!(
+            text_line(&coverage, Subject::Unresolved).as_deref(),
+            Some("index coverage: only a\\nb; skipped: 1 file nested too deeply (src/x\\r\\n\\u{1b}[2Jé.cs)")
         );
     }
 

@@ -404,7 +404,7 @@ fn settings_manifest_ac_2_remap_retained_purposes() {
     })
 }
 
-fn assert_settings_find(fx: &Fixture, query: &str) {
+fn assert_settings_find(fx: &Fixture, scope: &str, query: &str) {
     let result = fx.run(&["find", query]);
     assert!(result.status.success(), "{result:?}");
     let rows = stdout_of(&result);
@@ -418,7 +418,15 @@ fn assert_settings_find(fx: &Fixture, query: &str) {
         let miss = fx.run(&["find", canary]);
         assert_eq!(miss.status.code(), Some(3), "{miss:?}");
         let rendered = stdout_of(&miss);
-        assert_eq!(rendered.lines().count(), 1, "{rendered}");
+        let note: &[&str] = match scope {
+            "." => &[],
+            _ => &["index coverage: only src"],
+        };
+        assert_eq!(
+            rendered.lines().skip(1).collect::<Vec<_>>(),
+            note,
+            "{rendered}"
+        );
         assert!(
             rendered.starts_with(&format!("no matches for \"{canary}\"")),
             "{rendered}"
@@ -436,11 +444,11 @@ fn settings_manifest_ac_3_find_purpose() {
         let fx = settings_fixture("settings-find");
         run_map(&fx, ".");
         let before = contaminate_manifest(&fx);
-        assert_settings_find(&fx, "src/appsettings.json");
+        assert_settings_find(&fx, ".", "src/appsettings.json");
         assert_eq!(read_json(&fx.root.join(GIT_MANIFEST)), before);
         for scope in [".", "src"] {
             run_map(&fx, scope);
-            assert_settings_find(&fx, "src/appsettings.json");
+            assert_settings_find(&fx, scope, "src/appsettings.json");
         }
     })
 }
@@ -507,7 +515,7 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
             }
             write_certified_manifest(&fx, &before);
             for (path, _) in settings {
-                assert_settings_find(&fx, path);
+                assert_settings_find(&fx, ".", path);
             }
 
             let remap = run_map(&fx, scope);
@@ -530,7 +538,7 @@ fn settings_manifest_ac_8_mixed_case_purposes() {
                         "{path}"
                     );
                 }
-                assert_settings_find(&fx, path);
+                assert_settings_find(&fx, scope, path);
             }
             for path in controls {
                 assert!(updated["entries"][path].is_null(), "{path}");

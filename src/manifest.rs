@@ -492,18 +492,18 @@ pub fn find_in_manifest_detailed(
     query: &str,
     inbound: &HashMap<String, usize>,
 ) -> Result<FindResult, FindError> {
-    let manifest = match read_manifest(root)? {
-        Some(m) => m,
-        None => return Ok(FindResult::default()),
+    let Some(manifest) = read_manifest(root)? else {
+        return Ok(FindResult::default());
     };
 
-    let tokens: Vec<String> = query
-        .to_lowercase()
-        .split_whitespace()
-        .map(String::from)
-        .collect();
+    let query = query.to_lowercase();
+    let tokens: Vec<&str> = query.split_whitespace().collect();
+    let coverage = crate::index_coverage::IndexCoverage::from_manifest(&manifest);
     if tokens.is_empty() {
-        return Ok(FindResult::default());
+        return Ok(FindResult {
+            coverage,
+            ..Default::default()
+        });
     }
 
     let entries = manifest
@@ -525,7 +525,7 @@ pub fn find_in_manifest_detailed(
                 purpose.unwrap_or("")
             )
             .to_lowercase();
-            let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
+            let hits = tokens.iter().filter(|t| hay.contains(**t)).count();
             Scored {
                 path: path.clone(),
                 purpose: purpose.map(String::from),
@@ -558,7 +558,7 @@ pub fn find_in_manifest_detailed(
     Ok(FindResult {
         hits,
         fallback,
-        coverage: crate::index_coverage::IndexCoverage::from_manifest(&manifest),
+        coverage,
     })
 }
 

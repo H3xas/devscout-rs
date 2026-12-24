@@ -210,3 +210,126 @@ fn index_coverage_ac_3_limitations_name_the_types() {
         assert!(text.contains(&format!("`{ext}`")), "{ext} is not named");
     }
 }
+
+const ONLY_SRC: &str = "index coverage: only src";
+
+fn scoped() -> Fixture {
+    let extra = ("docs/notes.md", "# Notes\n");
+    let (fx, _) = Fixture::mapped("coverage-scope", &[SVC, CALLER, extra]);
+    fx
+}
+
+#[test]
+fn index_coverage_ac_4_map_counts_removed_files() {
+    crate::test_process::run_test(None, || {
+        let fx = scoped();
+        let left = |out: &str| {
+            let line = out.lines().find(|l| l.starts_with("left the index: "));
+            line.map(str::to_string)
+        };
+        // The Markdown file has no facts to lose, so it is not counted.
+        assert_eq!(
+            left(&text_of(&fx, &["map", "src"])).as_deref(),
+            Some("left the index: 1 source file outside src")
+        );
+        assert_eq!(left(&text_of(&fx, &["map", "src"])), None);
+        assert_eq!(left(&text_of(&fx, &["map", "."])), None);
+    })
+}
+
+#[test]
+fn index_coverage_ac_4_scoped_answer_names_folders() {
+    crate::test_process::run_test(None, || {
+        let fx = scoped();
+        assert!(text_of(&fx, &["refs", "Svc.Run"]).contains("tests/Caller.cs"));
+        text_of(&fx, &["map", "src"]);
+        for args in [
+            &["refs", "Svc.Run"][..],
+            &["refs", "Svc.Run", "--compact"],
+            &["read", "Svc.Run"],
+            &["impact", "Svc.Run"],
+            &["tests", "Svc.Run"],
+            &["find", "Svc"],
+            &["find", "NoSuchName"],
+            &["find", " "],
+            &["refs", "NoSuchName"],
+        ] {
+            let out = text_of(&fx, args);
+            let notes = out.lines().filter(|line| *line == ONLY_SRC).count();
+            assert_eq!(notes, 1, "{args:?}: {out}");
+        }
+        text_of(&fx, &["map", "."]);
+        let out = text_of(&fx, &["refs", "Svc.Run"]);
+        assert!(out.contains("tests/Caller.cs"), "{out}");
+        assert!(!out.contains("index coverage"), "{out}");
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn index_coverage_ac_4_a_line_break_in_a_name_stays_in_its_line() {
+    crate::test_process::run_test(None, || {
+        let folder = ("one\ntwo/Svc.cs", SVC.1);
+        let (fx, _) = Fixture::mapped("coverage-line-break", &[folder, CALLER]);
+        let map = text_of(&fx, &["map", "one\ntwo"]);
+        assert!(map.contains("outside one\\ntwo"), "{map}");
+        let first = map.lines().next().unwrap();
+        assert!(
+            first.starts_with("mapped 1 files under one\\ntwo (pre"),
+            "{map}"
+        );
+        assert!(first.contains("; graph "), "{map}");
+        let out = text_of(&fx, &["refs", "Svc.Idle"]);
+        assert!(out.contains("index coverage: only one\\ntwo"), "{out}");
+        let answer = json_of(&fx, &["refs", "Svc.Idle", "--json"]);
+        assert_eq!(answer["indexCoverage"]["scope"], json!(["one\ntwo"]));
+    })
+}
+
+/// The walk skips `bin`, unless it is a scope of its own.
+#[test]
+fn index_coverage_ac_4_an_edit_in_a_named_folder_is_stale() {
+    crate::test_process::run_test(None, || {
+        let tool = ("src/bin/Tool.cs", "public class Tool { }\n");
+        let (fx, _) = Fixture::mapped("coverage-named-folder", &[SVC, tool]);
+        for (scope, state) in [("src", "fresh"), ("src/bin", "stale")] {
+            fx.write(tool.0, tool.1);
+            text_of(&fx, &["map", scope]);
+            fx.write(tool.0, "public class Edited { }\n");
+            let answer = json_of(&fx, &["refs", "NoSuchName", "--json"]);
+            assert_eq!(answer["freshness"]["state"], state, "{scope}: {answer}");
+        }
+    })
+}
+
+#[test]
+fn index_coverage_ac_4_json_scope() {
+    crate::test_process::run_test(None, || {
+        let fx = scoped();
+        text_of(&fx, &["map", "src", "docs"]);
+        for verb in ["refs", "read", "impact", "tests"] {
+            for seed in ["Svc", "NoSuchName"] {
+                let answer = json_of(&fx, &[verb, seed, "--json"]);
+                assert_eq!(
+                    answer["indexCoverage"],
+                    json!({ "scope": ["src", "docs"] }),
+                    "{verb} {seed}"
+                );
+            }
+        }
+    })
+}
+
+#[test]
+fn index_coverage_ac_4_an_older_scoped_index_says_so() {
+    crate::test_process::run_test(None, || {
+        let fx = scoped();
+        text_of(&fx, &["map", "src"]);
+        // The scope note needs only the key that earlier releases wrote.
+        let manifest: Value =
+            serde_json::from_str(&fx.read(".git/scout/index/manifest.json")).unwrap();
+        assert!(manifest.get("coverage").is_none());
+        assert_eq!(manifest["scoped_dirs"], json!(["src"]));
+        assert!(text_of(&fx, &["refs", "Svc.Run"]).contains(ONLY_SRC));
+    })
+}

@@ -133,6 +133,8 @@ In a Git root, `map` also skips the untracked files and directories Git reports 
 
 The first line is the summary. When the walk passed files that can call C# code and that `map` does not read, a second line counts them by type: `not read: 12 .cshtml, 3 .vb`.
 
+A `map` with a narrower scope keeps only the files of that scope in the graph. When it takes source files out of the index, it says how many: `left the index: 40 source files outside src`. Until the next `map` with a wider scope, every answer names the mapped folders.
+
 ### clear
 
 ```text
