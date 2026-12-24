@@ -73,14 +73,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   3. An empty `impact` is 3, also for a C# type or a Rust item, and an empty `tests` is 0.
 - An empty `refs` or `read` is 0 for a C# type, a C# enum member or a Rust item, and 3 for any other
   C# member. For a TypeScript declaration, an empty `refs` is 3 and an empty `read` is 0.
-- Git runs without the repository's own monitor, hooks and content filters, and never fetches a
-  missing object. `map` names on stderr each such setting that it left out. The user's own Git
-  configuration still applies.
-- `map` skips a C# file that is nested more than 4,000 levels deep, names it, and indexes the other
-  files.
-- Text output, error messages and the read hook show a control character or a direction mark in a
-  name, a path or a source line as an escape, so each row stays on one line. `--json` keeps the
-  exact value.
+- Git runs without the repository's own monitor, hooks and filters. `map` names each such setting
+  that it left out.
+- Deeply nested C# files are skipped and named, and `map` indexes the other files.
+- Text output shows control characters in an escaped form, so each row stays on one line. `--json`
+  keeps the exact value.
 - `map` reads a C# file with many nested `new` calls without the slowdown that 0.11.0 had on such
   files.
 

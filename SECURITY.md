@@ -7,8 +7,8 @@ minor release; older minor releases are not separately patched.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.3.x   | Yes       |
-| < 0.3   | No        |
+| 0.11.x  | Yes       |
+| < 0.11  | No        |
 
 This table is updated as new minor versions ship.
 
