@@ -154,6 +154,7 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                     }
                     m
                 },
+                lookup: d.lookup.clone(),
             })
             .collect(),
         usings: e
@@ -371,6 +372,7 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 start_at: None,
                 end_at: None,
                 explicit_overloads: OrderedMap::new(),
+                lookup: Default::default(),
             })
             .collect(),
         usings: Vec::new(),

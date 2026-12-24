@@ -5,7 +5,7 @@ use std::rc::Rc;
 use tree_sitter::Node;
 
 use super::member_scope::MemberTable;
-use super::own_member_calls::BoundNames;
+use super::own_member_calls::{plain_name, BoundNames};
 use super::receivers::{collect_member_facts, collect_type_facts, FactTable};
 use super::refs::{member_qualifier_info, type_parameter_names};
 use super::text::{declared_name, semantic_named_children as named_children, text};
@@ -36,6 +36,8 @@ pub(super) struct Scope<'a> {
     /// same way. A member scope unions its own on top when it builds its
     /// member table (see `collect_member_facts`).
     pub(super) type_params: Rc<HashSet<String>>,
+    /// The type parameters of every type around the enclosing one.
+    outer_type_params: Rc<HashSet<String>>,
     /// The innermost enclosing type's own simple name (no namespace, no
     /// nested-type "+" chain) -- `None` at the root scope (no enclosing
     /// type at all), `Some` from `for_type` on and threaded unchanged
@@ -62,6 +64,7 @@ impl<'a> Scope<'a> {
         Scope {
             type_facts: Rc::new(FactTable::new()),
             type_params: Rc::new(HashSet::new()),
+            outer_type_params: Rc::new(HashSet::new()),
             type_name: None,
             node: None,
             member_facts: OnceCell::new(),
@@ -70,12 +73,13 @@ impl<'a> Scope<'a> {
         }
     }
 
-    pub(super) fn for_type(node: Node<'a>, src: &[u8]) -> Self {
+    pub(super) fn for_type(&self, node: Node<'a>, src: &[u8]) -> Self {
         let type_params = type_parameter_names(node, src);
         let name = declared_name(node, src);
         Scope {
             type_facts: Rc::new(collect_type_facts(node, src, &type_params)),
             type_params: Rc::new(type_params),
+            outer_type_params: Rc::new(&*self.type_params | &*self.outer_type_params),
             type_name: if name.is_empty() { None } else { Some(name) },
             node: None,
             member_facts: OnceCell::new(),
@@ -88,6 +92,7 @@ impl<'a> Scope<'a> {
         Scope {
             type_facts: Rc::clone(&self.type_facts),
             type_params: Rc::clone(&self.type_params),
+            outer_type_params: Rc::clone(&self.outer_type_params),
             type_name: self.type_name.clone(),
             node: Some(node),
             member_facts: OnceCell::new(),
@@ -156,25 +161,31 @@ impl<'a> Scope<'a> {
         self.has_local_fact(name, src) || self.type_facts.contains_key(name)
     }
 
-    // `true` when a call written `name(…)` cannot be proven to name a method:
-    // a local, a parameter, a local function, or a field or event of the
-    // enclosing type carries the name.
-    pub(super) fn binds_call_name(&self, name: &str, src: &[u8]) -> bool {
+    // `true` when a call written `name(…)` at `at` cannot be proven to name a
+    // method: a local, a parameter, a local function, or a field or event of
+    // the enclosing type carries the name.
+    pub(super) fn binds_call_name(&self, name: &str, at: usize, src: &[u8]) -> bool {
         self.type_facts.contains_key(name)
-            || self.type_names.contains(name, src)
-            || self.member_names.contains(name, src)
-            || self.has_local_fact(name, src)
+            || self.type_names.is_field(name, src)
+            || self.binds_nearer(name, at, src)
     }
 
-    // `true` when a value read `name` cannot be proven to name a field or
-    // property: a local, a parameter (the type's own primary parameters
+    // `true` when a value read `name` at `at` cannot be proven to name a field
+    // or property: a local, a parameter (the type's own primary parameters
     // included), a local function, a type parameter, or an event of the
     // enclosing type carries the name.
-    pub(super) fn binds_value_name(&self, name: &str, src: &[u8]) -> bool {
-        self.type_params.contains(name)
-            || self.type_names.binds_beside_fields(name, src)
-            || self.member_names.contains(name, src)
-            || self.has_local_fact(name, src)
+    pub(super) fn binds_value_name(&self, name: &str, at: usize, src: &[u8]) -> bool {
+        self.type_params.contains(plain_name(name))
+            || self.outer_type_params.contains(plain_name(name))
+            || self.binds_nearer(name, at, src)
+    }
+
+    // A name that only the member table knows has no range to trust, so it
+    // counts as bound in the whole member.
+    fn binds_nearer(&self, name: &str, at: usize, src: &[u8]) -> bool {
+        self.type_names.binds_at(name, at, src)
+            || self.member_names.binds_at(name, at, src)
+            || (!self.member_names.knows(name, src) && self.has_local_fact(name, src))
     }
 
     /// The nodes from the enclosing type down to the parent of `node`.

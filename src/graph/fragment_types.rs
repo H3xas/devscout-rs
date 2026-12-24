@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::extract::{self, Point};
+use crate::extract::{self, LookupFacts, Point};
 
 pub use super::argument_types::FragArgType;
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape, FragOverloadSites};
@@ -302,6 +302,14 @@ pub struct FragDef {
         skip_serializing_if = "OrderedMap::is_empty"
     )]
     pub explicit_overloads: OrderedMap<ExplicitMark>,
+    /// See `extract::LookupFacts`. Appended LAST, after `explicitOverloads`,
+    /// and omitted when it has no fact.
+    #[serde(
+        default,
+        rename = "lookupFacts",
+        skip_serializing_if = "LookupFacts::is_empty"
+    )]
+    pub lookup: LookupFacts,
 }
 
 /// One declared type fact: the type NAME, plus its top-level

@@ -111,3 +111,42 @@ fn own_member_calls_ac_1_a_bare_publish_call_keeps_its_publish_record() {
     assert_eq!(e.publishes.len(), 1);
     assert_eq!(e.publishes[0].verb, "PublishAsync");
 }
+
+#[test]
+fn own_member_calls_ac_1_a_name_bound_in_a_sibling_scope_does_not_withhold() {
+    for body in [
+        "void Go() { Step(); Action<int> a = Step => Use(Step); }",
+        "void Go() { Action<int> a = delegate(int Step) { }; Step(); }",
+        "void Go() { { Action Step = null; } Step(); }",
+        "void Go() { { void Step() {} } Step(); }",
+        "void Go() { foreach (var Step in a) {} Step(); }",
+        "void Go() { for (var Step = 0;;) {} Step(); }",
+        "void Go() { try {} catch (E Step) {} Step(); }",
+        "void Go() { void Run(Action Step) {} Step(); }",
+        "Action<int> _a = Step => Use(Step); void Go() { Step(); }",
+    ] {
+        let found = names(&format!("class C {{ {body} }}"));
+        assert_eq!(
+            found.iter().filter(|n| *n == "Step").count(),
+            1,
+            "{body}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn own_member_calls_ac_2_a_verbatim_name_is_the_same_name() {
+    for body in [
+        "void Go(Action @Step) { Step(); }",
+        "void Go(Action Step) { @Step(); }",
+        "void Go() { Action @Step = null; Step(); }",
+        "event Action @Step; void Go() { Step(); }",
+        "Action @Step; void Go() { Step(); }",
+    ] {
+        let found = names(&format!("class C {{ {body} }}"));
+        assert!(
+            !found.iter().any(|n| n.ends_with("Step")),
+            "{body}: {found:?}"
+        );
+    }
+}

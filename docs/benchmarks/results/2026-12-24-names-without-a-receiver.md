@@ -24,47 +24,74 @@ Without its 27,216 `name` lines, the new file is byte-identical to the earlier o
 
 ```sh
 bench/semantic.sh bench/corpora/csharp MassTransit.sln -p:TargetFrameworks=net9.0
+dotnet run --project tools/scout-semantic -c Release -- bench/corpora/csharp/MassTransit.sln \
+  --root bench/corpora/csharp --emit oracle,compiler-facts --out refs.jsonl \
+  --units units.jsonl --names names.jsonl --compiler-facts facts.json -p:TargetFrameworks=net9.0
+SCOUT_EDGE_PROVENANCE=edges.jsonl devscout -C bench/corpora/csharp map .
 python3 bench/own_member_calls.py --refs refs.jsonl --units units.jsonl \
-  --before base/graph.json --after head/graph.json --wrong wrong.jsonl
+  --before base/graph.json --after head/graph.json --wrong wrong.jsonl \
+  --facts facts.json --names names.jsonl --edges edges.jsonl --shared shared.jsonl
 ```
-
-The calls were scored on a build with calls alone, and the reads against that build.
 
 ## Added precise rows
 
-| Part | Added | Right | Wrong | Precision of the added rows | Lost base rows |
+Each added row is judged by position. A graph row has a line and no column, but `map` can write the
+position of the reference that each row came from. The `compiler-facts` output says what the name at
+that position binds, and `names.jsonl` says from the syntax tree whether it is read or written. A
+row is right when the compiler binds a call or a read there to the member and owner of the row. One
+occurrence proves one row. A row on a write, on another owner or on a name without a binding is
+wrong. Every added row counts.
+
+| Part | Added | Right | Not decidable | Wrong | Lost base rows |
 |---|---|---|---|---|---|
-| Calls | 7,235 | 7,230 | 5 | 0.999309 | 0 |
-| Reads | 27,112 | 27,108 | 4 | 0.999852 | 0 |
-| Both | 34,347 | 34,338 | 9 | 0.999738 | 0 |
+| Calls | 6,681 | 6,676 (0.99925) | 0 | 5 | 0 |
+| Reads | 27,101 | 27,098 (0.99989) | 0 | 3 | 0 |
+| Both | 33,782 | 33,774 (0.99976) | 0 | 8 | 0 |
 
-Over all precise rows, precision goes from 0.996835 (31,177 of 31,276) to 0.998354 (65,515 of
-65,623).
+`refs.jsonl` was made without these positions. It holds a record for the line, member and owner of
+each of the 33,774 right rows and for none of the 8 wrong ones.
 
-Two independent sources judge the reads: the `name` records, and the `compiler-facts` output with
-the source text around each name. They give the same verdict on all 65,623 precise rows. No added
-row stands on a name that is only written. A reader who had seen neither the scorer nor its results
-checked 50 random `name` records and 50 random added rows by hand, and found all 100 right.
+### The same rows judged by line only
+
+An earlier version of the script did not know the positions. It could not decide a row when its line
+has another use of the same member and owner, and such a row never counted as right.
+
+| Source | Added | Right | Not decidable | Wrong |
+|---|---|---|---|---|
+| `compiler-facts` and `names.jsonl` | 33,782 | 33,582 (0.99408) | 192 | 8 |
+| `refs.jsonl`, which holds a repeated name on one line once | 33,782 | 32,940 (0.97508) | 834 | 8 |
+
+By position, each of the 192 and each of the 834 rows has an occurrence of its own.
+
+### Precision of all precise rows
+
+`devscout audit` lets one record confirm more than one row, as it always did. By that rule,
+precision goes from 0.996835 (31,177 of 31,276) to 0.998355 (64,951 of 65,058).
 
 ## How many uses are found
 
 | Use | In-graph sites | Found by 0.11.0 | Found now |
 |---|---|---|---|
-| Call without a receiver | 7,859 | 0 | 7,196 (0.916) |
-| Read without a receiver | 27,209 | 142 | 26,451 (0.972) |
+| Call without a receiver | 7,859 | 0 | 6,645 (0.846) |
+| Read without a receiver, by occurrence | 27,585 | 142 | 27,099 (0.982) |
+| Read without a receiver, once per line | 27,209 | 142 | 26,441 (0.972) |
 
 These are separate figures. The headline recall counts sites with a written receiver only. It keeps
 its 57,607 sites and does not move: 0.530 precise, 0.576 with `ext`, 0.664 with all tiers.
 
 ## What is still missing
 
-Of the 758 missed reads, 378 stand before a `.` and share the name of a type, 288 are a delegate
-member that is called, 36 are constants in a pattern, 11 are enum members inside their own enum, and
-45 have another cause, such as a member that a nearer type may hide. Of the 663 missed calls, 245 go
-through a delegate value, whose compiler target is `Invoke`. The others are mostly calls that C#
-decides by argument type, or whose owner is not proven.
+Of the 768 reads missed per line, 375 stand before a `.` and share the name of a type, 288 are a
+delegate member that is called, 36 are constants in a pattern, 11 are enum members inside their own
+enum, and 58 have another cause, such as a type that two projects declare. Of the 1,214 missed calls,
+245 go through a delegate value, whose compiler target is `Invoke`, and 501 pass an argument in a
+type with a base class or a part outside the graph, which can have a better overload. The others are
+mostly calls that C# decides by argument type, or whose owner is not proven.
 
-## The nine wrong rows
+A folder with several project files leaves the project of its files unknown, so a partial type or a
+base class there proves no owner. Code that is built that way gains fewer rows than this corpus.
+
+## The eight wrong rows
 
 | File | Line | Name | Cause |
 |---|---|---|---|
@@ -75,10 +102,9 @@ decides by argument type, or whose owner is not proven.
 | `src/Persistence/MassTransit.MartenIntegration/MartenIntegration/Saga/MartenSagaRepositoryContextFactory.cs` | 78 | `_documentStore` | `#if` branch |
 | `src/Transports/MassTransit.SqlTransport.PostgreSql/SqlTransport/PostgreSql/PostgresDbConnectionContext.cs` | 91 | `_hostSettings` | `#if` branch |
 | `src/Transports/MassTransit.SqlTransport.SqlServer/SqlTransport/SqlServer/SqlServerDbConnectionContext.cs` | 81 | `_hostSettings` | `#if` branch |
-| `tests/MassTransit.Tests/FaultPoly_Specs.cs` | 51 | `InputQueueSendEndpoint` | two projects declare one test class name |
 
-In the first eight rows, the compiler built the other branch of an `#if`, so it has no record for the
-line. devscout reads the branch that is live when no symbol is defined. The rows count as wrong.
+The compiler built the other branch of an `#if`, so it has no record for the
+lines. devscout reads the branch that is live when no symbol is defined. The rows count as wrong.
 
 ## Older builds on both truth files
 
@@ -87,8 +113,13 @@ The graphs of 0.10.0 and 0.11.0 were scored against the earlier and the new file
 become right (0.567055 to 0.567277 for 0.10.0, 0.566970 to 0.567192 for 0.11.0), because the new
 file has a record for those reads.
 
-The external-receiver leak no longer counts an edge that a `bare` or `name` record confirms. The
-0.11.0 graph has 932 leaks under both rules, and the new graph has 932 as well.
+The graph of 0.10.0 has 112,190 records in its universe, 0 dropped, and 18,222 external sites
+without an edge. The replay needs the `manifest.json` of that build in the folder that the audit
+reads. Without it, the audit takes its files from the graph alone and drops 68 records.
+
+The external-receiver leak no longer counts an edge that a `bare` or `name` record confirms, unless
+the line also uses that name on an external receiver. The 0.11.0 graph has 932 leaks under both
+rules. The new graph has 973: on 41 more lines, an edge can stand for the external call.
 
 ## Rust calls on `self`
 
@@ -104,12 +135,12 @@ Median of four rounds in rotating order on the same corpus, with the range in br
 
 | Step | 0.11.0 | With calls and reads | Ratio |
 |---|---|---|---|
-| `map .`, cold, instructions | 110.05 G (109.88 to 110.55) | 122.19 G (122.00 to 122.36) | 1.110 |
-| `find "message urn"`, instructions | 3.242 G (3.224 to 3.257) | 3.714 G (3.695 to 3.730) | 1.145 |
-| Index size in bytes | 134,425,667 | 160,804,895 | 1.196 |
+| `map .`, cold, instructions | 109.88 G (109.72 to 110.20) | 123.98 G (123.93 to 124.05) | 1.128 |
+| `find "message urn"`, instructions | 3.243 G (3.225 to 3.245) | 3.700 G (3.586 to 3.723) | 1.141 |
+| Index size in bytes | 134,425,667 | 160,884,586 | 1.197 |
 
 Most of the map cost is the syntax check of each bare name and the candidate records it writes.
-`find` costs more because it loads a larger `graph.json`, with 194,894 edges in place of 159,836.
+`find` costs more because it loads a larger `graph.json`, with 194,210 edges in place of 159,836.
 
 ## Corrections
 

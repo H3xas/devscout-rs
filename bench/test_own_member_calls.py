@@ -28,13 +28,9 @@ class OwnMemberCallTests(unittest.TestCase):
         self.assertEqual(report["precise"]["before"]["right"], 2)
         self.assertEqual(report["precise"]["after"],
                          {"rows": 3, "right": 2, "wrong": 1, "precision": 2 / 3})
-        self.assertEqual(report["added"], {"rows": 2, "right": 1, "notDecidable": 0, "wrong": 1,
-                                           "precision": 0.5})
-        self.assertEqual(report["lost"]["rows"], 1)
+        self.assertEqual((report["addedRows"], report["lost"]["rows"], wrong), (2, 1, []))
         self.assertEqual(report["unqualified"],
                          {"sites": 3, "before": 0, "after": 1, "missed": 2})
-        self.assertEqual([(w["line"], w["bound"], w["expected"]) for w in wrong],
-                         [(3, "N.B", ["N.A"])])
 
     def test_two_calls_on_one_line_need_two_rows(self):
         refs = [record(2, "Own", "N.A"), record(2, "Own", "N.A")]
@@ -43,103 +39,134 @@ class OwnMemberCallTests(unittest.TestCase):
 
     def test_a_file_outside_the_loaded_units_is_not_judged(self):
         units = [{"status": "failed", "files": ["A.cs"]}, {"status": "ok", "files": ["B.cs"]}]
-        report, wrong, _ = own_member_calls.compare(REFS, BEFORE, AFTER, units)
-        self.assertEqual(report["added"]["rows"], 0)
-        self.assertEqual(wrong, [])
+        report, _, _ = own_member_calls.compare(REFS, BEFORE, AFTER, units)
+        self.assertEqual(report["addedRows"], 0)
 
     def test_an_enum_member_matches_its_enum(self):
         refs = [record(1, "Red", "N.Color.Red", shape="access", targetKind="enum-member")]
         report, _, _ = own_member_calls.compare(refs, {"edges": []}, {"edges": [edge(1, "Red", "N.Color")]})
-        self.assertEqual(report["added"]["wrong"], 0)
+        self.assertEqual(report["precise"]["after"]["wrong"], 0)
+
+    def test_name_records_count_the_reads(self):
+        refs = [*REFS, record(7, "Total", "N.A", shape="name")]
+        after = {"edges": [edge(7, "Total", "N.A")]}
+        report, _, _ = own_member_calls.compare(refs, {"edges": []}, after)
+        self.assertEqual(report["unqualifiedReads"],
+                         {"sites": 1, "before": 0, "after": 1, "missed": 0})
 
 
-def site(line, char, member="Total", owner="N.Box<T>.A", shape="identifier", signature=""):
-    return {"file": "A.cs", "shape": shape, "span": {"startLine": line},
+OWNER = "N.Box+A"
+
+
+def site(line, char, member="Total", owner="N.Box<T>.A", shape="identifier", signature="",
+         start=None):
+    return {"file": "A.cs", "shape": shape,
+            "span": {"startLine": line, "startChar": char if start is None else start},
             "name": {"line": line, "char": char},
             "target": {"type": owner, "member": member, "overloadSignature": signature}}
+
+
+def call(line, char, **extra):
+    return site(line, char, "Own", shape="invocation", signature="()", **extra)
 
 
 def role(line, char, name="read"):
     return {"file": "A.cs", "line": line, "char": char, "role": name}
 
 
-def judge(sites, names, rows, refs=()):
-    graph = {"defs": [{"id": "N.Box+A"}],
-             "edges": [edge(line, member, "N.Box+A") for line, member in rows]}
+def judge(sites, names, rows, refs=(), before=(), step="scored"):
+    """`rows` are (line, char, member) of the later graph, `before` (line, member)."""
+    graph = {"defs": [{"id": OWNER}, {"id": "N.Other"}],
+             "edges": [edge(line, member, OWNER) for line, _, member in rows]}
+    edges = [{"file": "A.cs", "line": line, "to": OWNER, "to_file": "T.cs", "member": member,
+              "tier": "precise", "step": step, "at": [[line, char]]}
+             for line, char, member in rows]
+    old = {"edges": [edge(line, member, OWNER) for line, member in before]}
     return own_member_calls.compare(
-        [record(1, "Load", None, shape="access"), *refs], {"edges": []}, graph,
-        facts={"occurrences": {"sites": sites}}, names=names)
+        [record(1, "Load", None, shape="access"), *refs], old, graph,
+        facts={"occurrences": {"sites": sites}}, names=names, edges=edges)
 
 
-def figures(report):
-    return tuple(report["added"][k] for k in ("right", "notDecidable", "wrong"))
+def figures(report, part="added"):
+    return tuple(report[part][k] for k in ("right", "notDecidable", "wrong"))
 
 
-class OccurrenceTests(unittest.TestCase):
-    def test_one_record_proves_one_row(self):
-        # M(); External.M();
-        external = record(2, "Own", None, shape="access")
-        after = {"edges": [edge(2, "Own", "N.A"), edge(2, "Own", "N.A")]}
-        report, rows, _ = own_member_calls.compare(
-            [record(2, "Own", "N.A"), external], {"edges": []}, after)
-        self.assertEqual(figures(report), (1, 1, 0))
-        self.assertEqual([(r["notDecidable"], r["expected"]) for r in rows],
-                         [(1, ["N.A", "external"])])
+class PositionTests(unittest.TestCase):
+    def test_a_second_receiver_of_another_owner_hides_no_wrong_row(self):
+        # Own(); External.Own();   and   Own(); other.Own();
+        for owner in ("Lib.External", "N.Other"):
+            sites = [call(2, 0), site(2, 15, "Own", owner, "access", "()", start=6)]
+            for rows, expected in (([(2, 6, "Own")], (0, 0, 1)), ([(2, 0, "Own")], (1, 0, 0)),
+                                   ([(2, 0, "Own"), (2, 6, "Own")], (1, 0, 1))):
+                refs = [record(2, "Own", OWNER)]
+                report, not_right, _ = judge(sites, [], rows, refs)
+                self.assertEqual(figures(report), expected)
+                self.assertEqual(figures(report, "addedByRecords"), expected)
+                self.assertEqual([(e["at"], v) for e, v in not_right],
+                                 [([[2, 6]], "wrong")] * expected[2])
 
-        call = site(2, 0, "Own", shape="invocation", signature="()")
-        other = site(2, 15, "Own", owner="Lib.External", shape="access", signature="()")
-        report, _, _ = judge([call, other], [], [(2, "Own"), (2, "Own")])
-        self.assertEqual(figures(report), (1, 0, 1))
-
-    def test_a_row_beside_a_write_is_not_decidable(self):
+    def test_a_row_on_a_write_is_wrong_when_the_read_is_missing(self):
         # Consume(Total); Total = 1;
         sites, names = [site(2, 8), site(2, 16)], [role(2, 8), role(2, 16, "written")]
-        for rows in ([(2, "Total")], [(2, "Total")] * 2):
-            report, _, _ = judge(sites, names, rows)
-            self.assertEqual(figures(report), (0, len(rows), 0))
+        refs = [record(2, "Total", OWNER, shape="name")]
+        for rows, expected in (([(2, 16, "Total")], (0, 0, 1)), ([(2, 8, "Total")], (1, 0, 0)),
+                               ([(2, 8, "Total"), (2, 16, "Total")], (1, 0, 1))):
+            report, _, shared = judge(sites, names, rows, refs)
+            self.assertEqual(figures(report), expected)
+            self.assertEqual(figures(report, "addedByRecords"), expected)
+            self.assertEqual(report["names"]["addedOnWrites"], expected[2])
+            self.assertEqual((report["added"]["sharedLine"], len(shared)), (len(rows),) * 2)
 
-    def test_a_row_beside_a_second_receiver_is_not_decidable(self):
-        sites = [site(2, 8), site(2, 20, shape="access")]
-        report, _, _ = judge(sites, [role(2, 8)], [(2, "Total")])
-        self.assertEqual(figures(report), (0, 1, 0))
-        refs = [record(2, "Own", "N.A"), record(2, "Own", "N.A", shape="access")]
-        report, _, _ = own_member_calls.compare(
-            refs, {"edges": []}, {"edges": [edge(2, "Own", "N.A")]})
-        self.assertEqual(figures(report), (0, 1, 0))
+    def test_a_wrong_row_keeps_the_use_that_its_step_names(self):
+        for step, expected in (("own-member-call", ((0, 0, 1), (0, 0, 0))),
+                               ("own-member-read", ((0, 0, 0), (0, 0, 1)))):
+            report, _, _ = judge([], [], [(2, 0, "Own")], step=step)
+            self.assertEqual((figures(report, "calls"), figures(report, "reads")), expected)
 
-    def test_every_occurrence_of_a_repeated_read_proves_a_row(self):
-        report, _, _ = judge([site(2, 8), site(2, 16)], [role(2, 8), role(2, 16)],
-                             [(2, "Total")] * 3)
-        self.assertEqual(figures(report), (2, 0, 1))
-        self.assertEqual(report["names"]["reads"], {"sites": 2, "before": 0, "after": 2})
+    def test_an_access_is_found_where_its_receiver_starts(self):
+        # Use(Total, other.Total);
+        sites = [site(2, 4), site(2, 17, shape="access", start=11)]
+        report, _, shared = judge(sites, [role(2, 4)], [(2, 4, "Total"), (2, 11, "Total")])
+        self.assertEqual((figures(report), len(shared)), ((2, 0, 0), 2))
+        # The base graph had the row of the access, so the bare read is the new one.
+        for rows in ([(2, 4, "Total"), (2, 11, "Total")], [(2, 11, "Total"), (2, 4, "Total")]):
+            report, _, shared = judge(sites, [role(2, 4)], rows, before=[(2, "Total")])
+            self.assertEqual([e["at"] for e, _ in shared], [[[2, 4]]])
+            self.assertEqual((figures(report, "reads"), figures(report, "calls")),
+                             ((1, 0, 0), (0, 0, 0)))
+
+    def test_one_occurrence_proves_one_row(self):
+        report, _, _ = judge([call(2, 0)], [], [(2, 0, "Own"), (2, 0, "Own")])
+        self.assertEqual(figures(report), (1, 0, 1))
+        # Next.Next: two names of one owner that begin at one position.
+        sites = [site(2, 0), site(2, 6, shape="access", start=0)]
+        report, _, _ = judge(sites, [role(2, 0)], [(2, 0, "Total")] * 2)
+        self.assertEqual(figures(report), (2, 0, 0))
+
+    def test_a_wrong_row_counts_as_new_first(self):
+        sites = [call(2, 0)]
+        report, _, _ = judge(sites, [], [(2, 0, "Own"), (2, 9, "Own")], before=[(2, "Own")])
+        self.assertEqual(figures(report), (0, 0, 1))
 
     def test_only_a_read_by_the_syntax_tree_is_a_read(self):
         for names in ([role(2, 8, "written")], [role(2, 8, "nameof")], [role(2, 8, "event")],
                       [role(2, 8, "selector")], [], [role(2, 8), role(2, 8, "written")]):
-            report, _, _ = judge([site(2, 8)], names, [(2, "Total")])
+            report, _, _ = judge([site(2, 8)], names, [(2, 8, "Total")])
             self.assertEqual(figures(report), (0, 0, 1), names)
             self.assertEqual(report["names"]["reads"]["sites"], 0)
-        report, _, _ = judge([site(2, 8)], [role(2, 8, "written")], [(2, "Total")])
-        self.assertEqual(report["names"]["addedOnWrites"], 1)
-
-    def test_candidates_prove_an_owner_only_when_they_agree(self):
-        def call(*owners):
-            found = site(2, 8, "Own", shape="invocation")
-            return {**found, "target": None, "candidates": [
-                {"type": o, "member": "Own", "overloadSignature": "()"} for o in owners]}
-        report, _, _ = judge([call("N.Box<T>.A", "N.Box<T>.A")], [], [(2, "Own")])
-        self.assertEqual(figures(report), (1, 0, 0))
-        report, _, _ = judge([call("N.Box<T>.A", "N.B")], [], [(2, "Own")])
-        self.assertEqual(figures(report), (0, 1, 0))
-        for others, expected in ((["N.A"], (1, 0, 0)), (["N.A", "N.B"], (0, 1, 0))):
-            refs = [record(2, "Own", o, ambiguous=True) for o in others]
-            report, _, _ = own_member_calls.compare(
-                refs, {"edges": []}, {"edges": [edge(2, "Own", "N.A")]})
-            self.assertEqual(figures(report), expected)
 
     def test_a_method_group_is_no_read(self):
-        report, _, _ = judge([site(2, 8, signature="()")], [], [(2, "Total")])
+        report, _, _ = judge([site(2, 8, signature="()")], [], [(2, 8, "Total")])
         self.assertEqual(figures(report), (0, 0, 1))
+
+    def test_candidates_prove_an_owner_only_when_they_agree(self):
+        for owners, expected in ((["N.Box<T>.A"] * 2, (1, 0, 0)),
+                                 (["N.Box<T>.A", "N.Other"], (0, 1, 0)),
+                                 (["N.Box<T>.A", "Lib.B"], (0, 1, 0))):
+            found = {**call(2, 8), "target": None, "candidates": [
+                {"type": o, "member": "Own", "overloadSignature": "()"} for o in owners]}
+            report, _, _ = judge([found], [], [(2, 8, "Own")])
+            self.assertEqual(figures(report), expected)
 
     def test_a_name_of_two_projects_counts_once_and_an_unbound_one_never(self):
         unbound = {**site(4, 15), "target": None}
@@ -148,23 +175,20 @@ class OccurrenceTests(unittest.TestCase):
                              [role(2, 20), role(4, 15), role(5, 1)], [])
         self.assertEqual(report["names"]["reads"]["sites"], 1)
 
-    def test_name_records_of_refs_judge_reads_without_facts(self):
-        refs = [*REFS, record(7, "Total", "N.A", shape="name")]
-        after = {"edges": [edge(7, "Total", "N.A")]}
-        report, _, differ = own_member_calls.compare(refs, {"edges": []}, after)
-        self.assertEqual(report["unqualifiedReads"],
-                         {"sites": 1, "before": 0, "after": 1, "missed": 0})
-        self.assertEqual((report["added"]["wrong"], differ), (0, []))
+    def test_a_right_row_without_a_record_is_not_right_by_records(self):
+        ambiguous = [record(4, "Own", o, ambiguous=True) for o in (OWNER, "N.Other")]
+        sites = [call(2, 0), call(3, 0), call(4, 0)]
+        report, not_right, _ = judge(sites, [], [(n, 0, "Own") for n in (2, 3, 4)],
+                                     [record(2, "Own", OWNER), *ambiguous])
+        self.assertEqual(figures(report), (3, 0, 0))
+        self.assertEqual(figures(report, "addedByRecords"), (1, 0, 2))
+        self.assertEqual([e["line"] for e, _ in not_right], [3, 4])
 
-    def test_facts_judge_without_name_records_and_both_ways_are_compared(self):
-        refs = [record(n, "Total", "N.Box+A", shape="name") for n in (2, 7)]
-        report, rows, differ = judge([site(2, 20), site(3, 20)], [role(2, 20), role(3, 20)],
-                                     [(n, "Total") for n in (2, 3, 7, 8)], refs)
-        self.assertEqual([r["line"] for r in rows], [7, 8])
-        self.assertEqual(report["methods"],
-                         {"both": 1, "neither": 1, "onlyRefs": 1, "onlyFacts": 1})
-        self.assertEqual([(d["line"], d["recordedBy"]) for d in differ],
-                         [(3, "facts"), (7, "refs")])
+    def test_edges_of_another_graph_are_refused(self):
+        with self.assertRaisesRegex(ValueError, "1 missing, 0 more"):
+            own_member_calls.compare(
+                REFS, BEFORE, {"defs": [], "edges": [edge(2, "Own", "N.A")]},
+                facts={"occurrences": {"sites": []}}, names=[], edges=[])
 
 
 if __name__ == "__main__":

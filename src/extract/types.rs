@@ -7,6 +7,7 @@
 // call-graph resolution.
 // ---------------------------------------------------------------------------
 
+use super::lookup_facts::LookupFacts;
 use super::point::{Extent, Point};
 
 /// Represents `DefRecord`.
@@ -197,6 +198,9 @@ pub struct DefRecord {
     /// itself run only for a type the resolver already knows is a
     /// registered DI implementation -- see `graph.rs`'s `FragDef`.
     pub override_methods: Vec<String>,
+    /// See `LookupFacts`. Appended LAST of all at serialization, after
+    /// `explicit_overloads`, and omitted when it has no fact.
+    pub lookup: LookupFacts,
     /// Per base name that carries a top-level type argument which is
     /// ITSELF generic, that argument list rendered by `type_descriptor`
     /// (nested structure intact) rather than the flattened bare

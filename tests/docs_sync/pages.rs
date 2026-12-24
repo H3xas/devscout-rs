@@ -135,7 +135,8 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     EnvRow {
         name: "SCOUT_EDGE_PROVENANCE",
         effect: "Path to a diagnostic artifact `map` writes while it resolves `uses-member` \
-                 edges: one record per edge, naming the emission step that produced it. Written \
+                 edges: one record per edge, naming the emission step that produced it and \
+                 the line and character of the reference it came from. Written \
                  beside the artifacts named under [Storage](storage.md); nothing reads it back.",
         default_value: DefaultValue::Text("unset — the diagnostic artifact is not written"),
     },

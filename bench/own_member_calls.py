@@ -1,49 +1,53 @@
 """Compares two graphs of one corpus on the names written without a receiver.
 
-    python3 bench/own_member_calls.py --refs refs.jsonl --before graph.json \
-        --after graph.json [--units units.jsonl] [--wrong FILE]
-        [--facts compiler-facts.json --names names.jsonl [--disagreements FILE]]
+    python3 bench/own_member_calls.py --refs refs.jsonl --before graph.json \\
+        --after graph.json [--units units.jsonl] \\
+        [--facts compiler-facts.json --names names.jsonl --edges edges.jsonl \\
+         [--wrong FILE] [--shared FILE]]
 
 REFS is the `tools/scout-semantic` output for the corpus commit that both
 graphs map. The script reads saved files only and prints one JSON object:
 
-- `precise`, without `--facts`: rows, right rows, wrong rows and unrounded precision of the
+- `precise`: rows, right rows, wrong rows and unrounded precision of the
   precise tier in each graph, by the match rule of `devscout audit`. There one
   record can confirm more than one row.
-- `added`: precise rows that only the later graph has. One record proves one
-  row here. A row is `right` when a record without a receiver proves it and
-  `wrong` when no record names its line, member and owner. It is
-  `notDecidable` when the line also writes that member, or names it with a
-  receiver or as a method group: a row has no column, so it can stand for
-  that name. The same holds when the compiler leaves more than one owner.
-  `precision` counts these rows as not right.
-- `lost`: precise rows that only the earlier graph has.
+- `lost`: precise rows that only the earlier graph has, by the same rule.
 - `unqualified`: in-graph calls without a receiver that the compiler records,
   and how many of them the precise tier of each graph names.
 - `unqualifiedReads`: the same for bare reads, when REFS has `name` records.
 
-REFS holds a repeated name on one line once, so without `--facts` a second row
-for it is `notDecidable` too.
-
 With `--units`, a row counts only when its file belongs to a unit the
 compiler loaded; without it, when the compiler recorded a site in its file.
-`--wrong` writes each added row that is not right with the targets the
-compiler names.
 
-`--facts` judges `added` from the `--emit compiler-facts` output for the same
-commit instead, which has every occurrence with its position. The `name`
-records of REFS then take no part in the figures above. The compiler facts say
-what a name binds, not what the program does with it, so `--names`, the
-`--names` output of the same tool, gives the role of each name from the syntax
-tree. A name that has no role there, or two, is never a read. The report then
-has a `names` part, on the reads of fields and properties of the graph:
+The precise rows that only the later graph has are judged one by one, by the
+position of the reference that each row came from. That needs three files:
 
-- `reads`: how many there are and how many the precise tier of each graph names.
-- `addedOnWrites`: wrong added rows on a line that only writes the member.
+- `--edges`: what `devscout map` writes to the path in `SCOUT_EDGE_PROVENANCE`
+  while it builds the later graph. It names the position of each row.
+- `--facts`: the `--emit compiler-facts` output for the commit. It says what
+  the name at each position binds.
+- `--names`: the `--names` output of the same tool. It says from the syntax
+  tree what the program does with the name there.
 
-When REFS has `name` records too, `methods` compares the two sources on each
-line, member and owner of an added row, and `--disagreements` writes those that
-only one of them records as a use without a receiver.
+The report then has these parts:
+
+- `added`: a row is `right` when the compiler binds a call or a read at its
+  position to its member and owner, and each occurrence proves one row only.
+  It is `wrong` when the compiler binds something else or nothing there, or
+  when the name is written. It is `notDecidable` when the compiler leaves more
+  than one owner. `precision` counts every row and only these right ones.
+  `sharedLine` counts the rows whose line also has another use of the same
+  member and owner: without the position, such a row could stand for that use.
+- `calls` and `reads`: the same figures for the two kinds of use.
+- `addedByRecords`: the same rows, where a right row also needs a record of
+  REFS that names its line, member and owner. `added` never reads REFS.
+- `names`: the reads of fields and properties of the graph without a receiver,
+  how many the precise tier of each graph names, and the added rows that stand
+  on a written name.
+
+When a line has several rows of one member and owner and some of them are not
+new, the wrong ones count as new first. `--wrong` writes each added row that is
+not right, `--shared` each row of `sharedLine`.
 """
 
 import argparse
@@ -118,6 +122,10 @@ def without_type_arguments(name):
     return "".join(out)
 
 
+def key_of(edge):
+    return (edge["file"], edge["line"], edge["member"], edge["to"])
+
+
 def owner_in_refs(record):
     target = record.get("target")
     if record.get("external") or not target:
@@ -125,52 +133,81 @@ def owner_in_refs(record):
     return target.rpartition(".")[0] if record.get("targetKind") == "enum-member" else target
 
 
-def uses_in_refs(refs):
-    """What the compiler records per line, member and owner: `use` for a name
-    without a receiver, `receiver` for one that has it, `candidate` when the
-    compiler leaves more than one owner, `other` for the rest."""
-    candidates = defaultdict(set)
+def recorded_uses(refs):
+    """The line, member and owner of every in-graph record that leaves one owner."""
+    owners = defaultdict(set)
     for r in refs:
-        if r.get("ambiguous"):
-            candidates[(r["file"], r["startLine"], r["member"], r["shape"])].add(r.get("target"))
-    uses = defaultdict(Counter)
-    for r in refs:
-        owner = owner_in_refs(r)
-        if owner is None:
-            continue
-        kind = "use" if r["shape"] in ("bare", "name") else "receiver"
-        if len(candidates.get((r["file"], r["startLine"], r["member"], r["shape"]), ())) > 1:
-            kind = "candidate"
-        uses[(r["file"], r["startLine"], r["member"], owner)][kind] += 1
-    return uses
+        owners[(r["file"], r["startLine"], r["member"], r["shape"])].add(owner_in_refs(r))
+    return {(file, line, member, owner) for (file, line, member, _), found in owners.items()
+            for owner in found if owner is not None and len(found) == 1}
 
 
-def uses_in_facts(facts, names, graph):
-    """The same from the compiler facts, one count per occurrence. A call that
-    fits no overload still has a known owner when every candidate has the same."""
+def occurrences(facts, names, graph):
+    """What the compiler binds at each position, as (kind, owners): `call` and
+    `read` for a name without a receiver, `receiver` for one that has it,
+    `written`, and `other` for a method group, an event or `nameof`. A call that
+    fits no overload still has a known owner when every candidate has the same.
+
+    The name of an access is found at its own position and at the start of the
+    access, where the reference of the index begins."""
     ids = {d["id"].replace("+", "."): d["id"] for d in graph["defs"]}
     roles = defaultdict(set)
     for n in names:
         roles[(n["file"], n["line"], n["char"])].add(n["role"])
-    uses, seen = defaultdict(Counter), set()
+    found = {}
     for site in facts["occurrences"]["sites"]:
-        # A file that two projects compile has each of its names twice.
-        at = (site["file"], site["name"]["line"], site["name"]["char"])
         bound = [site["target"]] if site.get("target") else site.get("candidates") or []
         bound = [b for b in bound if b.get("member")]
-        if not bound or at in seen:
+        if not bound:
             continue
-        seen.add(at)
-        kind = {"invocation": "use", "identifier": "other"}.get(site["shape"], "receiver")
+        at = (site["file"], site["name"]["line"], site["name"]["char"])
+        kind = {"invocation": "call", "identifier": "other"}.get(site["shape"], "receiver")
         if kind == "other" and not bound[0].get("overloadSignature") and len(roles[at]) == 1:
             role, = roles[at]
             kind = role if role in ("read", "written") else "other"
-        owners = {(without_type_arguments(b["type"]), b["member"]) for b in bound}
-        for owner, member in owners:
-            if owner in ids:
-                key = (site["file"], site["span"]["startLine"], member, ids[owner])
-                uses[key][kind if len(owners) == 1 else "candidate"] += 1
+        owners = {ids.get(without_type_arguments(b["type"])) for b in bound}
+        # A file that two projects compile has each of its names twice.
+        entry = found.setdefault((at, bound[0]["member"]), (kind, set(), site["span"]))
+        entry[1].update(owners)
+    return found
+
+
+def by_start(found):
+    """The occurrences a reference that begins at a position can stand for."""
+    starts = defaultdict(list)
+    for ((file, line, char), member), (kind, owners, span) in found.items():
+        entry = [kind, owners, False]
+        for at in {(line, char), (span["startLine"], span.get("startChar", char))}:
+            starts[(file, *at, member)].append(entry)
+    return starts
+
+
+def judge_edge(edge, starts):
+    """(verdict, kind of the occurrence). One occurrence proves one edge, so a match takes it."""
+    (line, char), = edge["at"] or [(None, None)]
+    here = [o for o in starts.get((edge["file"], line, char, edge["member"]), ()) if not o[2]]
+    named = [o for o in here if edge["to"] in o[1]]
+    for occurrence in named:
+        if occurrence[0] in ("call", "read", "receiver"):
+            occurrence[2] = True
+            return "right" if len(occurrence[1]) == 1 else "notDecidable", occurrence[0]
+    return "written" if any(o[0] == "written" for o in named) else "wrong", None
+
+
+def uses_per_line(found):
+    uses = defaultdict(Counter)
+    for ((file, _, _), member), (kind, owners, span) in found.items():
+        for owner in owners - {None}:
+            uses[(file, span["startLine"], member, owner)][kind] += 1
     return uses
+
+
+def tally_verdicts(verdicts):
+    counts = Counter(verdicts)
+    total = sum(counts.values())
+    return {"rows": total, "right": counts["right"], "notDecidable": counts["notDecidable"],
+            "wrong": counts["wrong"] + counts["written"],
+            "precision": counts["right"] / total if total else None}
 
 
 def by_key(rows):
@@ -180,42 +217,30 @@ def by_key(rows):
     return keyed
 
 
-def verdicts(added, uses, every_occurrence):
-    """Right, not decidable and wrong rows of each line, member and owner."""
-    out = {}
-    for key, n in by_key(added).items():
-        found = uses.get(key, Counter())
-        own = found["use"] + found["read"]
-        if not own and not found["receiver"] and not found["candidate"]:
-            out[key] = (0, 0, n)
-        elif sum(found.values()) > own:
-            out[key] = (0, n, 0)
-        else:
-            right = min(n, own)
-            out[key] = (right, 0, n - right) if every_occurrence else (right, n - right, 0)
-    return out
+def check_edges(edges, rows):
+    listed = Counter((*key_of(e), e["to_file"]) for e in edges)
+    if listed != rows:
+        raise ValueError("--edges does not list the precise rows of --after: "
+                         f"{sum((rows - listed).values())} missing, "
+                         f"{sum((listed - rows).values())} more")
 
 
-def tally_added(judged):
-    right, undecided, wrong = (sum(v[i] for v in judged.values()) for i in range(3))
-    total = right + undecided + wrong
-    return {"rows": total, "right": right, "notDecidable": undecided, "wrong": wrong,
-            "precision": right / total if total else None}
+ORDER = ("written", "wrong", "notDecidable", "right")
 
 
-def rows_not_right(added, judged, uses, sites):
+def judge_added(added, edges, found):
+    """(edge, verdict, kind) of each added row. Nothing tells which rows of one key
+    are new, so the wrong ones count first and those on a receiver last."""
+    starts = by_start(found)
+    per_key = defaultdict(list)
+    wanted = by_key(added)
+    for edge in edges:
+        if key_of(edge) in wanted:
+            per_key[key_of(edge)].append((edge, *judge_edge(edge, starts)))
     out = []
-    files = {row[:4]: row[4] for row in added}
-    for key, (_, undecided, wrong) in sorted(judged.items(), key=lambda item: str(item[0])):
-        if not undecided and not wrong:
-            continue
-        file, line, member, to = key
-        expected = sorted({r["target"] if not r.get("external") else "external"
-                           for r in sites.get((file, line), ()) if r["member"] == member})
-        out.append({"file": file, "line": line, "member": member, "bound": to,
-                    "boundFile": files[key], "expected": expected,
-                    "recorded": dict(uses.get(key, {})),
-                    "notDecidable": undecided, "wrong": wrong})
+    for key, n in sorted(wanted.items(), key=str):
+        out += sorted(per_key[key],
+                      key=lambda row: (ORDER.index(row[1]), row[2] == "receiver"))[:n]
     return out
 
 
@@ -225,37 +250,46 @@ def score_names(uses, old, new, judged, files):
     named = [sum(min(n, rows[key]) for key, n in reads.items())
              for rows in (by_key(old), by_key(new))]
     return {"reads": {"sites": sum(reads.values()), "before": named[0], "after": named[1]},
-            "addedOnWrites": sum(wrong for key, (_, _, wrong) in judged.items()
-                                 if wrong and uses.get(key, {}).get("written"))}
+            "addedOnWrites": sum(verdict == "written" for _, verdict, _ in judged)}
 
 
-def compare_methods(keys, by_refs, by_facts):
-    """Whether two sources record a use without a receiver at the same places."""
-    counts, differ = Counter(), []
-    for key in sorted(keys, key=str):
-        found = by_facts.get(key, Counter())
-        verdict = (by_refs.get(key, Counter())["use"] > 0, found["use"] + found["read"] > 0)
-        counts[verdict] += 1
-        if verdict[0] != verdict[1]:
-            differ.append({"file": key[0], "line": key[1], "member": key[2], "bound": key[3],
-                           "recordedBy": "refs" if verdict[0] else "facts"})
-    return {"both": counts[True, True], "neither": counts[False, False],
-            "onlyRefs": counts[True, False], "onlyFacts": counts[False, True]}, differ
+def is_use(row, use):
+    """Edges with one line, member and owner share one `step`, so what stands at the
+    position decides, and the step only where nothing does."""
+    edge, _, kind = row
+    return kind == use or (kind is None and edge["step"] == f"own-member-{use}")
 
 
-def compare(refs, before, after, units=None, facts=None, names=()):
+def shares_line(uses, edge):
+    found = uses.get(key_of(edge), Counter())
+    return sum(found.values()) > found["call"] + found["read"]
+
+
+def score_added(added, old, new, files, refs, facts, names, edges, graph):
+    found = occurrences(facts, names, graph)
+    uses = uses_per_line(found)
+    edges = [e for e in edges if e["tier"] == "precise" and e["file"] in files]
+    check_edges(edges, new)
+    judged = judge_added(added, edges, found)
+    shared = [row for row in judged if shares_line(uses, row[0])]
+    recorded = recorded_uses(refs)
+    by_records = [verdict if verdict != "right" or key_of(edge) in recorded else "wrong"
+                  for edge, verdict, _ in judged]
+    report = {"added": {**tally_verdicts(row[1] for row in judged), "sharedLine": len(shared)},
+              "calls": tally_verdicts(row[1] for row in judged if is_use(row, "call")),
+              "reads": tally_verdicts(row[1] for row in judged if is_use(row, "read")),
+              "addedByRecords": tally_verdicts(by_records),
+              "names": score_names(uses, old, new, judged, files)}
+    not_right = [row[:2] for row, verdict in zip(judged, by_records) if verdict != "right"]
+    return report, not_right, [row[:2] for row in shared]
+
+
+def compare(refs, before, after, units=None, facts=None, names=(), edges=()):
     files = loaded_files(refs, units)
-    has_names = any(r["shape"] == "name" for r in refs)
-    recorded = uses_in_refs(refs)
-    uses = recorded
-    if facts:
-        refs = [r for r in refs if r["shape"] != "name"]
-        uses = uses_in_facts(facts, names, after)
     sites = sites_of(refs)
     old, new = (Counter({row: n for row, n in precise_rows(g).items() if row[0] in files})
                 for g in (before, after))
-    added, lost = new - old, old - new
-    judged = verdicts(added, uses, every_occurrence=bool(facts))
+    added = new - old
 
     def found(shape):
         total, found_before = found_uses(refs, old, files, shape)
@@ -263,51 +297,44 @@ def compare(refs, before, after, units=None, facts=None, names=()):
         return {"sites": total, "before": found_before, "after": found_after,
                 "missed": total - found_after}
 
-    report = {
-        "added": tally_added(judged),
-        "lost": tally(lost, sites),
-        "unqualified": found("bare"),
-    }
-    differ = []
-    if facts:
-        report["names"] = score_names(uses, old, new, judged, files)
-        if has_names:
-            report["methods"], differ = compare_methods(judged, recorded, uses)
-    else:
-        report = {"precise": {"before": tally(old, sites), "after": tally(new, sites)}, **report}
-        if has_names:
-            report["unqualifiedReads"] = found("name")
-    return report, rows_not_right(added, judged, uses, sites), differ
+    report = {"precise": {"before": tally(old, sites), "after": tally(new, sites)},
+              "addedRows": sum(added.values()),
+              "lost": tally(old - new, sites),
+              "unqualified": found("bare")}
+    if any(r["shape"] == "name" for r in refs):
+        report["unqualifiedReads"] = found("name")
+    if not facts:
+        return report, [], []
+    judged, not_right, shared = score_added(
+        added, old, new, files, refs, facts, names, edges, after)
+    return {**report, **judged}, not_right, shared
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--refs", required=True)
-    parser.add_argument("--before", required=True)
-    parser.add_argument("--after", required=True)
-    parser.add_argument("--units")
-    parser.add_argument("--wrong")
-    parser.add_argument("--facts")
-    parser.add_argument("--names")
-    parser.add_argument("--disagreements")
+    for name in ("refs", "before", "after"):
+        parser.add_argument(f"--{name}", required=True)
+    for name in ("units", "facts", "names", "edges", "wrong", "shared"):
+        parser.add_argument(f"--{name}")
     args = parser.parse_args(argv)
-    if bool(args.facts) != bool(args.names):
-        parser.error("--facts and --names go together")
+    if len({bool(args.facts), bool(args.names), bool(args.edges)}) != 1:
+        parser.error("--facts, --names and --edges go together")
     graphs = []
     for path in (args.before, args.after):
         with open(path, encoding="utf-8") as fh:
             graphs.append(json.load(fh))
     units = read_lines(args.units) if args.units else None
-    facts, names = None, []
+    facts, names, edges = None, [], []
     if args.facts:
         with open(args.facts, encoding="utf-8") as fh:
             facts = json.load(fh)
-        names = read_lines(args.names)
-    report, wrong, differ = compare(read_lines(args.refs), *graphs, units, facts, names)
-    for path, rows in ((args.wrong, wrong), (args.disagreements, differ)):
+        names, edges = read_lines(args.names), read_lines(args.edges)
+    report, wrong, shared = compare(read_lines(args.refs), *graphs, units, facts, names, edges)
+    for path, rows in ((args.wrong, wrong), (args.shared, shared)):
         if path:
             with open(path, "w", encoding="utf-8") as fh:
-                fh.writelines(json.dumps(row, sort_keys=True) + "\n" for row in rows)
+                fh.writelines(json.dumps({**edge, "verdict": verdict}, sort_keys=True) + "\n"
+                              for edge, verdict in rows)
     print(json.dumps(report, indent=2))
 
 

@@ -269,10 +269,7 @@ fn generic_receiver_path_ac_2_field_and_property_fallbacks_bind_the_namespace_wa
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             site_edges(&g, "App/Host.Sibling.cs"),
-            vec![
-                ("App.Host", line_of(SIBLING_READING, "_box.Render()")),
-                ("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))
-            ],
+            vec![("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))],
             "a field read from a partial sibling file binds the namespace walk"
         );
         assert_eq!(

@@ -280,7 +280,7 @@ fn designated_names(node: Node, src: &[u8]) -> Vec<String> {
 // The grammar reads `foreach (Box<Item> x in xs)` -- a generic type whose
 // argument is a name -- as the comparison `(Box < Item) > x` with no type node,
 // so the loop variable is the comparison's right-hand identifier.
-fn misparsed_generic_variable(left: Node, src: &[u8]) -> Option<String> {
+pub(super) fn misparsed_generic_variable(left: Node, src: &[u8]) -> Option<String> {
     let is_op = |n: Node, op: &str| {
         n.kind() == "binary_expression"
             && n.child_by_field_name("operator")
@@ -312,7 +312,7 @@ fn recovered_generic_type(left: Node, src: &[u8]) -> Option<(String, String)> {
 // of `e is var` with `x` and `y` as arguments. Invoking a type test is never
 // valid C#, so that shape is always the deconstruction pattern; its names are
 // the argument identifiers, nested through parenthesized tuples.
-fn misparsed_var_pattern_names(node: Node, src: &[u8]) -> Vec<String> {
+pub(super) fn misparsed_var_pattern_names(node: Node, src: &[u8]) -> Vec<String> {
     let is_var_test = node
         .child_by_field_name("function")
         .filter(|f| f.kind() == "is_expression")

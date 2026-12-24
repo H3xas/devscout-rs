@@ -1,7 +1,7 @@
-use crate::extract::Extent;
+use crate::extract::{Extent, LookupFacts};
 use crate::graph::{
-    AlsoIn, BuildOnly, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact, FragRef,
-    Fragment, OrderedMap,
+    AlsoIn, BuildOnly, Def, FragDef, FragDelegateSignature, FragExtensionMethod, FragFact,
+    FragName, FragRef, Fragment, OrderedMap,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -187,6 +187,16 @@ pub struct MemberLists {
     /// resolver's member-level `overrides` pass, itself run only for a type
     /// already known to be a registered DI implementation.
     pub override_methods: Vec<String>,
+    /// Declared event names, unioned across a partial type's declarations.
+    pub events: Vec<String>,
+    /// The names of `FragDef.lookup`, unioned the same way; `unread` when any
+    /// declaration is, or when a base name has no `inherits` reference.
+    pub lookup: LookupFacts,
+    /// Each declaration's file and whether it is written `partial`.
+    pub declarations: Vec<(String, bool)>,
+    /// The `inherits` references of every declaration, each with its file: a
+    /// base name only means what its own place in that file says.
+    pub base_refs: Vec<(FragRef, String)>,
     /// A `delegate` def's return and type-parameter occurrences (see
     /// `FragDef.delegate_signature`), from its one declaration.
     pub delegate_signature: Option<FragDelegateSignature>,
@@ -401,6 +411,10 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
                         method_params: overloads_of(d, file, &marks).into_iter().collect(),
                         unknown_explicit_names: marks.unknown.clone(),
                         override_methods: d.override_methods.clone(),
+                        events: Vec::new(),
+                        lookup: LookupFacts::default(),
+                        declarations: Vec::new(),
+                        base_refs: Vec::new(),
                         delegate_signature: d.delegate_signature.clone(),
                     });
                     pair_overload_counts(&mut member_lists[idx], d);
@@ -580,6 +594,14 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
         }
     }
 
+    for (file, frag) in fragments_by_file {
+        let inherits: Vec<&FragRef> = frag.refs.iter().filter(|r| r.kind == "inherits").collect();
+        for d in frag.defs.iter().filter(|d| d.kind != "enum-member") {
+            let idx = qualified_name_and_arity_to_def[&(d.id.clone(), d.type_params.len())];
+            add_declaration_facts(&mut member_lists[idx], file, d, &frag.names, &inherits);
+        }
+    }
+
     // See `DefIndex::member_name_to_defs`. A second pass over the ALREADY-MERGED
     // def records, so a partial class spread over three files lands in each of
     // its member-name buckets exactly once.
@@ -624,6 +646,65 @@ pub(super) fn build_def_index(fragments_by_file: &[(String, Fragment)]) -> DefIn
         extension_index,
         member_name_to_defs,
     }
+}
+
+// What only the lookup of a name without a receiver reads, from one
+// declaration of the type in `file`.
+fn add_declaration_facts(
+    lists: &mut MemberLists,
+    file: &str,
+    d: &FragDef,
+    names: &[FragName],
+    inherits: &[&FragRef],
+) {
+    fn add<'n>(to: &mut Vec<String>, names: impl IntoIterator<Item = &'n String>) {
+        for name in names {
+            if !to.contains(name) {
+                to.push(name.clone());
+            }
+        }
+    }
+    let events = names
+        .iter()
+        .filter(|name| name.kind == "event" && name.owner == d.id);
+    add(&mut lists.events, events.map(|name| &name.name));
+    let lookup = &mut lists.lookup;
+    add(&mut lookup.by_ref_methods, &d.lookup.by_ref_methods);
+    add(&mut lookup.not_inherited, &d.lookup.not_inherited);
+    add(&mut lookup.parameters, &d.lookup.parameters);
+    lists
+        .declarations
+        .push((file.to_string(), d.lookup.partial));
+
+    let own: Vec<&FragRef> = inherits
+        .iter()
+        .copied()
+        .filter(|r| declares_base(d, r))
+        .collect();
+    lookup.unread |= d.lookup.unread || !d.bases.iter().all(|b| own.iter().any(|r| r.name == *b));
+    let own = own.into_iter().map(|r| (r.clone(), file.to_string()));
+    lists.base_refs.extend(own);
+}
+
+// Whether the `inherits` reference stands in the base list of `d`: inside the
+// declaration, and under the types that enclose it rather than under itself.
+fn declares_base(d: &FragDef, r: &FragRef) -> bool {
+    let (Some(start), Some(end), Some(at)) = (d.start_at, d.end_at, r.at) else {
+        return false;
+    };
+    if at < start || at >= end {
+        return false;
+    }
+    let scope = r.outer_types.join("+");
+    let ns = r.namespace.as_deref().unwrap_or("");
+    let path = [ns, scope.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(".");
+    let joint = if scope.is_empty() { "." } else { "+" };
+    let id = d.id.strip_suffix(d.name.as_str());
+    id.is_some_and(|id| id.strip_suffix(joint).unwrap_or(id) == path)
 }
 
 // Adds one declaring part's overloads to `overload_counts`, each range paired

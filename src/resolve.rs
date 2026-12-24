@@ -72,6 +72,7 @@ mod index;
 mod ladder;
 mod lambda_arity;
 mod levels;
+mod lookup_chain;
 mod members;
 mod overload_abstention;
 mod own_member_calls;

@@ -79,6 +79,7 @@ fn frag_def_with_bases(
         start_at: None,
         end_at: None,
         explicit_overloads: OrderedMap::new(),
+        lookup: Default::default(),
     }
 }
 

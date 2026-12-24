@@ -114,7 +114,8 @@ pub(super) fn note(edges: &[Edge], step: Step) {
     }
 }
 
-/// Writes one JSON object per surviving `uses-member` edge, in graph order.
+/// Writes one JSON object per surviving `uses-member` edge, in graph order,
+/// with the source position of the reference it came from.
 /// An edge no arm claimed carries `"step": null`, which is the signal that
 /// the recorded ladder does not describe everything the resolver emits.
 pub(super) fn flush(edges: &[Edge]) {
@@ -142,15 +143,25 @@ pub(super) fn flush(edges: &[Edge]) {
             Some(m) => escape(m),
             None => "null".to_string(),
         };
+        // A C# point counts UTF-16 bytes. Written as a line from 1 and a
+        // character from 0, the way `tools/scout-semantic` writes them.
+        let at: Vec<String> = e
+            .inside()
+            .map(|inside| inside.points())
+            .unwrap_or_default()
+            .iter()
+            .map(|point| format!("[{},{}]", point.0 + 1, point.1 / 2))
+            .collect();
         body.push_str(&format!(
-            "{{\"file\":{},\"line\":{},\"to\":{},\"to_file\":{},\"member\":{},\"tier\":{},\"step\":{}}}\n",
+            "{{\"file\":{},\"line\":{},\"to\":{},\"to_file\":{},\"member\":{},\"tier\":{},\"step\":{},\"at\":[{}]}}\n",
             escape(&k.0),
             k.1,
             escape(&k.2),
             escape(&k.3),
             member,
             tier,
-            step
+            step,
+            at.join(",")
         ));
     }
     if let Ok(mut f) = std::fs::File::create(path) {

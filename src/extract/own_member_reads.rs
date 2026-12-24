@@ -46,7 +46,7 @@ pub(super) fn record_own_member_read<'a>(
     if member.is_empty()
         || member == "_"
         || !in_member_code(path(), &member, src)
-        || scope.binds_value_name(&member, src)
+        || scope.binds_value_name(&member, node.start_byte(), src)
     {
         return;
     }

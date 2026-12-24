@@ -40,18 +40,46 @@ or not at all.
 
 A C# call written `M(…)` or `M<T>(…)`, and a field, property or constant read as `Name`, follow the
 order of the language: names bound in the member first, then each enclosing type from the inside
-out, and in each type the type itself before its base classes. The first type that holds the name decides. The answer is one precise edge or none; no
-heuristic tier guesses at such a name.
+out, and in each type the type itself before its base classes. The first type that holds the name
+decides. The answer is one precise edge or none; no heuristic tier guesses at such a name.
+
+A name bound in the member counts only where C# keeps it in scope: a lambda parameter inside its
+lambda, a loop variable inside the loop, a range variable from its clause to the end of the query.
+`@Name` and `Name` are the same name in the member.
+
+Something the index does not know never counts as agreement. A name gives no edge when its lookup
+reaches:
+
+- a type with more than one declaration, unless each one is `partial` and all are in one known
+  project. The index holds one entry for a full name, so two declarations can be two types. A folder
+  with two project files leaves the project of its files unknown. In a repository without a project
+  file, two declarations prove nothing, and a base name is read as if all files were one project;
+- a type with two base classes, one in each branch of an `#if`;
+- a type or a member that some declaration writes with `@` or an escape, because the index holds the
+  two spellings as two names.
+
+A base class counts as one that the index does not hold when its name can mean another type: the
+name is qualified or generic in a way that no indexed type matches, only a unique name elsewhere in
+the index fits it, the project of one of the files is unknown, or a type nested in an enclosing type
+could have the name. A base name is read under the `using` directives of the file that writes it.
 
 A call gives no edge when:
 
 - a local, a parameter, a local function, or a field or event of the type carries the name;
 - a type farther up the base chain has a method of that name that takes the same number of
-  arguments but declares other parameter types, because C# then chooses by argument type. The
-  overloads of `object.Equals` and `object.ReferenceEquals` count. An override does not;
+  arguments, because C# then chooses by the arguments. Two shapes keep the edge: the two methods
+  have the same parameters and each is a `string` or an `object`, or each type has one method of the
+  name and the nearer ones are overrides. The overloads of `object.Equals` and
+  `object.ReferenceEquals` count;
+- such a farther method exists, and a type that declares the name has an overload with a `ref`,
+  `out` or `in` parameter;
+- a type in the chain has a base outside the index, is `partial` with one part in the index, or has
+  text that the parser could not read, and the call passes an argument or a type argument, or no
+  method of the name without parameters is found. A method that the index does not hold could then
+  take the call;
 - the nearest type that holds the name has no overload for the argument count;
-- only an outer type could answer, and a nearer type has a base outside the index;
-- a type in the chain has a field or property of that name;
+- a type in the chain has a field, property or event of that name, or a primary-constructor
+  parameter, in any part of a partial type;
 - only a `using static` import supplies the name.
 
 A read is recorded only where the syntax proves that the value is used: an argument, an operand, an
@@ -60,13 +88,21 @@ operand of `++` and `--`, a deconstruction target, and a `ref` or `out` argument
 attribute argument, the operand of `nameof`, and a constant in a pattern other than a relational one
 (`> Max`) give no edge either. A read also gives no edge when:
 
-- a local, a parameter, a local function, a type parameter, or an event of the type carries the
-  name, or an accessor binds it (`value`, `field`);
-- a type in the chain has a method or a nested type of that name;
+- a local, a parameter, a local function, a type parameter of the member or of an enclosing type,
+  or an event of the type carries the name, or an accessor binds it (`value`, `field`);
+- a type in the chain has a method, an event or a nested type of that name;
 - the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
   `Status Status`), because C# can then take the type;
-- the member is private to a base type, or two base interfaces declare it;
-- only an outer type could answer, and a nearer type has a base outside the index.
+- two base interfaces declare it.
+
+Neither a call nor a read gives an edge to a farther type when:
+
+- only an outer type could answer, and a nearer type has a base outside the index;
+- a nearer type is `partial` with one part in the index, or the parser could not read a part of it,
+  because the missing text can declare the name;
+- a base type declares the member `private` or `internal`, because the calling type may not see it.
+  For a call, one such method of the name in any base is enough, also when a nearer type has the name;
+- the call has the name of a method of `System.Object`, and only an outer type declares it.
 
 ### Lambda parameters
 

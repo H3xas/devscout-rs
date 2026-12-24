@@ -32,6 +32,7 @@ mod generic_foreach;
 mod handler_registration_fact;
 mod lambda_shape_fact;
 mod lambda_slot_fact;
+mod lookup_facts;
 mod member_scope_facts;
 mod method_params_fact;
 mod method_type_arity_facts;

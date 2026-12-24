@@ -183,7 +183,7 @@ fn walk<'a>(
             // A type declaration opens a new field/primary-ctor table and
             // closes any enclosing member scope (`node: None` -- a type body
             // is not a member body).
-            let type_scope = Scope::for_type(node, src);
+            let type_scope = scope.for_type(node, src);
             walk_list(node, ns.to_string(), &new_stack, src, out, &type_scope);
         }
         "enum_declaration" => {

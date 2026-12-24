@@ -333,5 +333,9 @@ fn recording_edge_provenance_does_not_change_the_graph_it_records() {
             parsed.iter().all(|r| r["step"].is_string()),
             "every edge must name the arm that emitted it: {rows}"
         );
+        assert!(
+            parsed.iter().all(|r| r["at"][0][0] == r["line"]),
+            "every edge must name the position of its reference: {rows}"
+        );
     })
 }

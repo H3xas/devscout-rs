@@ -54,6 +54,7 @@ mod explicit_overloads;
 mod json;
 mod lambda_shape;
 mod lambdas;
+mod lookup_facts;
 mod member_scope;
 mod members;
 mod own_member_calls;
@@ -95,6 +96,7 @@ mod walk;
 
 pub use dump::run_extract_dump;
 pub use json::{extraction_to_json, ts_extraction_to_json};
+pub use lookup_facts::LookupFacts;
 pub use point::{Extent, Point};
 pub use rs_facts_types::{RsBlock, RsImpl, RsModPath, RsRole, RsSite, RsUse};
 pub use rs_fragment::extract_rs_file;

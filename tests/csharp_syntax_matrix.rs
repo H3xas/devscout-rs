@@ -171,6 +171,8 @@ impl Fixture {
         for path in fixture_files() {
             fs::copy(&path, root.join(file_name(&path))).unwrap();
         }
+        let project = "CSharpSyntax.csproj";
+        fs::copy(fixture_dir().join(project), root.join(project)).unwrap();
         let registry = root.join("registry.json");
         let fixture = Self { root, registry };
         fixture.ok(&["init", "--no-hooks"]);

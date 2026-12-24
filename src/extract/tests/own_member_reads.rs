@@ -190,3 +190,57 @@ fn own_member_reads_ac_7_a_name_before_a_dot_is_marked_as_a_qualifier() {
         vec!["X.", "X", "X"]
     );
 }
+
+#[test]
+fn own_member_reads_ac_7_a_name_bound_in_a_sibling_scope_does_not_withhold() {
+    for (body, expected) in [
+        ("int Go(object o) => o switch { int X => X, _ => X };", 1),
+        ("object Go() => (from X in X select X, X);", 2),
+        ("object Go() => from a in b from X in X select X;", 1),
+        ("object Go() => from a in b let X = X select X;", 1),
+        ("void Go() { Use(X); Use(X => X); }", 1),
+        ("void Go() { foreach (var X in X) { Use(X); } }", 1),
+        ("void Go() { { int X = 1; Use(X); } Use(X); }", 1),
+        ("Func<int, int> _a = X => X; int Go() => X;", 1),
+        ("void Go() { if (o is int X) {} Use(X); }", 0),
+        ("void Go() { Find(out var X); Use(X); }", 0),
+        (
+            "void Go(object o) { switch (o) { case int X: Use(X); break; } }",
+            0,
+        ),
+        (
+            "object Go() => from X in b join a in d on X equals a select X;",
+            0,
+        ),
+        (
+            "object Go() => from a in b group a by a into X select X;",
+            0,
+        ),
+    ] {
+        assert_eq!(count_of(body, "X"), expected, "{body}");
+    }
+}
+
+#[test]
+fn own_member_reads_ac_7_a_verbatim_name_is_the_same_name() {
+    for body in [
+        "int Go(int @X) => X;",
+        "int Go(int X) => @X;",
+        "void Go() { Use(@X => X); }",
+        "event Action @X; object Go() => X;",
+    ] {
+        assert_eq!(count_of(body, "X") + count_of(body, "@X"), 0, "{body}");
+    }
+}
+
+#[test]
+fn own_member_reads_ac_7_a_type_parameter_is_no_value() {
+    for source in [
+        "class C : B { int Go<X>() where X : I<X> => X.Get(); }",
+        "class C : B { void Go() { int Run<X>() where X : I<X> => X.Get(); } }",
+        "class C<X> : B { int Go() => X.Get(); }",
+        "class C<X> { class D : B { int Go() => X.Get(); } }",
+    ] {
+        assert_eq!(reads(source), Vec::<String>::new(), "{source}");
+    }
+}

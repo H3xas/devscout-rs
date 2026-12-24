@@ -152,7 +152,7 @@ pub(crate) fn resolve_graph_with_read(
     // Compiler-fact consumption's own per-run state; see `semantic::apply`.
     let mut semantic_diag = crate::semantic::SemanticDiagnostics::default();
     let mut semantic_sites: HashSet<(String, usize, String)> = HashSet::new();
-    let mut lookup_chains = super::own_member_calls::LookupChains::new(&index, &file_contexts);
+    let mut lookup_chains = super::lookup_chain::LookupChains::new(&index, &file_contexts, model);
 
     for (file, frag) in fragments_by_file {
         // Local alias shadows a same-named global one -- see

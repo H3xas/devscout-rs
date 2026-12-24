@@ -1,19 +1,12 @@
-use std::cell::OnceCell;
-use std::collections::HashMap;
-
 use crate::graph::{Edge, EdgesByKind, FragRef};
 
 use super::argument_compatibility::{canonical_primitives, overload_count_admits};
-use super::arity::{base_arity, call_arity, resolve_ref_by_arity, CallArity};
-use super::index::{name_probe, DefIndex, MethodOverloadParams};
-use super::ladder::Resolution;
-use super::members::{
-    base_member_for_ref, declares_here_for_ref, declares_member_any_visibility,
-    first_base_declaring,
-};
+use super::arity::{call_arity, CallArity};
+use super::index::{DefIndex, MethodOverloadParams};
+use super::lookup_chain::{enclosing_def, LookupChain, LookupChains};
+use super::members::{base_member_for_ref, declares_here_for_ref};
 use super::overload_abstention::abstains;
 use super::provenance::{self, Step};
-use super::scope::FileContext;
 
 // Every method of `System.Object`. The lookup in the innermost type always
 // finds these names, so a call of one never reaches an outer type.
@@ -40,47 +33,6 @@ pub(super) fn has_fixed_lookup(r: &FragRef) -> bool {
 /// from `outerTypes` and never reads what the reference's own name resolves to.
 pub(super) fn is_unqualified(r: &FragRef) -> bool {
     r.unqualified_call || r.unqualified_read
-}
-
-/// The lookup chains of the types that names without a receiver start from,
-/// each built once for the graph.
-pub(super) struct LookupChains<'g> {
-    index: &'g DefIndex,
-    contexts: &'g HashMap<String, FileContext>,
-    chains: HashMap<usize, LookupChain>,
-}
-
-struct LookupChain {
-    /// The type, then every base its member lookup reads, nearest first.
-    types: Vec<usize>,
-    has_unread_base: OnceCell<bool>,
-}
-
-impl<'g> LookupChains<'g> {
-    pub(super) fn new(index: &'g DefIndex, contexts: &'g HashMap<String, FileContext>) -> Self {
-        LookupChains {
-            index,
-            contexts,
-            chains: HashMap::new(),
-        }
-    }
-
-    fn of(&mut self, start: usize) -> &LookupChain {
-        self.chains.entry(start).or_insert_with(|| LookupChain {
-            types: lookup_chain(self.index, self.contexts, start),
-            has_unread_base: OnceCell::new(),
-        })
-    }
-}
-
-impl LookupChain {
-    fn has_unread_base(&self, index: &DefIndex, contexts: &HashMap<String, FileContext>) -> bool {
-        *self.has_unread_base.get_or_init(|| {
-            self.types
-                .iter()
-                .any(|&idx| has_unread_base(index, contexts, idx))
-        })
-    }
 }
 
 /// Pushes the one precise edge of a reference `has_fixed_lookup` accepts, or
@@ -139,14 +91,21 @@ fn own_member_target(chains: &mut LookupChains, r: &FragRef, file: &str) -> Opti
     let (index, contexts) = (chains.index, chains.contexts);
     let member = r.member.as_deref()?;
     let ns = r.namespace.as_deref().unwrap_or("");
+    if r.outer_types.iter().any(|name| chains.respells_type(name)) {
+        return None;
+    }
     let innermost = r.outer_types.len();
     for depth in (1..=innermost).rev() {
         let arity = (depth == innermost).then(|| r.receiver_args.as_ref().map_or(0, Vec::len));
         let start = enclosing_def(index, ns, &r.outer_types[..depth], arity)?;
         let chain = chains.of(start);
+        if !chain.proven || chain.respells(member) {
+            return None;
+        }
         let found = match call_arity(r) {
-            Some(call) => method_in(index, &chain.types, member, call),
-            None => value_in(index, &chain.types, member, r.read_as_qualifier),
+            Some(call) => method_in(index, &chain, member, call),
+            None if chains.respells_type(member) => Found::Unproven,
+            None => value_in(index, &chain, member, r.read_as_qualifier),
         };
         match found {
             Found::Target(target) => {
@@ -156,64 +115,82 @@ fn own_member_target(chains: &mut LookupChains, r: &FragRef, file: &str) -> Opti
             Found::Unproven => return None,
             Found::Nothing => {}
         }
-        if OBJECT_METHODS.contains(&member) || chain.has_unread_base(index, contexts) {
+        if OBJECT_METHODS.contains(&member) || chain.may_hold_more() {
             return None;
         }
     }
     None
 }
 
-fn method_in(index: &DefIndex, chain: &[usize], member: &str, call: CallArity) -> Found {
-    if chain.iter().any(|&idx| holds_value(index, idx, member)) {
+fn method_in(index: &DefIndex, chain: &LookupChain, member: &str, call: CallArity) -> Found {
+    let types = &chain.types;
+    let holds_other = |idx| {
+        holds_value(index, idx, member)
+            || contains(&index.member_lists[idx].events, member)
+            || contains(&index.member_lists[idx].lookup.parameters, member)
+    };
+    if types.iter().any(|&idx| holds_other(idx)) {
         return Found::Unproven;
     }
-    let nearest = chain.iter().position(|&idx| {
-        declares_method(index, idx, member)
-            && declares_member_any_visibility(index, idx, Some(member), Some(call))
+    let named: Vec<usize> = (0..types.len())
+        .filter(|&at| declares_method(index, types[at], member))
+        .collect();
+    if named.is_empty() {
+        return Found::Nothing;
+    }
+    let readable = named.iter().all(|&at| {
+        overloads_are_known(index, types[at], member, call)
+            && (at == 0 || !contains(&index.member_lists[types[at]].lookup.not_inherited, member))
     });
-    let Some(at) = nearest else {
-        let named = chain.iter().any(|&idx| declares_method(index, idx, member));
-        return if named {
-            Found::Unproven
-        } else {
-            Found::Nothing
-        };
+    let nearest = named
+        .iter()
+        .position(|&at| !fitting(index, types[at], member, call).is_empty());
+    let Some(first) = nearest.filter(|&n| readable && chain.is_first_at(named[n])) else {
+        return Found::Unproven;
     };
-    let target = chain[at];
-    let contested = object_method_contests(index, target, member, call)
-        || chain[at + 1..]
-            .iter()
-            .any(|&farther| contests(index, target, farther, member, call));
-    if contested {
+    let declaring: Vec<usize> = named[first..].iter().map(|&at| types[at]).collect();
+    if object_method_contests(index, declaring[0], member, call)
+        || is_contested(index, chain, &declaring, member, call)
+    {
         Found::Unproven
     } else {
-        Found::Target(target)
+        Found::Target(declaring[0])
     }
 }
 
-// A method or a nested type of the name anywhere in the chain withholds: the
-// name may then be a method group or a type.
-fn value_in(index: &DefIndex, chain: &[usize], member: &str, qualifier: bool) -> Found {
-    if chain
-        .iter()
-        .any(|&idx| declares_method(index, idx, member) || declares_nested_type(index, idx, member))
+// A method, an event, a parameter or a nested type of the name anywhere in the
+// chain withholds: the name may then be one of those.
+fn value_in(index: &DefIndex, chain: &LookupChain, member: &str, qualifier: bool) -> Found {
+    let types = &chain.types;
+    let holds_other = |idx| {
+        declares_method(index, idx, member)
+            || contains(&index.member_lists[idx].events, member)
+            || contains(&index.member_lists[idx].lookup.parameters, member)
+            || declares_nested_type(index, idx, member)
+    };
+    if types.iter().any(|&idx| holds_other(idx)) {
+        return Found::Unproven;
+    }
+    let mut holders = (0..types.len()).filter(|&at| holds_value(index, types[at], member));
+    let Some(at) = holders.next() else {
+        return Found::Nothing;
+    };
+    let target = types[at];
+    // An interface can inherit one name from two bases, neither of them nearer.
+    let split = index.defs[target].kind == "interface" && at > 0 && holders.next().is_some();
+    let inherited = at == 0 || !contains(&index.member_lists[target].lookup.not_inherited, member);
+    if split
+        || !inherited
+        || !chain.is_first_at(at)
+        || (qualifier && may_name_its_type(index, target, member))
     {
         return Found::Unproven;
     }
-    let mut holders = chain
-        .iter()
-        .copied()
-        .filter(|&idx| holds_value(index, idx, member));
-    let Some(target) = holders.next() else {
-        return Found::Nothing;
-    };
-    // An interface can inherit one name from two bases, neither of them nearer.
-    let split =
-        index.defs[target].kind == "interface" && target != chain[0] && holders.next().is_some();
-    if split || (qualifier && may_name_its_type(index, target, member)) {
-        return Found::Unproven;
-    }
     Found::Target(target)
+}
+
+fn contains(names: &[String], name: &str) -> bool {
+    names.iter().any(|n| n == name)
 }
 
 fn declares_nested_type(index: &DefIndex, idx: usize, name: &str) -> bool {
@@ -239,104 +216,30 @@ fn may_name_its_type(index: &DefIndex, idx: usize, member: &str) -> bool {
     }
 }
 
-// The one def of an enclosing type. The reference records the innermost
-// type's own arity only, so an outer type whose id two arities share has no
-// provable def.
-fn enclosing_def(
-    index: &DefIndex,
-    ns: &str,
-    chain: &[String],
-    arity: Option<usize>,
-) -> Option<usize> {
-    let nested = chain.join("+");
-    let id = if ns.is_empty() {
-        nested
-    } else {
-        format!("{ns}.{nested}")
-    };
-    if let Some(arity) = arity {
-        return index
-            .qualified_name_and_arity_to_def
-            .get(&(id, arity))
-            .copied();
-    }
-    let mut same_id = index
-        .simple_name_to_defs
-        .get(chain.last()?)?
-        .iter()
-        .copied()
-        .filter(|&idx| index.defs[idx].id == id);
-    let only = same_id.next()?;
-    same_id.next().is_none().then_some(only)
-}
-
-// `start`, then every base its member lookup reads, nearest first. A class
-// does not take the members of its interfaces; an interface does.
-fn lookup_chain(
-    index: &DefIndex,
-    contexts: &HashMap<String, FileContext>,
-    start: usize,
-) -> Vec<usize> {
-    let mut chain = vec![start];
-    let skip_interfaces = index.defs[start].kind != "interface";
-    first_base_declaring(index, contexts, start, skip_interfaces, |_, idx| {
-        if !chain.contains(&idx) {
-            chain.push(idx);
-        }
-        false
-    });
-    chain
-}
-
-// Whether `idx` can have a base this index does not hold and whose members a
-// lookup would read. A struct's bases are interfaces, and a class has one
-// base class at most, so beside a base class in the graph every other name is
-// an interface.
-fn has_unread_base(index: &DefIndex, contexts: &HashMap<String, FileContext>, idx: usize) -> bool {
-    let def = &index.defs[idx];
-    if def.kind == "struct" {
-        return false;
-    }
-    let Some(ctx) = contexts.get(&def.file) else {
-        return true;
-    };
-    let mut unread = false;
-    for base in &index.member_lists[idx].bases {
-        match resolve_ref_by_arity(
-            name_probe(base.clone(), &def.namespace, Vec::new()),
-            Some(base_arity(index, idx, base)),
-            &ctx.usings,
-            &def.namespace,
-            index,
-            &ctx.aliases,
-            contexts,
-        ) {
-            Resolution::Resolved(found, _) => {
-                if def.kind != "interface" && index.defs[found].kind != "interface" {
-                    return false;
-                }
-            }
-            _ => unread = true,
-        }
-    }
-    unread
-}
-
 fn holds_value(index: &DefIndex, idx: usize, member: &str) -> bool {
     let lists = &index.member_lists[idx];
-    lists.properties.iter().any(|p| p == member) || lists.fields.iter().any(|f| f == member)
+    contains(&lists.properties, member) || contains(&lists.fields, member)
 }
 
 // An explicit interface implementation is never found by its simple name.
 fn declares_method(index: &DefIndex, idx: usize, member: &str) -> bool {
     let lists = &index.member_lists[idx];
-    let named = index.defs[idx].methods.iter().any(|m| m == member)
-        || lists.non_public_methods.iter().any(|m| m == member);
+    let named =
+        contains(&index.defs[idx].methods, member) || contains(&lists.non_public_methods, member);
     let explicit_only = lists
         .method_params
         .get(member)
         .is_some_and(|overloads| !overloads.is_empty() && overloads.iter().all(|o| o.explicit));
     named && !explicit_only
+}
+
+fn overloads<'a>(
+    index: &'a DefIndex,
+    idx: usize,
+    member: &str,
+) -> impl Iterator<Item = &'a MethodOverloadParams> {
+    let overloads = index.member_lists[idx].method_params.get(member);
+    overloads.into_iter().flatten().filter(|o| !o.explicit)
 }
 
 fn fitting<'a>(
@@ -345,57 +248,85 @@ fn fitting<'a>(
     member: &str,
     call: CallArity,
 ) -> Vec<&'a MethodOverloadParams> {
-    index.member_lists[idx]
-        .method_params
-        .get(member)
-        .into_iter()
-        .flatten()
-        .filter(|o| !o.explicit && overload_count_admits(o, call.values, call.type_args))
+    overloads(index, idx, member)
+        .filter(|o| overload_count_admits(o, call.values, call.type_args))
         .collect()
 }
 
+// Whether the index knows what each overload of the name accepts. The count
+// check admits an overload whose range is missing.
+fn overloads_are_known(index: &DefIndex, idx: usize, member: &str, call: CallArity) -> bool {
+    let lists = &index.member_lists[idx];
+    !contains(&lists.unknown_explicit_names, member)
+        && !contains(&lists.unpaired_overload_names, member)
+        && overloads(index, idx, member).next().is_some()
+        && overloads(index, idx, member)
+            .all(|o| o.arity.is_some() && (call.type_args.is_none() || o.type_params.is_some()))
+}
+
 // Whether a type farther up the chain has an overload that also takes this
-// argument count and is not a method the nearer type overrides or hides. C#
-// then chooses by argument type, which this index often cannot see.
-fn contests(
+// argument count and is not proven to be a method the nearest type overrides
+// or hides. C# then chooses by argument type, which this index often cannot
+// see. `declaring` holds the types that declare the name, nearest first.
+fn is_contested(
     index: &DefIndex,
-    nearest: usize,
-    farther: usize,
+    chain: &LookupChain,
+    declaring: &[usize],
     member: &str,
     call: CallArity,
 ) -> bool {
-    if !declares_method(index, farther, member)
-        || !declares_member_any_visibility(index, farther, Some(member), Some(call))
-    {
+    let near = fitting(index, declaring[0], member, call);
+    let far: Vec<&MethodOverloadParams> = declaring[1..]
+        .iter()
+        .flat_map(|&idx| fitting(index, idx, member, call))
+        .collect();
+    if chain.may_hold_more() && !certainly_applies(&near, call) {
+        return true;
+    }
+    if far.is_empty() {
         return false;
     }
-    let near = fitting(index, nearest, member, call);
-    let far = fitting(index, farther, member, call);
-    let overrides = index.member_lists[nearest]
-        .override_methods
-        .iter()
-        .any(|m| m == member);
-    far.is_empty()
-        || far.iter().any(|f| {
-            !near
-                .iter()
-                .any(|n| same_parameters(&n.params, &f.params, overrides))
-        })
+    let by_ref = |&idx: &usize| contains(&index.member_lists[idx].lookup.by_ref_methods, member);
+    let hidden = |f: &&MethodOverloadParams| near.iter().any(|n| is_same_signature(n, f));
+    declaring.iter().any(by_ref)
+        || !(far.iter().all(hidden) || is_one_slot(index, chain, declaring, member))
 }
 
-// A wildcard stands for a type parameter of its own declaration, so two equal
-// descriptors that hold one need not be the same type: a derived
-// `Filter<T>` differs from the `Filter<TItem>` of its base `Items<Row<T>>`.
-// Only an override proves that the base method is the same method.
-fn same_parameters(near: &[String], far: &[String], overrides: bool) -> bool {
-    near.len() == far.len()
-        && near.iter().zip(far).all(|(n, f)| {
-            if f.contains('*') {
-                overrides
-            } else {
-                canonical_primitives(n) == canonical_primitives(f)
-            }
-        })
+// Whether one of the overloads has no parameters and the call has no
+// arguments, so that no method outside the index is better.
+fn certainly_applies(near: &[&MethodOverloadParams], call: CallArity) -> bool {
+    let plain = |o: &&MethodOverloadParams| {
+        o.params.is_empty() && o.type_params.as_ref().is_some_and(|own| own.count == 0)
+    };
+    call.values == 0 && call.type_args.is_none() && near.iter().any(plain)
+}
+
+// The parameter types whose name says which type it is. Any other name can
+// mean two types in two files, and the descriptor leaves out a `?`, which
+// makes `int?` another type and `string?` the same one.
+const SAME_IN_EVERY_FILE: [&str; 2] = ["object", "string"];
+
+fn is_same_signature(near: &MethodOverloadParams, far: &MethodOverloadParams) -> bool {
+    let type_params = |o: &MethodOverloadParams| o.type_params.as_ref().map(|own| own.count);
+    near.params == far.params
+        && near
+            .params
+            .iter()
+            .all(|p| SAME_IN_EVERY_FILE.contains(&p.as_str()))
+        && type_params(near).is_some()
+        && type_params(near) == type_params(far)
+}
+
+// Whether every type that declares the name has one method of it, each but the
+// farthest an override. They are then one virtual method.
+fn is_one_slot(index: &DefIndex, chain: &LookupChain, declaring: &[usize], member: &str) -> bool {
+    let overrides = |&idx: &usize| contains(&index.member_lists[idx].override_methods, member);
+    let (_, nearer) = declaring.split_last().unwrap_or((&0, &[]));
+    !chain.may_hold_more()
+        && nearer.iter().all(overrides)
+        && declaring
+            .iter()
+            .all(|&idx| overloads(index, idx, member).count() == 1)
 }
 
 // `contests` for the two overloaded names of `System.Object`, which no
