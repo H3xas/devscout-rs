@@ -15,7 +15,7 @@ fields, properties and constants read as `Name`, checked against the compiler. T
 |---|---|
 | Corpus | MassTransit/MassTransit @ `855cf1752c94ca9498e0c45ce8d09fdc9e957dd6`, 5,634 files mapped |
 | Base build | 0.11.0 |
-| Truth | `tools/scout-semantic`, 56 units loaded, 0 failed, `-p:TargetFrameworks=net9.0` |
+| Truth | `tools/scout-semantic`, 56 units loaded, 0 failed, 2 without outside references ([cause](#1-the-script-by-position)), `-p:TargetFrameworks=net9.0` |
 | Truth file | 139,406 records, SHA256 `abd2aca0b5386cff41902b9dc9f11c3a18f0e646ff2d0a814d870aac06b964a3` |
 | Earlier truth file | 112,190 records, SHA256 `f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6` |
 
@@ -35,7 +35,8 @@ python3 bench/own_member_calls.py --refs refs.jsonl --units units.jsonl \
 
 ## Added precise rows
 
-Three checks looked at these rows. Their figures stand apart, because they do not prove the same.
+Three checks looked at these rows. Their figures stand apart, because they do not prove the same:
+the script, the script of an earlier version, and a reviewer.
 
 ### 1. The script, by position
 
@@ -53,8 +54,11 @@ wrong. Every added row counts, and only a right row counts as right.
 | Reads | 27,101 | 27,098 (0.99989) | 0 | 3 | 0 |
 | Both | 33,781 | 33,749 (0.99905) | 24 | 8 | 0 |
 
-The 24 calls stand in five files that the compiler could not fully resolve. It names the method and
-its type as a candidate, but chooses no overload. A candidate is no proof.
+For the 24 calls the compiler names the method and its type as a candidate, but chooses no overload. A
+candidate is no proof. The cause is the compiler run, not the code: `-p:TargetFrameworks=net9.0`
+restored every project for that framework, but `MassTransit.Analyzers` is compiled for
+`netstandard2.0` and `MassTransit.MartenIntegration.Tests` for `net8.0`. In these 2 of the 56 projects
+the compiler had no reference outside the solution.
 
 `refs.jsonl` was made without these positions. It holds a record for the line, member and owner of
 each of the 33,749 right rows and for none of the 8 wrong ones.
@@ -70,14 +74,28 @@ candidate as proof when all candidates have one owner.
 | `compiler-facts` and `names.jsonl` | 33,781 | 33,581 (0.99408) | 192 | 8 |
 | `refs.jsonl`, which holds a repeated name on one line once | 33,781 | 32,939 (0.97507) | 834 | 8 |
 
-### 3. An independent check of the 192 rows
+### 3. An independent check of the open rows
 
-A second reviewer, who did not write the code, read the source of each of the 192 rows and fixed a
-verdict before opening the compiler data. A comparison with the compiler data followed.
-**Result: 192 right, 0 wrong, 0 not settled.** All of them are reads. The script of check 1 has the
-same verdict for each of them.
+A second reviewer, who did not write the code, decided the 192 rows of check 2 and the 24 calls of
+check 1. The two sets share no row. Both checks were blind: the reviewer read the source, fixed the
+verdicts by a hash, and only then opened the compiler data. No verdict changed after that.
 
-The limits of that check:
+| Set | Rows | Right | Wrong | Not settled |
+|---|---|---|---|---|
+| Another use of the same member and owner on the line (all reads) | 192 | 192 | 0 | 0 |
+| Candidate without a binding (all calls) | 24 | 24 | 0 | 0 |
+
+With these verdicts, the figures of check 1 become:
+
+| Part | Added | Right | Wrong |
+|---|---|---|---|
+| Calls | 6,680 | 6,675 (0.99925) | 5 |
+| Reads | 27,101 | 27,098 (0.99989) | 3 |
+| Both | 33,781 | 33,773 (0.99976) | 8 |
+
+The 192 change nothing there, because check 1 already counts each of them as right.
+
+The limits of this check:
 
 - The 192 are the added rows whose line has another use of the same member and owner that is no
   plain read or call without a receiver. A line with several bare reads only, or with the same name
@@ -88,9 +106,16 @@ The limits of that check:
   right. The graph itself does not say which of the three it means. Check 1 compares the number of
   type parameters that `map` writes beside the position, finds the type with two, and counts the row
   as right.
-- The reviewer worked from the evidence file and a description of how it was made, not from the
+- The reviewer worked from evidence files and a description of how they were made, not from the
   graph.
-- The 24 calls of check 1 are not part of it.
+
+### The file of a partial type
+
+A row names the type that has the member, and its file is the first part of that type by path, folder
+by folder, also when the member stands in another part. 0.11.0 does the same for every reference: 95 of its precise
+rows on this corpus name a first part that does not hold the member. 18 of the 24 calls are of this
+kind. They name `MassTransitStateMachine` with the first of its 22 parts. Check 1 accepts every file
+that declares a part of the type, so it treats all partial types alike.
 
 ### Precision of all precise rows
 

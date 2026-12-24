@@ -184,6 +184,13 @@ class PositionTests(unittest.TestCase):
                              symbols=[*SYMBOLS, declared("N.Box.A")])
         self.assertEqual(figures(report), (0, 1, 0))
 
+    def test_a_partial_type_is_right_with_any_of_its_files(self):
+        # The row names T.cs. The member stands in another part.
+        parts = [declared("N.Box<T>.A", file) for file in ("T.cs", "T.Members.cs")]
+        for symbols, expected in ((parts, (1, 0, 0)), (parts[1:], (0, 0, 1))):
+            report, _, _ = judge([call(2, 0)], [], [(2, 0, "Own")], symbols=symbols)
+            self.assertEqual(figures(report), expected)
+
     def test_the_type_parameters_of_the_last_name_count(self):
         for name, expected in (("N.A", 0), ("N.A<T>", 1), ("N.A<T>.B", 0), ("N.A<T>.B<U, V>", 2),
                                ("N.A<B<X, Y>, Z>", 2)):
