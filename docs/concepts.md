@@ -133,10 +133,17 @@ filesystem for you.
 remembers what a session has already read (see [Agent hooks](guides/agent-hooks.md)), and the
 `freshness` key of a `--json` answer (see [JSON output](reference/json-output.md#freshness)).
 
-## Find ranking
+## Ranking
 
 `find` ranks matching files by tokens matched, then by their precise inbound-reference count.
 References originating in the same file are excluded from a file's inbound count.
+
+`impact` uses another rule. It runs a personalized PageRank from the seed over the files that its
+walk reached, where each link goes from a file to a file that depends on it. A use inside one file
+makes no link, so it adds nothing to the score of that file. Rows that only a heuristic edge reaches
+come last. The other rows are ordered by score, then by hop, then by file name. The score changes
+the order only, never which files are reached. A longer list is cut at the row limit after the
+sort, so another order can show other files.
 
 ## Lanes
 

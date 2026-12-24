@@ -62,8 +62,8 @@ $ devscout impact src/OrderRepository.cs --hops 2
 impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  3 files (showing 3)
 affected files: 3  shown: 3  dropped: 0 tests=1
 file  hops  via  top-symbols
-src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderServiceTests.cs  1  1  OrderRepository
+src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderController.cs  2  3  OrderService
 next: devscout refs Shop.Data.OrderRepository
 ```
