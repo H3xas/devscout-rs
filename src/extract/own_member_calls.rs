@@ -40,7 +40,7 @@ pub(super) fn record_own_member_call<'a>(
     };
     if member == "nameof"
         || scope.binds_call_name(&member, callee.start_byte(), src)
-        || scope.is_misread(callee, &member, src)
+        || scope.is_misread(callee, src)
         || (["value", "field"].contains(&member.as_str())
             && !in_member_code(&scope.path_in_type(callee), &member, src))
     {
@@ -76,7 +76,8 @@ pub(super) fn record_own_member_call<'a>(
 pub(super) struct BoundNames<'a> {
     root: Option<Node<'a>>,
     names: OnceCell<Names>,
-    tear: OnceCell<Tear>,
+    /// Where the first member starts whose end the parser missed.
+    torn_from: OnceCell<usize>,
 }
 
 type Span = (usize, usize);
@@ -134,7 +135,7 @@ impl<'a> BoundNames<'a> {
         BoundNames {
             root,
             names: OnceCell::new(),
-            tear: OnceCell::new(),
+            torn_from: OnceCell::new(),
         }
     }
 
@@ -152,27 +153,17 @@ impl<'a> BoundNames<'a> {
     /// Whether the parser failed so that the names bound at `node` are not
     /// known. `member` is the member of the type that holds it, if it has a
     /// scope of its own.
-    pub(super) fn is_misread(
-        &self,
-        node: Node<'a>,
-        name: &str,
-        member: Option<Node>,
-        src: &[u8],
-    ) -> bool {
+    pub(super) fn is_misread(&self, node: Node<'a>, member: Option<Node>, src: &[u8]) -> bool {
         let at = node.start_byte();
         let Some(root) = self.root.filter(|root| root.byte_range().contains(&at)) else {
             return true;
         };
-        if !root.has_error() {
-            return false;
-        }
-        let tear = self.tear.get_or_init(|| Tear::of(root, src));
-        at >= tear.from
-            || tear.moved.contains(plain_name(name).as_ref())
-            || member.map_or_else(
-                || self.path_to(node).get(2).is_none_or(Node::has_error),
-                |member| member.has_error(),
-            )
+        root.has_error()
+            && (at >= *self.torn_from.get_or_init(|| torn_from(root, src))
+                || member.map_or_else(
+                    || self.path_to(node).get(2).is_none_or(Node::has_error),
+                    |member| member.has_error(),
+                ))
     }
 
     pub(super) fn is_field(&self, name: &str, src: &[u8]) -> bool {
@@ -198,30 +189,21 @@ impl<'a> BoundNames<'a> {
     }
 }
 
-/// Where a type declaration loses the end of a member, if it does.
-struct Tear {
-    /// See `torn_from`.
-    from: usize,
-    /// The names that only the members after that one declare. Each may be a local,
-    /// or a member of another type.
-    moved: HashSet<String>,
-}
-
-impl Tear {
-    fn of(root: Node, src: &[u8]) -> Self {
-        let from = torn_from(root, src);
-        let members = root.child_by_field_name("body").map(named_children);
-        let (behind, before): (Vec<_>, Vec<_>) = members
-            .into_iter()
-            .flatten()
-            .partition(|member| member.start_byte() > from);
-        let names = |members: Vec<Node>| -> HashSet<String> {
-            let names = members.into_iter().flat_map(|m| declared_names(m, src));
-            names.map(|name| plain_name(&name).into_owned()).collect()
-        };
-        let moved = &names(behind) - &names(before);
-        Tear { from, moved }
+/// The names that a type declaration has only behind the lost end of a member.
+/// Each may be a local of that member, or a member of a nested type.
+pub(super) fn names_behind_a_tear(root: Node, src: &[u8]) -> Vec<String> {
+    let from = torn_from(root, src);
+    let members = root.child_by_field_name("body").map(named_children);
+    let (mut before, mut behind) = (HashSet::new(), Vec::new());
+    for member in members.into_iter().flatten() {
+        if member.start_byte() > from {
+            behind.extend(declared_names(member, src));
+        } else {
+            before.extend(declared_names(member, src));
+        }
     }
+    behind.retain(|name| !before.contains(name));
+    behind
 }
 
 /// Whether a type around `node` lost its end or a member's end before `node`,

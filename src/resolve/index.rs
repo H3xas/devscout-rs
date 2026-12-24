@@ -672,6 +672,7 @@ fn add_declaration_facts(
     add(&mut lookup.by_ref_methods, &d.lookup.by_ref_methods);
     add(&mut lookup.not_inherited, &d.lookup.not_inherited);
     add(&mut lookup.parameters, &d.lookup.parameters);
+    add(&mut lookup.misplaced, &d.lookup.misplaced);
     lists
         .declarations
         .push((file.to_string(), d.lookup.partial));

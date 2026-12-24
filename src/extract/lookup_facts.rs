@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
-use super::own_member_calls::is_behind_a_tear;
+use super::own_member_calls::{is_behind_a_tear, names_behind_a_tear};
 use super::text::{
     declared_name, is_explicit_implementation, is_private, is_public,
     semantic_named_children as named_children, text,
@@ -24,6 +24,10 @@ pub struct LookupFacts {
     /// The parameters of a primary constructor or a positional record.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<String>,
+    /// Names of the methods, properties and fields that may belong to a nested
+    /// type or a method body, because the parser lost its end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub misplaced: Vec<String>,
     /// Whether the declaration is written `partial`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
@@ -52,6 +56,9 @@ pub(super) fn lookup_facts(node: Node, src: &[u8], kind: &str) -> LookupFacts {
         respelled_base: has_respelled_base(node, src),
         ..LookupFacts::default()
     };
+    if node.has_error() {
+        add(&mut facts.misplaced, &names_behind_a_tear(node, src));
+    }
     let members = node.child_by_field_name("body").map(named_children);
     for member in members.into_iter().flatten() {
         let names = declared_names(member, src);

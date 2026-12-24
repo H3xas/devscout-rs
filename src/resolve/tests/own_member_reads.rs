@@ -232,6 +232,16 @@ fn own_member_reads_ac_7_a_lost_end_of_a_nested_type_gives_no_edge_to_the_outer_
                 format!("class Root {{ protected int N; }} class Pool : Root {{ {body} }}");
             assert_eq!(edges(&source, "N"), Vec::<String>::new(), "{body}");
         }
+        let lost = format!("class Lease {{ Lease _next; int K; {torn} public static int N; }}");
+        for (heir, pool) in [
+            ("class Heir : Pool { int Size() => N; }", lost.clone()),
+            ("", format!("class Early {{ int Size() => N; }} {lost}")),
+        ] {
+            let source = format!(
+                "class Root {{ protected static int N; }} class Pool : Root {{ {pool} }} {heir}"
+            );
+            assert_eq!(edges(&source, "N"), Vec::<String>::new(), "{source}");
+        }
     })
 }
 
@@ -257,6 +267,10 @@ fn own_member_reads_ac_7_a_lost_end_leaves_the_other_members_searchable() {
             (
                 "class Pool { Pool _next; int K; int Size() => N; int N { set { _next?.K = value; } } }".to_string(),
                 "Pool:1",
+            ),
+            (
+                format!("class Pool {{ {torn} }} class Heir : Pool {{ int N; int Size() => N; }}"),
+                "Heir:1",
             ),
             (
                 "class Pool { int N; class Lease { int Bad = ; } int Size() => N; }".to_string(),

@@ -109,6 +109,11 @@ fn own_member_target(chains: &mut LookupChains, r: &FragRef, file: &str) -> Opti
             None => value_in(index, &chain, member, r.read_as_qualifier),
         };
         match found {
+            Found::Target(target)
+                if contains(&index.member_lists[target].lookup.misplaced, member) =>
+            {
+                return None;
+            }
             Found::Target(target) => {
                 return declares_here_for_ref(index, contexts, target, r, true, file)
                     .then_some(target);

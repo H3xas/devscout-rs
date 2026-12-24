@@ -46,7 +46,7 @@ pub(super) fn record_own_member_read<'a>(
     let member = text(node, src);
     if member.is_empty()
         || member == "_"
-        || scope.is_misread(node, &member, src)
+        || scope.is_misread(node, src)
         || (position == ReadPosition::Qualifier && is_using_alias(&member, out))
         || !in_member_code(path(), &member, src)
         || scope.binds_value_name(&member, node.start_byte(), src)

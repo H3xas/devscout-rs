@@ -345,6 +345,7 @@ fn lookup_facts_to_json(facts: &LookupFacts) -> Json {
         ("byRefMethods", &facts.by_ref_methods),
         ("notInherited", &facts.not_inherited),
         ("parameters", &facts.parameters),
+        ("misplaced", &facts.misplaced),
     ];
     let marks = [
         ("partial", facts.partial),
