@@ -152,9 +152,12 @@ mostly calls that C# decides by argument type, or whose owner is not proven.
 
 A folder with several project files leaves the project of its files unknown, so a partial type or a
 base class there proves no owner, also when the index has only one type of that name. Newtonsoft.Json
-is built that way: by `bench/facts/factbench.py`, 135 of its rows for calls are right. Without this
-one rule 183 would be right. 0.11.0 has 107. The wrong rows stay at 19 in all three, and the corpus of
-this page gives the same graph with and without the rule.
+is built that way. For a fixed set of its methods, `refs` was asked for the callers, and each row was
+compared with a reference file. That file holds one record for each name in the sources with the
+declaration that the C# compiler binds it to. It is not published, so these counts cannot be replayed
+from this repository. 135 call rows are right. Without this one rule 183 would be right. 0.11.0 has
+107. The wrong rows stay at 19 in all three, and the corpus of this page gives the same graph with and
+without the rule.
 
 ## The eight wrong rows
 
