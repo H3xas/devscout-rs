@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
@@ -93,14 +94,33 @@ impl Names {
 
     fn binds_at(&self, name: &str, at: usize) -> bool {
         self.others
-            .get(plain_name(name))
+            .get(plain_name(name).as_ref())
             .is_some_and(|spans| spans.iter().any(|&(start, end)| start <= at && at < end))
     }
 }
 
-/// `@name` and `name` are one identifier.
-pub(super) fn plain_name(name: &str) -> &str {
-    name.trim_start_matches('@')
+/// The one spelling of an identifier: `@name` and an escaped letter are `name`.
+pub(crate) fn plain_name(name: &str) -> Cow<'_, str> {
+    let name = name.trim_start_matches('@');
+    if !name.contains('\\') {
+        return Cow::Borrowed(name);
+    }
+    let mut plain = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some(at) = rest.find('\\') {
+        plain.push_str(&rest[..at]);
+        let digits = if rest[at..].starts_with("\\U") { 8 } else { 4 };
+        let letter = rest
+            .get(at + 2..at + 2 + digits)
+            .and_then(|code| char::from_u32(u32::from_str_radix(code, 16).ok()?));
+        let Some(letter) = letter else {
+            break;
+        };
+        plain.push(letter);
+        rest = &rest[at + 2 + digits..];
+    }
+    plain.push_str(rest);
+    Cow::Owned(plain)
 }
 
 impl<'a> BoundNames<'a> {
@@ -123,7 +143,7 @@ impl<'a> BoundNames<'a> {
     }
 
     pub(super) fn is_field(&self, name: &str, src: &[u8]) -> bool {
-        self.names(src).fields.contains(plain_name(name))
+        self.names(src).fields.contains(plain_name(name).as_ref())
     }
 
     pub(super) fn binds_at(&self, name: &str, at: usize, src: &[u8]) -> bool {
@@ -132,7 +152,9 @@ impl<'a> BoundNames<'a> {
 
     /// Whether the name is bound anywhere in the declaration.
     pub(super) fn knows(&self, name: &str, src: &[u8]) -> bool {
-        self.names(src).others.contains_key(plain_name(name))
+        self.names(src)
+            .others
+            .contains_key(plain_name(name).as_ref())
     }
 
     fn names(&self, src: &[u8]) -> &Names {

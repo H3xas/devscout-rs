@@ -55,24 +55,23 @@ reaches:
   with two project files leaves the project of its files unknown. In a repository without a project
   file, two declarations prove nothing, and a base name is read as if all files were one project;
 - a type with two base classes, one in each branch of an `#if`;
-- a type or a member that some declaration writes with `@` or an escape, because the index holds the
-  two spellings as two names.
+- a type, a namespace, an import or a member that is written with `@` or an escaped letter, because
+  the index holds the two spellings as two names.
 
 A base class counts as one that the index does not hold when its name can mean another type: the
 name is qualified or generic in a way that no indexed type matches, only a unique name elsewhere in
 the index fits it, the project of one of the files is unknown, or a type nested in an enclosing type
-could have the name. A base name is read under the `using` directives of the file that writes it.
+could have the name. A name that starts with `global::` or an extern alias counts so too, because the
+index keeps it without that part. A base name is read under the `using` directives of the file that writes it.
 
 A call gives no edge when:
 
 - a local, a parameter, a local function, or a field or event of the type carries the name;
 - a type farther up the base chain has a method of that name that takes the same number of
-  arguments, because C# then chooses by the arguments. Two shapes keep the edge: the two methods
-  have the same parameters and each is a `string` or an `object`, or each type has one method of the
-  name and the nearer ones are overrides. The overloads of `object.Equals` and
-  `object.ReferenceEquals` count;
-- such a farther method exists, and a type that declares the name has an overload with a `ref`,
-  `out` or `in` parameter;
+  arguments, because C# then chooses by the arguments. Two equal signatures decide nothing either:
+  a named argument, a constraint or `static` can rule the nearer one out. One shape keeps the edge:
+  each type has one method of the name, none with a `ref`, `out` or `in` parameter, and the nearer
+  ones are overrides. The overloads of `object.Equals` and `object.ReferenceEquals` count;
 - a type in the chain has a base outside the index, is `partial` with one part in the index, or has
   text that the parser could not read, and the call passes an argument or a type argument, or no
   method of the name without parameters is found. A method that the index does not hold could then
@@ -90,7 +89,8 @@ attribute argument, the operand of `nameof`, and a constant in a pattern other t
 
 - a local, a parameter, a local function, a type parameter of the member or of an enclosing type,
   or an event of the type carries the name, or an accessor binds it (`value`, `field`);
-- a type in the chain has a method, an event or a nested type of that name;
+- a type in the chain has a method, an event or a nested type of that name, or a primary-constructor
+  parameter;
 - the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
   `Status Status`), because C# can then take the type;
 - two base interfaces declare it.
@@ -102,7 +102,7 @@ Neither a call nor a read gives an edge to a farther type when:
   because the missing text can declare the name;
 - a base type declares the member `private` or `internal`, because the calling type may not see it.
   For a call, one such method of the name in any base is enough, also when a nearer type has the name;
-- the call has the name of a method of `System.Object`, and only an outer type declares it.
+- a method of `System.Object` has the name, and only an outer type declares it.
 
 ### Lambda parameters
 

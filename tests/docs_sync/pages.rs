@@ -135,9 +135,11 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     EnvRow {
         name: "SCOUT_EDGE_PROVENANCE",
         effect: "Path to a diagnostic artifact `map` writes while it resolves `uses-member` \
-                 edges: one record per edge, naming the emission step that produced it and \
-                 the line and character of the reference it came from. Written \
-                 beside the artifacts named under [Storage](storage.md); nothing reads it back.",
+                 edges: one record per edge in graph order, naming the emission step that \
+                 produced it, the line and character of its reference, and the number of type \
+                 parameters of its target when the step proves one type. Written beside the \
+                 artifacts named under [Storage](storage.md). No command reads it back; \
+                 `bench/own_member_calls.py` does.",
         default_value: DefaultValue::Text("unset — the diagnostic artifact is not written"),
     },
     EnvRow {

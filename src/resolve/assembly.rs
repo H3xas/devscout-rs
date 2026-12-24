@@ -292,7 +292,7 @@ pub(crate) fn resolve_graph_with_read(
                                     r.member.clone(),
                                     None,
                                 ));
-                                provenance::note(&edges, Step::QualifierMember);
+                                provenance::note(&edges, Step::QualifierMember, r.at, None);
                                 edges_by_kind.uses_member += 1;
                                 emitted = true;
                             }
@@ -397,7 +397,7 @@ pub(crate) fn resolve_graph_with_read(
                                         r.member.clone(),
                                         None,
                                     ));
-                                    provenance::note(&edges, Step::QualifierType);
+                                    provenance::note(&edges, Step::QualifierType, r.at, None);
                                     edges_by_kind.uses_member += 1;
                                     emitted = true;
                                 }
@@ -679,7 +679,7 @@ pub(crate) fn resolve_graph_with_read(
                                         r.member.clone(),
                                         None,
                                     ));
-                                    provenance::note(&edges, Step::TypedReceiver);
+                                    provenance::note(&edges, Step::TypedReceiver, r.at, None);
                                     edges_by_kind.uses_member += 1;
                                     // Tier (e) RECORDS its claim: the extension
                                     // tier below reads `emitted`, and that is
@@ -769,7 +769,7 @@ pub(crate) fn resolve_graph_with_read(
                             r.member.clone(),
                             None,
                         ));
-                        provenance::note(&edges, Step::PropertyHop);
+                        provenance::note(&edges, Step::PropertyHop, r.at, None);
                         edges_by_kind.uses_member += 1;
                         emitted = true;
                     }
@@ -972,7 +972,7 @@ pub(crate) fn resolve_graph_with_read(
                                 r.member.clone(),
                                 Some(HeuristicTier::Ext),
                             ));
-                            provenance::note(&edges, Step::Extension);
+                            provenance::note(&edges, Step::Extension, r.at, None);
                             heuristic_edge_count += 1;
                             heuristic_by_tier.ext += 1;
                             emitted = true;
@@ -1168,7 +1168,7 @@ pub(crate) fn resolve_graph_with_read(
                                 r.member.clone(),
                                 Some(HeuristicTier::Guess),
                             ));
-                            provenance::note(&edges, Step::Scored);
+                            provenance::note(&edges, Step::Scored, r.at, None);
                             heuristic_edge_count += 1;
                             heuristic_by_tier.guess += 1;
                         }

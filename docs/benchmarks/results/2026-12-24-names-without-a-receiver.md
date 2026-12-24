@@ -35,44 +35,73 @@ python3 bench/own_member_calls.py --refs refs.jsonl --units units.jsonl \
 
 ## Added precise rows
 
-Each added row is judged by position. A graph row has a line and no column, but `map` can write the
-position of the reference that each row came from. The `compiler-facts` output says what the name at
-that position binds, and `names.jsonl` says from the syntax tree whether it is read or written. A
-row is right when the compiler binds a call or a read there to the member and owner of the row. One
+Three checks looked at these rows. Their figures stand apart, because they do not prove the same.
+
+### 1. The script, by position
+
+`bench/own_member_calls.py` judges each added row by position. A graph row has a line and no column,
+but `map` can write the position, the step and the target of each row. The `compiler-facts` output
+says what the name at that position binds, and `names.jsonl` says from the syntax tree whether it is
+read or written. A row is right when the compiler binds a call or a read whose own name stands there
+to the member and to the declaration of the row: name, file and number of type parameters. One
 occurrence proves one row. A row on a write, on another owner or on a name without a binding is
-wrong. Every added row counts.
+wrong. Every added row counts, and only a right row counts as right.
 
 | Part | Added | Right | Not decidable | Wrong | Lost base rows |
 |---|---|---|---|---|---|
-| Calls | 6,681 | 6,676 (0.99925) | 0 | 5 | 0 |
+| Calls | 6,680 | 6,651 (0.99566) | 24 | 5 | 0 |
 | Reads | 27,101 | 27,098 (0.99989) | 0 | 3 | 0 |
-| Both | 33,782 | 33,774 (0.99976) | 0 | 8 | 0 |
+| Both | 33,781 | 33,749 (0.99905) | 24 | 8 | 0 |
+
+The 24 calls stand in five files that the compiler could not fully resolve. It names the method and
+its type as a candidate, but chooses no overload. A candidate is no proof.
 
 `refs.jsonl` was made without these positions. It holds a record for the line, member and owner of
-each of the 33,774 right rows and for none of the 8 wrong ones.
+each of the 33,749 right rows and for none of the 8 wrong ones.
 
-### The same rows judged by line only
+### 2. By line only
 
 An earlier version of the script did not know the positions. It could not decide a row when its line
-has another use of the same member and owner, and such a row never counted as right.
+has another use of the same member and owner, and such a row never counted as right. It took a
+candidate as proof when all candidates have one owner.
 
 | Source | Added | Right | Not decidable | Wrong |
 |---|---|---|---|---|
-| `compiler-facts` and `names.jsonl` | 33,782 | 33,582 (0.99408) | 192 | 8 |
-| `refs.jsonl`, which holds a repeated name on one line once | 33,782 | 32,940 (0.97508) | 834 | 8 |
+| `compiler-facts` and `names.jsonl` | 33,781 | 33,581 (0.99408) | 192 | 8 |
+| `refs.jsonl`, which holds a repeated name on one line once | 33,781 | 32,939 (0.97507) | 834 | 8 |
 
-By position, each of the 192 and each of the 834 rows has an occurrence of its own.
+### 3. An independent check of the 192 rows
+
+A second reviewer, who did not write the code, read the source of each of the 192 rows and fixed a
+verdict before opening the compiler data. A comparison with the compiler data followed.
+**Result: 192 right, 0 wrong, 0 not settled.** All of them are reads. The script of check 1 has the
+same verdict for each of them.
+
+The limits of that check:
+
+- The 192 are the added rows whose line has another use of the same member and owner that is no
+  plain read or call without a receiver. A line with several bare reads only, or with the same name
+  on another owner, is not among them. Check 1 covers these: each row needs an occurrence of its own
+  at its position, and that occurrence must bind the owner of the row.
+- In `Bind.cs`, line 29, the graph name `Bind` stands for three types with one, two and three type
+  parameters, all in one file. The reviewer counted the row as right, because name and file are
+  right. The graph itself does not say which of the three it means. Check 1 compares the number of
+  type parameters that `map` writes beside the position, finds the type with two, and counts the row
+  as right.
+- The reviewer worked from the evidence file and a description of how it was made, not from the
+  graph.
+- The 24 calls of check 1 are not part of it.
 
 ### Precision of all precise rows
 
 `devscout audit` lets one record confirm more than one row, as it always did. By that rule,
-precision goes from 0.996835 (31,177 of 31,276) to 0.998355 (64,951 of 65,058).
+precision goes from 0.996835 (31,177 of 31,276) to 0.998355 (64,950 of 65,057).
 
 ## How many uses are found
 
 | Use | In-graph sites | Found by 0.11.0 | Found now |
 |---|---|---|---|
-| Call without a receiver | 7,859 | 0 | 6,645 (0.846) |
+| Call without a receiver | 7,859 | 0 | 6,644 (0.845) |
 | Read without a receiver, by occurrence | 27,585 | 142 | 27,099 (0.982) |
 | Read without a receiver, once per line | 27,209 | 142 | 26,441 (0.972) |
 
@@ -83,13 +112,16 @@ its 57,607 sites and does not move: 0.530 precise, 0.576 with `ext`, 0.664 with 
 
 Of the 768 reads missed per line, 375 stand before a `.` and share the name of a type, 288 are a
 delegate member that is called, 36 are constants in a pattern, 11 are enum members inside their own
-enum, and 58 have another cause, such as a type that two projects declare. Of the 1,214 missed calls,
+enum, and 58 have another cause, such as a type that two projects declare. Of the 1,215 missed calls,
 245 go through a delegate value, whose compiler target is `Invoke`, and 501 pass an argument in a
 type with a base class or a part outside the graph, which can have a better overload. The others are
 mostly calls that C# decides by argument type, or whose owner is not proven.
 
 A folder with several project files leaves the project of its files unknown, so a partial type or a
-base class there proves no owner. Code that is built that way gains fewer rows than this corpus.
+base class there proves no owner, also when the index has only one type of that name. Newtonsoft.Json
+is built that way: by `bench/facts/factbench.py`, 135 of its rows for calls are right. Without this
+one rule 183 would be right. 0.11.0 has 107. The wrong rows stay at 19 in all three, and the corpus of
+this page gives the same graph with and without the rule.
 
 ## The eight wrong rows
 
@@ -135,12 +167,12 @@ Median of four rounds in rotating order on the same corpus, with the range in br
 
 | Step | 0.11.0 | With calls and reads | Ratio |
 |---|---|---|---|
-| `map .`, cold, instructions | 109.88 G (109.72 to 110.20) | 123.98 G (123.93 to 124.05) | 1.128 |
-| `find "message urn"`, instructions | 3.243 G (3.225 to 3.245) | 3.700 G (3.586 to 3.723) | 1.141 |
-| Index size in bytes | 134,425,667 | 160,884,586 | 1.197 |
+| `map .`, cold, instructions | 109.49 G (109.42 to 109.85) | 123.34 G (123.30 to 123.39) | 1.127 |
+| `find "message urn"`, instructions | 3.217 G (3.100 to 3.218) | 3.678 G (3.676 to 3.683) | 1.143 |
+| Index size in bytes | 134,425,667 | 160,884,376 | 1.197 |
 
 Most of the map cost is the syntax check of each bare name and the candidate records it writes.
-`find` costs more because it loads a larger `graph.json`, with 194,210 edges in place of 159,836.
+`find` costs more because it loads a larger `graph.json`, with 194,209 edges in place of 159,836.
 
 ## Corrections
 

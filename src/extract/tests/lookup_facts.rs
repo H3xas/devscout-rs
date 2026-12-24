@@ -41,13 +41,33 @@ fn a_type_records_its_primary_parameters_and_marks() {
 }
 
 #[test]
+fn a_type_records_a_base_whose_name_lost_a_part_of_its_text() {
+    for (base, expected) in [
+        ("global::B", true),
+        ("Lib::N.B", true),
+        ("@B", true),
+        ("N.@B", true),
+        ("@N.B<int>", true),
+        ("\\u0042", true),
+        ("I, global::J", true),
+        ("N.B", false),
+        ("B<global::N.X>", false),
+        ("B<A<@X>, Y>", false),
+    ] {
+        let class = format!("class C : {base} {{ }}");
+        assert_eq!(facts(&class).respelled_base, expected, "{base}");
+    }
+    assert!(facts("record R(int X) : global::B(X);").respelled_base);
+}
+
+#[test]
 fn lookup_facts_come_last_in_the_order_the_fragment_writes() {
-    let e = extract_src("partial class C(int x) { void M(ref int i) {} int Z = ; }");
+    let e = extract_src("partial class C(int x) : @B { void M(ref int i) {} int Z = ; }");
     let dump: String = extraction_to_json(&e).split_whitespace().collect();
     let facts = serde_json::to_string(&e.defs[0].lookup).unwrap();
     assert_eq!(
         facts,
-        r#"{"byRefMethods":["M"],"notInherited":["M","Z"],"parameters":["x"],"partial":true,"unread":true}"#
+        r#"{"byRefMethods":["M"],"notInherited":["M","Z"],"parameters":["x"],"partial":true,"unread":true,"respelledBase":true}"#
     );
     assert!(
         dump.contains(&format!("\"lookupFacts\":{facts}}}")),

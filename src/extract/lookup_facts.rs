@@ -29,6 +29,10 @@ pub struct LookupFacts {
     /// Whether the parser could not read a part of the declaration.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
+    /// Whether a base is written with `::`, `@` or an escape. The stored name
+    /// does not say so, and by itself it can name another type.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub respelled_base: bool,
 }
 
 impl LookupFacts {
@@ -43,6 +47,7 @@ pub(super) fn lookup_facts(node: Node, src: &[u8], kind: &str) -> LookupFacts {
         parameters: primary_parameters(node, src),
         partial: has_modifier(node, src, "partial"),
         unread: node.has_error(),
+        respelled_base: has_respelled_base(node, src),
         ..LookupFacts::default()
     };
     let members = node.child_by_field_name("body").map(named_children);
@@ -70,6 +75,40 @@ fn has_modifier(node: Node, src: &[u8], modifier: &str) -> bool {
     named_children(node)
         .into_iter()
         .any(|c| c.kind() == "modifier" && text(c, src) == modifier)
+}
+
+fn has_respelled_base(node: Node, src: &[u8]) -> bool {
+    let list = named_children(node)
+        .into_iter()
+        .find(|c| c.kind() == "base_list");
+    list.is_some_and(|list| {
+        named_children(list)
+            .into_iter()
+            .filter(|base| base.kind() != "argument_list")
+            .map(|base| base.child_by_field_name("type").unwrap_or(base))
+            .any(|base| {
+                let name = without_type_arguments(&text(base, src));
+                name.contains("::") || is_respelled(&name)
+            })
+    })
+}
+
+fn without_type_arguments(name: &str) -> String {
+    let mut depth = 0_usize;
+    let outside = |c: &char| {
+        match c {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            _ => return depth == 0,
+        }
+        false
+    };
+    name.chars().filter(outside).collect()
+}
+
+/// Whether the text holds an identifier in another spelling than its plain one.
+pub(crate) fn is_respelled(text: &str) -> bool {
+    text.contains(['@', '\\'])
 }
 
 // The names of a method, property or field declaration; none for any other.

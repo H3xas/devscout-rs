@@ -71,7 +71,8 @@ pub(super) fn emit(
         r.member.clone(),
         None,
     ));
-    provenance::note(edges, step);
+    let arity = index.member_lists[target].type_params.len();
+    provenance::note(edges, step, r.at, Some(arity));
     edges_by_kind.uses_member += 1;
 }
 
@@ -265,9 +266,10 @@ fn overloads_are_known(index: &DefIndex, idx: usize, member: &str, call: CallAri
 }
 
 // Whether a type farther up the chain has an overload that also takes this
-// argument count and is not proven to be a method the nearest type overrides
-// or hides. C# then chooses by argument type, which this index often cannot
-// see. `declaring` holds the types that declare the name, nearest first.
+// argument count and that the nearest type does not override. C# then chooses
+// by the types and names of the arguments, by the constraints and by `static`,
+// also between two equal signatures. `declaring` holds the types that declare
+// the name, nearest first.
 fn is_contested(
     index: &DefIndex,
     chain: &LookupChain,
@@ -276,20 +278,11 @@ fn is_contested(
     call: CallArity,
 ) -> bool {
     let near = fitting(index, declaring[0], member, call);
-    let far: Vec<&MethodOverloadParams> = declaring[1..]
-        .iter()
-        .flat_map(|&idx| fitting(index, idx, member, call))
-        .collect();
     if chain.may_hold_more() && !certainly_applies(&near, call) {
         return true;
     }
-    if far.is_empty() {
-        return false;
-    }
-    let by_ref = |&idx: &usize| contains(&index.member_lists[idx].lookup.by_ref_methods, member);
-    let hidden = |f: &&MethodOverloadParams| near.iter().any(|n| is_same_signature(n, f));
-    declaring.iter().any(by_ref)
-        || !(far.iter().all(hidden) || is_one_slot(index, chain, declaring, member))
+    let takes_the_call = |&idx: &usize| !fitting(index, idx, member, call).is_empty();
+    declaring[1..].iter().any(takes_the_call) && !is_one_slot(index, chain, declaring, member)
 }
 
 // Whether one of the overloads has no parameters and the call has no
@@ -301,47 +294,34 @@ fn certainly_applies(near: &[&MethodOverloadParams], call: CallArity) -> bool {
     call.values == 0 && call.type_args.is_none() && near.iter().any(plain)
 }
 
-// The parameter types whose name says which type it is. Any other name can
-// mean two types in two files, and the descriptor leaves out a `?`, which
-// makes `int?` another type and `string?` the same one.
-const SAME_IN_EVERY_FILE: [&str; 2] = ["object", "string"];
-
-fn is_same_signature(near: &MethodOverloadParams, far: &MethodOverloadParams) -> bool {
-    let type_params = |o: &MethodOverloadParams| o.type_params.as_ref().map(|own| own.count);
-    near.params == far.params
-        && near
-            .params
-            .iter()
-            .all(|p| SAME_IN_EVERY_FILE.contains(&p.as_str()))
-        && type_params(near).is_some()
-        && type_params(near) == type_params(far)
-}
-
 // Whether every type that declares the name has one method of it, each but the
 // farthest an override. They are then one virtual method.
 fn is_one_slot(index: &DefIndex, chain: &LookupChain, declaring: &[usize], member: &str) -> bool {
     let overrides = |&idx: &usize| contains(&index.member_lists[idx].override_methods, member);
+    let by_ref = |&idx: &usize| contains(&index.member_lists[idx].lookup.by_ref_methods, member);
     let (_, nearer) = declaring.split_last().unwrap_or((&0, &[]));
     !chain.may_hold_more()
         && nearer.iter().all(overrides)
+        && !declaring.iter().any(by_ref)
         && declaring
             .iter()
             .all(|&idx| overloads(index, idx, member).count() == 1)
 }
 
-// `contests` for the two overloaded names of `System.Object`, which no
-// fragment declares.
+// The same for the two overloaded names of `System.Object`, which no fragment
+// declares. Only an override of `Equals(object)` leaves no second method.
 fn object_method_contests(index: &DefIndex, nearest: usize, member: &str, call: CallArity) -> bool {
-    let takes_objects = match member {
-        "Equals" => matches!(call.values, 1 | 2),
-        "ReferenceEquals" => call.values == 2,
-        _ => false,
+    let takes_object = |o: &&MethodOverloadParams| {
+        o.params.len() == 1 && canonical_primitives(&o.params[0]).trim_end_matches('?') == "object"
     };
-    takes_objects
-        && !fitting(index, nearest, member, call).iter().any(|o| {
-            o.params.len() == call.values
-                && o.params
+    match (member, call.values) {
+        ("Equals", 1) => {
+            !contains(&index.member_lists[nearest].override_methods, member)
+                || !fitting(index, nearest, member, call)
                     .iter()
-                    .all(|p| canonical_primitives(p).trim_end_matches('?') == "object")
-        })
+                    .any(takes_object)
+        }
+        ("Equals" | "ReferenceEquals", 2) => true,
+        _ => false,
+    }
 }

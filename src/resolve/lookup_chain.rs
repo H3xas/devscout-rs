@@ -1,7 +1,10 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::extract::lookup_facts::is_respelled;
+use crate::extract::own_member_calls::plain_name;
 use crate::graph::FragRef;
 use crate::project::ProjectModel;
 
@@ -19,9 +22,10 @@ pub(super) struct LookupChains<'g> {
     pub(super) index: &'g DefIndex,
     pub(super) contexts: &'g HashMap<String, FileContext>,
     model: Option<&'g ProjectModel>,
-    /// The type names that some declaration spells with `@` or an escape,
-    /// without the `@`. The index holds the two spellings as two types.
-    respelled_types: HashSet<&'g str>,
+    /// The plain names of the types that some declaration writes, or puts into
+    /// a namespace or a type that it writes, with `@` or an escape. The index
+    /// holds the two spellings as two types.
+    respelled_types: HashSet<Cow<'g, str>>,
     chains: HashMap<usize, Rc<LookupChain>>,
     bases: RefCell<HashMap<usize, Rc<[Option<usize>]>>>,
 }
@@ -37,7 +41,7 @@ pub(super) struct LookupChain {
     pub(super) unread: bool,
     /// The first type that can have a member this index does not hold.
     open_at: Option<usize>,
-    /// The members spelled with `@`, without it.
+    /// The plain names of the members spelled with `@` or an escape.
     respelled: HashSet<String>,
     interface: bool,
 }
@@ -62,10 +66,6 @@ impl LookupChain {
     }
 }
 
-fn is_respelled(name: &str) -> bool {
-    name.starts_with('@') || name.contains('\\')
-}
-
 impl<'g> LookupChains<'g> {
     pub(super) fn new(
         index: &'g DefIndex,
@@ -73,10 +73,10 @@ impl<'g> LookupChains<'g> {
         model: Option<&'g ProjectModel>,
     ) -> Self {
         let respelled_types = index
-            .simple_name_to_defs
-            .keys()
-            .filter(|name| is_respelled(name))
-            .map(|name| name.trim_start_matches('@'))
+            .defs
+            .iter()
+            .filter(|def| is_respelled(&def.id))
+            .map(|def| plain_name(&def.name))
             .collect();
         LookupChains {
             index,
@@ -104,16 +104,14 @@ impl<'g> LookupChains<'g> {
 
     fn build(&self, start: usize) -> LookupChain {
         let types = self.types_from(start, |idx| self.bases_of(idx));
-        let mut respelled = HashSet::new();
-        let mut escaped = false;
-        for name in types.iter().flat_map(|&idx| self.member_names(idx)) {
-            escaped |= name.contains('\\');
-            if name.starts_with('@') {
-                respelled.insert(name.trim_start_matches('@').to_string());
-            }
-        }
+        let respelled = types
+            .iter()
+            .flat_map(|&idx| self.member_names(idx))
+            .filter(|name| is_respelled(name))
+            .map(|name| plain_name(name).into_owned())
+            .collect();
         LookupChain {
-            proven: !escaped && types.iter().all(|&idx| self.is_one_type(idx)),
+            proven: types.iter().all(|&idx| self.is_one_type(idx)),
             unread: types
                 .iter()
                 .any(|&idx| self.has_unread_base(idx, &self.bases_of(idx))),
@@ -226,8 +224,9 @@ impl<'g> LookupChains<'g> {
         read: impl Fn(&FragRef, &str) -> Option<usize>,
     ) -> Rc<[Option<usize>]> {
         let mut bases: Vec<Option<usize>> = Vec::new();
-        for (r, file) in &self.index.member_lists[idx].base_refs {
-            let base = read(r, file);
+        let lists = &self.index.member_lists[idx];
+        for (r, file) in &lists.base_refs {
+            let base = read(r, file).filter(|_| !lists.lookup.respelled_base);
             if !bases.contains(&base) {
                 bases.push(base);
             }
@@ -242,6 +241,9 @@ impl<'g> LookupChains<'g> {
     fn written_base(&self, r: &FragRef, file: &str) -> Option<usize> {
         let usings = &self.contexts.get(file)?.usings;
         let ns = r.namespace.as_deref().unwrap_or("");
+        if is_respelled(ns) || usings.respells() {
+            return None;
+        }
         let base = match resolve_ref(r, usings, ns, self.index, self.contexts) {
             Resolution::Resolved(_, Via::Global | Via::Suffix) => None,
             Resolution::Resolved(base, _) => Some(base),

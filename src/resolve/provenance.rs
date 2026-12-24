@@ -9,13 +9,15 @@
 //
 // Rows are keyed by edge identity rather than by position in `edges`,
 // because the heuristic dedup pass that runs after the last arm removes
-// entries and shifts every index behind them.
+// entries and shifts every index behind them. Two references of one identity
+// can begin at one position, so each identity keeps its notes in graph order.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use crate::extract::Point;
 use crate::graph::{Edge, HeuristicTier};
 
 /// The emission arm an edge came from, in the order the ladder reaches them.
@@ -63,11 +65,16 @@ impl Step {
     }
 }
 
-/// The edge fields that identify one emission. `to_file` is carried because
-/// two same-named defs in different files are different answers.
-type Key = (String, usize, String, String, Option<String>);
+/// The edge fields and the position that identify one emission. `to_file` is
+/// carried because two same-named defs in different files are different
+/// answers.
+type Key = (String, usize, String, String, Option<String>, Option<Point>);
 
-fn key(e: &Edge) -> Option<Key> {
+/// The step, and the type parameter count of the target when the step proves
+/// one type: an edge names its target by an id that `C` and `C<T>` share.
+type Note = (Step, Option<usize>);
+
+fn key(e: &Edge, at: Option<Point>) -> Option<Key> {
     match e {
         Edge::UsesMember {
             from_file,
@@ -82,6 +89,7 @@ fn key(e: &Edge) -> Option<Key> {
             to.clone(),
             to_file.clone(),
             member.clone(),
+            at,
         )),
         _ => None,
     }
@@ -93,24 +101,22 @@ fn out_path() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
-fn rows() -> &'static Mutex<HashMap<Key, Step>> {
-    static ROWS: OnceLock<Mutex<HashMap<Key, Step>>> = OnceLock::new();
+fn rows() -> &'static Mutex<HashMap<Key, VecDeque<Note>>> {
+    static ROWS: OnceLock<Mutex<HashMap<Key, VecDeque<Note>>>> = OnceLock::new();
     ROWS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Records the step that emitted the edge just pushed onto `edges`. A no-op
-/// unless an output path is set.
-pub(super) fn note(edges: &[Edge], step: Step) {
+/// Records the step that emitted the edge just pushed onto `edges` for the
+/// reference at `at`. A no-op unless an output path is set.
+pub(super) fn note(edges: &[Edge], step: Step, at: Option<Point>, to_arity: Option<usize>) {
     if out_path().is_none() {
         return;
     }
-    let Some(k) = edges.last().and_then(key) else {
+    let Some(k) = edges.last().and_then(|e| key(e, at)) else {
         return;
     };
     if let Ok(mut map) = rows().lock() {
-        // First arm to claim an identity keeps it: a repeated precise edge is
-        // a repeated reference on one line, not a second answer to the first.
-        map.entry(k).or_insert(step);
+        map.entry(k).or_default().push_back((step, to_arity));
     }
 }
 
@@ -122,18 +128,23 @@ pub(super) fn flush(edges: &[Edge]) {
     let Some(path) = out_path() else {
         return;
     };
-    let Ok(map) = rows().lock() else {
+    let Ok(mut map) = rows().lock() else {
         return;
     };
     let mut body = String::new();
     for e in edges {
-        let Some(k) = key(e) else {
+        let points = e.inside().map(|inside| inside.points()).unwrap_or_default();
+        let Some(k) = key(e, points.first().copied()) else {
             continue;
         };
-        let step = match map.get(&k) {
-            Some(s) => format!("\"{}\"", s.name()),
+        let note = map.get_mut(&k).and_then(VecDeque::pop_front);
+        let step = match note {
+            Some((step, _)) => format!("\"{}\"", step.name()),
             None => "null".to_string(),
         };
+        let to_arity = note
+            .and_then(|(_, arity)| arity)
+            .map_or("null".to_string(), |count| count.to_string());
         let tier = match e.tier() {
             Some(HeuristicTier::Ext) => "\"ext\"",
             Some(HeuristicTier::Guess) => "\"guess\"",
@@ -145,15 +156,12 @@ pub(super) fn flush(edges: &[Edge]) {
         };
         // A C# point counts UTF-16 bytes. Written as a line from 1 and a
         // character from 0, the way `tools/scout-semantic` writes them.
-        let at: Vec<String> = e
-            .inside()
-            .map(|inside| inside.points())
-            .unwrap_or_default()
+        let at: Vec<String> = points
             .iter()
             .map(|point| format!("[{},{}]", point.0 + 1, point.1 / 2))
             .collect();
         body.push_str(&format!(
-            "{{\"file\":{},\"line\":{},\"to\":{},\"to_file\":{},\"member\":{},\"tier\":{},\"step\":{},\"at\":[{}]}}\n",
+            "{{\"file\":{},\"line\":{},\"to\":{},\"to_file\":{},\"member\":{},\"tier\":{},\"step\":{},\"at\":[{}],\"to_arity\":{}}}\n",
             escape(&k.0),
             k.1,
             escape(&k.2),
@@ -161,7 +169,8 @@ pub(super) fn flush(edges: &[Edge]) {
             member,
             tier,
             step,
-            at.join(",")
+            at.join(","),
+            to_arity
         ));
     }
     if let Ok(mut f) = std::fs::File::create(path) {

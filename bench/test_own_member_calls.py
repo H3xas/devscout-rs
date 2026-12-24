@@ -62,8 +62,18 @@ def site(line, char, member="Total", owner="N.Box<T>.A", shape="identifier", sig
          start=None):
     return {"file": "A.cs", "shape": shape,
             "span": {"startLine": line, "startChar": char if start is None else start},
+            "resolution": "confirmed",
             "name": {"line": line, "char": char},
-            "target": {"type": owner, "member": member, "overloadSignature": signature}}
+            "target": bound(owner, member, signature)}
+
+
+def bound(owner, member, signature="", assembly="App"):
+    return {"assembly": assembly, "type": owner, "member": member,
+            "overloadSignature": signature}
+
+
+def declared(owner, file="T.cs", assembly="App"):
+    return {"assembly": assembly, "type": owner, "file": file}
 
 
 def call(line, char, **extra):
@@ -74,17 +84,26 @@ def role(line, char, name="read"):
     return {"file": "A.cs", "line": line, "char": char, "role": name}
 
 
-def judge(sites, names, rows, refs=(), before=(), step="scored"):
-    """`rows` are (line, char, member) of the later graph, `before` (line, member)."""
+SYMBOLS = [declared("N.Box<T>.A"), declared("N.Other", "O.cs")]
+
+
+def judge(sites, names, rows, refs=(), before=(), symbols=SYMBOLS):
+    """`rows` are (line, char, member[, step]) of the later graph, `before` (line, member)."""
+    rows = [(*row, STEPS[row[2]])[:4] for row in rows]
     graph = {"defs": [{"id": OWNER}, {"id": "N.Other"}],
-             "edges": [edge(line, member, OWNER) for line, _, member in rows]}
+             "edges": [edge(line, member, OWNER) for line, _, member, _ in rows]}
     edges = [{"file": "A.cs", "line": line, "to": OWNER, "to_file": "T.cs", "member": member,
-              "tier": "precise", "step": step, "at": [[line, char]]}
-             for line, char, member in rows]
+              "tier": "precise", "step": step, "at": [[line, char]],
+              "to_arity": 0 if step in STEPS.values() else None}
+             for line, char, member, step in rows]
     old = {"edges": [edge(line, member, OWNER) for line, member in before]}
     return own_member_calls.compare(
         [record(1, "Load", None, shape="access"), *refs], old, graph,
-        facts={"occurrences": {"sites": sites}}, names=names, edges=edges)
+        facts={"symbols": symbols, "occurrences": {"sites": sites}}, names=names, edges=edges)
+
+
+STEPS = {"Own": "own-member-call", "Total": "own-member-read"}
+ACCESS = "typed-receiver"
 
 
 def figures(report, part="added"):
@@ -120,27 +139,62 @@ class PositionTests(unittest.TestCase):
     def test_a_wrong_row_keeps_the_use_that_its_step_names(self):
         for step, expected in (("own-member-call", ((0, 0, 1), (0, 0, 0))),
                                ("own-member-read", ((0, 0, 0), (0, 0, 1)))):
-            report, _, _ = judge([], [], [(2, 0, "Own")], step=step)
+            report, _, _ = judge([], [], [(2, 0, "Own", step)])
             self.assertEqual((figures(report, "calls"), figures(report, "reads")), expected)
 
     def test_an_access_is_found_where_its_receiver_starts(self):
         # Use(Total, other.Total);
         sites = [site(2, 4), site(2, 17, shape="access", start=11)]
-        report, _, shared = judge(sites, [role(2, 4)], [(2, 4, "Total"), (2, 11, "Total")])
+        access = (2, 11, "Total", ACCESS)
+        report, _, shared = judge(sites, [role(2, 4)], [(2, 4, "Total"), access])
         self.assertEqual((figures(report), len(shared)), ((2, 0, 0), 2))
         # The base graph had the row of the access, so the bare read is the new one.
-        for rows in ([(2, 4, "Total"), (2, 11, "Total")], [(2, 11, "Total"), (2, 4, "Total")]):
+        for rows in ([(2, 4, "Total"), access], [access, (2, 4, "Total")]):
             report, _, shared = judge(sites, [role(2, 4)], rows, before=[(2, "Total")])
             self.assertEqual([e["at"] for e, _ in shared], [[[2, 4]]])
             self.assertEqual((figures(report, "reads"), figures(report, "calls")),
                              ((1, 0, 0), (0, 0, 0)))
+
+    def test_an_access_never_proves_the_bare_name_at_its_start(self):
+        # C F(C Total) => Total.Total;
+        sites = [site(2, 22, shape="access", start=16)]
+        for step, expected in ((STEPS["Total"], (0, 0, 1)), (ACCESS, (1, 0, 0))):
+            report, _, _ = judge(sites, [role(2, 16)], [(2, 16, "Total", step)])
+            self.assertEqual(figures(report), expected)
+        # A bare name proves no access either, nor a call a read.
+        for name, step in ((site(2, 0), ACCESS), (call(2, 0), STEPS["Total"])):
+            member = name["target"]["member"]
+            report, _, _ = judge([name], [role(2, 0)], [(2, 0, member, step)])
+            self.assertEqual(figures(report), (0, 0, 1))
+
+    def test_the_owner_is_one_declaration(self):
+        types = {"file": declared("N.Box<T>.A", "Other.cs"),
+                 "type parameters": declared("N.Box<T>.A<U>"),
+                 "assembly": declared("N.Box<T>.A", assembly="Lib")}
+        for label, symbol in types.items():
+            report, _, _ = judge([call(2, 0)], [], [(2, 0, "Own")], symbols=[symbol])
+            self.assertEqual(figures(report), (0, 0, 1), label)
+        # A.cs of one type and A<U> beside it are told apart by the count.
+        both = [*SYMBOLS, types["type parameters"]]
+        for owner, expected in (("N.Box<T>.A", (1, 0, 0)), ("N.Box<T>.A<U>", (0, 0, 1))):
+            report, _, _ = judge([call(2, 0, owner=owner)], [], [(2, 0, "Own")], symbols=both)
+            self.assertEqual(figures(report), expected)
+        # Box.A and Box<T>.A have one id, one file and one count.
+        report, _, _ = judge([call(2, 0)], [], [(2, 0, "Own")],
+                             symbols=[*SYMBOLS, declared("N.Box.A")])
+        self.assertEqual(figures(report), (0, 1, 0))
+
+    def test_the_type_parameters_of_the_last_name_count(self):
+        for name, expected in (("N.A", 0), ("N.A<T>", 1), ("N.A<T>.B", 0), ("N.A<T>.B<U, V>", 2),
+                               ("N.A<B<X, Y>, Z>", 2)):
+            self.assertEqual(own_member_calls.arity_of(name), expected, name)
 
     def test_one_occurrence_proves_one_row(self):
         report, _, _ = judge([call(2, 0)], [], [(2, 0, "Own"), (2, 0, "Own")])
         self.assertEqual(figures(report), (1, 0, 1))
         # Next.Next: two names of one owner that begin at one position.
         sites = [site(2, 0), site(2, 6, shape="access", start=0)]
-        report, _, _ = judge(sites, [role(2, 0)], [(2, 0, "Total")] * 2)
+        report, _, _ = judge(sites, [role(2, 0)], [(2, 0, "Total"), (2, 0, "Total", ACCESS)])
         self.assertEqual(figures(report), (2, 0, 0))
 
     def test_a_wrong_row_counts_as_new_first(self):
@@ -159,14 +213,18 @@ class PositionTests(unittest.TestCase):
         report, _, _ = judge([site(2, 8, signature="()")], [], [(2, 8, "Total")])
         self.assertEqual(figures(report), (0, 0, 1))
 
-    def test_candidates_prove_an_owner_only_when_they_agree(self):
-        for owners, expected in ((["N.Box<T>.A"] * 2, (1, 0, 0)),
+    def test_a_candidate_is_no_proof(self):
+        for owners, expected in ((["N.Box<T>.A"], (0, 1, 0)), (["N.Box<T>.A"] * 2, (0, 1, 0)),
                                  (["N.Box<T>.A", "N.Other"], (0, 1, 0)),
-                                 (["N.Box<T>.A", "Lib.B"], (0, 1, 0))):
-            found = {**call(2, 8), "target": None, "candidates": [
-                {"type": o, "member": "Own", "overloadSignature": "()"} for o in owners]}
+                                 (["N.Other"], (0, 0, 1))):
+            found = {**call(2, 8), "target": None, "resolution": "inaccessible",
+                     "candidates": [bound(o, "Own", "()") for o in owners]}
             report, _, _ = judge([found], [], [(2, 8, "Own")])
             self.assertEqual(figures(report), expected)
+        # One project binds the name and another one that compiles the file does not.
+        report, _, _ = judge([call(2, 8), {**found, "candidates": [bound("N.Box<T>.A", "Own")]}],
+                             [], [(2, 8, "Own")])
+        self.assertEqual(figures(report), (0, 1, 0))
 
     def test_a_name_of_two_projects_counts_once_and_an_unbound_one_never(self):
         unbound = {**site(4, 15), "target": None}
@@ -188,7 +246,7 @@ class PositionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1 missing, 0 more"):
             own_member_calls.compare(
                 REFS, BEFORE, {"defs": [], "edges": [edge(2, "Own", "N.A")]},
-                facts={"occurrences": {"sites": []}}, names=[], edges=[])
+                facts={"symbols": [], "occurrences": {"sites": []}}, names=[], edges=[])
 
 
 if __name__ == "__main__":

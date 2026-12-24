@@ -346,7 +346,11 @@ fn lookup_facts_to_json(facts: &LookupFacts) -> Json {
         ("notInherited", &facts.not_inherited),
         ("parameters", &facts.parameters),
     ];
-    let marks = [("partial", facts.partial), ("unread", facts.unread)];
+    let marks = [
+        ("partial", facts.partial),
+        ("unread", facts.unread),
+        ("respelledBase", facts.respelled_base),
+    ];
     let names = names.into_iter().filter(|(_, names)| !names.is_empty());
     let marks = marks.into_iter().filter(|(_, set)| *set);
     let names = names.map(|(key, names)| {

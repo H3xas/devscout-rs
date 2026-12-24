@@ -225,6 +225,8 @@ fn own_member_reads_ac_7_a_name_bound_in_a_sibling_scope_does_not_withhold() {
 fn own_member_reads_ac_7_a_verbatim_name_is_the_same_name() {
     for body in [
         "int Go(int @X) => X;",
+        "int Go(int \\u0058) => X;",
+        "int Go(int \\U00000058) => X;",
         "int Go(int X) => @X;",
         "void Go() { Use(@X => X); }",
         "event Action @X; object Go() => X;",

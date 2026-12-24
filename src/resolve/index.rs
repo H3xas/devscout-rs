@@ -681,6 +681,7 @@ fn add_declaration_facts(
         .copied()
         .filter(|r| declares_base(d, r))
         .collect();
+    lookup.respelled_base |= d.lookup.respelled_base;
     lookup.unread |= d.lookup.unread || !d.bases.iter().all(|b| own.iter().any(|r| r.name == *b));
     let own = own.into_iter().map(|r| (r.clone(), file.to_string()));
     lists.base_refs.extend(own);

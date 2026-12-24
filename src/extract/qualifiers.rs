@@ -175,8 +175,8 @@ impl<'a> Scope<'a> {
     // included), a local function, a type parameter, or an event of the
     // enclosing type carries the name.
     pub(super) fn binds_value_name(&self, name: &str, at: usize, src: &[u8]) -> bool {
-        self.type_params.contains(plain_name(name))
-            || self.outer_type_params.contains(plain_name(name))
+        self.type_params.contains(plain_name(name).as_ref())
+            || self.outer_type_params.contains(plain_name(name).as_ref())
             || self.binds_nearer(name, at, src)
     }
 

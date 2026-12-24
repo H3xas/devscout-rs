@@ -23,7 +23,8 @@ The precise rows that only the later graph has are judged one by one, by the
 position of the reference that each row came from. That needs three files:
 
 - `--edges`: what `devscout map` writes to the path in `SCOUT_EDGE_PROVENANCE`
-  while it builds the later graph. It names the position of each row.
+  while it builds the later graph. It names the position of each row, the step
+  that made it and the number of type parameters of its target.
 - `--facts`: the `--emit compiler-facts` output for the commit. It says what
   the name at each position binds.
 - `--names`: the `--names` output of the same tool. It says from the syntax
@@ -31,11 +32,15 @@ position of the reference that each row came from. That needs three files:
 
 The report then has these parts:
 
-- `added`: a row is `right` when the compiler binds a call or a read at its
-  position to its member and owner, and each occurrence proves one row only.
-  It is `wrong` when the compiler binds something else or nothing there, or
-  when the name is written. It is `notDecidable` when the compiler leaves more
-  than one owner. `precision` counts every row and only these right ones.
+- `added`: a row is `right` when the compiler binds the name at its position to
+  its member and owner, as the use that its step states. A call or a read
+  without a receiver needs a call or a read whose own name stands there. The
+  owner is the declaration: name, file and number of type parameters. Each
+  occurrence proves one row only. A row is `wrong` when the compiler binds
+  something else or nothing there, or when the name is written. It is
+  `notDecidable` when the compiler reports candidates and no binding, or when
+  more than one type fits the owner. `precision` counts every row and only
+  these right ones.
   `sharedLine` counts the rows whose line also has another use of the same
   member and owner: without the position, such a row could stand for that use.
 - `calls` and `reads`: the same figures for the two kinds of use.
@@ -46,7 +51,8 @@ The report then has these parts:
   on a written name.
 
 When a line has several rows of one member and owner and some of them are not
-new, the wrong ones count as new first. `--wrong` writes each added row that is
+new, the rows of a name without a receiver count as new first, and among them
+the wrong ones. `--wrong` writes each added row that is
 not right, `--shared` each row of `sharedLine`.
 """
 
@@ -142,63 +148,120 @@ def recorded_uses(refs):
             for owner in found if owner is not None and len(found) == 1}
 
 
-def occurrences(facts, names, graph):
-    """What the compiler binds at each position, as (kind, owners): `call` and
-    `read` for a name without a receiver, `receiver` for one that has it,
-    `written`, and `other` for a method group, an event or `nameof`. A call that
-    fits no overload still has a known owner when every candidate has the same.
+def arity_of(type_name):
+    """The number of type parameters of the last name of a type."""
+    depth, commas = 0, None
+    for ch in type_name:
+        if ch == "<":
+            commas = 0 if depth == 0 else commas
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+        elif depth == 0:
+            commas = None
+        elif depth == 1 and ch == ",":
+            commas += 1
+    return 0 if commas is None else commas + 1
 
-    The name of an access is found at its own position and at the start of the
-    access, where the reference of the index begins."""
-    ids = {d["id"].replace("+", "."): d["id"] for d in graph["defs"]}
+
+class Declarations:
+    """Which types the compiler declares, and in which files."""
+
+    def __init__(self, facts, graph):
+        self.ids = {d["id"].replace("+", "."): d["id"] for d in graph["defs"]}
+        self.files, self.types = defaultdict(set), defaultdict(set)
+        for symbol in facts["symbols"]:
+            name, file = symbol["type"], symbol["file"]
+            self.files[(symbol["assembly"], name)].add(file)
+            self.types[(self.id_of(name), file)].add(name)
+
+    def id_of(self, type_name):
+        return self.ids.get(without_type_arguments(type_name))
+
+    def named_by(self, edge):
+        """The types that the owner of an edge can mean."""
+        arity = edge["to_arity"]
+        return {name for name in self.types[(edge["to"], edge["to_file"])]
+                if arity is None or arity_of(name) == arity}
+
+
+class Occurrence:
+    def __init__(self, kind, span):
+        self.kind, self.span = kind, span
+        self.owners, self.bound, self.taken = set(), True, False
+
+    def verdict(self, edge, declarations):
+        """`None` when the edge names no owner of this occurrence."""
+        possible = declarations.named_by(edge)
+        fits = [name for assembly, name in self.owners
+                if name in possible and edge["to_file"] in declarations.files[(assembly, name)]]
+        if not fits:
+            return None
+        certain = self.bound and len(possible) == 1 and len({n for _, n in self.owners}) == 1
+        return "right" if certain else "notDecidable"
+
+
+def occurrences(facts, names):
+    """What the compiler finds at each name: `call` and `read` for a name
+    without a receiver, `receiver` for one that has it, `written`, and `other`
+    for a method group, an event or `nameof`. Only a resolved name is bound; a
+    failed one keeps the owners of its candidates."""
     roles = defaultdict(set)
     for n in names:
         roles[(n["file"], n["line"], n["char"])].add(n["role"])
     found = {}
     for site in facts["occurrences"]["sites"]:
-        bound = [site["target"]] if site.get("target") else site.get("candidates") or []
-        bound = [b for b in bound if b.get("member")]
-        if not bound:
+        targets = [site["target"]] if site.get("target") else site.get("candidates") or []
+        targets = [t for t in targets if t.get("member")]
+        if not targets:
             continue
         at = (site["file"], site["name"]["line"], site["name"]["char"])
         kind = {"invocation": "call", "identifier": "other"}.get(site["shape"], "receiver")
-        if kind == "other" and not bound[0].get("overloadSignature") and len(roles[at]) == 1:
+        if kind == "other" and not targets[0].get("overloadSignature") and len(roles[at]) == 1:
             role, = roles[at]
             kind = role if role in ("read", "written") else "other"
-        owners = {ids.get(without_type_arguments(b["type"])) for b in bound}
         # A file that two projects compile has each of its names twice.
-        entry = found.setdefault((at, bound[0]["member"]), (kind, set(), site["span"]))
-        entry[1].update(owners)
+        entry = found.setdefault((at, targets[0]["member"]), Occurrence(kind, site["span"]))
+        entry.owners.update((t["assembly"], t["type"]) for t in targets)
+        entry.bound &= site.get("target") is not None and site["resolution"] == "confirmed"
     return found
 
 
-def by_start(found):
-    """The occurrences a reference that begins at a position can stand for."""
-    starts = defaultdict(list)
-    for ((file, line, char), member), (kind, owners, span) in found.items():
-        entry = [kind, owners, False]
-        for at in {(line, char), (span["startLine"], span.get("startChar", char))}:
-            starts[(file, *at, member)].append(entry)
-    return starts
+OWN_STEPS = {"own-member-call": "call", "own-member-read": "read"}
 
 
-def judge_edge(edge, starts):
-    """(verdict, kind of the occurrence). One occurrence proves one edge, so a match takes it."""
+def by_position(found):
+    """The occurrences a reference can stand for: a name without a receiver at
+    its own position, one with a receiver where the access begins."""
+    places = defaultdict(list)
+    for ((file, line, char), member), occurrence in found.items():
+        span = occurrence.span
+        begins = (span["startLine"], span.get("startChar", char))
+        at = begins if occurrence.kind == "receiver" else (line, char)
+        places[(file, *at, member)].append(occurrence)
+    return places
+
+
+def judge_edge(edge, places, declarations):
+    """One occurrence proves one edge, so a match takes it."""
     (line, char), = edge["at"] or [(None, None)]
-    here = [o for o in starts.get((edge["file"], line, char, edge["member"]), ()) if not o[2]]
-    named = [o for o in here if edge["to"] in o[1]]
-    for occurrence in named:
-        if occurrence[0] in ("call", "read", "receiver"):
-            occurrence[2] = True
-            return "right" if len(occurrence[1]) == 1 else "notDecidable", occurrence[0]
-    return "written" if any(o[0] == "written" for o in named) else "wrong", None
+    use = OWN_STEPS.get(edge["step"], "receiver")
+    here = places.get((edge["file"], line, char, edge["member"]), ())
+    for occurrence in here:
+        verdict = occurrence.verdict(edge, declarations)
+        if verdict and occurrence.kind == use and not occurrence.taken:
+            occurrence.taken = True
+            return verdict
+    return "written" if any(o.kind == "written" and o.verdict(edge, declarations)
+                            for o in here) else "wrong"
 
 
-def uses_per_line(found):
+def uses_per_line(found, declarations):
     uses = defaultdict(Counter)
-    for ((file, _, _), member), (kind, owners, span) in found.items():
+    for ((file, _, _), member), occurrence in found.items():
+        owners = {declarations.id_of(name) for _, name in occurrence.owners}
         for owner in owners - {None}:
-            uses[(file, span["startLine"], member, owner)][kind] += 1
+            uses[(file, occurrence.span["startLine"], member, owner)][occurrence.kind] += 1
     return uses
 
 
@@ -228,19 +291,20 @@ def check_edges(edges, rows):
 ORDER = ("written", "wrong", "notDecidable", "right")
 
 
-def judge_added(added, edges, found):
-    """(edge, verdict, kind) of each added row. Nothing tells which rows of one key
-    are new, so the wrong ones count first and those on a receiver last."""
-    starts = by_start(found)
+def judge_added(added, edges, found, declarations):
+    """(edge, verdict) of each added row. When a key has older rows too, those of
+    the steps for a name without a receiver are the new ones. Nothing tells more,
+    so among them the wrong ones count first."""
+    places = by_position(found)
     per_key = defaultdict(list)
     wanted = by_key(added)
     for edge in edges:
         if key_of(edge) in wanted:
-            per_key[key_of(edge)].append((edge, *judge_edge(edge, starts)))
+            per_key[key_of(edge)].append((edge, judge_edge(edge, places, declarations)))
     out = []
     for key, n in sorted(wanted.items(), key=str):
-        out += sorted(per_key[key],
-                      key=lambda row: (ORDER.index(row[1]), row[2] == "receiver"))[:n]
+        out += sorted(per_key[key], key=lambda row: (row[0]["step"] not in OWN_STEPS,
+                                                     ORDER.index(row[1])))[:n]
     return out
 
 
@@ -250,14 +314,7 @@ def score_names(uses, old, new, judged, files):
     named = [sum(min(n, rows[key]) for key, n in reads.items())
              for rows in (by_key(old), by_key(new))]
     return {"reads": {"sites": sum(reads.values()), "before": named[0], "after": named[1]},
-            "addedOnWrites": sum(verdict == "written" for _, verdict, _ in judged)}
-
-
-def is_use(row, use):
-    """Edges with one line, member and owner share one `step`, so what stands at the
-    position decides, and the step only where nothing does."""
-    edge, _, kind = row
-    return kind == use or (kind is None and edge["step"] == f"own-member-{use}")
+            "addedOnWrites": sum(verdict == "written" for _, verdict in judged)}
 
 
 def shares_line(uses, edge):
@@ -266,22 +323,27 @@ def shares_line(uses, edge):
 
 
 def score_added(added, old, new, files, refs, facts, names, edges, graph):
-    found = occurrences(facts, names, graph)
-    uses = uses_per_line(found)
+    declarations = Declarations(facts, graph)
+    found = occurrences(facts, names)
+    uses = uses_per_line(found, declarations)
     edges = [e for e in edges if e["tier"] == "precise" and e["file"] in files]
     check_edges(edges, new)
-    judged = judge_added(added, edges, found)
+    judged = judge_added(added, edges, found, declarations)
     shared = [row for row in judged if shares_line(uses, row[0])]
     recorded = recorded_uses(refs)
     by_records = [verdict if verdict != "right" or key_of(edge) in recorded else "wrong"
-                  for edge, verdict, _ in judged]
+                  for edge, verdict in judged]
+
+    def of_step(step):
+        return tally_verdicts(verdict for edge, verdict in judged if edge["step"] == step)
+
     report = {"added": {**tally_verdicts(row[1] for row in judged), "sharedLine": len(shared)},
-              "calls": tally_verdicts(row[1] for row in judged if is_use(row, "call")),
-              "reads": tally_verdicts(row[1] for row in judged if is_use(row, "read")),
+              "calls": of_step("own-member-call"),
+              "reads": of_step("own-member-read"),
               "addedByRecords": tally_verdicts(by_records),
               "names": score_names(uses, old, new, judged, files)}
-    not_right = [row[:2] for row, verdict in zip(judged, by_records) if verdict != "right"]
-    return report, not_right, [row[:2] for row in shared]
+    not_right = [row for row, verdict in zip(judged, by_records) if verdict != "right"]
+    return report, not_right, shared
 
 
 def compare(refs, before, after, units=None, facts=None, names=(), edges=()):

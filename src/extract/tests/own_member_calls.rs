@@ -138,6 +138,7 @@ fn own_member_calls_ac_1_a_name_bound_in_a_sibling_scope_does_not_withhold() {
 fn own_member_calls_ac_2_a_verbatim_name_is_the_same_name() {
     for body in [
         "void Go(Action @Step) { Step(); }",
+        "void Go(Action St\\u0065p) { Step(); }",
         "void Go(Action Step) { @Step(); }",
         "void Go() { Action @Step = null; Step(); }",
         "event Action @Step; void Go() { Step(); }",

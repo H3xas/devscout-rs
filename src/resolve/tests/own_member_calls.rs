@@ -539,10 +539,77 @@ fn own_member_calls_ac_3_a_name_in_two_spellings_withholds() {
             ("escaped type", "namespace N; class @D : B { void F() { M(); Use(X); } }"),
             ("part of the type in another spelling", "namespace N; partial class D : B { void F() { M(); Use(X); } } partial class @D { void M() {} int X; }"),
             ("base in another spelling", "namespace N; class D : @B { void F() { M(); Use(X); } }"),
+            ("escaped type before the base", "namespace N.Inner { class \\u0042 { protected void M() {} protected int X; } class D : B { void F() { M(); Use(X); } } }"),
+            ("base in an escaped namespace", "namespace N.@Inner { class B { protected void M() {} protected int X; } } namespace N.Inner { class D : B { void F() { M(); Use(X); } } }"),
+            ("type in an escaped namespace", "namespace @N { class D : B { void F() { M(); Use(X); } } }"),
+            ("base nested in an escaped type", "namespace N; class @O { protected class B { protected void M() {} protected int X; } } class P : O { class D : B { void F() { M(); Use(X); } } }"),
+            ("escaped import", "using @Far; namespace N { class D : B { void F() { M(); Use(X); } } }"),
+            ("alias of an escaped name", "namespace N { using Q = @Far.B; class D : B { void F() { M(); Use(X); } } }"),
+            ("absolute base name", "namespace N { class D : global::B { void F() { M(); Use(X); } } }"),
+            ("base name from an extern alias", "namespace N { class D : Lib::B { void F() { M(); Use(X); } } }"),
+            ("absolute qualified base name", "namespace N { using N = Far; class D : global::N.B { void F() { M(); Use(X); } } }"),
         ] {
             for member in ["M", "@M", "X", "@X"] {
                 assert_edges(&[(label, &[("A.cs", source), BASE], member, &[])]);
             }
+        }
+    })
+}
+
+#[test]
+fn own_member_calls_ac_3_an_absolute_type_argument_leaves_the_base_certain() {
+    crate::test_process::run_test(None, || {
+        assert_edges(&[(
+            "absolute type argument",
+            &[("A.cs", "namespace N; class B<T> { protected void M() {} } class D : B<global::System.Int32> { void F() => M(); }")],
+            "M",
+            &["N.B:1"],
+        )]);
+    })
+}
+
+#[test]
+fn own_member_calls_ac_3_two_equal_signatures_can_differ_for_the_call() {
+    crate::test_process::run_test(None, || {
+        for (label, near, far, call) in [
+            (
+                "parameter name",
+                "void M(string other) {}",
+                "protected void M(string arg) {}",
+                "M(arg: \"\")",
+            ),
+            (
+                "constraint",
+                "void M<T>(string s) where T : struct {}",
+                "protected void M<T>(string s) {}",
+                "M<string>(\"\")",
+            ),
+            (
+                "static context",
+                "new void M(string s) {}",
+                "protected static void M(string s) {}",
+                "M(\"\")",
+            ),
+            (
+                "name of an argument of Equals",
+                "bool Equals(object other) => true;",
+                "",
+                "Equals(obj: this)",
+            ),
+            (
+                "names of two arguments of Equals",
+                "static bool Equals(object a, object b) => true;",
+                "",
+                "Equals(objA: this, objB: this)",
+            ),
+        ] {
+            let text = format!("namespace N; class D : B {{ {near} static void Go() => {call}; }} class B {{ {far} }}");
+            let member = if near.contains("Equals") {
+                "Equals"
+            } else {
+                "M"
+            };
+            assert_edges(&[(label, &[("A.cs", &text)], member, &[])]);
         }
     })
 }
@@ -645,7 +712,7 @@ fn own_member_calls_ac_3_a_base_member_the_type_may_not_see_withholds() {
 }
 
 #[test]
-fn own_member_calls_ac_3_only_a_certain_signature_hides_a_base_overload() {
+fn own_member_calls_ac_3_only_an_override_hides_a_base_overload() {
     crate::test_process::run_test(None, || {
         let source = |near: &str, far: &str| {
             format!("namespace N; class D : B {{ {near} void Go() => M(x); }} class B {{ {far} }}")
@@ -656,7 +723,7 @@ fn own_member_calls_ac_3_only_a_certain_signature_hides_a_base_overload() {
                 "same text type in both",
                 "new void M(string s) {}",
                 "protected void M(string s) {}",
-                1,
+                0,
             ),
             (
                 "nullable value type",
