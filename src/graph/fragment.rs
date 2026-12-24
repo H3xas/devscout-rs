@@ -230,6 +230,8 @@ pub fn fragment_from_extraction(e: &extract::Extraction) -> Fragment {
                 }),
                 type_parameter: r.type_parameter,
                 unqualified_call: r.unqualified_call,
+                unqualified_read: r.unqualified_read,
+                read_as_qualifier: r.read_as_qualifier,
                 arg_types: r.arg_types.as_ref().map(|types| {
                     types
                         .iter()
@@ -407,6 +409,8 @@ pub fn markup_fragment_text(rel: &str, text: &str) -> Fragment {
                 arg_types: None,
                 type_parameter: None,
                 unqualified_call: false,
+                unqualified_read: false,
+                read_as_qualifier: false,
                 at: None,
             })
             .collect(),

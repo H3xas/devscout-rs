@@ -79,6 +79,18 @@ fn own_member_calls_ac_6_refs_and_read_show_a_call_from_the_same_type() {
 }
 
 #[test]
+fn own_member_reads_ac_7_refs_show_a_private_field_read_in_its_own_file() {
+    test_process::run_test(None, || {
+        let source = "namespace Shop;\n\npublic class Till\n{\n    private const int Limit = 3;\n    private int _count;\n\n    public void Add() { _count++; }\n    public bool Full() => _count >= Limit;\n}\n";
+        let fx = Fixture::new("till", &[("Till.cs", source)]);
+        for name in ["Till._count", "Till.Limit"] {
+            let refs = fx.json(&["refs", name, "--json"]);
+            assert_eq!(member_rows(&refs), vec!["Till.cs:9"], "{name}: {refs}");
+        }
+    })
+}
+
+#[test]
 fn own_member_calls_ac_6_impact_does_not_list_the_file_itself() {
     test_process::run_test(None, || {
         let fx = Fixture::new(

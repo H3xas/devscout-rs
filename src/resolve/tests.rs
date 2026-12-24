@@ -45,6 +45,7 @@ mod nested_end_to_end;
 mod nested_step;
 mod overload_abstention;
 mod own_member_calls;
+mod own_member_reads;
 mod partial_explicit_fallback;
 mod partial_explicit_fallback_cases;
 mod partial_explicit_fallback_readers;
@@ -190,6 +191,8 @@ fn type_ref(kind: &str, name: &str, qualified: Option<&str>, ns: &str) -> FragRe
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: None,
     }
 }
@@ -224,6 +227,8 @@ fn member_ref(name: &str, qualified: Option<&str>, member: &str, ns: &str) -> Fr
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: None,
     }
 }
@@ -447,6 +452,7 @@ const PRE_STAGE4_EDGE_ROWS: &[&str] = &[
     r#"{"kind":"imports","from_file":"Consumers/Consumer.cs","from_line":4,"target":"App.Beta"}"#,
     r#"{"kind":"uses-type","from_file":"Consumers/Consumer.cs","from_line":10,"to":"App.Core.Widget","to_file":"Core/Widget.cs"}"#,
     r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":14,"to":"App.Core.Widget","to_file":"Core/Widget.cs","member":"Render"}"#,
+    r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":14,"to":"App.Consumers.Consumer","to_file":"Consumers/Consumer.cs","member":"_widget"}"#,
     r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":15,"to":"App.Core.Status.Active","to_file":"Core/Status.cs","member":"Active"}"#,
 ];
 

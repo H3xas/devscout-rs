@@ -356,6 +356,8 @@ fn frag_ref(generic: bool, receiver_type: Option<&str>, arg_count: Option<usize>
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: None,
     }
 }

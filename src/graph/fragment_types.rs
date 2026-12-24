@@ -646,6 +646,15 @@ pub struct FragRef {
     /// after `typeParameter`, and omitted when false.
     #[serde(default, rename = "unqualifiedCall", skip_serializing_if = "is_false")]
     pub unqualified_call: bool,
+    /// A name read as a value without a receiver, with the lookup of
+    /// `unqualified_call`. Appended LAST of all, after it, and omitted when
+    /// false.
+    #[serde(default, rename = "unqualifiedRead", skip_serializing_if = "is_false")]
+    pub unqualified_read: bool,
+    /// Whether that name stands in front of a `.`, where it can name a type.
+    /// Appended LAST of all, after `unqualifiedRead`, and omitted when false.
+    #[serde(default, rename = "readAsQualifier", skip_serializing_if = "is_false")]
+    pub read_as_qualifier: bool,
 }
 
 fn optional_type_parameter<'de, D: serde::Deserializer<'de>>(

@@ -133,7 +133,7 @@ fn stage4_scored_a_ref_a_precise_tier_already_answered_never_gets_a_heuristic_du
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&g, "Consumers/Precise.cs"),
-            vec![("App.Other.Widget", 10)],
+            vec![("App.Other.Widget", 10), ("App.Consumers.Precise", 10)],
             "one ref, one answer -- a fact is never restated as a guess"
         );
         assert!(heuristic_member_edges_from(&g, "Consumers/Precise.cs").is_empty());

@@ -3,7 +3,7 @@ use super::*;
 /// A member reference with a receiver in the source. The tests of receiver
 /// facts read these alone; a name without one has tests of its own.
 fn names_a_written_receiver(r: &RefRecord) -> bool {
-    r.kind == "uses-member" && !r.unqualified_call
+    r.kind == "uses-member" && !r.unqualified_call && !r.unqualified_read
 }
 
 fn extract_src(src: &str) -> Extraction {
@@ -39,6 +39,7 @@ mod misc_ref_edge_cases;
 mod names_list;
 mod outer_types_stack;
 mod own_member_calls;
+mod own_member_reads;
 mod points;
 mod preproc_duplicate_header;
 mod preproc_fluent_chain;

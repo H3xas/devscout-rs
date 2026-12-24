@@ -19,7 +19,10 @@ fn property_read_through_an_interface_binds_the_redeclaration_that_hides_the_bas
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
         member_edges_from(&g, "Consumers/Factory.cs"),
-        vec![("App.Config.IInMemoryEndpointConfiguration", 10)],
+        vec![
+            ("App.Config.IInMemoryEndpointConfiguration", 10),
+            ("App.Consumers.Factory", 10)
+        ],
         "IEndpointConfiguration.Topology is reached first through IBusConfiguration, but it is \
          declared in a base of IInMemoryEndpointConfiguration, whose own Topology property hides \
          it, so member lookup binds the redeclaration"

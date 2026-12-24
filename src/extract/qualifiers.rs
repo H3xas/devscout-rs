@@ -165,6 +165,22 @@ impl<'a> Scope<'a> {
             || self.type_names.contains(name, src)
     }
 
+    // `true` when a value read `name` cannot be proven to name a field or
+    // property: a local, a parameter (the type's own primary parameters
+    // included), a local function, a type parameter, or an event of the
+    // enclosing type carries the name.
+    pub(super) fn binds_value_name(&self, name: &str, src: &[u8]) -> bool {
+        self.has_local_fact(name, src)
+            || self.type_params.contains(name)
+            || self.member_names.contains(name, src)
+            || self.type_names.binds_beside_fields(name, src)
+    }
+
+    /// The nodes from the enclosing type down to the parent of `node`.
+    pub(super) fn path_in_type(&self, node: Node<'a>) -> Vec<Node<'a>> {
+        self.type_names.path_to(node)
+    }
+
     // The receiver fact of the enclosing type itself, whose own type
     // parameters are wildcards at every site inside it.
     pub(super) fn enclosing_type_fact(&self, type_name: &str) -> Fact {

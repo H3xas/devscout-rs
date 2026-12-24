@@ -225,6 +225,8 @@ pub(super) fn type_probe(raw: &str, ns: &str, outer_types: &[String]) -> FragRef
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: None,
     }
 }

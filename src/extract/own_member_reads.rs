@@ -1,0 +1,242 @@
+use tree_sitter::Node;
+
+use super::point::Point;
+use super::qualifiers::Scope;
+use super::refs::push_member_ref;
+use super::text::{semantic_named_children as named_children, text, type_kind_label};
+use super::types::Extraction;
+
+// Where a name that is read stands. A qualifier `X.Y` may name a type, so it
+// is no proof that `X` is a value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ReadPosition {
+    Value,
+    Qualifier,
+}
+
+// Records a name that the syntax proves is read as a value, as a member
+// reference on the enclosing type. Every position this module does not list
+// records nothing. The caller binds the name with the lookup of a call
+// without a receiver, so a reference here is a candidate, not yet a use: a
+// type name in front of a `.` takes the same shape.
+pub(super) fn record_own_member_read<'a>(
+    node: Node<'a>,
+    ns: &str,
+    type_stack: &[String],
+    src: &[u8],
+    scope: &Scope<'a>,
+    out: &mut Extraction,
+) {
+    let Some(owner) = type_stack.last() else {
+        return;
+    };
+    if node.kind() != "identifier" {
+        return;
+    }
+    let member = text(node, src);
+    if member.is_empty() || member == "_" || scope.binds_value_name(&member, src) {
+        return;
+    }
+    let path = scope.path_in_type(node);
+    let Some(position) = read_position(node, &path) else {
+        return;
+    };
+    if !in_member_code(&path, &member, src) {
+        return;
+    }
+    push_member_ref(
+        &mut out.refs,
+        owner,
+        member,
+        Point::start_of(node),
+        ns.to_string(),
+        false,
+        Some(scope.enclosing_type_fact(owner)),
+        None,
+        type_stack,
+        None,
+        false,
+        false,
+        None,
+        None,
+    );
+    if let Some(last) = out.refs.last_mut() {
+        last.unqualified_read = true;
+        last.read_as_qualifier = position == ReadPosition::Qualifier;
+    }
+}
+
+// The position of `node` when its value is read there. A name that is only
+// written, or handed out by reference, is not read: the target of an
+// assignment, an element of a deconstruction, the operand of `++`, `--` and
+// `&`, and a `ref` or `out` argument.
+fn read_position(node: Node, path: &[Node]) -> Option<ReadPosition> {
+    let mut child = node;
+    let mut above = path.iter().rev().copied();
+    let mut parent = above.next()?;
+    // Parentheses, tuples and `!` pass the position of the whole on.
+    loop {
+        let passes = match parent.kind() {
+            "parenthesized_expression" => true,
+            "postfix_unary_expression" => has_token(parent, "!"),
+            "tuple_expression" => true,
+            "argument" => {
+                if is_field(parent, "name", child)
+                    || ["ref", "out"].iter().any(|t| has_token(parent, t))
+                {
+                    return None;
+                }
+                let list = above.next()?;
+                if list.kind() != "tuple_expression" {
+                    return Some(ReadPosition::Value);
+                }
+                parent = list;
+                true
+            }
+            _ => false,
+        };
+        if !passes {
+            break;
+        }
+        child = parent;
+        parent = above.next()?;
+    }
+    let field = |name: &str| is_field(parent, name, child);
+    let read = match parent.kind() {
+        "member_access_expression" => {
+            return field("expression").then_some(ReadPosition::Qualifier);
+        }
+        "assignment_expression" => field("right"),
+        "binary_expression" => !is_misparsed_type_arguments(parent),
+        "prefix_unary_expression" => ["!", "-", "+", "~", "^"]
+            .iter()
+            .any(|t| has_token(parent, t)),
+        "is_expression" | "as_expression" => field("left"),
+        "is_pattern_expression" | "element_access_expression" => field("expression"),
+        "conditional_access_expression" => field("condition"),
+        "cast_expression" | "property_declaration" | "switch_statement" => field("value"),
+        "foreach_statement" => field("right"),
+        "lambda_expression" => field("body"),
+        "variable_declarator" => !field("name"),
+        "parameter" | "from_clause" => !field("name") && !field("type"),
+        "for_statement" => field("condition") || field("initializer"),
+        "switch_expression" | "with_expression" => is_named_child(parent, child, 0),
+        // `let n = value`: the first identifier is the name it binds.
+        "let_clause" => !is_named_child(parent, child, 0),
+        "switch_expression_arm" => named_children(parent).last().map(Node::id) == Some(child.id()),
+        // `new { Name = value, Value }` and `with { Name = value }`.
+        "anonymous_object_creation_expression" | "with_initializer" => {
+            next_token(child).is_none_or(|next| next.kind() != "=")
+        }
+        "array_rank_specifier"
+        | "arrow_expression_clause"
+        | "await_expression"
+        | "catch_filter_clause"
+        | "checked_expression"
+        | "conditional_expression"
+        | "do_statement"
+        | "expression_element"
+        | "group_clause"
+        | "if_statement"
+        | "initializer_expression"
+        | "interpolation"
+        | "interpolation_alignment_clause"
+        | "lock_statement"
+        | "order_by_clause"
+        | "range_expression"
+        | "relational_pattern"
+        | "return_statement"
+        | "select_clause"
+        | "spread_element"
+        | "throw_expression"
+        | "throw_statement"
+        | "using_statement"
+        | "when_clause"
+        | "where_clause"
+        | "while_statement"
+        | "yield_statement" => true,
+        _ => false,
+    };
+    read.then_some(ReadPosition::Value)
+}
+
+fn is_field(parent: Node, name: &str, child: Node) -> bool {
+    let mut cursor = parent.walk();
+    let found = parent
+        .children_by_field_name(name, &mut cursor)
+        .any(|c| c.id() == child.id());
+    found
+}
+
+fn is_named_child(parent: Node, child: Node, at: usize) -> bool {
+    named_children(parent).get(at).map(Node::id) == Some(child.id())
+}
+
+// The next sibling that is no comment.
+fn next_token(node: Node) -> Option<Node> {
+    std::iter::successors(node.next_sibling(), |n| n.next_sibling()).find(|n| !n.is_extra())
+}
+
+fn has_token(node: Node, token: &str) -> bool {
+    let mut cursor = node.walk();
+    let found = node
+        .children(&mut cursor)
+        .any(|c| !c.is_named() && c.kind() == token);
+    found
+}
+
+// The grammar reads some written type arguments as two comparisons:
+// `Box<Item> x` becomes `(Box < Item) > x`. No operand of either is a value.
+fn is_misparsed_type_arguments(comparison: Node) -> bool {
+    if is_comparison(comparison, ">") {
+        return opened_left(comparison).is_some();
+    }
+    is_comparison(comparison, "<")
+        && comparison.parent().is_some_and(|outer| {
+            is_comparison(outer, ">")
+                && opened_left(outer).map(|left| left.id()) == Some(comparison.id())
+        })
+}
+
+fn is_comparison(node: Node, op: &str) -> bool {
+    node.kind() == "binary_expression"
+        && node
+            .child_by_field_name("operator")
+            .is_some_and(|o| o.kind() == op)
+}
+
+fn opened_left(comparison: Node) -> Option<Node> {
+    comparison
+        .child_by_field_name("left")
+        .filter(|left| is_comparison(*left, "<"))
+}
+
+// Whether the site is ordinary code of the enclosing type. An attribute, a
+// base list and `nameof` read no value at run time, and an accessor binds
+// `value` and `field`.
+fn in_member_code(path: &[Node], member: &str, src: &[u8]) -> bool {
+    for parent in path.iter().rev() {
+        let kind = parent.kind();
+        let excluded = match kind {
+            "attribute_list" | "base_list" => true,
+            "invocation_expression" => parent
+                .child_by_field_name("function")
+                .is_some_and(|f| f.kind() == "identifier" && text(f, src) == "nameof"),
+            "accessor_declaration" => {
+                member == "value"
+                    && parent
+                        .child_by_field_name("name")
+                        .is_none_or(|n| n.kind() != "get")
+            }
+            "property_declaration" | "indexer_declaration" => member == "field",
+            _ => false,
+        };
+        if excluded {
+            return false;
+        }
+        if type_kind_label(kind).is_some() {
+            return true;
+        }
+    }
+    true
+}

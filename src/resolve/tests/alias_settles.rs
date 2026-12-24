@@ -117,7 +117,12 @@ namespace App.Host
 ",
             ),
         ]);
-        assert_no_member_edges(&g, "App/Clerk.cs");
+        // The read of `_seal` itself is a use of the enclosing type's field.
+        assert_eq!(
+            member_edges_from(&g, "App/Clerk.cs"),
+            vec![("App.Host.Clerk", 12)]
+        );
+        assert!(heuristic_member_edges_from(&g, "App/Clerk.cs").is_empty());
     })
 }
 

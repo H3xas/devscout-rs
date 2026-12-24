@@ -1,0 +1,149 @@
+use super::own_member_calls::assert_edges;
+
+#[test]
+fn own_member_reads_ac_7_a_read_binds_the_type_that_declares_the_name() {
+    crate::test_process::run_test(None, || {
+        assert_edges(&[
+            (
+                "private field, twice",
+                &[("A.cs", "namespace N;\nclass C {\n  private int _x;\n  int Go() => _x;\n  int Do() { return _x; }\n}")],
+                "_x",
+                &["N.C:4", "N.C:5"],
+            ),
+            (
+                "constant",
+                &[("A.cs", "namespace N; class C { const int Max = 3; int Go() => Max; }")],
+                "Max",
+                &["N.C:1"],
+            ),
+            (
+                "property of another part",
+                &[
+                    ("A.cs", "namespace N; partial class C { int Go() => Total; }"),
+                    ("B.cs", "namespace N; partial class C { int Total { get; } }"),
+                ],
+                "Total",
+                &["N.C:1"],
+            ),
+            (
+                "inherited property",
+                &[
+                    ("A.cs", "namespace N; class C : B { int Go() => Total; }"),
+                    ("B.cs", "namespace N; class B : R {} class R { protected int Total { get; } }"),
+                ],
+                "Total",
+                &["N.R:1"],
+            ),
+            (
+                "override",
+                &[("A.cs", "namespace N; class C : B { public override int Total => 1; int Go() => Total; } class B { public virtual int Total => 0; }")],
+                "Total",
+                &["N.C:1"],
+            ),
+            (
+                "outer constant",
+                &[("A.cs", "namespace N; class C { const int Max = 3; class D { int Go() => Max; } }")],
+                "Max",
+                &["N.C:1"],
+            ),
+            (
+                "own field beside an unread base",
+                &[("A.cs", "namespace N; class C : Outside { int _x; int Go() => _x; }")],
+                "_x",
+                &["N.C:1"],
+            ),
+            (
+                "value named like its type",
+                &[("A.cs", "namespace N; class C { Status Status { get; } Status Go() => Status; } enum Status { Active }")],
+                "Status",
+                &["N.C:1"],
+            ),
+            (
+                "qualifier with another type name",
+                &[("A.cs", "namespace N; class C { string Title { get; } int Go() => Title.Length; }")],
+                "Title",
+                &["N.C:1"],
+            ),
+        ]);
+    })
+}
+
+#[test]
+fn own_member_reads_ac_7_an_unproven_owner_gives_no_edge() {
+    crate::test_process::run_test(None, || {
+        assert_edges(&[
+            (
+                "qualifier named like its type",
+                &[("A.cs", "namespace N; class C { Status Status { get; } object Go() => Status.Active; } enum Status { Active }")],
+                "Status",
+                &[],
+            ),
+            (
+                "qualifier named like a type outside the index",
+                &[("A.cs", "namespace N; class C { Guid Guid { get; } object Go() => Guid.Empty; }")],
+                "Guid",
+                &[],
+            ),
+            (
+                "method group",
+                &[("A.cs", "namespace N; class C { void M() {} void Go() { Use(M); } }")],
+                "M",
+                &[],
+            ),
+            (
+                "method group beside an outer property",
+                &[("A.cs", "namespace N; class C { static int M => 1; class D { void M() {} void Go() { Use(M); } } }")],
+                "M",
+                &[],
+            ),
+            (
+                "nested type beside an outer property",
+                &[("A.cs", "namespace N; class C { static D M => null; class D { enum M { A } object Go() => M.A; } }")],
+                "M",
+                &[],
+            ),
+            (
+                "inner type with an unread base",
+                &[("A.cs", "namespace N; class C { const int Max = 3; class D : Outside { int Go() => Max; } }")],
+                "Max",
+                &[],
+            ),
+            (
+                "private field of a base",
+                &[("A.cs", "namespace N; class C : B { int Go() => _x; } class B { private int _x; }")],
+                "_x",
+                &[],
+            ),
+            (
+                "property of an implemented interface",
+                &[("A.cs", "namespace N; class C : I { int Go() => Total; } interface I { int Total => 1; }")],
+                "Total",
+                &[],
+            ),
+            (
+                "explicit implementation",
+                &[("A.cs", "namespace N; class C : I { int I.Total => 1; int Go() => Total; } interface I { int Total { get; } }")],
+                "Total",
+                &[],
+            ),
+            (
+                "two base interfaces",
+                &[("A.cs", "namespace N; interface I : J, K { int Go() => Total; } interface J { int Total { get; } } interface K { int Total { get; } }")],
+                "Total",
+                &[],
+            ),
+            (
+                "using static",
+                &[("A.cs", "using static N.Tools; namespace P; class C { int Go() => Max; }"), ("T.cs", "namespace N; static class Tools { public const int Max = 1; }")],
+                "Max",
+                &[],
+            ),
+            (
+                "a unique property elsewhere is no guess",
+                &[("A.cs", "namespace N; class C { int Go() => Total; }"), ("T.cs", "namespace N; class D { public int Total { get; } }")],
+                "Total",
+                &[],
+            ),
+        ]);
+    })
+}

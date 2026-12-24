@@ -7,6 +7,7 @@ use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
 use super::lambda_shape::stamp_lambda_arg_shape;
 use super::own_member_calls::record_own_member_call;
+use super::own_member_reads::record_own_member_read;
 use super::point::Point;
 use super::qualifiers::{
     member_name_text, resolve_call_chain_tail, resolve_member_qualifier, Scope, MEMBER_SCOPE_NODES,
@@ -529,12 +530,14 @@ fn walk<'a>(
         // A callee written without a receiver: `M(…)` or `M<T>(…)`. It names
         // its own method, so the publish rule reads the same name node a
         // member access's `name` field supplies. Only an invocation's own
-        // `function` qualifies, which is what keeps an ordinary identifier
-        // used as a value or a type argument out of both records here.
+        // `function` qualifies for it and for the own-member call. The read
+        // record takes the other identifiers, in the positions it lists.
         "identifier" | "generic_name" => {
             if let Some(arg_count) = invocation_arg_count(node) {
                 record_publish(node, ns, type_stack, src, scope, out);
                 record_own_member_call(node, arg_count, ns, type_stack, src, scope, out);
+            } else {
+                record_own_member_read(node, ns, type_stack, src, scope, out);
             }
             walk_list(
                 named_children(node),

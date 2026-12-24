@@ -39,7 +39,7 @@ $ devscout init --no-hooks
 devscout initialized at ...
 languages: 6 .cs (Stable); 1 .rs, 3 .ts (Preview); 1 .md (present, not indexed)
 hooks: skipped (--no-hooks)
-map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 29 edges)
+map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 31 edges)
 ```
 
 The `languages:` line names each suffix that the sample holds and the support level of its

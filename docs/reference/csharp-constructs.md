@@ -160,8 +160,9 @@ fixture must keep compiling) and re-measure every row whose node kind changed.
 | Invocation on a cast `((T)o).M()` | `parenthesized_expression` > `cast_expression` | member-ref | must | silent | — | `MemberAccess.cs`, `TypeOperators.cs` | follow-up |
 | Invocation on an await `(await X()).M()` | `parenthesized_expression` > `await_expression` | member-ref | must | silent | — | `MemberAccess.cs`, `AsyncAndYield.cs` | follow-up |
 | Method group `Action a = t.M;` | `member_access_expression` | member-ref | must | produces | precise member | `MemberAccess.cs` | asserted |
-| Call without a receiver `M()`, `M<T>()` of an own, inherited or outer method | `invocation_expression` > `identifier`, `generic_name` | member-ref | must | produces when the owner is proven ([rules](../explanation/resolution.md#calls-without-a-receiver)) | precise member | `PartialTypesB.cs` | asserted |
-| Bare read of an own member `Count` | `identifier` | member-ref | must | silent | — | `PartialTypesB.cs`, `Usings.cs` | follow-up |
+| Call without a receiver `M()`, `M<T>()` of an own, inherited or outer method | `invocation_expression` > `identifier`, `generic_name` | member-ref | must | produces when the owner is proven ([rules](../explanation/resolution.md#names-without-a-receiver)) | precise member | `PartialTypesB.cs` | asserted |
+| Read without a receiver `Count` of an own, inherited or outer field, property or constant | `identifier` | member-ref | must | produces when the owner is proven ([rules](../explanation/resolution.md#names-without-a-receiver)) | precise member | `PartialTypesB.cs` | asserted |
+| Write without a receiver `Count = 1`, `Count++` | `identifier` | member-ref | may | silent | — | `PartialTypesB.cs` | — |
 | Receiver typed by `var x = new T()` | `variable_declaration` > `implicit_type` | receiver-type | must | produces | receiver facts, precise member | `MemberAccess.cs` | asserted |
 | Receiver typed by an explicit local type `T x = ...` | `variable_declaration` > `type` | receiver-type | must | produces | receiver facts, precise member | `MemberAccess.cs` | asserted |
 | Receiver typed by a parameter, field, property, or static property | `parameter`, `field_declaration`, `property_declaration` | receiver-type | must | produces | receiver facts, precise member | `MemberAccess.cs`, `PrimaryConstructors.cs` | asserted |
@@ -269,8 +270,8 @@ the missing shape; a `silent` or `leaks` row is not asserted in either direction
   cast, or `await`; a top-level `var` local; the `var` form of `await foreach`; a lambda on a
   chained receiver and a query range variable; `catch (T e)` inside its filter; a lambda
   parameter name reused by an ineligible lambda in the same member.
-- **Bare own-member reads** (`Count`), calls through a delegate member, and the members a
-  `using static` imports: silent throughout.
+- **Bare names with no fact**: calls through a delegate member, constants in attributes and
+  in patterns other than relational ones, positional record properties, and the members a `using static` imports.
 - **Declarations with no fact**: constructors and `: this(...)` chains; record primary
   constructor parameters as properties; primary constructor parameters as `ctor-di` seams.
 - **Type references with no edge**: attribute usages; array creation `new T[n]` and array

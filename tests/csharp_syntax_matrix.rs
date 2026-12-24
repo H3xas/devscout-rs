@@ -448,6 +448,8 @@ const EDGES: &[Edge] = &[
     Edge("Generics.cs", 94, "uses-type", "Syntax.Generics.GenericItem", "", Tier::Precise),
     // Call without a receiver, declared by the other part of the type
     Edge("PartialTypesB.cs", 14, "uses-member", "Syntax.Partial.PartialHost", "Alpha", Tier::Precise),
+    // Read without a receiver, of a property both parts declare
+    Edge("PartialTypesB.cs", 15, "uses-member", "Syntax.Partial.PartialHost", "Count", Tier::Precise),
     // U10: Nullable and array annotations (`T?`, `T[]`, `T[][]`)
     Edge("MemberAccess.cs", 8, "uses-type", "Syntax.Access.AccessTarget", "", Tier::Precise),
     // U11: Tuple type annotation (`(int Id, string Name)`)

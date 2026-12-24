@@ -26,13 +26,17 @@ const OBJECT_METHODS: [&str; 7] = [
     "ToString",
 ];
 
-/// Whether the reference has one fixed lookup, a `base.` member or a call
+/// Whether the reference has one fixed lookup, a `base.` member or a name
 /// written without a receiver, so that no other tier may answer it.
 ///
 /// A chain tail behind `base.` is excluded: it carries the bit for the
 /// method-return hop, which starts at the bases on its own.
 pub(super) fn has_fixed_lookup(r: &FragRef) -> bool {
-    r.unqualified_call || (r.receiver_base && r.receiver_call_owner.is_none())
+    is_unqualified(r) || (r.receiver_base && r.receiver_call_owner.is_none())
+}
+
+fn is_unqualified(r: &FragRef) -> bool {
+    r.unqualified_call || r.unqualified_read
 }
 
 /// Pushes the one precise edge of a reference `has_fixed_lookup` accepts, or
@@ -46,11 +50,13 @@ pub(super) fn emit(
     edges: &mut Vec<Edge>,
     edges_by_kind: &mut EdgesByKind,
 ) {
-    let (target, step) = if r.unqualified_call {
-        (
-            own_member_target(index, contexts, r, file),
-            Step::OwnMemberCall,
-        )
+    let (target, step) = if is_unqualified(r) {
+        let step = if r.unqualified_read {
+            Step::OwnMemberRead
+        } else {
+            Step::OwnMemberCall
+        };
+        (own_member_target(index, contexts, r, file), step)
     } else if let Resolution::Resolved(start, _) = enclosing {
         let target = base_member_for_ref(index, contexts, *start, r, file);
         (target, Step::BaseMember)
@@ -72,10 +78,18 @@ pub(super) fn emit(
     edges_by_kind.uses_member += 1;
 }
 
-// C# simple-name lookup of an invoked name: each enclosing type from the
-// inside out, and in each the type itself before its bases. The first type
-// whose lookup finds the name decides. Every case this index cannot decide
-// answers `None`, because a wrong owner is worse than a missing row.
+/// What the lookup in one enclosing type and its bases found.
+enum Found {
+    Target(usize),
+    /// The name is there, but its owner is not proven.
+    Unproven,
+    Nothing,
+}
+
+// C# simple-name lookup: each enclosing type from the inside out, and in each
+// the type itself before its bases. The first type whose lookup finds the
+// name decides. Every case this index cannot decide answers `None`, because a
+// wrong owner is worse than a missing row.
 fn own_member_target(
     index: &DefIndex,
     contexts: &HashMap<String, FileContext>,
@@ -83,38 +97,109 @@ fn own_member_target(
     file: &str,
 ) -> Option<usize> {
     let member = r.member.as_deref()?;
-    let call = call_arity(r)?;
     let ns = r.namespace.as_deref().unwrap_or("");
     let innermost = r.outer_types.len();
     for depth in (1..=innermost).rev() {
         let arity = (depth == innermost).then(|| r.receiver_args.as_ref().map_or(0, Vec::len));
         let start = enclosing_def(index, ns, &r.outer_types[..depth], arity)?;
         let chain = lookup_chain(index, contexts, start);
-        if chain.iter().any(|&idx| holds_value(index, idx, member)) {
-            return None;
-        }
-        let nearest = chain.iter().position(|&idx| {
-            declares_method(index, idx, member)
-                && declares_member_any_visibility(index, idx, Some(member), Some(call))
-        });
-        if let Some(at) = nearest {
-            let target = chain[at];
-            let contested = object_method_contests(index, target, member, call)
-                || chain[at + 1..]
-                    .iter()
-                    .any(|&farther| contests(index, target, farther, member, call));
-            return (!contested && declares_here_for_ref(index, contexts, target, r, true, file))
-                .then_some(target);
+        let found = match call_arity(r) {
+            Some(call) => method_in(index, &chain, member, call),
+            None => value_in(index, &chain, member, r.read_as_qualifier),
+        };
+        match found {
+            Found::Target(target) => {
+                return declares_here_for_ref(index, contexts, target, r, true, file)
+                    .then_some(target);
+            }
+            Found::Unproven => return None,
+            Found::Nothing => {}
         }
         if OBJECT_METHODS.contains(&member)
-            || chain.iter().any(|&idx| {
-                declares_method(index, idx, member) || has_unread_base(index, contexts, idx)
-            })
+            || chain
+                .iter()
+                .any(|&idx| has_unread_base(index, contexts, idx))
         {
             return None;
         }
     }
     None
+}
+
+fn method_in(index: &DefIndex, chain: &[usize], member: &str, call: CallArity) -> Found {
+    if chain.iter().any(|&idx| holds_value(index, idx, member)) {
+        return Found::Unproven;
+    }
+    let nearest = chain.iter().position(|&idx| {
+        declares_method(index, idx, member)
+            && declares_member_any_visibility(index, idx, Some(member), Some(call))
+    });
+    let Some(at) = nearest else {
+        let named = chain.iter().any(|&idx| declares_method(index, idx, member));
+        return if named {
+            Found::Unproven
+        } else {
+            Found::Nothing
+        };
+    };
+    let target = chain[at];
+    let contested = object_method_contests(index, target, member, call)
+        || chain[at + 1..]
+            .iter()
+            .any(|&farther| contests(index, target, farther, member, call));
+    if contested {
+        Found::Unproven
+    } else {
+        Found::Target(target)
+    }
+}
+
+// A method or a nested type of the name anywhere in the chain withholds: the
+// name may then be a method group or a type.
+fn value_in(index: &DefIndex, chain: &[usize], member: &str, qualifier: bool) -> Found {
+    if chain
+        .iter()
+        .any(|&idx| declares_method(index, idx, member) || declares_nested_type(index, idx, member))
+    {
+        return Found::Unproven;
+    }
+    let mut holders = chain
+        .iter()
+        .copied()
+        .filter(|&idx| holds_value(index, idx, member));
+    let Some(target) = holders.next() else {
+        return Found::Nothing;
+    };
+    // An interface can inherit one name from two bases, neither of them nearer.
+    let split =
+        index.defs[target].kind == "interface" && target != chain[0] && holders.next().is_some();
+    if split || (qualifier && may_name_its_type(index, target, member)) {
+        return Found::Unproven;
+    }
+    Found::Target(target)
+}
+
+fn declares_nested_type(index: &DefIndex, idx: usize, name: &str) -> bool {
+    let id = format!("{}+{name}", index.defs[idx].id);
+    index
+        .simple_name_to_defs
+        .get(name)
+        .is_some_and(|defs| defs.iter().any(|&d| index.defs[d].id == id))
+}
+
+// `Status Status { get; }`: in `Status.Active` C# takes the type when only the
+// type has the member. Without a fact for the declared type, a type of the
+// name in the index is enough to withhold.
+fn may_name_its_type(index: &DefIndex, idx: usize, member: &str) -> bool {
+    let lists = &index.member_lists[idx];
+    match lists
+        .property_types
+        .get(member)
+        .or_else(|| lists.field_types.get(member))
+    {
+        Some(fact) => fact.type_name == member,
+        None => index.simple_name_to_defs.contains_key(member),
+    }
 }
 
 // The one def of an enclosing type. The reference records the innermost

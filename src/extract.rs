@@ -57,6 +57,7 @@ mod lambdas;
 mod member_scope;
 mod members;
 mod own_member_calls;
+mod own_member_reads;
 mod point;
 mod private_members;
 mod qualifiers;

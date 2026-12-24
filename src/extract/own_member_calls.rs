@@ -67,7 +67,14 @@ pub(super) fn record_own_member_call(
 /// declaration withholds every call of that name in it.
 pub(super) struct BoundNames<'a> {
     root: Option<Node<'a>>,
-    names: OnceCell<HashSet<String>>,
+    names: OnceCell<Names>,
+}
+
+#[derive(Default)]
+struct Names {
+    /// The declarators of the type's own field declarations.
+    fields: HashSet<String>,
+    others: HashSet<String>,
 }
 
 impl<'a> BoundNames<'a> {
@@ -78,13 +85,31 @@ impl<'a> BoundNames<'a> {
         }
     }
 
+    /// The nodes from the declaration down to the parent of `node`, outermost
+    /// first; empty when the declaration does not hold it. One descent, where
+    /// each `Node::parent` call starts again at the root of the file.
+    pub(super) fn path_to(&self, node: Node<'a>) -> Vec<Node<'a>> {
+        let next = |at: &Node<'a>| {
+            at.child_with_descendant(node)
+                .filter(|n| n.id() != node.id())
+        };
+        std::iter::successors(self.root, next).collect()
+    }
+
     pub(super) fn contains(&self, name: &str, src: &[u8]) -> bool {
-        self.names
-            .get_or_init(|| {
-                self.root
-                    .map_or_else(HashSet::new, |root| bound_in(root, src))
-            })
-            .contains(name)
+        let names = self.names(src);
+        names.fields.contains(name) || names.others.contains(name)
+    }
+
+    pub(super) fn binds_beside_fields(&self, name: &str, src: &[u8]) -> bool {
+        self.names(src).others.contains(name)
+    }
+
+    fn names(&self, src: &[u8]) -> &Names {
+        self.names.get_or_init(|| {
+            self.root
+                .map_or_else(Names::default, |root| bound_in(root, src))
+        })
     }
 }
 
@@ -92,9 +117,9 @@ impl<'a> BoundNames<'a> {
 // declarators are its fields and events, and whatever a lambda in one of their
 // initializers declares. Its members and nested types stay out, because each
 // of them opens a scope of its own.
-fn bound_in(root: Node, src: &[u8]) -> HashSet<String> {
+fn bound_in(root: Node, src: &[u8]) -> Names {
     let of_type = type_kind_label(root.kind()).is_some();
-    let mut names = HashSet::new();
+    let mut names = Names::default();
     let mut cursor = root.walk();
     loop {
         let node = cursor.node();
@@ -104,11 +129,14 @@ fn bound_in(root: Node, src: &[u8]) -> HashSet<String> {
         match kind {
             _ if stays_out || !node.is_named() => {}
             "implicit_parameter" => {
-                names.insert(text(node, src));
+                names.others.insert(text(node, src));
+            }
+            "variable_declarator" if of_type && declares_field(node) => {
+                names.fields.extend(bound_names(node, src));
             }
             "foreach_statement" => {
                 if let Some(left) = node.child_by_field_name("left") {
-                    names.insert(text(left, src));
+                    names.others.insert(text(left, src));
                 }
             }
             "parameter"
@@ -122,8 +150,8 @@ fn bound_in(root: Node, src: &[u8]) -> HashSet<String> {
             | "parenthesized_variable_designation"
             | "recursive_pattern"
             | "tuple_pattern"
-            | "var_pattern" => names.extend(bound_names(node, src)),
-            _ => names.extend(query_binding_names(node, src)),
+            | "var_pattern" => names.others.extend(bound_names(node, src)),
+            _ => names.others.extend(query_binding_names(node, src)),
         }
         if stays_out || !cursor.goto_first_child() {
             while !cursor.goto_next_sibling() {
@@ -143,4 +171,11 @@ fn bound_names(declaration: Node, src: &[u8]) -> Vec<String> {
         .map(|name| text(name, src))
         .collect();
     names
+}
+
+fn declares_field(declarator: Node) -> bool {
+    declarator
+        .parent()
+        .and_then(|declaration| declaration.parent())
+        .is_some_and(|owner| owner.kind() == "field_declaration")
 }

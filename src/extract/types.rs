@@ -508,6 +508,12 @@ pub struct RefRecord {
     /// `true` for a call written without a receiver (`M(…)`), whose receiver
     /// fact names the enclosing type only as the place its lookup starts.
     pub unqualified_call: bool,
+    /// `true` for a name read as a value without a receiver. It may still name
+    /// a type or something outside the graph; the resolver decides.
+    pub unqualified_read: bool,
+    /// `true` when such a name stands in front of a `.`, where it can name a
+    /// type.
+    pub read_as_qualifier: bool,
 }
 
 /// The descriptor an interpolated string argument records instead of `string`.

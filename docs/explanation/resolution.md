@@ -36,14 +36,14 @@ types, a receiver typed only by inference the syntax itself does not show, a `dy
 a `using static` import stay unrecorded, so those shapes resolve through the untyped name-only tiers
 or not at all.
 
-### Calls without a receiver
+### Names without a receiver
 
-A C# call written `M(…)` or `M<T>(…)` follows the order of the language: names bound in the member
-first, then each enclosing type from the inside out, and in each type the type itself before its base
-classes. The first type that holds the name decides. The answer is one precise edge or none; no
-heuristic tier guesses at such a call.
+A C# call written `M(…)` or `M<T>(…)`, and a field, property or constant read as `Name`, follow the
+order of the language: names bound in the member first, then each enclosing type from the inside
+out, and in each type the type itself before its base classes. The first type that holds the name decides. The answer is one precise edge or none; no
+heuristic tier guesses at such a name.
 
-It gives no edge when:
+A call gives no edge when:
 
 - a local, a parameter, a local function, or a field or event of the type carries the name;
 - a type farther up the base chain has a method of that name that takes the same number of
@@ -53,6 +53,20 @@ It gives no edge when:
 - only an outer type could answer, and a nearer type has a base outside the index;
 - a type in the chain has a field or property of that name;
 - only a `using static` import supplies the name.
+
+A read is recorded only where the syntax proves that the value is used: an argument, an operand, an
+initializer, a condition, a returned value and similar places. The target of an assignment, the
+operand of `++` and `--`, a deconstruction target, and a `ref` or `out` argument are not reads. An
+attribute argument, the operand of `nameof`, and a constant in a pattern other than a relational one
+(`> Max`) give no edge either. A read also gives no edge when:
+
+- a local, a parameter, a local function, a type parameter, or an event of the type carries the
+  name, or an accessor binds it (`value`, `field`);
+- a type in the chain has a method or a nested type of that name;
+- the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
+  `Status Status`), because C# can then take the type;
+- the member is private to a base type, or two base interfaces declare it;
+- only an outer type could answer, and a nearer type has a base outside the index.
 
 ### Lambda parameters
 

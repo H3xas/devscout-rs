@@ -45,11 +45,13 @@ fn stage5_schema_every_uses_member_edge_carries_its_member_and_only_heuristic_ed
             rows,
             vec![
                 ("App.Core.Widget", None, Some("Render")),
+                ("App.Consumers.Consumer", None, Some("_widget")),
                 (
                     "App.Ext.WidgetExtensions",
                     Some(HeuristicTier::Ext),
                     Some("Tally")
                 ),
+                ("App.Consumers.Consumer", None, Some("_widget")),
                 ("App.Alpha.Config", Some(HeuristicTier::Guess), Some("Load")),
                 ("App.Beta.Config", Some(HeuristicTier::Guess), Some("Load")),
             ]
@@ -67,11 +69,11 @@ fn stage5_schema_every_uses_member_edge_carries_its_member_and_only_heuristic_ed
             r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":15,"to":"App.Core.Widget","to_file":"Core/Widget.cs","member":"Render"}"#
         );
         assert_eq!(
-            bytes[1],
+            bytes[2],
             r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":16,"to":"App.Ext.WidgetExtensions","to_file":"Ext/WidgetExtensions.cs","heuristic":true,"tier":"ext","member":"Tally"}"#
         );
         assert_eq!(
-            bytes[2],
+            bytes[4],
             r#"{"kind":"uses-member","from_file":"Consumers/Consumer.cs","from_line":17,"to":"App.Alpha.Config","to_file":"Alpha/Config.cs","heuristic":true,"tier":"guess","member":"Load"}"#
         );
 
@@ -102,13 +104,13 @@ fn stage4_stats_heuristic_edge_count_is_appended_last_and_edges_by_kind_never_co
         // serialized `stats` keys appear in, and the values with them.
         assert_eq!(
         serde_json::to_string(&g.stats).unwrap(),
-        r#"{"def_count":9,"file_count":7,"edges_by_kind":{"inherits":1,"uses-type":1,"imports":4,"uses-member":2,"ctor-di":0,"implements":0,"overrides":0},"ambiguous_count":0,"ambiguous_pct":0,"unresolved_external_count":0,"heuristic_edge_count":3,"test_def_count":0,"heuristic_by_tier":{"ext":0,"guess":3}}"#,
+        r#"{"def_count":9,"file_count":7,"edges_by_kind":{"inherits":1,"uses-type":1,"imports":4,"uses-member":3,"ctor-di":0,"implements":0,"overrides":0},"ambiguous_count":0,"ambiguous_pct":0,"unresolved_external_count":0,"heuristic_edge_count":3,"test_def_count":0,"heuristic_by_tier":{"ext":0,"guess":3}}"#,
         "heuristic_by_tier is appended LAST, after test_def_count -- the stats key order graph.json pins"
     );
         assert_eq!(g.stats.heuristic_edge_count, 3);
         assert_eq!(
-        g.stats.edges_by_kind.uses_member, 2,
-        "the two precise member edges only -- three heuristic ones landed in the same array and moved this number by zero"
+        g.stats.edges_by_kind.uses_member, 3,
+        "the three precise member edges only -- three heuristic ones landed in the same array and moved this number by zero"
     );
         assert_eq!(g.stats.edges_by_kind.inherits, 1);
         assert_eq!(g.stats.edges_by_kind.uses_type, 1);
@@ -509,6 +511,8 @@ fn imports_edge_is_recorded_regardless_of_whether_the_target_is_known() {
                     arg_types: None,
                     type_parameter: None,
                     unqualified_call: false,
+                    unqualified_read: false,
+                    read_as_qualifier: false,
                     at: None,
                 }],
             ),
@@ -572,6 +576,8 @@ fn ambiguous_pct_only_counts_type_ref_attempts_not_uses_member_or_imports() {
                             arg_types: None,
                             type_parameter: None,
                             unqualified_call: false,
+                            unqualified_read: false,
+                            read_as_qualifier: false,
                             at: None,
                         },
                     ],

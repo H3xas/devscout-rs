@@ -121,8 +121,10 @@ fn core_bytes(bytes: Vec<u8>) -> Vec<u8> {
 // reference lies inside its target's own declaration gained `"inside":"target"`.
 // With those keys removed and the version set back to 3, the bytes equal the
 // previous reference bytes.
-const SEMANTIC_LEN: usize = 40092;
-const SEMANTIC_SHA256: &str = "66e6ff4d5c72e43c37bdd31b94d19d34eec2200bad6aa264e6f6de831da8f0a9";
+// Re-derived when a bare read of a field or property gained an edge: 19 edges
+// were added and the `uses-member` count follows. Every other byte is unchanged.
+const SEMANTIC_LEN: usize = 43516;
+const SEMANTIC_SHA256: &str = "8541522699d0ffe7dc866f93b8ad091505f7cbd9a1179c86f2c98eb1902d93e6";
 
 // Re-derived when an explicit interface implementation stopped counting as a
 // member of its declaring type: the one `this.Stamp()` edge in
@@ -135,10 +137,11 @@ const SEMANTIC_SHA256: &str = "66e6ff4d5c72e43c37bdd31b94d19d34eec2200bad6aa264e
 // `shadow.InheritedProp` selects Root instead of ShadowField. Every other
 // graph byte stays unchanged.
 // Re-derived for schema 4 by the same rule: four edges gained the key.
-// Re-derived when a call without a receiver gained an edge: four calls were
-// added and the `uses-member` count follows. Every other byte is unchanged.
-const DIRECTION_LEN: usize = 30523;
-const DIRECTION_SHA256: &str = "040a9ebcfb164c5510eee76713ba4103952700dcfe324cc2d2b356fed1097b06";
+// Re-derived when a call and a bare read without a receiver gained an edge:
+// four calls and six reads were added and the `uses-member` count follows.
+// Every other byte is unchanged.
+const DIRECTION_LEN: usize = 31596;
+const DIRECTION_SHA256: &str = "1dcb394a2637b32056ed24d62623891167ae9aad198e02baf4c9f25a21ce4c62";
 
 #[test]
 fn graph_json_stays_byte_identical_on_csharp_semantic_which_has_no_bus_site() {

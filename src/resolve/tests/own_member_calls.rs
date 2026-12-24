@@ -24,7 +24,7 @@ fn edges_of(files: &[(&str, &str)], member: &str) -> Vec<String> {
         .collect()
 }
 
-fn assert_edges(cases: &[(&str, &[(&str, &str)], &str, &[&str])]) {
+pub(super) fn assert_edges(cases: &[(&str, &[(&str, &str)], &str, &[&str])]) {
     for (label, files, member, expected) in cases {
         assert_eq!(edges_of(files, member), *expected, "{label}");
     }

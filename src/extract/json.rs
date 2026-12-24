@@ -483,6 +483,12 @@ fn ref_to_json(r: &RefRecord) -> Json {
     if r.unqualified_call {
         fields.push(("unqualifiedCall", Json::Bool(true)));
     }
+    if r.unqualified_read {
+        fields.push(("unqualifiedRead", Json::Bool(true)));
+    }
+    if r.read_as_qualifier {
+        fields.push(("readAsQualifier", Json::Bool(true)));
+    }
     Json::Obj(fields)
 }
 

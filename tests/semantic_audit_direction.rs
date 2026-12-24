@@ -136,8 +136,8 @@ fn audit_scores_the_direction_fixture_against_the_committed_oracle_snapshot() {
         // a base declaring Stamp AND explicitly implements an interface's Stamp:
         // the explicit implementation is no member of the class itself, so the
         // call reaches the base's public Stamp.
-        assert_eq!(v["tiers"]["precise"]["edges"], 64, "{stdout}");
-        assert_eq!(v["tiers"]["precise"]["tp"], 63, "{stdout}");
+        assert_eq!(v["tiers"]["precise"]["edges"], 70, "{stdout}");
+        assert_eq!(v["tiers"]["precise"]["tp"], 69, "{stdout}");
         assert_eq!(v["tiers"]["precise"]["fp"], 1, "{stdout}");
         assert!(
             v["tiers"]["ext"].is_null() && v["tiers"]["guess"].is_null(),

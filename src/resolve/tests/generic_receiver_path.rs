@@ -269,15 +269,21 @@ fn generic_receiver_path_ac_2_field_and_property_fallbacks_bind_the_namespace_wa
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             site_edges(&g, "App/Host.Sibling.cs"),
-            vec![("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))],
+            vec![
+                ("App.Host", line_of(SIBLING_READING, "_box.Render()")),
+                ("App.Widgets.Box", line_of(SIBLING_READING, "_box.Render()"))
+            ],
             "a field read from a partial sibling file binds the namespace walk"
         );
         assert_eq!(
             site_edges(&g, "App/Derived.cs"),
-            vec![(
-                "App.Widgets.Box",
-                line_of(DERIVED_READING, "Current.Render()")
-            )],
+            vec![
+                ("App.Base", line_of(DERIVED_READING, "Current.Render()")),
+                (
+                    "App.Widgets.Box",
+                    line_of(DERIVED_READING, "Current.Render()")
+                )
+            ],
             "a property declared on a base class and read from a derived one binds it too"
         );
     })
@@ -421,7 +427,7 @@ fn generic_receiver_path_ac_3_the_written_count_gates_the_arity_less_fallback() 
             assert_eq!(
                 edges_with_file(&g, "App/Shapes.Reading.cs")
                     .into_iter()
-                    .map(|(to, to_file, line)| (to, to_file, line))
+                    .filter(|(to, ..)| *to != "App.Shapes")
                     .collect::<Vec<_>>(),
                 [
                     "_one.Render()",

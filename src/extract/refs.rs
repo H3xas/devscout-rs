@@ -447,6 +447,8 @@ pub(super) fn push_ref(
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: Some(at),
     });
 }
@@ -492,6 +494,8 @@ pub(super) fn push_ctor_param_ref(
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at,
     });
 }
@@ -662,6 +666,8 @@ pub(super) fn push_member_ref(
         arg_types: None,
         type_parameter: None,
         unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: Some(at),
     });
 }

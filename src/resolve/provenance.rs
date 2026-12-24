@@ -27,6 +27,8 @@ pub(super) enum Step {
     /// A call written without a receiver, answered from the enclosing types
     /// and their bases.
     OwnMemberCall,
+    /// A field or property read without a receiver, answered the same way.
+    OwnMemberRead,
     /// A qualifier that resolved as a type, binding the def that declares
     /// the member.
     QualifierMember,
@@ -50,6 +52,7 @@ impl Step {
         match self {
             Step::BaseMember => "base-member",
             Step::OwnMemberCall => "own-member-call",
+            Step::OwnMemberRead => "own-member-read",
             Step::QualifierMember => "qualifier-member",
             Step::QualifierType => "qualifier-type",
             Step::TypedReceiver => "typed-receiver",
