@@ -232,3 +232,4 @@ Dated result documents, one file per run, never edited in place:
 | [2026-12-21-release-0.11.0.md](results/2026-12-21-release-0.11.0.md) | The 0.11.0 release tree, with preregistered default and enriched audits, bus-hop reach and the scripted scorecard against 0.9.0 |
 | [2026-12-20-agent-outcome-0.11.0.md](results/2026-12-20-agent-outcome-0.11.0.md) | Sealed index and none agent runs on four MassTransit tickets, with blind grades and the dated amendments |
 | [2026-12-24-release-0.11.1.md](results/2026-12-24-release-0.11.1.md) | The 0.11.1 release tree: preregistered default and enriched audits, names without a receiver, 216 recorded calls, the registered tasks, and cost against 0.10.0 and 0.11.0 |
+| [2026-12-24-release-0.11.1-first-run.md](results/2026-12-24-release-0.11.1-first-run.md) | The first run of the 0.11.1 release tree, replaced by the run above because the code changed |
