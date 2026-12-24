@@ -91,7 +91,9 @@ initializer, a condition, a returned value and similar places. The target of an 
 operand of `++` and `--`, a deconstruction target, and a `ref` or `out` argument are not reads. An
 attribute argument, the operand of `nameof`, a name that is itself the source or a key of
 a `join` clause (`join y in _rows`), and a constant in a pattern other than a relational one
-(`> Max`) give no edge either. A read also gives no edge when:
+(`> Max`) give no edge either. Nor does the start of a path in a pattern: in `{ Chains.Count: > 0 }`
+the member is one of the matched value, and in `e is Events.Placed` C# takes a type first. A read
+also gives no edge when:
 
 - a local, a parameter, a local function, a type parameter of the member or of an enclosing type,
   or an event of the type carries the name, or an accessor binds it (`value`, but not in `get`, and `field`);
@@ -102,7 +104,13 @@ a `join` clause (`join y in _rows`), and a constant in a pattern other than a re
   counts by its element type. When the index has no type recorded for the field or
   property itself, as for a predefined type such as `string`, any indexed type of that name is
   enough;
+- the name stands before a `.` and a `using` alias of the file has it;
 - two base interfaces declare it.
+
+Neither a call nor a read gives an edge when the parser could not read a part of the member that
+holds it, because the names that the member binds are then not known. The grammar has neither the
+C# 14 assignment `a?.B = c` nor `extension` blocks. Where one of them hides the end of a member, the
+rest of the type gives no edge either.
 
 Neither a call nor a read gives an edge to a farther type when:
 

@@ -121,6 +121,33 @@ fn own_member_reads_ac_7_a_name_that_is_no_value_records_nothing() {
         "void Go() { Use(X: 1); }",
         "void Go() { X: goto X; }",
         "void Go() { switch (b) { case X: break; } }",
+        "void Go() { var a = b is { X.Length: > 0 }; }",
+        "void Go() { var a = b is { X.Y.Length: > 0 } c; }",
+        "void Go() { var a = b is not { A: 1, X.Length: > 0 }; }",
+        "void Go() { var a = b is { A: { X.Length: 1 } }; }",
+        "object Go() => b switch { { X.Length: 1 } => 1, _ => 0 };",
+        "void Go() { var a = b is X.Y; }",
+        "void Go() { var a = b is not X.Y; }",
+        "void Go() { var a = b is X.Y or X.Z; }",
+        "void Go() { var a = b is X.Y.Z; }",
+        "void Go() { var a = b is X.Box<Item>; }",
+        "void Go() { var a = b is X.Box<Item> c; }",
+        "void Go() { var a = b is Box<X.Y> c && d; }",
+        "void Go() { var a = b is X.Y && c; }",
+        "void Go() { var a = b is X.Y == c; }",
+        "void Go() { var a = b is X && c; }",
+        "void Go() { var a = b is X && c.D?.E == 1; }",
+        "void Go() { var a = b is X.Y && c.D?.E == 1; }",
+        "void Go() { a.Use(new D<X, (int A, int B)> { [c.E] = (1, 2) }); }",
+        "object Go() => Use(() => (I<X, a>)new D<X, a>(c));",
+        "object Go() => Arg.Is<I<X<(O o, E e)>>>(l => l.D);",
+        "object Go() => Arg.Is<X<(O o, E e)>>(l => l.D);",
+        "void Go() { var a = b is (X) || c && d; }",
+        "void Go() { switch (b) { case X.Y: break; } }",
+        "object Go() => b switch { X.Y => 1, _ => 0 };",
+        "object Go() => b switch { (X.Y, _) => 1, _ => 0 };",
+        "object Go() => b switch { { A: X.Y } => 1, _ => 0 };",
+        "void Go() { foreach (X.Box<Item> a in b) {} }",
         "void Go() { var a = b.X; }",
         "void Go() { var a = b?.X; }",
         "void Go() { var a = new { X = 1 }; }",
@@ -163,6 +190,25 @@ fn own_member_reads_ac_7_a_nearer_binding_records_nothing() {
         "void Go() { void X() {} Use(X); }",
         "Func<int, int> _a = X => X;",
         "Func<int, int> _a = b => { foreach (var X in b) Use(X); return 0; };",
+        "C(params int[] X) { this.X = X; }",
+        "C(int a, params int[] X) : this(X.Length) {}",
+        "void Go(params int[] X) { Use(X, X.Length); }",
+        "void Go([Mark] params ReadOnlySpan<int> X) { Use(X); }",
+        "int this[params int[] X] => X.Length;",
+        "void Go() { void Run(params int[] X) { Use(X); } }",
+        "Func<int[], int> _a = (params int[] X) => X.Length;",
+        "void Go() { if (b is N.Box<Item> X) Use(X); }",
+        "void Go() { if (b is N.Box<Item> X && X.Ok) {} }",
+        "void Go() { if (b is not N.Box<Item> X) return; Use(X); }",
+        "void Go() { switch (b) { case N.Box<Item> X: Use(X); break; } }",
+        "object Go() => b switch { N.Box<Item> X => X, _ => 1 };",
+        "object Go() => b switch { { A: N.Box<Item> X } => X, _ => 1 };",
+        "object Go() => b switch { (N.Box<Item> X, _) => X, _ => 1 };",
+        "void Go() { foreach (ref Box<Item> X in b) Use(X); }",
+        "void Go() { if (b is not var (X, c)) return; Use(X); }",
+        "void Go() { if (b is { } and var (c, (X, _))) Use(X); }",
+        "void Go() { foreach ((var a, var (X, c)) in b) Use(X); }",
+        "object Go() => (b.A is List<List<(string N, object V)>> X ? Use(X) : c);",
         "event Action X; void Go() { Use(X); }",
         "event Action E { add { var X = value; Use(X); } remove {} }",
     ] {
@@ -170,6 +216,7 @@ fn own_member_reads_ac_7_a_nearer_binding_records_nothing() {
     }
     assert!(reads("class C(int X) { int Go() => X; }").is_empty());
     assert!(reads("record C(int X) { int Go() => X; }").is_empty());
+    assert!(reads("class C(params int[] X) { int Go() => X; }").is_empty());
     assert_eq!(count_of("void Go() { Use(T); }", "T"), 0);
 }
 
@@ -181,6 +228,56 @@ fn own_member_reads_ac_7_an_accessor_binds_value_and_field() {
     assert_eq!(count_of("int Go() => value;", "value"), 1);
     assert_eq!(count_of("int A { get => field; }", "field"), 0);
     assert_eq!(count_of("int Go() => field;", "field"), 1);
+}
+
+// The grammar gives a member with an error the wrong bounds and names.
+#[test]
+fn own_member_reads_ac_7_a_member_the_grammar_cannot_read_records_nothing() {
+    for body in [
+        "int A { set { a = X; b?.D = X; } }",
+        "int A { set { a = value; b?.D = value; } }",
+        "void Go() { b?.D = 1; Use(X); }",
+        "void Go(int X) { b?.D = 1; var c = X; }",
+        "void Go(int X) { b?.D = 1; int c = X; if (c > X) Use(X); }",
+        "void Go() { if (b is [.., { P: var X }]) Use(X); }",
+        "void Go() { var with = X; Use(with); }",
+    ] {
+        for name in ["X", "value", "with"] {
+            assert_eq!(count_of(body, name), 0, "{body}");
+        }
+    }
+    assert_eq!(count_of("void Go() { b?.D = 1; } int A => X;", "X"), 0);
+    for source in [
+        "static class C { extension(Foo X) { public int N => X.D; public void M() { X.Go(); } } }",
+        "static class C { extension<T>(Box<T> X) { public bool N => X.D; int M() { return X; } } }",
+        "static class C { extension(Foo X) { int N => 1; int P => 2; } static int B() => X.D; }",
+    ] {
+        assert!(
+            !reads(source).iter().any(|r| r.starts_with('X')),
+            "{source}"
+        );
+    }
+    assert_eq!(count_of("int A => X; void Go() { b?.D = 1; }", "X"), 1);
+}
+
+#[test]
+fn own_member_reads_ac_7_a_using_alias_before_a_dot_records_nothing() {
+    assert_eq!(
+        reads("using X = N.Y; class C { Y X; Y Z; int Go() => X.Make(Z.Make(), X); }"),
+        vec!["Z.", "X"]
+    );
+}
+
+#[test]
+fn own_member_reads_ac_7_a_name_that_may_be_a_type_argument_is_marked() {
+    assert_eq!(
+        reads("class C { object A() => Use(() => (I<a, X>)new D<a, X>(c)); }"),
+        vec!["X.", "c"]
+    );
+    assert_eq!(
+        reads("class C { object A() => Use(new D<(int B, int), E<X>>(c)); }"),
+        vec!["c"]
+    );
 }
 
 #[test]
@@ -195,6 +292,25 @@ fn own_member_reads_ac_7_a_name_before_a_dot_is_marked_as_a_qualifier() {
 fn own_member_reads_ac_7_a_name_bound_in_a_sibling_scope_does_not_withhold() {
     for (body, expected) in [
         ("int Go(object o) => o switch { int X => X, _ => X };", 1),
+        ("void Go() { void Run(params int[] X) {} Use(X); }", 1),
+        ("void Go() { Use((params int[] X) => 1, X); }", 1),
+        ("void Go() { foreach (Box<Item> X in X) {} }", 1),
+        ("bool Go(object o) => o is A.B && X.Length > 0;", 1),
+        ("bool Go(object o) => o is A && X;", 1),
+        ("bool Go(object o) => o is A && X?.B == 1;", 1),
+        ("bool Go(object o) => o is A && X?.B == X;", 2),
+        ("bool Go() => a < X && X > b;", 2),
+        ("object Go() => new D<(int A, int B)>(X.Length);", 1),
+        ("bool Go(object o) => o is { A.B: 1 } && X.Length > 0;", 1),
+        (
+            "bool Go(object o) => o is A.Box<Item> b && X.Length > 0;",
+            1,
+        ),
+        (
+            "object Go(object o) => o switch { A.B when X.Ok => X, _ => 1 };",
+            2,
+        ),
+        ("bool Go(object o) => X.Length is > 0 && X is { A: 1 };", 2),
         ("object Go() => (from X in X select X, X);", 2),
         ("object Go() => from a in b from X in X select X;", 1),
         ("object Go() => from a in b let X = X select X;", 1),

@@ -6,9 +6,8 @@ use tree_sitter::Node;
 
 use super::argument_types::stamp_arg_types;
 use super::lambda_shape::stamp_lambda_arg_shape;
-use super::member_scope::{
-    misparsed_generic_variable, misparsed_var_pattern_names, query_binding_names,
-};
+use super::member_scope::{argument_identifiers, misparsed_generic_variable, query_binding_names};
+use super::own_member_reads::in_member_code;
 use super::point::Point;
 use super::qualifiers::{member_name_text, Scope, MEMBER_SCOPE_NODES};
 use super::refs::{invocation_lambda_arg_arity, push_member_ref};
@@ -23,13 +22,13 @@ use super::types::Extraction;
 // the lookup leave the type for the types around it. A name the file binds to
 // something other than a method of a type records nothing, because C# finds
 // the nearer binding first. `nameof(…)` is an operator, not a call.
-pub(super) fn record_own_member_call(
-    callee: Node,
+pub(super) fn record_own_member_call<'a>(
+    callee: Node<'a>,
     arg_count: usize,
     ns: &str,
     type_stack: &[String],
     src: &[u8],
-    scope: &Scope,
+    scope: &Scope<'a>,
     out: &mut Extraction,
 ) {
     let Some(owner) = type_stack.last() else {
@@ -38,7 +37,12 @@ pub(super) fn record_own_member_call(
     let Some(member) = member_name_text(Some(callee), src).filter(|m| !m.is_empty()) else {
         return;
     };
-    if member == "nameof" || scope.binds_call_name(&member, callee.start_byte(), src) {
+    if member == "nameof"
+        || scope.binds_call_name(&member, callee.start_byte(), src)
+        || scope.is_misread(callee, src)
+        || (["value", "field"].contains(&member.as_str())
+            && !in_member_code(&scope.path_in_type(callee), &member, src))
+    {
         return;
     }
     push_member_ref(
@@ -71,6 +75,8 @@ pub(super) fn record_own_member_call(
 pub(super) struct BoundNames<'a> {
     root: Option<Node<'a>>,
     names: OnceCell<Names>,
+    /// Where the first member starts whose end the parser missed.
+    torn_from: OnceCell<usize>,
 }
 
 type Span = (usize, usize);
@@ -128,6 +134,7 @@ impl<'a> BoundNames<'a> {
         BoundNames {
             root,
             names: OnceCell::new(),
+            torn_from: OnceCell::new(),
         }
     }
 
@@ -140,6 +147,22 @@ impl<'a> BoundNames<'a> {
                 .filter(|n| n.id() != node.id())
         };
         std::iter::successors(self.root, next).collect()
+    }
+
+    /// Whether the parser failed so that the names bound at `node` are not
+    /// known. `member` is the member of the type that holds it, if it has a
+    /// scope of its own.
+    pub(super) fn is_misread(&self, node: Node<'a>, member: Option<Node>, src: &[u8]) -> bool {
+        let at = node.start_byte();
+        let Some(root) = self.root.filter(|root| root.byte_range().contains(&at)) else {
+            return true;
+        };
+        root.has_error()
+            && (at >= *self.torn_from.get_or_init(|| torn_from(root, src))
+                || member.map_or_else(
+                    || self.path_to(node).get(2).is_none_or(Node::has_error),
+                    |member| member.has_error(),
+                ))
     }
 
     pub(super) fn is_field(&self, name: &str, src: &[u8]) -> bool {
@@ -163,6 +186,27 @@ impl<'a> BoundNames<'a> {
                 .map_or_else(Names::default, |root| bound_in(root, src))
         })
     }
+}
+
+// The grammar has no `a?.B = c` and no `extension` block. It can end the member
+// or the head of the type there and read the rest as members of the type.
+fn torn_from(root: Node, src: &[u8]) -> usize {
+    let is_torn = |part: &Node| {
+        part.has_error()
+            && match part.kind() {
+                "ERROR" | "field_declaration" => true,
+                "constructor_declaration" => bound_names(*part, src) == ["extension"],
+                _ => false,
+            }
+    };
+    let first_in = |parent: Node| {
+        let mut cursor = parent.walk();
+        let found = parent.children(&mut cursor).find(is_torn);
+        found.map(|part| part.start_byte())
+    };
+    first_in(root)
+        .or_else(|| root.child_by_field_name("body").and_then(first_in))
+        .unwrap_or(usize::MAX)
 }
 
 // A construct whose end is the end of every name declared directly in it.
@@ -247,6 +291,11 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
             bound_names(node, src),
             innermost(&|kind| FUNCTION_SCOPES.contains(&kind)),
         ),
+        // A `params` parameter has no node: its name is a field of the list.
+        "parameter_list" | "bracketed_parameter_list" => (
+            bound_names(node, src),
+            innermost(&|kind| FUNCTION_SCOPES.contains(&kind)),
+        ),
         "implicit_parameter" => (
             vec![text(node, src)],
             innermost(&|kind| FUNCTION_SCOPES.contains(&kind)),
@@ -284,8 +333,14 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
             bound_names(node, src),
             innermost(&|kind| NAME_SCOPES.contains(&kind)),
         ),
+        // `is A.B<T> x` read as comparisons. The variable of a `foreach` has its
+        // own range above.
+        "binary_expression" if !is_loop_variable(node, open) => (
+            misparsed_pattern_variable(node, src).into_iter().collect(),
+            innermost(&|kind| NAME_SCOPES.contains(&kind)),
+        ),
         "invocation_expression" => (
-            misparsed_var_pattern_names(node, src),
+            deconstructed_names(node, src),
             innermost(&|kind| NAME_SCOPES.contains(&kind)),
         ),
         _ => return,
@@ -293,6 +348,41 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
     for name in found {
         names.bind(&name, range);
     }
+}
+
+// The grammar reads `A.B<T> x` in a pattern as `(A.B < T) > x`, and the end of
+// `A<B<(int, int)>> x` as `(int, int) >> x`.
+fn misparsed_pattern_variable(node: Node, src: &[u8]) -> Option<String> {
+    let name = node
+        .child_by_field_name("right")
+        .filter(|right| right.kind() == "identifier")?;
+    let closes_a_tuple = node.child_by_field_name("left")?.kind() == "tuple_expression"
+        && node
+            .child_by_field_name("operator")
+            .is_some_and(|op| op.kind().starts_with('>'));
+    if closes_a_tuple {
+        return Some(text(name, src));
+    }
+    misparsed_generic_variable(node, src)
+}
+
+// The names of `var (x, y)` inside a pattern or a tuple, which the grammar
+// reads as a call of whatever stands in front of the parenthesis.
+fn deconstructed_names(call: Node, src: &[u8]) -> Vec<String> {
+    let after_var = call
+        .child_by_field_name("function")
+        .is_some_and(|f| text(f, src).split_whitespace().last() == Some("var"));
+    match call.child_by_field_name("arguments") {
+        Some(arguments) if after_var => argument_identifiers(arguments, src),
+        _ => Vec::new(),
+    }
+}
+
+fn is_loop_variable(node: Node, open: &[(usize, Node)]) -> bool {
+    open.last().is_some_and(|(_, scope)| {
+        scope.kind() == "foreach_statement"
+            && scope.child_by_field_name("left").map(|left| left.id()) == Some(node.id())
+    })
 }
 
 fn span(node: Node) -> Span {

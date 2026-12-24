@@ -73,6 +73,60 @@ fn own_member_reads_ac_7_an_unproven_owner_gives_no_edge() {
     crate::test_process::run_test(None, || {
         assert_edges(&[
             (
+                "path in a property pattern",
+                &[("A.cs", "namespace N; class Graph { Group[] Chains; bool Go(Group g) => g is not { Chains.Count: > 0 }; } class Group { public Row[] Chains; }")],
+                "Chains",
+                &[],
+            ),
+            (
+                "type in a pattern",
+                &[("A.cs", "namespace N; class C { Row Events; bool Go(object e) => e is Events.Placed && e != null; }")],
+                "Events",
+                &[],
+            ),
+            (
+                "type before a condition",
+                &[("A.cs", "namespace N; class C { Row Placed; bool Go(object e) => e is Placed && e != null; }")],
+                "Placed",
+                &[],
+            ),
+            (
+                "params parameter of a constructor",
+                &[("A.cs", "namespace N; class C { int[] items; C(params int[] items) { this.items2 = items; } }")],
+                "items",
+                &[],
+            ),
+            (
+                "params parameter of a lambda",
+                &[("A.cs", "namespace N; class C { int[] items; void Go() { Use((params int[] items) => items.Length); } }")],
+                "items",
+                &[],
+            ),
+            (
+                "variable of a generic pattern",
+                &[("A.cs", "namespace N; class C { int[] items; void Go(object o) { if (o is Q.Box<Row> items) Use(items); } }")],
+                "items",
+                &[],
+            ),
+            (
+                "variables of a negated deconstruction",
+                &[("A.cs", "namespace N; class C { int[] items; void Go(object o) { if (o is not var (items, n)) return; Use(items); } }")],
+                "items",
+                &[],
+            ),
+            (
+                "type named by a using alias",
+                &[("A.cs", "using Kind = N.RealKind; namespace N { class C { RealKind Kind; int Go() => Kind.Make(); } class RealKind { public static int Make() => 1; } }")],
+                "Kind",
+                &[],
+            ),
+            (
+                "member the parser cannot read",
+                &[("A.cs", "namespace N; class C { int[] items; void Go(C c) { c?.items = null; Use(items); } }")],
+                "items",
+                &[],
+            ),
+            (
                 "qualifier named like its type",
                 &[("A.cs", "namespace N; class C { Status Status { get; } object Go() => Status.Active; } enum Status { Active }")],
                 "Status",

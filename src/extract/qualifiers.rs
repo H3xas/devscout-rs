@@ -193,6 +193,10 @@ impl<'a> Scope<'a> {
         self.type_names.path_to(node)
     }
 
+    pub(super) fn is_misread(&self, node: Node<'a>, src: &[u8]) -> bool {
+        self.type_names.is_misread(node, self.node, src)
+    }
+
     // The receiver fact of the enclosing type itself, whose own type
     // parameters are wildcards at every site inside it.
     pub(super) fn enclosing_type_fact(&self, type_name: &str) -> Fact {

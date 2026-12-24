@@ -78,6 +78,9 @@ fn own_member_calls_ac_2_a_name_bound_in_the_member_records_nothing() {
         "void Go() { Find(out var Step); Step(); }",
         "void Go() { foreach (var Step in All) Step(); }",
         "void Go() { void Run(Action Step) { Step(); } }",
+        "void Go() { if (o is N.Box<Item> Step) Step(); }",
+        "void Go() { if (o is not var (Step, n)) return; Step(); }",
+        "void Go() { a?.B = 1; Step(); }",
     ] {
         let found = names(&format!("class C {{ {body} }}"));
         assert!(!found.contains(&"Step".to_string()), "{body}: {found:?}");
@@ -92,6 +95,8 @@ fn own_member_calls_ac_2_a_delegate_member_or_nameof_records_nothing() {
         "class C { event Action Step { add {} remove {} } void Go() { Step(); } }",
         "class C(Action Step) { void Go() { Step(); } }",
         "class C { void Step() {} string Go() => nameof(Step); }",
+        "class C { Action A { set { value(); } } }",
+        "class C { event Action A { add { value(); } remove {} } }",
         "Step();",
     ] {
         assert_eq!(names(source), Vec::<String>::new(), "{source}");

@@ -324,7 +324,7 @@ pub(super) fn misparsed_var_pattern_names(node: Node, src: &[u8]) -> Vec<String>
     }
 }
 
-fn argument_identifiers(list: Node, src: &[u8]) -> Vec<String> {
+pub(super) fn argument_identifiers(list: Node, src: &[u8]) -> Vec<String> {
     let mut names = Vec::new();
     for arg in named_children(list) {
         for c in named_children(arg) {
