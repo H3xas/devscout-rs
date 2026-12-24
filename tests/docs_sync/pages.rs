@@ -361,6 +361,8 @@ When several types declare a member, `refs Member` and `read Member` choose by r
 - If two or more of them have one, the answer lists those types as candidates, with exit code 1.
 - If none has one, the answer lists all of them, with exit code 1.
 
+An `implements` or `overrides` row for the member counts like a use here. devscout records one when a dependency-injection registration names the interface and the implementing type. If only one type has a row and it is of this kind, the answer is for that type, with exit code 3.
+
 A use inside the type itself counts, also one without a receiver, such as `Find(id)` in the class that declares `Find`. So the name of an interface member that other files call becomes ambiguous when the implementing class calls its own member of that name. `impact` and `tests` do not look at uses: they list the candidates whenever several types declare the member.
 
 Two forms get to the callers from a candidate list:
