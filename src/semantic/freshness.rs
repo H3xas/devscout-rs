@@ -28,6 +28,7 @@
 // (both usually live in a `.props`/`.targets` import), so one mechanism
 // serves both named triggers, with the reason naming which import moved.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use sha1::{Digest, Sha1};
@@ -130,12 +131,14 @@ fn check_imports(root: &Path, imports: &[ImportRef]) -> Option<String> {
 /// `admitted_dirty` defaults to `true` when the artifact does not say,
 /// because an unstated dirty flag cannot be trusted to mean clean. `imports`
 /// is every compilation's own `ImportRef` list, flattened -- see this
-/// module's own header comment.
+/// module's own header comment. `unchanged` holds the status hits whose bytes
+/// are proven to be those of the admitted head, with their digests.
 pub fn evaluate(
     root: &Path,
     admitted_head_sha: Option<&str>,
     admitted_dirty: bool,
     imports: &[ImportRef],
+    unchanged: &BTreeMap<String, String>,
 ) -> Freshness {
     if admitted_dirty {
         return Freshness::Stale {
@@ -147,12 +150,15 @@ pub fn evaluate(
             reason: "source-snapshot-missing".to_string(),
         };
     };
-    if crate::freshness::status::is_working_tree_dirty(root, &[".".to_string()]) {
+    let current_head = manifest::git_head(root);
+    if current_head.is_some()
+        && crate::freshness::status::is_working_tree_dirty(root, &[".".to_string()], unchanged)
+    {
         return Freshness::Stale {
             reason: "working-tree-dirty".to_string(),
         };
     }
-    match manifest::git_head(root) {
+    match current_head {
         Some(current) if current == admitted_head => {}
         Some(_) => {
             return Freshness::Stale {
@@ -174,6 +180,10 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn evaluate(root: &Path, head: Option<&str>, dirty: bool, imports: &[ImportRef]) -> Freshness {
+        super::evaluate(root, head, dirty, imports, &BTreeMap::new())
+    }
 
     fn scratch_repo(label: &str) -> crate::test_process::TestPath {
         let dir = crate::test_process::fresh_dir(&format!("scout-semantic-freshness-{label}"));

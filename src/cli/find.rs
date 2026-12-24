@@ -8,6 +8,7 @@ use std::time::Instant;
 use crate::content_key::ContentKeys;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
+use crate::index_coverage::{IndexCoverage, Subject};
 use crate::manifest;
 use crate::printable::{inline, source_line};
 use crate::query;
@@ -16,6 +17,7 @@ use crate::usage::FIND_USAGE;
 use super::answer::finish_query;
 use super::missing_index;
 use super::root::require_repo;
+use super::sections::SectionAnswer;
 use super::session::{self, begin_validation};
 
 // Output caps: an uncapped find can dump the whole near-match pool (measured
@@ -126,6 +128,8 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
         };
     match manifest::find_in(manifest, query_str, &inbound_counts) {
         Ok(r) => {
+            let coverage = manifest.map(IndexCoverage::from_manifest);
+            let coverage = coverage.unwrap_or_default();
             if !r.hits.is_empty() {
                 keys.set_all_current(session::all_current(&root));
             }
@@ -140,7 +144,7 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
                 changed,
             );
             session::settle(&root, &cache);
-            finish_query(&root, "find", query_str, start, false, answer)
+            finish_query(&root, "find", query_str, start, false, &coverage, answer)
         }
         Err(e) => (EXIT_FAILURE, format!("error: {e}")),
     }
@@ -159,13 +163,15 @@ fn find_result_out(
     trailer: Option<String>,
     r: manifest::FindResult,
     mut changed: impl FnMut(&str) -> bool,
-) -> (i32, String, query::Outcome, usize) {
+) -> SectionAnswer {
     if r.hits.is_empty() && decl_lines.is_empty() {
         let out = format!(
             "no matches for \"{}\" (run 'devscout map' if manifest is missing)",
             inline(query_str)
         );
-        return (EXIT_NO_RESULT, out, query::Outcome::FallbackAdvised, 0);
+        let outcome = query::Outcome::FallbackAdvised;
+        return SectionAnswer::new(EXIT_NO_RESULT, out, outcome, 0, Vec::new())
+            .with_subject(Subject::Unresolved);
     }
     let cap = if r.fallback {
         FIND_FALLBACK_CAP
@@ -208,10 +214,11 @@ fn find_result_out(
     if let Some(line) = trailer {
         lines.push(line);
     }
-    (
+    SectionAnswer::new(
         EXIT_OK,
         lines.join("\n"),
         query::Outcome::Hit,
         candidate_count,
+        Vec::new(),
     )
 }

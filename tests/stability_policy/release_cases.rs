@@ -229,7 +229,17 @@ fn release_asset_policy_ac_4_workflow_inventory() {
   extra:
     needs: release-preflight
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Require passed CI for the exact commit
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_CI_WAIVER: ${{ vars.RELEASE_CI_WAIVER }}
+        run: bash tools/require-passed-ci.sh
       - shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -759,4 +769,62 @@ fn release_asset_policy_ac_3_duplicates_name_candidate_rows() {
         errors.contains("duplicate") && errors.matches("stability.md Stable row").count() == 2,
         "missing duplicate row locations: {errors}"
     );
+}
+
+#[test]
+fn release_ci_ac_6_each_release_job_requires_passed_ci_first() {
+    let (workflow, policy) = real();
+    coverage(&workflow, &policy).unwrap();
+    let marker = "      - name: Require passed CI for the exact commit\n";
+    let run = "        run: bash tools/require-passed-ci.sh\n";
+    for job in ["build-release", "sbom", "crates-io"] {
+        let start = workflow.find(&format!("  {job}:\n")).unwrap();
+        // The same edit in this job alone; the other jobs keep their check.
+        let edited = |from: &str, to: &str| {
+            let (before, body) = workflow.split_at(start);
+            assert!(body.contains(from), "{job}: {from}");
+            format!("{before}{}", body.replacen(from, to, 1))
+        };
+        let check = {
+            let body = &workflow[start..];
+            let from = body.find(marker).unwrap();
+            let to = body[from..].find(run).unwrap() + run.len();
+            &body[from..from + to]
+        };
+        for (from, to, reason) in [
+            (check, "", ""),
+            (
+                marker,
+                "      - run: echo first\n      - name: Require passed CI for the exact commit\n",
+                "",
+            ),
+            (
+                run,
+                "        run: bash tools/require-passed-ci.sh || true\n",
+                "run must be",
+            ),
+            (
+                run,
+                "        run: bash tools/require-passed-ci.sh\n        continue-on-error: true\n",
+                "unsupported key continue-on-error",
+            ),
+            (
+                run,
+                "        run: bash tools/require-passed-ci.sh\n        if: github.run_attempt == 1\n",
+                "unsupported key if",
+            ),
+            (
+                "      actions: read\n",
+                "      actions: write\n",
+                "actions must be read",
+            ),
+            (
+                "${{ vars.RELEASE_CI_WAIVER }}",
+                "${{ inputs.waiver }}",
+                "RELEASE_CI_WAIVER must be",
+            ),
+        ] {
+            refused(&edited(from, to), &policy, reason);
+        }
+    }
 }

@@ -17,7 +17,8 @@
 //!   bracketing the artifacts the answer came from, inside three caps;
 //! - [`crate::freshness::status`] owns the one `git status` reader both sides call;
 //! - `crate::freshness::status_index` owns that reader's private index copy;
-//! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index.
+//! - [`crate::freshness::relevance`] owns which paths a change to can invalidate an index;
+//! - `crate::freshness::unchanged` owns which status hits are no change.
 //!
 //! The stderr lines live here, next to the states they describe, so a reader
 //! can compare the human wording with the machine word in one place.
@@ -27,12 +28,14 @@ pub mod record;
 pub mod relevance;
 pub mod status;
 mod status_index;
+mod unchanged;
 pub mod validate;
 
 use std::path::Path;
 
 pub use record::{DigestTable, Record, RecordState};
 pub use status::StatusError;
+pub(crate) use unchanged::{still_unchanged, unchanged};
 
 /// The query-time freshness state of an indexed root. Scoped to one root at
 /// the moment it is computed; carries no cross-query identity of its own.

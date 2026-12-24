@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
+use crate::index_coverage::Subject;
 use crate::query;
 use crate::render;
 use crate::usage::TESTS_USAGE;
@@ -80,7 +81,7 @@ pub(crate) fn cmd_tests(cwd: &Path, args: &[String]) -> (i32, String) {
         (_, result) => tests_answer(&index, q, json, compact, result, &mut cache),
     };
     session::settle(&root, &cache);
-    finish_query(&root, "tests", q, start, json, answer.into_tuple())
+    finish_query(&root, "tests", q, start, json, &index.coverage, answer)
 }
 
 // One `--pick` candidate's `tests` answer: the candidate's own result, which
@@ -111,6 +112,7 @@ fn tests_answer(
         query::TestsResult::NotFound => {
             let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
+                .with_subject(Subject::Unresolved)
         }
         query::TestsResult::Ambiguous(ids) => {
             let count = ids.len();
@@ -135,7 +137,9 @@ fn tests_answer(
             } else {
                 with_next_trailer(render::render_tests_text(&model), &next)
             };
+            let declared = model.def_files.first().map(String::as_str);
             SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
+                .with_subject(Subject::of(count, declared))
         }
     }
 }

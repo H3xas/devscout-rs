@@ -18,7 +18,7 @@ use super::root::require_repo;
 // enrichment rollback flag `--no-semantic` before anything else runs; the
 // remaining tokens are the scope dirs, passed straight through to
 // `mapcmd::map_repo`. This function's only job is the CLI glue: `require_repo`,
-// flag stripping, and printing `MapReport::summary_line()` plus, when the run
+// flag stripping, and printing `MapReport::text()` plus, when the run
 // recorded one, the lane line (`LaneStats::line`). `MapOptions::from_env()`
 // decides the fragment-reuse mode (mapcmd.rs's own module header): content-hash
 // reuse is keyed on content, always.
@@ -40,13 +40,18 @@ pub(crate) fn cmd_map(cwd: &Path, args: &[String]) -> (i32, String) {
         no_semantic,
         ..mapcmd::MapOptions::from_env()
     };
-    match mapcmd::map_repo(&root, &dirs, opts) {
+    let mapped = mapcmd::map_repo(&root, &dirs, opts);
+    let unused = crate::git_command::unused_settings();
+    if mapped.is_ok() && !unused.is_empty() {
+        eprintln!(
+            "devscout map: Git ran without these settings of the repository: {}",
+            unused.join(", ")
+        );
+    }
+    match mapped {
         Ok(report) => match &report.lane {
-            Some(lane) => (
-                EXIT_OK,
-                format!("{}\n{}", report.summary_line(), lane.line()),
-            ),
-            None => (EXIT_OK, report.summary_line()),
+            Some(lane) => (EXIT_OK, format!("{}\n{}", report.text(), lane.line())),
+            None => (EXIT_OK, report.text()),
         },
         Err(e) => (EXIT_FAILURE, format!("error: {e}")),
     }

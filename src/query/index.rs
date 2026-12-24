@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::content_key::ContentKeys;
 use crate::graph;
+use crate::index_coverage::IndexCoverage;
 use crate::manifest;
 
 use super::bus;
@@ -145,6 +146,8 @@ pub struct GraphIndex<'g> {
     /// The content key of every mapped file, from the same manifest read. An
     /// answer's [`super::LineCache`] compares the bytes it reads with them.
     pub(crate) content_keys: Arc<ContentKeys>,
+    /// What the last `map` left out, from the same manifest read.
+    pub(crate) coverage: IndexCoverage,
 }
 
 impl<'g> GraphIndex<'g> {
@@ -304,6 +307,9 @@ pub(crate) fn load_graph_index_from<'g>(
             .map(|(file, refs)| (file, refs.len()))
             .collect(),
         content_keys: Arc::new(manifest.map(ContentKeys::from_manifest).unwrap_or_default()),
+        coverage: manifest
+            .map(IndexCoverage::from_manifest)
+            .unwrap_or_default(),
     }
 }
 

@@ -154,6 +154,7 @@ fn location(tree: &Tree, case: &str) -> crate::test_process::TestPath {
         "nested_attr" => tree.root.join("sub/.gitattributes"),
         "info_attr" => tree.root.join(".git/info/attributes"),
         "global_attr" => tree.xdg.join("git/attributes"),
+        "filter_cfg" => tree.xdg.join("git/config"),
         _ => tree.root.join(".git/config"),
     }
 }
@@ -162,12 +163,24 @@ fn matrix(case: &str, control: bool) {
     let tree = Tree::new(case);
     if case == "filter_cfg" {
         write(&tree.root, ".gitattributes", "* filter=up\n");
-        git(&tree.root, &["config", "filter.up.clean", "cat"]);
+        // The user's own file: a filter of the repository itself never runs.
+        let config = location(&tree, case);
+        let config = config.to_str().unwrap();
+        git(
+            &tree.root,
+            &["config", "--file", config, "filter.up.clean", "cat"],
+        );
         git(&tree.root, &["add", ".gitattributes"]);
         git(&tree.root, &["commit", "-q", "-m", "filter"]);
         touch_ago(
             &tree.root,
-            &["f.txt", "sub/g.txt", ".gitattributes", ".git/config"],
+            &[
+                "f.txt",
+                "sub/g.txt",
+                ".gitattributes",
+                ".git/config",
+                config,
+            ],
             40,
         );
     }
@@ -176,7 +189,11 @@ fn matrix(case: &str, control: bool) {
     let original = fs::read(&path).ok();
     match case {
         "filter_cfg" => {
-            git(&tree.root, &["config", "filter.up.clean", "tr a-z A-Z"]);
+            let file = path.to_str().unwrap();
+            git(
+                &tree.root,
+                &["config", "--file", file, "filter.up.clean", "tr a-z A-Z"],
+            );
         }
         "autocrlf" => {
             git(&tree.root, &["config", "core.autocrlf", "input"]);
@@ -196,7 +213,11 @@ fn matrix(case: &str, control: bool) {
     if control {
         touch(
             &tree.root,
-            &[path.strip_prefix(&tree.root).unwrap().to_str().unwrap()],
+            &[path
+                .strip_prefix(&tree.root)
+                .unwrap_or(&path)
+                .to_str()
+                .unwrap()],
         );
         tree.agrees(&[], Some(Source::Captured));
         tree.agrees(&[], Some(Source::Pair));

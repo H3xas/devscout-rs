@@ -41,7 +41,7 @@ Every name above is a literal, and every one of them comes from a named constant
 | `fragments-v65.json` | generation 65 in the name |
 | `queries.jsonl` | 1 |
 
-The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema.
+The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema. Its optional last key `coverage` holds what the last `map` saw and did not read: counts by file type, and the files nested too deeply; it is absent when there is nothing to state.
 
 ## Source path identities
 

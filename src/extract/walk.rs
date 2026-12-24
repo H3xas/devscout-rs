@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use super::argument_types::stamp_arg_types;
 use super::bus::{array_message_bases, nested_base_type_args, publish_fact};
 use super::bus_vocab::{handler_registration_fact, property_message_args};
+use super::depth::{self, TooDeep};
 use super::lambda_shape::stamp_lambda_arg_shape;
 use super::point::Point;
 use super::qualifiers::{
@@ -37,6 +38,7 @@ fn walk_list<'a>(
     src: &[u8],
     out: &mut Extraction,
     scope: &Scope<'a>,
+    root: Node<'a>,
 ) {
     for node in nodes {
         if node.kind() == "file_scoped_namespace_declaration" {
@@ -51,7 +53,7 @@ fn walk_list<'a>(
             };
             continue;
         }
-        walk(node, &ns, type_stack, src, out, scope);
+        walk(node, &ns, type_stack, src, out, scope, root);
     }
 }
 
@@ -110,6 +112,7 @@ fn walk<'a>(
     src: &[u8],
     out: &mut Extraction,
     scope: &Scope<'a>,
+    root: Node<'a>,
 ) {
     // Entering a member declaration installs a fresh (lazily built)
     // local/param table over the enclosing type's field table, for this
@@ -132,7 +135,15 @@ fn walk<'a>(
             } else {
                 format!("{ns}.{name}")
             };
-            walk_list(named_children(node), new_ns, type_stack, src, out, scope);
+            walk_list(
+                named_children(node),
+                new_ns,
+                type_stack,
+                src,
+                out,
+                scope,
+                root,
+            );
         }
         "using_directive" => {
             record_using(node, ns, src, &mut out.usings, &mut out.refs);
@@ -157,7 +168,7 @@ fn walk<'a>(
                 &mut out.names,
                 &type_params,
             );
-            record_base_list(node, ns, type_stack, src, &mut out.refs);
+            record_base_list(node, ns, type_stack, src, &mut out.refs, root);
             // The nested sibling of `base_generic_args` (see bus.rs), set on
             // the def `record_type_def` just pushed: a base's inner
             // type-argument descriptor needs the same base_list walk
@@ -188,6 +199,7 @@ fn walk<'a>(
                 src,
                 out,
                 &type_scope,
+                root,
             );
         }
         "enum_declaration" => {
@@ -223,6 +235,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -231,6 +244,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "field_declaration" => {
@@ -244,6 +258,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -252,6 +267,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "property_declaration" => {
@@ -262,6 +278,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -270,6 +287,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "parameter" => {
@@ -280,6 +298,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -288,6 +307,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         // One 'ctor-param' fact per constructor parameter,
@@ -332,6 +352,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         // `Method(out SomeEnum x)` / `obj is SomeEnum x` inline-declaration
@@ -347,6 +368,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -355,6 +377,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "method_declaration" => {
@@ -365,6 +388,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -373,6 +397,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "object_creation_expression" => {
@@ -383,6 +408,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -391,6 +417,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "typeof_expression" => {
@@ -401,6 +428,7 @@ fn walk<'a>(
                 type_stack,
                 src,
                 &mut out.refs,
+                root,
             );
             walk_list(
                 named_children(node),
@@ -409,6 +437,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         // Covers every position a member access can appear in -- cast-to-int
@@ -523,6 +552,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         // A callee written without a receiver: `M(…)` or `M<T>(…)`. It names
@@ -539,6 +569,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         // `a?.B` / `a?.B(...)` -- a conditional-access window emits the
@@ -599,11 +630,20 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         "type_argument_list" => {
             for arg in named_children(node) {
-                record_single_type(Some(arg), "uses-type", ns, type_stack, src, &mut out.refs);
+                record_single_type(
+                    Some(arg),
+                    "uses-type",
+                    ns,
+                    type_stack,
+                    src,
+                    &mut out.refs,
+                    root,
+                );
             }
             walk_list(
                 named_children(node),
@@ -612,6 +652,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
         _ => {
@@ -622,6 +663,7 @@ fn walk<'a>(
                 src,
                 out,
                 scope,
+                root,
             );
         }
     }
@@ -636,10 +678,20 @@ fn walk<'a>(
 ///
 /// The source is first stripped of inactive conditional-compilation arms,
 /// so only the arm that would actually compile is indexed.
+///
+/// # Panics
+///
+/// When the syntax tree is deeper than the passes accept. `map` skips such a
+/// file instead.
 pub fn extract(source: &str) -> Extraction {
+    try_extract(source).unwrap_or_else(|too_deep| panic!("C# source is {too_deep}"))
+}
+
+/// [`extract`], or a refusal before the first recursive pass.
+pub(crate) fn try_extract(source: &str) -> Result<Extraction, TooDeep> {
     let mut parser = new_parser();
     // At most one arm of every `#if` group reaches the parser (see `preproc`).
-    let source = crate::preproc::strip_inactive(source);
+    let source = crate::preproc::try_strip(source, &[])?;
     let source = source.as_ref();
     let units = crate::parse::utf16_units(source);
     let utf16 = crate::parse::utf16_bytes(&units);
@@ -647,6 +699,7 @@ pub fn extract(source: &str) -> Extraction {
         .parse_utf16_le(&units, None)
         .expect("parse returned no tree");
     let root = tree.root_node();
+    depth::check(root)?;
     let src = &utf16[..];
 
     let purpose_parts: Vec<SegmentParts> = namespace_level_types(root)
@@ -672,10 +725,11 @@ pub fn extract(source: &str) -> Extraction {
         src,
         &mut out,
         &Scope::root(),
+        root,
     );
 
     out.purpose = format_segments(purpose_parts);
     out.transport = crate::transport::sites(source, root, src);
 
-    out
+    Ok(out)
 }

@@ -49,6 +49,7 @@ mod argument_types;
 mod bus;
 mod bus_vocab;
 mod delegate_args;
+pub(crate) mod depth;
 mod dump;
 mod explicit_overloads;
 mod json;
@@ -113,6 +114,7 @@ pub use types::{
     INTERPOLATED_ARG_DESCRIPTOR, INTERPOLATED_HANDLER_MARK,
 };
 pub use walk::extract;
+pub(crate) use walk::try_extract;
 
 #[cfg(test)]
 mod tests;

@@ -39,10 +39,12 @@ pub mod export;
 pub mod extract;
 /// Query-time index-freshness state for a programmatic (`--json`) consumer.
 pub mod freshness;
+mod git_command;
 /// Persisted graph and fragment data structures.
 pub mod graph;
 /// Agent-hook input processing.
 pub mod hookio;
+mod index_coverage;
 mod index_store;
 /// Repository initialization commands.
 pub mod initcmd;

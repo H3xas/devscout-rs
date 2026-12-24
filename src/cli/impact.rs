@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
+use crate::index_coverage::Subject;
 use crate::query;
 use crate::render;
 use crate::usage::IMPACT_USAGE;
@@ -227,7 +228,7 @@ pub(crate) fn cmd_impact(cwd: &Path, args: &[String]) -> (i32, String) {
         (_, result) => impact_answer(&index, &root, q, result, flags, &mut cache),
     };
     session::settle(&root, &cache);
-    finish_query(&root, "impact", q, start, json, answer.into_tuple())
+    finish_query(&root, "impact", q, start, json, &index.coverage, answer)
 }
 
 /// One `--pick` candidate's `impact` answer.
@@ -281,6 +282,7 @@ fn impact_answer(
                 ),
             );
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
+                .with_subject(Subject::Unresolved)
         }
         query::ImpactResult::Ambiguous { ids, .. } => {
             let count = ids.len();
@@ -346,7 +348,9 @@ fn resolved_out(
     let imported_count = imported.as_ref().map_or(0, |(s, _)| s.rows.len());
     let count = model.rows.len() + imported_count;
     if count == 0 {
+        let seed = model.seed_files.first().map(String::as_str);
         SectionAnswer::new(EXIT_NO_RESULT, out, query::Outcome::ZeroHit, 0, next)
+            .with_subject(Subject::of(0, seed))
     } else {
         SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
     }

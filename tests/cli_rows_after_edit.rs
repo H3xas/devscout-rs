@@ -204,6 +204,20 @@ fn rows_after_edit_ac_3_without_git() {
     })
 }
 
+// The name of this filter cannot be restated for Git, so no `status` runs.
+#[test]
+fn rows_after_edit_ac_3_without_a_git_status() {
+    crate::test_process::run_test(None, || {
+        let fx = mapped("rows-no-status");
+        fixture::git(&fx.root, &["config", "filter.a=b.clean", "run"]);
+        insert_above(&fx, CALLER);
+        let answer = json_of(&answer(&fx, &["refs", "Service.Run", "--json"], 0));
+        assert_eq!(answer["freshness"]["reason"], "git-unavailable");
+        let row = &answer["members"][0]["inbound"]["uses-member"]["rows"][0];
+        assert_eq!(row["stale"], true, "{answer}");
+    })
+}
+
 #[test]
 fn rows_after_edit_ac_4_type_rows_find_and_read() {
     crate::test_process::run_test(None, || {
@@ -503,6 +517,63 @@ fn rows_after_edit_ac_3_a_batch_line_states_the_freshness_of_a_single_call() {
             }
             states.dedup();
             assert!(states.len() > 1, "{args:?}: the steps change the state");
+            batch.finish();
+        }
+    })
+}
+
+// The marks compare bytes and the freshness starts from `git status`. Both have
+// to say the same about a file that only one of them could judge differently: a
+// folder that the walk skips unless it is named, a file that a content filter
+// converts, and a link in place of the file.
+#[cfg(unix)]
+#[test]
+fn rows_after_edit_ac_4_marks_and_freshness_agree() {
+    crate::test_process::run_test(None, || {
+        for case in ["named folder", "filter", "link"] {
+            let fx = Fixture::empty("edit-agree");
+            let folder = if case == "named folder" {
+                "src/bin"
+            } else {
+                "src"
+            };
+            for (rel, body) in FILES {
+                fx.write(&rel.replacen("src", folder, 1), body);
+            }
+            if case == "filter" {
+                let clean = "cat > /dev/null; echo pointer";
+                fixture::git(&fx.root, &["config", "filter.x.clean", clean]);
+                fx.write(".gitattributes", "*.cs filter=x\n");
+            }
+            fx.commit_all("init");
+            let mapped = fx.run(&["init", "--no-hooks", folder]);
+            assert!(mapped.status.success(), "{mapped:?}");
+
+            let caller = format!("{folder}/Caller.cs");
+            let text = fx.read(&caller);
+            let seed = ["refs", "Service.Run", "--json"];
+            let mut batch = RunningBatch::start(&fx);
+            for changed in [false, true] {
+                match (case, changed) {
+                    ("link", true) => {
+                        fx.remove(&caller);
+                        fx.write(".git/copy", &text);
+                        let copy = fx.root.join(".git/copy");
+                        std::os::unix::fs::symlink(copy, fx.root.join(&caller)).unwrap();
+                    }
+                    (_, true) => insert_above(&fx, &caller),
+                    // The same bytes with a new time.
+                    (_, false) => fx.write(&caller, &text),
+                }
+                let single = answer(&fx, &seed, 0);
+                let record = batch.ask(&seed);
+                assert_eq!(record["stdout"], single, "{case}, changed: {changed}");
+                let json = json_of(&single);
+                let state = if changed { "stale" } else { "fresh" };
+                assert_eq!(json["freshness"]["state"], state, "{case}: {json}");
+                let marked = single.contains("\"stale\":true");
+                assert_eq!(marked, changed, "{case}: {json}");
+            }
             batch.finish();
         }
     })

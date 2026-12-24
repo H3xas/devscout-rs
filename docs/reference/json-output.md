@@ -530,7 +530,8 @@ it and reports that path's stronger `why` instead (`impact`'s `busOnly` row key 
 ## `freshness`
 
 `refs`, `read`, `impact` and `tests` (`find` has no `--json` shape) append a top-level `freshness`
-object as their true last key, always after `outcome`. `occurrenceIndex` is a *row* key nested
+object after `outcome`. Only the optional [`indexCoverage`](#indexcoverage) can follow it.
+`occurrenceIndex` is a *row* key nested
 inside `inbound`/`outbound` several levels down, never a top-level sibling of `freshness` -- the
 two never share an adjacency to describe. `freshness` is always present under `--json`, on every
 outcome, not only a resolved hit: it is a property of the index at query time, not of the specific
@@ -550,7 +551,7 @@ query.
 | --- | --- |
 | `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
 | `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
-| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
+| `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed, could not run without the [programs of the repository](../limitations.md), or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
 | `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. Also a nested repository or submodule that the index of the outer repository answered; run `devscout init` in the nested folder to give it its own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
@@ -582,8 +583,8 @@ any individual row is trustworthy.
 A row of an inbound or outbound table on `refs`/`read` carries `"stale": true` when its file was
 edited or deleted since the map. `line` is then the recorded line, and `source` is absent. The key
 is the row's last key and is absent from a row of an unchanged file. It compares the file with the
-content that `map` recorded, so it also works in a folder without Git, where `freshness` is
-`unknown`.
+content that `map` recorded, so it also works where `freshness` is `unknown`, for example in a
+folder without Git or when Git cannot run without the programs of the repository.
 
 A declaring site in `sites` carries the same key after `line` when its file changed. A candidate of
 an `ambiguous` answer carries it last, on `refs`, `read`, `impact` and `tests`, and so does the
@@ -597,6 +598,30 @@ the line number. A `def:` line, a candidate row and a file row of `find` end wit
 
 This key is additive under the forward-compatibility rule above, and `schema_version` does not
 move.
+
+## `indexCoverage`
+
+`refs`, `read`, `impact` and `tests` append `indexCoverage` after `freshness` when the last `map`
+left something out. It states facts of the index, so it is present on every outcome, also beside
+rows, and absent when there is nothing to state.
+
+```json
+"indexCoverage": {
+  "scope": ["src"],
+  "unreadFiles": { ".cshtml": 12, ".vb": 3 }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `scope` | The mapped folders, when the last `map` did not cover the whole root. A caller outside them is not in the answer. |
+| `unreadFiles` | File type to count: files that can call C# code and that `map` does not read. |
+| `skippedFiles` | C# files that `map` skipped because they are nested too deeply, at most 20 paths. |
+| `skippedFileCount` | How many files were skipped in all. Present with `skippedFiles`. |
+
+Each key is present only when it is not empty. The text formats print the same facts as one line,
+`index coverage: …`, before the `next:` line; see [the command reference](cli.md#output-formats).
+The key changes no exit code and no `outcome`.
 
 ## `occurrenceIndex`
 

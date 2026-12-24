@@ -12,6 +12,7 @@
 // from.
 
 use crate::exit::{EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
+use crate::index_coverage::Subject;
 use crate::query;
 
 use super::answer::{marked_row, member_candidate_object, type_candidate_object};
@@ -30,6 +31,7 @@ pub(crate) struct SectionAnswer {
     pub(crate) count: usize,
     pub(crate) next: Vec<Vec<String>>,
     pub(crate) reference_coverage_partial: bool,
+    pub(crate) subject: Subject,
 }
 
 impl SectionAnswer {
@@ -47,18 +49,19 @@ impl SectionAnswer {
             count,
             next,
             reference_coverage_partial: false,
+            subject: Subject::Rows,
         }
+    }
+
+    /// What the answer found, for the note on what the index leaves out.
+    pub(crate) fn with_subject(mut self, subject: Subject) -> Self {
+        self.subject = subject;
+        self
     }
 
     pub(crate) fn with_reference_coverage(mut self, partial: bool) -> Self {
         self.reference_coverage_partial = partial;
         self
-    }
-
-    /// The four facts `finish_query` takes, so a narrowed answer and a base
-    /// answer reach it through one shape.
-    pub(crate) fn into_tuple(self) -> (i32, String, query::Outcome, usize) {
-        (self.code, self.out, self.outcome, self.count)
     }
 }
 
@@ -214,8 +217,15 @@ where
     } else {
         out
     };
+    // One empty section is enough for the note, which the wrapper states once.
+    let subject = answers
+        .iter()
+        .map(|a| a.subject)
+        .find(|subject| *subject != Subject::Rows)
+        .unwrap_or(Subject::Rows);
     SectionAnswer::new(code, out, outcome, count, next)
         .with_reference_coverage(answers.iter().any(|a| a.reference_coverage_partial))
+        .with_subject(subject)
 }
 
 // The section bodies, each under its own label line and separated by one

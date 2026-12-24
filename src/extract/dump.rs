@@ -3,10 +3,11 @@ use std::process;
 
 use crate::exit::EXIT_FAILURE;
 
+use super::depth::on_large_stack;
 use super::json::{extraction_to_json, ts_extraction_to_json};
 use super::ts_fragment::extract_ts_file;
 use super::ts_fragment_types::TsFragment;
-use super::walk::extract;
+use super::walk::try_extract;
 
 // ---------------------------------------------------------------------------
 // `extract-dump` subcommand -- canonical JSON for one file.
@@ -35,6 +36,13 @@ pub fn run_extract_dump(path: &str) {
         }
         return;
     }
-    let result = extract(&source);
-    println!("{}", extraction_to_json(&result));
+    let refuse = |message: String| -> ! {
+        eprintln!("{}: {message}", crate::printable::inline(path));
+        process::exit(EXIT_FAILURE);
+    };
+    match on_large_stack(|| try_extract(&source)) {
+        Ok(Ok(result)) => println!("{}", extraction_to_json(&result)),
+        Ok(Err(too_deep)) => refuse(too_deep.to_string()),
+        Err(err) => refuse(err.to_string()),
+    }
 }

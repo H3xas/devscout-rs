@@ -655,7 +655,7 @@ fn map_line(root: &Path, no_map: bool) -> (i32, String) {
         return (EXIT_OK, "map: skipped (--no-map)".to_string());
     }
     match mapcmd::map_repo(root, &[], mapcmd::MapOptions::from_env()) {
-        Ok(report) => (EXIT_OK, format!("map: {}", report.summary_line())),
+        Ok(report) => (EXIT_OK, format!("map: {}", report.text())),
         Err(e) => (
             EXIT_FAILURE,
             format!(
