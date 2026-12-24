@@ -327,8 +327,8 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
         )
         .unwrap();
         for (from, to) in [
-            ("fragments-v65.json", "fragments-v60.json"),
-            ("fragments-index-v65.json", "fragments-index-v60.json"),
+            ("fragments-v66.json", "fragments-v60.json"),
+            ("fragments-index-v66.json", "fragments-index-v60.json"),
         ] {
             fs::rename(graph_dir.join(from), graph_dir.join(to)).unwrap();
         }
@@ -338,7 +338,7 @@ fn written_path_separators_ac_17_an_existing_index_takes_the_new_edge() {
         let upgraded = case.graph();
         assert_eq!(edge_to(&upgraded, "src/impl/index.ts").len(), 1);
         assert!(edge_to(&upgraded, "src/foo.ts").is_empty());
-        assert!(graph_dir.join("fragments-v65.json").exists());
+        assert!(graph_dir.join("fragments-v66.json").exists());
         assert!(!graph_dir.join("fragments-v60.json").exists());
         assert!(!graph_dir.join("fragments-index-v60.json").exists());
     })

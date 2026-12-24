@@ -1121,7 +1121,7 @@ lexically bound type parameter, `false` positively identifies an ordinary named 
 null or invalid values are unknown. Only known ordinary uses can support outside-index advice.
 The changed source-content build identity rejects older fragment pairs even with unchanged source
 mtimes: a normal map re-extracts source and rebuilds the graph. A further map can reuse the new
-compatible fragments. Numeric fragment generation remains 65.
+compatible fragments. The numeric fragment generation of this release is 66.
 
 "#,
     );

@@ -7,11 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
+### Added
+
+- C# calls without a receiver (`Save()`) and bare reads of a field, property or constant give a
+  precise edge when the [owner is proven](docs/explanation/resolution.md#names-without-a-receiver).
+  `refs` and `read` show each use; `impact`, `tests` and `find` count only those from other files.
+- A Rust call `self.f(…)` in an `impl` gives the edge that `Self::f(…)` gives. It is a guess when
+  `f` belongs to a trait that is not known to be in scope at the call
+  ([Rust constructs](docs/reference/rust-constructs.md)).
+
 ### Changed
 
-- Git runs without the repository's own monitor, hooks and content filters, and never fetches a
-  missing object. `map` names on stderr each such setting that it left out. The user's own Git
-  configuration still applies.
 - `map` counts the Razor, Web Forms and Visual Basic files that it does not read. An answer without
   a row about a C# symbol, or for an unknown name, repeats the counts, and `--json` answers carry
   them in `indexCoverage`.
@@ -19,11 +27,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `indexCoverage.scope`. `map` says how many source files a narrower scope took out of the index.
 - An edit of an indexed file in a folder that the walk skips, such as `bin`, makes an answer stale
   if that folder was named as a scope. Folders with such a name below it are still skipped.
-- `map` skips a C# file that is nested more than 4,000 levels deep, names it, and indexes the other
-  files.
-- Text output, error messages and the read hook show a control character or a direction mark in a
-  name, a path or a source line as an escape, so each row stays on one line. `--json` keeps the
-  exact value.
 - A text answer from an index that files have moved away from says so in one line on stdout.
 - `find` exits 1 instead of 3 when there is no index or an index of an older version, as `refs` and
   `read` do. Exit 3 still means that the search ran and found nothing. A script that treats 3 as
@@ -52,6 +55,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The reverse also occurs: `refs` and `read` can answer for one type and exit 0 where they listed
   candidates, if only that type has a recorded use
   ([Bare member names](docs/reference/cli.md#bare-member-names)).
+- The release workflow builds only a commit whose own CI run passed, or one that the maintainer
+  exempts with a recorded reason ([Releasing](RELEASING.md#releasing-without-passed-ci)).
 
 ### Fixed
 
@@ -68,18 +73,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   3. An empty `impact` is 3, also for a C# type or a Rust item, and an empty `tests` is 0.
 - An empty `refs` or `read` is 0 for a C# type, a C# enum member or a Rust item, and 3 for any other
   C# member. For a TypeScript declaration, an empty `refs` is 3 and an empty `read` is 0.
-
-### Added
-
-- C# calls without a receiver (`Save()`) and bare reads of a field, property or constant give a
-  precise edge when the [owner is proven](docs/explanation/resolution.md#names-without-a-receiver).
-  `refs` and `read` show each use; `impact`, `tests` and `find` count only those from other files.
-- A Rust call `self.f(…)` in an `impl` gives the edge that `Self::f(…)` gives. It is a guess when
-  `f` belongs to a trait that is not known to be in scope at the call
-  ([Rust constructs](docs/reference/rust-constructs.md)).
+- Git runs without the repository's own monitor, hooks and content filters, and never fetches a
+  missing object. `map` names on stderr each such setting that it left out. The user's own Git
+  configuration still applies.
+- `map` skips a C# file that is nested more than 4,000 levels deep, names it, and indexes the other
+  files.
+- Text output, error messages and the read hook show a control character or a direction mark in a
+  name, a path or a source line as an escape, so each row stays on one line. `--json` keeps the
+  exact value.
+- `map` reads a C# file with many nested `new` calls without the slowdown that 0.11.0 had on such
+  files.
 
 ### Upgrade
 
+- The next `map` in each worktree extracts every file again once, at fragment generation 66, and
+  removes the older pair ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
+- Check scripts that read the exit code of `find` or `init`. `find` without a usable index, `init`
+  with a failed map, and `init` without a place for its registry now exit 1, as Changed describes.
 - A script that passes a bare member name to `refs` or `read` must handle both changes. Name the
   type, as in `refs Type.Member`, or add `--pick all` for a section for each candidate
   ([Bare member names](docs/reference/cli.md#bare-member-names)).
@@ -1654,7 +1664,8 @@ C# and TypeScript/JavaScript index.
 
 [0.11.0 benchmark results]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/results/2026-12-21-release-0.11.0.md#final-0110-remeasurement
 [0.11.0 progress card]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/progress/0.11.0.md
-[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/H3xas/devscout-rs/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/H3xas/devscout-rs/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/H3xas/devscout-rs/compare/v0.8.0...v0.9.0
