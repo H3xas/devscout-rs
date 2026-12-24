@@ -14,6 +14,7 @@ use crate::query;
 use crate::usage::FIND_USAGE;
 
 use super::answer::finish_query;
+use super::missing_index;
 use super::root::require_repo;
 use super::session::{self, begin_validation};
 
@@ -50,8 +51,8 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     // The declaration block leads: a caller who named a member wants the site,
     // and the manifest block keeps its own tail line at the bottom where it
     // already sat. `file:line  <source line>` -- two spaces -- degrading to bare
-    // `file:line` when the line cannot be read. A repo with no graph.json (never
-    // mapped, or no graph source in scope) contributes no block at all.
+    // `file:line` when the line cannot be read. An index with no graph.json
+    // contributes no block at all.
     //
     // Tier 1 (a code symbol) and tier 2 (a markup/binding name) are the default
     // pool; tier 3 (a resource key) is demoted to a one-line trailer unless
@@ -61,12 +62,15 @@ pub(crate) fn cmd_find(cwd: &Path, query_str: &str, resources: bool) -> (i32, St
     // non-empty.
     let graph = session::graph(&root);
     let manifest = session::manifest(&root);
+    if let Some(refusal) = missing_index::find_refusal(&root, &manifest, graph.is_some()) {
+        return refusal;
+    }
     let manifest = match &*manifest {
         Ok(read) => read.as_ref(),
         Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
     };
     // One graph read per query: the ranking map folds off the SAME read the
-    // declaration block uses. No graph file (never mapped) reads as an empty
+    // declaration block uses. No graph file reads as an empty
     // map -- every entry ranks at 0 inbound and the manifest answers in its
     // on-disk order, exactly as it did before this existed.
     let inbound_counts = graph

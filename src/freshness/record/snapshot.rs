@@ -52,12 +52,8 @@ pub(crate) fn read_record_file(root: &Path) -> RecordFile {
 pub(crate) fn restore_record(root: &Path, prior: &RecordFile) -> io::Result<()> {
     let path = record_path(root)?;
     match prior {
-        RecordFile::Bytes(bytes) => crate::atomic_file::replace(&path, bytes),
-        RecordFile::Absent => match fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        },
+        RecordFile::Bytes(bytes) => crate::index_store::replace(&path, bytes),
+        RecordFile::Absent => crate::index_store::remove(&path),
         RecordFile::Unreadable => Err(io::Error::other(
             "the prior record could not be read, so it cannot be restored",
         )),

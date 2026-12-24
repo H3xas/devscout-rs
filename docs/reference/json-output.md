@@ -551,7 +551,7 @@ query.
 | `"no-index-state"` | No `index-state.json`, an unreadable or older record, or graph/manifest identities already inconsistent with the publication certificate when the query begins. A missing record stays silent; static uncertifiability asks for a rebuild. |
 | `"digest-table-unavailable"` | The digest table is missing, unreadable/unparseable, of an unsupported format/version, or already belongs to another publication generation. Rebuild with `devscout map`. |
 | `"git-unavailable"` | `git rev-parse HEAD` did not resolve, or the `git status` read failed or produced output this build cannot parse. Also a relevant non-UTF-8 configuration path, which remains outside the supported configuration-input domain. Indexed source paths compare their exact native bytes. |
-| `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. |
+| `"other-worktree"` | The index was published by a different worktree of this repository. Run `devscout map` here to publish this worktree's own index. Also a nested repository or submodule that the index of the outer repository answered; run `devscout init` in the nested folder to give it its own index. |
 | `"validation-budget"` | The change set exceeded one of the validation caps (5,000 `git status` entries, 2,048 candidate paths, or 16 MiB of candidate bytes), so freshness could not be verified inside the budget. |
 | `"index-changed"` | A record/generation or graph/manifest transition was observed during the query, the digest table changed during its strict read, or a `map` is running or was interrupted. |
 

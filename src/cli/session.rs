@@ -95,7 +95,7 @@ fn load_manifest(
     Rc::clone(manifests.entry(root.to_path_buf()).or_insert_with(read))
 }
 
-fn usable(read: &ManifestRead) -> Option<&Value> {
+pub(crate) fn usable(read: &ManifestRead) -> Option<&Value> {
     read.as_ref().ok().and_then(Option::as_ref)
 }
 

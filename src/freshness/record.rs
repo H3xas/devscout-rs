@@ -531,11 +531,7 @@ pub fn write_record(root: &Path, record: &Record) -> io::Result<()> {
 /// finds its record no longer its own).
 pub fn remove_state(root: &Path) -> io::Result<()> {
     for path in [record_path(root)?, digest_path(root)?] {
-        match fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
+        crate::index_store::remove(&path)?;
     }
     Ok(())
 }
@@ -604,11 +600,9 @@ thread_local! {
 // temporary file in the target's own directory, then a rename, so a concurrent
 // reader sees either the old file or the new one and never a partial write.
 fn write_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(dir)?;
     let mut bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
     bytes.push(b'\n');
-    crate::atomic_file::replace(path, &bytes)
+    crate::index_store::replace(path, &bytes)
 }
 
 #[cfg(test)]

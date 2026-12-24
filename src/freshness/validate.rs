@@ -30,7 +30,7 @@ use super::record::{
 };
 use super::relevance;
 use super::status::{git_status_paths, scope_pathspecs, StatusError, STATUS_ENTRY_CAP};
-use super::{index_changed_line, FreshnessState, UnknownReason};
+use super::{index_changed_line, nested_repository_line, FreshnessState, UnknownReason};
 use super::{other_worktree_line, repo_id, stale_line, uncertifiable_line, validation_budget_line};
 
 /// The most candidate paths one validation will hash.
@@ -57,6 +57,8 @@ pub struct Begin {
     // The worktree the query was asked from, by its Git administrative
     // directory. `None` when the invocation directory has no `.git` ancestor.
     asking: Option<String>,
+    // The repository the query was asked from, when `root` only surrounds it.
+    nested: Option<PathBuf>,
     snapshot: RecordState,
     record_identity: Option<ArtifactIdentity>,
     graph_identity: Option<ArtifactIdentity>,
@@ -67,7 +69,9 @@ pub struct Begin {
 /// Snapshots the record and resolves the asking worktree. Does no Git work.
 #[must_use]
 pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
-    let asking = crate::repo::find_repo_root(invocation_dir).and_then(|r| record::owner_of(&r));
+    let repository = crate::repo::find_repo_root(invocation_dir);
+    let asking = repository.as_deref().and_then(record::owner_of);
+    let nested = repository.filter(|r| r != root && r.starts_with(root));
     let record_identity = record::record_path(root)
         .ok()
         .and_then(|p| ArtifactIdentity::of(&p));
@@ -85,6 +89,7 @@ pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
     Begin {
         root: root.to_path_buf(),
         asking,
+        nested,
         snapshot,
         record_identity,
         graph_identity,
@@ -262,14 +267,14 @@ impl Begin {
         // The asking worktree, this root's own worktree and the record's owner
         // must all be the same worktree: any other answer here would certify
         // bytes this worktree never indexed.
-        let root_owner = record::owner_of(root);
-        if root_owner.as_deref() != Some(published.owner.as_str())
-            || self.asking.as_deref() != Some(published.owner.as_str())
-        {
-            return Err(unknown(
-                UnknownReason::OtherWorktree,
-                Some(other_worktree_line(id)),
-            ));
+        let owner = Some(published.owner.as_str());
+        let root_owns = record::owner_of(root).as_deref() == owner;
+        if !root_owns || self.asking.as_deref() != owner {
+            let line = match &self.nested {
+                Some(nested) if root_owns => nested_repository_line(root, nested),
+                _ => other_worktree_line(id),
+            };
+            return Err(unknown(UnknownReason::OtherWorktree, Some(line)));
         }
         Ok(published)
     }

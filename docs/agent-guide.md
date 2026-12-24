@@ -50,7 +50,7 @@ The answer names one of four outcomes:
 - `hit` (exit 0): the seed resolved and the answer holds rows.
 - `zero-hit` (exit 3): the seed resolved but the answer is empty. This is an answer, not a failure.
 - `ambiguous` (exit 1): one name has several candidates and nothing was guessed between them.
-- `fallback-advised` (exit 1): nothing in the graph carries the seed. Go to text search.
+- `fallback-advised` (exit 3): nothing in the graph carries the seed. Go to text search.
 
 The [outcome section](reference/json-output.md#outcome) defines each word, and the
 [exit code reference](reference/exit-codes.md) lists every status a verb returns.

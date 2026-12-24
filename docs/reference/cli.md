@@ -117,6 +117,8 @@ usage: devscout init [scope ...] [--label L] [--no-hooks] [--no-map]
 | `--no-hooks` | Skip the agent-hook install; see [Agent hooks](../guides/agent-hooks.md) |
 | `--no-map` | Register the root without running the first map |
 
+`init` registers the root and installs the hooks before it maps. When only the map fails, it says so and exits 1; use `--no-map` in a script that only registers. Without a home folder and without `SCOUT_REGISTRY` it stops before its first write.
+
 ### map
 
 ```text

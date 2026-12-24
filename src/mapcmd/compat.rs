@@ -77,7 +77,10 @@ pub(super) fn rebuild_scope(
 }
 
 fn registered_scope(root: &Path) -> io::Result<Option<Vec<String>>> {
-    let text = match std::fs::read_to_string(repo::registry_path()) {
+    let Some(path) = repo::registry_location() else {
+        return Ok(None);
+    };
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),

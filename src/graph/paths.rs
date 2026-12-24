@@ -233,9 +233,7 @@ pub(crate) fn remove_superseded_caches(root: &Path) {
 // temporary file in the target's own directory and renames it into place.
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(dir)?;
-    crate::atomic_file::replace(path, bytes)
+    crate::index_store::replace(path, bytes)
 }
 
 pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {

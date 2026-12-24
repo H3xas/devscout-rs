@@ -129,6 +129,19 @@ pub fn other_worktree_line(repo: &str) -> String {
     )
 }
 
+/// The line for a nested repository that has no index of its own, so the
+/// repository around it answered.
+#[must_use]
+pub fn nested_repository_line(outer: &Path, nested: &Path) -> String {
+    let outer = outer.to_string_lossy();
+    let nested = nested.to_string_lossy();
+    let nested = crate::printable::inline(&nested);
+    format!(
+        "devscout: this answer comes from the index of the outer repository {}, not of the nested repository {nested} — run devscout init in {nested} to give it its own index",
+        crate::printable::inline(&outer)
+    )
+}
+
 /// The line for an index that changed under a running query, or one a `map` is
 /// mid-way through writing.
 #[must_use]

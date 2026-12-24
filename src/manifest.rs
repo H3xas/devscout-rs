@@ -374,11 +374,7 @@ pub(crate) fn manifest_json(value: &Value) -> io::Result<String> {
 }
 
 pub(crate) fn write_manifest_json(root: &Path, json: &str) -> io::Result<()> {
-    let path = manifest_path(root)?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    crate::atomic_file::replace(&path, json.as_bytes())
+    crate::index_store::replace(&manifest_path(root)?, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------

@@ -25,6 +25,7 @@ mod external_type_hint;
 mod find;
 mod impact;
 mod import_edges;
+pub(crate) mod missing_index;
 mod read;
 mod refs;
 mod root;

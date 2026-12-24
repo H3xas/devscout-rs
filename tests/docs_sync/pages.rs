@@ -142,7 +142,9 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     EnvRow {
         name: "HOME",
         effect: "Locates the registry, the content database and the agent settings file. On \
-                 Windows, the user profile folder is used when `HOME` is not set.",
+                 Windows, the user profile folder is used when `HOME` is not set. An empty \
+                 `HOME` counts as not set for the registry and the settings file. Without a \
+                 home folder, `init` needs `SCOUT_REGISTRY`, and `map` uses no registry.",
         default_value: DefaultValue::Text("the value the process was started with"),
     },
 ];
@@ -172,7 +174,7 @@ pub const EXIT_CODES: &[ExitRow] = &[
         meaning: "The command completed and answered.",
         produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
                       `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
-                      any `init`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
+                      any `init`, with or without `--no-map`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
                       `export` run that finished its work.",
     },
     ExitRow {
@@ -180,10 +182,13 @@ pub const EXIT_CODES: &[ExitRow] = &[
         value: devscout_rs::exit::EXIT_FAILURE as i64,
         meaning: "The command ran and could not answer: a refusal, an ambiguous seed, an \
                   environment it cannot read.",
-        produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
+        produced_by: "an ambiguous seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; an `at` switch refusal or file refusal; a `batch` \
+                      `map` before it writes; an `init` whose first map failed, after it \
+                      registered the root and installed the hooks, or one that finds no place \
+                      for the registry, before it writes; a query, `find` included, without an \
+                      index that this version can read; an `at` switch refusal or file refusal; a `batch` \
                       switch refusal, or a `batch` stdin that cannot be read; the usage \
                       paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
@@ -206,10 +211,11 @@ pub const EXIT_CODES: &[ExitRow] = &[
     ExitRow {
         constant: "EXIT_NO_RESULT",
         value: devscout_rs::exit::EXIT_NO_RESULT as i64,
-        meaning: "A query resolved but reached nothing: the index was read and the answer is \
-                  empty. Neither success nor failure.",
-        produced_by: "`refs`, `read`, `impact` and `tests`, when the graph was searched and no \
-                      row matched; and `at`, when no declaration holds the line.",
+        meaning: "The search ran and the answer is empty: the index was read, and it holds either \
+                  no row for the name or no such name. Neither success nor failure.",
+        produced_by: "`refs`, `read`, `impact`, `tests` and `find`, when the index was searched \
+                      and no row matched, also for a seed that the graph does not hold; and `at`, \
+                      when no declaration holds the line.",
     },
 ];
 
@@ -472,6 +478,11 @@ pub fn cli_page(help: &str) -> String {
          [Agent hooks](../guides/agent-hooks.md) |\n",
     );
     page.push_str("| `--no-map` | Register the root without running the first map |\n\n");
+    page.push_str(
+        "`init` registers the root and installs the hooks before it maps. When only the map \
+         fails, it says so and exits 1; use `--no-map` in a script that only registers. \
+         Without a home folder and without `SCOUT_REGISTRY` it stops before its first write.\n\n",
+    );
     page.push_str("### map\n\n");
     page.push_str(&usage_block("MAP_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");

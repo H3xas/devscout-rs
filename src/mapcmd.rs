@@ -73,6 +73,7 @@ use rayon::prelude::*;
 use crate::content_key;
 use crate::freshness;
 use crate::graph::{self, GraphFile};
+use crate::index_store::{self, with_map_command};
 use crate::manifest::{self, Value};
 use crate::project;
 use crate::repo;
@@ -361,14 +362,14 @@ fn map_with_extractor(
     // other process sees.
     let store = crate::index_store::IndexStore::resolve(root)?;
     crate::index_store::cleanup::sweep(&store);
-    let mut session = freshness::publish::begin(root)?;
+    let mut session = freshness::publish::begin(root).map_err(with_map_command)?;
 
     // The prior record is read once, just before the marker replaces it, and
     // that one read decides how much of the previous run this one may reuse.
     // The marker lands before the HEAD read, the status read and the walk, so a
     // query, the read hook or `export` running beside any of them sees a map in
     // progress rather than the prior publication.
-    let prior_record = match session.mark_in_progress()? {
+    let prior_record = match session.mark_in_progress().map_err(with_map_command)? {
         freshness::RecordState::Published(record) => Some(*record),
         _ => None,
     };
@@ -376,6 +377,7 @@ fn map_with_extractor(
     manifest::notice_retired_manifests(&store);
 
     map_locked(root, scope, opts, &mut session, prior_record, reparse).map_err(|error| {
+        let error = with_map_command(error);
         if session.artifact_writes_started() {
             return io::Error::new(
                 error.kind(),
@@ -739,11 +741,7 @@ fn map_locked(
         session.write_digests(&digests)?;
     }
     let flag = repo::scout_dir(root).join("refresh-needed");
-    match fs::remove_file(flag) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    index_store::remove(&flag)?;
 
     // Readers can trust the generation only after every artifact write.
     if session.owner().is_some() {

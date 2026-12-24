@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::exit::EXIT_FAILURE;
-use crate::layout;
 use crate::query;
 
 pub(crate) fn current_dir() -> PathBuf {
@@ -103,17 +102,12 @@ pub(crate) fn apply_global_options(
     Ok((cwd, rest))
 }
 
-// The mapped graph the four graph-reading verbs need, or the single refusal all
-// four print when the repo was never mapped -- one `(code, message)` the caller
-// returns unchanged, so those refusals cannot drift apart.
+// The mapped graph the graph-reading verbs need, or the one refusal they all
+// print when there is no graph that this version can read.
 pub(crate) fn require_graph(root: &Path) -> Result<super::session::GraphHandle, (i32, String)> {
     super::session::graph(root).ok_or_else(|| {
-        (
-            EXIT_FAILURE,
-            format!(
-                "no {} for this repo — run `devscout map` on a C# scope first",
-                layout::GRAPH_FILE
-            ),
-        )
+        let manifest = super::session::manifest(root);
+        let message = super::missing_index::message(root, super::session::usable(&manifest));
+        (EXIT_FAILURE, message)
     })
 }
