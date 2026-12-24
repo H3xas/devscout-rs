@@ -199,7 +199,7 @@ impl MapReport {
         format!(
             "mapped {} files under {} (preserved {} agent purposes, downgraded {} changed, {} new, {} removed, {} ast signatures); {graph_note}",
             self.scoped_file_count,
-            self.scope.join(", "),
+            crate::printable::inline(&self.scope.join(", ")),
             self.preserved,
             self.downgraded,
             self.added,

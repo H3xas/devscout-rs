@@ -415,7 +415,7 @@ fn content_dedup(
             store::bump_content_stub(&cdb, session_id, hash, agent_id)?;
             return Ok(Some(format!(
                 "[devscout: identical content already read this session as {} — {lines} lines, sha {}. Full content already in context.]",
-                hit.rel_path,
+                crate::repo_path::human_path(&hit.rel_path),
                 short_sha(hash)
             )));
         }

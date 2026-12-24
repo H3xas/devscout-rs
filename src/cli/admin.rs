@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
 use crate::layout;
 use crate::mapcmd;
+use crate::printable::inline;
 use crate::store;
 use crate::usage::{CLEAR_ALL_USAGE, CLEAR_OLDER_THAN_USAGE, CLEAR_SESSION_USAGE};
 
@@ -66,7 +67,7 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
     };
 
     let mut lines = vec![
-        format!("devscout stats ({}):", root.display()),
+        format!("devscout stats ({}):", crate::printable::path(&root)),
         format!("  files tracked: {}", s.distinct_files),
         format!("  reads deduped (stubs): {}", s.total_stubs),
         format!("  lines saved: {}", s.lines_saved),
@@ -121,7 +122,7 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
         for r in &per_session {
             // Session ids are ASCII (uuid/hash) in every real writer, so a
             // char-based slice of the first 8 is unambiguous.
-            let sid: String = r.session_id.chars().take(8).collect();
+            let sid: String = inline(&r.session_id).chars().take(8).collect();
             lines.push(format!(
                 "    {sid:<8}  files {:>4}  stubs {:>4}  lines saved {:>6}  est tokens {}",
                 r.files,
@@ -140,10 +141,12 @@ pub(crate) fn cmd_stats(cwd: &Path) -> (i32, String) {
         lines.push(String::new());
         lines.push("  top stubbed files:".to_string());
         for r in &top {
-            let sid: String = r.session_id.chars().take(8).collect();
+            let sid: String = inline(&r.session_id).chars().take(8).collect();
             lines.push(format!(
                 "    {}x  {} ({} lines, session {sid})",
-                r.stub_count, r.rel_path, r.lines
+                r.stub_count,
+                crate::repo_path::human_path(&r.rel_path),
+                r.lines
             ));
         }
     }
@@ -251,6 +254,7 @@ pub(crate) fn cmd_clear(cwd: &Path, args: &[String]) -> (i32, String) {
             Ok(v) => v,
             Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
         };
+        let prefix = inline(prefix);
         if matches.is_empty() {
             return (EXIT_OK, format!("no sessions match \"{prefix}\""));
         }
@@ -259,7 +263,7 @@ pub(crate) fn cmd_clear(cwd: &Path, args: &[String]) -> (i32, String) {
                 EXIT_USAGE,
                 format!(
                     "ambiguous session prefix \"{prefix}\": {}",
-                    matches.join(", ")
+                    inline(&matches.join(", "))
                 ),
             );
         }
@@ -268,7 +272,7 @@ pub(crate) fn cmd_clear(cwd: &Path, args: &[String]) -> (i32, String) {
             Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
         };
         let suffix = if deleted == 1 { "" } else { "s" };
-        let session = &matches[0];
+        let session = inline(&matches[0]);
         return (
             EXIT_OK,
             format!("deleted {deleted} row{suffix} for session {session}"),

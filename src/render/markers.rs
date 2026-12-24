@@ -101,7 +101,7 @@ pub(crate) fn source_suffix(source: &str) -> String {
     if source.is_empty() {
         String::new()
     } else {
-        format!("  {source}")
+        format!("  {}", crate::printable::source_line(source))
     }
 }
 

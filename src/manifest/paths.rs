@@ -25,8 +25,12 @@ pub fn has_current_paths(value: &Value) -> bool {
 
 pub(crate) fn read_manifest_for_map(root: &Path) -> io::Result<Option<Value>> {
     let path = manifest_path(root)?;
-    let value = read_manifest_at(&path)
-        .map_err(|_| io::Error::other(format!("cannot validate manifest at {}", path.display())))?;
+    let value = read_manifest_at(&path).map_err(|_| {
+        io::Error::other(format!(
+            "cannot validate manifest at {}",
+            crate::printable::path(&path)
+        ))
+    })?;
     if value.as_ref().is_some_and(|value| {
         value.get("path_encoding").and_then(Value::as_str) == Some(PATH_ENCODING)
             && !has_current_paths(value)

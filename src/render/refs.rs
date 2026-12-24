@@ -1,3 +1,4 @@
+use crate::printable::inline;
 use crate::query;
 
 use super::blocks::{compact_block, ref_kind_block, ref_kind_block_if_any};
@@ -26,7 +27,7 @@ fn refs_head_line(model: &query::RefsModel) -> String {
     format!(
         "{}  ({}){}{}",
         crate::repo_path::human_identifier(&model.id),
-        model.kind,
+        inline(&model.kind),
         count_suffix(label, total, shown),
         possible
     )
@@ -42,7 +43,7 @@ fn member_refs_line(m: &query::MemberRefs) -> String {
     let named = m
         .members
         .iter()
-        .map(|e| format!("{} {}", e.name, e.count))
+        .map(|e| format!("{} {}", inline(&e.name), e.count))
         .collect::<Vec<_>>()
         .join(", ");
     let more = if m.dropped != 0 {
@@ -71,10 +72,10 @@ pub(super) fn bus_hop_line(r: &query::BusHopRow) -> String {
         crate::repo_path::human_path(&r.file),
         r.line,
         r.direction.as_str(),
-        r.message,
+        inline(&r.message),
         crate::repo_path::human_identifier(&r.to),
         crate::repo_path::human_path(&r.to_file),
-        r.evidence,
+        inline(&r.evidence),
         r.message_handlers
     )
 }
@@ -274,7 +275,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                     "{}:{}  imports  -> {}{}",
                     crate::repo_path::human_path(&r.file),
                     r.line,
-                    r.target,
+                    inline(&r.target),
                     source_suffix(&r.source)
                 )
             },
@@ -307,7 +308,7 @@ pub fn render_refs_text(model: &query::RefsModel) -> String {
                 crate::repo_path::human_path(&r.file),
                 r.line,
                 crate::repo_path::human_identifier(&r.origin),
-                r.raw,
+                inline(&r.raw),
                 r.candidate_count
             )
         };
@@ -545,7 +546,7 @@ pub fn render_refs_compact(model: &query::RefsModel) -> String {
         let named = m
             .members
             .iter()
-            .map(|e| format!("{}={}", e.name, e.count))
+            .map(|e| format!("{}={}", inline(&e.name), e.count))
             .collect::<Vec<_>>()
             .join(",");
         let more = if m.dropped != 0 {

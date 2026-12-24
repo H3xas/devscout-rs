@@ -200,16 +200,24 @@ fn read_registry_value() -> Result<manifest::Value, String> {
             manifest::Value::array(vec![]),
         )]));
     }
-    let bytes = fs::read(&path)
-        .map_err(|e| format!("registry at {} is not valid JSON: {e}", path.display()))?;
+    let bytes = fs::read(&path).map_err(|e| {
+        format!(
+            "registry at {} is not valid JSON: {e}",
+            crate::printable::path(&path)
+        )
+    })?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    let value: manifest::Value = serde_json::from_str(&text)
-        .map_err(|e| format!("registry at {} is not valid JSON: {e}", path.display()))?;
+    let value: manifest::Value = serde_json::from_str(&text).map_err(|e| {
+        format!(
+            "registry at {} is not valid JSON: {e}",
+            crate::printable::path(&path)
+        )
+    })?;
     match value.get("roots") {
         Some(manifest::Value::Array(_)) => Ok(value),
         _ => Err(format!(
             "registry at {} has no \"roots\" array",
-            path.display()
+            crate::printable::path(&path)
         )),
     }
 }
@@ -351,8 +359,8 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
                     EXIT_USAGE,
                     format!(
                         "refusing to init {}: it contains git repos ({}).\nA .scout above several repos has no single HEAD, so manifest staleness detection silently stops firing. Run devscout init inside each repo instead.",
-                        root.display(),
-                        nested.join(", "),
+                        crate::printable::path(&root),
+                        crate::printable::inline(&nested.join(", ")),
                     ),
                 );
             }
@@ -364,7 +372,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
     let scope_note = if scope.is_empty() {
         String::new()
     } else {
-        format!(", scope {}", scope.join(", "))
+        format!(", scope {}", crate::printable::inline(&scope.join(", ")))
     };
     let scout_dir = repo::scout_dir(&root);
     let root_abs = root.to_string_lossy().into_owned();
@@ -384,7 +392,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
                     EXIT_FAILURE,
                     format!(
                         "error: unable to resolve git common dir for {}",
-                        git_root.display()
+                        crate::printable::path(git_root)
                     ),
                 )
             }
@@ -402,7 +410,7 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
             EXIT_OK,
             format!(
                 "devscout initialized at {}{scope_note}",
-                scout_dir.display()
+                crate::printable::path(&scout_dir)
             ),
         );
     }
@@ -417,8 +425,8 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
         EXIT_OK,
         format!(
             "devscout initialized at {} (non-git root: {}){scope_note}",
-            scout_dir.display(),
-            root.display()
+            crate::printable::path(&scout_dir),
+            crate::printable::path(&root)
         ),
     )
 }
@@ -514,7 +522,7 @@ fn hooks_line(no_hooks: bool) -> String {
             format!(
                 "hooks: installed ({}); backup {}",
                 added.join(", "),
-                backup.display()
+                crate::printable::path(&backup)
             )
         }
         Ok(HookOutcome::NeedsManualInsert { reason, snippet }) => {
@@ -554,7 +562,7 @@ fn install_hooks() -> Result<HookOutcome, String> {
 fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
     if !path.exists() {
         return Ok(HookOutcome::NeedsManualInsert {
-            reason: format!("no settings file at {}", path.display()),
+            reason: format!("no settings file at {}", crate::printable::path(&path)),
             snippet: hook_snippet(&bin),
         });
     }
@@ -565,7 +573,10 @@ fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
         Ok(v) => v,
         Err(_) => {
             return Ok(HookOutcome::NeedsManualInsert {
-                reason: format!("settings file at {} is not valid JSON", path.display()),
+                reason: format!(
+                    "settings file at {} is not valid JSON",
+                    crate::printable::path(&path)
+                ),
                 snippet: hook_snippet(&bin),
             })
         }
@@ -575,7 +586,7 @@ fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
         return Ok(HookOutcome::NeedsManualInsert {
             reason: format!(
                 "settings file at {} has an unexpected shape",
-                path.display()
+                crate::printable::path(&path)
             ),
             snippet: hook_snippet(&bin),
         });

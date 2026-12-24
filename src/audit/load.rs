@@ -23,7 +23,7 @@ pub fn load(root: &Path, opts: &AuditOptions) -> Result<Inputs, String> {
         format!(
             "{} at {} is not valid JSON: {e}",
             layout::GRAPH_FILE,
-            graph_path.display()
+            crate::printable::path(&graph_path)
         )
     })?;
     let (graph_defs, edges) = parse_graph(&graph_value)?;
@@ -116,14 +116,14 @@ fn discovered_occurrence_shapes(root: &Path) -> HashMap<(String, usize, String),
 /// point at a bad line in a `.jsonl` file.
 fn read_jsonl<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Vec<T>, String> {
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        .map_err(|e| format!("failed to read {}: {e}", crate::printable::path(path)))?;
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        let rec: T =
-            serde_json::from_str(line).map_err(|e| format!("{}:{}: {e}", path.display(), i + 1))?;
+        let rec: T = serde_json::from_str(line)
+            .map_err(|e| format!("{}:{}: {e}", crate::printable::path(path), i + 1))?;
         out.push(rec);
     }
     Ok(out)

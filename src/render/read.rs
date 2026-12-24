@@ -6,7 +6,8 @@ use super::refs::{render_refs_compact, render_refs_text};
 // refs' own order, with the PRIMARY site carrying the recorded span
 // (`file:start-end`) when one is on record. A site without a span fact
 // prints start-only -- an absent end is never rendered as a range. When the
-// model carries a source block it goes under this line, verbatim.
+// model carries a source block it goes under this line, one row per source
+// line.
 fn read_def_line(model: &query::ReadModel) -> String {
     let sites = &model.refs.sites;
     if sites.is_empty() {
@@ -30,7 +31,7 @@ fn read_def_line(model: &query::ReadModel) -> String {
 
 /// Default (non-compact) `read` rendering: the declaration span and its
 ///
-/// verbatim source, then exactly the inbound answer `refs` gives -- same
+/// source with its control codes escaped, then exactly the inbound answer `refs` gives -- same
 /// tables, same cap trailer, same ambiguous section and manifest-gap note.
 pub fn render_read_text(model: &query::ReadModel) -> String {
     let rendered = render_refs_text(&model.refs);
@@ -39,7 +40,8 @@ pub fn render_read_text(model: &query::ReadModel) -> String {
         out[1] = read_def_line(model);
     }
     if let Some(sp) = &model.span {
-        out.splice(2..2, sp.source.split('\n').map(str::to_string));
+        let body = crate::printable::block(&sp.source);
+        out.splice(2..2, body.split('\n').map(str::to_string));
     }
     out.join("\n")
 }

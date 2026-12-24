@@ -294,9 +294,16 @@ pub(crate) fn deserialize_identifier<'de, D: serde::Deserializer<'de>>(
     Ok(id)
 }
 
-/// An explicit byte literal for human output; UTF-8 paths retain their spelling.
+/// A path for one line of text output, with its control characters escaped.
 #[must_use]
 pub(crate) fn human_path(key: &str) -> String {
+    crate::printable::inline(&search_path(key)).into_owned()
+}
+
+/// The path text a search compares with: UTF-8 paths retain their spelling,
+/// other paths are an explicit byte literal.
+#[must_use]
+pub(crate) fn search_path(key: &str) -> String {
     let Ok(path) = RepoPath::from_key(key) else {
         return key.to_string();
     };
@@ -324,11 +331,11 @@ pub(crate) fn human_path(key: &str) -> String {
 pub(crate) fn human_identifier(id: &str) -> String {
     if id.starts_with(TAG) {
         if let Some((file, symbol)) = id.split_once('#') {
-            return format!("{}#{symbol}", human_path(file));
+            return format!("{}#{}", human_path(file), crate::printable::inline(symbol));
         }
         return human_path(id);
     }
-    id.to_string()
+    crate::printable::inline(id).into_owned()
 }
 
 /// Opens an internal directory key, including the explicit repository root.

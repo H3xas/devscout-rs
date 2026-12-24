@@ -23,6 +23,7 @@ mod batch;
 mod coverage;
 mod find;
 mod impact;
+mod printable;
 mod read;
 mod refs;
 

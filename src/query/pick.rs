@@ -44,7 +44,7 @@ pub fn type_candidate_row(id: &str, d: &graph::Def) -> String {
         crate::repo_path::human_identifier(id),
         crate::repo_path::human_path(&d.file),
         d.line,
-        d.kind
+        crate::printable::inline(&d.kind)
     )
 }
 
@@ -53,7 +53,7 @@ pub fn member_candidate_row(c: &MemberCandidate) -> String {
     format!(
         "{}.{}  {}:{}",
         crate::repo_path::human_identifier(&c.owner),
-        c.name,
+        crate::printable::inline(&c.name),
         crate::repo_path::human_path(&c.file),
         c.line
     )

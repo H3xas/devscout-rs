@@ -129,7 +129,12 @@ fn enclosing_method_names_ac_3_computed_form_and_extension_matrix() {
     })
 }
 
+/// `expected` is the decoded name, which `--json` states. A text row shows a
+/// control character of it as an escape.
 fn binary_name(repo: &Repo, source: &str, expected: &str) {
+    let shown = expected
+        .replace("\u{8}\u{c}\n\r\t\u{b}", r"\x08\x0c\n\r\t\x0b")
+        .replace('\0', r"\x00");
     fs::write(repo.root.join("keys.ts"), source).unwrap();
     let json = repo.run(&["at", "keys.ts:1", "--json"], Some("at"));
     assert_eq!(json.status.code(), Some(0), "{json:?}");
@@ -141,7 +146,7 @@ fn binary_name(repo: &Repo, source: &str, expected: &str) {
     expect_rows(
         &repo.at("keys.ts:1"),
         &[&format!(
-            "keys.ts:1-{} method {expected}",
+            "keys.ts:1-{} method {shown}",
             source.lines().count()
         )],
     );

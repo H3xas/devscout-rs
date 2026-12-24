@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT};
 use crate::freshness::FreshnessState;
+use crate::printable::inline;
 use crate::query;
 use crate::query::json::J;
 use crate::suggest;
@@ -155,7 +156,8 @@ pub(crate) fn ambiguous_candidates_out(
         return (EXIT_FAILURE, ambiguous_json(q, candidates));
     }
     let mut out = vec![format!(
-        "ambiguous symbol \"{q}\" — {} candidates:",
+        "ambiguous symbol \"{}\" — {} candidates:",
+        inline(q),
         ordered.len()
     )];
     out.extend(
@@ -182,11 +184,17 @@ pub(crate) fn member_ambiguous_out(
         return (EXIT_FAILURE, ambiguous_json(q, rows));
     }
     let mut out = vec![format!(
-        "ambiguous member \"{q}\" — {} candidates:",
+        "ambiguous member \"{}\" — {} candidates:",
+        inline(q),
         candidates.len()
     )];
     out.extend(candidates.iter().map(query::member_candidate_row));
     (EXIT_FAILURE, out.join("\n"))
+}
+
+/// The text answer for a seed that names nothing in the graph.
+pub(crate) fn no_symbol_text(q: &str) -> String {
+    format!("no symbol matches \"{}\"", inline(q))
 }
 
 // Renders a fully-unresolved query (`NotFound` on every one of `refs`/`read`/

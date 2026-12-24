@@ -7,6 +7,7 @@ use std::time::Instant;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::graph;
 use crate::manifest;
+use crate::printable::{inline, source_line};
 use crate::query;
 use crate::usage::FIND_USAGE;
 
@@ -139,8 +140,10 @@ fn find_result_out(
     r: manifest::FindResult,
 ) -> (i32, String, query::Outcome, usize) {
     if r.hits.is_empty() && decl_lines.is_empty() {
-        let out =
-            format!("no matches for \"{query_str}\" (run 'devscout map' if manifest is missing)");
+        let out = format!(
+            "no matches for \"{}\" (run 'devscout map' if manifest is missing)",
+            inline(query_str)
+        );
         return (EXIT_NO_RESULT, out, query::Outcome::FallbackAdvised, 0);
     }
     let cap = if r.fallback {
@@ -167,7 +170,7 @@ fn find_result_out(
     lines.extend(r.hits.iter().take(cap).map(|h| {
         // An absent purpose renders as the literal text "undefined" -- not
         // an empty string. See manifest.rs's `FindHit::purpose` doc comment.
-        let purpose = h.purpose.as_deref().unwrap_or("undefined");
+        let purpose = source_line(h.purpose.as_deref().unwrap_or("undefined"));
         let agent = if h.source == "agent" { " [agent]" } else { "" };
         let line = decl_line_by_file.get(&h.path).copied().unwrap_or(1);
         format!(

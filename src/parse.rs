@@ -114,7 +114,7 @@ pub fn parse_csharp(units: &[u16]) -> Option<tree_sitter::Tree> {
 /// Parses the C# file at `path` and prints its syntax tree.
 pub fn run_parse(path: &str) {
     let source = fs::read_to_string(path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
+        eprintln!("failed to read {}: {err}", crate::printable::inline(path));
         process::exit(EXIT_FAILURE);
     });
 
@@ -221,7 +221,7 @@ pub struct SpanRecord {
 /// Collects declaration spans from the C# file at `path` and prints them as JSON.
 pub fn run_spans(path: &str) {
     let source = fs::read_to_string(path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
+        eprintln!("failed to read {}: {err}", crate::printable::inline(path));
         process::exit(EXIT_FAILURE);
     });
     let records = collect_spans(&source);

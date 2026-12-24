@@ -89,6 +89,7 @@ pub(crate) fn apply_global_options(
         };
         let next = crate::repo::resolve_from(&cwd, Path::new(dir));
         if !next.is_dir() {
+            let dir = crate::printable::inline(dir);
             return Err(format!("cannot change to '{dir}': no such directory"));
         }
         cwd = next;

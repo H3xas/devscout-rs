@@ -31,6 +31,7 @@ fn parse_out(args: &[String]) -> Result<Option<String>, i32> {
     while index < args.len() {
         let arg = args[index].as_str();
         if arg != "--out" {
+            let arg = crate::printable::inline(arg);
             return Err(usage_error(&format!("unexpected argument `{arg}`")));
         }
         if out.is_some() {

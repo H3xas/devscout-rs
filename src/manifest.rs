@@ -262,13 +262,17 @@ impl fmt::Display for ManifestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ManifestError::Io { path, detail } => {
-                write!(f, "failed to read manifest at {}: {detail}", path.display())
+                write!(
+                    f,
+                    "failed to read manifest at {}: {detail}",
+                    crate::printable::path(path)
+                )
             }
             ManifestError::InvalidJson { path, detail } => {
                 write!(
                     f,
                     "manifest at {} is not valid JSON: {detail}",
-                    path.display()
+                    crate::printable::path(path)
                 )
             }
         }
@@ -527,7 +531,7 @@ pub fn find_in_manifest_detailed(
             let (purpose, source) = effective_purpose(path, e);
             let hay = format!(
                 "{} {}",
-                crate::repo_path::human_path(path),
+                crate::repo_path::search_path(path),
                 purpose.unwrap_or("")
             )
             .to_lowercase();

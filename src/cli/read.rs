@@ -12,7 +12,7 @@ use crate::usage::READ_USAGE;
 
 use super::answer::{
     ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
-    with_next_trailer, ZERO_HIT_READ,
+    no_symbol_text, with_next_trailer, ZERO_HIT_READ,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::refs::{member_models_out, refs_model_row_count};
@@ -121,7 +121,7 @@ fn read_answer(
 ) -> SectionAnswer {
     match result {
         query::ReadResult::NotFound => {
-            let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
         }
         query::ReadResult::Ambiguous(ids) => {

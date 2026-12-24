@@ -527,12 +527,17 @@ impl fmt::Display for RegistryError {
             RegistryError::NotValidJson { path, detail } => {
                 write!(
                     f,
-                    "registry at {} is not valid JSON: {detail}",
-                    path.display()
+                    "registry at {} is not valid JSON: {}",
+                    crate::printable::path(path),
+                    crate::printable::inline(detail)
                 )
             }
             RegistryError::NoRootsArray { path } => {
-                write!(f, "registry at {} has no \"roots\" array", path.display())
+                write!(
+                    f,
+                    "registry at {} has no \"roots\" array",
+                    crate::printable::path(path)
+                )
             }
         }
     }

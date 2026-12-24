@@ -3,9 +3,11 @@
 // status; a `batch` line puts the same capture in its record. Both go through
 // this one function, so a batch answer cannot drift from the single call.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK};
+use crate::printable::block;
 use crate::usage;
 
 use super::answer::{
@@ -62,7 +64,31 @@ pub(crate) fn is_query_call(argv: &[String]) -> bool {
 
 /// Runs one query call from `start_dir`. `argv` is the argument list without
 /// the program name, as a single call gets it.
+///
+/// The renderers escape repository text where they print it. The pass here
+/// covers a field that a renderer passes on unescaped; it leaves out a JSON
+/// answer, whose strings hold the exact text.
 pub(crate) fn query_call(start_dir: &Path, argv: &[String]) -> Captured {
+    let mut call = run_call(start_dir, argv);
+    let json = verb_of(argv) != Some("find")
+        && argv.iter().any(|arg| arg == "--json")
+        && call.stdout.starts_with('{');
+    if !json {
+        make_printable(&mut call.stdout);
+    }
+    make_printable(&mut call.stderr);
+    call
+}
+
+fn make_printable(text: &mut String) {
+    let escaped = match block(text) {
+        Cow::Owned(escaped) => escaped,
+        Cow::Borrowed(_) => return,
+    };
+    *text = escaped;
+}
+
+fn run_call(start_dir: &Path, argv: &[String]) -> Captured {
     if argv.iter().any(|arg| arg.contains('\0')) {
         return Captured {
             code: crate::exit::EXIT_USAGE,

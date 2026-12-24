@@ -103,10 +103,8 @@ impl UnknownReason {
 /// the 0.9.0 stale line used.
 #[must_use]
 pub fn repo_id(root: &Path) -> String {
-    root.file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("repo")
-        .to_string()
+    let name = root.file_name().and_then(|n| n.to_str());
+    crate::printable::inline(name.unwrap_or("repo")).into_owned()
 }
 
 fn short(head: &str) -> &str {

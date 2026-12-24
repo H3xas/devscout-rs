@@ -15,7 +15,7 @@ use super::walk::extract;
 /// Extracts the C# file at `path` and prints the extraction as JSON.
 pub fn run_extract_dump(path: &str) {
     let source = fs::read_to_string(path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
+        eprintln!("failed to read {}: {err}", crate::printable::inline(path));
         process::exit(EXIT_FAILURE);
     });
     // The dump path dispatches on extension: a C# file yields a fragment read

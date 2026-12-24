@@ -700,6 +700,12 @@ pub fn cli_page(help: &str) -> String {
 
     page.push_str("## Output formats\n\n");
     page.push_str(
+        "Text output shows a control character or a direction mark in a name, a path or a source \
+         line as an escape, such as `\\n`, `\\x1b` or `\\u{202e}`, so each row stays on one line. A \
+         source line keeps its tabs, and the source block of `read` also keeps its line breaks. \
+         `--json` holds the exact value.\n\n",
+    );
+    page.push_str(
         "`refs`, `read`, `impact`, and `tests` also take `--json` (machine-readable) or \
          `--compact` (one line per hit, for piping). A zero-hit query is reported as a zero hit, \
          not as an error — the tool never guesses a different symbol on your behalf, and an \

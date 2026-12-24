@@ -10,13 +10,12 @@
 
 /// The `next:` trailer for a list of runnable argvs, or `None` when the list
 /// is empty -- an answer with nothing left to suggest prints no line at all,
-/// rather than a line naming no verb.
+/// rather than a line naming no verb. A command whose argument holds a control
+/// character is left out: an escaped argument would name something else.
 pub fn next_line(candidates: &[Vec<String>]) -> Option<String> {
-    if candidates.is_empty() {
-        return None;
-    }
     let commands: Vec<String> = candidates
         .iter()
+        .filter(|argv| !argv.iter().any(|arg| crate::printable::needs_escape(arg)))
         .map(|argv| {
             let mut command = String::from("devscout");
             for arg in argv {
@@ -26,6 +25,9 @@ pub fn next_line(candidates: &[Vec<String>]) -> Option<String> {
             command
         })
         .collect();
+    if commands.is_empty() {
+        return None;
+    }
     Some(format!("next: {}", commands.join(" | ")))
 }
 

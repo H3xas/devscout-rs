@@ -28,7 +28,7 @@ pub fn declaration_row(root: &Path, file: &str, line: usize, cache: &mut LineCac
     if text.is_empty() {
         format!("{file}:{line}")
     } else {
-        format!("{file}:{line}  {text}")
+        format!("{file}:{line}  {}", crate::printable::source_line(&text))
     }
 }
 

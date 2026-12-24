@@ -217,7 +217,7 @@ fn build_unit(
         .to_string();
 
     let inputs::Observation::Bytes(bytes) = snapshot.read(&id) else {
-        return Err(io::Error::other(format!("cannot read project: {id}")));
+        return Err(inputs::cannot_read(&id));
     };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let facts = scan_csproj(&text);

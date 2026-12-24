@@ -452,7 +452,8 @@ pub fn scan(args: &[String]) -> Answer {
         if is_flag_shaped(token) {
             return Answer::Refuse {
                 text: format!(
-                    "error: unrecognized argument '{token}'\n{}",
+                    "error: unrecognized argument '{}'\n{}",
+                    crate::printable::inline(token),
                     usage_text(row)
                 ),
                 code,

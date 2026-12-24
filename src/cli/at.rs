@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::enclosing;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::experimental::{self, Switch};
+use crate::printable::inline;
 use crate::query::json::J;
 use crate::usage::AT_USAGE;
 
@@ -168,24 +169,39 @@ fn answer(rel: &str, text: &str, position: &Position, json: bool) -> (i32, Strin
             None,
         );
     }
-    let mut out = String::new();
-    if answer.rows.is_empty() {
-        out.push_str(&format!("no declaration encloses {rel}:{}", position.line));
+    let (out, note) = text_answer(rel, position.line, &answer);
+    (code, out, note)
+}
+
+/// The rows and the syntax-error note of one text answer.
+pub(super) fn text_answer(
+    rel: &str,
+    line: u32,
+    answer: &enclosing::Answer,
+) -> (String, Option<String>) {
+    let rel = inline(rel);
+    let out = if answer.rows.is_empty() {
+        format!("no declaration encloses {rel}:{line}")
     } else {
-        for (index, row) in answer.rows.iter().enumerate() {
-            if index > 0 {
-                out.push('\n');
-            }
-            out.push_str(&format!(
-                "{rel}:{}-{} {} {}",
-                row.start_line, row.end_line, row.kind, row.name
-            ));
-        }
-    }
+        answer
+            .rows
+            .iter()
+            .map(|row| {
+                format!(
+                    "{rel}:{}-{} {} {}",
+                    row.start_line,
+                    row.end_line,
+                    row.kind,
+                    inline(&row.name)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     let note = answer.parse_errors.then(|| {
         format!("note: {rel} has a syntax error, and the spans come from the recovered parse tree")
     });
-    (code, out, note)
+    (out, note)
 }
 
 fn json_answer(rel: &str, line: u32, answer: &enclosing::Answer, outcome: &str) -> String {
@@ -213,6 +229,6 @@ fn json_answer(rel: &str, line: u32, answer: &enclosing::Answer, outcome: &str) 
     .to_json_string()
 }
 
-fn refuse(reason: String) -> (i32, String, Option<String>) {
-    (EXIT_FAILURE, format!("error: {reason}"), None)
+pub(super) fn refuse(reason: String) -> (i32, String, Option<String>) {
+    (EXIT_FAILURE, format!("error: {}", inline(&reason)), None)
 }

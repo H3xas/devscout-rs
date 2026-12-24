@@ -267,7 +267,11 @@ fn impact_answer(
             let (code, out) = fallback_advised_out(
                 q,
                 flags.json,
-                format!("no {} match for \"{q}\"", render::seed_kind_str(kind)),
+                format!(
+                    "no {} match for \"{}\"",
+                    render::seed_kind_str(kind),
+                    crate::printable::inline(q)
+                ),
             );
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
         }

@@ -142,16 +142,19 @@ impl LaneStats {
 
     /// The line `map` prints after its summary line.
     pub fn line(&self) -> String {
+        use crate::printable::inline;
+
         if self.is_applied() {
             return "lane: enriched".to_string();
         }
         if self.state == PARTIAL {
             if let Some(detail) = &self.detail {
-                return format!("lane: enriched, partial ({detail})");
+                return format!("lane: enriched, partial ({})", inline(detail));
             }
         }
         match (&self.reason, &self.detail) {
             (Some(reason), Some(detail)) => {
+                let detail = inline(detail);
                 format!("lane: syntax (enriched lane not applied: {reason}: {detail})")
             }
             (Some(reason), None) => format!("lane: syntax (enriched lane not applied: {reason})"),

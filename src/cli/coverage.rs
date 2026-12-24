@@ -12,7 +12,7 @@ use crate::usage::TESTS_USAGE;
 
 use super::answer::{
     ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
-    with_next_trailer,
+    no_symbol_text, with_next_trailer,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
 use super::root::{require_graph, require_repo};
@@ -103,7 +103,7 @@ fn tests_answer(
 ) -> SectionAnswer {
     match result {
         query::TestsResult::NotFound => {
-            let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
         }
         query::TestsResult::Ambiguous(ids) => {
