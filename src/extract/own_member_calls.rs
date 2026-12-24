@@ -356,12 +356,12 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
             let Some(left) = node.child_by_field_name("left") else {
                 return;
             };
-            let found = loop_names(left, src);
-            for name in &found {
-                names.bind(name, span(left));
+            let (in_declaration, in_body) = loop_names(left, src);
+            for name in in_declaration {
+                names.bind(&name, span(left));
             }
             (
-                found,
+                in_body,
                 span(node.child_by_field_name("body").unwrap_or(node)),
             )
         }
@@ -406,29 +406,31 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
     }
 }
 
-// The names a `foreach` header binds. The grammar reads a generic type there as
-// comparisons, and nested type arguments in more ways than one, so the names of
-// a header that is not `Box<Item> x` are all taken as bound.
-fn loop_names(left: Node, src: &[u8]) -> Vec<String> {
+// The names that a `foreach` declaration hides in itself, and in the loop body.
+// The grammar reads a generic type there as comparisons, in more ways than one.
+// Its names are then no reads, and the last one is the loop variable.
+fn loop_names(left: Node, src: &[u8]) -> (Vec<String>, Vec<String>) {
     let header = match left.kind() {
         "ref_expression" => left.named_child(0).unwrap_or(left),
         _ => left,
     };
     if header.kind() != "binary_expression" {
-        return vec![text(left, src)];
+        let name = vec![text(left, src)];
+        return (name.clone(), name);
     }
-    if let Some(name) = misparsed_generic_variable(header, src) {
-        return vec![name];
-    }
-    let mut names = Vec::new();
+    let (mut names, mut variable) = (Vec::new(), None);
     let mut rest = vec![header];
     while let Some(node) = rest.pop() {
         if node.kind() == "identifier" {
             names.push(text(node, src));
+            if node.end_byte() == header.end_byte() {
+                variable = Some(text(node, src));
+            }
         }
         rest.extend(named_children(node));
     }
-    names
+    let in_body = variable.map_or_else(|| names.clone(), |name| vec![name]);
+    (names, in_body)
 }
 
 // The grammar reads `A.B<T> x` in a pattern as `(A.B < T) > x`, and the end of
@@ -462,7 +464,9 @@ fn deconstructed_names(call: Node, src: &[u8]) -> Vec<String> {
 fn is_loop_variable(node: Node, open: &[(usize, Node)]) -> bool {
     open.last().is_some_and(|(_, scope)| {
         scope.kind() == "foreach_statement"
-            && scope.child_by_field_name("left").map(|left| left.id()) == Some(node.id())
+            && scope
+                .child_by_field_name("left")
+                .is_some_and(|left| left.byte_range().contains(&node.start_byte()))
     })
 }
 

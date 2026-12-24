@@ -203,6 +203,33 @@ fn own_member_reads_ac_7_an_unproven_owner_gives_no_edge() {
 }
 
 #[test]
+fn own_member_reads_ac_7_a_generic_loop_declaration_hides_its_variable_only() {
+    crate::test_process::run_test(None, || {
+        for declaration in [
+            "Box<Item> x",
+            "Box<Box<Item>> x",
+            "Box<Box<Box<Item>>> x",
+            "Box<Box<Item>[]> x",
+            "Box<Box<(Item, int)>> x",
+            "N.Box<Box<Box<Item>>> x",
+            "ref Box<Item> x",
+            "ref Box<Box<Item>> x",
+            "ref Box<Box<Box<Item>>> x",
+        ] {
+            let source = format!(
+                "class C {{\nobject Item; object x; object Box; object rows;\nobject F() {{ foreach ({declaration}\nin rows)\nreturn Use(x,\nItem); }}\nobject G() {{ foreach ({declaration}\nin x)\nreturn 1; }} }}"
+            );
+            let edges = |member: &str| edges_of(&[("A.cs", &source)], member);
+            assert_eq!(edges("Item"), vec!["C:6"], "{declaration}");
+            assert_eq!(edges("x"), vec!["C:8"], "{declaration}");
+            assert_eq!(edges("rows"), vec!["C:4"], "{declaration}");
+            let mut of_a_type_name = edges("Box").into_iter();
+            assert!(of_a_type_name.all(|edge| edge.ends_with(" guess")));
+        }
+    })
+}
+
+#[test]
 fn own_member_reads_ac_7_a_lost_end_of_a_nested_type_gives_no_edge_to_the_outer_one() {
     crate::test_process::run_test(None, || {
         let torn = "void Go() { _next?.K = 0; }";
