@@ -11,7 +11,7 @@ use super::own_member_reads::in_member_code;
 use super::point::Point;
 use super::qualifiers::{member_name_text, Scope, MEMBER_SCOPE_NODES};
 use super::refs::{invocation_lambda_arg_arity, push_member_ref};
-use super::text::{text, type_kind_label};
+use super::text::{semantic_named_children as named_children, text, type_kind_label};
 use super::type_arity_facts::stamp_written_type_args;
 use super::types::Extraction;
 
@@ -305,9 +305,14 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
             let Some(left) = node.child_by_field_name("left") else {
                 return;
             };
-            let name = misparsed_generic_variable(left, src).unwrap_or_else(|| text(left, src));
-            let body = node.child_by_field_name("body").unwrap_or(node);
-            (vec![name], span(body))
+            let found = loop_names(left, src);
+            for name in &found {
+                names.bind(name, span(left));
+            }
+            (
+                found,
+                span(node.child_by_field_name("body").unwrap_or(node)),
+            )
         }
         // A range variable starts after the clause that names it.
         "from_clause" | "let_clause" => {
@@ -348,6 +353,31 @@ fn bind_names(node: Node, open: &[(usize, Node)], src: &[u8], names: &mut Names)
     for name in found {
         names.bind(&name, range);
     }
+}
+
+// The names a `foreach` header binds. The grammar reads a generic type there as
+// comparisons, and nested type arguments in more ways than one, so the names of
+// a header that is not `Box<Item> x` are all taken as bound.
+fn loop_names(left: Node, src: &[u8]) -> Vec<String> {
+    let header = match left.kind() {
+        "ref_expression" => left.named_child(0).unwrap_or(left),
+        _ => left,
+    };
+    if header.kind() != "binary_expression" {
+        return vec![text(left, src)];
+    }
+    if let Some(name) = misparsed_generic_variable(header, src) {
+        return vec![name];
+    }
+    let mut names = Vec::new();
+    let mut rest = vec![header];
+    while let Some(node) = rest.pop() {
+        if node.kind() == "identifier" {
+            names.push(text(node, src));
+        }
+        rest.extend(named_children(node));
+    }
+    names
 }
 
 // The grammar reads `A.B<T> x` in a pattern as `(A.B < T) > x`, and the end of
