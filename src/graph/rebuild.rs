@@ -176,17 +176,19 @@ pub fn rebuild_graph_with_crates(
     transport: Option<&crate::transport::TransportInputs>,
     ts: Option<&crate::tsgraph::TsResolution>,
 ) -> io::Result<RebuildOutcome> {
+    let pair = read_fragment_pair(root);
+    let same_graph = fs::read(graph_json_path(root)?).is_ok_and(|bytes| pair.belongs_to(&bytes));
     rebuild_with_pair(
         root,
         graph_files,
         fresh_fragments,
-        changed,
+        changed || !same_graph,
         model,
         lane,
         crates,
         transport,
         ts,
-        read_fragment_pair(root),
+        pair,
     )
 }
 
@@ -270,13 +272,13 @@ pub(crate) fn rebuild_with_pair(
         transport.unwrap_or(&no_inputs),
     );
     let any_site = merged_cs.iter().any(|(_, f)| !f.transport.is_empty());
-    write_graph(root, &graph)?;
+    let graph_sha256 = write_graph(root, &graph)?;
     crate::transport::write_sidecar(root, transport, any_site)?;
     write_project_units(root, model)?;
     write_rust_crates(root, crates)?;
     crate::tsgraph::write_sidecar(root, ts.map(|read| &read.inputs))?;
     write_fragments_cache(root, &new_cache)?;
-    write_fragments_index(root, &new_cache)?;
+    write_fragments_index(root, &new_cache, graph_sha256)?;
     remove_superseded_caches(root);
     Ok(RebuildOutcome::Rebuilt(graph))
 }

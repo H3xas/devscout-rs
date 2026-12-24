@@ -85,10 +85,10 @@ pub(super) fn indexed_root(label: &str) -> crate::test_process::TestPath {
         template_unsupported: Vec::new(),
         external_type_uses: Vec::new(),
     };
-    crate::graph::write_graph(&root, &graph).expect("write graph");
+    let graph_sha256 = crate::graph::write_graph(&root, &graph).expect("write graph");
     crate::graph::write_fragments_cache(&root, &crate::graph::OrderedMap::default())
         .expect("write fragments");
-    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default())
+    crate::graph::write_fragments_index(&root, &crate::graph::OrderedMap::default(), graph_sha256)
         .expect("write fragment index");
 
     let generation = record::new_generation("test");

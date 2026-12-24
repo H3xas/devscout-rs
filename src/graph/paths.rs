@@ -222,9 +222,19 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v65.json",
 ];
 
+/// Whether a file that [`remove_superseded_caches`] removes is here: an older
+/// release has mapped since this one did.
+pub(crate) fn superseded_cache_to_remove(root: &Path) -> bool {
+    graph_dir(root).is_ok_and(|dir| {
+        SUPERSEDED_CACHE_FILES
+            .iter()
+            .any(|name| dir.join(name).is_file())
+    })
+}
+
 pub(crate) fn remove_superseded_caches(root: &Path) {
     for name in SUPERSEDED_CACHE_FILES {
-        // Best-effort cleanup only -- a leftover superseded file is inert.
+        // Best effort: a file that stays makes the next `map` extract again.
         if let Ok(dir) = graph_dir(root) {
             let _ = fs::remove_file(dir.join(name));
         }
@@ -238,7 +248,7 @@ pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     crate::index_store::replace(path, bytes)
 }
 
-pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub(super) fn json_bytes<T: Serialize>(value: &T) -> io::Result<Vec<u8>> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
     #[cfg(test)]
     JSON_SERIALIZATIONS.with(|stats| {
@@ -246,7 +256,11 @@ pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Res
             stats.set(Some((passes + 1, size + bytes.len())));
         }
     });
-    atomic_write_bytes(path, &bytes)
+    Ok(bytes)
+}
+
+pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    atomic_write_bytes(path, &json_bytes(value)?)
 }
 
 #[cfg(test)]

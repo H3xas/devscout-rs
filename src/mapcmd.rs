@@ -394,7 +394,7 @@ fn map_locked(
         root,
         prior_manifest.as_ref(),
         prior_record.as_ref(),
-        fragment_pair.usable,
+        &fragment_pair,
     )?;
     if !compatible {
         scope = compat::rebuild_scope(root, scope, prior_manifest.as_ref())?;

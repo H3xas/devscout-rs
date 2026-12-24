@@ -103,8 +103,12 @@ Two consequences follow for an upgrade, and one for a downgrade:
   foreign-owner record still cannot certify the reading worktree.
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
-  Leftover files the older build does not know about (`index-digests.json`, `map.lock`,
-  `fragments-v<N>.json` and its index) cost disk only and can be deleted by hand.
+  0.11.0 and 0.11.1 write the same record, so there a query does not notice the change. Run `map`
+  yourself after each change between releases, in both directions.
+- **Going back and upgrading again is safe.** Two releases can use the same `graph.json` and keep
+  their own `fragments-v<N>.json` pair beside it. From 0.11.1, `map` reuses its pair only with the
+  graph that it wrote itself. If another release has mapped the worktree since then, `map` extracts
+  every file again, rebuilds the graph and removes the older pair. You do not have to delete a file.
 
 ## Graph schema history
 

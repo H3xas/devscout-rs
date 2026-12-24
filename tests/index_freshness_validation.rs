@@ -478,3 +478,176 @@ fn index_freshness_ac_7_a_bounded_check_still_compares_bytes_not_timestamps() {
         assert_eq!(state_of(&out), "stale", "{out:?}");
     })
 }
+
+const OWN_CALL: &[(&str, &str)] = &[(
+    "src/Agent.cs",
+    "namespace N;\npublic class Agent\n{\n    public void Save() { }\n    public void Run() { Save(); }\n}\n",
+)];
+
+/// The top-level keys of `graph.json` that 0.11.0 writes, in its order.
+const OLDER_GRAPH_KEYS: &[&str] = &[
+    "schema_version",
+    "built_at_head",
+    "defs",
+    "edges",
+    "stats",
+    "names",
+    "units",
+    "transport",
+    "external_type_uses",
+];
+
+/// The top-level keys of `index-state.json` that 0.11.0 writes.
+const OLDER_RECORD_KEYS: &[&str] = &[
+    "format",
+    "version",
+    "state",
+    "owner",
+    "generation",
+    "indexed_head",
+    "scope",
+    "indexed_at",
+    "file_count",
+    "dirty_at_map",
+    "config_inputs",
+    "artifacts",
+];
+
+fn edge_count(graph: &Path) -> usize {
+    let graph: serde_json::Value = serde_json::from_slice(&fs::read(graph).unwrap()).unwrap();
+    graph["edges"].as_array().unwrap().len()
+}
+
+/// Leaves what a `map` of 0.11.0 leaves over an index of this build: its own graph of the same
+/// schema without the uses that it does not know, its own fragment pair, a record that certifies
+/// that graph, and the pair of this build as it was.
+fn map_with_an_older_build(fx: &Fixture) {
+    use serde_json::value::RawValue;
+    use std::collections::BTreeMap;
+
+    let graph_path = fx.graph_path();
+    let graph_dir = graph_path.parent().unwrap();
+    let text = fs::read_to_string(&graph_path).unwrap();
+    let mut fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&text).unwrap();
+    let edges: Vec<Box<RawValue>> = serde_json::from_str(fields["edges"].get()).unwrap();
+    let kept: Vec<_> = edges
+        .iter()
+        .filter(|edge| !edge.get().contains("\"uses-member\""))
+        .collect();
+    assert!(kept.len() < edges.len(), "the graph has no use to lose");
+    let kept = serde_json::to_string(&kept).unwrap();
+    fields.insert("edges".into(), RawValue::from_string(kept).unwrap());
+    let body: Vec<String> = OLDER_GRAPH_KEYS
+        .iter()
+        .filter_map(|key| fields.get(*key).map(|v| format!("\"{key}\":{}", v.get())))
+        .collect();
+    fs::remove_file(&graph_path).unwrap();
+    fs::write(&graph_path, format!("{{{}}}", body.join(","))).unwrap();
+
+    for (current, older) in [
+        ("fragments-v66.json", "fragments-v65.json"),
+        ("fragments-index-v66.json", "fragments-index-v65.json"),
+    ] {
+        let mut pair: serde_json::Value =
+            serde_json::from_slice(&fs::read(graph_dir.join(current)).unwrap()).unwrap();
+        pair["build_identity"] = "a".repeat(64).into();
+        fs::write(graph_dir.join(older), pair.to_string()).unwrap();
+    }
+
+    let record_path = graph_dir.with_file_name("index-state.json");
+    let mut record: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+    record.retain(|key, _| OLDER_RECORD_KEYS.contains(&key.as_str()));
+    record["artifacts"]["graph"] = serde_json::to_value(
+        devscout_rs::freshness::record::ArtifactIdentity::of(&graph_path).unwrap(),
+    )
+    .unwrap();
+    fs::write(&record_path, serde_json::to_vec_pretty(&record).unwrap()).unwrap();
+}
+
+#[test]
+fn a_graph_that_an_older_build_wrote_is_rebuilt_although_this_builds_fragments_are_unchanged() {
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("older-graph", OWN_CALL);
+        let graph_path = fx.graph_path();
+        let first = edge_count(&graph_path);
+
+        map_with_an_older_build(&fx);
+        assert!(edge_count(&graph_path) < first);
+
+        let map = fx.run(&["map", "."]);
+        assert!(map.status.success(), "{map:?}");
+        assert!(stdout_of(&map).contains("graph rebuilt"), "{map:?}");
+        assert_eq!(edge_count(&graph_path), first);
+        let refs = stdout_of(&fx.run(&["refs", "Agent.Save"]));
+        assert!(refs.contains("src/Agent.cs:5"), "{refs}");
+        assert!(!graph_path.with_file_name("fragments-v65.json").exists());
+    })
+}
+
+#[test]
+fn a_second_map_of_the_same_build_keeps_its_graph() {
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("same-graph", OWN_CALL);
+        let graph_path = fx.graph_path();
+        let before = (
+            fs::read(&graph_path).unwrap(),
+            devscout_rs::freshness::record::ArtifactIdentity::of(&graph_path),
+        );
+
+        for _ in 0..2 {
+            let map = fx.run(&["map", "."]);
+            assert!(map.status.success(), "{map:?}");
+            assert!(stdout_of(&map).contains("graph unchanged"), "{map:?}");
+        }
+        let after = (
+            fs::read(&graph_path).unwrap(),
+            devscout_rs::freshness::record::ArtifactIdentity::of(&graph_path),
+        );
+        assert!(before == after, "the graph file was written again");
+    })
+}
+
+#[test]
+fn a_map_of_an_older_build_that_stopped_after_its_graph_is_repeated() {
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("older-stopped", OWN_CALL);
+        let graph_path = fx.graph_path();
+        let first = edge_count(&graph_path);
+        let owner = fx.owner();
+
+        map_with_an_older_build(&fx);
+        for old in ["fragments-v65.json", "fragments-index-v65.json"] {
+            fs::remove_file(graph_path.with_file_name(old)).unwrap();
+        }
+        fx.write_marker(&owner);
+
+        let map = fx.run(&["map", "."]);
+        assert!(stdout_of(&map).contains("graph rebuilt"), "{map:?}");
+        assert_eq!(edge_count(&graph_path), first);
+    })
+}
+
+#[test]
+fn an_export_refuses_the_graph_of_an_older_build_beside_the_fragments_of_this_build() {
+    crate::test_process::run_test(None, || {
+        let (fx, _sha) = Fixture::mapped("older-export", OWN_CALL);
+        let file = fx.base.join("facts.json");
+        let args = ["export", "--out", file.to_str().unwrap()];
+        assert!(fx.run(&args).status.success());
+        fs::remove_file(&file).unwrap();
+
+        map_with_an_older_build(&fx);
+        let refused = fx.run(&args);
+        assert!(!refused.status.success(), "{refused:?}");
+        assert!(
+            stderr_of(&refused).contains("belongs to another graph"),
+            "{refused:?}"
+        );
+        assert!(!file.exists());
+
+        assert!(fx.run(&["map", "."]).status.success());
+        let exported = fx.run(&args);
+        assert!(exported.status.success(), "{exported:?}");
+    })
+}

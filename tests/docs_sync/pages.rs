@@ -1133,13 +1133,16 @@ compatible fragments. The numeric fragment generation of this release is 66.
          independent of Git, timestamps or checkout location. Source packages build without Git. \
          Missing or unreadable required inputs fail the build.\n\n\
          Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), \
-         the current `payload` form and the owning worktree. Reuse admits the entire pair and its \
-         matching entry keys before extraction planning. Missing, malformed, incompatible or \
+         the current `payload` form and the owning worktree. The index header also has `graph_sha256`, \
+         the digest of the `graph.json` that the same `map` wrote. Reuse admits the entire pair, its \
+         matching entry keys and that graph before extraction planning. If another release has replaced \
+         the graph or left an older pair, `map` extracts every file again. Missing, malformed, incompatible or \
          disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
          The next `map` extracts again and atomically replaces the same release-named files, \
          including recovery from an interruption between their writes. No digest-named files \
          accumulate. An identical build with unchanged input and configuration stays warm without \
-         extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.\n\n",
+         extraction or graph rebuild; strict fact export refuses an \
+         unusable pair, or a pair of another graph, until remapped.\n\n",
     );
 
     page.push_str("## One owner per index\n\n");

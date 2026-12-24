@@ -8,15 +8,16 @@ pub(super) fn reusable(
     root: &Path,
     prior: Option<&Value>,
     record: Option<&freshness::record::Record>,
-    fragments_usable: bool,
+    pair: &graph::FragmentPair,
 ) -> io::Result<bool> {
     freshness::record::validate_path_encodings(root)?;
-    if !prior.is_some_and(manifest::has_current_paths)
-        || graph::read_graph_for_reuse(root)?.is_none()
-    {
+    if !prior.is_some_and(manifest::has_current_paths) {
         return Ok(false);
     }
-    if !fragments_usable {
+    let Some((_, graph_bytes)) = graph::read_graph_for_reuse(root)? else {
+        return Ok(false);
+    };
+    if !pair.belongs_to(&graph_bytes) || graph::superseded_cache_to_remove(root) {
         return Ok(false);
     }
     let graph_path = graph::graph_json_path(root)?;

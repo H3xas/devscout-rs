@@ -455,23 +455,25 @@ fn cs_fragment(value: serde_json::Value) -> AnyFragment {
 fn plant_cache_pair(dir: &std::path::Path, payload: &str, index: &str, generation: &str) {
     let form = crate::graph::cache::PAYLOAD_FORM;
     let identity = env!("FRAGMENT_BUILD_IDENTITY");
-    let stamp = |entries: &str| {
+    let stamp = |entries: &str, last: &str| {
         format!(
-            r#"{{"payload":{form},"build_identity":"{identity}","owner":null,"entries":{entries}}}"#
+            r#"{{"payload":{form},"build_identity":"{identity}","owner":null,"entries":{entries}{last}}}"#
         )
     };
+    // No graph has this digest, so a control reuses the planted fragments and rebuilds the graph.
+    let digest = format!(r#","graph_sha256":"{}""#, "0".repeat(64));
     fs::write(
         graph_dir(dir)
             .unwrap()
             .join(format!("fragments{generation}.json")),
-        stamp(payload),
+        stamp(payload, ""),
     )
     .unwrap();
     fs::write(
         graph_dir(dir)
             .unwrap()
             .join(format!("fragments-index{generation}.json")),
-        stamp(index),
+        stamp(index, &digest),
     )
     .unwrap();
 }

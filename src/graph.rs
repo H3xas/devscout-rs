@@ -117,8 +117,8 @@ pub(crate) use artifact::{
 pub(crate) use artifact::write_graph;
 #[cfg(test)]
 pub(crate) use cache::read_fragment_pair;
-pub(crate) use cache::read_fragment_pair_for_reuse;
 pub use cache::{index_is_stale, read_fragments_index, FragMessaging, FragmentCacheEntry};
+pub(crate) use cache::{read_fragment_pair_for_reuse, FragmentPair};
 pub(crate) use cache::{read_fragments_messaging, superseded_cache_present, StrictCacheError};
 #[cfg(test)]
 pub(crate) use cache::{write_fragments_cache, write_fragments_index};
@@ -156,9 +156,9 @@ pub use lane::{LaneCompilations, LaneReason, LaneStats};
 pub use ordered::{OrderedMap, Percent1};
 pub(crate) use paths::atomic_write_json;
 pub use paths::fragment_generation;
-pub(crate) use paths::fragments_cache_path;
 #[cfg(test)]
 pub(crate) use paths::fragments_index_path;
+pub(crate) use paths::{fragments_cache_path, superseded_cache_to_remove};
 pub use paths::{
     graph_json_path, project_units_path, rust_crates_path, transport_inputs_path, ts_inputs_path,
 };

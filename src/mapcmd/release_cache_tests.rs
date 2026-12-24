@@ -40,6 +40,14 @@ impl Fixture {
         ]
     }
 
+    fn strict(
+        &self,
+        owner: &str,
+    ) -> Result<Vec<(String, graph::FragMessaging)>, graph::StrictCacheError> {
+        let bytes = fs::read(graph::graph_json_path(&self.0).unwrap()).unwrap();
+        graph::read_fragments_messaging(&self.0, owner, &bytes)
+    }
+
     fn assert_pair(&self) {
         let pair = graph::read_fragment_pair(&self.0);
         assert!(pair.usable);
@@ -166,14 +174,14 @@ fn release_fragment_cache_ac_5_unusable_pair_cannot_authorize_map_or_strict_read
                 edit(&f.paths()[i], |v| {
                     v["build_identity"] = invalid;
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             for field in ["build_identity", "payload", "owner"] {
                 edit(&f.paths()[i], |v| {
                     v.as_object_mut().unwrap().remove(field);
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             for (field, value) in [
@@ -183,30 +191,93 @@ fn release_fragment_cache_ac_5_unusable_pair_cannot_authorize_map_or_strict_read
                 edit(&f.paths()[i], |v| {
                     v[field] = value;
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             fs::write(&f.paths()[i], b"{").unwrap();
-            assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+            assert!(f.strict(&owner).is_err());
             f.cold_then_warm();
             fs::remove_file(&f.paths()[i]).unwrap();
-            assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+            assert!(f.strict(&owner).is_err());
             f.cold_then_warm();
         }
         edit(&f.paths()[0], |v| {
             v["entries"].as_object_mut().unwrap().remove("src/A.cs");
         });
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
         edit(&f.paths()[1], |v| {
             v["entries"]["src/A.cs"] = 0.into();
         });
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
         fs::write(&f.paths()[0], [255]).unwrap();
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_ok());
+        assert!(f.strict(&owner).is_ok());
+    })
+}
+
+/// What another release changes under a pair of this build that it leaves as it was.
+#[test]
+fn a_pair_is_reused_only_with_the_graph_that_was_written_with_it() {
+    crate::test_process::run_test(None, || {
+        type Change = fn(&Fixture);
+        let changes: [(&str, Change); 4] = [
+            ("graph of another release", |f| {
+                edit(&graph::graph_json_path(&f.0).unwrap(), |v| {
+                    v["edges"] = serde_json::json!([]);
+                });
+            }),
+            ("equal graph and an older pair", |f| {
+                for (path, name) in f
+                    .paths()
+                    .iter()
+                    .zip(["fragments-v65.json", "fragments-index-v65.json"])
+                {
+                    fs::copy(path, path.with_file_name(name)).unwrap();
+                }
+            }),
+            ("index without the digest", |f| {
+                edit(&f.paths()[1], |v| {
+                    v.as_object_mut().unwrap().remove("graph_sha256");
+                });
+            }),
+            ("index of another graph", |f| {
+                edit(&f.paths()[1], |v| {
+                    v["graph_sha256"] = "a".repeat(64).into();
+                });
+            }),
+        ];
+        let f = Fixture::new();
+        f.map();
+        let graph_path = graph::graph_json_path(&f.0).unwrap();
+        let first = fs::read(&graph_path).unwrap();
+        for (name, change) in changes {
+            change(&f);
+            let (report, calls) = f.map();
+            assert!(report.graph_rebuilt, "{name}");
+            assert_eq!(calls, 5, "{name}");
+            assert_eq!(fs::read(&graph_path).unwrap(), first, "{name}");
+            for old in ["fragments-v65.json", "fragments-index-v65.json"] {
+                assert!(!graph_path.with_file_name(old).exists(), "{name}: {old}");
+            }
+            let (report, calls) = f.map();
+            assert!(!report.graph_rebuilt, "{name}");
+            assert_eq!(calls, 0, "{name}");
+        }
+    })
+}
+
+#[test]
+fn a_pair_that_a_newer_release_left_does_not_repeat_the_extraction() {
+    crate::test_process::run_test(None, || {
+        let f = Fixture::new();
+        f.map();
+        fs::write(f.paths()[0].with_file_name("fragments-v67.json"), b"{}").unwrap();
+        let (report, calls) = f.map();
+        assert!(!report.graph_rebuilt);
+        assert_eq!(calls, 0);
     })
 }
 

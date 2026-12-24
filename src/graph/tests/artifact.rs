@@ -335,7 +335,7 @@ fn graph_read_parse_ac3_query_and_reuse_do_not_parse_csharp() {
                 take_csharp_parses();
                 let query = read_graph(&root).unwrap();
                 let query_count = take_csharp_parses();
-                let strict = crate::graph::read_graph_for_reuse(&root)
+                let (strict, _) = crate::graph::read_graph_for_reuse(&root)
                     .unwrap()
                     .unwrap_or_else(|| {
                         panic!(
