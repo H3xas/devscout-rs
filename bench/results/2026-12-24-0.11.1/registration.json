@@ -3,10 +3,10 @@
   "registered": "2026-12-24",
   "blind": false,
   "code": {
-    "commit": "d6a9b7e794006cb6888e30ca01b861774a156389",
-    "text": "The last code change of 0.11.1. The release build adds the version, the cache generation and documents.",
+    "commit": "45e8194c0f7dd74e42127078e202ea971dd722a5",
+    "text": "The last code change of 0.11.1: map reuses its extraction cache only with the graph that was written with it. The commits after it change documents only.",
     "build_inputs": {
-      "src": "828e7d530ce20d5a3a54e5e78b6a767037bf5b75",
+      "src": "9d0071bec3a254e99555340b34800deef3abc81e",
       "Cargo.toml": "bc837a4749c949dccbaccac90b5d95bde1562b52",
       "Cargo.lock": "2c2c0f92ee180934c41533d5e856d165ac35c106",
       "build.rs": "3bff6713a2d22afda484410ebe9f5ffb3ff5f9d1",
@@ -26,6 +26,36 @@
     "earlier_refs_sha256": "f9b579f0629a0b930f37723edab102d0a185fc07971582988cc4272e82f5c3a6",
     "refs_with_names_sha256": "abd2aca0b5386cff41902b9dc9f11c3a18f0e646ff2d0a814d870aac06b964a3",
     "units_sha256": "3b7137cfff70996059ae07cadd6ff55e315f9fdaa29ef01ce1c1f0a4bc2c8fc6"
+  },
+  "known_source": {
+    "text": "The predictions repeat the figures of the first run. They are not blind.",
+    "commit": "02507b19e1475890c7127977668220e5a7a3e1db",
+    "binary_sha256": "38c36cd4d764b1a77f085f29261c9d69e66afde32949f0ce74f03b3df51ce540",
+    "results": "../../../docs/benchmarks/results/2026-12-24-release-0.11.1-first-run.md",
+    "figures": {
+      "precise_precision": 0.998355,
+      "precise_wrong_targets": 67,
+      "default_precise_ext_recall": [
+        33175,
+        57607
+      ],
+      "enriched_precise_ext_recall": [
+        53090,
+        57607
+      ],
+      "bare_calls": [
+        6651,
+        6680
+      ],
+      "bare_reads": [
+        27098,
+        27101
+      ],
+      "map_instructions_ratio": 1.176,
+      "find_instructions_ratio": 1.137,
+      "index_bytes_ratio": 1.196,
+      "calls_that_differ": 88
+    }
   },
   "predictions": {
     "card": {
@@ -85,6 +115,17 @@
       }
     },
     "other": {
+      "fresh_graph": {
+        "text": "The graph of a fresh map is byte-identical to the graph of the first run, on MassTransit and on the four task copies.",
+        "miss": "One graph with another checksum.",
+        "sha256": {
+          "MassTransit": "7a0789ff543b8f8e13b9754dd9f85d8cbe0c4932031c61136a330f4ec6146206",
+          "G1": "0092966fb701ce69baa0f257e085a9b8a18e5c93185736a1c9586498e2afd0d6",
+          "G2": "55944af244050ca73b80825172c2e54b2dadb5b63c78a356eef7484e6347d589",
+          "G3": "e4961bdbb864e0d95155d04956e1b9eb94437ba422a239970492b0be42842940",
+          "G4": "b1dc6d6cb89d717aa5c5c91f1acde393b679dd9f9f98f135b52997714acb93e6"
+        }
+      },
       "bare_calls": {
         "text": "6,651 of 6,680 added rows right by the script.",
         "miss": "Another figure.",
@@ -110,14 +151,15 @@
         ]
       },
       "recorded_calls": {
-        "text": "No lost right row and no difference without a known cause in 216 calls.",
-        "miss": "One of either.",
-        "calls": 216
+        "text": "No lost right row and no difference without a known cause in 216 calls. 88 calls differ, 46 of them right and 42 neutral.",
+        "miss": "One lost right row, one difference without a known cause, or one wrong answer.",
+        "calls": 216,
+        "differ": 88
       },
       "map_instructions_ratio": {
-        "text": "1.16 times 0.11.0, at most 1.25.",
+        "text": "About 1.18 times 0.11.0, at most 1.25.",
         "miss": "A ratio above 1.25.",
-        "value": 1.16,
+        "value": 1.18,
         "maximum": 1.25
       },
       "find_instructions_ratio": {
@@ -144,6 +186,12 @@
       "sha256": "a26c8ba5d8fcbab745d4dd65f9545c312d25ffc0fb4051a5fe77905c8b269f79",
       "reason": "Written for an earlier state of the code. The code of names without a receiver changed after that. No release build was measured under it.",
       "changed": "The code commit and the build inputs are named. Every prediction is the same."
+    },
+    {
+      "commit": "02507b19e1475890c7127977668220e5a7a3e1db",
+      "sha256": "d4577383ad10334f7facedd384697a55d6fbb440f63d843ab259668049a9075d",
+      "reason": "The first run measured this build completely. A review then found that map could keep the graph of an older release after a way back and a second upgrade. The code changed, so the run is repeated.",
+      "changed": "The code commit and the build inputs are new. The equal graph is a new prediction. The replay prediction also counts a wrong answer as a miss. The expected instruction ratio of map is 1.18 in place of 1.16, with the same limit. Every other prediction is the same."
     }
   ]
 }
