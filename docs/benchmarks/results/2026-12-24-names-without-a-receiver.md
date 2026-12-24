@@ -46,8 +46,8 @@ says what the name at that position binds, and `names.jsonl` says from the synta
 read or written. A row is right when the compiler binds a call or a read whose own name stands there
 to the member and to the declaration of the row: name, file and number of type parameters. Every
 project that compiles the file must say so, and one occurrence proves one row. A row on a write, on
-another owner or on a position without a name is wrong. A name that the compiler does not resolve
-leaves the row not decidable. Every added row counts, and only a right row counts as right.
+another owner or on a position without a name is wrong, and so is one whose candidates all have
+another owner. Any other name that the compiler does not resolve leaves the row not decidable. Every added row counts, and only a right row counts as right.
 
 | Part | Added | Right | Not decidable | Wrong | Lost base rows |
 |---|---|---|---|---|---|

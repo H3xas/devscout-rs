@@ -59,7 +59,8 @@ reaches:
   file, two declarations prove nothing, and a base name is read as if all files were one project;
 - a type with two base classes, one in each branch of an `#if`;
 - a type, a namespace, an import or a member that is written with `@` or an escaped letter, because
-  the index holds the two spellings as two names.
+  the index holds the two spellings as two names. Types are compared by their simple name in the
+  whole index, and a read whose name is such a type name gives no edge either.
 
 A base class counts as one that the index does not hold when its name can mean another type: the
 name is qualified or generic in a way that no indexed type matches, only a unique name elsewhere in
@@ -74,7 +75,8 @@ A call gives no edge when:
   arguments, because C# then chooses by the arguments. Two equal signatures decide nothing either:
   a named argument, a constraint or `static` can rule the nearer one out. One shape keeps the edge:
   each type has one method of the name, none with a `ref`, `out` or `in` parameter, and the nearer
-  ones are overrides. The overloads of `object.Equals` and `object.ReferenceEquals` count;
+  ones are overrides, and the index holds every base and every part of these types. The overloads of
+  `object.Equals` and `object.ReferenceEquals` count;
 - a type in the chain has a base outside the index, is `partial` with one part in the index, or has
   text that the parser could not read, and the call passes an argument or a type argument, or no
   method of the name without parameters is found. A method that the index does not hold could then
@@ -87,20 +89,24 @@ A call gives no edge when:
 A read is recorded only where the syntax proves that the value is used: an argument, an operand, an
 initializer, a condition, a returned value and similar places. The target of an assignment, the
 operand of `++` and `--`, a deconstruction target, and a `ref` or `out` argument are not reads. An
-attribute argument, the operand of `nameof`, and a constant in a pattern other than a relational one
+attribute argument, the operand of `nameof`, a name that is itself the source or a key of
+a `join` clause (`join y in _rows`), and a constant in a pattern other than a relational one
 (`> Max`) give no edge either. A read also gives no edge when:
 
 - a local, a parameter, a local function, a type parameter of the member or of an enclosing type,
-  or an event of the type carries the name, or an accessor binds it (`value`, `field`);
+  or an event of the type carries the name, or an accessor binds it (`value`, but not in `get`, and `field`);
 - a type in the chain has a method, an event or a nested type of that name, or a primary-constructor
   parameter;
 - the name stands before a `.` and equals the name of its declared type (`Status.Active` beside
-  `Status Status`), because C# can then take the type;
+  `Status Status`), because C# can then take the type. An array or a nullable type
+  counts by its element type. For a type that the index does not record, such as `string`, any type
+  of that name in the index is enough;
 - two base interfaces declare it.
 
 Neither a call nor a read gives an edge to a farther type when:
 
 - only an outer type could answer, and a nearer type has a base outside the index;
+- the use is in an interface that has a base outside the index, and another base holds the name;
 - a nearer type is `partial` with one part in the index, or the parser could not read a part of it,
   because the missing text can declare the name;
 - a base type declares the member `private` or `internal`, because the calling type may not see it.

@@ -37,10 +37,12 @@ The report then has these parts:
   without a receiver needs a call or a read whose own name stands there. The
   owner is the declaration: name, file and number of type parameters. Each
   occurrence proves one row only. When several projects compile the file, each
-  of them must say so. A row is `wrong` when the compiler binds something else
-  there, when no name stands there, or when the name is written. It is
-  `notDecidable` when the compiler does not resolve the name, when the projects
-  do not agree, or when more than one type fits the owner. `precision` counts every row and only
+  of them must say so. A row is `wrong` when no name stands there, when the name
+  is written, when every project finds another use, another member or another
+  owner there or has only such candidates, or when another row already has the
+  occurrence. Otherwise it is `notDecidable`: the name has no
+  candidate at all, or the owner is only a candidate, or only some projects give
+  it, or more than one type fits it. `precision` counts every row and only
   these right ones.
   `sharedLine` counts the rows whose line also has another use of the same
   member and owner: without the position, such a row could stand for that use.

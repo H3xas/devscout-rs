@@ -211,8 +211,8 @@ so it never changes a C# or TypeScript answer.
 | a macro invocation's name | none |
 | `Self` itself, a module segment | none |
 
-Every Rust edge is precise: no `heuristic`, `tier`, `source` or `overload_signature` field. Rust
-edges follow every C# and TypeScript edge, in file order, then source order, then segment order.
+Every Rust edge is precise except the `self.f(…)` call above that gives a guess: only that edge has
+`heuristic` and `tier`. No Rust edge has a `source` or `overload_signature` field. Rust edges follow every C# and TypeScript edge, in file order, then source order, then segment order.
 No edge kind or field is added and `GRAPH_SCHEMA_VERSION` does not change.
 
 ## Calls inside macro arguments
@@ -266,9 +266,10 @@ module, is not a test file.
 
 ## Stats
 
-`stats.edges_by_kind` counts the Rust edges under `uses-member`, `uses-type` and `implements`,
-and `test_def_count` counts the Rust tests. `ambiguous_count`, `ambiguous_pct`,
-`unresolved_external_count` and the heuristic counters keep their C# meaning and exclude Rust.
+`stats.edges_by_kind` counts the precise Rust edges under `uses-member`, `uses-type` and
+`implements`, and `test_def_count` counts the Rust tests. A `self.f(…)` guess counts only in
+`heuristic_edge_count` and `heuristic_by_tier`. `ambiguous_count`, `ambiguous_pct` and
+`unresolved_external_count` keep their C# meaning and exclude Rust.
 
 ## Known gaps
 
