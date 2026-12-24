@@ -451,7 +451,7 @@ fn map_locked(
     // prior record is put back over the marker.
     let ignored = walk::Ignored::for_scope(root, &scope)?;
     let (files, unread) = walk::list_map_files_and_unread(root, &scope, &ignored)?;
-    let coverage = IndexCoverage {
+    let mut coverage = IndexCoverage {
         unread,
         ..Default::default()
     };
@@ -495,10 +495,13 @@ fn map_locked(
     // result is folded into order-erasing maps immediately below, before
     // anything artifact-affecting reads it, so artifact byte order stays walk
     // order regardless of which worker finished which file first.
-    let mut plan: Vec<PlanEntry> = files
-        .par_iter()
-        .map(|rel| plan_entry(root, rel, graph_index, &prior_index, prior_mine, reparse))
-        .collect();
+    let mut plan: Vec<PlanEntry> = crate::extract::depth::pool()?.install(|| {
+        files
+            .par_iter()
+            .map(|rel| plan_entry(root, rel, graph_index, &prior_index, prior_mine, reparse))
+            .collect()
+    });
+    coverage.skipped = coverage::skipped(&plan, prior_manifest.as_ref());
 
     if !compatible && plan.iter().any(|entry| entry.digest.is_none()) {
         return Err(io::Error::other("source unreadable during index rebuild"));

@@ -496,6 +496,8 @@ pub fn cli_page(help: &str) -> String {
 
 A `map` with a narrower scope keeps only the files of that scope in the graph. When it takes source files out of the index, it says how many: `left the index: 40 source files outside src`. Until the next `map` with a wider scope, every answer names the mapped folders.
 
+A C# file whose syntax tree is more than 4,000 levels deep is skipped, and the other files are indexed as usual: `skipped: 1 file nested too deeply (src/Generated.cs)`.
+
 "#,
     );
     page.push_str("### clear\n\n");
@@ -751,7 +753,7 @@ A `map` with a narrower scope keeps only the files of that scope in the graph. W
 index coverage: only src; not read: 12 .cshtml, 3 .vb
 ```
 
-`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
 
 "#,
     );
@@ -1048,7 +1050,7 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
     page.push_str(
-        r#" Its optional last key `coverage` holds what the last `map` saw and did not read; it is absent when there is nothing to state.
+        r#" Its optional last key `coverage` holds what the last `map` saw and did not read: counts by file type, and the files nested too deeply; it is absent when there is nothing to state.
 
 "#,
     );

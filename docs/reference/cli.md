@@ -135,6 +135,8 @@ The first line is the summary. When the walk passed files that can call C# code 
 
 A `map` with a narrower scope keeps only the files of that scope in the graph. When it takes source files out of the index, it says how many: `left the index: 40 source files outside src`. Until the next `map` with a wider scope, every answer names the mapped folders.
 
+A C# file whose syntax tree is more than 4,000 levels deep is skipped, and the other files are indexed as usual: `skipped: 1 file nested too deeply (src/Generated.cs)`.
+
 ### clear
 
 ```text
@@ -363,7 +365,7 @@ When the last `map` left something out, an answer can carry one more line, direc
 index coverage: only src; not read: 12 .cshtml, 3 .vb
 ```
 
-`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. The exit code does not change. Under `--json` the same facts arrive as [`indexCoverage`](json-output.md#indexcoverage).
 
 The `next:` line is written to be pasted, so an argument a shell would read as its own — a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved against the verb it names before it was printed, so each command on the line runs as it stands. An answer with nothing left to suggest omits the line entirely. Under `--json` the same suggestions arrive as a `next` array of argv arrays, without the binary name; see [JSON output](json-output.md#next).
 

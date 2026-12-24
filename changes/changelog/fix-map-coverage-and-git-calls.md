@@ -10,3 +10,5 @@
   `indexCoverage.scope`. `map` says how many source files a narrower scope took out of the index.
 - An edit of an indexed file in a folder that the walk skips, such as `bin`, makes an answer stale
   if that folder was named as a scope. Folders with such a name below it are still skipped.
+- `map` skips a C# file that is nested more than 4,000 levels deep, names it, and indexes the other
+  files.

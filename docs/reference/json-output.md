@@ -595,6 +595,8 @@ rows, and absent when there is nothing to state.
 | --- | --- |
 | `scope` | The mapped folders, when the last `map` did not cover the whole root. A caller outside them is not in the answer. |
 | `unreadFiles` | File type to count: files that can call C# code and that `map` does not read. |
+| `skippedFiles` | C# files that `map` skipped because they are nested too deeply, at most 20 paths. |
+| `skippedFileCount` | How many files were skipped in all. Present with `skippedFiles`. |
 
 Each key is present only when it is not empty. The text formats print the same facts as one line,
 `index coverage: …`, before the `next:` line; see [the command reference](cli.md#output-formats).

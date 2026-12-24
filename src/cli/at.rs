@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::enclosing;
 use crate::exit::{EXIT_FAILURE, EXIT_NO_RESULT, EXIT_OK, EXIT_USAGE};
 use crate::experimental::{self, Switch};
+use crate::extract::depth;
 use crate::query::json::J;
 use crate::usage::AT_USAGE;
 
@@ -153,8 +154,15 @@ fn slash(path: &Path) -> String {
 }
 
 fn answer(rel: &str, text: &str, position: &Position, json: bool) -> (i32, String, Option<String>) {
-    let Some(answer) = enclosing::enclosing(rel, text, position.line) else {
-        return refuse(format!("{}: unsupported file extension", position.path));
+    if crate::parse::is_csharp(rel) {
+        if let Err(too_deep) = depth::check_source(text) {
+            return refuse(format!("{}: {too_deep}", position.path));
+        }
+    }
+    let answer = match depth::on_large_stack(|| enclosing::enclosing(rel, text, position.line)) {
+        Ok(Some(answer)) => answer,
+        Ok(None) => return refuse(format!("{}: unsupported file extension", position.path)),
+        Err(error) => return refuse(format!("{}: {error}", position.path)),
     };
     let (code, outcome) = if answer.rows.is_empty() {
         (EXIT_NO_RESULT, "zero-hit")

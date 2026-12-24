@@ -1,7 +1,10 @@
 //! What a `map` run says about its own work: the summary line, and one line for
 //! each thing the index leaves out.
 
-use super::{dispatch, MapReport};
+use std::collections::HashSet;
+
+use super::dispatch::{self, ParsedFile};
+use super::{MapReport, PlanEntry};
 use crate::freshness::relevance::is_within_scope;
 use crate::index_coverage::{one_line, IndexCoverage};
 use crate::manifest::Value;
@@ -99,4 +102,21 @@ pub(super) fn left_index(prior: Option<&Value>, scope: &[String]) -> usize {
                 && !is_within_scope(rel, scope)
         })
         .count()
+}
+
+/// The files of this run that are nested too deeply, in walk order. A reused
+/// entry was not parsed again, so the prior manifest answers for it.
+pub(super) fn skipped(plan: &[PlanEntry], prior: Option<&Value>) -> Vec<String> {
+    let before: HashSet<String> = prior
+        .map(|manifest| IndexCoverage::from_manifest(manifest).skipped)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    plan.iter()
+        .filter(|entry| match &entry.parsed {
+            Some(parsed) => matches!(parsed, ParsedFile::TooDeep(_)),
+            None => entry.retain_prior && before.contains(&entry.rel),
+        })
+        .map(|entry| entry.rel.clone())
+        .collect()
 }
