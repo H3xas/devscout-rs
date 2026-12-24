@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
-use super::own_member_calls::{is_behind_a_tear, names_behind_a_tear};
+use super::own_member_calls::names_behind_a_tear;
 use super::text::{
     declared_name, is_explicit_implementation, is_private, is_public,
     semantic_named_children as named_children, text,
@@ -52,7 +52,7 @@ pub(super) fn lookup_facts(node: Node, src: &[u8], kind: &str) -> LookupFacts {
     let mut facts = LookupFacts {
         parameters: primary_parameters(node, src),
         partial: has_modifier(node, src, "partial"),
-        unread: node.has_error() || is_behind_a_tear(node, src),
+        unread: node.has_error(),
         respelled_base: has_respelled_base(node, src),
         ..LookupFacts::default()
     };

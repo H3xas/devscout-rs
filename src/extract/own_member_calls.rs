@@ -166,6 +166,15 @@ impl<'a> BoundNames<'a> {
                 ))
     }
 
+    /// Whether the declaration lost its end or a member's end before `node`, so
+    /// that `node` may stand in another type than the syntax tree says.
+    pub(super) fn is_behind_a_tear(&self, node: Node, src: &[u8]) -> bool {
+        self.root.is_some_and(|root| {
+            root.has_error()
+                && *self.torn_from.get_or_init(|| torn_from(root, src)) <= node.start_byte()
+        })
+    }
+
     pub(super) fn is_field(&self, name: &str, src: &[u8]) -> bool {
         self.names(src).fields.contains(plain_name(name).as_ref())
     }
@@ -204,14 +213,6 @@ pub(super) fn names_behind_a_tear(root: Node, src: &[u8]) -> Vec<String> {
     }
     behind.retain(|name| !before.contains(name));
     behind
-}
-
-/// Whether a type around `node` lost its end or a member's end before `node`,
-/// so that `node` may stand in another type than the syntax tree says.
-pub(super) fn is_behind_a_tear(node: Node, src: &[u8]) -> bool {
-    std::iter::successors(node.parent(), Node::parent)
-        .filter(|around| type_kind_label(around.kind()).is_some())
-        .any(|outer| outer.has_error() && torn_from(outer, src) <= node.start_byte())
 }
 
 // Where the first member starts whose end the parser missed. The grammar has no

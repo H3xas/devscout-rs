@@ -57,6 +57,8 @@ pub(super) struct Scope<'a> {
     type_names: Rc<BoundNames<'a>>,
     /// What this scope's own member binds; empty at type-body level.
     member_names: BoundNames<'a>,
+    /// Whether the enclosing type itself stands behind a lost end.
+    behind_a_tear: bool,
 }
 
 impl<'a> Scope<'a> {
@@ -70,6 +72,7 @@ impl<'a> Scope<'a> {
             member_facts: OnceCell::new(),
             type_names: Rc::new(BoundNames::of(None)),
             member_names: BoundNames::of(None),
+            behind_a_tear: false,
         }
     }
 
@@ -85,6 +88,7 @@ impl<'a> Scope<'a> {
             member_facts: OnceCell::new(),
             type_names: Rc::new(BoundNames::of(Some(node))),
             member_names: BoundNames::of(None),
+            behind_a_tear: self.is_behind_a_tear(node, src),
         }
     }
 
@@ -98,6 +102,7 @@ impl<'a> Scope<'a> {
             member_facts: OnceCell::new(),
             type_names: Rc::clone(&self.type_names),
             member_names: BoundNames::of(Some(node)),
+            behind_a_tear: self.behind_a_tear,
         }
     }
 
@@ -191,6 +196,11 @@ impl<'a> Scope<'a> {
     /// The nodes from the enclosing type down to the parent of `node`.
     pub(super) fn path_in_type(&self, node: Node<'a>) -> Vec<Node<'a>> {
         self.type_names.path_to(node)
+    }
+
+    /// Whether a type around `node` lost its end or a member's end before it.
+    pub(super) fn is_behind_a_tear(&self, node: Node, src: &[u8]) -> bool {
+        self.behind_a_tear || self.type_names.is_behind_a_tear(node, src)
     }
 
     pub(super) fn is_misread(&self, node: Node<'a>, src: &[u8]) -> bool {

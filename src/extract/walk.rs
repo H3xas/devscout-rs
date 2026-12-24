@@ -58,7 +58,11 @@ fn walk_list<'a>(
         if matches!(node.kind(), "identifier" | "generic_name") {
             record_bare_name(node, parent, &ns, type_stack, src, scope, out);
         }
+        let first_def = out.defs.len();
         walk(node, &ns, type_stack, src, out, scope, root);
+        if let Some(def) = out.defs.get_mut(first_def) {
+            def.lookup.unread |= scope.is_behind_a_tear(node, src);
+        }
     }
 }
 
