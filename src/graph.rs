@@ -158,7 +158,7 @@ pub(crate) use paths::atomic_write_json;
 pub use paths::fragment_generation;
 #[cfg(test)]
 pub(crate) use paths::fragments_index_path;
-pub(crate) use paths::{fragments_cache_path, superseded_cache_to_remove};
+pub(crate) use paths::{fragments_cache_path, superseded_cache_written_later};
 pub use paths::{
     graph_json_path, project_units_path, rust_crates_path, transport_inputs_path, ts_inputs_path,
 };

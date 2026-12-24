@@ -218,25 +218,45 @@ fn release_fragment_cache_ac_5_unusable_pair_cannot_authorize_map_or_strict_read
     })
 }
 
+/// Copies the pair to another generation, written `seconds` after the index of this build.
+fn plant_pair(f: &Fixture, generation: u32, seconds: i64) -> [PathBuf; 2] {
+    let index = fs::metadata(&f.paths()[1]).unwrap().modified().unwrap();
+    let shift = std::time::Duration::from_secs(seconds.unsigned_abs());
+    let time = if seconds < 0 {
+        index - shift
+    } else {
+        index + shift
+    };
+    let planted = ["fragments", "fragments-index"]
+        .map(|prefix| f.paths()[0].with_file_name(format!("{prefix}-v{generation}.json")));
+    for (from, to) in f.paths().iter().zip(&planted) {
+        fs::write(to, fs::read(from).unwrap()).unwrap();
+        let file = fs::File::options().write(true).open(to).unwrap();
+        file.set_modified(time).unwrap();
+    }
+    planted
+}
+
 /// What another release changes under a pair of this build that it leaves as it was.
 #[test]
 fn a_pair_is_reused_only_with_the_graph_that_was_written_with_it() {
     crate::test_process::run_test(None, || {
         type Change = fn(&Fixture);
-        let changes: [(&str, Change); 4] = [
+        let changes: [(&str, Change); 6] = [
             ("graph of another release", |f| {
                 edit(&graph::graph_json_path(&f.0).unwrap(), |v| {
                     v["edges"] = serde_json::json!([]);
                 });
             }),
-            ("equal graph and an older pair", |f| {
-                for (path, name) in f
-                    .paths()
-                    .iter()
-                    .zip(["fragments-v65.json", "fragments-index-v65.json"])
-                {
-                    fs::copy(path, path.with_file_name(name)).unwrap();
-                }
+            ("equal graph and an older pair written later", |f| {
+                plant_pair(f, 65, 1);
+            }),
+            ("equal graph and an older pair of the same time", |f| {
+                plant_pair(f, 65, 0);
+            }),
+            ("one older file written later", |f| {
+                let [_, index] = plant_pair(f, 65, 1);
+                fs::remove_file(index).unwrap();
             }),
             ("index without the digest", |f| {
                 edit(&f.paths()[1], |v| {
@@ -270,14 +290,31 @@ fn a_pair_is_reused_only_with_the_graph_that_was_written_with_it() {
 }
 
 #[test]
-fn a_pair_that_a_newer_release_left_does_not_repeat_the_extraction() {
+fn a_pair_that_stays_on_disk_does_not_repeat_the_extraction() {
     crate::test_process::run_test(None, || {
-        let f = Fixture::new();
-        f.map();
-        fs::write(f.paths()[0].with_file_name("fragments-v67.json"), b"{}").unwrap();
-        let (report, calls) = f.map();
-        assert!(!report.graph_rebuilt);
-        assert_eq!(calls, 0);
+        for (name, generation, seconds) in [
+            ("older pair that could not be removed", 65, -1),
+            ("pair of a newer release", 67, 1),
+        ] {
+            let f = Fixture::new();
+            f.map();
+            let planted = plant_pair(&f, generation, seconds);
+            let files = || {
+                let graph_path = graph::graph_json_path(&f.0).unwrap();
+                [graph_path].into_iter().chain(f.paths()).map(|path| {
+                    let identity = freshness::record::ArtifactIdentity::of(&path).unwrap();
+                    (identity, fs::read(path).unwrap())
+                })
+            };
+            let before: Vec<_> = files().collect();
+            for _ in 0..2 {
+                let (report, calls) = f.map();
+                assert!(!report.graph_rebuilt, "{name}");
+                assert_eq!(calls, 0, "{name}");
+                assert!(files().eq(before.iter().cloned()), "{name}");
+                assert!(planted.iter().all(|path| path.exists()), "{name}");
+            }
+        }
     })
 }
 

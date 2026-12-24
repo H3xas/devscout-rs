@@ -222,19 +222,30 @@ pub(crate) const SUPERSEDED_CACHE_FILES: &[&str] = &[
     "fragments-index-v65.json",
 ];
 
-/// Whether a file that [`remove_superseded_caches`] removes is here: an older
-/// release has mapped since this one did.
-pub(crate) fn superseded_cache_to_remove(root: &Path) -> bool {
-    graph_dir(root).is_ok_and(|dir| {
-        SUPERSEDED_CACHE_FILES
-            .iter()
-            .any(|name| dir.join(name).is_file())
-    })
+/// Whether an older release has written its cache since this one wrote its index.
+///
+/// A file that [`remove_superseded_caches`] could not remove is older than the
+/// index and does not count, so it cannot make each `map` extract again. An
+/// equal or unreadable time counts.
+pub(crate) fn superseded_cache_written_later(root: &Path) -> bool {
+    let (Ok(dir), Ok(index)) = (graph_dir(root), fragments_index_path(root)) else {
+        return false;
+    };
+    let modified = |path: &Path| fs::metadata(path).and_then(|meta| meta.modified()).ok();
+    let index = modified(&index);
+    SUPERSEDED_CACHE_FILES
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_file())
+        .any(|path| match (modified(&path), index) {
+            (Some(older), Some(index)) => older >= index,
+            _ => true,
+        })
 }
 
 pub(crate) fn remove_superseded_caches(root: &Path) {
     for name in SUPERSEDED_CACHE_FILES {
-        // Best effort: a file that stays makes the next `map` extract again.
+        // Best effort: a file that stays is older than the index of this run.
         if let Ok(dir) = graph_dir(root) {
             let _ = fs::remove_file(dir.join(name));
         }

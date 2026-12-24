@@ -17,7 +17,7 @@ pub(super) fn reusable(
     let Some((_, graph_bytes)) = graph::read_graph_for_reuse(root)? else {
         return Ok(false);
     };
-    if !pair.belongs_to(&graph_bytes) || graph::superseded_cache_to_remove(root) {
+    if !pair.belongs_to(&graph_bytes) || graph::superseded_cache_written_later(root) {
         return Ok(false);
     }
     let graph_path = graph::graph_json_path(root)?;

@@ -39,6 +39,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Rust library: `DefSite`, `ReadSpan`, `InboundRow`, `OutboundRow` and `ImportRow` have a new public
   field, `stale`. Code that builds one of them must set it. `GraphIndex` has a private field, so
   only `load_graph_index` and `load_graph_index_with` can build one.
+- Rust library: `rebuild_graph` and `rebuild_graph_with_crates` rebuild also when another program
+  has changed `graph.json` since the last rebuild.
 - An empty `refs`, `read`, `tests` or `impact` answer about a C#, Rust, TypeScript or JavaScript
   symbol lists the uses that the index does not record, such as a C# call on a cast.
   `--json` carries them in `indexCoverage.unindexedCallShapes`. No exit code changes for this.

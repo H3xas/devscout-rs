@@ -1136,7 +1136,7 @@ compatible fragments. The numeric fragment generation of this release is 66.
          the current `payload` form and the owning worktree. The index header also has `graph_sha256`, \
          the digest of the `graph.json` that the same `map` wrote. Reuse admits the entire pair, its \
          matching entry keys and that graph before extraction planning. If another release has replaced \
-         the graph or left an older pair, `map` extracts every file again. Missing, malformed, incompatible or \
+         the graph or written an older pair since then, `map` extracts every file again. Missing, malformed, incompatible or \
          disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
          The next `map` extracts again and atomically replaces the same release-named files, \
          including recovery from an interruption between their writes. No digest-named files \
