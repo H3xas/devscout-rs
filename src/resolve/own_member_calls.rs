@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use crate::graph::{Edge, EdgesByKind, FragRef};
@@ -35,30 +36,74 @@ pub(super) fn has_fixed_lookup(r: &FragRef) -> bool {
     is_unqualified(r) || (r.receiver_base && r.receiver_call_owner.is_none())
 }
 
-fn is_unqualified(r: &FragRef) -> bool {
+/// Whether the name was written without a receiver, so that its lookup starts
+/// from `outerTypes` and never reads what the reference's own name resolves to.
+pub(super) fn is_unqualified(r: &FragRef) -> bool {
     r.unqualified_call || r.unqualified_read
 }
 
+/// The lookup chains of the types that names without a receiver start from,
+/// each built once for the graph.
+pub(super) struct LookupChains<'g> {
+    index: &'g DefIndex,
+    contexts: &'g HashMap<String, FileContext>,
+    chains: HashMap<usize, LookupChain>,
+}
+
+struct LookupChain {
+    /// The type, then every base its member lookup reads, nearest first.
+    types: Vec<usize>,
+    has_unread_base: OnceCell<bool>,
+}
+
+impl<'g> LookupChains<'g> {
+    pub(super) fn new(index: &'g DefIndex, contexts: &'g HashMap<String, FileContext>) -> Self {
+        LookupChains {
+            index,
+            contexts,
+            chains: HashMap::new(),
+        }
+    }
+
+    fn of(&mut self, start: usize) -> &LookupChain {
+        self.chains.entry(start).or_insert_with(|| LookupChain {
+            types: lookup_chain(self.index, self.contexts, start),
+            has_unread_base: OnceCell::new(),
+        })
+    }
+}
+
+impl LookupChain {
+    fn has_unread_base(&self, index: &DefIndex, contexts: &HashMap<String, FileContext>) -> bool {
+        *self.has_unread_base.get_or_init(|| {
+            self.types
+                .iter()
+                .any(|&idx| has_unread_base(index, contexts, idx))
+        })
+    }
+}
+
 /// Pushes the one precise edge of a reference `has_fixed_lookup` accepts, or
-/// nothing when its target is not proven.
+/// nothing when its target is not proven. `enclosing` is the type a `base.`
+/// member starts from.
 pub(super) fn emit(
-    index: &DefIndex,
-    contexts: &HashMap<String, FileContext>,
-    enclosing: &Resolution,
+    chains: &mut LookupChains,
+    enclosing: Option<usize>,
     r: &FragRef,
     file: &str,
     edges: &mut Vec<Edge>,
     edges_by_kind: &mut EdgesByKind,
 ) {
+    let (index, contexts) = (chains.index, chains.contexts);
     let (target, step) = if is_unqualified(r) {
         let step = if r.unqualified_read {
             Step::OwnMemberRead
         } else {
             Step::OwnMemberCall
         };
-        (own_member_target(index, contexts, r, file), step)
-    } else if let Resolution::Resolved(start, _) = enclosing {
-        let target = base_member_for_ref(index, contexts, *start, r, file);
+        (own_member_target(chains, r, file), step)
+    } else if let Some(start) = enclosing {
+        let target = base_member_for_ref(index, contexts, start, r, file);
         (target, Step::BaseMember)
     } else {
         (None, Step::BaseMember)
@@ -90,22 +135,18 @@ enum Found {
 // the type itself before its bases. The first type whose lookup finds the
 // name decides. Every case this index cannot decide answers `None`, because a
 // wrong owner is worse than a missing row.
-fn own_member_target(
-    index: &DefIndex,
-    contexts: &HashMap<String, FileContext>,
-    r: &FragRef,
-    file: &str,
-) -> Option<usize> {
+fn own_member_target(chains: &mut LookupChains, r: &FragRef, file: &str) -> Option<usize> {
+    let (index, contexts) = (chains.index, chains.contexts);
     let member = r.member.as_deref()?;
     let ns = r.namespace.as_deref().unwrap_or("");
     let innermost = r.outer_types.len();
     for depth in (1..=innermost).rev() {
         let arity = (depth == innermost).then(|| r.receiver_args.as_ref().map_or(0, Vec::len));
         let start = enclosing_def(index, ns, &r.outer_types[..depth], arity)?;
-        let chain = lookup_chain(index, contexts, start);
+        let chain = chains.of(start);
         let found = match call_arity(r) {
-            Some(call) => method_in(index, &chain, member, call),
-            None => value_in(index, &chain, member, r.read_as_qualifier),
+            Some(call) => method_in(index, &chain.types, member, call),
+            None => value_in(index, &chain.types, member, r.read_as_qualifier),
         };
         match found {
             Found::Target(target) => {
@@ -115,11 +156,7 @@ fn own_member_target(
             Found::Unproven => return None,
             Found::Nothing => {}
         }
-        if OBJECT_METHODS.contains(&member)
-            || chain
-                .iter()
-                .any(|&idx| has_unread_base(index, contexts, idx))
-        {
+        if OBJECT_METHODS.contains(&member) || chain.has_unread_base(index, contexts) {
             return None;
         }
     }

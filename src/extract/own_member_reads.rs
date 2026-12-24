@@ -1,3 +1,5 @@
+use std::cell::OnceCell;
+
 use tree_sitter::Node;
 
 use super::point::Point;
@@ -21,6 +23,7 @@ enum ReadPosition {
 // type name in front of a `.` takes the same shape.
 pub(super) fn record_own_member_read<'a>(
     node: Node<'a>,
+    parent: Node<'a>,
     ns: &str,
     type_stack: &[String],
     src: &[u8],
@@ -33,15 +36,18 @@ pub(super) fn record_own_member_read<'a>(
     if node.kind() != "identifier" {
         return;
     }
-    let member = text(node, src);
-    if member.is_empty() || member == "_" || scope.binds_value_name(&member, src) {
-        return;
-    }
-    let path = scope.path_in_type(node);
-    let Some(position) = read_position(node, &path) else {
+    // The parent settles most identifiers, so the path and the name come later.
+    let path = OnceCell::new();
+    let path = || path.get_or_init(|| scope.path_in_type(node)).as_slice();
+    let Some(position) = read_position(node, parent, path) else {
         return;
     };
-    if !in_member_code(&path, &member, src) {
+    let member = text(node, src);
+    if member.is_empty()
+        || member == "_"
+        || !in_member_code(path(), &member, src)
+        || scope.binds_value_name(&member, src)
+    {
         return;
     }
     push_member_ref(
@@ -61,6 +67,8 @@ pub(super) fn record_own_member_read<'a>(
         None,
     );
     if let Some(last) = out.refs.last_mut() {
+        // `name` holds the same type, and the lookup reads `outer_types`.
+        last.receiver_type = None;
         last.unqualified_read = true;
         last.read_as_qualifier = position == ReadPosition::Qualifier;
     }
@@ -70,10 +78,19 @@ pub(super) fn record_own_member_read<'a>(
 // written, or handed out by reference, is not read: the target of an
 // assignment, an element of a deconstruction, the operand of `++`, `--` and
 // `&`, and a `ref` or `out` argument.
-fn read_position(node: Node, path: &[Node]) -> Option<ReadPosition> {
+fn read_position<'a: 'p, 'p>(
+    node: Node<'a>,
+    parent: Node<'a>,
+    path: impl Fn() -> &'p [Node<'a>],
+) -> Option<ReadPosition> {
     let mut child = node;
-    let mut above = path.iter().rev().copied();
-    let mut parent = above.next()?;
+    let mut parent = parent;
+    // How far `parent` is above `node`.
+    let mut height = 1;
+    let mut next = || {
+        height += 1;
+        path().iter().rev().nth(height - 1).copied()
+    };
     // Parentheses, tuples and `!` pass the position of the whole on.
     loop {
         let passes = match parent.kind() {
@@ -86,7 +103,7 @@ fn read_position(node: Node, path: &[Node]) -> Option<ReadPosition> {
                 {
                     return None;
                 }
-                let list = above.next()?;
+                let list = next()?;
                 if list.kind() != "tuple_expression" {
                     return Some(ReadPosition::Value);
                 }
@@ -99,7 +116,7 @@ fn read_position(node: Node, path: &[Node]) -> Option<ReadPosition> {
             break;
         }
         child = parent;
-        parent = above.next()?;
+        parent = next()?;
     }
     let field = |name: &str| is_field(parent, name, child);
     let read = match parent.kind() {

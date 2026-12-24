@@ -152,6 +152,7 @@ pub(crate) fn resolve_graph_with_read(
     // Compiler-fact consumption's own per-run state; see `semantic::apply`.
     let mut semantic_diag = crate::semantic::SemanticDiagnostics::default();
     let mut semantic_sites: HashSet<(String, usize, String)> = HashSet::new();
+    let mut lookup_chains = super::own_member_calls::LookupChains::new(&index, &file_contexts);
 
     for (file, frag) in fragments_by_file {
         // Local alias shadows a same-named global one -- see
@@ -201,11 +202,18 @@ pub(crate) fn resolve_graph_with_read(
                 let Narrowed {
                     res: result,
                     narrowed_away: result_narrowed_away,
-                } = narrow_tracked(
-                    resolve_ref(r, usings, ns, &index, &file_contexts),
-                    site_unit,
-                    &admission,
-                );
+                } = if super::own_member_calls::is_unqualified(r) {
+                    Narrowed {
+                        res: Resolution::External,
+                        narrowed_away: false,
+                    }
+                } else {
+                    narrow_tracked(
+                        resolve_ref(r, usings, ns, &index, &file_contexts),
+                        site_unit,
+                        &admission,
+                    )
+                };
                 let mut emitted = false;
                 let mut receiver_field: Option<ReceiverFieldType> = None;
                 // `base.M`: a receiver_base ref's `result` names the
@@ -232,13 +240,17 @@ pub(crate) fn resolve_graph_with_read(
                 // hop below, which reads the same bit and starts the
                 // lookup at the bases for exactly the same reason.
                 //
-                // A call written without a receiver takes the same exit, for
-                // its own fixed lookup order (see `own_member_calls`).
+                // A name written without a receiver takes the same exit, for
+                // its own fixed lookup order (see `own_member_calls`), which
+                // never reads `result`.
                 if super::own_member_calls::has_fixed_lookup(r) {
+                    let enclosing = match &result {
+                        Resolution::Resolved(start, _) => Some(*start),
+                        _ => None,
+                    };
                     super::own_member_calls::emit(
-                        &index,
-                        &file_contexts,
-                        &result,
+                        &mut lookup_chains,
+                        enclosing,
                         r,
                         file,
                         &mut edges,

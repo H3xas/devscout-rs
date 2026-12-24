@@ -124,10 +124,13 @@ fn bound_in(root: Node, src: &[u8]) -> Names {
     loop {
         let node = cursor.node();
         let kind = node.kind();
-        let opens_scope = MEMBER_SCOPE_NODES.contains(&kind) || type_kind_label(kind).is_some();
-        let stays_out = of_type && node.id() != root.id() && opens_scope;
+        let named = node.is_named();
+        let stays_out = of_type
+            && named
+            && node.id() != root.id()
+            && (MEMBER_SCOPE_NODES.contains(&kind) || type_kind_label(kind).is_some());
         match kind {
-            _ if stays_out || !node.is_named() => {}
+            _ if stays_out || !named => {}
             "implicit_parameter" => {
                 names.others.insert(text(node, src));
             }

@@ -160,9 +160,10 @@ impl<'a> Scope<'a> {
     // a local, a parameter, a local function, or a field or event of the
     // enclosing type carries the name.
     pub(super) fn binds_call_name(&self, name: &str, src: &[u8]) -> bool {
-        self.name_is_claimed(name, src)
-            || self.member_names.contains(name, src)
+        self.type_facts.contains_key(name)
             || self.type_names.contains(name, src)
+            || self.member_names.contains(name, src)
+            || self.has_local_fact(name, src)
     }
 
     // `true` when a value read `name` cannot be proven to name a field or
@@ -170,10 +171,10 @@ impl<'a> Scope<'a> {
     // included), a local function, a type parameter, or an event of the
     // enclosing type carries the name.
     pub(super) fn binds_value_name(&self, name: &str, src: &[u8]) -> bool {
-        self.has_local_fact(name, src)
-            || self.type_params.contains(name)
-            || self.member_names.contains(name, src)
+        self.type_params.contains(name)
             || self.type_names.binds_beside_fields(name, src)
+            || self.member_names.contains(name, src)
+            || self.has_local_fact(name, src)
     }
 
     /// The nodes from the enclosing type down to the parent of `node`.

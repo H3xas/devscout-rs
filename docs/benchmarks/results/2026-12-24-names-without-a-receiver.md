@@ -100,17 +100,16 @@ calls only, so it does not move.
 
 ## Cost
 
-Median of four rounds in rotating order on the same corpus, with the range in brackets. The build is
-the source of this change before its last commit.
+Median of four rounds in rotating order on the same corpus, with the range in brackets.
 
 | Step | 0.11.0 | With calls and reads | Ratio |
 |---|---|---|---|
-| `map .`, cold, instructions | 110.10 G (109.84 to 110.22) | 128.96 G (128.61 to 129.51) | 1.171 |
-| `find "message urn"`, instructions | 3.224 G (3.218 to 3.240) | 3.704 G (3.692 to 3.717) | 1.149 |
-| Index size in bytes | 134,425,667 | 163,108,510 | 1.213 |
+| `map .`, cold, instructions | 110.05 G (109.88 to 110.55) | 122.19 G (122.00 to 122.36) | 1.110 |
+| `find "message urn"`, instructions | 3.242 G (3.224 to 3.257) | 3.714 G (3.695 to 3.730) | 1.145 |
+| Index size in bytes | 134,425,667 | 160,804,895 | 1.196 |
 
-Most of the map cost is the syntax lookup for each bare name and the candidate records it writes.
-`find` costs more because it loads a larger `graph.json`.
+Most of the map cost is the syntax check of each bare name and the candidate records it writes.
+`find` costs more because it loads a larger `graph.json`, with 194,894 edges in place of 159,836.
 
 ## Corrections
 
