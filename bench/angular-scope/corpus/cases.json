@@ -1,0 +1,2470 @@
+[
+  {
+    "id": "upstream-145",
+    "template": "\n      <div [title]=\"abc | uppercase\"></div>\n      @defer {\n        <my-defer-cmp [label]=\"abc | lowercase\" />\n      } @placeholder {}\n    ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 145,
+      "offset": 4521,
+      "testName": "should match directives and detect pipes in eager and deferrable parts of a template",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-166",
+    "template": "\n        <div [title]=\"abc | uppercase\"></div>\n        @defer {\n          <my-defer-cmp [label]=\"abc | lowercase\" />\n        } @placeholder {}\n      ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 166,
+      "offset": 5164,
+      "testName": "should return empty directive list if no selectors are provided",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-188",
+    "template": "\n        <my-defer-cmp [label]=\"abc | lowercase\" [title]=\"abc | uppercase\" />\n        @defer {\n          <my-defer-cmp [label]=\"abc | lowercase\" [title]=\"abc | uppercase\" />\n        } @placeholder {}\n      ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 188,
+      "offset": 5825,
+      "testName": "should return a directive and a pipe only once (either as a regular or deferrable)",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-211",
+    "template": "\n        <input [(ngModel)]=\"name\" #ctrl=\"ngModel\" required />\n        @defer {\n          <my-defer-cmp [label]=\"abc | lowercase\" [title]=\"abc | uppercase\" />\n          <input [(ngModel)]=\"name\" #ctrl=\"ngModel\" required />\n        } @placeholder {}\n      ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 211,
+      "offset": 6622,
+      "testName": "should handle directives on elements with local refs",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-242",
+    "template": "<div *ngFor=\"let item of items\">{{item.name}}</div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 242,
+      "offset": 7665,
+      "testName": "should bind a simple template",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-260",
+    "template": "<div *ngFor=\"let item of items\">{{item.name}}</div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 260,
+      "offset": 8532,
+      "testName": "should match directives when binding a simple template",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-271",
+    "template": "<svg><text dir>SVG</text></svg>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 271,
+      "offset": 9049,
+      "testName": "should match directives on namespaced elements",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-298",
+    "template": "<div *ngFor=\"let item of items\" dir></div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 298,
+      "offset": 10101,
+      "testName": "should not match directives intended for an element on a microsyntax template",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-314",
+    "template": "\n        @let one = 1;\n        @let two = 2;\n        @let sum = one + two;\n      ",
+    "forms": [
+      "let"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 314,
+      "offset": 10860,
+      "testName": "should get @let declarations when resolving entities at the root",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-330",
+    "template": "\n        @let one = 1;\n\n        @if (true) {\n          @let two = 2;\n        }\n\n        @if (true) {\n          @let three = 3;\n        }\n      ",
+    "forms": [
+      "if",
+      "let"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 330,
+      "offset": 11362,
+      "testName": "should scope @let declarations to their current view",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-360",
+    "template": "\n        @let value = 1;\n        {{value}}\n      ",
+    "forms": [
+      "let"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 360,
+      "offset": 12347,
+      "testName": "should resolve expressions to an @let declaration",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-378",
+    "template": "\n        @let value = 1;\n        {{this.value}}\n      ",
+    "forms": [
+      "let"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 378,
+      "offset": 13038,
+      "testName": "should not resolve a `this` access to a `@let` declaration",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-395",
+    "template": "\n        @if (true) {\n          @let one = 1;\n        }\n\n        @if (true) {\n          @let two = 2;\n        }\n      ",
+    "forms": [
+      "if",
+      "let"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 395,
+      "offset": 13640,
+      "testName": "should resolve the definition node of let declarations",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-419",
+    "template": "<div hasInput [inputBinding]=\"myValue\"></div>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 419,
+      "offset": 14492,
+      "testName": "should work for bound attributes",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-429",
+    "template": "<div hasInput inputBinding=\"text\"></div>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 429,
+      "offset": 14981,
+      "testName": "should work for text attributes on elements",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-440",
+    "template": "<ng-template hasInput inputBinding=\"text\"></ng-template>",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 440,
+      "offset": 15479,
+      "testName": "should work for text attributes on templates",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-454",
+    "template": "<ng-template [attr.sameSelectorAsInput]=\"123\"></ng-template>",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 454,
+      "offset": 16053,
+      "testName": "should not match directives on attribute bindings with the same name as an input",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-467",
+    "template": "<span dir></span>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 467,
+      "offset": 16584,
+      "testName": "should bind to the encompassing node when no directive input is matched",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-480",
+    "template": "<div hasOutput (outputBinding)=\"myHandler($event)\"></div>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 480,
+      "offset": 17085,
+      "testName": "should work for bound events",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-493",
+    "template": "<span dir (fakeOutput)=\"myHandler($event)\"></span>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 493,
+      "offset": 17641,
+      "testName": "should bind to the encompassing node when no directive output is matched",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-506",
+    "template": "\n            @defer {<cmp-a />}\n            @defer {<cmp-b />}\n            <cmp-c />\n          ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 506,
+      "offset": 18169,
+      "testName": "should extract top-level defer blocks",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-521",
+    "template": "\n            @defer {\n              {{ name | pipeA }}\n              @defer {\n                {{ name | pipeB }}\n              }\n            } @loading {\n              @defer {\n                {{ name | pipeC }}\n              }\n              {{ name | loading }}\n            } @placeholder {\n              @defer {\n                {{ name | pipeD }}\n              }\n              {{ name | placeholder }}\n            } @error {\n              @defer {\n                {{ name | pipeE }}\n              }\n              {{ name | error }}\n            }\n            {{ name | pipeF }}\n          ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 521,
+      "offset": 18635,
+      "testName": "should extract nested defer blocks and associated pipes",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-573",
+    "template": "\n          @defer {\n            {{ name | pipeA }}\n            @defer {\n              {{ name | pipeB }}\n            }\n            {{ name | pipeC }}\n          }\n          ",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 573,
+      "offset": 20154,
+      "testName": "should identify pipes used after a nested defer block as being lazy",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-593",
+    "template": "\n            @defer {\n              <img *a />\n              @defer {\n                <img *b />\n              }\n            } @loading {\n              @defer {\n                <img *c />\n              }\n              <img *loading />\n            } @placeholder {\n              @defer {\n                <img *d />\n              }\n              <img *placeholder />\n            } @error {\n              @defer {\n                <img *e />\n              }\n              <img *error />\n            }\n            <img *f />\n          ",
+    "forms": [
+      "containers",
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 593,
+      "offset": 20739,
+      "testName": "should extract nested defer blocks and associated directives",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-654",
+    "template": "\n          @defer {\n            <img *a />\n            @defer {<img *b />}\n            <img *c />\n          }\n          ",
+    "forms": [
+      "containers",
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 654,
+      "offset": 22467,
+      "testName": "should identify directives used after a nested defer block as being lazy",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-674",
+    "template": "\n          <div #trigger>\n            @defer (on viewport(trigger)) {}\n          </div>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 674,
+      "offset": 23131,
+      "testName": "should identify a trigger element that is a parent of the deferred block",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-690",
+    "template": "\n            <div>\n              @defer (on viewport(trigger)) {}\n            </div>\n\n            <div>\n              <div>\n                <button #trigger></button>\n              </div>\n            </div>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 690,
+      "offset": 23707,
+      "testName": "should identify a trigger element outside of the deferred block",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-712",
+    "template": "\n            <div *ngFor=\"let item of items\">\n              <button #trigger></button>\n\n              <div *ngFor=\"let child of item.children\">\n                <div *ngFor=\"let grandchild of child.children\">\n                  @defer (on viewport(trigger)) {}\n                </div>\n              </div>\n            </div>\n          ",
+    "forms": [
+      "ref",
+      "containers",
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 712,
+      "offset": 24401,
+      "testName": "should identify a trigger element in a parent embedded view",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-734",
+    "template": "\n            @defer (on viewport(trigger)) {\n              main\n            } @placeholder {\n              <button #trigger></button>\n            }\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 734,
+      "offset": 25207,
+      "testName": "should identify a trigger element inside the placeholder",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-752",
+    "template": "\n            @defer (on viewport(trigger)) {<button #trigger></button>}\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 752,
+      "offset": 25842,
+      "testName": "should not identify a trigger inside the main content block",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-766",
+    "template": "\n            @defer (on viewport(trigger)) {}\n\n            <comp #trigger/>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 766,
+      "offset": 26380,
+      "testName": "should identify a trigger element on a component",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-782",
+    "template": "\n            @defer (on viewport(trigger)) {}\n\n            <button dir #trigger=\"dir\"></button>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 782,
+      "offset": 26930,
+      "testName": "should identify a trigger element on a directive",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-798",
+    "template": "\n          <div #trigger>\n            @defer (on viewport) {} @placeholder {<button></button>}\n          </div>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 798,
+      "offset": 27518,
+      "testName": "should identify an implicit trigger inside the placeholder block",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-814",
+    "template": "\n            @defer (on viewport) {\n              main\n            } @placeholder {\n              <!-- before -->\n              <button #trigger></button>\n              <!-- after -->\n            }\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 814,
+      "offset": 28136,
+      "testName": "should identify an implicit trigger inside the placeholder block with comments",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-834",
+    "template": "\n            <div #trigger>\n              @defer (on viewport) {} @placeholder {<button></button><div></div>}\n            </div>\n            ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 834,
+      "offset": 28844,
+      "testName": "should not identify an implicit trigger if the placeholder has multiple root nodes",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-850",
+    "template": "\n          <div #trigger>\n            @defer (on viewport) {}\n            <button></button>\n          </div>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 850,
+      "offset": 29459,
+      "testName": "should not identify an implicit trigger if there is no placeholder",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-867",
+    "template": "\n              <div #trigger>\n                @defer (on viewport) {} @placeholder {hello}\n              </div>\n              ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 867,
+      "offset": 30072,
+      "testName": "should not identify an implicit trigger if the placeholder has a single root text node",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-883",
+    "template": "\n            <div *ngIf=\"cond\">\n              <button #trigger></button>\n            </div>\n\n            @defer (on viewport(trigger)) {}\n          ",
+    "forms": [
+      "ref",
+      "containers",
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 883,
+      "offset": 30666,
+      "testName": "should not identify a trigger inside a sibling embedded view",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-901",
+    "template": "\n            @defer (on viewport(trigger)) {\n              main\n            } @placeholder {\n              <div *ngIf=\"cond\"><button #trigger></button></div>\n            }\n          ",
+    "forms": [
+      "ref",
+      "containers",
+      "structural"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 901,
+      "offset": 31302,
+      "testName": "should not identify a trigger element in an embedded view inside the placeholder",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-919",
+    "template": "\n                @defer (on viewport(trigger)) {\n                  main\n                } @placeholder {\n                  @defer {\n                    <button #trigger></button>\n                  }\n                }\n              ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 919,
+      "offset": 31980,
+      "testName": "should not identify a trigger element inside the a deferred block within the placeholder",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-939",
+    "template": "\n            @defer (on viewport(trigger)) {}\n\n            <ng-template #trigger></ng-template>\n          ",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 939,
+      "offset": 32670,
+      "testName": "should not identify a trigger element on a template",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-956",
+    "template": "{{value|date}}",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 956,
+      "offset": 33256,
+      "testName": "should record pipes used in interpolations",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-963",
+    "template": "<person [age]=\"age|number\"></person>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 963,
+      "offset": 33567,
+      "testName": "should record pipes used in bound attributes",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-970",
+    "template": "<ng-template [ngIf]=\"obs|async\"></ng-template>",
+    "forms": [
+      "containers"
+    ],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 970,
+      "offset": 33911,
+      "testName": "should record pipes used in bound template attributes",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "upstream-978",
+    "template": "<span i18n>{count|number, plural,\n            =1 { {{value|date}} }\n          }</span>",
+    "forms": [],
+    "source": "upstream",
+    "group": "scope",
+    "origin": {
+      "path": "binding_spec.ts",
+      "line": 978,
+      "offset": 34252,
+      "testName": "should record pipes used in ICUs",
+      "selectors": "upstream-matcher",
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "zorro-103",
+    "template": "\n    <nz-select-top-control\n      cdkOverlayOrigin\n      #origin=\"cdkOverlayOrigin\"\n      [nzId]=\"nzId\"\n      [open]=\"nzOpen\"\n      [disabled]=\"nzDisabled\"\n      [mode]=\"nzMode\"\n      [@.disabled]=\"!!noAnimation?.nzNoAnimation\"\n      [nzNoAnimation]=\"noAnimation?.nzNoAnimation\"\n      [maxTagPlaceholder]=\"nzMaxTagPlaceholder\"\n      [removeIcon]=\"nzRemoveIcon\"\n      [placeHolder]=\"nzPlaceHolder\"\n      [maxTagCount]=\"nzMaxTagCount\"\n      [customTemplate]=\"nzCustomTemplate\"\n      [tokenSeparators]=\"nzTokenSeparators\"\n      [showSearch]=\"nzShowSearch\"\n      [autofocus]=\"nzAutoFocus\"\n      [listOfTopItem]=\"listOfTopItem\"\n      (inputValueChange)=\"onInputValueChange($event)\"\n      (tokenize)=\"onTokenSeparate($event)\"\n      (deleteItem)=\"onItemDelete($event)\"\n      (keydown)=\"onKeyDown($event)\"\n    ></nz-select-top-control>\n    @if (nzShowArrow || (hasFeedback && !!status) || isMaxTagCountSet) {\n      <nz-select-arrow\n        [showArrow]=\"nzShowArrow\"\n        [loading]=\"nzLoading\"\n        [search]=\"nzOpen && nzShowSearch\"\n        [suffixIcon]=\"nzSuffixIcon\"\n        [feedbackIcon]=\"feedbackIconTpl\"\n        [nzMaxMultipleCount]=\"nzMaxMultipleCount\"\n        [listOfValue]=\"listOfValue\"\n        [isMaxTagCountSet]=\"isMaxTagCountSet\"\n      >\n        <ng-template #feedbackIconTpl>\n          @if (hasFeedback && !!status) {\n            <nz-form-item-feedback-icon [status]=\"status\"></nz-form-item-feedback-icon>\n          }\n        </ng-template>\n      </nz-select-arrow>\n    }\n\n    @if (nzAllowClear && !nzDisabled && listOfValue.length) {\n      <nz-select-clear [clearIcon]=\"nzClearIcon\" (clear)=\"onClearSelection()\"></nz-select-clear>\n    }\n    <ng-template\n      cdkConnectedOverlay\n      nzConnectedOverlay\n      [cdkConnectedOverlayHasBackdrop]=\"nzBackdrop\"\n      [cdkConnectedOverlayMinWidth]=\"$any(nzDropdownMatchSelectWidth ? null : triggerWidth)\"\n      [cdkConnectedOverlayWidth]=\"$any(nzDropdownMatchSelectWidth ? triggerWidth : null)\"\n      [cdkConnectedOverlayOrigin]=\"origin\"\n      [cdkConnectedOverlayTransformOriginOn]=\"'.ant-select-dropdown'\"\n      [cdkConnectedOverlayPanelClass]=\"nzDropdownClassName!\"\n      [cdkConnectedOverlayOpen]=\"nzOpen\"\n      [cdkConnectedOverlayPositions]=\"positions\"\n      (overlayOutsideClick)=\"onClickOutside($event)\"\n      (detach)=\"setOpenState(false)\"\n      (positionChange)=\"onPositionChange($event)\"\n    >\n      <nz-option-container\n        [ngStyle]=\"nzDropdownStyle\"\n        [itemSize]=\"nzOptionHeightPx\"\n        [maxItemLength]=\"nzOptionOverflowSize\"\n        [matchWidth]=\"nzDropdownMatchSelectWidth\"\n        [class.ant-select-dropdown-placement-bottomLeft]=\"dropDownPosition === 'bottomLeft'\"\n        [class.ant-select-dropdown-placement-topLeft]=\"dropDownPosition === 'topLeft'\"\n        [class.ant-select-dropdown-placement-bottomRight]=\"dropDownPosition === 'bottomRight'\"\n        [class.ant-select-dropdown-placement-topRight]=\"dropDownPosition === 'topRight'\"\n        [@slideMotion]=\"'enter'\"\n        [@.disabled]=\"!!noAnimation?.nzNoAnimation\"\n        [nzNoAnimation]=\"noAnimation?.nzNoAnimation\"\n        [listOfContainerItem]=\"listOfContainerItem\"\n        [menuItemSelectedIcon]=\"nzMenuItemSelectedIcon\"\n        [notFoundContent]=\"nzNotFoundContent\"\n        [activatedValue]=\"activatedValue\"\n        [listOfSelectedValue]=\"listOfValue\"\n        [dropdownRender]=\"nzDropdownRender\"\n        [compareWith]=\"compareWith\"\n        [mode]=\"nzMode\"\n        [isMaxLimitReached]=\"isMaxLimitReached\"\n        (keydown)=\"onKeyDown($event)\"\n        (itemClick)=\"onItemClick($event)\"\n        (scrollToBottom)=\"nzScrollToBottom.emit()\"\n      ></nz-option-container>\n    </ng-template>\n  ",
+    "forms": [
+      "if",
+      "ref",
+      "containers"
+    ],
+    "source": "zorro",
+    "group": "scope",
+    "origin": {
+      "path": "zorro-select.ts",
+      "line": 103,
+      "offset": 3411,
+      "testName": "",
+      "selectors": null,
+      "transform": "typescript-literal-value-v1"
+    }
+  },
+  {
+    "id": "material-select",
+    "template": "<div cdk-overlay-origin\n     class=\"mat-mdc-select-trigger\"\n     (click)=\"open()\"\n     #fallbackOverlayOrigin=\"cdkOverlayOrigin\"\n     #trigger>\n\n  <div class=\"mat-mdc-select-value\" [attr.id]=\"_valueId\">\n    @if (empty) {\n      <span class=\"mat-mdc-select-placeholder mat-mdc-select-min-line\">{{placeholder}}</span>\n    } @else {\n      <span class=\"mat-mdc-select-value-text\">\n        @if (customTrigger) {\n          <ng-content select=\"mat-select-trigger\"></ng-content>\n        } @else {\n          <span class=\"mat-mdc-select-min-line\">{{triggerValue}}</span>\n        }\n      </span>\n    }\n  </div>\n\n  <div class=\"mat-mdc-select-arrow-wrapper\">\n    <div class=\"mat-mdc-select-arrow\">\n      <!-- Use an inline SVG, because it works better than a CSS triangle in high contrast mode. -->\n      <svg viewBox=\"0 0 24 24\" width=\"24px\" height=\"24px\" focusable=\"false\" aria-hidden=\"true\">\n        <path d=\"M7 10l5 5 5-5z\"/>\n      </svg>\n    </div>\n  </div>\n</div>\n\n<ng-template\n  cdk-connected-overlay\n  cdkConnectedOverlayLockPosition\n  cdkConnectedOverlayHasBackdrop\n  cdkConnectedOverlayBackdropClass=\"cdk-overlay-transparent-backdrop\"\n  [cdkConnectedOverlayPanelClass]=\"_overlayPanelClass\"\n  [cdkConnectedOverlayScrollStrategy]=\"_scrollStrategy\"\n  [cdkConnectedOverlayOrigin]=\"_preferredOverlayOrigin || fallbackOverlayOrigin\"\n  [cdkConnectedOverlayOpen]=\"panelOpen\"\n  [cdkConnectedOverlayPositions]=\"_positions\"\n  [cdkConnectedOverlayWidth]=\"_overlayWidth\"\n  (backdropClick)=\"close()\"\n  (attach)=\"_onAttached()\"\n  (detach)=\"close()\">\n  <div\n    #panel\n    role=\"listbox\"\n    tabindex=\"-1\"\n    class=\"mat-mdc-select-panel mdc-menu-surface mdc-menu-surface--open {{ _getPanelTheme() }}\"\n    [attr.id]=\"id + '-panel'\"\n    [attr.aria-multiselectable]=\"multiple\"\n    [attr.aria-label]=\"ariaLabel || null\"\n    [attr.aria-labelledby]=\"_getPanelAriaLabelledby()\"\n    [ngClass]=\"panelClass\"\n    [@transformPanel]=\"'showing'\"\n    (@transformPanel.done)=\"_panelDoneAnimatingStream.next($event.toState)\"\n    (keydown)=\"_handleKeydown($event)\">\n    <ng-content></ng-content>\n  </div>\n</ng-template>\n",
+    "forms": [
+      "if",
+      "ref",
+      "containers"
+    ],
+    "source": "material",
+    "group": "scope",
+    "origin": {
+      "path": "material-select.html",
+      "line": 1,
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "loop-context",
+    "template": "@for (item of item; track item; let i = $index, n = $count) { {{item}} {{i}} {{n}} {{$first}} {{$last}} {{$even}} {{$odd}} } @empty { {{item}} {{i}} }",
+    "forms": [
+      "for"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "conditional-siblings",
+    "template": "@if (user$ | async; as user) { {{user.name}} } @else if (other) { {{user}} } @else { {{user}} } {{user}}",
+    "forms": [
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "let-forward-self",
+    "template": "{{value}} {{this.value}} @let value = value + source; <div>{{value}}</div>{{value}}",
+    "forms": [
+      "let"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "reference-forward",
+    "template": "{{ref}} <div #ref></div> {{this.ref}} {{this[\"ref\"]}}",
+    "forms": [
+      "ref"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "reference-template",
+    "template": "{{outer}} {{inner}} <ng-template #outer>{{inner}} <span ref-inner></span></ng-template>{{inner}}",
+    "forms": [
+      "ref",
+      "containers"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "first-declaration",
+    "template": "{{x}} <div #x></div><span #x></span>",
+    "forms": [
+      "ref"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "nearest-later",
+    "template": "@let x = source; @if (flag) { {{x}} @let x = inner; {{x}} } @else { {{x}} } {{x}}",
+    "forms": [
+      "let",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "switch-siblings",
+    "template": "@switch (choice) { @case (first) { {{x}} @let x = source; } @default { {{x}} } } {{x}}",
+    "forms": [
+      "let",
+      "containers"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "defer-siblings",
+    "template": "@defer (when ready) { {{x}} @let x = source; } @placeholder { {{x}} } @loading { {{x}} } @error { {{x}} } {{x}}",
+    "forms": [
+      "let",
+      "containers"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "content-fallback",
+    "template": "<ng-content>{{x}} @let x = source;</ng-content>{{x}}",
+    "forms": [
+      "let",
+      "containers"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "ordinary-elements",
+    "template": "<div>@let x = source;<span>{{x}}</span></div>{{x}}",
+    "forms": [
+      "let"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "event-local",
+    "template": "<button (click)=\"save($event)\">{{ $event }}</button>",
+    "forms": [
+      "ref"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "no-track",
+    "template": "@for (item of items) { {{item}} }",
+    "forms": [
+      "for"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "crossing",
+    "template": "<div>@for (a of b; track a) {<span></div>}",
+    "forms": [
+      "for"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "else-alias",
+    "template": "@if (first) {} @else if (second; as alias) { {{alias}} }",
+    "forms": [
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "bad-alias",
+    "template": "@for (x of xs; track x; let i = missing) { {{i}} }",
+    "forms": [
+      "for"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "duplicate-alias",
+    "template": "@for (x of xs; track x; let i = $index, i = $count) { {{i}} }",
+    "forms": [
+      "for"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "structural-host",
+    "template": "<div *ngIf=\"user as local\" [title]=\"local\">{{local}}</div>{{local}}",
+    "forms": [
+      "structural"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "structural-for",
+    "template": "<div *ngFor=\"let x of items; trackBy: track\" [title]=\"x\">{{x}}</div>",
+    "forms": [
+      "structural"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "template-host",
+    "template": "<ng-template let-x [title]=\"x\" (click)=\"save($event, x)\">{{x}}</ng-template>",
+    "forms": [
+      "structural"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "encoded-delimiters",
+    "template": "&#64;let x = source; &#123;{{x}}&#125;",
+    "forms": [
+      "let",
+      "boundaries"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "literal-delimiters",
+    "template": "<!-- @let x = source; -->{{ \"@for (x of xs) {\" + title }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "unclosed-let",
+    "template": "@let x = source {{x}}",
+    "forms": [
+      "let"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "unclosed-block",
+    "template": "@if (flag) { {{x}}",
+    "forms": [
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      }
+    }
+  },
+  {
+    "id": "nested-0",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 0
+    }
+  },
+  {
+    "id": "nested-1",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 1
+    }
+  },
+  {
+    "id": "nested-2",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 2
+    }
+  },
+  {
+    "id": "nested-3",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 3
+    }
+  },
+  {
+    "id": "nested-4",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 4
+    }
+  },
+  {
+    "id": "nested-5",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 5
+    }
+  },
+  {
+    "id": "nested-6",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 6
+    }
+  },
+  {
+    "id": "nested-7",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 7
+    }
+  },
+  {
+    "id": "nested-8",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 8
+    }
+  },
+  {
+    "id": "nested-9",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 9
+    }
+  },
+  {
+    "id": "nested-10",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 10
+    }
+  },
+  {
+    "id": "nested-11",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 11
+    }
+  },
+  {
+    "id": "nested-12",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 12
+    }
+  },
+  {
+    "id": "nested-13",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 13
+    }
+  },
+  {
+    "id": "nested-14",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 14
+    }
+  },
+  {
+    "id": "nested-15",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 15
+    }
+  },
+  {
+    "id": "nested-16",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 16
+    }
+  },
+  {
+    "id": "nested-17",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 17
+    }
+  },
+  {
+    "id": "nested-18",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 18
+    }
+  },
+  {
+    "id": "nested-19",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 19
+    }
+  },
+  {
+    "id": "nested-20",
+    "template": "@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 20
+    }
+  },
+  {
+    "id": "nested-21",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 21
+    }
+  },
+  {
+    "id": "nested-22",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>{{x}} {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 22
+    }
+  },
+  {
+    "id": "nested-23",
+    "template": "@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>@for (x of items; track x; let ix = $index) { <b>@if (flag; as x) { <i>{{x}}</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }</i> } @else { {{x}} } {{ix}}</b> } @empty { {{x}} }",
+    "forms": [
+      "for",
+      "if"
+    ],
+    "source": "generated",
+    "group": "scope",
+    "origin": {
+      "recipe": {
+        "seed": 243,
+        "depth": 4,
+        "count": 24,
+        "grammarVersion": 1
+      },
+      "index": 23
+    }
+  },
+  {
+    "id": "boundary-text-compare-tight",
+    "template": "{{a<b}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-compare-tight",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-compare-tight",
+    "template": "<p title=\"{{a<b}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-compare-tight",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-compare-spaced",
+    "template": "{{a < b}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-compare-spaced",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-compare-spaced",
+    "template": "<p title=\"{{a < b}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-compare-spaced",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-compare-multiline",
+    "template": "{{a\n<b}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-compare-multiline",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-compare-multiline",
+    "template": "<p title=\"{{a\n<b}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-compare-multiline",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-compare-lte",
+    "template": "{{a<=b}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-compare-lte",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-compare-lte",
+    "template": "<p title=\"{{a<=b}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-compare-lte",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-object-tight",
+    "template": "{{{key: title}}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-object-tight",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-object-tight",
+    "template": "<p title=\"{{{key: title}}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-object-tight",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-object-spaced",
+    "template": "{{ {key: title} }}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-object-spaced",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-object-spaced",
+    "template": "<p title=\"{{ {key: title} }}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-object-spaced",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-object-nested",
+    "template": "{{{outer: {key: title}}}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-object-nested",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-object-nested",
+    "template": "<p title=\"{{{outer: {key: title}}}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-object-nested",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-object-array",
+    "template": "{{[{key: title}, suffix]}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-object-array",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-object-array",
+    "template": "<p title=\"{{[{key: title}, suffix]}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-object-array",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-close-single",
+    "template": "{{label + '}}' + suffix}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-close-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-close-single",
+    "template": "<p title=\"{{label + '}}' + suffix}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-close-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-close-double",
+    "template": "{{label + \"}}\" + suffix}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-close-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-close-double",
+    "template": "<p title='{{label + \"}}\" + suffix}}'></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-close-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-close-escaped",
+    "template": "{{label + 'a\\'}}' + suffix}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-close-escaped",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-close-escaped",
+    "template": "<p title=\"{{label + 'a\\'}}' + suffix}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-close-escaped",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-block-single",
+    "template": "{{'@if (x) {' + title}}\n{{ later }}",
+    "forms": [
+      "if",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-block-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-block-single",
+    "template": "<p title=\"{{'@if (x) {' + title}}\"></p>\n{{ later }}",
+    "forms": [
+      "if",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-block-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-block-double",
+    "template": "{{\"@for (x of y; track x) {\" + title}}\n{{ later }}",
+    "forms": [
+      "for",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-block-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-block-double",
+    "template": "<p title='{{\"@for (x of y; track x) {\" + title}}'></p>\n{{ later }}",
+    "forms": [
+      "for",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-block-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-markup-single",
+    "template": "{{'<b>' + x}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-markup-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-markup-single",
+    "template": "<p title=\"{{'<b>' + x}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-markup-single",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-markup-close",
+    "template": "{{'</b>' + x}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-markup-close",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-markup-close",
+    "template": "<p title=\"{{'</b>' + x}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-markup-close",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-markup-comment",
+    "template": "{{'<!-- x -->' + title}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-markup-comment",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-markup-comment",
+    "template": "<p title=\"{{'<!-- x -->' + title}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-markup-comment",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-markup-double",
+    "template": "{{\"<b>\" + x}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-markup-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-markup-double",
+    "template": "<p title='{{\"<b>\" + x}}'></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-markup-double",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-nested-call",
+    "template": "{{fn({key: '}}'}, title)}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-nested-call",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-nested-call",
+    "template": "<p title=\"{{fn({key: '}}'}, title)}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-nested-call",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-string-opener",
+    "template": "{{'{{' + title}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-string-opener",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-string-opener",
+    "template": "<p title=\"{{'{{' + title}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-string-opener",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-text-unicode-prefix",
+    "template": "{{'ž🙂}}' + title}}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "text-unicode-prefix",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-attr-unicode-prefix",
+    "template": "<p title=\"{{'ž🙂}}' + title}}\"></p>\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "boundary",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "attr-unicode-prefix",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-block-literal-then-real",
+    "template": "{{ '@if (x) {' }}\n@if (flag) { {{ title }} }",
+    "forms": [
+      "if",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "mixed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "block-literal-then-real",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-unterminated-quote",
+    "template": "{{ 'a }} {{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "unterminated-quote",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-unterminated-quote-newline",
+    "template": "{{ 'a }}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "unterminated-quote-newline",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-unterminated-interpolation",
+    "template": "{{ title",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "unterminated-interpolation",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-bad-expression-then-valid",
+    "template": "{{ a + }}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "bad-expression-then-valid",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-mismatched-nesting",
+    "template": "{{ (a] }}\n{{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "mismatched-nesting",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-stray-close",
+    "template": "}} {{ later }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "malformed",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "stray-close",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-ordinary-markup",
+    "template": "<p>{{ title }}</p><b>{{ later }}</b>",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "control",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "ordinary-markup",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-comments",
+    "template": "<!-- {{ hidden }} -->{{ title }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "control",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "comments",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-raw-text",
+    "template": "<script>{{ hidden }}</script><style>{{ hidden }}</style>{{ title }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "control",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "raw-text",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-if",
+    "template": "@if (flag) { {{ title }} }",
+    "forms": [
+      "if",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-if",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-for",
+    "template": "@for (item of items; track item) { {{ item }} }",
+    "forms": [
+      "for",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-for",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-let",
+    "template": "@let item = title; {{ item }}",
+    "forms": [
+      "let",
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-let",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-template-literal",
+    "template": "{{ `hello ${title}` }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-template-literal",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-power",
+    "template": "{{ a ** b }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-power",
+      "transform": "identity"
+    }
+  },
+  {
+    "id": "boundary-feature-in",
+    "template": "{{ 'key' in obj }}",
+    "forms": [
+      "boundaries"
+    ],
+    "source": "boundaries",
+    "group": "version",
+    "origin": {
+      "path": "boundaries.json",
+      "case": "feature-in",
+      "transform": "identity"
+    }
+  }
+]

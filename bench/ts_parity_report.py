@@ -7,14 +7,16 @@ devscout commits. Rendering the same inputs again writes the same bytes, so the 
 document can be checked by rerendering it.
 
 usage: python3 -B bench/ts_parity_report.py <bench truth dir> <scores before> <scores after> <out.md>
-           <run date> <devscout-base commit> <devscout-head commit>
+           <run date> <devscout-base commit> <devscout-head commit> [--check]
 """
 
+import argparse
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+import benchmark_publication as publication
 import ts_parity as tp
 
 GATED_ARM = "devscout-head"
@@ -502,13 +504,106 @@ def render(bench_dir, before, after, date, base, head):
     return "\n\n".join(sections) + "\n"
 
 
+
+def release_environment(reg, after, seeds, bench, arms):
+    text = environment_section(bench, seeds, after, arms, tp.CONTROL_COMMIT, reg["tree"]["commit"])
+    base = reg["arms"]["devscout-base"]["version"]
+    head = reg["arms"]["devscout-head"]["version"]
+    return (text.replace("devscout-base   built from", f"devscout-base   {base}, historical control built from")
+            .replace("devscout-head   built from", f"devscout-head   {head}, measured release built from"))
+
+
+def render_release(bench_dir, after, registration, date):
+    bench = Path(bench_dir)
+    reg = tp.release_registration(registration, bench)
+    seeds = tp.read_json(bench / "seeds.json")
+    arms = list(tp.ARM_VERBS)
+    expected = {"registration_sha256": tp.sha256_file(registration), "arms": reg["arms"],
+                "build_receipt_sha256": reg["tree"]["build_receipt_sha256"]}
+    if after.get("release") != expected:
+        raise SystemExit("refused: scores do not bind the release registration")
+    problems = input_problems(bench, after, after, arms, date, tp.CONTROL_COMMIT, reg["tree"]["commit"])
+    if problems:
+        raise SystemExit("refused: " + "; ".join(problems))
+    try:
+        for arm in arms:
+            if after[arm]["gate"] != tp.gate(after[arm]["sealed"], seeds):
+                raise SystemExit(f"refused: {arm} gate differs from the registered thresholds")
+            if not isinstance(after[arm]["raw"], dict) or not after[arm]["raw"]:
+                raise SystemExit(f"refused: {arm} raw score is missing")
+        expected_leaders = [{"metric": metric, "leaders": leaders, "values": values}
+                            for metric, leaders, values in tp.peers_win({a: after[a]["sealed"] for a in arms})]
+        if after.get("wherePeersWin") != expected_leaders:
+            raise SystemExit("refused: score leaders differ from the stored figures")
+        predictions = table(("Arm", "Registered prediction", "Sealed refs recall",
+                             "Sealed tests recall", "Gate thresholds met"),
+                            [(code(a), reg["predictions"][a], pooled_cell(after[a]["sealed"]["refs"]),
+                              pooled_cell(after[a]["sealed"]["tests"]),
+                              "yes" if all(after[a]["gate"].values()) else "no") for a in arms])
+        empty = []
+        for arm in arms:
+            for task in ("refs", "tests"):
+                entries = after[arm]["sealed"][task]["perSeed"]
+                for name, row in sorted(entries.items()):
+                    if row["truth"] and not row.get("failed") and not row["recall"]:
+                        empty.append(f"- We did not observe a matching {task} answer for {code(name)} "
+                                     f"from {code(arm)} {reg['arms'][arm]['version']} in this run.")
+        sections = [
+            f"# TypeScript reference parity, devscout {tp.peer_release.RELEASE_VERSION} — {date}", BANNER,
+            "The registered calls ran on the pinned Nx corpus against the sealed and raw October truth. "
+            "The [frozen command templates](../../../bench/truth/typescript/templates.tsv) give the exact "
+            "argument boundaries, and Release provenance identifies the registration and builds.",
+            gate_section(after, seeds), release_environment(reg, after, seeds, bench, arms),
+            invocations_section(bench, after, arms), seeds_section(seeds), recall_section("refs", after, arms, seeds),
+            recall_section("tests", after, arms, seeds), impact_section(after, arms, seeds),
+            "## Predictions and observations\n\n" + predictions,
+            misses_section(after, arms, seeds), peers_section(after, arms),
+            "## Release provenance\n\n" + table(("Input", "SHA256 digest"),
+                [("Registration", expected["registration_sha256"]), ("Build receipt", expected["build_receipt_sha256"]),
+                 ("October manifest", reg["manifest_sha256"]), ("Templates", reg["templates_sha256"])]),
+            RERUN,
+        ]
+        tool_empty = []
+        for arm in arms:
+            for task, counts in sorted(after[arm]["evidence"].get("statuses", {}).items()):
+                count = counts.get("not_found", 0)
+                if count:
+                    tool_empty.append(f"- {code(arm)} {reg['arms'][arm]['version']} returned "
+                                      f"`not_found` on {count} of {sum(counts.values())} {code(task)} calls. "
+                                      "These are answers from the tool.")
+        if tool_empty:
+            sections.insert(9, "## Tool-reported empty answers\n\n" + "\n".join(tool_empty))
+        if empty:
+            sections.insert(-2, "## Empty matching results\n\n" + "\n".join(empty))
+        sections.insert(-2, "## Scope\n\n"
+                        "This comparison covers the registered symbol, test and file-impact calls on "
+                        "the pinned Nx snapshot. Importer and default-depth observations are informational. "
+                        "The results give no estimate of performance on other repositories, versions, "
+                        "queries or workflows such as editing and refactoring.")
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit("refused: incomplete or malformed release score input") from error
+    return "\n\n".join(sections) + "\n"
+
+
 def main(argv):
-    if len(argv) != 8:
-        print(__doc__.split("usage: ", 1)[1], file=sys.stderr)
-        return 2
-    bench_dir, before_path, after_path, out, date, base, head = argv[1:]
-    text = render(bench_dir, tp.read_json(before_path), tp.read_json(after_path), date, base, head)
-    Path(out).write_text(text, encoding="utf-8")
+    release = len(argv) > 1 and argv[1] == "release"
+    parser = argparse.ArgumentParser()
+    fields = ("bench_dir", "registration", "after", "output", "date") if release else (
+        "bench_dir", "before", "after", "output", "date", "base", "head")
+    for name in fields:
+        parser.add_argument(name)
+    parser.add_argument("--check", action="store_true", help="compare the existing report without writing")
+    args = parser.parse_args(argv[2:] if release else argv[1:])
+    try:
+        after = tp.read_json(args.after)
+        if release:
+            text = render_release(args.bench_dir, after, args.registration, args.date)
+        else:
+            text = render(args.bench_dir, tp.read_json(args.before), after, args.date, args.base, args.head)
+        publication.write_report(Path(args.output), text, args.date, check=args.check)
+    except publication.PublicationError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

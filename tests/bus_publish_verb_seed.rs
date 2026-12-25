@@ -13,32 +13,25 @@
 //! shape that stops being recordable for it -- leaves a hole in this walk
 //! rather than quietly shrinking the vocabulary.
 
+mod test_process;
+
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use devscout_rs::bus_seed::PUBLISH_VERBS;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // One publisher file per shape, so a hop's own `from_file` says which shape
 // produced it; the message says which verb.
 const SHAPES: [&str; 3] = ["Identifier", "Generic", "Constructed"];
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-seed-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-seed");
         for (name, source) in generated_sources() {
             fs::write(root.join(name), source).unwrap();
         }
@@ -50,7 +43,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -87,12 +80,6 @@ impl Fixture {
                 )
             })
             .collect()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -196,41 +183,43 @@ fn publishers(shape: &str) -> String {
 
 #[test]
 fn every_seed_publish_verb_reaches_a_hop_in_every_publish_shape() {
-    assert!(
-        !PUBLISH_VERBS.is_empty(),
-        "a seed with no verbs recognizes no publish site at all"
-    );
-    let fixture = Fixture::new();
-    let hops = fixture.hops();
-
-    for shape in SHAPES {
-        let file = format!("{shape}Publisher.cs");
-        let mut reached: Vec<(String, String)> = hops
-            .iter()
-            .filter(|(from, _, _, _)| *from == file)
-            .map(|(_, message, handler, _)| (message.clone(), handler.clone()))
-            .collect();
-        reached.sort();
-        let mut expected: Vec<(String, String)> = PUBLISH_VERBS
-            .iter()
-            .map(|verb| (notice(verb), worker(verb)))
-            .collect();
-        expected.sort();
-        assert_eq!(
-            reached, expected,
-            "every seed verb's {shape} publish must reach the handler of the notice it sent"
+    crate::test_process::run_test(None, || {
+        assert!(
+            !PUBLISH_VERBS.is_empty(),
+            "a seed with no verbs recognizes no publish site at all"
         );
-    }
+        let fixture = Fixture::new();
+        let hops = fixture.hops();
 
-    for (from, message, _, evidence) in &hops {
-        assert_eq!(
+        for shape in SHAPES {
+            let file = format!("{shape}Publisher.cs");
+            let mut reached: Vec<(String, String)> = hops
+                .iter()
+                .filter(|(from, _, _, _)| *from == file)
+                .map(|(_, message, handler, _)| (message.clone(), handler.clone()))
+                .collect();
+            reached.sort();
+            let mut expected: Vec<(String, String)> = PUBLISH_VERBS
+                .iter()
+                .map(|verb| (notice(verb), worker(verb)))
+                .collect();
+            expected.sort();
+            assert_eq!(
+                reached, expected,
+                "every seed verb's {shape} publish must reach the handler of the notice it sent"
+            );
+        }
+
+        for (from, message, _, evidence) in &hops {
+            assert_eq!(
             evidence, "base-arg",
             "a handler declared on the plain consumer base is read off its own base list: {from} {message}"
         );
-    }
-    assert_eq!(
-        hops.len(),
-        PUBLISH_VERBS.len() * SHAPES.len(),
-        "one hop per verb per shape, and nothing else: {hops:?}"
-    );
+        }
+        assert_eq!(
+            hops.len(),
+            PUBLISH_VERBS.len() * SHAPES.len(),
+            "one hop per verb per shape, and nothing else: {hops:?}"
+        );
+    })
 }

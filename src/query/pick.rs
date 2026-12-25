@@ -21,6 +21,7 @@ use super::member::{exact_member_owner, qualified_seed, MemberCandidate};
 use super::read::{build_read_model, read_result_from_refs, ReadResult};
 use super::refs::{build_refs_model, member_refs_from_owners, MemberRefsOutcome, RefsResult};
 use super::refs_tables::{DEFAULT_CAP, INBOUND_CAP, OUTBOUND_CAP};
+use super::source::LineCache;
 
 /// Which candidate an answer starts from: a member's exact declaring type, or
 /// a type's def id.
@@ -38,12 +39,24 @@ pub enum PickedSeed {
 /// refusal prints its rows in is the order `--pick` numbers them -- so the
 /// form lives here once, beside that order.
 pub fn type_candidate_row(id: &str, d: &graph::Def) -> String {
-    format!("{id}  {}:{}  {}", d.file, d.line, d.kind)
+    format!(
+        "{}  {}:{}  {}",
+        crate::repo_path::human_identifier(id),
+        crate::repo_path::human_path(&d.file),
+        d.line,
+        d.kind
+    )
 }
 
 /// The refusal's own text row for one member candidate.
 pub fn member_candidate_row(c: &MemberCandidate) -> String {
-    format!("{}.{}  {}:{}", c.owner, c.name, c.file, c.line)
+    format!(
+        "{}.{}  {}:{}",
+        crate::repo_path::human_identifier(&c.owner),
+        c.name,
+        crate::repo_path::human_path(&c.file),
+        c.line
+    )
 }
 
 /// The type candidate ids in the order the refusal prints their rows.
@@ -87,7 +100,12 @@ pub fn pick_refs(
         PickedSeed::Type(id) => {
             build_refs_model(index, id, out, cap, inbound_cap, outbound_cap, all_out)
         }
-        PickedSeed::Member(c) => match member_refs_for_candidate(index, c, inbound_cap) {
+        PickedSeed::Member(c) => match member_refs_for_candidate(
+            index,
+            c,
+            inbound_cap,
+            if all_out { usize::MAX } else { inbound_cap },
+        ) {
             Some(MemberRefsOutcome::Models(models)) => RefsResult::Members(models),
             Some(MemberRefsOutcome::Ambiguous(candidates)) => {
                 RefsResult::MemberAmbiguous(candidates)
@@ -111,7 +129,9 @@ pub fn pick_read(index: &GraphIndex, picked: &PickedSeed) -> ReadResult {
                 OUTBOUND_CAP,
                 false,
             );
-            read_result_from_refs(index, refs)
+            // A member candidate carries no declaration span, so this cache is
+            // never read; it exists because the mapping takes one cache.
+            read_result_from_refs(index, refs, &mut LineCache::new())
         }
     }
 }
@@ -177,9 +197,18 @@ fn member_refs_for_candidate(
     index: &GraphIndex,
     c: &MemberCandidate,
     inbound_cap: usize,
+    possible_cap: usize,
 ) -> Option<MemberRefsOutcome> {
     let owners = exact_member_owner(index, &c.name, &c.owner)
         .into_iter()
         .collect::<Vec<_>>();
-    member_refs_from_owners(index, &qualified_seed(c), &c.name, owners, inbound_cap)
+    member_refs_from_owners(
+        index,
+        &qualified_seed(c),
+        &c.name,
+        owners,
+        inbound_cap,
+        possible_cap,
+        &mut LineCache::new(),
+    )
 }

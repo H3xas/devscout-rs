@@ -20,17 +20,10 @@ use crate::parse;
 use crate::usage;
 
 use super::admin::{cmd_clear, cmd_map, cmd_stats};
-use super::answer::{
-    emit_freshness_warning, emit_zero_hit_note, ZERO_HIT_FIND, ZERO_HIT_IMPACT, ZERO_HIT_TESTS,
-};
-use super::args::first_positional;
+use super::arg_scan::{self, Answer as ScanAnswer};
+use super::call;
 use super::compiler_facts::cmd_compiler_facts;
-use super::coverage::cmd_tests;
-use super::find::cmd_find;
-use super::impact::cmd_impact;
 use super::import_edges::cmd_import_edges;
-use super::read::cmd_read;
-use super::refs::cmd_refs;
 use super::root::{apply_global_options, current_dir};
 
 // Command output writer. `println!` PANICS on a broken pipe ("failed printing to
@@ -46,6 +39,21 @@ fn print_out(out: &str) {
     let _ = lock
         .write_all(out.as_bytes())
         .and_then(|()| lock.write_all(b"\n"));
+}
+
+// A captured query call: its stdout, then its stderr. Write errors are
+// swallowed for the reason `print_out` gives.
+fn print_captured(answer: &call::Captured) {
+    let _ = std::io::stdout().lock().write_all(answer.stdout.as_bytes());
+    let _ = std::io::stderr().lock().write_all(answer.stderr.as_bytes());
+}
+
+// A verb whose answer carries a note beside its stdout answer prints it here,
+// so the dispatch arm stays one call per step.
+fn emit_note(note: Option<String>) {
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
 }
 
 // `devscout help` / `--help`. Written to stdout with exit 0 so a shell
@@ -66,11 +74,14 @@ index
   init [scope ...]           register this repo, install hooks, first map
                              [--label L] [--no-hooks] [--no-map]
   map [scope ...] [--refresh] [--no-semantic]  build the index for the given scopes
+  clear --all                drop the whole freshness cache
   clear --older-than <days>  drop freshness rows older than N days
   clear --session <id>       drop one session's freshness rows
 
 query
   find <query> [--resources] search the manifest by name or purpose
+  at <file>:<line>           enclosing declarations [--json] (Experimental)
+  batch < lines.jsonl        find/refs/read/impact/tests lines, one JSON record each (Experimental)
   refs <symbol>              references to a symbol   [--out --all --no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   read <symbol>              decl span + inbound refs [--no-guess --no-dispatch --no-bus --pick N|all --json|--compact]
   impact <file|symbol>       blast radius             [--hops N --no-guess --no-dispatch --no-bus --no-imports --pick N|all --json|--compact]
@@ -106,6 +117,12 @@ plumbing
     reason = "one flat match over every subcommand; splitting it would scatter the dispatch table across files"
 )]
 pub fn dispatch(args: Vec<String>) {
+    let argv = args.get(1..).unwrap_or_default();
+    if call::is_query_call(argv) {
+        let answer = call::query_call(&current_dir(), argv);
+        print_captured(&answer);
+        process::exit(answer.code);
+    }
     let (cwd, args) = match apply_global_options(&current_dir(), &args) {
         Ok(v) => v,
         Err(e) => {
@@ -113,6 +130,27 @@ pub fn dispatch(args: Vec<String>) {
             process::exit(EXIT_FAILURE);
         }
     };
+    // The shared scan answers help or a refusal before any verb arm runs, so
+    // no verb parser reads an argument it does not declare.
+    match arg_scan::scan(&args) {
+        ScanAnswer::Run => {}
+        ScanAnswer::Help(text) => {
+            print_out(&text);
+            process::exit(EXIT_OK);
+        }
+        ScanAnswer::Refuse {
+            text,
+            code,
+            on_stderr,
+        } => {
+            if on_stderr {
+                eprintln!("{text}");
+            } else {
+                print_out(&text);
+            }
+            process::exit(code);
+        }
+    }
     match args.get(1).map(String::as_str) {
         Some("noop") => process::exit(EXIT_OK),
         Some("help") | Some("--help") | Some("-h") => {
@@ -160,51 +198,13 @@ pub fn dispatch(args: Vec<String>) {
                 process::exit(EXIT_FAILURE);
             }
         },
-        Some("refs") => {
-            let (code, out, note) = cmd_refs(&cwd, &args[2..]);
+        Some("at") => {
+            let (code, out, note) = super::at::cmd_at(&cwd, &args[2..]);
             print_out(&out);
-            emit_freshness_warning(&cwd);
-            emit_zero_hit_note(code, note, &cwd, first_positional(&args[2..]));
+            emit_note(note);
             process::exit(code);
         }
-        Some("read") => {
-            let (code, out, note) = cmd_read(&cwd, &args[2..]);
-            print_out(&out);
-            emit_freshness_warning(&cwd);
-            emit_zero_hit_note(code, note, &cwd, first_positional(&args[2..]));
-            process::exit(code);
-        }
-        Some("impact") => {
-            let (code, out) = cmd_impact(&cwd, &args[2..]);
-            print_out(&out);
-            emit_freshness_warning(&cwd);
-            emit_zero_hit_note(code, Some(ZERO_HIT_IMPACT), &cwd, None);
-            process::exit(code);
-        }
-        Some("tests") => {
-            let (code, out) = cmd_tests(&cwd, &args[2..]);
-            print_out(&out);
-            emit_freshness_warning(&cwd);
-            emit_zero_hit_note(code, Some(ZERO_HIT_TESTS), &cwd, None);
-            process::exit(code);
-        }
-        Some("find") => {
-            // `--resources` is parsed out first, then every remaining arg after
-            // the subcommand becomes one space-joined query, same as before the
-            // flag existed.
-            let resources = args[2..].iter().any(|a| a == "--resources");
-            let query_str = args[2..]
-                .iter()
-                .filter(|a| a.as_str() != "--resources")
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" ");
-            let (code, out) = cmd_find(&cwd, &query_str, resources);
-            print_out(&out);
-            emit_freshness_warning(&cwd);
-            emit_zero_hit_note(code, Some(ZERO_HIT_FIND), &cwd, Some(query_str.as_str()));
-            process::exit(code);
-        }
+        Some("batch") => process::exit(super::batch::cmd_batch(&cwd, &args[2..])),
         Some("import-edges") => {
             let (code, out) = cmd_import_edges(&cwd, &args[2..]);
             print_out(&out);

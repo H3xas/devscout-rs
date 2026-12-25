@@ -1,0 +1,62 @@
+{
+ "arm": "void",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-21T09:17:51Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-21T09:17:36Z"
+  }
+ ],
+ "authority": "c6ae89bed89df506e62fbab82b705da7096a9ba01dd9bf7faa230fec61e0c38d",
+ "base": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+ "context_total": 3017,
+ "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "ended_at": "2026-12-21T09:17:51Z",
+ "hunks": {},
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.353",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": []
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G1-void",
+ "output_total": 8,
+ "run": 0,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-21T09:17:36Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "7d2081849fbf77c6b0b794874221e5865601cb79e837d9ad0be2124485443c97",
+ "ticket": "G1",
+ "tool_uses": {},
+ "touched_files": [],
+ "turns": 1,
+ "usage": [
+  {
+   "cache_creation": 2366,
+   "cache_read": 649,
+   "context": 3017,
+   "input": 2,
+   "output": 8
+  }
+ ],
+ "void_answer": [
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/QueueClientContext.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/SessionReceiver.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Middleware/ReceiverFilter.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusReceiveContext.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusReceiveLockContext.cs",
+  "src/MassTransit/Transports/ReceivePipeDispatcher.cs",
+  "src/MassTransit/Transports/ConsumerAgent.cs",
+  "src/MassTransit/Transports/ReceiveTransport.cs"
+ ]
+}

@@ -153,16 +153,9 @@ pub(super) fn resolve_type_text(
     file_contexts: &HashMap<String, FileContext>,
 ) -> Option<usize> {
     let probe = type_probe(raw, ns, outer_types);
-    match resolve_ref(
-        &probe,
-        &file_ctx.usings,
-        ns,
-        index,
-        &file_ctx.aliases,
-        file_contexts,
-    ) {
+    match resolve_ref(&probe, &file_ctx.usings, ns, index, file_contexts) {
         Resolution::Resolved(idx, _) => Some(idx),
-        Resolution::Ambiguous(..) | Resolution::External => None,
+        Resolution::Ambiguous(..) | Resolution::External | Resolution::SettledExternal => None,
     }
 }
 
@@ -185,13 +178,13 @@ fn split_top_level_args(inner: &str) -> Vec<String> {
             '<' => depth += 1,
             '>' => depth -= 1,
             ',' if depth == 0 => {
-                parts.push(inner[start..i].to_string());
+                parts.push(inner[start..i].trim().to_string());
                 start = i + 1;
             }
             _ => {}
         }
     }
-    parts.push(inner[start..].to_string());
+    parts.push(inner[start..].trim().to_string());
     parts
 }
 
@@ -204,13 +197,9 @@ fn split_top_level_args(inner: &str) -> Vec<String> {
 // single-message-envelope shape this unwraps, so it resolves nothing rather
 // than guessing which slot is the message.
 fn single_nested_argument(descriptor: &str) -> Option<String> {
-    let open = descriptor.find('<')?;
-    if !descriptor.ends_with('>') {
-        return None;
-    }
-    let inner = &descriptor[open + 1..descriptor.len() - 1];
-    match split_top_level_args(inner).as_slice() {
-        [single] if !single.is_empty() => Some(single.clone()),
+    let parsed = super::descriptor_input::parse_descriptor(descriptor)?;
+    match parsed.args.as_slice() {
+        [single] if parsed.suffix.is_empty() => Some(single.to_string()),
         _ => None,
     }
 }
@@ -367,6 +356,10 @@ fn def_binds_sent_message(
 // an extension method taking the message as `this`, but stripping costs
 // nothing and keeps this reusable if that ever changes.
 fn descriptor_type_texts(descriptor: &str) -> Vec<String> {
+    let descriptor = descriptor.strip_prefix("this ").unwrap_or(descriptor);
+    if super::descriptor_input::parse_descriptor(descriptor).is_none() {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     let mut stack = vec![descriptor
         .strip_prefix("this ")
@@ -397,7 +390,7 @@ fn descriptor_type_texts(descriptor: &str) -> Vec<String> {
 // in this resolver is read against the file that actually wrote it. A
 // reserved entry is a result, property or field type or a type mark, never
 // a declared parameter, so it cannot show that the type receives anything.
-fn def_receives_message(
+pub(super) fn def_receives_message(
     def_idx: usize,
     message: MessageIdentity,
     index: &DefIndex,

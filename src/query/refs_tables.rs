@@ -55,6 +55,7 @@ pub(super) fn edge_loc(e: &graph::Edge) -> (&str, usize) {
         | graph::Edge::Import { from_file, from_line, .. }
         | graph::Edge::Call { from_file, from_line, .. }
         | graph::Edge::JsxUse { from_file, from_line, .. }
+        | graph::Edge::ValueUse { from_file, from_line, .. }
         | graph::Edge::Dispatch { from_file, from_line, .. } => (from_file.as_str(), *from_line),
     }
 }
@@ -104,7 +105,7 @@ pub struct InboundRow {
     /// The heuristic value.
     pub heuristic: bool,
     /// Which heuristic tier stands behind this row; `None` exactly when
-    /// `heuristic` is false (see [`row_tier`]).
+    /// `heuristic` is false (see `row_tier`).
     pub tier: Option<graph::HeuristicTier>,
     /// The source value.
     pub source: String,
@@ -197,7 +198,9 @@ impl<R> Default for Table<R> {
     }
 }
 
-/// The four TS-family tables of one direction, in their fixed order. Each is
+/// The five TS-family tables of one direction, in their fixed order.
+///
+/// Each is
 /// rendered, and joins `--json`, only when its own total is non-zero, so an
 /// answer with no TS edge keeps the bytes it had before these tables existed.
 #[derive(Debug, Clone, PartialEq)]
@@ -210,6 +213,8 @@ pub struct TsTables<R> {
     pub dispatch: Table<R>,
     /// `import` rows.
     pub import: Table<R>,
+    /// Direct identifier value dependencies.
+    pub value_use: Table<R>,
 }
 
 impl<R> Default for TsTables<R> {
@@ -219,18 +224,20 @@ impl<R> Default for TsTables<R> {
             jsx_use: Table::default(),
             dispatch: Table::default(),
             import: Table::default(),
+            value_use: Table::default(),
         }
     }
 }
 
 impl<R> TsTables<R> {
-    /// The four tables with the edge-kind word each is labelled by.
-    pub fn named(&self) -> [(&'static str, &Table<R>); 4] {
+    /// The five tables with the edge-kind word each is labelled by.
+    pub fn named(&self) -> [(&'static str, &Table<R>); 5] {
         [
             ("call", &self.call),
             ("jsx-use", &self.jsx_use),
             ("dispatch", &self.dispatch),
             ("import", &self.import),
+            ("value-use", &self.value_use),
         ]
     }
 }
@@ -296,12 +303,12 @@ pub struct InboundTables {
     pub implements: Table<InboundRow>,
     /// The overrides value.
     pub overrides: Table<InboundRow>,
-    /// The four TS-family tables, sharing the same cap and ranking.
+    /// The five TS-family tables, sharing the same cap and ranking.
     pub ts: TsTables<InboundRow>,
 }
 
 /// The outbound tables: three by kind, `implements`/`overrides`, imports,
-/// and the four TS-family tables.
+/// and the five TS-family tables.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutboundTables {
     /// The inherits value.
@@ -316,14 +323,14 @@ pub struct OutboundTables {
     pub overrides: Table<OutboundRow>,
     /// The imports value.
     pub imports: Table<ImportRow>,
-    /// The four TS-family tables. An `import` row is one bound definition of
+    /// The five TS-family tables. An `import` row is one bound definition of
     /// one edge, so one statement binding two names is two rows.
     pub ts: TsTables<OutboundRow>,
 }
 
 /// How many inbound references an answer counted, and how many it kept.
 ///
-/// The total over the five reference kinds and the four TS-family kinds, and
+/// The total over the five reference kinds and the five TS-family kinds, and
 /// the sum of their rows. One function, so the kind set is stated once and the
 /// renderer's count line can never disagree with a later caller about which
 /// tables are a reference.
@@ -342,6 +349,7 @@ pub fn inbound_reference_counts(inbound: &InboundTables) -> (usize, usize) {
         &inbound.ts.jsx_use,
         &inbound.ts.dispatch,
         &inbound.ts.import,
+        &inbound.ts.value_use,
     ];
     tables.into_iter().fold((0, 0), |(total, shown), table| {
         (total + table.total, shown + table.rows.len())

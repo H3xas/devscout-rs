@@ -1,0 +1,1 @@
+{"name":"@probe/lib","type":"module","exports":{".":{"default":"./dist/index.js","import":"./src/index.ts","require":"./src/index.ts"}}}

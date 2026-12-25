@@ -3,7 +3,7 @@
 // a mismatch makes reuse break silently.
 //
 // This module owns every serde struct for graph.json + the fragments-cache
-// pair (fragments-v44.json, fragments-index-v44.json), plus their path resolution,
+// pair, plus their release-generation path resolution and build-identity admission,
 // atomic I/O, and the cache-then-resolve-then-write orchestration
 // (`rebuild_graph`). The pure resolution ladder that
 // turns fragments into `defs`/`edges` lives in `resolve.rs` and returns the
@@ -37,9 +37,16 @@
 //     omit-when-`None`, so the append-last rule every other added key follows
 //     holds here too; the other two flagged kinds (inherits, uses-type) stay
 //     exactly as they were.
+//   - the nine inbound kinds (inherits, uses-type, uses-member, import, call,
+//     jsx-use, dispatch, implements, overrides) append `inside` LAST, after
+//     every other key of the kind, and only on a same-file edge whose
+//     reference lies inside its target's own declaration: `"target"`, or
+//     `"enum"` for an enum-member target whose reference lies inside the enum
+//     but outside the member. An unmarked edge keeps its earlier bytes.
 //   - `schema_version` is `GRAPH_SCHEMA_VERSION`, which the `tier`/`member`
-//     append above moved to 2, and which the `implements`/`overrides` edge
-//     kinds moved to 3. `rebuild_graph`'s unchanged fast path reads
+//     append above moved to 2, which the `implements`/`overrides` edge
+//     kinds moved to 3, and which the `inside` marker moved to 4.
+//     `rebuild_graph`'s unchanged fast path reads
 //     the first bytes of an existing graph.json and refuses to reuse one
 //     written at an older version, so a stale artifact is rebuilt on the next
 //     `map` even when not one fragment moved.
@@ -78,29 +85,43 @@
 
 mod argument_types;
 mod artifact;
+#[cfg(test)]
+pub(crate) use artifact::take_graph_decodes;
 mod cache;
 mod call_shape_types;
 mod compiler_facts;
+mod containment;
 mod def;
 mod edge;
+mod explicit_overloads;
 mod fragment;
 mod fragment_types;
 mod imports;
+mod inside;
 mod lane;
 mod messaging_types;
 mod ordered;
 mod paths;
 mod rebuild;
 
-pub use artifact::{read_graph, Graph, GraphName, GraphUnit, Stats, GRAPH_SCHEMA_VERSION};
+pub use artifact::{
+    read_graph, ExternalTypeUse, Graph, GraphName, GraphUnit, Stats, GRAPH_SCHEMA_VERSION,
+    INSIDE_MARKER_SCHEMA_VERSION,
+};
+pub(crate) use artifact::{
+    read_graph_for_reuse, read_graph_observed, type_spelling, GraphEvidence,
+};
 // Test-only: production code writes these artifacts through `map`, never through
 // a direct writer.
 #[cfg(test)]
 pub(crate) use artifact::write_graph;
 #[cfg(test)]
-pub(crate) use cache::write_fragments_cache;
+pub(crate) use cache::read_fragment_pair;
+pub(crate) use cache::read_fragment_pair_for_reuse;
 pub use cache::{index_is_stale, read_fragments_index, FragMessaging, FragmentCacheEntry};
 pub(crate) use cache::{read_fragments_messaging, superseded_cache_present, StrictCacheError};
+#[cfg(test)]
+pub(crate) use cache::{write_fragments_cache, write_fragments_index};
 pub use call_shape_types::{FragDelegateSignature, FragLambdaShape};
 pub use compiler_facts::{
     admit, admit_and_publish, compiler_facts_file_name, compiler_facts_json_path, expectations_for,
@@ -113,10 +134,12 @@ pub use compiler_facts::{
 };
 #[cfg(test)]
 pub(crate) use compiler_facts::{recompute_context_summary, CompilationRef};
+pub(crate) use containment::mark_inside;
 pub use def::{AlsoIn, Def};
 pub use edge::{
     Candidate, Edge, EdgesByKind, HeuristicByTier, HeuristicTier, SemanticProvenance, SemanticStats,
 };
+pub use explicit_overloads::ExplicitMark;
 pub use fragment::{fragment_from_extraction, markup_fragment, markup_fragment_text};
 pub use fragment_types::{
     AnyFragment, FragArgType, FragDef, FragEnclosingCall, FragExtensionMethod, FragFact,
@@ -128,12 +151,18 @@ pub use imports::{
     EdgeEnd, ImportRecord, ImportedEdges, Provenance, IMPORTED_EDGES_ARTIFACT_SCHEMA_VERSION,
     IMPORTED_EDGES_FORMAT, IMPORTED_EDGES_SCHEMA_VERSION, IMPORTED_EDGE_KINDS,
 };
+pub use inside::{BuildOnly, Inside, InsideLevel};
 pub use lane::{LaneCompilations, LaneReason, LaneStats};
 pub use ordered::{OrderedMap, Percent1};
 pub(crate) use paths::atomic_write_json;
 pub use paths::fragment_generation;
 pub(crate) use paths::fragments_cache_path;
-pub use paths::{graph_json_path, project_units_path, rust_crates_path, transport_inputs_path};
+#[cfg(test)]
+pub(crate) use paths::fragments_index_path;
+pub use paths::{
+    graph_json_path, project_units_path, rust_crates_path, transport_inputs_path, ts_inputs_path,
+};
+pub(crate) use rebuild::rebuild_with_pair;
 pub use rebuild::{rebuild_graph, rebuild_graph_with_crates, GraphFile, RebuildOutcome};
 
 #[cfg(test)]

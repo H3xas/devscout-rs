@@ -9,13 +9,30 @@ use super::ordered::OrderedMap;
 use super::paths::{atomic_write_json, fragments_cache_path, fragments_index_path};
 use super::rebuild::GraphFile;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(not(test), derive(Clone))]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 /// Represents `FragmentCacheEntry`.
 pub struct FragmentCacheEntry {
     /// The mtime value.
     pub mtime: i64,
     /// The fragment value.
     pub fragment: AnyFragment,
+}
+
+#[cfg(test)]
+impl Clone for FragmentCacheEntry {
+    fn clone(&self) -> Self {
+        FRAGMENT_CLONES.with(|count| count.set(count.get() + 1));
+        Self {
+            mtime: self.mtime,
+            fragment: self.fragment.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static FRAGMENT_CLONES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 // The cache generation's file shape: the entries plus the worktree that wrote
@@ -29,72 +46,126 @@ pub struct FragmentCacheEntry {
 // rebuild then cannot read: their files would drop out of the graph, and the
 // old cache would stay on disk unreplaced.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct OwnerStamped<V> {
+struct OwnerStamped<T> {
     payload: u32,
+    build_identity: String,
+    #[serde(deserialize_with = "Option::deserialize")]
     owner: Option<String>,
-    entries: OrderedMap<V>,
+    entries: T,
 }
 
 /// The fragment payload's form within the current generation; it changes when
 /// the cached shape changes without a generation move.
-pub(super) const PAYLOAD_FORM: u32 = 1;
+pub(super) const PAYLOAD_FORM: u32 = 2;
 
-impl<V> OwnerStamped<V> {
-    fn of(root: &Path, entries: OrderedMap<V>) -> Self {
+impl<T> OwnerStamped<T> {
+    fn of(root: &Path, entries: T) -> Self {
         OwnerStamped {
             payload: PAYLOAD_FORM,
+            build_identity: env!("FRAGMENT_BUILD_IDENTITY").to_owned(),
             owner: owning_worktree(root),
             entries,
         }
     }
 }
 
-fn parse_stamped<V: serde::de::DeserializeOwned>(text: &str) -> Option<OwnerStamped<V>> {
-    serde_json::from_str::<OwnerStamped<V>>(text)
+fn parse_stamped<V: serde::de::DeserializeOwned>(
+    text: &str,
+) -> Option<OwnerStamped<OrderedMap<V>>> {
+    serde_json::from_str::<OwnerStamped<OrderedMap<V>>>(text)
         .ok()
-        .filter(|stamped| stamped.payload == PAYLOAD_FORM)
+        .filter(|stamped| {
+            stamped.payload == PAYLOAD_FORM
+                && stamped
+                    .entries
+                    .iter()
+                    .all(|(key, _)| crate::repo_path::validate_key(key).is_ok())
+                && stamped.build_identity.len() == 64
+                && stamped
+                    .build_identity
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && stamped.build_identity == env!("FRAGMENT_BUILD_IDENTITY")
+        })
 }
 
 fn owning_worktree(root: &Path) -> Option<String> {
     crate::freshness::record::owner_of(root)
 }
 
-pub(crate) fn read_fragments_cache(root: &Path) -> OrderedMap<FragmentCacheEntry> {
-    let Ok(text) = fs::read_to_string(fragments_cache_path(root)) else {
-        return OrderedMap::default();
-    };
-    let Some(stamped) = parse_stamped::<FragmentCacheEntry>(&text) else {
-        return OrderedMap::default();
-    };
-    if stamped.owner != owning_worktree(root) {
-        return OrderedMap::default();
+/// One snapshot admitted before extraction planning and reused during rebuild.
+#[derive(Default)]
+pub(crate) struct FragmentPair {
+    pub(crate) cache: OrderedMap<FragmentCacheEntry>,
+    pub(crate) index: OrderedMap<i64>,
+    pub(crate) usable: bool,
+}
+
+fn pair_matches<V>(
+    cache: &OwnerStamped<OrderedMap<V>>,
+    index: &OwnerStamped<OrderedMap<i64>>,
+    key: impl Fn(&V) -> i64,
+) -> bool {
+    cache.owner == index.owner
+        && cache.entries.len() == index.entries.len()
+        && cache
+            .entries
+            .iter()
+            .all(|(rel, entry)| index.entries.get(rel) == Some(&key(entry)))
+}
+
+pub(crate) fn read_fragment_pair(root: &Path) -> FragmentPair {
+    read_fragment_pair_for_reuse(root).unwrap_or_default()
+}
+
+pub(crate) fn read_fragment_pair_for_reuse(root: &Path) -> io::Result<FragmentPair> {
+    let mut texts = Vec::new();
+    for path in [fragments_cache_path(root)?, fragments_index_path(root)?] {
+        let Ok(text) = fs::read_to_string(path) else {
+            return Ok(FragmentPair::default());
+        };
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(entries) = value.get("entries").and_then(serde_json::Value::as_object) {
+                for key in entries.keys() {
+                    crate::repo_path::validate_key(key)?;
+                }
+            }
+        }
+        texts.push(text);
     }
-    stamped.entries
+    let read = || {
+        let cache = parse_stamped::<FragmentCacheEntry>(&texts[0])?;
+        let index = parse_stamped::<i64>(&texts[1])?;
+        if cache.owner != owning_worktree(root)
+            || !pair_matches(&cache, &index, |entry| entry.mtime)
+            || cache.entries.iter().any(|(_, entry)| matches!(&entry.fragment, AnyFragment::Ts(fragment) if !crate::tsgraph::lexical::valid_fragment(fragment)))
+        {
+            return None;
+        }
+        Some(FragmentPair {
+            cache: cache.entries,
+            index: index.entries,
+            usable: true,
+        })
+    };
+    Ok(read().unwrap_or_default())
+}
+
+#[cfg(test)]
+pub(crate) fn read_fragments_cache(root: &Path) -> OrderedMap<FragmentCacheEntry> {
+    read_fragment_pair(root).cache
 }
 
 pub(crate) fn write_fragments_cache(
     root: &Path,
     cache: &OrderedMap<FragmentCacheEntry>,
 ) -> io::Result<()> {
-    atomic_write_json(
-        &fragments_cache_path(root),
-        &OwnerStamped::of(root, cache.clone()),
-    )
+    atomic_write_json(&fragments_cache_path(root)?, &OwnerStamped::of(root, cache))
 }
 
-/// Read the fragments index (rel -> reuse key). Used for the per-file reuse
-/// decision, independent of the graph rebuild.
+/// Read the reuse keys of an admitted fragment pair.
 pub fn read_fragments_index(root: &Path) -> OrderedMap<i64> {
-    let Ok(text) = fs::read_to_string(fragments_index_path(root)) else {
-        return OrderedMap::default();
-    };
-    let Some(stamped) = parse_stamped::<i64>(&text) else {
-        return OrderedMap::default();
-    };
-    if stamped.owner != owning_worktree(root) {
-        return OrderedMap::default();
-    }
-    stamped.entries
+    read_fragment_pair(root).index
 }
 
 pub(crate) fn write_fragments_index(
@@ -105,7 +176,7 @@ pub(crate) fn write_fragments_index(
     for (rel, entry) in cache.iter() {
         index.insert(rel.clone(), entry.mtime);
     }
-    atomic_write_json(&fragments_index_path(root), &OwnerStamped::of(root, index))
+    atomic_write_json(&fragments_index_path(root)?, &OwnerStamped::of(root, index))
 }
 
 /// Whether the fragments index is stale for the given graph files (any key
@@ -120,7 +191,7 @@ pub fn index_is_stale(index: &OrderedMap<i64>, graph_files: &[GraphFile]) -> boo
 // ---------------------------------------------------------------------------
 // The strict reader.
 //
-// `read_fragments_cache` above fails open: a missing, unparseable or
+// `read_fragment_pair` above fails cold: a missing, unparseable or
 // foreign-owned cache reads as "no cache", which `map` recovers from by
 // re-extracting every file. A consumer that publishes what it read cannot fail
 // open -- an empty cache would silently export a repository with no messaging
@@ -171,7 +242,7 @@ pub struct FragMessaging {
 
 #[derive(Debug, Clone, Deserialize)]
 struct LightEntry {
-    #[serde(default)]
+    mtime: i64,
     fragment: FragMessaging,
 }
 
@@ -181,15 +252,26 @@ pub(crate) fn read_fragments_messaging(
     root: &Path,
     owner: &str,
 ) -> Result<Vec<(String, FragMessaging)>, StrictCacheError> {
-    let path = fragments_cache_path(root);
+    let path = fragments_cache_path(root).map_err(|_| StrictCacheError::Unreadable)?;
+    let index_path = fragments_index_path(root).map_err(|_| StrictCacheError::Unreadable)?;
     let before = crate::freshness::record::ArtifactIdentity::of(&path);
+    let index_before = crate::freshness::record::ArtifactIdentity::of(&index_path);
     let text = fs::read_to_string(&path).map_err(|_| StrictCacheError::Missing)?;
     let stamped = parse_stamped::<LightEntry>(&text).ok_or(StrictCacheError::Unreadable)?;
     if stamped.owner.as_deref() != Some(owner) {
         return Err(StrictCacheError::ForeignOwner);
     }
+    let index_text = fs::read_to_string(&index_path).map_err(|_| StrictCacheError::Unreadable)?;
+    let index = parse_stamped::<i64>(&index_text).ok_or(StrictCacheError::Unreadable)?;
+    if !pair_matches(&stamped, &index, |entry| entry.mtime) {
+        return Err(StrictCacheError::Unreadable);
+    }
     let after = crate::freshness::record::ArtifactIdentity::of(&path);
-    if before.is_none() || before != after {
+    if before.is_none()
+        || before != after
+        || index_before.is_none()
+        || index_before != crate::freshness::record::ArtifactIdentity::of(&index_path)
+    {
         return Err(StrictCacheError::Changed);
     }
     Ok(stamped
@@ -203,7 +285,9 @@ pub(crate) fn read_fragments_messaging(
 /// current one's path -- what tells a missing current-generation cache apart
 /// from an index this build does not know how to read.
 pub(crate) fn superseded_cache_present(root: &Path) -> bool {
-    let current = fragments_cache_path(root);
+    let Ok(current) = fragments_cache_path(root) else {
+        return false;
+    };
     let Some(dir) = current.parent().map(Path::to_path_buf) else {
         return false;
     };
@@ -217,4 +301,84 @@ pub(crate) fn superseded_cache_present(root: &Path) -> bool {
         };
         entry.path() != current && name.starts_with("fragments-v") && name.ends_with(".json")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{fragment_types::HtmlFragment, paths::JSON_SERIALIZATIONS};
+
+    #[derive(Serialize)]
+    struct CachePayload<'a, V> {
+        payload: u32,
+        build_identity: &'a str,
+        owner: Option<String>,
+        entries: &'a OrderedMap<V>,
+    }
+
+    fn payload_bytes<V: Serialize>(root: &Path, entries: &OrderedMap<V>) -> Vec<u8> {
+        serde_json::to_vec(&CachePayload {
+            payload: 2,
+            build_identity: env!("FRAGMENT_BUILD_IDENTITY"),
+            owner: owning_worktree(root),
+            entries,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn cold_map_publication_ac2_fragment_pair_writes_once_without_cloning_rows() {
+        crate::test_process::run_test(None, || {
+            let root = crate::test_process::fresh_dir("fragment-publication");
+            let mut last_size = 0;
+            for rows in [1, 64] {
+                let mut cache = OrderedMap::new();
+                let mut index = OrderedMap::new();
+                for key in (0..rows).rev() {
+                    let path = format!("src/template-{key}.html");
+                    index.insert(path.clone(), key);
+                    cache.insert(
+                        path,
+                        FragmentCacheEntry {
+                            mtime: key,
+                            fragment: HtmlFragment {
+                                html: 1,
+                                reads: Vec::new(),
+                                gaps: Vec::new(),
+                            }
+                            .into(),
+                        },
+                    );
+                }
+
+                FRAGMENT_CLONES.with(|count| count.set(0));
+                JSON_SERIALIZATIONS.with(|stats| stats.set(Some((0, 0))));
+                write_fragments_cache(&root, &cache).unwrap();
+                let cache_bytes = fs::read(fragments_cache_path(&root).unwrap()).unwrap();
+                assert_eq!(FRAGMENT_CLONES.with(std::cell::Cell::get), 0);
+                assert_eq!(
+                    JSON_SERIALIZATIONS.with(std::cell::Cell::get),
+                    Some((1, cache_bytes.len()))
+                );
+                assert_eq!(cache_bytes, payload_bytes(&root, &cache));
+                assert!(!read_fragment_pair(&root).usable);
+
+                write_fragments_index(&root, &cache).unwrap();
+                let index_bytes = fs::read(fragments_index_path(&root).unwrap()).unwrap();
+                assert_eq!(FRAGMENT_CLONES.with(std::cell::Cell::get), 0);
+                assert_eq!(
+                    JSON_SERIALIZATIONS.with(|stats| stats.replace(None)),
+                    Some((2, cache_bytes.len() + index_bytes.len()))
+                );
+                assert_eq!(index_bytes, payload_bytes(&root, &index));
+                let pair = read_fragment_pair(&root);
+                assert!(pair.usable);
+                assert_eq!(pair.cache, cache);
+                assert_eq!(pair.index, index);
+                let size = cache_bytes.len() + index_bytes.len();
+                assert!(size > last_size);
+                last_size = size;
+            }
+        })
+    }
 }

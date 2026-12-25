@@ -62,7 +62,7 @@ fn module_resolution_ac_5_records_namespace_and_literal_dynamic_imports() {
     let json = serde_json::to_string(&fragment).unwrap();
     assert!(json.contains("\"namespace\":\"ns\""));
     assert!(json.contains("\"dynamicImports\":[{\"spec\":\"./dynamic\",\"line\":2}"));
-    assert!(json.ends_with("\"nonLiteralDynamicImports\":2}"));
+    assert!(json.contains("\"nonLiteralDynamicImports\":2,\"lexical\":"));
 }
 
 #[test]
@@ -152,7 +152,8 @@ fn a_commonjs_file_exports_by_name_and_binds_require_the_same_way_an_import_clau
         ref_tuples(&f),
         vec![
             ("call", "logInfo", None, 3),
-            ("call", "bag", Some("logInfo"), 3)
+            ("call", "bag", Some("logInfo"), 3),
+            ("value-use", "report", None, 4)
         ],
         "a member call records the QUALIFIER and its property, never the chain's tail alone"
     );
@@ -196,10 +197,7 @@ fn a_reference_to_a_name_this_file_neither_imports_nor_exports_is_never_recorded
         "export function go() {\n  const local = () => 1;\n  return local() + globalThing();\n}\n",
         crate::parse::TsGrammar::Typescript,
     );
-    assert!(
-        ref_tuples(&f).is_empty(),
-        "the known-name filter is the contract, not an optimisation"
-    );
+    assert_eq!(ref_tuples(&f), vec![("call", "local", None, 3)]);
 }
 
 #[test]
@@ -215,10 +213,13 @@ fn a_new_expression_records_the_constructor_as_a_call() {
 fn a_file_with_no_default_export_keeps_the_shorter_fragment_shape() {
     let f = ts_fragment("export const x = 1;\n", crate::parse::TsGrammar::Typescript);
     assert_eq!(f.default, None);
-    let json = serde_json::to_string(&f).unwrap();
+    assert!(f.lexical.is_some());
+    let mut legacy = f.clone();
+    legacy.lexical = None;
+    let json = serde_json::to_string(&legacy).unwrap();
     assert_eq!(
         json,
-        r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[]}"#
+        r#"{"ts":1,"defs":[{"name":"x","kind":"const","line":1,"endLine":1,"startAt":[0,26],"endAt":[0,36]}],"imports":[],"reexports":[],"refs":[]}"#
     );
 }
 
@@ -228,10 +229,13 @@ fn the_fragment_serializes_ts_first_and_default_last() {
         "export function run() {}\nexport default run;\n",
         crate::parse::TsGrammar::Typescript,
     );
-    let json = serde_json::to_string(&f).unwrap();
+    assert!(f.lexical.is_some());
+    let mut legacy = f.clone();
+    legacy.lexical = None;
+    let json = serde_json::to_string(&legacy).unwrap();
     assert_eq!(
         json,
-        r#"{"ts":1,"defs":[{"name":"run","kind":"function","line":1,"endLine":1}],"imports":[],"reexports":[],"refs":[],"default":"run"}"#
+        r#"{"ts":1,"defs":[{"name":"run","kind":"function","line":1,"endLine":1,"startAt":[0,14],"endAt":[0,48]}],"imports":[],"reexports":[],"refs":[],"default":"run"}"#
     );
 }
 

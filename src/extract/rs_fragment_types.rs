@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::point::Point;
 use super::rs_facts_types::{RsBlock, RsImpl, RsModPath, RsSite, RsUse};
 
 // ---------------------------------------------------------------------------
@@ -8,10 +9,11 @@ use super::rs_facts_types::{RsBlock, RsImpl, RsModPath, RsSite, RsUse};
 // empty.
 //
 // A Rust fragment is tagged `rs: 1` so `graph::AnyFragment` can tell it apart
-// from the other two cached shapes: a TypeScript fragment requires `ts`, a
-// C#/markup fragment requires `usings`, and this one requires `rs` and
-// carries neither of the others' required keys. Reference sites are keyed
-// `sites` for the same reason: `refs` is a key the other two arms require.
+// from the other three cached shapes: a TypeScript fragment requires `ts`, a
+// C#/markup fragment requires `usings`, and a template fragment requires
+// `html`. This one requires `rs` and carries none of the required keys of the
+// others. Reference sites are keyed `sites` for the same reason: `refs` is a
+// key that the TypeScript and C# arms require.
 // ---------------------------------------------------------------------------
 
 /// One recorded Rust item, in serialization order: `name`, `kind`, `path`,
@@ -35,6 +37,12 @@ pub struct RsItem {
     /// The item's last line.
     #[serde(rename = "endLine")]
     pub end_line: usize,
+    /// The parser points that bound the span, from the v52 cache on.
+    #[serde(default, rename = "startAt", skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<Point>,
+    /// See `start_at`.
+    #[serde(default, rename = "endAt", skip_serializing_if = "Option::is_none")]
+    pub end_at: Option<Point>,
 }
 
 /// The whole per-file Rust fragment, in serialization order: `rs`, `items`,

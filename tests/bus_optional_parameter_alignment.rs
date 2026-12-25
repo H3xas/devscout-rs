@@ -7,26 +7,20 @@
 //! `fixtures/bus-extension-refusal/` are untouched -- every case here lives
 //! in its own directory and file.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-optional-parameter-alignment-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-optional-parameter-alignment");
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-optional-parameter-alignment");
         for entry in fs::read_dir(&source).unwrap() {
@@ -45,7 +39,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -84,67 +78,68 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 #[test]
 fn a_publish_inside_an_extension_helper_verify_lambda_with_an_omitted_optional_parameter_emits_no_hop(
 ) {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
         !files
             .iter()
             .any(|f| f.contains("ExtensionOmittedOptional.cs")),
         "the extension-form `Confirmed` call with its optional `note` left out must be refused: \
          {files:?}"
     );
-    assert!(
+        assert!(
         files.iter().any(|f| f.contains("BeaconListener.cs")),
         "the real, non-test-double publish site in the same fixture must keep its hop: {files:?}"
     );
+    })
 }
 
 #[test]
 fn a_publish_inside_a_static_helper_verify_lambda_with_an_omitted_optional_parameter_emits_no_hop()
 {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
-        !files.iter().any(|f| f.contains("StaticOmittedOptional.cs")),
-        "the static-form `ConfirmedStatic` call with its optional `note` left out must be \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
+            !files.iter().any(|f| f.contains("StaticOmittedOptional.cs")),
+            "the static-form `ConfirmedStatic` call with its optional `note` left out must be \
          refused: {files:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn a_publish_inside_an_extension_helper_verify_lambda_with_its_optional_argument_supplied_emits_no_hop(
 ) {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
         !files
             .iter()
             .any(|f| f.contains("ExtensionSuppliedOptional.cs")),
         "supplying the optional `note` argument must not make the direct reading admissible on \
          the receiver slot: {files:?}"
     );
+    })
 }
 
 #[test]
 fn a_publish_inside_an_extension_helper_taking_a_plain_delegate_with_an_omitted_optional_parameter_keeps_its_hop(
 ) {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
-        files
-            .iter()
-            .any(|f| f.contains("ExtensionPlainDelegateOmittedOptional.cs")),
-        "an extension helper whose parameter is a plain delegate, not an expression tree, is \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
+            files
+                .iter()
+                .any(|f| f.contains("ExtensionPlainDelegateOmittedOptional.cs")),
+            "an extension helper whose parameter is a plain delegate, not an expression tree, is \
          real dispatch and must keep its hop even with its optional parameter omitted: {files:?}"
-    );
+        );
+    })
 }

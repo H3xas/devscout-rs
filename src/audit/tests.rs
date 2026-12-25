@@ -37,13 +37,14 @@ fn fragments_for(files: &[(&str, &str)]) -> Vec<(String, graph::Fragment)> {
 /// Not a real git repo -- `resolve_graph`'s single I/O call (`git_head`)
 /// fails closed to `None` here, same as `resolve.rs`'s own helper of the
 /// same name.
-fn no_git_root() -> PathBuf {
-    std::env::temp_dir().join("scout-audit-test-not-a-repo")
+fn no_git_root() -> crate::test_process::TestPath {
+    crate::test_process::fresh_dir("scout-audit-test").join("not-a-repo")
 }
 
 fn graph_value_for(files: &[(&str, &str)]) -> serde_json::Value {
     let frags = fragments_for(files);
-    let g = resolve::resolve_graph(&no_git_root(), &frags);
+    let root = no_git_root();
+    let g = resolve::resolve_graph(&root, &frags);
     let text = serde_json::to_string(&g).expect("graph serializes");
     serde_json::from_str(&text).expect("graph.json round-trips through Value")
 }

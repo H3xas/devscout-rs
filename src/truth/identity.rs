@@ -1,9 +1,9 @@
 //! Symbol and occurrence identity for the semantic-truth harness.
 //!
-//! A [`SymbolIdentity`] names a member completely enough to survive
+//! A [`crate::truth::identity::SymbolIdentity`] names a member completely enough to survive
 //! serialization, deduplication, graph projection and query joins without
 //! collapsing two distinct overloads or same-line call sites into one
-//! answer. [`OccurrenceSpan`] is a source span, not a bare `(file,
+//! answer. [`crate::truth::identity::OccurrenceSpan`] is a source span, not a bare `(file,
 //! startLine)` pair, so two calls on the same line stay distinct. Neither
 //! type derives an equality a caller could reach for as a shortcut: a
 //! comparator that wants "did this fact match" compares every field it

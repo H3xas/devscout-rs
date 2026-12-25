@@ -125,6 +125,14 @@ impl<'f, 'c, 'a> FileFacts<'f, 'c, 'a> {
         let Entry::Call(member, overload) = entry else {
             return true;
         };
+        if site.inherited.is_some() {
+            let Some(ty) = self.ctx.inherited_type(site) else {
+                return false;
+            };
+            if !catalogue::derives(ty, overload.on) {
+                return false;
+            }
+        }
         if overload.extension
             && !self.ctx.imports(
                 self.file,
@@ -141,10 +149,13 @@ impl<'f, 'c, 'a> FileFacts<'f, 'c, 'a> {
             return false;
         }
         match &site.receiver {
-            Some(receiver) if member.start => {
-                self.ctx
-                    .receiver_fits(receiver, overload.on, self.file, &site.namespace)
-            }
+            Some(receiver) if member.start => self.ctx.receiver_fits(
+                receiver,
+                overload.on,
+                self.file,
+                &site.namespace,
+                &site.outer_types,
+            ),
             _ => true,
         }
     }

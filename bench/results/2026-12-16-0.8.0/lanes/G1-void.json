@@ -1,0 +1,61 @@
+{
+ "arm": "void",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-16T18:04:05Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-16T18:03:49Z"
+  }
+ ],
+ "base": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+ "context_total": 2954,
+ "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "ended_at": "2026-12-16T18:04:05Z",
+ "hunks": {},
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": []
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G1-void",
+ "output_total": 8,
+ "run": 0,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-16T18:03:49Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "5fee8baa6c7277a2bf72285bbebd192804027b0aaa55a4855d496ff9bfccc826",
+ "ticket": "G1",
+ "tool_uses": {},
+ "touched_files": [],
+ "turns": 1,
+ "usage": [
+  {
+   "cache_creation": 2303,
+   "cache_read": 649,
+   "context": 2954,
+   "input": 2,
+   "output": 8
+  }
+ ],
+ "void_answer": [
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/SessionReceiver.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/QueueClientContext.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/SubscriptionClientContext.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusMessageReceiver.cs",
+  "src/MassTransit/Transports/ConsumerAgent.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ClientContext.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Middleware/ReceiverFilter.cs",
+  "src/MassTransit/Transports/ReceiveTransport.cs",
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/ServiceBusReceiveContext.cs"
+ ]
+}

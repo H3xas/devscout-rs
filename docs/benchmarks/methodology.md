@@ -1,5 +1,7 @@
 # Methodology
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 How a benchmark run against this tool is constructed, what it measures, and how to rerun it.
 
 ## Task taxonomy
@@ -188,8 +190,8 @@ after the report. In text mode errors stay on stdout.
 
 Two fixture solutions carry an oracle snapshot and a thresholds file of their own:
 `fixtures/csharp-semantic/` holds the per-tier precision and recall numbers, and
-`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the three
-known false positives named in
+`fixtures/csharp-direction/` holds the base-and-interface direction shapes, including the one
+known false positive named in
 [How names resolve](../explanation/resolution.md#declaring-type-binding). CI regenerates each
 snapshot from the oracle, diffs it against the committed one, then indexes an isolated copy of the
 fixture and asserts its thresholds.
@@ -301,9 +303,11 @@ mkdir -p "$STORE/runs" && for out in out-base out-head out-crg; do cp -a "$BENCH
 # committed scorer, on the same stored outputs; the corpus root is spelled as the crg arm recorded
 # it and holds the pin's files
 git show 5f26493:bench/ts_parity.py > "$BENCH/ts_parity_preregistered.py"
-arms="devscout-base=$STORE/runs/out-base devscout-head=$STORE/runs/out-head crg=$STORE/runs/out-crg"
-python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores-preregistered.json" $arms
-python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" $arms
+python3 -B "$BENCH/ts_parity_preregistered.py" score bench/truth/typescript "$BENCH/nx-crg" \
+  "$STORE/scores-preregistered.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
+python3 -B bench/ts_parity.py score bench/truth/typescript "$BENCH/nx-crg" "$STORE/scores.json" \
+  "devscout-base=$STORE/runs/out-base" "devscout-head=$STORE/runs/out-head" "crg=$STORE/runs/out-crg"
 
 # the whole results document, from the two score files and the pre-registered files
 python3 -B bench/ts_parity_report.py bench/truth/typescript "$STORE/scores-preregistered.json" "$STORE/scores.json" \
@@ -371,3 +375,60 @@ graphs, render both arms and both synthetic scores with
 `bench/ts_resolution_envelope_report.py <date> <base-commit> <head-commit> <new-results-file>
 <eight-score-files> --synthetic <base-score> <head-score>`. Render again to a new scratch path and
 compare bytes. The renderer refuses an existing output file.
+
+## Additions (2026-09-28)
+
+Added for the agent-outcome and full peer round
+([`results/2026-09-28-agent-outcome-0.8.0.md`](results/2026-09-28-agent-outcome-0.8.0.md)).
+Nothing above is changed; earlier results keep their meaning.
+
+### Oracle truth sets (2026-09-28)
+
+The `references` and `impact` tasks gain a second truth set, built by
+[`bench/grid/oracle.py`](../../bench/grid/oracle.py) from the `refs.jsonl` that
+[`tools/scout-semantic`](../../tools/scout-semantic/README.md) writes for the corpus pin. It
+answers the second known hole above: a text-built set cannot hold a reference that exists only
+through type inference.
+
+- A record counts only when `ambiguous` is false and `external` is false.
+- **references core**: the files, other than the task type's declaring file(s), holding a counted
+  record whose `target` is the task type.
+- **impact**: hop 1 is the files other than the seed holding a counted record whose `targetFile`
+  is the seed; hop 2 is the same relation applied to the hop-1 files, minus the seed and hop 1.
+  The graded set is hop 1 plus hop 2, because the task asks `--hops 2`; hop-1 and hop-2 recall
+  are printed apart.
+- Bands are unchanged. The admissible set is the text truth set, so a file either set holds is
+  never counted outside; oracle precision counts files in the core or the admissible set.
+- `refs.jsonl` holds member-access sites only, so the oracle set is a member-use set: a file
+  that names a type only as a type has no record. That is why both grades are published side by
+  side, and why neither replaces the other.
+- The builder records the input's sha256 and refuses an empty set or a type no record targets.
+
+### Cell states (2026-09-28)
+
+A grid cell is `graded`, `not_attempted` (the tool's own documentation says it cannot express the
+task; quoted, per the capability matrix in [peers.md](peers.md)) or `not_run` (the arm could not
+be run: install, network, workspace load, service; the reason is stated). The last two are
+excluded from the arm's denominators and counted in their own columns.
+
+### Payload and time for MCP and library arms (2026-09-28)
+
+- Payload: CLI arms, stdout bytes (a chain's outputs joined by `----\n`, as before); MCP arms,
+  the utf8 bytes of every `content[].text` of every `tools/call` in the cell; repomap, the map's
+  bytes. `tokens = ceil(bytes / 4)` for all, and never beside a counter figure.
+- Time: CLI arms, wall time around each process; MCP arms, request-to-response time of each
+  `tools/call`, summed over a chain, with the server started and ready; repomap, in-process time
+  around `get_repo_map`, interpreter start excluded.
+- Reach: a tool whose own documentation gives 0-based line numbers does not carry a 1-based line,
+  so its rows do not reach.
+
+### Agent-outcome metrics (2026-09-28)
+
+- **Coverage**: the share of the sealed change-site files (the merged fix's production `.cs`
+  files) that the lane's final diff touches. Hunk coverage and the graph-only subset (change-site
+  files the best single ticket term misses) are printed beside it.
+- **Cost**: the sum over the lane's turns of the context tokens each turn read (input, cache read
+  and cache creation), from the session's own usage records, with the turn count and the median
+  context per turn beside it. Output tokens are reported apart.
+- Per ticket and arm: the median and range over five runs; the paired difference is the
+  per-ticket `index` median minus the `none` median.

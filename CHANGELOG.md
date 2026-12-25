@@ -7,6 +7,358 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### Added
+
+- `scripts/install-windows.ps1` downloads and checks the Windows binary, or installs missing C++
+  build tools and rustup before building from source. The [install guide](docs/install.md#windows)
+  explains the Windows build prerequisites.
+
+- Read nested JS/TS declarations by enclosing name, with lexical references and bounded
+  `value-use` dependencies. Reference answers disclose partial coverage
+  ([JS/TS](docs/reference/typescript-modules.md)).
+
+- C# `read` and `refs` explain evidenced types “outside this index” with one source-use location.
+  Advice stays on stderr without package attribution ([CLI reference](docs/reference/cli.md)).
+
+- A tested [getting-started tutorial](docs/getting-started.md) indexes the new `docs/sample/`
+  repository, and `cargo test` runs every `console` block of the README, the tutorial and the
+  guides.
+- A published [stability policy](docs/reference/stability.md) gives every documented
+  surface a tier: Stable, Preview, Experimental or Internal. Each tier states its change
+  rule. A deprecation ledger records the release that settles each surface.
+- A language support matrix publishes what devscout does for C#, TypeScript, JavaScript and Rust,
+  with the test behind each claim. The matrix and README use a shipped schema-2 JSON file with
+  required `supporting_inputs` ([Data file](docs/reference/support-matrix.md#the-data-file)).
+- An [agent guide](docs/agent-guide.md) answers each common question with a command, and a root
+  `llms.txt` indexes the docs at each release. `AGENTS.md` replaces `CLAUDE.md` as the one file
+  of contributor rules for coding agents.
+- **A transport fact reads a receiver declared in another file.** Another part of the same partial
+  type, or a repository class on the class-base chain of the enclosing type, types the receiver.
+  The type qualifies in its declaring type's scope ([Fact export](docs/reference/fact-export.md)).
+- **`devscout at <file>:<line>` reports the declarations that hold one line**, innermost
+  first, for C#, TypeScript, TSX, JavaScript and Rust. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=at` to use it ([CLI reference](docs/reference/cli.md#at)).
+- For JS/TS, `at` distinguishes class constructors from methods and includes multiline modifiers
+  and decorators in declaration spans. It reports decorated fields and accessors
+  ([JSON output](docs/reference/json-output.md#at)).
+- For JS/TS, `at` reports named arrows wrapped in parentheses and class-field functions.
+  Nested names keep object qualifiers and use decoded quoted or literal computed method keys
+  ([JSON output](docs/reference/json-output.md#at)).
+- **`devscout batch` answers stdin lines of `find`, `refs`, `read`, `impact` and `tests` calls**,
+  one JSON record each, with one index load per root. It is Experimental: set
+  `SCOUT_EXPERIMENTAL=batch` to use it ([CLI reference](docs/reference/cli.md#batch)).
+- Benchmark comparisons include a contact for correction and takedown requests and a dated
+  corrections history on results pages. Report checks enforce the publication metadata.
+
+### Changed
+
+- Git worktrees keep independent indexes and publication locks. Nested worktrees map separately
+  and are excluded from the outer map. The next map reclaims manually deleted worktrees' indexes
+  ([Storage](docs/reference/storage.md#one-owner-per-index)).
+- **Breaking: `read`, `refs`, `impact` and `tests` move from JSON schema 1 to 2.**
+  Paths and file-derived identifiers with non-UTF-8 bytes use objects
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
+
+- Contributor policy and CI now share an explicit-base preflight with identified diagnostic debt,
+  base-owned suppression review and advisory file lengths. Lint configuration attributes refuse
+  inspection instead of bypassing that policy. See [contributing](CONTRIBUTING.md).
+- Displayed source composites and type descriptors use stable token spacing across comments.
+  Tight and spaced descriptors retain the same graph answers
+  ([C# constructs](docs/reference/csharp-constructs.md#directives-and-trivia)).
+- C# chained invocation references retain stable spelling across comments and source spacing.
+  TypeScript class purposes include each extends value with its own type arguments and separators.
+
+- The [stability policy](docs/reference/stability.md) classifies release binaries, checksums,
+  signatures and support-matrix JSON as Stable, and the SBOM and init census labels as Preview.
+  An offline policy check requires each workflow-published file to have a tier row.
+
+- Fragment caches use one numeric generation per release and a source-content build identity.
+  A changed build refreshes the same pair; identical builds reuse unchanged inputs
+  ([Storage](docs/reference/storage.md#fragment-release-generation-and-build-identity)).
+
+- **The `init` language census prints the level names from the support matrix.** It prints
+  `2 .cs (Stable); 1 .ts (Preview)` instead of `fully supported`, `narrower edge coverage` and
+  `path-resolved edges`. A suffix with no language in the matrix keeps `(present, not indexed)`.
+- **Breaking: bare `clear` no longer removes the freshness cache.** Use `clear --all`
+  for the whole store. Bare `clear`, a positional argument and two forms exit 2 and
+  leave the store in place ([CLI reference](docs/reference/cli.md#clear)).
+- **`clear --all` is the whole-store form.** It removes `<root>/.scout/cache.db` and
+  prints `cache cleared`, as bare `clear` did before. The WAL and SHM sidecar files
+  stay, as before ([Storage](docs/reference/storage.md)).
+- **The `init` census names indexed templates, markup and resources.** A counted `.html`, `.xaml`,
+  `.resw` or `.resx` file prints on a `supporting inputs:` line instead of
+  `(present, not indexed)` ([Support matrix](docs/reference/support-matrix.md#supporting-inputs)).
+- **A publish site can be a bare or conditional call.** `M(…)`, `M<T>(…)` and `a?.M(…)` now
+  follow `a.M(…)`'s `bus-hop` rules; existing rows stay except for the guard exclusions below
+  ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- **`Handle` and `Bind` are guard words.** They intentionally remove previously admitted member-call
+  hops such as `HandlePublish` and `BindSend`. `HandlerPublish` and `BindingSend` remain admitted
+  by the word rule ([`bus-hop`](docs/reference/json-output.md#bus-hop)).
+- Map and find use the fixed purpose `Application settings` for `appsettings.json`
+  and `appsettings.<name>.json` files regardless of filename casing. A Git remap lists any
+  retired root and common-directory manifests in one notice.
+
+- Remeasured a 0.11.0 build on MassTransit and refreshed the
+  [release results][0.11.0 benchmark results] and [progress card][0.11.0 progress card].
+
+### Removed
+
+- The moved pages `docs/answer-contract.md`, `docs/csharp-coverage.md`,
+  `docs/dotnet-target-coverage.md` and `docs/call-site-evidence-matrix.md` are gone.
+  [Upgrading](docs/guides/upgrading.md#moved-documentation-pages) lists the replacements.
+
+### Fixed
+
+- C# `read` and `refs` disclose interface members and their possible callers when querying
+  an implementing member, with separate counts and `--no-dispatch` control.
+
+- **The cinematic demo stands alone without the host conversation.** The page, the recording
+  metadata and the README name the guided Codex investigation recorded on 2026-10-15 and the
+  browser check of 2026-10-21 ([Cinematic demo](docs/prototypes/README.md)).
+
+- C# calls keep their target edges and argument positions when source arguments contain
+  undecodable bytes beside recoverable values or lambdas.
+
+- Concurrent first reads retry cache initialization so both sessions receive indexed-file offers.
+
+- TypeScript workspace exports reject rooted subpaths and resolve interior backslashes as slashes.
+  Self-reference and packages without exports keep their existing resolution rules
+  ([module resolution](docs/reference/typescript-modules.md)).
+- [Heuristic filter guidance](docs/agent-guide.md#heuristic-rows-and-possible-routes) names each
+  flag's effect and states that no flag drops `ext` edges.
+- Angular structural expressions and explicit-template host bindings use the enclosing scope;
+  new locals apply inside the embedded view. See the [scope rules](docs/explanation/resolution.md).
+
+- [Concepts](docs/concepts.md#edges) distinguishes language answer shape and content stability,
+  with tested coverage highlights and links to the language support matrix.
+
+- Unreadable explicit-overload metadata on a partial C# type now preserves base reader behavior
+  for that method across its parts, including duplicate retention and bus helper detection
+  ([C# binding](docs/reference/support-matrix.md)).
+- Redundant C# namespace imports preserve a sole extension-method edge, including global imports.
+  A distinct farther class still withholds it ([C# coverage](docs/reference/csharp-constructs.md)).
+- Bare references in nested collected IIFEs use the nearest declaring body and retain the
+  declaration's identity, restoring calls hidden by an enclosing literal `require`
+  ([Resolution](docs/explanation/resolution.md#typescript-imports)).
+
+- A private field or property in one duplicate C# type no longer hides a public same-named member
+  in another declaration
+  ([Declaring-type binding](docs/explanation/resolution.md#declaring-type-binding)).
+
+- **An ESM import that TypeScript refuses now reports the ESM rule's reason.** A relative name with
+  a dotted last segment, a `paths` target and a `baseUrl` target get `esm-extension-required` or
+  `directory-import-not-allowed` ([TypeScript modules](docs/reference/typescript-modules.md)).
+- Transport namespaces follow supported props, imports, targets and static conditions,
+  including input-only edits ([Fact export](docs/reference/fact-export.md#transport-address)).
+- The [cinematic demo](docs/prototypes/cinematic-demo.html) keeps the source-only link labeled
+  on narrow screens, with a caption beside the node and a leader to its dashed edge.
+- **A package subpath that climbs reads the path under `node_modules`.** A `.` or `..` segment and a
+  landed directory entry follow TypeScript, in a `type: module` member too. A path above
+  `node_modules` gives `subpath-above-node-modules`, and a 0.10.0 index takes it at its first `map`.
+- Unix source filenames keep exact bytes through mapping, queries, source reads and freshness.
+  Git ignored names match those bytes; required configuration paths still need valid UTF-8
+  ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
+- Angular quoted literals preserve URL ampersands and decode named references by context,
+  following Angular 18.2.x ([Resolution](docs/explanation/resolution.md)).
+- Graph rebuilds reject missing source fragments before writing artifacts, preventing silent
+  omissions after extraction fails ([storage](docs/reference/storage.md)).
+
+- **C# generic names skip same-named using aliases**, including receiver/base retries and nested
+  argument comparisons, while keeping ordinary lookup and applicable aliases
+  ([Name resolution](docs/explanation/resolution.md#type-argument-counts)).
+- Queries distinguish unusable freshness metadata from an observed index change, including on
+  clean trees. Export preserves the same distinction in its
+  [refusal causes](docs/reference/fact-export.md#freshness-and-refusals).
+- **A query, the read hook and `export` see a running `map` while it reads Git status, walks or
+  extracts.** They report `index-changed` there too. A `map` that fails before its first write
+  leaves the previous index as it was ([freshness](docs/reference/json-output.md#freshness)).
+- Angular structural keys without values preserve expression reads and local scope without false
+  template gaps or member reads at end of input or before `let`/`as`.
+- **A written transport type name reads its declaring type and class-base nested types.** A nested
+  type with a catalogue type's name no longer gives a false transport fact.
+- A message marked only with `[EntityName(...)]` or its namespace-qualified form now records its
+  entity name, which 0.10.0 missed
+  ([Transport facts](docs/reference/fact-export.md#transport-address)).
+- **An Angular `this['name']` binding reads the component member.** `this['title']` and the
+  other bound forms read the member, and a local never hides the keyed read. Each other use of
+  `this` gives one `unparsed-expression` row ([Angular templates](docs/explanation/resolution.md)).
+- Angular interpolations retain valid later reads after damaged strings, with bounded refusals
+  and original inline source lines ([resolution](docs/explanation/resolution.md)).
+- Bind Angular control-flow locals, let declarations and references by view under Angular 18.2.10;
+  refuse uncertain scopes without speculative member reads. See
+  [resolution](docs/explanation/resolution.md).
+
+- **Written `\` in path text from a manifest or a tsconfig reads as `/`.** Map targets, captures,
+  `main`, `paths`, `baseUrl`, `extends`, `outDir` and `rootDir` follow the TypeScript `paths` and
+  bundler rules.
+- **An escaped module specifier keeps its decoded value.** `require("./g\\h")` records `./g\h` and
+  resolves to `g/h.ts`, and a string-form export name loses its quotes. An existing index takes
+  the change at its next full `map` ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **A name a `using` alias answers no longer gets a `guess` edge to a same-named type.** When the
+  target names nothing in the repository, the scored tier draws an empty pool. `using S =
+  Lib.Outer.Seal;` now binds the nested type ([resolution](docs/explanation/resolution.md)).
+- **A `var` local with an `as` initializer gets the type of the `as` operand.** A member read on
+  it now binds precisely, and a `!` suffix on a receiver keeps the member read
+  ([resolution](docs/explanation/resolution.md)).
+- **An extension method call binds the class of the nearest namespace level.** The lookup reads
+  the site's namespace outward, innermost first, as C# does. A `using` in a block that does not
+  enclose the call no longer admits a class ([resolution](docs/explanation/resolution.md)).
+- **A C# member answer gives one row per member read.** A line that reads two
+  members of one type gave each member both rows. Now each member gets one row,
+  and a local spelled like the member adds no row of another member's edge.
+- **A CLR primitive name inside a longer non-ASCII name no longer reads as its keyword.** The
+  rewriter reads such a name as one name at the top level, in type arguments and in alias
+  targets. A call then gets the edge that C# binds.
+- Reads of private properties and fields from outside their type no longer get a precise edge
+  to that type, and those members no longer hide base members from outside
+  ([resolution](docs/explanation/resolution.md)).
+- **A `.ts`, `.tsx`, `.mts` or `.cts` import reaches a sibling source or output file.** The
+  written extension is tried first, then the JavaScript twin's candidates
+  ([Module resolution](docs/reference/typescript-modules.md)).
+- **A stale Git index no longer costs a re-hash on every query.** `git status` runs on a private
+  index copy that keeps only stat data and the fsmonitor, untracked-cache and end-of-entries
+  extensions, and a read clears a removed worktree's files ([Storage](docs/reference/storage.md)).
+- **Attribute and configuration changes invalidate a private status copy.** A stale tracked file
+  stays visible after its line-ending or filter rules change
+  ([Storage](docs/reference/storage.md)).
+- **A non-ASCII name in a generic type argument admits as an ASCII name does.** A name of Unicode
+  letters, digits, `_` and `.` reads as one name. An `X::` qualifier after a multi-byte character
+  no longer panics the resolver, so `map` writes its graph.
+- **`refs` keeps the rows of a source file that is not valid UTF-8.** Before, one malformed byte
+  hid every row that file held. Now a row keeps its file and line, and an undecodable byte shows
+  as the replacement character ([CLI reference](docs/reference/cli.md#flags-by-verb)).
+- **`read` and `find` keep the source of a file that is not valid UTF-8.** Before, one malformed
+  byte blanked the span or the `find` line. Now they keep their text, and an undecodable byte
+  shows as U+FFFD ([CLI reference](docs/reference/cli.md#flags-by-verb)).
+- **A C# using or alias directive with a comment records its using or alias.** The comment can be
+  between the keywords and the target, or before `;`, and the types the directive names resolve.
+- **An Angular array literal with one trailing comma reads each element.** `[title, suffix,]`
+  gives the reads `title` and `suffix` instead of an `unparsed-expression` row. A call argument
+  list keeps its refusal ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **An Angular expression reads a number where Angular reads one.** `count + .5` and
+  `count + 1_000` read `count`, and `[title]="123title"` gives one `unparsed-expression` row
+  ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **The `sections` example on the JSON output page matches the renderer.** Each
+  section answer keeps the typed query and lists its one member, as a real run prints
+  it ([JSON output](docs/reference/json-output.md#the-sections-envelope)).
+- **Every verb answers `--help` and `-h` instead of running with it.** `init --help`
+  no longer registers a scope, `map --help` no longer maps, and `clear --help` no
+  longer removes the cache ([CLI reference](docs/reference/cli.md)).
+- **A verb refuses a flag it does not declare.** The refusal names the token and
+  prints the verb's usage. The token never becomes a scope, a query word or a file
+  ([CLI reference](docs/reference/cli.md#help-and-unknown-flags)).
+- **A conditional `exports` or `imports` map falls through to the next condition.**
+  The resolver tries each matching condition in manifest order, and the first target
+  that resolves wins ([How names resolve](docs/explanation/resolution.md)).
+- **A package map target or capture with a `..`, `.` or `node_modules` segment gives no edge.**
+  As in TypeScript, the next target is tried. An existing index takes the change at its next `map`
+  that rebuilds the graph ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **A map target with no extension or an unrecognized suffix gives no edge.** The resolver does
+  not append a source extension to it, and an `outDir` mapping does not supply one. Explicit
+  targets keep their resolution ([TypeScript modules](docs/reference/typescript-modules.md)).
+- **An import of `.` or `..` names the directory, not a same-named file.** A node16 or nodenext
+  ESM import of a package without `exports` reads its `main` and subpaths by the ESM rules
+  ([TypeScript modules](docs/reference/typescript-modules.md)).
+- The index, registry and settings writes create their temporary and backup files
+  exclusively, and skip a name that is already taken. A planted entry at such a
+  name is no longer followed or truncated ([Storage](docs/reference/storage.md)).
+- The library API docs build again on docs.rs, and CI builds them with rustdoc
+  warnings denied.
+- The edge key-order table on the fact-export page matches the serialized lines, and the
+  `ctor-di`, `import` and `bus-hop` rows now state the order the export writes. The stream
+  did not change ([Fact export](docs/reference/fact-export.md#edge-keys-by-kind)).
+- A `git status` answer cut short before its final delimiter is no longer read as a path list.
+  A query on it reports `git-unavailable`, not `fresh`. A `map` on it gives `no-index-state`
+  ([JSON output](docs/reference/json-output.md#freshness)).
+- A `using` alias of an external type outside `System` now matches only the type its target
+  writes in a generic type argument. Before, `using X = Other.Stream;` matched any type named
+  `Stream`, so an overload that C# rejects got the call.
+- A `using` alias declared inside a namespace block applies only in that block and the blocks in
+  it. A type of the site's namespace, a nested type or a closer `using` now comes before an alias
+  declared further out ([How names resolve](docs/explanation/resolution.md)).
+- The fact-export checker refuses a key such as `__proto__` or `constructor` where the schema
+  does not declare it, and a `$ref` to such a name finds no definition
+  ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
+- A literal `require` binding in one top-level IIFE no longer hides a same-name declaration in
+  another IIFE. That declaration is now a local definition, and the wrapper's own call no longer
+  references it ([How names resolve](docs/explanation/resolution.md)).
+- **The fact-export checker refuses a stream that is not valid UTF-8.** Before, a malformed byte
+  sequence decoded to `U+FFFD`, and a stream that carried one passed. It now fails with `the
+  stream is not valid UTF-8` ([Fact export](docs/reference/fact-export.md#checking-a-stream)).
+- **Generic `foreach` headers misread as comparisons have bounded type recovery.** Conflicting
+  or unrecovered same-name declarations settle to unknown independently of loop order
+  ([How names resolve](docs/explanation/resolution.md#type-argument-counts)).
+- **An Angular binding decodes HTML character references.** `[title]="a &amp;&amp; b"` now reads
+  both members. The named and numeric forms agree, and so does a `&&` with no space
+  ([Angular templates](docs/explanation/resolution.md#angular-templates)).
+- **`read` lists a reference on the first or last line of its declaration when it is outside it.**
+  `refs` lists it too. The schema-6 graph retains `inside` markers, which `read` uses to hide
+  references within the declaration ([Storage](docs/reference/storage.md#schema-versions)).
+- **A TypeScript configuration edit re-resolves at the next `map`.** A changed resolution input,
+  such as `tsconfig.json`, an `extends` target or `package.json`, that Git does not ignore makes a
+  query read `stale` until then ([TypeScript modules](docs/reference/typescript-modules.md)).
+- Split-index repositories retain refreshed private status copies when Git compresses
+  deletion or replacement bitmaps, restoring cache reuse across repeated queries.
+- Links in the [stability ledger](docs/reference/stability.md) and historical changelog
+  resolve to the current documentation pages.
+- Malformed fact-export edges report errors from their matching kind, naming undeclared keys
+  in the [stream checker](docs/reference/fact-export.md#checking-a-stream).
+
+- The [agent guide](docs/agent-guide.md#when-to-use-text-search) keeps a resolved zero-hit as an
+  answer after a qualified retry, choosing text search by outcome and capability.
+
+- On Windows, `init` writes [hook commands](docs/guides/agent-hooks.md#what-init-installs) that Git
+  Bash can run. The earlier commands held a path that Bash could not find, so no hook ran.
+- On Windows, `init` installs the hooks from PowerShell, where `HOME` is not set. The registry and
+  the content store use the [user profile folder](docs/reference/environment.md) there too.
+- `init` quotes the binary path in [hook commands](docs/guides/agent-hooks.md#what-init-installs)
+  when a shell would split or expand it. A path with a space made each hook fail, while `init`
+  reported the hooks as installed.
+- On Windows, C# projects that import a file through `$(MSBuildThisFileDirectory)` or
+  `[MSBuild]::GetPathOfFileAbove` keep their global `using` evidence for message facts.
+- On Windows, the cache store opens when `-C` names the repository by its `\\?\` path.
+
+### Security
+
+- Refuse repository-tracked SQLite caches, content stores and their WAL/SHM sidecars before opening
+  ([Recovery](docs/reference/storage.md#sqlite-store-admission-and-recovery)).
+- Update bundled SQLite to 3.54.1 to fix information disclosure from crafted database/WAL files
+  ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)).
+- serde_json fixes [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), and
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html) in 1.0.157.
+- Update serde to 1.0.230 to replace the yanked 1.0.229 release.
+
+### Upgrade
+
+- Remap each Git worktree in the intended scopes and regenerate or re-import compiler facts
+  and imported edges. Legacy shared artifacts remain intact
+  ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
+- Rebuild derived indexes for exact native paths in record 3, digests 2 and graph 6.
+  Fact export requires UTF-8-only indexed coverage
+  ([Rebuild and downgrade](docs/guides/upgrading.md#native-source-names)).
+- Update shared query readers to accept `schema_version: 2` and handle path or identifier objects
+  alongside strings ([JSON output](docs/reference/json-output.md#source-paths-and-identifiers)).
+- Replace bare `clear` in scripts with `clear --all` for the whole store,
+  `clear --older-than <days>` or `clear --session <id>` for selective removal
+  ([CLI reference](docs/reference/cli.md#clear)).
+- Remove undeclared flags from scripts. The refusal names the token and prints usage
+  ([CLI reference](docs/reference/cli.md#help-and-unknown-flags)).
+- The first `map` in each worktree also re-extracts source, rebuilds the schema-6 graph and
+  refreshes application-settings purposes. Outside Git, run `map` for the active manifest
+  ([Upgrading](docs/guides/upgrading.md#artifact-layout-before-10)).
+- To discard stored application-settings excerpts, delete only the retired manifest files
+  listed in the Git remap notice ([Upgrading](docs/guides/upgrading.md#worktree-local-indexes)).
+- On Windows, and on any platform where the path of the `devscout` binary has a space, delete the
+  `hook read` and `hook bash` entries that an earlier `init` wrote, then run `init` again
+  ([Remove the hooks](docs/guides/agent-hooks.md#remove-the-hooks)).
+- If you ran `init` in PowerShell, run it again in each repository. Earlier versions wrote the
+  registry to `repos.json` in the current folder, and it is not read any more.
+- Update links to the four retired docs using the
+  [replacement paths](docs/guides/upgrading.md#moved-documentation-pages).
+
 ## [0.10.0] - 2026-10-19
 
 A traversal-facts release: `devscout export` writes a repository's whole fact set as one versioned
@@ -867,7 +1219,7 @@ them that way, and every `--json` answer says what it is and why.
 - **`schema_version` and per-row `why` on every `--json` answer.** `schema_version` is the
   first key of the object; every hit row carries a `why` naming the rule or tier that
   produced it, drawn from a closed vocabulary and derived from the edge the row came from.
-  [`docs/answer-contract.md`](docs/answer-contract.md) documents the shape per verb with a
+  [`docs/answer-contract.md`](docs/reference/json-output.md) documents the shape per verb with a
   worked example, and says that consumers should ignore unknown keys.
 - **Query telemetry behind `SCOUT_TELEMETRY=1`.** Each answered `find`/`refs`/`read`/`impact`/
   `tests` invocation appends one JSON line to `scout/log/queries.jsonl` under the artifact
@@ -1222,3 +1574,17 @@ in its own method"). Both change observable output, hence the minor bump.
 
 Initial public release: `map`, `find`, `refs`, `impact`, `init`, `stats`, `clear` over a
 C# and TypeScript/JavaScript index.
+
+[0.11.0 benchmark results]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/results/2026-12-21-release-0.11.0.md#final-0110-remeasurement
+[0.11.0 progress card]: https://github.com/H3xas/devscout-rs/blob/v0.11.0/docs/benchmarks/progress/0.11.0.md
+[Unreleased]: https://github.com/H3xas/devscout-rs/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/H3xas/devscout-rs/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/H3xas/devscout-rs/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/H3xas/devscout-rs/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/H3xas/devscout-rs/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/H3xas/devscout-rs/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/H3xas/devscout-rs/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/H3xas/devscout-rs/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/H3xas/devscout-rs/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/H3xas/devscout-rs/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/H3xas/devscout-rs/tree/v0.2.0

@@ -1,3 +1,4 @@
+use super::member::reads;
 use super::*;
 use crate::query::refs::line_has_token;
 
@@ -18,7 +19,7 @@ fn name_row(name: &str, kind: &str, file: &str, line: usize, owner: &str) -> gra
 /// declared on BOTH `Ledger` and `Journal`, each with one edge whose line
 /// names it -- the ambiguity case, where verification survives on more than
 /// one declaring type.
-fn member_fixture() -> (graph::Graph, PathBuf) {
+fn member_fixture() -> (graph::Graph, crate::test_process::TestPath) {
     let mut g = make_graph(
         vec![
             def(
@@ -47,29 +48,41 @@ fn member_fixture() -> (graph::Graph, PathBuf) {
             ),
         ],
         vec![
-            uses_member(
-                "Books/Consumer.cs",
-                1,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    1,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "Post",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                2,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    2,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "PostEx",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                3,
-                "App.Books.Ledger",
-                "Books/Ledger.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    3,
+                    "App.Books.Ledger",
+                    "Books/Ledger.cs",
+                ),
+                "Approve",
             ),
-            uses_member(
-                "Books/Consumer.cs",
-                4,
-                "App.Books.Journal",
-                "Books/Journal.cs",
+            reads(
+                uses_member(
+                    "Books/Consumer.cs",
+                    4,
+                    "App.Books.Journal",
+                    "Books/Journal.cs",
+                ),
+                "Approve",
             ),
         ],
     );
@@ -131,79 +144,85 @@ fn member_models(index: &GraphIndex, query: &str, inbound_cap: usize) -> Vec<Ref
 
 #[test]
 fn line_has_token_matches_whole_tokens_only() {
-    assert!(line_has_token("Ledger.Post(1);", "Post"));
-    assert!(line_has_token("Post", "Post"));
-    assert!(!line_has_token("Ledger.PostEx(2);", "Post"));
-    assert!(!line_has_token("RePost(2);", "Post"));
-    assert!(!line_has_token("Post_x();", "Post"));
-    assert!(!line_has_token("x1Post();", "Post"));
-    // Every code point outside ASCII is a boundary: this reads the
-    // neighbouring UTF-8 byte, which is never an ASCII word character.
-    assert!(line_has_token("\u{2026}Post\u{2026}", "Post"));
-    assert!(!line_has_token("", "Post"));
-    assert!(!line_has_token("Post", ""));
+    crate::test_process::run_test(None, || {
+        assert!(line_has_token("Ledger.Post(1);", "Post"));
+        assert!(line_has_token("Post", "Post"));
+        assert!(!line_has_token("Ledger.PostEx(2);", "Post"));
+        assert!(!line_has_token("RePost(2);", "Post"));
+        assert!(!line_has_token("Post_x();", "Post"));
+        assert!(!line_has_token("x1Post();", "Post"));
+        // Every code point outside ASCII is a boundary: this reads the
+        // neighbouring UTF-8 byte, which is never an ASCII word character.
+        assert!(line_has_token("\u{2026}Post\u{2026}", "Post"));
+        assert!(!line_has_token("", "Post"));
+        assert!(!line_has_token("Post", ""));
+    })
 }
 
 #[test]
 fn build_refs_model_bare_member_keeps_only_the_edges_whose_line_names_it() {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
-    let models = member_models(&index, "PostEx", INBOUND_CAP);
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
+        let models = member_models(&index, "PostEx", INBOUND_CAP);
 
-    assert_eq!(models.len(), 1);
-    let m = &models[0];
-    assert_eq!(m.id, "App.Books.Ledger.PostEx");
-    assert_eq!(m.kind, "member");
-    assert_eq!(
-        m.sites,
-        vec![DefSite {
-            file: "Books/Ledger.cs".into(),
-            line: 7
-        }]
-    );
-    assert_eq!(
-        m.inbound.uses_member.total, 1,
-        "the type has three inbound member edges; one names PostEx"
-    );
-    assert_eq!(
-        m.inbound.uses_member.rows,
-        vec![InboundRow {
-            file: "Books/Consumer.cs".into(),
-            line: 2,
-            heuristic: false,
-            tier: None,
-            source: "Ledger.PostEx(2);".into(),
-            occurrence_index: None,
-        }]
-    );
-    assert_eq!(m.inbound.inherits.total, 0);
-    assert!(
-        m.outbound.is_none(),
-        "a member answer never carries the outbound tables"
-    );
+        assert_eq!(models.len(), 1);
+        let m = &models[0];
+        assert_eq!(m.id, "App.Books.Ledger.PostEx");
+        assert_eq!(m.kind, "member");
+        assert_eq!(
+            m.sites,
+            vec![DefSite {
+                file: "Books/Ledger.cs".into(),
+                line: 7
+            }]
+        );
+        assert_eq!(
+            m.inbound.uses_member.total, 1,
+            "the type has three inbound member edges; one names PostEx"
+        );
+        assert_eq!(
+            m.inbound.uses_member.rows,
+            vec![InboundRow {
+                file: "Books/Consumer.cs".into(),
+                line: 2,
+                heuristic: false,
+                tier: None,
+                source: "Ledger.PostEx(2);".into(),
+                occurrence_index: None,
+            }]
+        );
+        assert_eq!(m.inbound.inherits.total, 0);
+        assert!(
+            m.outbound.is_none(),
+            "a member answer never carries the outbound tables"
+        );
+    })
 }
 
 #[test]
 fn build_refs_model_bare_member_refuses_a_longer_identifier_that_starts_with_the_query() {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
-    let models = member_models(&index, "Post", INBOUND_CAP);
-    let ledger = models
-        .iter()
-        .find(|m| m.id == "App.Books.Ledger.Post")
-        .expect("Ledger declares Post");
-
-    assert_eq!(
-        ledger
-            .inbound
-            .uses_member
-            .rows
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
+        let models = member_models(&index, "Post", INBOUND_CAP);
+        let ledger = models
             .iter()
-            .map(|r| r.line)
-            .collect::<Vec<_>>(),
-        vec![1],
-        "line 2 is `Ledger.PostEx(2);` -- a substring hit, not a token hit"
-    );
+            .find(|m| m.id == "App.Books.Ledger.Post")
+            .expect("Ledger declares Post");
+
+        assert_eq!(
+            ledger
+                .inbound
+                .uses_member
+                .rows
+                .iter()
+                .map(|r| r.line)
+                .collect::<Vec<_>>(),
+            vec![1],
+            "line 2 is `Ledger.PostEx(2);` -- a substring hit, not a token hit"
+        );
+    })
 }
 
 // `Approve` is declared on Ledger AND Journal, and both survive edge-line
@@ -231,78 +250,86 @@ fn approve_candidates() -> Vec<MemberCandidate> {
 
 #[test]
 fn build_refs_model_bare_member_verified_on_several_types_answers_ambiguous_not_members() {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
-    let model = build_refs_model(
-        &index,
-        "Approve",
-        false,
-        DEFAULT_CAP,
-        INBOUND_CAP,
-        OUTBOUND_CAP,
-        false,
-    );
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
+        let model = build_refs_model(
+            &index,
+            "Approve",
+            false,
+            DEFAULT_CAP,
+            INBOUND_CAP,
+            OUTBOUND_CAP,
+            false,
+        );
 
-    assert_eq!(model, RefsResult::MemberAmbiguous(approve_candidates()));
+        assert_eq!(model, RefsResult::MemberAmbiguous(approve_candidates()));
+    })
 }
 
 #[test]
 fn build_refs_model_bare_member_ambiguous_across_types_answers_the_same_regardless_of_inbound_cap()
 {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
-    let model = build_refs_model(
-        &index,
-        "Approve",
-        false,
-        DEFAULT_CAP,
-        1,
-        OUTBOUND_CAP,
-        false,
-    );
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
+        let model = build_refs_model(
+            &index,
+            "Approve",
+            false,
+            DEFAULT_CAP,
+            1,
+            OUTBOUND_CAP,
+            false,
+        );
 
-    assert_eq!(model, RefsResult::MemberAmbiguous(approve_candidates()));
+        assert_eq!(model, RefsResult::MemberAmbiguous(approve_candidates()));
+    })
 }
 
 #[test]
 fn build_refs_model_bare_member_with_no_verified_edge_resolves_to_an_empty_model() {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
 
-    let models = member_models(&index, "Reconcile", INBOUND_CAP);
-    assert_eq!(models.len(), 1);
-    assert_eq!(models[0].id, "App.Books.Ledger.Reconcile");
-    assert_eq!(models[0].inbound.uses_member.total, 0);
-    assert!(models[0].inbound.uses_member.rows.is_empty());
-    assert_eq!(
-        build_refs_model(
-            &index,
-            "NoSuchMemberAnywhere",
-            false,
-            DEFAULT_CAP,
-            INBOUND_CAP,
-            OUTBOUND_CAP,
-            false
-        ),
-        RefsResult::NotFound
-    );
+        let models = member_models(&index, "Reconcile", INBOUND_CAP);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "App.Books.Ledger.Reconcile");
+        assert_eq!(models[0].inbound.uses_member.total, 0);
+        assert!(models[0].inbound.uses_member.rows.is_empty());
+        assert_eq!(
+            build_refs_model(
+                &index,
+                "NoSuchMemberAnywhere",
+                false,
+                DEFAULT_CAP,
+                INBOUND_CAP,
+                OUTBOUND_CAP,
+                false
+            ),
+            RefsResult::NotFound
+        );
+    })
 }
 
 #[test]
 fn build_refs_model_prefers_a_type_over_a_member_of_the_same_name() {
-    let (g, root) = member_fixture();
-    let index = load_graph_index(&g, &root);
+    crate::test_process::run_test(None, || {
+        let (g, root) = member_fixture();
+        let index = load_graph_index(&g, &root);
 
-    let RefsResult::Resolved(model) = build_refs_model(
-        &index,
-        "Ledger",
-        false,
-        DEFAULT_CAP,
-        INBOUND_CAP,
-        OUTBOUND_CAP,
-        false,
-    ) else {
-        panic!("Ledger is a type and must resolve as one");
-    };
-    assert_eq!(model.id, "App.Books.Ledger");
+        let RefsResult::Resolved(model) = build_refs_model(
+            &index,
+            "Ledger",
+            false,
+            DEFAULT_CAP,
+            INBOUND_CAP,
+            OUTBOUND_CAP,
+            false,
+        ) else {
+            panic!("Ledger is a type and must resolve as one");
+        };
+        assert_eq!(model.id, "App.Books.Ledger");
+    })
 }

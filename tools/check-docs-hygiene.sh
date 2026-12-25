@@ -6,21 +6,24 @@
 # label (`AC-<number>`) pasted into a public results/design write-up. Teaching
 # the hook to cover .md would require bumping its version/sha and re-syncing
 # every repo that vendors a byte-identical copy of it -- out of scope for a
-# single-repo doc fix -- so this stays a separate, narrowly-scoped grep gate
-# covering exactly those two patterns and nothing else (no private-heading or
+# single-repo doc fix -- so this gate keeps a separate privacy scan
+# covering exactly those two patterns (no private-heading or
 # governance-vocabulary check here: those need editorial judgment, not a
 # regex, and a broad prose grep on this repo's own pre-existing benchmark lane
 # labels would false-positive -- the 3-4-digit requirement below is why those
 # two-digit labels never match).
 #
 # The scan set is every tracked lowercase `.md` path, at the root or any depth,
-# so root prose such as README.md, ROADMAP.md and CHANGELOG.md is covered too.
-# It comes from the index, so an untracked file never changes the result.
+# plus the root `llms.txt`, so root prose such as README.md, ROADMAP.md and
+# CHANGELOG.md and the agent index are covered too. It comes from the index, so
+# an untracked file never changes the result.
 #
 # Enumeration and reading both fail closed: CI consumes this exit status, so a
 # tree Git cannot enumerate, a tracked file that cannot be read, and a grep
 # that fails for any reason other than "no match" all exit nonzero instead of
 # reporting a clean scan.
+# Relative Markdown destinations have their own offline parser and tracked-file
+# membership check; neither an untracked target nor a scan error can pass it.
 set -eu
 
 self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -64,7 +67,7 @@ scan_files() {
   fail=0
   for file in "$@"; do
     case "$file" in
-      *.md) ;;
+      *.md | llms.txt) ;;
       *) continue ;;
     esac
     if [ ! -f "$file" ] || [ ! -r "$file" ]; then
@@ -111,6 +114,12 @@ if [ "$fail" -eq 0 ]; then
   else
     fail=1
   fi
+fi
+
+if python3 "$self_dir/check-markdown-links.py"; then
+  :
+else
+  fail=1
 fi
 
 if [ "$fail" -eq 0 ]; then

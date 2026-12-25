@@ -1,0 +1,317 @@
+# Upstream: MassTransit/MassTransit 0dd16fc59a7887acd52ff9752a6a029e38b3869d (Apache-2.0)
+# Parent: 191607f2ef218e763d5d06b24d8624e7b8433b8f
+# Production change-site files only.
+diff --git a/src/MassTransit/Transports/BaseReceiveContext.cs b/src/MassTransit/Transports/BaseReceiveContext.cs
+index df61e1cb0..57de55584 100644
+--- a/src/MassTransit/Transports/BaseReceiveContext.cs
++++ b/src/MassTransit/Transports/BaseReceiveContext.cs
+@@ -12,13 +12,11 @@ namespace MassTransit.Transports
+     public abstract class BaseReceiveContext :
+         ScopePipeContext,
+         ReceiveContext,
+-        ReceiveLockContext,
+         IDisposable
+     {
+         readonly CancellationTokenSource _cancellationTokenSource;
+         readonly Lazy<ContentType> _contentType;
+         readonly Lazy<Headers> _headers;
+-        readonly PendingReceiveLockContext _pendingLockContexts;
+         readonly Lazy<IPublishEndpointProvider> _publishEndpointProvider;
+         readonly ReceiveEndpointContext _receiveEndpointContext;
+         readonly PendingTaskCollection _receiveTasks;
+@@ -40,7 +38,6 @@ protected BaseReceiveContext(bool redelivered, ReceiveEndpointContext receiveEnd
+ 
+             _contentType = new Lazy<ContentType>(GetContentType);
+             _receiveTasks = new PendingTaskCollection(4);
+-            _pendingLockContexts = new PendingReceiveLockContext();
+ 
+             _sendEndpointProvider = new Lazy<ISendEndpointProvider>(GetSendEndpointProvider);
+             _publishEndpointProvider = new Lazy<IPublishEndpointProvider>(GetPublishEndpointProvider);
+@@ -50,7 +47,6 @@ protected BaseReceiveContext(bool redelivered, ReceiveEndpointContext receiveEnd
+ 
+         public virtual void Dispose()
+         {
+-            _pendingLockContexts.Dispose();
+             _cancellationTokenSource.Dispose();
+         }
+ 
+@@ -119,21 +115,6 @@ public virtual Task NotifyFaulted(Exception exception)
+         public Uri InputAddress { get; protected set; }
+         public ContentType ContentType => _contentType.Value;
+ 
+-        Task ReceiveLockContext.Complete()
+-        {
+-            return _pendingLockContexts.Complete();
+-        }
+-
+-        Task ReceiveLockContext.Faulted(Exception exception)
+-        {
+-            return _pendingLockContexts.Faulted(exception);
+-        }
+-
+-        Task ReceiveLockContext.ValidateLockStatus()
+-        {
+-            return _pendingLockContexts.ValidateLockStatus();
+-        }
+-
+         protected virtual ISendEndpointProvider GetSendEndpointProvider()
+         {
+             return _receiveEndpointContext.SendEndpointProvider;
+@@ -175,14 +156,6 @@ protected static ContentType ConvertToContentType(string text)
+             }
+         }
+ 
+-        public void PushLockContext(ReceiveLockContext lockContext)
+-        {
+-            if (lockContext == null)
+-                throw new ArgumentNullException(nameof(lockContext));
+-
+-            _pendingLockContexts.Enqueue(lockContext);
+-        }
+-
+ 
+         class FaultContext :
+             ConsumerFaultContext
+diff --git a/src/MassTransit/Transports/ConsumerAgent.cs b/src/MassTransit/Transports/ConsumerAgent.cs
+index 622745d27..0338a7872 100644
+--- a/src/MassTransit/Transports/ConsumerAgent.cs
++++ b/src/MassTransit/Transports/ConsumerAgent.cs
+@@ -18,7 +18,7 @@ public abstract class ConsumerAgent<TKey> :
+         readonly TaskCompletionSource<bool> _deliveryComplete;
+         readonly IReceivePipeDispatcher _dispatcher;
+         readonly object _lock = new object();
+-        readonly ConcurrentDictionary<TKey, BaseReceiveContext> _pending;
++        readonly ConcurrentDictionary<TKey, PendingReceiveLockContext> _pending;
+         Task _consumeTask;
+         TaskCompletionSource<bool> _consumeTaskSource;
+ 
+@@ -27,7 +27,7 @@ protected ConsumerAgent(ReceiveEndpointContext context, IEqualityComparer<TKey>
+             _context = context;
+             _deliveryComplete = TaskUtil.GetTask<bool>();
+ 
+-            _pending = new ConcurrentDictionary<TKey, BaseReceiveContext>(equalityComparer ?? EqualityComparer<TKey>.Default);
++            _pending = new ConcurrentDictionary<TKey, PendingReceiveLockContext>(equalityComparer ?? EqualityComparer<TKey>.Default);
+ 
+             _dispatcher = context.CreateReceivePipeDispatcher();
+             _dispatcher.ZeroActivity += HandleDeliveryComplete;
+@@ -214,13 +214,12 @@ protected Task Dispatch<TContext>(TKey key, TContext context, ReceiveLockContext
+             {
+                 lockContext = _pending.AddOrUpdate(key, _ =>
+                 {
+-                    added = true;
+-                    context.PushLockContext(receiveLockContext);
+-                    return context;
++                    var current = new PendingReceiveLockContext();
++                    added = current.Enqueue(context, receiveLockContext);
++                    return current;
+                 }, (_, current) =>
+                 {
+-                    added = false;
+-                    current.PushLockContext(receiveLockContext);
++                    added = current.Enqueue(context, receiveLockContext);
+                     return current;
+                 });
+ 
+@@ -234,7 +233,16 @@ protected Task Dispatch<TContext>(TKey key, TContext context, ReceiveLockContext
+             var dispatchTask = _dispatcher.Dispatch(context, lockContext);
+ 
+             if (added)
+-                dispatchTask.ContinueWith(_ => _pending.TryRemove(key, out var _), TaskContinuationOptions.ExecuteSynchronously);
++            {
++                dispatchTask.ContinueWith(_ =>
++                {
++                    if (_pending.TryGetValue(key, out var value))
++                    {
++                        if (value.IsEmpty)
++                            _pending.TryRemove(key, out var _);
++                    }
++                }, TaskContinuationOptions.ExecuteSynchronously);
++            }
+ 
+             return dispatchTask;
+         }
+diff --git a/src/MassTransit/Transports/PendingReceiveLockContext.cs b/src/MassTransit/Transports/PendingReceiveLockContext.cs
+index 4a28462ff..696e03589 100644
+--- a/src/MassTransit/Transports/PendingReceiveLockContext.cs
++++ b/src/MassTransit/Transports/PendingReceiveLockContext.cs
+@@ -9,17 +9,19 @@ namespace MassTransit.Transports
+     public class PendingReceiveLockContext :
+         ReceiveLockContext
+     {
+-        ReceiveLockContext _lockContext;
+-        Queue<ReceiveLockContext> _pending;
++        Lock? _lockContext;
++        Queue<Lock> _pending;
++
++        public bool IsEmpty => _lockContext == null && (_pending == null || _pending.Count == 0);
+ 
+         public Task Complete()
+         {
+-            return Execute(context => context.Complete());
++            return Execute(context => context.Complete(), true);
+         }
+ 
+         public Task Faulted(Exception exception)
+         {
+-            return Execute(context => context.Faulted(exception));
++            return Execute(context => context.Faulted(exception), true);
+         }
+ 
+         public Task ValidateLockStatus()
+@@ -27,44 +29,52 @@ public Task ValidateLockStatus()
+             return Execute(context => context.ValidateLockStatus());
+         }
+ 
+-        public void Dispose()
++        public bool Enqueue(BaseReceiveContext receiveContext, ReceiveLockContext receiveLockContext)
+         {
+-            lock (this)
+-            {
+-                _lockContext = null;
+-                _pending?.Clear();
+-            }
+-        }
++            var lockContext = new Lock(receiveContext, receiveLockContext);
+ 
+-        public void Enqueue(ReceiveLockContext lockContext)
+-        {
+             lock (this)
+             {
+-                if (_lockContext == null)
++                if (_lockContext == null && (_pending == null || _pending.Count == 0))
++                {
+                     _lockContext = lockContext;
+-                else
+-                    (_pending ??= new Queue<ReceiveLockContext>(1)).Enqueue(lockContext);
++                    return true;
++                }
++
++                (_pending ??= new Queue<Lock>(1)).Enqueue(lockContext);
++                return false;
+             }
+         }
+ 
+-        async Task Execute(Func<ReceiveLockContext, Task> action)
++        async Task Execute(Func<ReceiveLockContext, Task> action, bool clearLockContext = false)
+         {
+             if (_lockContext == null)
+             {
+                 lock (this)
+                 {
+                     if (_lockContext == null)
+-                        return;
++                    {
++                        if (_pending == null || _pending.Count == 0)
++                            return;
++
++                        _lockContext = _pending.Dequeue();
++                    }
+                 }
+             }
+ 
+-            ExceptionDispatchInfo dispatchInfo = null;
++            ExceptionDispatchInfo dispatchInfo;
+ 
+             do
+             {
+                 try
+                 {
+-                    await action(_lockContext).ConfigureAwait(false);
++                    var lockContext = _lockContext.Value;
++
++                    if (clearLockContext)
++                        _lockContext = null;
++
++                    await action(lockContext.ReceiveLockContext).ConfigureAwait(false);
++
+                     return;
+                 }
+                 catch (Exception ex)
+@@ -87,11 +97,40 @@ bool TryDequeue()
+             lock (this)
+             {
+                 if (_pending == null || _pending.Count == 0)
++                {
++                    _lockContext = null;
+                     return false;
++                }
+ 
+                 _lockContext = _pending.Dequeue();
+                 return true;
+             }
+         }
++
++        public void Cancel()
++        {
++            lock (this)
++            {
++                _lockContext?.ReceiveContext.Cancel();
++                if (_pending != null)
++                {
++                    foreach (var pendingLock in _pending)
++                        pendingLock.ReceiveContext.Cancel();
++                }
++            }
++        }
++
++
++        readonly struct Lock
++        {
++            public readonly BaseReceiveContext ReceiveContext;
++            public readonly ReceiveLockContext ReceiveLockContext;
++
++            public Lock(BaseReceiveContext receiveContext, ReceiveLockContext receiveLockContext)
++            {
++                ReceiveContext = receiveContext;
++                ReceiveLockContext = receiveLockContext;
++            }
++        }
+     }
+ }
+diff --git a/src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs b/src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs
+index 1f2d39364..7db5a7ac6 100644
+--- a/src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs
++++ b/src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs
+@@ -46,6 +46,16 @@ public async Task Complete()
+ 
+                 await _visibilityTask.ConfigureAwait(false);
+             }
++            catch (MessageNotInflightException)
++            {
++                _locked = false;
++                throw;
++            }
++            catch (ReceiptHandleIsInvalidException)
++            {
++                _locked = false;
++                throw;
++            }
+             finally
+             {
+                 _activeTokenSource.Dispose();
+@@ -71,6 +81,16 @@ await _clientContext.ChangeMessageVisibility(_settings.QueueUrl, _message.Receip
+             catch (OperationCanceledException)
+             {
+             }
++            catch (MessageNotInflightException)
++            {
++                _locked = false;
++                throw;
++            }
++            catch (ReceiptHandleIsInvalidException)
++            {
++                _locked = false;
++                throw;
++            }
+             catch (Exception ex)
+             {
+                 LogContext.Error?.Log(ex, "ChangeMessageVisibility failed: {ReceiptHandle}, Original Exception: {Exception}",
+@@ -103,7 +123,7 @@ TimeSpan CalculateDelay(int timeout)
+ 
+             visibilityTimeout = Math.Min(60, visibilityTimeout);
+ 
+-            while (!_activeTokenSource.IsCancellationRequested)
++            while (_locked && !_activeTokenSource.IsCancellationRequested)
+             {
+                 try
+                 {

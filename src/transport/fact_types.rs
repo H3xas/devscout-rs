@@ -15,6 +15,7 @@ fn is_false(b: &bool) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct TransportFact {
     /// The repository path of the site.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The 1-based line of the site.
     pub line: usize,
@@ -24,6 +25,7 @@ pub struct TransportFact {
     pub member: String,
     /// The file of the bus fact this fact sits in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::repo_path::deserialize_optional_key")]
     pub bus_file: Option<String>,
     /// The line of the bus fact this fact sits in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +79,7 @@ pub struct FactType {
     pub resolved: Option<String>,
     /// The file of that definition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::repo_path::deserialize_optional_key")]
     pub resolved_file: Option<String>,
     /// The line of the configuring call, for a type configured on a
     /// receive endpoint.
@@ -157,6 +160,7 @@ pub struct FieldRef {
     /// The field's declaring type id and name.
     pub field: String,
     /// The file that declares it.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The line of its declarator.
     pub line: usize,
@@ -166,6 +170,7 @@ pub struct FieldRef {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigValue {
     /// The settings file.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The value.
     pub value: String,

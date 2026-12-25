@@ -1,0 +1,62 @@
+{
+ "arm": "void",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-19T10:18:53Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-19T10:18:29Z"
+  }
+ ],
+ "authority": "583cba8e165bc50b3af47da368ec3ee3e6da2b9f201e4b97e95f6181f5fe1621",
+ "base": "191607f2ef218e763d5d06b24d8624e7b8433b8f",
+ "context_total": 2937,
+ "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "ended_at": "2026-12-19T10:18:53Z",
+ "hunks": {},
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": []
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G3-void",
+ "output_total": 8,
+ "run": 0,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-19T10:18:29Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "0c52ae5e0e261ca057b6b980e9b952843c11a4b11d2af4d817fad2750c5efc07",
+ "ticket": "G3",
+ "tool_uses": {},
+ "touched_files": [],
+ "turns": 1,
+ "usage": [
+  {
+   "cache_creation": 2286,
+   "cache_read": 649,
+   "context": 2937,
+   "input": 2,
+   "output": 8
+  }
+ ],
+ "void_answer": [
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/Middleware/AmazonSqsMessageReceiver.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveLockContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsReceiveContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/AmazonSqsClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/ClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/ScopeClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/SharedClientContext.cs",
+  "src/Transports/MassTransit.AmazonSqsTransport/AmazonSqsTransport/Middleware/ReceiveEndpointContext.cs",
+  "src/MassTransit/Transports/ReceiveEndpointDispatcher.cs",
+  "src/MassTransit/Middleware/RethrowErrorTransportFilter.cs"
+ ]
+}

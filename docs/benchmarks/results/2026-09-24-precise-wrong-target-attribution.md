@@ -1,5 +1,7 @@
 # Results — Precise-tier wrong-target attribution, 2026-09-24
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Attributes every precise-tier `wrong-target` false positive on the pinned MassTransit corpus to
 the resolver mechanism that produced it, before any of those mechanisms is changed. Companion to
 [`2026-09-resolver-precision.md`](2026-09-resolver-precision.md), which this record does not edit
@@ -182,3 +184,7 @@ The per-site rows behind the group table, one JSON object per line (`file`, `lin
 `bound`, `boundFile`, `expected`, `expectedFile`, `step`, `check`, `verdict`, `mechanism`,
 `evidence`), sorted by `(file, line, member)`, are committed as
 [`bench/precise_wrong_target_rows.jsonl`](../../../bench/precise_wrong_target_rows.jsonl).
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

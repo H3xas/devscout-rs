@@ -7,7 +7,7 @@
 //! (`fixtures/csharp-flowtrace/facts.json`), and devscout's own native
 //! extract-and-resolve pipeline (`crate::extract`, `crate::graph`,
 //! `crate::resolve`), run here exactly as `devscout map` runs it -- offline,
-//! no compiler subprocess, no network. [`native_dispatch_implements_edges`]
+//! no compiler subprocess, no network. [`crate::truth::producer_reader::native_dispatch_implements_edges`]
 //! is what grades the
 //! `type-argument-pair-produces-implements-edges-on-a-clean-build` red row:
 //! the edges it returns are not asserted, they are the resolver's own

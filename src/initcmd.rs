@@ -28,6 +28,7 @@
 // entry untouched. Going through `RegistryEntry` first would silently drop
 // anything else on every `devscout init` re-run.
 
+use std::borrow::Cow;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -121,11 +122,12 @@ fn nested_git_repos(root: &Path) -> io::Result<Vec<String>> {
 
 // ---------------------------------------------------------------------------
 // `.git/info/exclude` handling -- the body of `cmd_init`'s git-root branch. The
-// exclude file is read with LOSSY UTF-8 decoding (see mapcmd.rs's
-// `read_source_lossy` for the same convention and why `fs::read_to_string` --
-// strict -- is the wrong primitive to reach for by default in this codebase); a
-// git exclude file is effectively guaranteed plain ASCII/UTF-8 in practice, but
-// the lossy read costs nothing and keeps the convention uniform.
+// exclude file is read with LOSSY UTF-8 decoding, the same rule the query
+// side's `query::source::LineCache` applies: one undecodable sequence becomes
+// U+FFFD and no other byte moves, so a strict decode is the wrong primitive to
+// reach for by default in this codebase. A git exclude file is effectively
+// guaranteed plain ASCII/UTF-8 in practice, but the lossy read costs nothing
+// and keeps the convention uniform.
 // ---------------------------------------------------------------------------
 
 fn ensure_scout_excluded(info_dir: &Path) -> io::Result<()> {
@@ -216,40 +218,22 @@ fn read_registry_value() -> Result<manifest::Value, String> {
 // the trailing `\n`: unlike `manifest::write_manifest` (which does NOT append
 // one), the registry writer does.
 //
-// The write is atomic: tmp-file + rename -- the same rationale
+// The write goes through the crate's exclusive writer -- the same rationale
 // `manifest::write_manifest`'s doc comment states -- so a concurrent reader
 // never observes a truncated file. This closes that window without changing the
 // final bytes.
 fn write_registry_value(value: &manifest::Value) -> Result<(), String> {
-    let path = repo::registry_path();
+    write_registry_at(&repo::registry_path(), value)
+}
+
+fn write_registry_at(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
 
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(layout::REGISTRY_FILE),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, &path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn new_entry_value(
@@ -541,31 +525,33 @@ fn hooks_line(no_hooks: bool) -> String {
 }
 
 // `$HOME/.claude/settings.json` -- respects the `HOME` env var (the test seam),
-// never hardcodes a path. `Err` only when `HOME` itself is unset, which this
-// function treats as a hard error (there is no live-settings hazard here: with
-// no `HOME`, there is no path to touch).
+// never hardcodes a path. `Err` only when `repo::home_dir` finds no home, which
+// this function treats as a hard error (there is no live-settings hazard here:
+// with no home, there is no path to touch).
 fn settings_path() -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
-    Ok(PathBuf::from(home)
-        .join(layout::AGENT_DIR)
-        .join("settings.json"))
+    let home = repo::home_dir().ok_or_else(|| "HOME is not set".to_string())?;
+    Ok(home.join(layout::AGENT_DIR).join("settings.json"))
 }
 
 // The absolute path to the CURRENTLY RUNNING binary -- what the installed hook
 // command actually invokes. `current_exe` + `canonicalize` (falling back to the
 // uncanonicalized path if that fails, e.g. a since-deleted binary mid-run)
 // resolves through any symlink so the installed command keeps working even if a
-// PATH symlink is later repointed.
+// PATH symlink is later repointed. On Windows the canonical form is a verbatim
+// `\\?\` path with backslashes, which the shell that runs the hook would drop.
 fn current_binary_path() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = fs::canonicalize(&exe).unwrap_or(exe);
-    Ok(exe.to_string_lossy().into_owned())
+    Ok(crate::repo::git_path(&exe).to_string_lossy().into_owned())
 }
 
 fn install_hooks() -> Result<HookOutcome, String> {
     let bin = current_binary_path()?;
     let path = settings_path()?;
+    install_hooks_at(path, bin)
+}
 
+fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
     if !path.exists() {
         return Ok(HookOutcome::NeedsManualInsert {
             reason: format!("no settings file at {}", path.display()),
@@ -686,6 +672,30 @@ fn already_has_hook_command(entries: &[manifest::Value], marker: &str) -> bool {
     })
 }
 
+// The harness hands the command to a shell, so a path with a space or another
+// special character must arrive there as one word.
+fn hook_command(bin: &str, subcmd: &str) -> String {
+    format!("{} hook {subcmd}", shell_word(bin))
+}
+
+// Double quotes, because `cmd` on Windows reads them too. A path that needs no
+// quotes keeps its plain spelling, which existing settings files hold.
+fn shell_word(path: &str) -> Cow<'_, str> {
+    let special = |c: char| c.is_whitespace() || "|&;<>()$`\\\"'*?[]{}".contains(c);
+    if !path.contains(special) {
+        return Cow::Borrowed(path);
+    }
+    let mut word = String::from("\"");
+    for c in path.chars() {
+        if matches!(c, '"' | '\\' | '$' | '`') {
+            word.push('\\');
+        }
+        word.push(c);
+    }
+    word.push('"');
+    Cow::Owned(word)
+}
+
 fn hook_entry(matcher: &str, bin: &str, subcmd: &str) -> manifest::Value {
     manifest::Value::object(vec![
         ("matcher", manifest::Value::string(matcher)),
@@ -695,7 +705,7 @@ fn hook_entry(matcher: &str, bin: &str, subcmd: &str) -> manifest::Value {
                 ("type", manifest::Value::string("command")),
                 (
                     "command",
-                    manifest::Value::string(format!("{bin} hook {subcmd}")),
+                    manifest::Value::string(hook_command(bin, subcmd)),
                 ),
             ])]),
         ),
@@ -775,49 +785,24 @@ fn now_stamp() -> String {
 }
 
 // Copies the ORIGINAL bytes (pre-parse, pre-modification) next to the settings
-// file, timestamped. Never overwrites an existing backup (the
-// nanosecond-resolution stamp makes a same-name collision practically
-// impossible; on the vanishingly unlikely collision `fs::write` just overwrites
-// it, which is still strictly safer than skipping the backup).
+// file, timestamped. Every candidate name is created exclusively, so a backup
+// never overwrites an existing entry: a taken name is skipped and the clock is
+// read again for the next candidate.
 fn backup_settings(path: &Path, original_bytes: &[u8]) -> Result<PathBuf, String> {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.json");
-    let backup_path = path.with_file_name(format!("{name}.bak.{}", now_stamp()));
-    fs::write(&backup_path, original_bytes).map_err(|e| e.to_string())?;
-    Ok(backup_path)
+    crate::atomic_file::create_exclusive(
+        crate::atomic_file::backup_names(path, now_stamp),
+        original_bytes,
+    )
+    .map_err(|e| e.to_string())
 }
 
-// Same atomic tmp-file + rename convention as `write_registry_value` /
-// `manifest::write_manifest` -- never leaves a half-written `settings.json` for
-// Claude Code (or anything else reading it live) to observe mid-write.
+// The settings write goes through the crate's exclusive writer, so Claude Code
+// (or anything else reading it live) never observes a half-written
+// `settings.json`. The target's directory is never created.
 fn write_settings(path: &Path, value: &manifest::Value) -> Result<(), String> {
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let body = format!("{json}\n");
-
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("settings.json"),
-        std::process::id()
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, body.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.to_string());
-    }
-    Ok(())
+    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -856,253 +841,283 @@ fn map_line(root: &Path, no_map: bool) -> String {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+mod atomic_write_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-initcmd-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+    fn temp_dir(prefix: &str) -> crate::test_process::TestPath {
+        crate::test_process::fresh_dir(&format!("scout-initcmd-rs-{prefix}"))
     }
 
     // -- parse_init_args ----------------------------------------------------
 
     #[test]
     fn no_args_is_no_label_no_scope() {
-        let (label, scope) = parse_init_args(&[]);
-        assert_eq!(label, None);
-        assert!(scope.is_empty());
+        crate::test_process::run_test(None, || {
+            let (label, scope) = parse_init_args(&[]);
+            assert_eq!(label, None);
+            assert!(scope.is_empty());
+        })
     }
 
     #[test]
     fn label_flag_consumes_its_value() {
-        let args: Vec<String> = ["--label", "backend-cs"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let (label, scope) = parse_init_args(&args);
-        assert_eq!(label, Some("backend-cs".to_string()));
-        assert!(scope.is_empty());
+        crate::test_process::run_test(None, || {
+            let args: Vec<String> = ["--label", "backend-cs"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let (label, scope) = parse_init_args(&args);
+            assert_eq!(label, Some("backend-cs".to_string()));
+            assert!(scope.is_empty());
+        })
     }
 
     #[test]
     fn label_as_last_token_with_no_value_is_none() {
-        let args: Vec<String> = ["src", "--label"].iter().map(|s| s.to_string()).collect();
-        let (label, scope) = parse_init_args(&args);
-        assert_eq!(label, None);
-        assert_eq!(scope, vec!["src".to_string()]);
+        crate::test_process::run_test(None, || {
+            let args: Vec<String> = ["src", "--label"].iter().map(|s| s.to_string()).collect();
+            let (label, scope) = parse_init_args(&args);
+            assert_eq!(label, None);
+            assert_eq!(scope, vec!["src".to_string()]);
+        })
     }
 
     #[test]
     fn scope_dirs_collected_in_order_around_label() {
-        let args: Vec<String> = ["src", "--label", "l", "lib", "app"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let (label, scope) = parse_init_args(&args);
-        assert_eq!(label, Some("l".to_string()));
-        assert_eq!(
-            scope,
-            vec!["src".to_string(), "lib".to_string(), "app".to_string()]
-        );
+        crate::test_process::run_test(None, || {
+            let args: Vec<String> = ["src", "--label", "l", "lib", "app"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let (label, scope) = parse_init_args(&args);
+            assert_eq!(label, Some("l".to_string()));
+            assert_eq!(
+                scope,
+                vec!["src".to_string(), "lib".to_string(), "app".to_string()]
+            );
+        })
     }
 
     // -- civil_from_days / today ------------------------------------------
 
     #[test]
     fn civil_from_days_epoch_is_1970_01_01() {
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        crate::test_process::run_test(None, || {
+            assert_eq!(civil_from_days(0), (1970, 1, 1));
+        })
     }
 
     #[test]
     fn civil_from_days_known_reference_points() {
-        // 2000-03-01 is Hinnant's own reference point for this algorithm.
-        // (11017 = days between 1970-01-01 and 2000-03-01, cross-checked
-        // with `python3 -c "import datetime; print((datetime.date(2000,3,1)
-        // - datetime.date(1970,1,1)).days)"`.)
-        assert_eq!(civil_from_days(11_017), (2000, 3, 1));
-        // 2024-01-01 (a leap year's first day) -- cross-checked against
-        // `date -u -d @1704067200 +%Y-%m-%d` / `date -u -r 1704067200
-        // +%Y-%m-%d` (1704067200 / 86400 = 19723).
-        assert_eq!(civil_from_days(19_723), (2024, 1, 1));
-        // 2024-02-29 -- the leap day itself, 59 days into a leap year.
-        assert_eq!(civil_from_days(19_723 + 59), (2024, 2, 29));
+        crate::test_process::run_test(None, || {
+            // 2000-03-01 is Hinnant's own reference point for this algorithm.
+            // (11017 = days between 1970-01-01 and 2000-03-01, cross-checked
+            // with `python3 -c "import datetime; print((datetime.date(2000,3,1)
+            // - datetime.date(1970,1,1)).days)"`.)
+            assert_eq!(civil_from_days(11_017), (2000, 3, 1));
+            // 2024-01-01 (a leap year's first day) -- cross-checked against
+            // `date -u -d @1704067200 +%Y-%m-%d` / `date -u -r 1704067200
+            // +%Y-%m-%d` (1704067200 / 86400 = 19723).
+            assert_eq!(civil_from_days(19_723), (2024, 1, 1));
+            // 2024-02-29 -- the leap day itself, 59 days into a leap year.
+            assert_eq!(civil_from_days(19_723 + 59), (2024, 2, 29));
+        })
     }
 
     #[test]
     fn today_is_well_formed_yyyy_mm_dd() {
-        let t = today();
-        assert_eq!(t.len(), 10);
-        assert_eq!(t.as_bytes()[4], b'-');
-        assert_eq!(t.as_bytes()[7], b'-');
-        assert!(t.chars().all(|c| c.is_ascii_digit() || c == '-'));
+        crate::test_process::run_test(None, || {
+            let t = today();
+            assert_eq!(t.len(), 10);
+            assert_eq!(t.as_bytes()[4], b'-');
+            assert_eq!(t.as_bytes()[7], b'-');
+            assert!(t.chars().all(|c| c.is_ascii_digit() || c == '-'));
+        })
     }
 
     // -- ensure_scout_excluded ------------------------------------------
 
     #[test]
     fn exclude_created_fresh_when_missing() {
-        let dir = temp_dir("exclude-fresh");
-        let info_dir = dir.join("info");
-        ensure_scout_excluded(&info_dir).unwrap();
-        let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
-        assert_eq!(body, ".scout/\n");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("exclude-fresh");
+            let info_dir = dir.join("info");
+            ensure_scout_excluded(&info_dir).unwrap();
+            let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
+            assert_eq!(body, ".scout/\n");
+        })
     }
 
     #[test]
     fn exclude_appended_after_existing_content_without_trailing_newline() {
-        let dir = temp_dir("exclude-append-no-nl");
-        let info_dir = dir.join("info");
-        fs::create_dir_all(&info_dir).unwrap();
-        fs::write(info_dir.join("exclude"), "*.log").unwrap();
-        ensure_scout_excluded(&info_dir).unwrap();
-        let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
-        assert_eq!(body, "*.log\n.scout/\n");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("exclude-append-no-nl");
+            let info_dir = dir.join("info");
+            fs::create_dir_all(&info_dir).unwrap();
+            fs::write(info_dir.join("exclude"), "*.log").unwrap();
+            ensure_scout_excluded(&info_dir).unwrap();
+            let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
+            assert_eq!(body, "*.log\n.scout/\n");
+        })
     }
 
     #[test]
     fn exclude_appended_after_existing_content_with_trailing_newline() {
-        let dir = temp_dir("exclude-append-nl");
-        let info_dir = dir.join("info");
-        fs::create_dir_all(&info_dir).unwrap();
-        fs::write(info_dir.join("exclude"), "*.log\n").unwrap();
-        ensure_scout_excluded(&info_dir).unwrap();
-        let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
-        assert_eq!(body, "*.log\n.scout/\n");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("exclude-append-nl");
+            let info_dir = dir.join("info");
+            fs::create_dir_all(&info_dir).unwrap();
+            fs::write(info_dir.join("exclude"), "*.log\n").unwrap();
+            ensure_scout_excluded(&info_dir).unwrap();
+            let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
+            assert_eq!(body, "*.log\n.scout/\n");
+        })
     }
 
     #[test]
     fn exclude_is_idempotent_when_already_listed() {
-        let dir = temp_dir("exclude-idempotent");
-        let info_dir = dir.join("info");
-        fs::create_dir_all(&info_dir).unwrap();
-        fs::write(info_dir.join("exclude"), "*.log\n.scout/\nmore\n").unwrap();
-        ensure_scout_excluded(&info_dir).unwrap();
-        let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
-        assert_eq!(body, "*.log\n.scout/\nmore\n", "must not double-append");
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("exclude-idempotent");
+            let info_dir = dir.join("info");
+            fs::create_dir_all(&info_dir).unwrap();
+            fs::write(info_dir.join("exclude"), "*.log\n.scout/\nmore\n").unwrap();
+            ensure_scout_excluded(&info_dir).unwrap();
+            let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
+            assert_eq!(body, "*.log\n.scout/\nmore\n", "must not double-append");
+        })
     }
 
     #[test]
     fn exclude_matches_on_trimmed_line_not_exact_bytes() {
-        // The listed-line check trims each line, so a line carrying trailing
-        // whitespace or a CRLF still counts as already-listed.
-        let dir = temp_dir("exclude-trim-match");
-        let info_dir = dir.join("info");
-        fs::create_dir_all(&info_dir).unwrap();
-        fs::write(info_dir.join("exclude"), "  .scout/  \n").unwrap();
-        ensure_scout_excluded(&info_dir).unwrap();
-        let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
-        assert_eq!(
-            body, "  .scout/  \n",
-            "already-listed (after trim) must not append again"
-        );
+        crate::test_process::run_test(None, || {
+            // The listed-line check trims each line, so a line carrying trailing
+            // whitespace or a CRLF still counts as already-listed.
+            let dir = temp_dir("exclude-trim-match");
+            let info_dir = dir.join("info");
+            fs::create_dir_all(&info_dir).unwrap();
+            fs::write(info_dir.join("exclude"), "  .scout/  \n").unwrap();
+            ensure_scout_excluded(&info_dir).unwrap();
+            let body = fs::read_to_string(info_dir.join("exclude")).unwrap();
+            assert_eq!(
+                body, "  .scout/  \n",
+                "already-listed (after trim) must not append again"
+            );
+        })
     }
 
     // -- set_field -----------------------------------------------------
 
     #[test]
     fn set_field_overwrites_in_place_preserving_position() {
-        let v = manifest::Value::object(vec![
-            ("a", manifest::Value::string("1")),
-            ("b", manifest::Value::string("2")),
-        ]);
-        let out = set_field(v, "a", manifest::Value::string("9"));
-        let fields = out.as_object().unwrap();
-        assert_eq!(fields[0].0, "a");
-        assert_eq!(out.get("a").and_then(manifest::Value::as_str), Some("9"));
-        assert_eq!(fields[1].0, "b");
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![
+                ("a", manifest::Value::string("1")),
+                ("b", manifest::Value::string("2")),
+            ]);
+            let out = set_field(v, "a", manifest::Value::string("9"));
+            let fields = out.as_object().unwrap();
+            assert_eq!(fields[0].0, "a");
+            assert_eq!(out.get("a").and_then(manifest::Value::as_str), Some("9"));
+            assert_eq!(fields[1].0, "b");
+        })
     }
 
     #[test]
     fn set_field_appends_when_absent() {
-        let v = manifest::Value::object(vec![("a", manifest::Value::string("1"))]);
-        let out = set_field(v, "z", manifest::Value::string("new"));
-        let fields = out.as_object().unwrap();
-        assert_eq!(fields.last().unwrap().0, "z");
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![("a", manifest::Value::string("1"))]);
+            let out = set_field(v, "z", manifest::Value::string("new"));
+            let fields = out.as_object().unwrap();
+            assert_eq!(fields.last().unwrap().0, "z");
+        })
     }
 
     // -- nested_git_repos --------------------------------------------------
 
     #[test]
     fn nested_git_repos_finds_immediate_subdirs_with_dot_git_only() {
-        let root = temp_dir("nested-detect");
-        fs::create_dir_all(root.join("repo-a/.git")).unwrap();
-        fs::create_dir_all(root.join("repo-b/.git")).unwrap();
-        fs::create_dir_all(root.join("plain-dir")).unwrap();
-        fs::create_dir_all(root.join("repo-a/nested-repo/.git")).unwrap(); // NOT immediate -- must not count
+        crate::test_process::run_test(None, || {
+            let root = temp_dir("nested-detect");
+            fs::create_dir_all(root.join("repo-a/.git")).unwrap();
+            fs::create_dir_all(root.join("repo-b/.git")).unwrap();
+            fs::create_dir_all(root.join("plain-dir")).unwrap();
+            fs::create_dir_all(root.join("repo-a/nested-repo/.git")).unwrap(); // NOT immediate -- must not count
 
-        let found = nested_git_repos(&root).unwrap();
-        assert_eq!(
-            found,
-            vec!["repo-a".to_string(), "repo-b".to_string()],
-            "sorted, immediate subdirs only"
-        );
+            let found = nested_git_repos(&root).unwrap();
+            assert_eq!(
+                found,
+                vec!["repo-a".to_string(), "repo-b".to_string()],
+                "sorted, immediate subdirs only"
+            );
+        })
     }
 
     #[test]
     fn nested_git_repos_empty_when_none_present() {
-        let root = temp_dir("nested-none");
-        fs::create_dir_all(root.join("plain-dir")).unwrap();
-        assert!(nested_git_repos(&root).unwrap().is_empty());
+        crate::test_process::run_test(None, || {
+            let root = temp_dir("nested-none");
+            fs::create_dir_all(root.join("plain-dir")).unwrap();
+            assert!(nested_git_repos(&root).unwrap().is_empty());
+        })
     }
 
     // -- new_entry_value / update_entry_value -------------------------------
 
     #[test]
     fn update_entry_ignores_falsy_label_and_empty_scope() {
-        let entry = new_entry_value(
-            "/x",
-            "git",
-            Some("orig"),
-            &["src".to_string()],
-            "2026-01-01",
-        );
-        let updated = update_entry_value(entry, "git", None, &[], "2026-01-02");
-        assert_eq!(
-            updated.get("label").and_then(manifest::Value::as_str),
-            Some("orig"),
-            "no label given -- keeps existing"
-        );
-        let scope = updated.get("scope").unwrap();
-        assert!(
-            matches!(scope, manifest::Value::Array(items) if items.len() == 1),
-            "empty scope given -- keeps existing"
-        );
-        assert_eq!(
-            updated.get("last_seen").and_then(manifest::Value::as_str),
-            Some("2026-01-02")
-        );
+        crate::test_process::run_test(None, || {
+            let entry = new_entry_value(
+                "/x",
+                "git",
+                Some("orig"),
+                &["src".to_string()],
+                "2026-01-01",
+            );
+            let updated = update_entry_value(entry, "git", None, &[], "2026-01-02");
+            assert_eq!(
+                updated.get("label").and_then(manifest::Value::as_str),
+                Some("orig"),
+                "no label given -- keeps existing"
+            );
+            let scope = updated.get("scope").unwrap();
+            assert!(
+                matches!(scope, manifest::Value::Array(items) if items.len() == 1),
+                "empty scope given -- keeps existing"
+            );
+            assert_eq!(
+                updated.get("last_seen").and_then(manifest::Value::as_str),
+                Some("2026-01-02")
+            );
+        })
     }
 
     #[test]
     fn update_entry_overwrites_truthy_label_and_nonempty_scope() {
-        let entry = new_entry_value(
-            "/x",
-            "git",
-            Some("orig"),
-            &["src".to_string()],
-            "2026-01-01",
-        );
-        let updated = update_entry_value(
-            entry,
-            "git",
-            Some("fresh"),
-            &["lib".to_string(), "app".to_string()],
-            "2026-01-02",
-        );
-        assert_eq!(
-            updated.get("label").and_then(manifest::Value::as_str),
-            Some("fresh")
-        );
-        let scope = updated.get("scope").unwrap();
-        assert!(matches!(scope, manifest::Value::Array(items) if items.len() == 2));
+        crate::test_process::run_test(None, || {
+            let entry = new_entry_value(
+                "/x",
+                "git",
+                Some("orig"),
+                &["src".to_string()],
+                "2026-01-01",
+            );
+            let updated = update_entry_value(
+                entry,
+                "git",
+                Some("fresh"),
+                &["lib".to_string(), "app".to_string()],
+                "2026-01-02",
+            );
+            assert_eq!(
+                updated.get("label").and_then(manifest::Value::as_str),
+                Some("fresh")
+            );
+            let scope = updated.get("scope").unwrap();
+            assert!(matches!(scope, manifest::Value::Array(items) if items.len() == 2));
+        })
     }
 
     // -- pure-function coverage only. Anything touching HOME or the real
@@ -1113,252 +1128,330 @@ mod tests {
 
     #[test]
     fn extract_rust_only_flags_strips_no_hooks_and_no_map_only() {
-        let args: Vec<String> = ["--no-hooks", "src", "--no-map", "--label", "l"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let (no_hooks, no_map, rest) = extract_rust_only_flags(&args);
-        assert!(no_hooks);
-        assert!(no_map);
-        assert_eq!(
-            rest,
-            vec!["src".to_string(), "--label".to_string(), "l".to_string()],
-            "everything else passes through untouched, in order"
-        );
+        crate::test_process::run_test(None, || {
+            let args: Vec<String> = ["--no-hooks", "src", "--no-map", "--label", "l"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let (no_hooks, no_map, rest) = extract_rust_only_flags(&args);
+            assert!(no_hooks);
+            assert!(no_map);
+            assert_eq!(
+                rest,
+                vec!["src".to_string(), "--label".to_string(), "l".to_string()],
+                "everything else passes through untouched, in order"
+            );
+        })
     }
 
     #[test]
     fn extract_rust_only_flags_defaults_false_when_absent() {
-        let args: Vec<String> = ["--label", "l", "src"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let (no_hooks, no_map, rest) = extract_rust_only_flags(&args);
-        assert!(!no_hooks);
-        assert!(!no_map);
-        assert_eq!(rest, args);
+        crate::test_process::run_test(None, || {
+            let args: Vec<String> = ["--label", "l", "src"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let (no_hooks, no_map, rest) = extract_rust_only_flags(&args);
+            assert!(!no_hooks);
+            assert!(!no_map);
+            assert_eq!(rest, args);
+        })
     }
 
     // -- hooks_shape_ok / entry_shape_ok --------------------------------
 
     #[test]
     fn hooks_shape_ok_on_absent_hooks_key() {
-        let v = manifest::Value::object(vec![("other", manifest::Value::string("x"))]);
-        assert!(hooks_shape_ok(&v));
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![("other", manifest::Value::string("x"))]);
+            assert!(hooks_shape_ok(&v));
+        })
     }
 
     #[test]
     fn hooks_shape_ok_on_the_live_shape() {
-        // Mirrors the real ~/.claude/settings.json PostToolUse shape this
-        // code was designed to recognize.
-        let v = manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::object(vec![(
-                "PostToolUse",
-                manifest::Value::array(vec![
-                    manifest::Value::object(vec![
-                        ("matcher", manifest::Value::string("Read")),
-                        (
-                            "hooks",
-                            manifest::Value::array(vec![manifest::Value::object(vec![
-                                ("type", manifest::Value::string("command")),
-                                (
-                                    "command",
-                                    manifest::Value::string("node scout-read-hook.js"),
-                                ),
-                            ])]),
-                        ),
+        crate::test_process::run_test(None, || {
+            // Mirrors the real ~/.claude/settings.json PostToolUse shape this
+            // code was designed to recognize.
+            let v = manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::object(vec![(
+                    "PostToolUse",
+                    manifest::Value::array(vec![
+                        manifest::Value::object(vec![
+                            ("matcher", manifest::Value::string("Read")),
+                            (
+                                "hooks",
+                                manifest::Value::array(vec![manifest::Value::object(vec![
+                                    ("type", manifest::Value::string("command")),
+                                    (
+                                        "command",
+                                        manifest::Value::string("node scout-read-hook.js"),
+                                    ),
+                                ])]),
+                            ),
+                        ]),
+                        manifest::Value::object(vec![("matcher", manifest::Value::string("Bash"))]),
                     ]),
-                    manifest::Value::object(vec![("matcher", manifest::Value::string("Bash"))]),
-                ]),
-            )]),
-        )]);
-        assert!(hooks_shape_ok(&v));
+                )]),
+            )]);
+            assert!(hooks_shape_ok(&v));
+        })
     }
 
     #[test]
     fn hooks_shape_rejects_hooks_as_non_object() {
-        let v = manifest::Value::object(vec![("hooks", manifest::Value::array(vec![]))]);
-        assert!(!hooks_shape_ok(&v));
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![("hooks", manifest::Value::array(vec![]))]);
+            assert!(!hooks_shape_ok(&v));
+        })
     }
 
     #[test]
     fn hooks_shape_rejects_post_tool_use_as_non_array() {
-        let v = manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::object(vec![("PostToolUse", manifest::Value::string("nope"))]),
-        )]);
-        assert!(!hooks_shape_ok(&v));
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::object(vec![("PostToolUse", manifest::Value::string("nope"))]),
+            )]);
+            assert!(!hooks_shape_ok(&v));
+        })
     }
 
     #[test]
     fn hooks_shape_rejects_entry_with_wrong_typed_matcher() {
-        let entries = manifest::Value::array(vec![manifest::Value::object(vec![(
-            "matcher",
-            manifest::Value::number(1),
-        )])]);
-        let v = manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::object(vec![("PostToolUse", entries)]),
-        )]);
-        assert!(!hooks_shape_ok(&v));
+        crate::test_process::run_test(None, || {
+            let entries = manifest::Value::array(vec![manifest::Value::object(vec![(
+                "matcher",
+                manifest::Value::number(1),
+            )])]);
+            let v = manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::object(vec![("PostToolUse", entries)]),
+            )]);
+            assert!(!hooks_shape_ok(&v));
+        })
     }
 
     #[test]
     fn hooks_shape_rejects_entry_that_is_not_an_object() {
-        let entry = manifest::Value::string("not an object");
-        assert!(!entry_shape_ok(&entry));
+        crate::test_process::run_test(None, || {
+            let entry = manifest::Value::string("not an object");
+            assert!(!entry_shape_ok(&entry));
+        })
     }
 
     // -- already_has_hook_command ----------------------------------------
 
     #[test]
     fn already_has_hook_command_matches_scout_plus_marker() {
-        let entries = vec![manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::array(vec![manifest::Value::object(vec![(
-                "command",
-                manifest::Value::string("/abs/devscout hook read"),
-            )])]),
-        )])];
-        assert!(already_has_hook_command(&entries, "hook read"));
-        assert!(
-            !already_has_hook_command(&entries, "hook bash"),
-            "different marker must not match"
-        );
+        crate::test_process::run_test(None, || {
+            let entries = vec![manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::array(vec![manifest::Value::object(vec![(
+                    "command",
+                    manifest::Value::string("/abs/devscout hook read"),
+                )])]),
+            )])];
+            assert!(already_has_hook_command(&entries, "hook read"));
+            assert!(
+                !already_has_hook_command(&entries, "hook bash"),
+                "different marker must not match"
+            );
+        })
     }
 
     #[test]
     fn already_has_hook_command_ignores_scout_without_the_marker() {
-        // An existing hook whose command contains "scout" (a path segment) but
-        // never the literal text "hook read"/"hook bash" -- must NOT be treated
-        // as already-installed.
-        let entries = vec![manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::array(vec![manifest::Value::object(vec![(
-                "command",
-                manifest::Value::string("node /opt/x/scout/scout-read-hook.js"),
-            )])]),
-        )])];
-        assert!(!already_has_hook_command(&entries, "hook read"));
+        crate::test_process::run_test(None, || {
+            // An existing hook whose command contains "scout" (a path segment) but
+            // never the literal text "hook read"/"hook bash" -- must NOT be treated
+            // as already-installed.
+            let entries = vec![manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::array(vec![manifest::Value::object(vec![(
+                    "command",
+                    manifest::Value::string("node /opt/x/scout/scout-read-hook.js"),
+                )])]),
+            )])];
+            assert!(!already_has_hook_command(&entries, "hook read"));
+        })
     }
 
     #[test]
     fn already_has_hook_command_false_on_empty_entries() {
-        assert!(!already_has_hook_command(&[], "hook read"));
+        crate::test_process::run_test(None, || {
+            assert!(!already_has_hook_command(&[], "hook read"));
+        })
+    }
+
+    // -- shell_word -------------------------------------------------------
+
+    #[test]
+    fn shell_word_quotes_only_a_path_that_a_shell_would_split_or_expand() {
+        crate::test_process::run_test(None, || {
+            for (path, word) in [
+                ("/opt/devscout", "/opt/devscout"),
+                ("C:/Users/me~1/devscout.exe", "C:/Users/me~1/devscout.exe"),
+                ("/First Last/devscout", r#""/First Last/devscout""#),
+                ("/a$b/devscout", r#""/a\$b/devscout""#),
+                ("/a\"b/devscout", r#""/a\"b/devscout""#),
+                ("/a`b/devscout", r#""/a\`b/devscout""#),
+                ("/a\\b/devscout", r#""/a\\b/devscout""#),
+                ("/a'b/devscout", r#""/a'b/devscout""#),
+            ] {
+                assert_eq!(shell_word(path), word);
+            }
+        })
     }
 
     // -- merge_hooks -----------------------------------------------------
 
     #[test]
     fn merge_hooks_adds_both_entries_and_preserves_other_top_level_keys() {
-        let v = manifest::Value::object(vec![
-            ("model", manifest::Value::string("x")),
-            ("hooks", manifest::Value::object(vec![])),
-        ]);
-        let (updated, added) = merge_hooks(v, "/abs/devscout");
-        assert_eq!(added, vec!["Read", "Bash"]);
-        assert_eq!(
-            updated.get("model").and_then(manifest::Value::as_str),
-            Some("x"),
-            "unrelated top-level key preserved"
-        );
-        let ptu = updated.get("hooks").unwrap().get("PostToolUse").unwrap();
-        assert!(matches!(ptu, manifest::Value::Array(items) if items.len() == 2));
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![
+                ("model", manifest::Value::string("x")),
+                ("hooks", manifest::Value::object(vec![])),
+            ]);
+            let (updated, added) = merge_hooks(v, "/abs/devscout");
+            assert_eq!(added, vec!["Read", "Bash"]);
+            assert_eq!(
+                updated.get("model").and_then(manifest::Value::as_str),
+                Some("x"),
+                "unrelated top-level key preserved"
+            );
+            let ptu = updated.get("hooks").unwrap().get("PostToolUse").unwrap();
+            assert!(matches!(ptu, manifest::Value::Array(items) if items.len() == 2));
+        })
     }
 
     #[test]
     fn merge_hooks_is_idempotent_on_second_call() {
-        let v = manifest::Value::object(vec![("hooks", manifest::Value::object(vec![]))]);
-        let (once, added1) = merge_hooks(v, "/abs/devscout");
-        assert_eq!(added1, vec!["Read", "Bash"]);
-        let (twice, added2) = merge_hooks(once.clone(), "/abs/devscout");
-        assert!(
-            added2.is_empty(),
-            "second merge over its own output must add nothing"
-        );
-        assert_eq!(once, twice, "no-op merge must not alter the value at all");
+        crate::test_process::run_test(None, || {
+            let v = manifest::Value::object(vec![("hooks", manifest::Value::object(vec![]))]);
+            let (once, added1) = merge_hooks(v, "/abs/devscout");
+            assert_eq!(added1, vec!["Read", "Bash"]);
+            let (twice, added2) = merge_hooks(once.clone(), "/abs/devscout");
+            assert!(
+                added2.is_empty(),
+                "second merge over its own output must add nothing"
+            );
+            assert_eq!(once, twice, "no-op merge must not alter the value at all");
+        })
+    }
+
+    #[test]
+    fn merge_hooks_counts_quoted_and_unquoted_entries_as_installed() {
+        crate::test_process::run_test(None, || {
+            let bin = "/First Last/devscout";
+            let empty = manifest::Value::object(vec![("hooks", manifest::Value::object(vec![]))]);
+            let (quoted, added) = merge_hooks(empty, bin);
+            assert_eq!(added, vec!["Read", "Bash"]);
+            let text = serde_json::to_string(&quoted).unwrap();
+            assert!(
+                text.contains(r#""\"/First Last/devscout\" hook read""#),
+                "{text}"
+            );
+            let unquoted = serde_json::from_str(&text.replace("\\\"", "")).unwrap();
+            for installed in [quoted, unquoted] {
+                let (again, added) = merge_hooks(installed.clone(), bin);
+                assert!(added.is_empty(), "{added:?}");
+                assert_eq!(again, installed);
+            }
+        })
     }
 
     #[test]
     fn merge_hooks_preserves_existing_post_tool_use_entries() {
-        let existing = manifest::Value::array(vec![manifest::Value::object(vec![(
-            "matcher",
-            manifest::Value::string("Write"),
-        )])]);
-        let v = manifest::Value::object(vec![(
-            "hooks",
-            manifest::Value::object(vec![("PostToolUse", existing)]),
-        )]);
-        let (updated, added) = merge_hooks(v, "/abs/devscout");
-        assert_eq!(added, vec!["Read", "Bash"]);
-        let ptu = updated.get("hooks").unwrap().get("PostToolUse").unwrap();
-        assert!(
-            matches!(ptu, manifest::Value::Array(items) if items.len() == 3),
-            "1 existing + 2 new"
-        );
-        if let manifest::Value::Array(items) = ptu {
-            assert_eq!(
-                items[0].get("matcher").and_then(manifest::Value::as_str),
-                Some("Write"),
-                "existing entry stays first, untouched"
+        crate::test_process::run_test(None, || {
+            let existing = manifest::Value::array(vec![manifest::Value::object(vec![(
+                "matcher",
+                manifest::Value::string("Write"),
+            )])]);
+            let v = manifest::Value::object(vec![(
+                "hooks",
+                manifest::Value::object(vec![("PostToolUse", existing)]),
+            )]);
+            let (updated, added) = merge_hooks(v, "/abs/devscout");
+            assert_eq!(added, vec!["Read", "Bash"]);
+            let ptu = updated.get("hooks").unwrap().get("PostToolUse").unwrap();
+            assert!(
+                matches!(ptu, manifest::Value::Array(items) if items.len() == 3),
+                "1 existing + 2 new"
             );
-        }
+            if let manifest::Value::Array(items) = ptu {
+                assert_eq!(
+                    items[0].get("matcher").and_then(manifest::Value::as_str),
+                    Some("Write"),
+                    "existing entry stays first, untouched"
+                );
+            }
+        })
     }
 
     // -- hook_snippet ------------------------------------------------------
 
     #[test]
     fn hook_snippet_is_valid_json_containing_both_subcommands() {
-        let snippet = hook_snippet("/abs/devscout");
-        let parsed: manifest::Value =
-            serde_json::from_str(&snippet).expect("snippet must be valid JSON");
-        let ptu = parsed.get("hooks").unwrap().get("PostToolUse").unwrap();
-        assert!(matches!(ptu, manifest::Value::Array(items) if items.len() == 2));
-        assert!(snippet.contains("/abs/devscout hook read"));
-        assert!(snippet.contains("/abs/devscout hook bash"));
+        crate::test_process::run_test(None, || {
+            let snippet = hook_snippet("/abs/devscout");
+            let parsed: manifest::Value =
+                serde_json::from_str(&snippet).expect("snippet must be valid JSON");
+            let ptu = parsed.get("hooks").unwrap().get("PostToolUse").unwrap();
+            assert!(matches!(ptu, manifest::Value::Array(items) if items.len() == 2));
+            assert!(snippet.contains("/abs/devscout hook read"));
+            assert!(snippet.contains("/abs/devscout hook bash"));
+            assert!(hook_snippet("/a b/devscout").contains(r#""\"/a b/devscout\" hook read""#));
+        })
     }
 
     // -- now_stamp / backup_settings / write_settings ---------------------
 
     #[test]
     fn now_stamp_is_well_formed() {
-        let s = now_stamp();
-        // YYYYMMDD-HHMMSS-nnnnnnnnn
-        assert_eq!(s.len(), 8 + 1 + 6 + 1 + 9);
-        assert!(
-            s.chars().enumerate().all(|(i, c)| if i == 8 || i == 15 {
-                c == '-'
-            } else {
-                c.is_ascii_digit()
-            }),
-            "got {s:?}"
-        );
+        crate::test_process::run_test(None, || {
+            let s = now_stamp();
+            // YYYYMMDD-HHMMSS-nnnnnnnnn
+            assert_eq!(s.len(), 8 + 1 + 6 + 1 + 9);
+            assert!(
+                s.chars().enumerate().all(|(i, c)| if i == 8 || i == 15 {
+                    c == '-'
+                } else {
+                    c.is_ascii_digit()
+                }),
+                "got {s:?}"
+            );
+        })
     }
 
     #[test]
     fn backup_settings_writes_original_bytes_verbatim() {
-        let dir = temp_dir("backup");
-        let path = dir.join("settings.json");
-        let original = b"{\"a\":1}";
-        let backup = backup_settings(&path, original).unwrap();
-        assert!(backup
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("settings.json.bak."));
-        assert_eq!(fs::read(&backup).unwrap(), original);
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("backup");
+            let path = dir.join("settings.json");
+            let original = b"{\"a\":1}";
+            let backup = backup_settings(&path, original).unwrap();
+            assert!(backup
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("settings.json.bak."));
+            assert_eq!(fs::read(&backup).unwrap(), original);
+        })
     }
 
     #[test]
     fn write_settings_then_read_round_trips_and_ends_with_newline() {
-        let dir = temp_dir("write-settings");
-        let path = dir.join("settings.json");
-        let v = manifest::Value::object(vec![("a", manifest::Value::string("1"))]);
-        write_settings(&path, &v).unwrap();
-        let body = fs::read_to_string(&path).unwrap();
-        assert!(body.ends_with('\n'));
-        let reread: manifest::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(reread, v);
+        crate::test_process::run_test(None, || {
+            let dir = temp_dir("write-settings");
+            let path = dir.join("settings.json");
+            let v = manifest::Value::object(vec![("a", manifest::Value::string("1"))]);
+            write_settings(&path, &v).unwrap();
+            let body = fs::read_to_string(&path).unwrap();
+            assert!(body.ends_with('\n'));
+            let reread: manifest::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(reread, v);
+        })
     }
 }

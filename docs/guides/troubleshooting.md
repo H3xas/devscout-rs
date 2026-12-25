@@ -41,6 +41,15 @@ macOS resolves `/tmp` to `/private/tmp`, so `init` and `map` print the resolved 
 settings file, invalid JSON or an unexpected shape, it prints the snippet to merge by hand; a
 hook failure never fails `init`. See [Agent hooks](agent-hooks.md).
 
+For C# `read` and `refs`, “outside this index” means the fresh graph retained an exact named-type
+use and no indexed declaration for it. The accompanying `file:line` points to a source use,
+not an external declaration. `Type.Member` explains the owner only. Generic parameters, uncertain
+or ambiguous evidence, aliases, constructed types and near spellings do not establish this advice.
+It does not identify a package or prove an external declaration or member exists. The note is
+stderr-only: stdout, JSON and exit 3 keep their usual meaning. Older graphs keep the existing
+advice until a normal `devscout map` re-extracts source and refreshes the graph; subsequent maps
+can reuse the refreshed cache.
+
 ## The read cache or registry moves between runs
 
 The content store follows `HOME` by default. Set `SCOUT_CONTENT_DB` to keep it at a fixed path
@@ -56,4 +65,5 @@ moved import, no complete compilation, nothing confirmed, or an unreadable artif
 ## After an upgrade, answers or artifacts look wrong
 
 While the version is `0.x`, minor bumps may change artifact layout; delete the artifact directory
-and re-run `devscout map`. See [Upgrading](upgrading.md).
+and re-run `devscout map`. Artifact layout is in the Internal tier of the
+[stability policy](../reference/stability.md). See [Upgrading](upgrading.md).

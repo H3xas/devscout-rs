@@ -1,18 +1,5 @@
-# Ratchet for the size and complexity CI gate (tools/check-size-and-complexity.sh).
-#
-# Two things live here:
-#
-#  - allow_counts: the maximum number of #[allow(clippy::too_many_lines)] and
-#    #[allow(clippy::cognitive_complexity)] attributes permitted anywhere
-#    under src/. Each one marks a function clippy would otherwise reject at
-#    the thresholds in clippy.toml.
-#  - file_ceilings: a fixed allowlist of large files, each capped at its
-#    current line count. Every other file under src/ is capped by the flat
-#    line limit the checker script applies to non-listed files.
-#
-# This list only shrinks. A ceiling may drop when a file is trimmed, but
-# never rise, and no new file may be added to the allowlist -- a file that
-# needs splitting gets split, not grandfathered in here.
+# Historical file-length and exemption-count summaries are advisory.
+# Enforcing exceptions are identified against the explicit comparison base.
 
 [allow_counts]
 too_many_lines = 23

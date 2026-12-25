@@ -1,0 +1,1608 @@
+{
+  "arm_order": [
+    "devscout",
+    "rg",
+    "astgrep",
+    "serena",
+    "codeindex",
+    "repomap",
+    "vector"
+  ],
+  "arms": {
+    "astgrep": {
+      "files": {
+        "rule-R1.yml": "id: ref-MessageUrn\nlanguage: csharp\nrule:\n  regex: '^MessageUrn$'\n  kind: identifier\n",
+        "rule-R2.yml": "id: ref-IJobService\nlanguage: csharp\nrule:\n  regex: '^IJobService$'\n  kind: identifier\n"
+      },
+      "shape": "cli",
+      "url": "https://github.com/ast-grep/ast-grep",
+      "version": "0.45.1"
+    },
+    "codeindex": {
+      "ready": [
+        {
+          "arguments": {
+            "path": "{root}"
+          },
+          "kind": "mcp",
+          "tool": "set_project_path"
+        },
+        {
+          "arguments": {},
+          "kind": "mcp",
+          "tool": "build_deep_index"
+        }
+      ],
+      "shape": "mcp",
+      "url": "https://github.com/johnhuang316/code-index-mcp",
+      "version": "2.17.1"
+    },
+    "devscout": {
+      "shape": "cli",
+      "url": "https://github.com/H3xas/devscout-rs",
+      "version": "0.8.0 (tag v0.8.0, e340fed508dc)"
+    },
+    "repomap": {
+      "ready": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [],
+          "model": "gpt-4o"
+        }
+      ],
+      "shape": "library",
+      "url": "https://github.com/Aider-AI/aider",
+      "version": "0.86.2 (aider.repomap.RepoMap)"
+    },
+    "rg": {
+      "shape": "cli",
+      "url": "https://github.com/BurntSushi/ripgrep",
+      "version": "15.2.0"
+    },
+    "serena": {
+      "ready": [
+        {
+          "arguments": {
+            "depth": 1,
+            "relative_path": "src/MassTransit.Abstractions/IBus.cs"
+          },
+          "kind": "mcp",
+          "tool": "get_symbols_overview"
+        }
+      ],
+      "shape": "mcp",
+      "url": "https://github.com/oraios/serena",
+      "version": "1.7.0 (C# language server roslyn-language-server 5.5.0-2.26078.4)"
+    },
+    "vector": {
+      "ready": [
+        {
+          "arguments": {
+            "path": "{root}"
+          },
+          "kind": "mcp",
+          "tool": "index_codebase"
+        },
+        {
+          "arguments": {
+            "path": "{root}"
+          },
+          "done": "fully indexed",
+          "failed": "indexing failed",
+          "interval_s": 15,
+          "kind": "poll",
+          "timeout_s": 14400,
+          "tool": "get_indexing_status"
+        }
+      ],
+      "shape": "mcp",
+      "url": "https://github.com/zilliztech/claude-context",
+      "version": "@zilliz/claude-context-mcp 0.1.15; Milvus v2.5.4 standalone; Ollama nomic-embed-text"
+    }
+  },
+  "carried_grades": {
+    "E1.devscout": {
+      "ff109dafca823d6f4ff4a304dc0c919655681eb2780e6385bc4fd005a98a5c22": "partial"
+    }
+  },
+  "cells": [
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "find",
+            "message urn"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-n",
+            "-g",
+            "*.cs",
+            "urn:message:",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "L1"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "arguments": {
+            "paths_include_glob": "**/*.cs",
+            "substring_pattern": "urn:message:"
+          },
+          "kind": "mcp",
+          "tool": "search_for_pattern"
+        }
+      ],
+      "rationale": "the rg string as its regex search (search_for_pattern takes a regex; case-insensitive cells add (?i) as rg's -i)",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "urn:message:",
+            "regex": false
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "message",
+            "urn"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "urn:message:"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "L1"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "find",
+            "interval retry"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-n",
+            "-g",
+            "*.cs",
+            "override TimeSpan\\? Delay",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "L2"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "arguments": {
+            "paths_include_glob": "**/*.cs",
+            "substring_pattern": "override TimeSpan\\? Delay"
+          },
+          "kind": "mcp",
+          "tool": "search_for_pattern"
+        }
+      ],
+      "rationale": "the rg string as its regex search (search_for_pattern takes a regex; case-insensitive cells add (?i) as rg's -i)",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "override TimeSpan\\? Delay",
+            "regex": true
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "Delay",
+            "TimeSpan",
+            "override"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "override TimeSpan? Delay"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "L2"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "refs",
+            "MessageUrn",
+            "--all",
+            "--json"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-n",
+            "-w",
+            "-g",
+            "*.cs",
+            "MessageUrn",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "astgrep",
+      "calls": [
+        {
+          "argv": [
+            "{astgrep}",
+            "scan",
+            "-r",
+            "rule-R1.yml",
+            "--color",
+            "never",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' identifier rule",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "kind": "serena-refs-chain",
+          "symbol": "MessageUrn"
+        }
+      ],
+      "rationale": "its documented symbol flow: find_symbol for the name, then find_referencing_symbols at each type declaration it returns",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "\\bMessageUrn\\b",
+            "regex": true
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "MessageUrn"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "MessageUrn"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "R1"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "refs",
+            "IJobService",
+            "--json"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-n",
+            "-w",
+            "-g",
+            "*.cs",
+            "IJobService",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "astgrep",
+      "calls": [
+        {
+          "argv": [
+            "{astgrep}",
+            "scan",
+            "-r",
+            "rule-R2.yml",
+            "--color",
+            "never",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' identifier rule",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "kind": "serena-refs-chain",
+          "symbol": "IJobService"
+        }
+      ],
+      "rationale": "its documented symbol flow: find_symbol for the name, then find_referencing_symbols at each type declaration it returns",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "\\bIJobService\\b",
+            "regex": true
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "IJobService"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "IJobService"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "R2"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "impact",
+            "src/MassTransit/JobService/JobService/IJobService.cs",
+            "--hops",
+            "2",
+            "--json"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "I1"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "kind": "rg-impact-chain",
+          "seed": "src/MassTransit/JobService/JobService/IJobService.cs"
+        }
+      ],
+      "rationale": "the earlier rounds' four-call rg chain: seed declarations, their word hits, those files' declarations, their word hits",
+      "state": "run",
+      "task": "I1"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "I1"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "kind": "serena-impact-chain",
+          "seed": "src/MassTransit/JobService/JobService/IJobService.cs"
+        }
+      ],
+      "rationale": "impact by chaining (capability matrix): get_symbols_overview of the seed, find_referencing_symbols per type, the same for each hop-1 file",
+      "state": "run",
+      "task": "I1"
+    },
+    {
+      "arm": "codeindex",
+      "quote": "\"search_code_advanced: Smart search with literal-by-default matching ...; find_files: Locate files using glob patterns; get_file_summary: Analyze file structure, functions, imports, and complexity\" (its README, Available Tools)",
+      "rationale": "",
+      "reason": "no tool takes a file and returns what depends on it (capability matrix)",
+      "state": "not_attempted",
+      "task": "I1"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [
+            "src/MassTransit/JobService/JobService/IJobService.cs"
+          ],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the seed added to the chat, as aider does for a file being edited; the map ranks what relates to it; map size is aider's default for the model",
+      "state": "run",
+      "task": "I1"
+    },
+    {
+      "arm": "vector",
+      "quote": "\"Search the indexed codebase using natural language queries within a specified absolute path.\" (search_code, its only query tool, tools/list)",
+      "rationale": "",
+      "reason": "no notion of a reference or a dependency edge (capability matrix)",
+      "state": "not_attempted",
+      "task": "I1"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "impact",
+            "src/MassTransit/RetryPolicies/IntervalRetryPolicy.cs",
+            "--hops",
+            "2",
+            "--json"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "I2"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "kind": "rg-impact-chain",
+          "seed": "src/MassTransit/RetryPolicies/IntervalRetryPolicy.cs"
+        }
+      ],
+      "rationale": "the earlier rounds' four-call rg chain: seed declarations, their word hits, those files' declarations, their word hits",
+      "state": "run",
+      "task": "I2"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "I2"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "kind": "serena-impact-chain",
+          "seed": "src/MassTransit/RetryPolicies/IntervalRetryPolicy.cs"
+        }
+      ],
+      "rationale": "impact by chaining (capability matrix): get_symbols_overview of the seed, find_referencing_symbols per type, the same for each hop-1 file",
+      "state": "run",
+      "task": "I2"
+    },
+    {
+      "arm": "codeindex",
+      "quote": "\"search_code_advanced: Smart search with literal-by-default matching ...; find_files: Locate files using glob patterns; get_file_summary: Analyze file structure, functions, imports, and complexity\" (its README, Available Tools)",
+      "rationale": "",
+      "reason": "no tool takes a file and returns what depends on it (capability matrix)",
+      "state": "not_attempted",
+      "task": "I2"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [
+            "src/MassTransit/RetryPolicies/IntervalRetryPolicy.cs"
+          ],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the seed added to the chat, as aider does for a file being edited; the map ranks what relates to it; map size is aider's default for the model",
+      "state": "run",
+      "task": "I2"
+    },
+    {
+      "arm": "vector",
+      "quote": "\"Search the indexed codebase using natural language queries within a specified absolute path.\" (search_code, its only query tool, tools/list)",
+      "rationale": "",
+      "reason": "no notion of a reference or a dependency edge (capability matrix)",
+      "state": "not_attempted",
+      "task": "I2"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "find",
+            "outbox"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-l",
+            "-g",
+            "*.cs",
+            "-i",
+            "inmemoryoutbox",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "E1"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "arguments": {
+            "paths_include_glob": "**/*.cs",
+            "substring_pattern": "(?i)inmemoryoutbox"
+          },
+          "kind": "mcp",
+          "tool": "search_for_pattern"
+        }
+      ],
+      "rationale": "the rg string as its regex search (search_for_pattern takes a regex; case-insensitive cells add (?i) as rg's -i)",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "case_sensitive": false,
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "inmemoryoutbox",
+            "regex": false
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "inmemoryoutbox"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "inmemoryoutbox"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "E1"
+    },
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "find",
+            "health check"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' command, unchanged",
+      "state": "run",
+      "task": "E2"
+    },
+    {
+      "arm": "rg",
+      "calls": [
+        {
+          "argv": [
+            "{rg}",
+            "-l",
+            "-g",
+            "*.cs",
+            "-i",
+            "healthcheck",
+            "{C}"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "rationale": "the earlier rounds' skilled rg command",
+      "state": "run",
+      "task": "E2"
+    },
+    {
+      "arm": "astgrep",
+      "quote": "\"Search and Rewrite code at large scale using AST pattern.\" (ast-grep --help)",
+      "rationale": "",
+      "reason": "a syntactic pattern matcher with no symbol table or cross-file graph cannot name a file from a symptom or follow dependents (capability matrix)",
+      "state": "not_attempted",
+      "task": "E2"
+    },
+    {
+      "arm": "serena",
+      "calls": [
+        {
+          "arguments": {
+            "paths_include_glob": "**/*.cs",
+            "substring_pattern": "(?i)healthcheck"
+          },
+          "kind": "mcp",
+          "tool": "search_for_pattern"
+        }
+      ],
+      "rationale": "the rg string as its regex search (search_for_pattern takes a regex; case-insensitive cells add (?i) as rg's -i)",
+      "state": "run",
+      "task": "E2"
+    },
+    {
+      "arm": "codeindex",
+      "calls": [
+        {
+          "arguments": {
+            "case_sensitive": false,
+            "file_pattern": "*.cs",
+            "max_results": null,
+            "pattern": "healthcheck",
+            "regex": false
+          },
+          "kind": "mcp",
+          "tool": "search_code_advanced"
+        }
+      ],
+      "rationale": "the rg string through search_code_advanced; max_results null returns every match in one call (the server treats null as no limit)",
+      "state": "run",
+      "task": "E2"
+    },
+    {
+      "arm": "repomap",
+      "calls": [
+        {
+          "chat_files": [],
+          "kind": "repomap",
+          "mentioned_files": [],
+          "mentioned_idents": [
+            "healthcheck"
+          ],
+          "model": "gpt-4o"
+        }
+      ],
+      "rationale": "the rg string's words as mentioned identifiers, split on non-word characters as aider splits a chat message; no chat files; map size is aider's default for the model",
+      "state": "run",
+      "task": "E2"
+    },
+    {
+      "arm": "vector",
+      "calls": [
+        {
+          "arguments": {
+            "extensionFilter": [
+              ".cs"
+            ],
+            "limit": 50,
+            "path": "{root}",
+            "query": "healthcheck"
+          },
+          "kind": "mcp",
+          "tool": "search_code"
+        }
+      ],
+      "rationale": "the rg string as the query; limit 50 is the documented maximum, the nearest it offers to every match",
+      "state": "run",
+      "task": "E2"
+    }
+  ],
+  "continuity": {
+    "carried": {
+      "E1.devscout": {
+        "ff109dafca823d6f4ff4a304dc0c919655681eb2780e6385bc4fd005a98a5c22": "partial"
+      }
+    },
+    "expect": {
+      "E1.devscout": {
+        "files": 36,
+        "grade": "partial",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "E1.rg": {
+        "files": 80,
+        "grade": "correct",
+        "precision": null,
+        "reach": false,
+        "recall": null
+      },
+      "E2.devscout": {
+        "files": 22,
+        "grade": "correct",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "E2.rg": {
+        "files": 16,
+        "grade": "correct",
+        "precision": null,
+        "reach": false,
+        "recall": null
+      },
+      "I1.devscout": {
+        "files": 51,
+        "grade": "partial",
+        "precision": 0.156863,
+        "reach": false,
+        "recall": 1.0
+      },
+      "I1.rg": {
+        "files": 156,
+        "grade": "partial",
+        "precision": 0.051282,
+        "reach": false,
+        "recall": 1.0
+      },
+      "I2.devscout": {
+        "files": 51,
+        "grade": "partial",
+        "precision": 0.098039,
+        "reach": false,
+        "recall": 1.0
+      },
+      "I2.rg": {
+        "files": 84,
+        "grade": "partial",
+        "precision": 0.059524,
+        "reach": false,
+        "recall": 1.0
+      },
+      "L1.devscout": {
+        "files": 10,
+        "grade": "correct",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "L1.rg": {
+        "files": 8,
+        "grade": "correct",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "L2.devscout": {
+        "files": 7,
+        "grade": "correct",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "L2.rg": {
+        "files": 4,
+        "grade": "correct",
+        "precision": null,
+        "reach": true,
+        "recall": null
+      },
+      "R1.astgrep": {
+        "files": 19,
+        "grade": "correct",
+        "precision": 0.947368,
+        "reach": true,
+        "recall": 1.0
+      },
+      "R1.devscout": {
+        "files": 19,
+        "grade": "correct",
+        "precision": 0.947368,
+        "reach": true,
+        "recall": 1.0
+      },
+      "R1.rg": {
+        "files": 19,
+        "grade": "correct",
+        "precision": 0.947368,
+        "reach": true,
+        "recall": 1.0
+      },
+      "R1n.devscout": {
+        "files": 14,
+        "grade": "partial",
+        "precision": 0.928571,
+        "reach": true,
+        "recall": 0.722222
+      },
+      "R2.astgrep": {
+        "files": 9,
+        "grade": "correct",
+        "precision": 0.888889,
+        "reach": true,
+        "recall": 1.0
+      },
+      "R2.devscout": {
+        "files": 12,
+        "grade": "partial",
+        "precision": 0.666667,
+        "reach": true,
+        "recall": 1.0
+      },
+      "R2.rg": {
+        "files": 9,
+        "grade": "correct",
+        "precision": 0.888889,
+        "reach": true,
+        "recall": 1.0
+      }
+    },
+    "grade_as": {
+      "R1n.devscout": "R1"
+    },
+    "source": "docs/benchmarks/results/2026-09-25-release-0.8.0.md, Every cell",
+    "stream_sha256": {
+      "E1.devscout": "ff109dafca823d6f4ff4a304dc0c919655681eb2780e6385bc4fd005a98a5c22",
+      "E2.devscout": "6b7cf6a068b85e5849d6bc30e92ded419e4e28993f6ac87cefa2c4940a978290",
+      "I1.devscout": "14507c5520320231f2c5227444d454983e639639223145c57eff37d6774b9a96",
+      "I2.devscout": "699c975d4601087b3420b4ad0ab288062e5777d04f171634f83f4b8609bac429",
+      "L1.devscout": "e2c72dbd3cdefe8ff696545424fbee8ed5e53f9bcdba1c180275df331a6fb1bb",
+      "L2.devscout": "f309f23be9c1c13bb515414c5fce8c3beeb55b98202004591c2762ccc140f525",
+      "R1.devscout": "d856c737c56f7b0cbce6fb3d782f33726f779635b4d4818f1795d2612704a79c",
+      "R1n.devscout": "f105a6b9bb228d18d294129ed22b0a824e03a66858c61f881111af8c3b94ee88",
+      "R2.devscout": "716f1536f1fe9e88af65a499d5e2191ce40dadd16a12c211bb7a56e195f7eca2"
+    }
+  },
+  "corpus": {
+    "licence": "Apache-2.0",
+    "prefix": "bench/corpora/csharp",
+    "repo": "MassTransit/MassTransit",
+    "sha": "855cf1752c94ca9498e0c45ce8d09fdc9e957dd6"
+  },
+  "environment": {
+    "block": [
+      [
+        "Date",
+        "2026-09-28"
+      ],
+      [
+        "Corpus",
+        "MassTransit/MassTransit @ 855cf1752c94ca9498e0c45ce8d09fdc9e957dd6 (bench/corpus.lock, registered)"
+      ],
+      [
+        "Tool version",
+        "devscout 0.8.0, tag v0.8.0 (e340fed508dc), built from a `git archive` export"
+      ],
+      [
+        "Build",
+        "cargo build --release --locked -j 4 --offline, rustc 1.97.1 (8bab26f4f 2026-07-14), aarch64-apple-darwin"
+      ],
+      [
+        "Oracle",
+        "tools/scout-semantic from the same export, SDK 9.0.305; refs.jsonl sha256 f9b579f0…c3a6"
+      ],
+      [
+        "Host",
+        "macOS (Darwin 25.2.0), Apple M2 Max, arm64; 12 cores, 64 GiB RAM"
+      ],
+      [
+        "Baseline",
+        "ripgrep 15.2.0; peers as the arm table below"
+      ],
+      [
+        "Bench root",
+        "outside the repository, throwaway; one clone per arm, origin never added"
+      ],
+      [
+        "Isolation",
+        "HOME and TMPDIR per arm; SCOUT_REGISTRY and SCOUT_CONTENT_DB for devscout; SERENA_HOME, TIKTOKEN_CACHE_DIR in the bench root; every proxy variable points at a closed local port"
+      ],
+      [
+        "Network",
+        "setup only, under one named unlock (listed below); offline for every measured invocation"
+      ],
+      [
+        "Reps",
+        "cold 1 + warm median of 5 per cell"
+      ],
+      [
+        "Deviations",
+        "MCP and library arms time and count payload by their own shape (rules.time, rules.payload)"
+      ]
+    ],
+    "network": {
+      "fetched": [
+        {
+          "utc": "2026-09-27T22:28:54Z to 2026-09-27T22:29:08Z",
+          "what": "dotnet-install.sh (dot.net), then the .NET runtime 10.0.12 into the bench root; serena's C# language server requires a 10.0 runtime and the host had 8.0 and 9.0"
+        },
+        {
+          "utc": "2026-09-27T22:36:34Z to 2026-09-27T22:37:14Z",
+          "what": "15 public MassTransit issue records (api.github.com), to draft the agent-outcome tickets"
+        }
+      ],
+      "not_fetched": "MassTransit history (a local clone holds it); serena's language server, code-index-mcp, claude-context-mcp, aider and its tokenizer, the Milvus images and the Ollama model were already present and run offline",
+      "unlock": "one setup-only unlock: MassTransit history, the public issue and fix records of candidate agent-outcome tickets, and the pinned peers and their assets"
+    }
+  },
+  "extra_cells": [
+    {
+      "arm": "devscout",
+      "calls": [
+        {
+          "argv": [
+            "{devscout}",
+            "-C",
+            "{C}",
+            "refs",
+            "MessageUrn",
+            "--json"
+          ],
+          "kind": "argv"
+        }
+      ],
+      "grade_as": "R1",
+      "label": "plain form (no --all)",
+      "state": "run",
+      "task": "R1n"
+    }
+  ],
+  "predictions": {
+    "bands": "devscout leads impact precision and tool calls and e2e-retrieval reach, as in the 0.8.0 run; rg leads warm wall time in every band; codeindex's payloads are larger than rg's (JSON rows); serena is the slowest arm on references and impact; no peer beats rg's payload bytes on locate",
+    "card": {
+      "answers.oracle_grading": {
+        "text": "per-arm oracle-grade totals over R1, R2, I1, I2",
+        "value": {
+          "astgrep": {
+            "correct": 1,
+            "partial": 1,
+            "wrong": 0
+          },
+          "codeindex": {
+            "correct": 1,
+            "partial": 1,
+            "wrong": 0
+          },
+          "devscout": {
+            "correct": 2,
+            "partial": 2,
+            "wrong": 0
+          },
+          "repomap": {
+            "correct": 0,
+            "partial": 4,
+            "wrong": 0
+          },
+          "rg": {
+            "correct": 1,
+            "partial": 3,
+            "wrong": 0
+          },
+          "serena": {
+            "correct": 1,
+            "partial": 3,
+            "wrong": 0
+          },
+          "vector": {
+            "correct": 0,
+            "partial": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "answers.text_grading": {
+        "text": "per-arm text-grade totals as the cell predictions sum",
+        "value": {
+          "astgrep": {
+            "correct": 2,
+            "partial": 0,
+            "wrong": 0
+          },
+          "codeindex": {
+            "correct": 6,
+            "partial": 0,
+            "wrong": 0
+          },
+          "devscout": {
+            "correct": 4,
+            "partial": 4,
+            "wrong": 0
+          },
+          "repomap": {
+            "correct": 2,
+            "partial": 4,
+            "wrong": 2
+          },
+          "rg": {
+            "correct": 6,
+            "partial": 2,
+            "wrong": 0
+          },
+          "serena": {
+            "correct": 6,
+            "partial": 2,
+            "wrong": 0
+          },
+          "vector": {
+            "correct": 4,
+            "partial": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "breadth.dotnet_target_rows": {
+        "text": "25 passing rows of 34 in docs/dotnet-target-coverage.md at v0.8.0, as at v0.7.0",
+        "value": 25
+      },
+      "breadth.languages": {
+        "text": "unchanged from v0.7.0",
+        "value": "C#; TypeScript, TSX, JavaScript (narrower edge coverage)"
+      }
+    },
+    "cells": {
+      "E1.astgrep": {
+        "text": "not_attempted"
+      },
+      "E1.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "text": "correct"
+      },
+      "E1.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "text": "partial"
+      },
+      "E1.repomap": {
+        "basis": "a lowercase run-together word matches no identifier, so nothing boosts the primary",
+        "text": "wrong"
+      },
+      "E1.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "text": "correct"
+      },
+      "E1.serena": {
+        "basis": "the same string as rg -i",
+        "text": "correct"
+      },
+      "E1.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "text": "correct"
+      },
+      "E2.astgrep": {
+        "text": "not_attempted"
+      },
+      "E2.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "text": "correct"
+      },
+      "E2.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "text": "correct"
+      },
+      "E2.repomap": {
+        "basis": "a lowercase run-together word matches no identifier, so nothing boosts the primary",
+        "text": "wrong"
+      },
+      "E2.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "text": "correct"
+      },
+      "E2.serena": {
+        "basis": "the same string as rg -i",
+        "text": "correct"
+      },
+      "E2.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "text": "correct"
+      },
+      "I1.astgrep": {
+        "text": "not_attempted"
+      },
+      "I1.codeindex": {
+        "text": "not_attempted"
+      },
+      "I1.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I1.repomap": {
+        "basis": "files related to the chat file rank high, but the map lists more files than the cap",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I1.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I1.serena": {
+        "basis": "recall 1.0 of the graded set, but two chained hops return more files than the 5x cap",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I1.vector": {
+        "text": "not_attempted"
+      },
+      "I2.astgrep": {
+        "text": "not_attempted"
+      },
+      "I2.codeindex": {
+        "text": "not_attempted"
+      },
+      "I2.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I2.repomap": {
+        "basis": "files related to the chat file rank high, but the map lists more files than the cap",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I2.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I2.serena": {
+        "basis": "recall 1.0 of the graded set, but two chained hops return more files than the 5x cap",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "I2.vector": {
+        "text": "not_attempted"
+      },
+      "L1.astgrep": {
+        "text": "not_attempted"
+      },
+      "L1.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "text": "correct"
+      },
+      "L1.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "text": "correct"
+      },
+      "L1.repomap": {
+        "basis": "a PageRank-ranked map of several hundred files with no chat file; the primary is central (L1) or defines a mentioned identifier (L2)",
+        "text": "correct"
+      },
+      "L1.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "text": "correct"
+      },
+      "L1.serena": {
+        "basis": "the same regex over the same files as rg",
+        "text": "correct"
+      },
+      "L1.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "text": "correct"
+      },
+      "L2.astgrep": {
+        "text": "not_attempted"
+      },
+      "L2.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "text": "correct"
+      },
+      "L2.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "text": "correct"
+      },
+      "L2.repomap": {
+        "basis": "a PageRank-ranked map of several hundred files with no chat file; the primary is central (L1) or defines a mentioned identifier (L2)",
+        "text": "correct"
+      },
+      "L2.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "text": "correct"
+      },
+      "L2.serena": {
+        "basis": "the same regex over the same files as rg",
+        "text": "correct"
+      },
+      "L2.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "text": "correct"
+      },
+      "R1.astgrep": {
+        "basis": "the 0.8.0 run's file set (same as rg's)",
+        "oracle": "correct",
+        "text": "correct"
+      },
+      "R1.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "oracle": "correct",
+        "text": "correct"
+      },
+      "R1.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "oracle": "correct",
+        "text": "correct"
+      },
+      "R1.repomap": {
+        "basis": "most referencing files appear, but so do many more than two outside files",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "R1.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "oracle": "correct",
+        "text": "correct"
+      },
+      "R1.serena": {
+        "basis": "references at the type: every file naming it, as rg's word set; R2's three member-use files name only the property, so oracle recall 4/7",
+        "oracle": "correct",
+        "text": "correct"
+      },
+      "R1.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "R2.astgrep": {
+        "basis": "the 0.8.0 run's file set (same as rg's)",
+        "oracle": "partial",
+        "text": "correct"
+      },
+      "R2.codeindex": {
+        "basis": "a ripgrep-backed search of the same string: rg's file set",
+        "oracle": "partial",
+        "text": "correct"
+      },
+      "R2.devscout": {
+        "basis": "byte-identical to the 0.8.0 run's stream; oracle grade of that file set",
+        "oracle": "correct",
+        "text": "partial"
+      },
+      "R2.repomap": {
+        "basis": "most referencing files appear, but so do many more than two outside files",
+        "oracle": "partial",
+        "text": "partial"
+      },
+      "R2.rg": {
+        "basis": "the 0.8.0 run's file set; R2 oracle recall 4/7: three member-use files never name IJobService",
+        "oracle": "partial",
+        "text": "correct"
+      },
+      "R2.serena": {
+        "basis": "references at the type: every file naming it, as rg's word set; R2's three member-use files name only the property, so oracle recall 4/7",
+        "oracle": "partial",
+        "text": "correct"
+      },
+      "R2.vector": {
+        "basis": "50 nearest chunks: the file holding the string ranks high for L and E; for R the chunks spread over more than two files outside the truth set",
+        "oracle": "partial",
+        "text": "partial"
+      }
+    }
+  },
+  "registered": "2026-09-28",
+  "round": "2026-09-28-0.8.0",
+  "rules": {
+    "e1_credited": "src/MassTransit/Middleware/InMemoryOutbox/InMemoryOutboxConsumeContext.cs (full path; a second file of that name under Outbox/ is not credited)",
+    "oracle_grade": "same bands; references core and impact graded set from oracle.json (bench/grid/oracle.py); the admissible set is the text truth set; oracle precision counts files in core or admissible",
+    "payload": "CLI arms: stdout bytes, a chain's outputs joined by '----\\n' as the earlier rounds did; MCP arms: utf8 bytes of every content[].text of every tools/call in the cell; repomap: the map's bytes. tokens = ceil(bytes / 4)",
+    "reach": "a row reaches when it carries a repository-relative path, a 1-based line and a reason token; one row that does not reach fails the cell. A tool whose own documentation gives 0-based line numbers does not carry a 1-based line",
+    "same_knowledge": "every peer invocation uses the search string or symbol the task's skilled rg cell uses, through that peer's documented tool for that kind of input; a task the capability matrix marks not attempted is not_attempted with the tool's own words",
+    "states": "not_attempted and not_run are excluded from an arm's denominators and counted in their own columns",
+    "text_grade": "the earlier rounds' rules, unchanged (bench/grid/grade.py)",
+    "time": "CLI arms: wall time around each process, summed over a chain; MCP arms: request-to-response time of each tools/call, summed, with the server started and ready; repomap: in-process time around get_repo_map, interpreter start excluded. Cold = first invocation after setup; warm = median of 5 immediate repeats"
+  },
+  "schema": "grid-registration/1",
+  "tree": {
+    "commit": "e340fed508dc31b922d30e27f4cf11613af37f67",
+    "note": "src/, Cargo.toml, Cargo.lock and tools/scout-semantic are identical to the 0.8.0 release run's commit 58a9811db1eb",
+    "ref": "v0.8.0"
+  }
+}

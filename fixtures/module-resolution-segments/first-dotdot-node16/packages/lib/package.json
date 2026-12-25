@@ -1,0 +1,1 @@
+{"name": "@probe/lib", "exports": {".": {"import": "./../q/secret.ts", "require": "./../q/secret.ts", "default": "./src/index.ts"}}}

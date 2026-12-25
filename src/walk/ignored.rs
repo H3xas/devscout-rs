@@ -11,8 +11,8 @@
 //!
 //! A root with no `.git` entry keeps the fixed-name walk and spawns nothing.
 //! In a Git root the answer is fail-closed: a spawn failure, a non-zero exit,
-//! or a record this reader cannot parse (an interior empty record, non-UTF-8
-//! bytes, an absolute path, one carrying an empty, `.` or `..` component, or a
+//! or a record this reader cannot parse (an interior empty record,
+//! an absolute path, one carrying an empty, `.` or `..` component, or a
 //! final record left unterminated by truncated output) is one error and never a
 //! partial set, so no caller mistakes "could not check" for "nothing is
 //! ignored".
@@ -21,11 +21,12 @@
 //! under a user running Git in the same tree, the same reason the status reader
 //! sets it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::io;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::fs;
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, ChildStdout, Command, Output, Stdio};
 
 /// The command this module's error message names, and the one it runs.
 const QUERY: &str = "git ls-files --others --ignored --exclude-standard --directory";
@@ -38,8 +39,8 @@ const QUERY: &str = "git ls-files --others --ignored --exclude-standard --direct
 /// reader existed.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Ignored {
-    dirs: HashSet<String>,
-    files: HashSet<String>,
+    dirs: HashSet<Vec<u8>>,
+    files: HashSet<Vec<u8>>,
 }
 
 /// Why the ignore query produced no usable set. One catch-all: every cause
@@ -81,16 +82,18 @@ impl Ignored {
             return Ok(Ignored::default());
         }
         let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(root).args([
-            "--no-optional-locks",
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-            "-z",
-            "--",
-        ]);
+        cmd.arg("-C")
+            .arg(crate::repo::git_path(root).as_os_str())
+            .args([
+                "--no-optional-locks",
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+                "-z",
+                "--",
+            ]);
         for spec in query_pathspecs(scope) {
             cmd.arg(spec);
         }
@@ -122,10 +125,9 @@ impl Ignored {
         };
         let mut ignored = Ignored::default();
         for record in records {
-            let raw = std::str::from_utf8(record).map_err(|_| unreadable())?;
-            let (rel, is_dir) = match raw.strip_suffix('/') {
+            let (rel, is_dir) = match record.strip_suffix(b"/") {
                 Some(dir) => (dir, true),
-                None => (raw, false),
+                None => (record, false),
             };
             if !is_repo_relative(rel) {
                 return Err(unreadable());
@@ -135,7 +137,7 @@ impl Ignored {
             } else {
                 &mut ignored.files
             };
-            target.insert(rel.to_string());
+            target.insert(rel.to_vec());
         }
         Ok(ignored)
     }
@@ -155,11 +157,17 @@ impl Ignored {
     /// `buildx/`.
     #[must_use]
     pub fn covers(&self, rel: &str) -> bool {
+        self.covers_bytes(rel.as_bytes())
+    }
+
+    /// Matches native repository-relative bytes without a display conversion.
+    #[must_use]
+    pub fn covers_bytes(&self, rel: &[u8]) -> bool {
         if self.files.contains(rel) || self.dirs.contains(rel) {
             return true;
         }
         let mut cur = rel;
-        while let Some(i) = cur.rfind('/') {
+        while let Some(i) = cur.iter().rposition(|b| *b == b'/') {
             cur = &cur[..i];
             if self.dirs.contains(cur) {
                 return true;
@@ -167,6 +175,392 @@ impl Ignored {
         }
         false
     }
+}
+
+pub(crate) struct ProjectIgnore<'a> {
+    root: &'a Path,
+    query: Option<IgnoreProcess>,
+    unusable: bool,
+    in_git: Option<bool>,
+}
+
+impl<'a> ProjectIgnore<'a> {
+    pub(crate) fn new(root: &'a Path) -> Self {
+        Self {
+            root,
+            query: None,
+            unusable: false,
+            in_git: None,
+        }
+    }
+
+    pub(crate) fn allows(&mut self, rel: &str) -> bool {
+        if self.unusable || !eligible(self.root, rel) {
+            return false;
+        }
+        let in_git = self.root.join(".git").exists();
+        if *self.in_git.get_or_insert(in_git) != in_git {
+            self.unusable = true;
+            return false;
+        }
+        if !in_git {
+            return true;
+        }
+        let Some(policy_path) = policy_path(rel) else {
+            return false;
+        };
+        if !policy_path.is_empty() && !eligible(self.root, policy_path) {
+            return false;
+        }
+        match self.check(rel, policy_path) {
+            Ok(allowed) => allowed,
+            Err(_) => {
+                self.unusable = true;
+                self.query.take();
+                false
+            }
+        }
+    }
+
+    fn check(&mut self, rel: &str, policy_path: &str) -> io::Result<bool> {
+        if self.query.is_none() {
+            self.query = Some(IgnoreProcess::start(self.root)?);
+        }
+        self.query
+            .as_mut()
+            .expect("project ignore process started")
+            .allows(self.root, rel, policy_path)
+    }
+
+    pub(crate) fn certify(&mut self) -> io::Result<()> {
+        if self.unusable {
+            return Err(io::Error::other("project ignore policy could not be read"));
+        }
+        if self
+            .in_git
+            .is_some_and(|present| present != self.root.join(".git").exists())
+        {
+            return Err(io::Error::other("project ignore policy changed"));
+        }
+        if let Some(mut query) = self.query.take() {
+            query.finish(self.root)?;
+        }
+        Ok(())
+    }
+}
+
+fn eligible(root: &Path, rel: &str) -> bool {
+    if !is_repo_relative(rel.as_bytes()) || rel.as_bytes().contains(&0) {
+        return false;
+    }
+    let mut path = root.to_path_buf();
+    for component in Path::new(rel).components() {
+        let Component::Normal(name) = component else {
+            return false;
+        };
+        path.push(name);
+        if fs::symlink_metadata(&path).is_ok_and(|entry| entry.is_symlink()) {
+            return false;
+        }
+    }
+    true
+}
+
+// An unsupported pathspec aborts Git's entire stream. Classify that refusal
+// without asking Git, and stamp the ancestors Git visits for accepted magic.
+fn policy_path(rel: &str) -> Option<&str> {
+    let literal = std::env::var("GIT_LITERAL_PATHSPECS").is_ok_and(|value| {
+        value.eq_ignore_ascii_case("true")
+            || value.eq_ignore_ascii_case("yes")
+            || value.eq_ignore_ascii_case("on")
+            || value.parse::<i64>().is_ok_and(|number| number != 0)
+    });
+    let Some(magic) = rel.strip_prefix(':').filter(|_| !literal) else {
+        return Some(rel);
+    };
+    if let Some(long) = magic.strip_prefix('(') {
+        let (flags, path) = long.split_once(')')?;
+        return flags
+            .split(',')
+            .all(|flag| flag.is_empty() || flag == "top")
+            .then_some(path);
+    }
+    let path = magic.trim_start_matches('/');
+    let supported = !path.starts_with(|c| "!\"#%&'(,-;<=>@^_`~".contains(c));
+    supported.then(|| path.strip_prefix(':').unwrap_or(path))
+}
+
+struct IgnoreProcess {
+    child: Child,
+    stdout: BufReader<ChildStdout>,
+    policy: Policy,
+    gitlinks: HashSet<Vec<u8>>,
+    ancestors: BTreeMap<PathBuf, Option<FileStamp>>,
+}
+
+impl IgnoreProcess {
+    fn start(root: &Path) -> io::Result<Self> {
+        // Git retains index and excludes state while it serves the stream.
+        let policy = Policy::read(root)?;
+        let gitlinks = gitlinks(root)?;
+        let mut child = git(root)
+            .args(["check-ignore", "--stdin", "-z", "-v", "-n"])
+            .env("GIT_FLUSH", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let stdout = BufReader::new(child.stdout.take().expect("piped git stdout"));
+        Ok(Self {
+            child,
+            stdout,
+            policy,
+            gitlinks,
+            ancestors: BTreeMap::new(),
+        })
+    }
+
+    fn allows(&mut self, root: &Path, rel: &str, policy_path: &str) -> io::Result<bool> {
+        let parents = Path::new(policy_path).ancestors().skip(1);
+        for parent in parents {
+            if self
+                .gitlinks
+                .contains(parent.as_os_str().as_encoded_bytes())
+            {
+                return Ok(false);
+            }
+            let ignore = root.join(parent).join(".gitignore");
+            if let std::collections::btree_map::Entry::Vacant(slot) = self.ancestors.entry(ignore) {
+                let stamp = file_stamp(slot.key())?;
+                slot.insert(stamp);
+            }
+        }
+
+        let stdin = self.child.stdin.as_mut().expect("piped git stdin");
+        stdin.write_all(rel.as_bytes())?;
+        stdin.write_all(b"\0")?;
+        ignore_answer(&mut self.stdout, rel)
+    }
+
+    fn finish(&mut self, root: &Path) -> io::Result<()> {
+        drop(self.child.stdin.take());
+        if !self.stdout.fill_buf()?.is_empty() || !matches!(self.child.wait()?.code(), Some(0 | 1))
+        {
+            return Err(unreadable().into());
+        }
+        if self.policy != Policy::read(root)? {
+            return Err(io::Error::other("project ignore policy changed"));
+        }
+        for (path, observed) in &self.ancestors {
+            if file_stamp(path)? != *observed {
+                return Err(io::Error::other("project ignore policy changed"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for IgnoreProcess {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn ignore_answer(reader: &mut impl BufRead, rel: &str) -> io::Result<bool> {
+    let source = ignore_field(reader)?;
+    let line = ignore_field(reader)?;
+    let pattern = ignore_field(reader)?;
+    let path = ignore_field(reader)?;
+    let unmatched = source.is_empty() && line.is_empty() && pattern.is_empty();
+    let matched = !source.is_empty() && !line.is_empty() && line.iter().all(u8::is_ascii_digit);
+    if path != rel.as_bytes() || !(unmatched || matched) {
+        return Err(unreadable().into());
+    }
+    Ok(unmatched || pattern.starts_with(b"!"))
+}
+
+fn ignore_field(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
+    let mut field = Vec::new();
+    reader.read_until(0, &mut field)?;
+    if field.pop() != Some(0) {
+        return Err(unreadable().into());
+    }
+    Ok(field)
+}
+
+fn git(root: &Path) -> Command {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(crate::repo::git_path(root).as_os_str())
+        .arg("--no-optional-locks")
+        .stdin(Stdio::null());
+    command
+}
+
+fn git_output(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
+    let Output { status, stdout, .. } = git(root).args(args).output()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "git {} exited with {status}",
+            args[0]
+        )));
+    }
+    Ok(stdout)
+}
+
+fn gitlinks(root: &Path) -> io::Result<HashSet<Vec<u8>>> {
+    let output = git_output(root, &["ls-files", "--stage", "-z"])?;
+    if output.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let records = output.strip_suffix(b"\0").ok_or_else(unreadable)?;
+    let mut links = HashSet::new();
+    for record in records.split(|b| *b == 0) {
+        let (header, path) = record.split_at(
+            record
+                .iter()
+                .position(|b| *b == b'\t')
+                .ok_or_else(unreadable)?,
+        );
+        if !is_repo_relative(&path[1..]) {
+            return Err(unreadable().into());
+        }
+        if header.starts_with(b"160000 ") {
+            links.insert(path[1..].to_vec());
+        }
+    }
+    Ok(links)
+}
+
+#[derive(PartialEq, Eq)]
+struct Policy {
+    config: Vec<u8>,
+    files: BTreeMap<PathBuf, Option<FileStamp>>,
+}
+
+impl Policy {
+    fn read(root: &Path) -> io::Result<Self> {
+        let config = git_output(root, &["config", "--includes", "--null", "--list"])?;
+        let paths = git_output(
+            root,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "index",
+                "--git-path",
+                "info/exclude",
+                "--shared-index-path",
+            ],
+        )?;
+        let paths = paths.strip_suffix(b"\n").ok_or_else(unreadable)?;
+        let paths: Vec<_> = paths.split(|b| *b == b'\n').collect();
+        if !matches!(paths.len(), 2 | 3) || paths.iter().any(|path| path.is_empty()) {
+            return Err(unreadable().into());
+        }
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let path = root.join(native_path(path)?);
+            files.insert(path.clone(), file_stamp(&path)?);
+        }
+        if let Some(path) = excludes_file(root)? {
+            files.insert(path.clone(), file_stamp(&path)?);
+        }
+        Ok(Self { config, files })
+    }
+}
+
+fn excludes_file(root: &Path) -> io::Result<Option<PathBuf>> {
+    let output = git(root)
+        .args([
+            "config",
+            "--includes",
+            "--null",
+            "--path",
+            "--get",
+            "core.excludesFile",
+        ])
+        .output()?;
+    match output.status.code() {
+        Some(0) => {
+            let path = output.stdout.strip_suffix(b"\0").ok_or_else(unreadable)?;
+            Ok(Some(root.join(native_path(path)?)))
+        }
+        Some(1) => Ok(std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|value| !value.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(std::env::home_dir)
+                    .map(|home| home.join(".config"))
+            })
+            .map(|config| root.join(config).join("git").join("ignore"))),
+        _ => Err(unreadable().into()),
+    }
+}
+
+fn native_path(bytes: &[u8]) -> io::Result<PathBuf> {
+    if bytes.contains(&0) {
+        return Err(unreadable().into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Ok(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(PathBuf::from(
+            std::str::from_utf8(bytes).map_err(|_| unreadable())?,
+        ))
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct FileStamp {
+    size: u64,
+    modified: std::time::SystemTime,
+    readonly: bool,
+    #[cfg(unix)]
+    unix: (u64, u64, i64, i64),
+    #[cfg(not(unix))]
+    bytes: Option<Vec<u8>>,
+}
+
+fn file_stamp(path: &Path) -> io::Result<Option<FileStamp>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Ok(Some(FileStamp {
+        size: metadata.len(),
+        modified: metadata.modified()?,
+        readonly: metadata.permissions().readonly(),
+        #[cfg(unix)]
+        unix: (
+            metadata.dev(),
+            metadata.ino(),
+            metadata.ctime(),
+            metadata.ctime_nsec(),
+        ),
+        #[cfg(not(unix))]
+        bytes: metadata.is_file().then(|| fs::read(path)).transpose()?,
+    }))
 }
 
 // The scope's own pathspecs, plus the ancestor pathspecs the `.csproj` and
@@ -179,12 +573,12 @@ fn query_pathspecs(scope: &[String]) -> Vec<String> {
 
 // A record Git could have written: a relative path whose every component is a
 // real name. An absolute path, or an empty, `.` or `..` component, is not one.
-fn is_repo_relative(rel: &str) -> bool {
+fn is_repo_relative(rel: &[u8]) -> bool {
     !rel.is_empty()
-        && !rel.starts_with('/')
+        && !rel.starts_with(b"/")
         && rel
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+            .split(|b| *b == b'/')
+            .all(|part| !part.is_empty() && part != b"." && part != b"..")
 }
 
 fn unreadable() -> IgnoreQueryError {
@@ -195,10 +589,6 @@ fn unreadable() -> IgnoreQueryError {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn parse(records: &[&str]) -> Result<Ignored, IgnoreQueryError> {
         let mut bytes = Vec::new();
@@ -215,113 +605,139 @@ mod tests {
 
     #[test]
     fn a_trailing_nul_leaves_no_empty_record_and_no_output_is_the_empty_set() {
-        let set = parse(&["build/", "lib/slug.js"]).unwrap();
-        assert_eq!(set.dirs.len(), 1);
-        assert_eq!(set.files.len(), 1);
-        assert!(Ignored::parse(b"").unwrap().is_empty());
+        crate::test_process::run_test(None, || {
+            let set = parse(&["build/", "lib/slug.js"]).unwrap();
+            assert_eq!(set.dirs.len(), 1);
+            assert_eq!(set.files.len(), 1);
+            assert!(Ignored::parse(b"").unwrap().is_empty());
+        })
     }
 
     #[test]
     fn an_empty_interior_record_is_unreadable() {
-        let mut bytes = b"build/\0".to_vec();
-        bytes.extend_from_slice(b"\0out/\0");
-        assert_eq!(Ignored::parse(&bytes), Err(unreadable()));
+        crate::test_process::run_test(None, || {
+            let mut bytes = b"build/\0".to_vec();
+            bytes.extend_from_slice(b"\0out/\0");
+            assert_eq!(Ignored::parse(&bytes), Err(unreadable()));
+        })
     }
 
     #[test]
     fn an_answer_whose_last_record_is_unterminated_is_unreadable() {
-        assert_eq!(Ignored::parse(b"build/"), Err(unreadable()));
-        assert_eq!(Ignored::parse(b"build/\0out/"), Err(unreadable()));
-        assert_eq!(Ignored::parse(b"\0"), Err(unreadable()));
+        crate::test_process::run_test(None, || {
+            assert_eq!(Ignored::parse(b"build/"), Err(unreadable()));
+            assert_eq!(Ignored::parse(b"build/\0out/"), Err(unreadable()));
+            assert_eq!(Ignored::parse(b"\0"), Err(unreadable()));
+        })
     }
 
     #[test]
-    fn non_utf8_and_escaping_records_are_unreadable() {
-        assert_eq!(Ignored::parse(b"\xff\xfe\0"), Err(unreadable()));
-        for bad in ["/etc/passwd", "..", "a/../b", "a//b", "./a"] {
-            assert_eq!(
-                Ignored::parse(format!("{bad}\0").as_bytes()),
-                Err(unreadable()),
-                "{bad} must not parse"
-            );
-        }
+    fn escaping_records_are_unreadable() {
+        crate::test_process::run_test(None, || {
+            for bad in ["/etc/passwd", "..", "a/../b", "a//b", "./a"] {
+                assert_eq!(
+                    Ignored::parse(format!("{bad}\0").as_bytes()),
+                    Err(unreadable()),
+                    "{bad} must not parse"
+                );
+            }
+        })
+    }
+
+    #[test]
+    fn non_utf8_paths_ac_1_ignore_records_preserve_bytes() {
+        crate::test_process::run_test(None, || {
+            let set = Ignored::parse(b"src/\xff.ts\0gen/\xfe/\0").unwrap();
+            assert!(set.covers_bytes(b"src/\xff.ts"));
+            assert!(!set.covers_bytes(b"src/\xfe.ts"));
+            assert!(!set.covers_bytes("src/�.ts".as_bytes()));
+            assert!(set.covers_bytes(b"gen/\xfe/deep/a.ts"));
+            assert!(!set.covers_bytes(b"gen/\xff/deep/a.ts"));
+            for bad in [
+                b"a/../\xff\0".as_slice(),
+                b"a//\xff\0",
+                b"/\xff\0",
+                b"\xff\0\0",
+                b"\xff",
+            ] {
+                assert_eq!(Ignored::parse(bad), Err(unreadable()));
+            }
+        })
     }
 
     #[test]
     fn covers_respects_component_boundaries_and_directory_ancestors() {
-        let set = parse(&["build/", "lib/slug.js", "gen/deep/"]).unwrap();
-        assert!(set.covers("build"));
-        assert!(set.covers("build/slug.mjs"));
-        assert!(set.covers("lib/slug.js"));
-        assert!(set.covers("gen/deep/anything/x.ts"));
-        assert!(
-            !set.covers("buildx/a.ts"),
-            "a name prefix is not a component"
-        );
-        assert!(!set.covers("lib/keep.ts"), "a file record covers one path");
-        assert!(!set.covers("gen/other/x.ts"));
+        crate::test_process::run_test(None, || {
+            let set = parse(&["build/", "lib/slug.js", "gen/deep/"]).unwrap();
+            assert!(set.covers("build"));
+            assert!(set.covers("build/slug.mjs"));
+            assert!(set.covers("lib/slug.js"));
+            assert!(set.covers("gen/deep/anything/x.ts"));
+            assert!(
+                !set.covers("buildx/a.ts"),
+                "a name prefix is not a component"
+            );
+            assert!(!set.covers("lib/keep.ts"), "a file record covers one path");
+            assert!(!set.covers("gen/other/x.ts"));
+        })
     }
 
     #[test]
     fn a_root_without_a_git_entry_is_the_empty_set_and_runs_no_git() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir: PathBuf =
-            std::env::temp_dir().join(format!("scout-walk-ignored-{}-{n}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
-        assert!(set.is_empty());
-        assert!(!set.covers("build/slug.mjs"));
-        fs::remove_dir_all(&dir).ok();
+        crate::test_process::run_test(None, || {
+            let dir = crate::test_process::fresh_dir("scout-walk-ignored");
+            let set = Ignored::for_scope(&dir, &scope(&["."])).unwrap();
+            assert!(set.is_empty());
+            assert!(!set.covers("build/slug.mjs"));
+        })
     }
 
     #[test]
     fn a_nonempty_set_removes_exactly_its_paths_and_keeps_the_walk_order() {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let root = std::env::temp_dir().join(format!(
-            "scout-walk-ignored-order-{}-{n}",
-            std::process::id()
-        ));
-        for (rel, body) in [
-            ("src/a.ts", "a"),
-            ("src/z.ts", "z"),
-            ("src/build/keep.ts", "k"),
-            ("build/slug.mjs", "b"),
-            ("build/sub/deep.ts", "d"),
-        ] {
-            let path = root.join(rel);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, body).unwrap();
-        }
+        crate::test_process::run_test(None, || {
+            let root = crate::test_process::fresh_dir("scout-walk-ignored-order");
+            for (rel, body) in [
+                ("src/a.ts", "a"),
+                ("src/z.ts", "z"),
+                ("src/build/keep.ts", "k"),
+                ("build/slug.mjs", "b"),
+                ("build/sub/deep.ts", "d"),
+            ] {
+                let path = root.join(rel);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, body).unwrap();
+            }
 
-        let set = parse(&["build/", "lib/slug.js"]).unwrap();
-        let files = crate::walk::list_source_files(&root, &[".".to_string()], &set).unwrap();
-        assert_eq!(
-            files,
-            vec![
-                "src/a.ts".to_string(),
-                "src/build/keep.ts".to_string(),
-                "src/z.ts".to_string(),
-            ],
-            "an ignored directory record drops its whole subtree, a name that \
+            let set = parse(&["build/", "lib/slug.js"]).unwrap();
+            let files = crate::walk::list_source_files(&root, &[".".to_string()], &set).unwrap();
+            assert_eq!(
+                files,
+                vec![
+                    "src/a.ts".to_string(),
+                    "src/build/keep.ts".to_string(),
+                    "src/z.ts".to_string(),
+                ],
+                "an ignored directory record drops its whole subtree, a name that \
              merely shares its prefix stays"
-        );
+            );
 
-        let nested =
-            crate::walk::list_source_files(&root, &["build/sub".to_string()], &set).unwrap();
-        assert!(
-            nested.is_empty(),
-            "a scope below an ignored ancestor is skipped whole: {nested:?}"
-        );
-
-        fs::remove_dir_all(&root).ok();
+            let nested =
+                crate::walk::list_source_files(&root, &["build/sub".to_string()], &set).unwrap();
+            assert!(
+                nested.is_empty(),
+                "a scope below an ignored ancestor is skipped whole: {nested:?}"
+            );
+        })
     }
 
     #[test]
     fn the_query_covers_the_scope_and_its_ancestor_configuration_paths() {
-        assert_eq!(query_pathspecs(&scope(&["."])), vec![".".to_string()]);
-        let specs = query_pathspecs(&scope(&["a/b"]));
-        assert!(specs.contains(&":(literal)a/b".to_string()));
-        assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
-        assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
+        crate::test_process::run_test(None, || {
+            assert_eq!(query_pathspecs(&scope(&["."])), vec![".".to_string()]);
+            let specs = query_pathspecs(&scope(&["a/b"]));
+            assert!(specs.contains(&":(literal)a/b".to_string()));
+            assert!(specs.contains(&":(literal)a/Directory.Build.props".to_string()));
+            assert!(specs.contains(&":(glob)a/*.csproj".to_string()));
+        })
     }
 }

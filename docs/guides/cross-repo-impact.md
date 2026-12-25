@@ -40,3 +40,11 @@ fact never outranks anything this crate resolved for itself. See
 
 `impact --no-imports` skips it, and a repo with no import configured answers exactly as it did
 before. To replace an import, run `import-edges` again with the new export.
+
+## Worktree ownership
+
+Attachments belong to the selected worktree's graph under its Git administrative directory's
+`scout/index/graph/`. Mapping or importing in one worktree leaves other worktrees unchanged.
+After upgrading to worktree-local indexes, map each worktree and regenerate or explicitly
+re-import its attachment inputs there. Legacy shared artifacts are retained and never adopted
+automatically. See [Storage](../reference/storage.md) and [Upgrading](upgrading.md).

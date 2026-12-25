@@ -1,0 +1,10 @@
+{
+ "tool": "find_symbol",
+ "arguments": {
+  "name_path_pattern": "Order"
+ },
+ "texts": [
+  "[{\"name_path\": \"csharp-semantic/src/Domain/Order\", \"kind\": \"File\", \"relative_path\": \"src/Domain/Order.cs\", \"body_location\": {\"start_line\": 0, \"end_line\": 29}}, {\"name_path\": \"Fixture.Domain/Order\", \"kind\": \"Class\", \"relative_path\": \"src/Domain/Order.cs\", \"body_location\": {\"start_line\": 8, \"end_line\": 27}}, {\"name_path\": \"Fixture.Domain/Order\", \"kind\": \"Class\", \"relative_path\": \"src/Domain/Order.Validation.cs\", \"body_location\": {\"start_line\": 2, \"end_line\": 7}}]"
+ ],
+ "is_error": false
+}

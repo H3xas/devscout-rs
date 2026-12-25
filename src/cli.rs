@@ -11,11 +11,17 @@
 
 mod admin;
 mod answer;
+/// The shared argument scan every verb runs before its own parser.
+pub mod arg_scan;
 mod args;
+mod at;
+mod batch;
+mod call;
 mod compiler_facts;
 mod coverage;
 mod dispatch;
 mod export;
+mod external_type_hint;
 mod find;
 mod impact;
 mod import_edges;
@@ -23,6 +29,7 @@ mod read;
 mod refs;
 mod root;
 mod sections;
+mod session;
 
 pub(crate) use answer::freshness_json;
 pub use dispatch::dispatch;

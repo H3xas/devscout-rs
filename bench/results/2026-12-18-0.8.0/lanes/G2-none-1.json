@@ -1,0 +1,198 @@
+{
+ "arm": "none",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-19T10:03:31Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-19T10:02:14Z"
+  }
+ ],
+ "authority": "583cba8e165bc50b3af47da368ec3ee3e6da2b9f201e4b97e95f6181f5fe1621",
+ "base": "2f7eaa6f2582397d80fd38d77aceb5cf3a633378",
+ "context_total": 327625,
+ "diff_sha256": "42dd16085dd1dc5b2d1b1e759fd5d5e875945f3c811dd24f3f30f3b38aeecda1",
+ "ended_at": "2026-12-19T10:03:31Z",
+ "hunks": {
+  "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs": [
+   [
+    3,
+    0
+   ],
+   [
+    20,
+    1
+   ],
+   [
+    35,
+    0
+   ]
+  ]
+ },
+ "index_build_ms": null,
+ "init": {
+  "cli_version": "2.1.339",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": [
+   "Bash",
+   "Edit",
+   "Glob",
+   "Grep",
+   "Read",
+   "Write"
+  ]
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G2-none-1",
+ "output_total": 274,
+ "run": 1,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-19T10:02:14Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "a044f722f7c79ea4366c8afd76c24c1c2660315462884d4eb911998a6a580d79",
+ "ticket": "G2",
+ "tool_uses": {
+  "Bash": 1,
+  "Edit": 4,
+  "Grep": 8,
+  "Read": 13
+ },
+ "touched_files": [
+  "src/MassTransit/Topology/Configuration/PropertyCorrelationIdSelector.cs"
+ ],
+ "turns": 18,
+ "usage": [
+  {
+   "cache_creation": 2868,
+   "cache_read": 5207,
+   "context": 8077,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 811,
+   "cache_read": 8075,
+   "context": 8888,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 805,
+   "cache_read": 8886,
+   "context": 9693,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2284,
+   "cache_read": 9691,
+   "context": 11977,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1883,
+   "cache_read": 11975,
+   "context": 13860,
+   "input": 2,
+   "output": 56
+  },
+  {
+   "cache_creation": 241,
+   "cache_read": 13858,
+   "context": 14101,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 474,
+   "cache_read": 14099,
+   "context": 14575,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 1929,
+   "cache_read": 14573,
+   "context": 16504,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 254,
+   "cache_read": 16502,
+   "context": 16758,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 2499,
+   "cache_read": 16756,
+   "context": 19257,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 408,
+   "cache_read": 19255,
+   "context": 19665,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 1244,
+   "cache_read": 19663,
+   "context": 20909,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2615,
+   "cache_read": 20907,
+   "context": 23524,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 559,
+   "cache_read": 23522,
+   "context": 24083,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 568,
+   "cache_read": 24081,
+   "context": 24651,
+   "input": 2,
+   "output": 4
+  },
+  {
+   "cache_creation": 1610,
+   "cache_read": 24649,
+   "context": 26261,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 468,
+   "cache_read": 26259,
+   "context": 26729,
+   "input": 2,
+   "output": 52
+  },
+  {
+   "cache_creation": 1384,
+   "cache_read": 26727,
+   "context": 28113,
+   "input": 2,
+   "output": 3
+  }
+ ]
+}

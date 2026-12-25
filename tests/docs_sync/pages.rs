@@ -10,6 +10,8 @@
 //! Page content is produced by pure functions, so the same tree renders the
 //! same bytes in a check, in a bless and in a diff of a stale page.
 
+use devscout_rs::cli::arg_scan::{Refusal, VerbScan, VERBS};
+use devscout_rs::exit;
 use devscout_rs::graph;
 use devscout_rs::layout;
 use devscout_rs::telemetry;
@@ -27,7 +29,10 @@ const NOTICE: &str =
 
 /// One `usage: devscout …` constant, by the name `cli.md` renders it under.
 pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
+    ("AT_USAGE", usage::AT_USAGE),
     ("AUDIT_USAGE", usage::AUDIT_USAGE),
+    ("BATCH_USAGE", usage::BATCH_USAGE),
+    ("CLEAR_ALL_USAGE", usage::CLEAR_ALL_USAGE),
     ("CLEAR_OLDER_THAN_USAGE", usage::CLEAR_OLDER_THAN_USAGE),
     ("CLEAR_SESSION_USAGE", usage::CLEAR_SESSION_USAGE),
     ("COMMANDS_USAGE", usage::COMMANDS_USAGE),
@@ -44,13 +49,18 @@ pub const USAGE_CONSTANTS: &[(&str, &str)] = &[
     ("EXPORT_USAGE", usage::EXPORT_USAGE),
     ("EXTRACT_DUMP_USAGE", usage::EXTRACT_DUMP_USAGE),
     ("FIND_USAGE", usage::FIND_USAGE),
+    ("HELP_USAGE", usage::HELP_USAGE),
     ("HOOK_USAGE", usage::HOOK_USAGE),
     ("IMPACT_USAGE", usage::IMPACT_USAGE),
     ("IMPORT_EDGES_USAGE", usage::IMPORT_EDGES_USAGE),
+    ("INIT_USAGE", usage::INIT_USAGE),
+    ("MAP_USAGE", usage::MAP_USAGE),
+    ("NOOP_USAGE", usage::NOOP_USAGE),
     ("PARSE_USAGE", usage::PARSE_USAGE),
     ("READ_USAGE", usage::READ_USAGE),
     ("REFS_USAGE", usage::REFS_USAGE),
     ("SPANS_USAGE", usage::SPANS_USAGE),
+    ("STATS_USAGE", usage::STATS_USAGE),
     ("TESTS_USAGE", usage::TESTS_USAGE),
 ];
 
@@ -109,6 +119,14 @@ pub const ENVIRONMENT: &[EnvRow] = &[
         default_value: DefaultValue::Text("unset — nothing is written"),
     },
     EnvRow {
+        name: "SCOUT_EXPERIMENTAL",
+        effect: "Turns on the Experimental surfaces that its value names. The value is a \
+                 comma-separated list of lowercase names such as `at`. Any other value is one \
+                 refusal that names the variable, and a name the build does not know is \
+                 ignored. Only an Experimental surface reads it.",
+        default_value: DefaultValue::Text("unset — every Experimental surface is off"),
+    },
+    EnvRow {
         name: "SCOUT_COMPILER_ENGINE",
         effect: "Path to a built compiler-facts engine executable. Read only by \
                  `compiler-facts run`.",
@@ -123,7 +141,8 @@ pub const ENVIRONMENT: &[EnvRow] = &[
     },
     EnvRow {
         name: "HOME",
-        effect: "Locates the registry, the content database and the agent settings file.",
+        effect: "Locates the registry, the content database and the agent settings file. On \
+                 Windows, the user profile folder is used when `HOME` is not set.",
         default_value: DefaultValue::Text("the value the process was started with"),
     },
 ];
@@ -151,9 +170,10 @@ pub const EXIT_CODES: &[ExitRow] = &[
         constant: "EXIT_OK",
         value: devscout_rs::exit::EXIT_OK as i64,
         meaning: "The command completed and answered.",
-        produced_by: "`help`, `--help` and `-h`; `noop`; `hook <read|bash>`; and any `init`, \
-                      `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or `export` run \
-                      that finished its work.",
+        produced_by: "`help`, `--help`, `-h` and every verb's own `--help` or `-h` answer; \
+                      `noop`; `hook <read|bash>`; a `batch` run that answered its last line; and \
+                      any `init`, `map`, `stats`, `clear`, `import-edges`, `compiler-facts` or \
+                      `export` run that finished its work.",
     },
     ExitRow {
         constant: "EXIT_FAILURE",
@@ -163,9 +183,12 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "an ambiguous or unresolved seed; a refusal (`export`); an unreadable \
                       environment; `--json` together with `--compact`; a `-C <dir>` that cannot \
                       be applied; a Git ignore query that cannot be run or read, which stops \
-                      `map` before it writes; and the usage paths of the plumbing verbs — \
+                      `map` before it writes; an `at` switch refusal or file refusal; a `batch` \
+                      switch refusal, or a `batch` stdin that cannot be read; the usage \
+                      paths of the plumbing verbs — \
                       `parse`, `spans` and `extract-dump` with no file, `hook` with no filter, an \
-                      `audit` argument error, and the unknown-command line.",
+                      `audit` argument error, and the unknown-command line; and an unknown-flag \
+                      refusal on a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_USAGE",
@@ -175,8 +198,10 @@ pub const EXIT_CODES: &[ExitRow] = &[
         produced_by: "a query verb's missing argument or unknown flag; an out-of-range \
                       `--pick N`, or a `--pick` value that is neither a positive integer nor \
                       `all`; `init` refusing a directory that itself contains git \
-                      repositories; an ambiguous `clear --session` prefix; a malformed `export` \
-                      invocation.",
+                      repositories; a malformed `clear` form -- bare `clear`, a positional \
+                      argument, two forms or an unknown flag; an ambiguous `clear --session` \
+                      prefix; a malformed `export` invocation; a `batch` with an argument; and an \
+                      unknown-flag refusal on any verb other than a plumbing verb.",
     },
     ExitRow {
         constant: "EXIT_NO_RESULT",
@@ -184,9 +209,145 @@ pub const EXIT_CODES: &[ExitRow] = &[
         meaning: "A query resolved but reached nothing: the index was read and the answer is \
                   empty. Neither success nor failure.",
         produced_by: "`refs`, `read`, `impact` and `tests`, when the graph was searched and no \
-                      row matched.",
+                      row matched; and `at`, when no declaration holds the line.",
     },
 ];
+
+/// One verb's refusal rule that the scan table cannot carry, because the verb
+/// keeps its own parser and its stream depends on another argument.
+pub struct OwnRefusal {
+    /// The verb whose own parser refuses.
+    pub verb: &'static str,
+    /// The status every argument error returns.
+    pub code: i32,
+    /// Whether the message goes to stderr when `--json` is absent.
+    pub text_on_stderr: bool,
+    /// Whether the message goes to stderr when `--json` is present.
+    pub json_on_stderr: bool,
+}
+
+/// `audit` refuses in its own parser, so the page states its streams from this
+/// value and a check holds the value to the binary.
+pub const AUDIT_REFUSAL: OwnRefusal = OwnRefusal {
+    verb: "audit",
+    code: exit::EXIT_FAILURE,
+    text_on_stderr: false,
+    json_on_stderr: true,
+};
+
+/// Verbs that refuse alike, in the order the table first shows the group.
+struct RefusalGroup {
+    code: i32,
+    on_stderr: bool,
+    verbs: Vec<&'static str>,
+}
+
+/// The unknown-flag sentence for the rows the scan itself refuses. A verb
+/// appears once, so its sub-verb rows fold into it, and a verb carried by two
+/// different refusals stops the render rather than stating both.
+pub fn scan_refusal_text(rows: &[VerbScan]) -> String {
+    let mut groups: Vec<RefusalGroup> = Vec::new();
+    let mut seen: Vec<(&'static str, Option<(i32, bool)>)> = Vec::new();
+    for row in rows {
+        let key = match row.refusal {
+            Refusal::Scan { code, on_stderr } => Some((code, on_stderr)),
+            Refusal::VerbOwn => None,
+        };
+        if let Some((_, previous)) = seen.iter().find(|(verb, _)| *verb == row.verb) {
+            assert!(
+                *previous == key,
+                "the scan table gives '{}' two different refusals, so one sentence cannot state it",
+                row.verb
+            );
+            continue;
+        }
+        seen.push((row.verb, key));
+        let Some((code, on_stderr)) = key else {
+            continue;
+        };
+        match groups
+            .iter_mut()
+            .find(|group| group.code == code && group.on_stderr == on_stderr)
+        {
+            Some(group) => group.verbs.push(row.verb),
+            None => groups.push(RefusalGroup {
+                code,
+                on_stderr,
+                verbs: vec![row.verb],
+            }),
+        }
+    }
+    groups
+        .iter()
+        .map(|group| {
+            let verb_word = if group.verbs.len() == 1 {
+                "refuses"
+            } else {
+                "refuse"
+            };
+            format!(
+                "{} {verb_word} with exit {} on {}.",
+                verb_list(&group.verbs),
+                group.code,
+                stream_name(group.on_stderr)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The verbs as inline code spans, in table order, joined as a written list.
+fn verb_list(verbs: &[&str]) -> String {
+    let spans: Vec<String> = verbs.iter().map(|verb| format!("`{verb}`")).collect();
+    match spans.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// The stream a message goes to.
+fn stream_name(on_stderr: bool) -> &'static str {
+    if on_stderr {
+        "stderr"
+    } else {
+        "stdout"
+    }
+}
+
+/// The stream half of an own-parser refusal rule, for a passage that states the
+/// status already.
+pub fn own_refusal_streams(rule: &OwnRefusal) -> String {
+    let text_mode = stream_name(rule.text_on_stderr);
+    let json_mode = stream_name(rule.json_on_stderr);
+    let quiet = stream_name(!rule.json_on_stderr);
+    format!(
+        "In text mode its message and usage go to {text_mode}. With `--json` among the \
+         arguments, they go to {json_mode} and {quiet} stays empty."
+    )
+}
+
+/// The whole own-parser refusal rule, status included.
+pub fn own_refusal_text(rule: &OwnRefusal) -> String {
+    format!(
+        "`{}` exits {} on an argument error. {}",
+        rule.verb,
+        rule.code,
+        own_refusal_streams(rule)
+    )
+}
+
+/// The own-parser rule as a verb section states it: the status set against the
+/// usage status, then the streams.
+pub fn own_refusal_line(rule: &OwnRefusal) -> String {
+    format!(
+        "An `{}` argument error exits {}, not {}. {}",
+        rule.verb,
+        rule.code,
+        exit::EXIT_USAGE,
+        own_refusal_streams(rule)
+    )
+}
 
 /// Render `docs/reference/cli.md`.
 pub fn cli_page(help: &str) -> String {
@@ -198,6 +359,7 @@ pub fn cli_page(help: &str) -> String {
          repository that contains the current directory, or the one `-C <dir>` names.\n\n",
     );
 
+    page.push_str("User arguments must be valid UTF-8. A native non-UTF-8 user argument exits 2 before dispatch with `devscout: arguments must be valid UTF-8; use symbol queries for non-UTF-8 source paths`. Unix source filenames may use native bytes; select them by UTF-8 symbol queries and candidate picks. Encoded output keys and byte-path objects are not CLI or batch input syntax. Repository roots, configured scopes and required configuration paths remain UTF-8. `find` remains text-only.\n\n");
     page.push_str("## Commands\n\n| Command | What you get |\n| --- | --- |\n");
     page.push_str(
         "| `devscout init [scope ...]` | Register the repo, create the artifact directory, \
@@ -210,6 +372,15 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str(
         "| `devscout find <query>` | Search the manifest by symbol name or by file purpose |\n",
+    );
+    page.push_str(
+        "| `devscout at <file>:<line>` | Experimental: the declarations whose span holds one \
+         line, innermost first. It answers only when `SCOUT_EXPERIMENTAL` names `at` |\n",
+    );
+    page.push_str(
+        "| `devscout batch < lines.jsonl` | Experimental: answers `find`, `refs`, `read`, \
+         `impact` and `tests` lines from stdin, one JSON record per line. It answers only when \
+         `SCOUT_EXPERIMENTAL` names `batch` |\n",
     );
     page.push_str(
         "| `devscout refs <symbol>` | Inbound references to a symbol, grouped by edge kind \
@@ -243,7 +414,10 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("| `devscout tests <symbol>` | The test files that reach a symbol |\n");
     page.push_str("| `devscout stats` | Index and cache summary for the current repo |\n");
-    page.push_str("| `devscout clear` | Drop freshness rows by age or by session |\n\n");
+    page.push_str(
+        "| `devscout clear` | Drop freshness rows by age or by session, or the whole cache store \
+         with `--all` |\n\n",
+    );
     page.push_str("An unrecognized command prints this line and exits 1:\n\n");
     page.push_str(&usage_block("COMMANDS_USAGE"));
 
@@ -285,10 +459,8 @@ pub fn cli_page(help: &str) -> String {
     page.push_str("```\n\n");
 
     page.push_str("## Flags by verb\n\n");
-    page.push_str(
-        "### init\n\n`init` has no usage line of its own; [Help text](#help-text) carries its \
-         spelling.\n\n",
-    );
+    page.push_str("### init\n\n");
+    page.push_str(&usage_block("INIT_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");
     page.push_str(
         "| `scope ...` | Directories to index, relative to the repository root; none means the \
@@ -300,10 +472,8 @@ pub fn cli_page(help: &str) -> String {
          [Agent hooks](../guides/agent-hooks.md) |\n",
     );
     page.push_str("| `--no-map` | Register the root without running the first map |\n\n");
-    page.push_str(
-        "### map\n\n`map` has no usage line of its own either; its spelling is in \
-         [Help text](#help-text).\n\n",
-    );
+    page.push_str("### map\n\n");
+    page.push_str(&usage_block("MAP_USAGE"));
     page.push_str("| Flag | Effect |\n| --- | --- |\n");
     page.push_str("| `scope ...` | Directories to index |\n");
     page.push_str("| `--refresh` | Accepted and ignored; every `map` is incremental |\n");
@@ -322,11 +492,21 @@ pub fn cli_page(help: &str) -> String {
          query failed (…)` and leaves the previous index in place.\n\n",
     );
     page.push_str("### clear\n\n");
+    page.push_str(&usage_block("CLEAR_ALL_USAGE"));
     page.push_str(&usage_block("CLEAR_OLDER_THAN_USAGE"));
     page.push_str(&usage_block("CLEAR_SESSION_USAGE"));
     page.push_str(
-        "`--older-than <days>` drops freshness rows older than N days; `--session \
-         <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage error.\n\n",
+        "`clear` takes exactly one form. `--all` removes the whole `cache.db` file and prints \
+         `cache cleared`. `--older-than <days>` drops freshness rows older than N days. \
+         `--session <id-or-prefix>` drops one session's rows, and an ambiguous prefix is a usage \
+         error. Bare `clear`, a positional argument and two forms are usage errors (exit 2), and \
+         no file is touched.\n\n",
+    );
+    page.push_str("### stats\n\n");
+    page.push_str(&usage_block("STATS_USAGE"));
+    page.push_str(
+        "`stats` prints the index and cache summary for the current repo. It takes no \
+         argument.\n\n",
     );
     page.push_str("### find\n\n");
     page.push_str(&usage_block("FIND_USAGE"));
@@ -335,10 +515,39 @@ pub fn cli_page(help: &str) -> String {
         "| `--resources` | Include resource keys in the match list; by default they are reduced \
          to a one-line trailer |\n\n",
     );
+    page.push_str(
+        "A hit whose source file is not valid UTF-8 keeps its row. The row shows the undecodable \
+         byte as U+FFFD.\n\n",
+    );
+    page.push_str("### at\n\n");
+    page.push_str(&usage_block("AT_USAGE"));
+    page.push_str(
+        "`at` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. It prints \
+         one row per declaration that holds the line, as `<file>:<startLine>-<endLine> <kind> \
+         <name>`, innermost first, and it exits 3 when no declaration holds the line. \
+         `--json` gives the same answer as one object; see [JSON output](json-output.md#at).\n\n",
+    );
+    page.push_str("### batch\n\n");
+    page.push_str(&usage_block("BATCH_USAGE"));
+    page.push_str(
+        "`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each \
+         stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or \
+         `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON \
+         record on stdout, in input order, written before the next line is read. The record \
+         holds the exit status, stdout and stderr of the single call with the same arguments, \
+         from the directory the batch started in. A batch reads the graph of each root once \
+         and builds each index once. A line that is not an array of strings, or that names \
+         another verb, gets a usage record and runs nothing. The batch exits 0 after its last \
+         line; see [JSON output](json-output.md#batch).\n\n",
+    );
     page.push_str("### refs, read, impact and tests\n\n");
     for constant in ["REFS_USAGE", "READ_USAGE", "IMPACT_USAGE", "TESTS_USAGE"] {
         page.push_str(&usage_block(constant));
     }
+    page.push_str(
+        "A `read` answer keeps its declaration span when the source file is not valid UTF-8, and \
+         an undecodable byte shows as U+FFFD.\n\n",
+    );
     page.push_str("| Flag | Verbs | Effect |\n| --- | --- | --- |\n");
     page.push_str(
         "| `--json` | all four | A versioned, machine-readable answer; see \
@@ -429,16 +638,20 @@ pub fn cli_page(help: &str) -> String {
     );
     page.push_str("### audit\n\n");
     page.push_str(&usage_block("AUDIT_USAGE"));
-    page.push_str(
-        "See [methodology](../benchmarks/methodology.md#resolver-precision). An `audit` \
-         argument error exits 1, not 2.\n\n",
-    );
+    page.push_str(&format!(
+        "See [methodology](../benchmarks/methodology.md#resolver-precision). {}\n\n",
+        own_refusal_line(&AUDIT_REFUSAL)
+    ));
     page.push_str("### hook\n\n");
     page.push_str(&usage_block("HOOK_USAGE"));
     page.push_str(
-        "`hook` always exits 0: the filters answer on stdout and a refusal is a filter result, \
-         not a failed run. See [Agent hooks](../guides/agent-hooks.md).\n\n",
+        "`hook` always exits 0 when it runs a filter: the filters answer on stdout and a refusal \
+         is a filter result, not a failed run. A usage error and an unknown-flag refusal exit 1 \
+         with the usage line on stderr. See [Agent hooks](../guides/agent-hooks.md).\n\n",
     );
+    page.push_str("### noop\n\n");
+    page.push_str(&usage_block("NOOP_USAGE"));
+    page.push_str("`noop` exits 0 and does nothing. It is the harness probe.\n\n");
     for constant in ["PARSE_USAGE", "SPANS_USAGE", "EXTRACT_DUMP_USAGE"] {
         let name = constant
             .trim_end_matches("_USAGE")
@@ -447,6 +660,43 @@ pub fn cli_page(help: &str) -> String {
         page.push_str(&format!("### {name}\n\n"));
         page.push_str(&usage_block(constant));
     }
+    page.push_str("### help\n\n");
+    page.push_str(&usage_block("HELP_USAGE"));
+    page.push_str(
+        "`help` declares no flag. It prints the [help text](#help-text) on stdout and exits 0, \
+         and `-h` and `--help` give that text in any position. Any other flag-shaped argument \
+         is refused with exit 2 on stdout, and the refusal prints this usage line.\n\n",
+    );
+
+    page.push_str("## Help and unknown flags\n\n");
+    page.push_str(
+        "Every verb answers `-h` and `--help` with its own usage on stdout, exit 0, before it \
+         reads any other argument, the repository or stdin. A usage request changes no state. \
+         When a verb prints several usage lines, `--help` prints all of them, one per line. \
+         `help` answers `-h` and `--help` with the top-level help text, not with its usage.\n\n",
+    );
+    page.push_str("```text\n");
+    page.push_str("$ devscout clear --help\n");
+    page.push_str(&format!(
+        "{}\n{}\n{}\n",
+        usage::CLEAR_ALL_USAGE,
+        usage::CLEAR_OLDER_THAN_USAGE,
+        usage::CLEAR_SESSION_USAGE
+    ));
+    page.push_str("```\n\n");
+    page.push_str(&format!(
+        "A flag-shaped argument that a verb does not declare is refused before the verb runs. \
+         The refusal names the token and then prints the verb's usage. {} {}\n\n",
+        scan_refusal_text(VERBS),
+        own_refusal_text(&AUDIT_REFUSAL)
+    ));
+    page.push_str("```text\n");
+    page.push_str("$ devscout find Record --json\n");
+    page.push_str(&format!(
+        "error: unrecognized argument '--json'\n{}\n",
+        usage::FIND_USAGE
+    ));
+    page.push_str("```\n\n");
 
     page.push_str("## Output formats\n\n");
     page.push_str(
@@ -461,7 +711,7 @@ pub fn cli_page(help: &str) -> String {
          **full** count before any row cap applies: `N inbound (showing M)` on `refs` and \
          `read`, `N files (showing M)` on `impact` and `tests`. A table that was truncated can \
          therefore never be mistaken for the whole answer. On `refs`/`read`, N counts the five \
-         reference kinds and the four TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`) \
+         reference kinds and the five TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`, `value-use`) \
          and excludes the `bus-hop` rows, which are possible routes rather than references; on \
          `impact`, N is the number of files the walk reached, whether or not the row cap printed \
          them; on `tests`, no row cap applies and the two numbers agree. A resolved answer that \
@@ -469,6 +719,12 @@ pub fn cli_page(help: &str) -> String {
          belongs to those four verbs and those two formats: `--json` carries the same numbers as \
          its own table fields instead, `find` has neither the line nor a JSON shape, and an \
          ambiguous, not-found or fallback answer states no count at all.\n\n",
+    );
+    page.push_str(
+        "JS/TS `refs` answers disclose `reference coverage: partial`. An empty resolved answer exits 3 \
+         and says `no indexed references; this does not mean the symbol is unused.`; a missing symbol keeps \
+         the separate not-found/fallback outcome. `read` qualifies its reference tables and retains its \
+         declaration success. See [nested declarations](typescript-modules.md#nested-declarations-and-bounded-references).\n\n",
     );
     page.push_str(
         "A text or `--compact` answer to `refs`, `read`, `tests` and `impact`, and a text answer \
@@ -499,6 +755,18 @@ pub fn cli_page(help: &str) -> String {
          [JSON output](json-output.md#outcome) describes.\n\n",
     );
 
+    page.push_str(
+        r#"For an unresolved C# named type, `read` and `refs` can add “outside this index” on stderr
+with one repository-relative source-use location. The type must have an exact, unambiguous
+ordinary named-type use in the same fresh graph; a generic method's bound type parameter is
+excluded. An explicitly qualified query needs that written qualification. `Type.Member` explains
+only the owner type, without asserting that the member exists. The explanation replaces nearest-name
+suggestions; otherwise existing advice remains. Stdout, JSON fields and exit 3 stay unchanged.
+This establishes no package, assembly or external declaration identity. Run `devscout map` after
+upgrading to refresh older indexes, which remain readable with their existing advice.
+
+"#,
+    );
     page.push_str("## read\n\n");
     page.push_str(
         "`devscout read <symbol>` returns the indexed declaration's start and end lines, the \
@@ -589,8 +857,9 @@ pub fn exit_codes_page() -> String {
         ));
     }
     page.push_str(
-        "\n`hook` is the one verb that always exits 0, and the plumbing verbs' usage paths exit 1 \
-         where a query verb's would exit 2.\n\n",
+        "\n`hook` exits 0 when it runs a filter, and exits 1 on a usage error or an unknown-flag \
+         refusal. The plumbing verbs' usage paths and refusals exit 1 where a query verb's would \
+         exit 2.\n\n",
     );
     page.push_str(
         "A status devscout does not choose — a panic, a signal, a failure before `main` — is \
@@ -615,14 +884,16 @@ pub fn storage_page() -> String {
     page.push_str(NOTICE);
     page.push_str("\n\n## Where it stores things\n\n");
     page.push_str(
-        "Inside a git repository, artifacts live under the git common directory, so they never \
-         show up as untracked files. The index belongs to one worktree at a time — the worktree \
-         that last ran `map` there, named by its Git administrative directory:\n\n",
+        "Inside a Git repository, each worktree keeps its own index under its canonical Git \
+         administrative directory. These files never show up as untracked source files. The main \
+         checkout uses `.git/scout/index/`; a linked checkout uses its own \
+         `<git-common-dir>/worktrees/<entry>/scout/index/`:\n\n",
     );
     page.push_str("```text\n");
     let mut listing: Vec<(String, String)> = Vec::new();
-    let common = format!("<git-common-dir>/{}/", layout::SCOUT_DIR);
+    let common = format!("<git-admin-dir>/{}/index/", layout::SCOUT_DIR);
     let graph_dir = format!("{common}{}/", layout::GRAPH_DIR);
+    let shared = format!("<git-common-dir>/{}/", layout::SCOUT_DIR);
     for (path, purpose) in [
         (
             format!("{common}{}", layout::MANIFEST_FILE),
@@ -640,6 +911,15 @@ pub fn storage_page() -> String {
         (
             format!("{common}{}", layout::MAP_LOCK_FILE),
             "the lock a `map` holds while it publishes",
+        ),
+        (
+            format!("{shared}{}/", layout::STATUS_INDEX_DIR),
+            "the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree \
+             keeps, `<worktree>.publish.<pid>.<n>` prepares publication, \
+             `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which \
+             `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a \
+             read of that worktree holds. A read also removes the files of a worktree that is gone. \
+             devscout remakes them, so you can delete them, but only while no devscout process runs",
         ),
         (
             format!("{graph_dir}{}", layout::GRAPH_FILE),
@@ -666,6 +946,11 @@ pub fn storage_page() -> String {
             "transport-input staleness sidecar (present only with a transport site)",
         ),
         (
+            format!("{graph_dir}{}", layout::TS_INPUTS_FILE),
+            "TypeScript configuration-input staleness sidecar (present only when TypeScript \
+             resolution read a configuration file)",
+        ),
+        (
             format!("{graph_dir}{}", layout::IMPORTED_EDGES_FILE),
             "the imported cross-repo edge set `import-edges` writes",
         ),
@@ -675,7 +960,7 @@ pub fn storage_page() -> String {
              run|import` has admitted one",
         ),
         (
-            format!("{common}{}/{}", layout::LOG_DIR, layout::QUERIES_LOG_FILE),
+            format!("{shared}{}/{}", layout::LOG_DIR, layout::QUERIES_LOG_FILE),
             "query-verb telemetry, one JSON line per answered invocation (opt-in; \
              SCOUT_TELEMETRY=1)",
         ),
@@ -745,27 +1030,85 @@ pub fn storage_page() -> String {
         layout::MANIFEST_FILE
     ));
 
+    page.push_str("## Source path identities\n\nA current manifest declares `path_encoding: \"unix-hex-v1\"`. UTF-8 source keys remain literal strings. Other Unix keys contain a leading NUL, `unix:` and lowercase hex for the complete repository-relative native path. Empty, absolute, dot, parent, NUL-containing and noncanonical representations are refused before opening. Configuration inputs remain validated UTF-8 paths. These stored keys are not public input syntax. See [Upgrading](../guides/upgrading.md#native-source-names) for full-scope rebuild and downgrade procedures, and [JSON output](json-output.md#source-paths-and-identifiers) for public rendering.\n\n");
+    page.push_str(
+        r#"Graph schema 6 appends an optional `external_type_uses` collection after existing fields.
+Each record carries `name`, optional source-written `qualified`, repository-relative `file` and
+positive `line`. It is explanatory metadata, separate from definitions and edges. Empty collections
+are omitted. Queries still read native-path schema 5 without this advice; map and export require
+the current schema. Invalid optional evidence supplies no hint while valid core query data stays
+readable. Public query JSON remains schema 2.
+
+C# fragment references append optional `typeParameter` after existing fields. `true` identifies a
+lexically bound type parameter, `false` positively identifies an ordinary named type, and omitted,
+null or invalid values are unknown. Only known ordinary uses can support outside-index advice.
+The changed source-content build identity rejects older fragment pairs even with unchanged source
+mtimes: a normal map re-extracts source and rebuilds the graph. A further map can reuse the new
+compatible fragments. Numeric fragment generation remains 65.
+
+"#,
+    );
+    page.push_str("## Fragment release generation and build identity\n\n");
+    page.push_str(
+        "After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. \
+         Feature changes take no new number. A build embeds a SHA256 identity over the complete \
+         `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, \
+         independent of Git, timestamps or checkout location. Source packages build without Git. \
+         Missing or unreadable required inputs fail the build.\n\n\
+         Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), \
+         the current `payload` form and the owning worktree. Reuse admits the entire pair and its \
+         matching entry keys before extraction planning. Missing, malformed, incompatible or \
+         disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. \
+         The next `map` extracts again and atomically replaces the same release-named files, \
+         including recovery from an interruption between their writes. No digest-named files \
+         accumulate. An identical build with unchanged input and configuration stays warm without \
+         extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.\n\n",
+    );
+
     page.push_str("## One owner per index\n\n");
     page.push_str(
-        "The paths above are shared by every linked worktree of a repository, but the index is \
-         not. A `map` records the worktree that produced it, and a query asked from any other \
-         worktree reports `unknown` with reason `other-worktree` rather than an answer labelled \
-         `fresh`. The reading worktree runs `map` once to take the index over. A `map` in one \
-         worktree also reuses no extracted fragment another worktree wrote: the fragment cache \
-         carries its owner too.\n\n",
+        "Mapping one worktree changes none of another worktree's indexed answers or line spans. \
+         Run `devscout map .` or the intended registered scopes separately in each worktree, \
+         including nested worktrees. Nested roots are excluded from the outer map. Fragment \
+         caches are reused only within their owning worktree; fragments are never shared across \
+         worktrees. A copied foreign-owner artifact remains uncertifiable.\n\n",
     );
     page.push_str(
-        "The freshness record is written by atomic rename and before that is preceded by an \
-         in-progress marker, so a query racing a `map` — or reading after a crash — sees the \
-         previous generation intact or a run in flight, never a half-written pair. A `map` holds \
-         the lock above for the whole run, so two maps of one repository serialize instead of \
-         interleaving. The record is local to the repository; nothing about it is transmitted \
-         anywhere.\n\n",
+        "A map holds its own worktree's publication lock for the whole run. Same-worktree maps \
+         serialize; maps in different live worktrees progress independently. The in-progress \
+         marker precedes input reads, and the certifying record is published last. A query \
+         racing a map or following an interrupted map never certifies an unfinished generation. \
+         Attachment publication uses the same local lock.\n\n",
+    );
+    page.push_str(
+        "A successful `git worktree remove` immediately removes that worktree's complete index \
+         with its administrative directory. After a checkout folder is deleted by hand, the next \
+         map in a surviving worktree sweeps its orphan index. Queries, hooks and exports do not \
+         perform that scan. Locked entries, unreadable or malformed metadata and busy indexes \
+         are retained; a later map can retry a busy index. Cleanup removes only the recognized \
+         index namespace, preserving Git metadata and other stores. Malformed metadata at the \
+         selected root refuses with `unreadable worktree metadata`.\n\n",
+    );
+    page.push_str(
+        "Upgrades do not adopt or delete the old common-directory index or a Git root's legacy \
+         `.scout/manifest.json`. A worktree without its new local index starts unmapped. Remap \
+         each worktree and regenerate or re-import its compiler facts and imported edges. Legacy \
+         bytes remain available for rollback; see [Upgrading](../guides/upgrading.md). Common \
+         telemetry and the private Git-status cache keep their existing locations, and hook \
+         SQLite stores remain per-root under `.scout`.\n\n",
+    );
+    page.push_str(
+        "In Git checkouts, map and find use the worktree-local manifest. When map detects \
+         `<root>/.scout/manifest.json` or `<git-common-dir>/scout/manifest.json`, it prints one \
+         notice listing the paths it found. Those retired files can retain settings excerpts \
+         from an older release. Delete the listed files to remove the stored excerpts. Outside \
+         Git, `<root>/.scout/manifest.json` is the active manifest and map refreshes its settings \
+         purposes.\n\n",
     );
     page.push_str(&format!(
         "Outside a git repository the same tree is written to `<root>/{}/` instead. `devscout \
          init` also adds that directory to the repository's local exclude file so the legacy \
-         location cannot be committed by accident.\n\n",
+         location is ignored when it is not already tracked.\n\n",
         layout::FALLBACK_DIR
     ));
     page.push_str(
@@ -800,6 +1143,34 @@ pub fn storage_page() -> String {
     ));
     page.push_str(
         "[Environment variables](environment.md) move the registry and the content database.\n\n",
+    );
+
+    page.push_str("## SQLite store admission and recovery\n\n");
+    page.push_str(
+        "Before opening `<root>/.scout/cache.db` or the resolved content database, devscout \
+         checks the owning Git worktree's index for the database and its `-wal` and `-shm` \
+         sidecars. A tracked path or tracked symlink component refuses that store before SQLite \
+         runs, including staged entries and files missing from disk. Symlink targets and linked \
+         worktrees use their own indexes. Ignoring an already tracked file does not untrack it.\n\n\
+         The content database normally lives at `$HOME/.claude/scout/content.db`. An absolute or \
+         relative `SCOUT_CONTENT_DB` may put it inside a repository; with `SCOUT_CONTENT_DB` unset \
+         and no [home folder](environment.md) it is `content.db` relative to the current directory. \
+         Those repository locations receive the same protection. An explicitly empty override \
+         keeps SQLite's temporary-database behavior. Untracked and ignored stores, and genuinely \
+         non-Git locations, keep their usual behavior. Git is required only for Git worktrees.\n\n\
+         `stats` and the age/session forms of `clear` return exit 1 with an actionable error on \
+         stdout. Hooks keep exit 0 and report refusal on stderr: a cache refusal leaves the tool \
+         result untouched; a content refusal skips cross-repository dedup only. If tracking \
+         cannot be established, `store tracking check failed` refuses the store too; check Git \
+         availability and repository metadata before retrying.\n\n\
+         Recovery is manual: stop processes using the store, remove the database and its named \
+         sidecars from the owning index (for example, `git rm --cached --ignore-unmatch -- \
+         .scout/cache.db .scout/cache.db-wal .scout/cache.db-shm`), then discard the untrusted \
+         copies and let devscout regenerate them. Use the resolved content database's paths for \
+         that store, and add an ignore rule to prevent tracking it again. Review and commit the \
+         index changes as appropriate. Devscout performs none of these recovery steps. Admission \
+         does not validate untracked bytes or defend against concurrent local path/index \
+         replacement.\n\n",
     );
 
     page.push_str("## Ordering\n\n");
@@ -844,12 +1215,14 @@ pub fn listed_artifact_names() -> Vec<String> {
         layout::INDEX_STATE_FILE.to_string(),
         layout::INDEX_DIGESTS_FILE.to_string(),
         layout::MAP_LOCK_FILE.to_string(),
+        layout::STATUS_INDEX_DIR.to_string(),
         layout::GRAPH_FILE.to_string(),
         layout::FRAGMENT_CACHE_FILE.to_string(),
         layout::FRAGMENT_INDEX_FILE.to_string(),
         layout::PROJECT_UNITS_FILE.to_string(),
         layout::RUST_CRATES_FILE.to_string(),
         layout::TRANSPORT_INPUTS_FILE.to_string(),
+        layout::TS_INPUTS_FILE.to_string(),
         layout::IMPORTED_EDGES_FILE.to_string(),
         layout::QUERIES_LOG_FILE.to_string(),
         layout::DEBUG_LOG_FILE.to_string(),
@@ -860,9 +1233,15 @@ pub fn listed_artifact_names() -> Vec<String> {
 /// reads back out of the page.
 pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("Commands", "COMMANDS_USAGE"),
+    ("init", "INIT_USAGE"),
+    ("map", "MAP_USAGE"),
+    ("clear", "CLEAR_ALL_USAGE"),
     ("clear", "CLEAR_OLDER_THAN_USAGE"),
     ("clear", "CLEAR_SESSION_USAGE"),
+    ("stats", "STATS_USAGE"),
     ("find", "FIND_USAGE"),
+    ("at", "AT_USAGE"),
+    ("batch", "BATCH_USAGE"),
     ("refs, read, impact and tests", "REFS_USAGE"),
     ("refs, read, impact and tests", "READ_USAGE"),
     ("refs, read, impact and tests", "IMPACT_USAGE"),
@@ -875,9 +1254,11 @@ pub const USAGE_SECTIONS: &[(&str, &str)] = &[
     ("export", "EXPORT_USAGE"),
     ("audit", "AUDIT_USAGE"),
     ("hook", "HOOK_USAGE"),
+    ("noop", "NOOP_USAGE"),
     ("parse", "PARSE_USAGE"),
     ("spans", "SPANS_USAGE"),
     ("extract-dump", "EXTRACT_DUMP_USAGE"),
+    ("help", "HELP_USAGE"),
 ];
 
 /// Fence markers inside a body a page embeds verbatim: one would close the

@@ -15,6 +15,11 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 | `freshness-latency.sh` | what a query pays for certifying a dirty index, against the previous release at the same state |
 | `hook-latency.sh` | first-read offer latency against an identical read with the offer suppressed |
 | `peers/code-review-graph/` | the peer arm's hash-pinned requirements and its guarded install |
+| `grid/` | the scripted peer grid: CLI and MCP arms, text and oracle grading, generated tables (`python3 -m grid`) |
+| `lanes/` | the agent-outcome lanes: admission, judge proof, seal, driver, coverage, blind judge, headline (`python3 -m lanes`) |
+| `card/` | per-release progress cards, generated from `docs/benchmarks/progress/<version>.json` (`python3 -m card`) |
+| `results/<round>/` | a round's machine-read files: registration, oracle sets, grid, lane records, verdicts, headline |
+| `truth/agent-outcome/` | the sealed agent-outcome tickets, truth, prompts and preregistration |
 
 ## Corpora
 
@@ -22,6 +27,8 @@ here is wired into `cargo test`; it is run by hand, against a corpus pinned by S
 TypeScript corpus (nx at tag 22.5.4) are registered with a SHA; a corpus with status
 `proposed` carries no SHA and no published number until the first run that measures against it
 records one.
+Agent-outcome ticket bases are commits of a registered corpus's own history and are pinned in
+their sealed manifest (`truth/agent-outcome/`), not here.
 
 ## Running a comparison
 
@@ -88,6 +95,18 @@ first 1,000 `.ts` files dirty at map time and 100 of them edited again afterward
 prints both arms' p95 for both states, the deltas, the dirty state's `freshness` object and the
 candidate byte total, and exits non-zero when a delta exceeds its budget or the dirty state does
 not answer `stale`.
+
+```sh
+sh bench/freshness-latency.sh --stale-index bench/clones/typescript [baseline-binary]
+```
+
+With `--stale-index`, the script measures a tree whose Git index is stale for every tracked file.
+It maps each arm and measures the branch's median query time with a refreshed index. Then it
+gives every tracked file a new modification time with the same bytes, and no Git command runs.
+It times the first query alone and takes the median of the 50 queries after it, in both arms. The
+baseline arm builds tag `v0.10.0` when no binary is given. The script exits non-zero when the
+branch's stale median is more than 1.25 times its refreshed median, when the stale state does not
+answer `fresh`, or when a run fails.
 
 ## Read-hook offer latency
 
@@ -181,6 +200,15 @@ by naming its directory: `--commit <commit>:fixtures/rust-targets` exports only 
 and rust-analyzer, `cargo test -- --list` and devscout all run on it as a root of its own. See
 [`docs/benchmarks/methodology.md`](../docs/benchmarks/methodology.md#rust-edges) for the
 universe, the site classes and the thresholds.
+
+## Harness tests
+
+The Python harnesses are standard library only and are tested on recorded and synthetic inputs,
+with no live peer and no model session:
+
+```sh
+python3 -m unittest discover -s bench -t bench -v
+```
 
 ## Rules the harness holds to
 

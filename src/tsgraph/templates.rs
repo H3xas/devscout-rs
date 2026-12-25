@@ -24,6 +24,7 @@ use super::{dir_of, join_rel, ts_def_id};
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TemplateUnsupported {
     /// The file the site is in: the template, or the component's own file.
+    #[serde(deserialize_with = "crate::repo_path::deserialize_key")]
     pub file: String,
     /// The 1-based line of the site.
     pub line: usize,
@@ -108,7 +109,7 @@ impl Join {
         let Some(url) = &component.template_url else {
             return;
         };
-        let target = join_rel(dir_of(file), &url.spec)
+        let target = join_rel(&dir_of(file), &url.spec)
             .and_then(|rel| templates.get_key_value(rel.as_str()).map(|(r, f)| (*r, *f)));
         match target {
             Some((rel, html)) => {

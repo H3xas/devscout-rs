@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {"id":"collect-then-bind","positiveCases":["let-forward-self","reference-forward"],"test":"angular_scope_ac_4_let_forward_self_and_explicit_receiver"},
+    {"id":"view-boundaries","positiveCases":["reference-template","ordinary-elements"],"test":"angular_scope_ac_4_reference_views_and_first_declaration"},
+    {"id":"first-declaration","positiveCases":["first-declaration","nearest-later"],"test":"angular_scope_ac_4_declaration_identity_and_first_definition"},
+    {"id":"loop-declarations","positiveCases":["loop-context"],"test":"angular_scope_ac_2_loop_expression_views_and_context"},
+    {"id":"loop-expression-views","positiveCases":["loop-context"],"test":"angular_scope_ac_2_loop_expression_views_and_context"},
+    {"id":"conditional-branches","positiveCases":["conditional-siblings"],"test":"angular_scope_ac_3_conditional_branch_isolation"},
+    {"id":"let-initializer","positiveCases":["let-forward-self","nearest-later"],"test":"angular_scope_ac_4_let_forward_self_and_explicit_receiver"},
+    {"id":"reference-host-view","positiveCases":["reference-template"],"test":"angular_scope_ac_4_reference_views_and_first_declaration"},
+    {"id":"explicit-this-let","positiveCases":["let-forward-self","reference-forward"],"test":"angular_scope_ac_4_let_forward_self_and_explicit_receiver"},
+    {"id":"non-declaring-containers","positiveCases":["switch-siblings","defer-siblings","content-fallback"],"test":"angular_scope_ac_5_non_declaring_containers"}
+  ]
+}

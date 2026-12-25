@@ -19,13 +19,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
-use crate::layout::{MANIFEST_FILE, SCOUT_DIR};
-use crate::repo::{entry_for, git_common_dir, scout_dir, RegistryEntry, RegistryError};
+use crate::layout::MANIFEST_FILE;
+use crate::repo::{entry_for, scout_dir, RegistryEntry, RegistryError};
 
 // ---------------------------------------------------------------------------
 // Ordered JSON value -- the manifest's actual "schema" (i.e. none). Numbers
@@ -222,18 +221,11 @@ impl Serialize for Value {
 // Manifest path resolution.
 // ---------------------------------------------------------------------------
 
-// The shared, git-common-dir-keyed manifest location when `root` is inside a git
-// repo (worktree-shared: every linked worktree of one repo resolves to the same
-// path), else `legacy_manifest_path(root)`. Kept private deliberately.
-fn manifest_path(root: &Path) -> PathBuf {
-    match git_common_dir(root) {
-        Some(common) => common.join(SCOUT_DIR).join(MANIFEST_FILE),
-        None => legacy_manifest_path(root),
-    }
+fn manifest_path(root: &Path) -> io::Result<PathBuf> {
+    Ok(crate::index_store::directory(root)?.join(MANIFEST_FILE))
 }
 
-/// `<root>/.scout/manifest.json`, still consulted on read so pre-existing
-/// enriched manifests are not orphaned by the shared-path move.
+/// The manifest path of a regular non-Git initialized root.
 pub fn legacy_manifest_path(root: &Path) -> PathBuf {
     scout_dir(root).join(MANIFEST_FILE)
 }
@@ -296,55 +288,91 @@ fn read_json_value(path: &Path) -> Result<Value, ManifestError> {
     })
 }
 
-/// Parses the shared-path manifest if present; else falls back to the legacy
-/// `<root>/.scout/manifest.json` if THAT is present; else `Ok(None)`. A read has
-/// no side effects (no migrate/copy/delete). Returns `Err` on a corrupt file.
+mod paths;
+pub use paths::{has_current_paths, PATH_ENCODING};
+pub(crate) use paths::{notice_retired_manifests, read_manifest_for_map};
+
+pub(crate) const SETTINGS_PURPOSE: &str = "Application settings";
+const GENERATED_SOURCE: &str = "heuristic";
+
+pub(crate) fn normalize_settings_entry(path: &str, entry: &mut Value) {
+    if !crate::repo_path::is_manifest_settings_file(path) {
+        return;
+    }
+    let Value::Object(fields) = entry else {
+        *entry = Value::object(vec![
+            ("purpose", Value::string(SETTINGS_PURPOSE)),
+            ("source", Value::string(GENERATED_SOURCE)),
+        ]);
+        return;
+    };
+    for (name, text) in [("purpose", SETTINGS_PURPOSE), ("source", GENERATED_SOURCE)] {
+        let mut present = false;
+        for (_, value) in fields.iter_mut().filter(|(field, _)| field == name) {
+            *value = Value::string(text);
+            present = true;
+        }
+        if !present {
+            fields.push((name.to_string(), Value::string(text)));
+        }
+    }
+}
+
+fn effective_purpose<'a>(path: &str, entry: &'a Value) -> (Option<&'a str>, &'a str) {
+    if crate::repo_path::is_manifest_settings_file(path) {
+        return (Some(SETTINGS_PURPOSE), GENERATED_SOURCE);
+    }
+    let purpose = entry.get("purpose").and_then(Value::as_str);
+    let source = entry
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or(GENERATED_SOURCE);
+    (purpose, source)
+}
+
+/// Reads the selected manifest. Absence means unmapped.
 pub fn read_manifest(root: &Path) -> Result<Option<Value>, ManifestError> {
-    let path = manifest_path(root);
-    if path.exists() {
-        return read_json_value(&path).map(Some);
+    let path = manifest_path(root).map_err(|e| ManifestError::Io {
+        path: root.to_path_buf(),
+        detail: e.to_string(),
+    })?;
+    read_manifest_at(&path)
+}
+
+fn read_manifest_at(path: &Path) -> Result<Option<Value>, ManifestError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => read_json_value(path).map(Some),
+        Ok(_) => Err(ManifestError::Io {
+            path: path.to_path_buf(),
+            detail: "expected a regular manifest file".into(),
+        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(ManifestError::Io {
+            path: path.to_path_buf(),
+            detail: e.to_string(),
+        }),
     }
-    let legacy = legacy_manifest_path(root);
-    if legacy.exists() {
-        return read_json_value(&legacy).map(Some);
-    }
-    Ok(None)
 }
 
 /// Creates the manifest's parent directory, then writes `value` as 2-space
-/// pretty-printed JSON (`serde_json::to_string_pretty`). The write is atomic:
-/// tmp-file + rename, so a reader racing a writer never observes a half-written
-/// `manifest.json`.
+/// pretty-printed JSON (`serde_json::to_string_pretty`). The write goes through
+/// the crate's exclusive writer, so a reader racing a writer never observes a
+/// half-written `manifest.json`.
 pub fn write_manifest(root: &Path, value: &Value) -> io::Result<()> {
-    let path = manifest_path(root);
+    let json = manifest_json(value)?;
+    write_manifest_json(root, &json)
+}
+
+pub(crate) fn manifest_json(value: &Value) -> io::Result<String> {
+    serde_json::to_string_pretty(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+pub(crate) fn write_manifest_json(root: &Path, json: &str) -> io::Result<()> {
+    let path = manifest_path(root)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let json = serde_json::to_string_pretty(value)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_name = format!(
-        "{}.tmp.{}.{suffix}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(MANIFEST_FILE),
-        std::process::id(),
-    );
-    let tmp_path = path.with_file_name(tmp_name);
-
-    if let Err(e) = fs::write(&tmp_path, json.as_bytes()) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp_path, &path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-    Ok(())
+    crate::atomic_file::replace(&path, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -378,6 +406,8 @@ pub enum FindError {
     /// produces, collapses to this same error rather than being silently scored
     /// as zero entries.
     EntriesNotObject,
+    /// The source identities require a rebuild or have invalid encodings.
+    InvalidPathEncoding,
 }
 
 impl From<ManifestError> for FindError {
@@ -389,6 +419,10 @@ impl From<ManifestError> for FindError {
 impl fmt::Display for FindError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            FindError::InvalidPathEncoding => write!(
+                f,
+                "invalid repository-relative path encoding; rebuild the index"
+            ),
             FindError::Manifest(e) => write!(f, "{e}"),
             FindError::EntriesNotObject => write!(f, "manifest has no \"entries\" object"),
         }
@@ -483,21 +517,25 @@ pub fn find_in_manifest_detailed(
         .and_then(Value::as_object)
         .ok_or(FindError::EntriesNotObject)?;
 
+    if !has_current_paths(&manifest) {
+        return Err(FindError::InvalidPathEncoding);
+    }
+
     let scored: Vec<Scored> = entries
         .iter()
         .map(|(path, e)| {
-            let purpose = e.get("purpose").and_then(Value::as_str).map(String::from);
-            let source = e
-                .get("source")
-                .and_then(Value::as_str)
-                .map(String::from)
-                .unwrap_or_else(|| "heuristic".to_string());
-            let hay = format!("{path} {}", purpose.as_deref().unwrap_or("")).to_lowercase();
+            let (purpose, source) = effective_purpose(path, e);
+            let hay = format!(
+                "{} {}",
+                crate::repo_path::human_path(path),
+                purpose.unwrap_or("")
+            )
+            .to_lowercase();
             let hits = tokens.iter().filter(|t| hay.contains(t.as_str())).count();
             Scored {
                 path: path.clone(),
-                purpose,
-                source,
+                purpose: purpose.map(String::from),
+                source: source.to_string(),
                 hits,
                 inbound: inbound.get(path).copied().unwrap_or(0),
             }
@@ -537,7 +575,7 @@ pub fn find_in_manifest_detailed(
 pub fn git_head(root: &Path) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
-        .arg(root)
+        .arg(crate::repo::git_path(root).as_os_str())
         .args(["rev-parse", "HEAD"])
         .output()
         .ok()?;
@@ -581,499 +619,10 @@ pub fn scope_for(
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::env;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Mutex;
+mod atomic_write_tests;
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    // Serializes this module's own SCOUT_REGISTRY-mutating tests against each
-    // other (process-global env var, tests run as threads within one binary).
-    // repo.rs's own #[cfg(test)] unit tests never touch this var, so no
-    // cross-binary race exists -- this lock only needs to cover this module's
-    // own tests.
-    static REGISTRY_ENV_LOCK: Mutex<()> = Mutex::new(());
+#[cfg(test)]
+mod test_support;
 
-    fn unique_temp_dir(prefix: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = env::temp_dir().join(format!(
-            "scout-manifest-rs-{prefix}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
-
-    // -- Value ser/de --------------------------------------------------
-
-    #[test]
-    fn value_round_trips_object_array_scalars_preserving_key_order() {
-        let text = r#"{"z": 1, "a": [1, -2, "s", true, false, null], "m": {"k1": 1, "k0": 2}}"#;
-        let v: Value = serde_json::from_str(text).unwrap();
-        match &v {
-            Value::Object(fields) => {
-                assert_eq!(fields[0].0, "z");
-                assert_eq!(fields[1].0, "a");
-                assert_eq!(fields[2].0, "m");
-            }
-            other => panic!("expected object, got {other:?}"),
-        }
-        // Nested object key order preserved too (not re-sorted "k0","k1").
-        let m = v.get("m").unwrap().as_object().unwrap();
-        assert_eq!(m[0].0, "k1");
-        assert_eq!(m[1].0, "k0");
-    }
-
-    #[test]
-    fn value_pretty_print_matches_json_stringify_indent_two_shape() {
-        let v = Value::object(vec![
-            ("a", Value::number(1)),
-            ("b", Value::array(vec![Value::string("x")])),
-        ]);
-        let out = serde_json::to_string_pretty(&v).unwrap();
-        assert_eq!(out, "{\n  \"a\": 1,\n  \"b\": [\n    \"x\"\n  ]\n}");
-    }
-
-    #[test]
-    fn value_empty_object_and_array_have_no_interior_whitespace() {
-        assert_eq!(
-            serde_json::to_string_pretty(&Value::object(vec![])).unwrap(),
-            "{}"
-        );
-        assert_eq!(
-            serde_json::to_string_pretty(&Value::array(vec![])).unwrap(),
-            "[]"
-        );
-    }
-
-    #[test]
-    fn value_unicode_round_trips_unescaped() {
-        let v: Value = serde_json::from_str(r#""café 😀""#).unwrap();
-        assert_eq!(v, Value::string("café 😀"));
-        // Ordinary non-ASCII text is not escaped.
-        assert_eq!(serde_json::to_string_pretty(&v).unwrap(), "\"café 😀\"");
-    }
-
-    // -- manifest_path / legacy_manifest_path ---------------------------
-
-    #[test]
-    fn a_non_git_root_uses_the_legacy_scout_path() {
-        let root = unique_temp_dir("plain");
-        assert_eq!(manifest_path(&root), legacy_manifest_path(&root));
-        assert_eq!(
-            legacy_manifest_path(&root),
-            root.join(".scout").join("manifest.json")
-        );
-    }
-
-    // -- read_manifest / write_manifest ---------------------------------
-
-    #[test]
-    fn read_manifest_is_none_when_nothing_exists() {
-        let root = unique_temp_dir("missing");
-        assert!(read_manifest(&root).unwrap().is_none());
-    }
-
-    #[test]
-    fn read_manifest_errs_on_corrupt_json() {
-        let root = unique_temp_dir("corrupt");
-        fs::create_dir_all(root.join(".scout")).unwrap();
-        fs::write(root.join(".scout").join("manifest.json"), "{not valid json").unwrap();
-        assert!(matches!(
-            read_manifest(&root),
-            Err(ManifestError::InvalidJson { .. })
-        ));
-    }
-
-    #[test]
-    fn write_then_read_round_trips_on_a_plain_root() {
-        let root = unique_temp_dir("roundtrip");
-        let obj = Value::object(vec![
-            ("built_at_head", Value::string("abc")),
-            ("scoped_dirs", Value::array(vec![Value::string("src")])),
-            (
-                "entries",
-                Value::object(vec![(
-                    "src/a.ts",
-                    Value::object(vec![
-                        ("purpose", Value::string("does A")),
-                        ("mtime", Value::number(1)),
-                    ]),
-                )]),
-            ),
-        ]);
-        write_manifest(&root, &obj).unwrap();
-        assert_eq!(read_manifest(&root).unwrap(), Some(obj));
-    }
-
-    #[test]
-    fn write_manifest_leaves_no_tmp_file_behind() {
-        let root = unique_temp_dir("notmp");
-        write_manifest(&root, &Value::object(vec![])).unwrap();
-        let dir = legacy_manifest_path(&root).parent().unwrap().to_path_buf();
-        let stray: Vec<_> = fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
-            .collect();
-        assert!(stray.is_empty(), "stray tmp files: {stray:?}");
-    }
-
-    // -- find_in_manifest -------------------------------------------------
-
-    fn sample_manifest() -> Value {
-        Value::object(vec![
-            ("built_at_head", Value::string("h")),
-            ("scoped_dirs", Value::array(vec![])),
-            (
-                "entries",
-                Value::object(vec![
-                    (
-                        "src/GroupRepository.cs",
-                        Value::object(vec![
-                            ("purpose", Value::string("Mongo CRUD for groups")),
-                            ("mtime", Value::number(1)),
-                        ]),
-                    ),
-                    (
-                        "src/Other.cs",
-                        Value::object(vec![
-                            ("purpose", Value::string("unrelated")),
-                            ("mtime", Value::number(1)),
-                        ]),
-                    ),
-                ]),
-            ),
-        ])
-    }
-
-    #[test]
-    fn find_matches_path_or_purpose_case_insensitively() {
-        let root = unique_temp_dir("find-case");
-        write_manifest(&root, &sample_manifest()).unwrap();
-        let hits = find_in_manifest(&root, "group").unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].path, "src/GroupRepository.cs");
-        assert_eq!(find_in_manifest(&root, "MONGO").unwrap().len(), 1);
-    }
-
-    #[test]
-    fn find_returns_empty_for_zero_hits_and_missing_manifest() {
-        let root = unique_temp_dir("find-zero");
-        write_manifest(&root, &sample_manifest()).unwrap();
-        assert!(find_in_manifest(&root, "nonexistentzzz")
-            .unwrap()
-            .is_empty());
-        let missing_root = unique_temp_dir("find-missing");
-        assert!(find_in_manifest(&missing_root, "anything")
-            .unwrap()
-            .is_empty());
-    }
-
-    #[test]
-    fn find_defaults_missing_source_to_heuristic() {
-        let root = unique_temp_dir("find-source");
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![(
-                "a.ts",
-                Value::object(vec![("purpose", Value::string("does A"))]),
-            )]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        let hits = find_in_manifest(&root, "does").unwrap();
-        assert_eq!(hits[0].source, "heuristic");
-    }
-
-    #[test]
-    fn find_errs_when_entries_is_missing() {
-        let root = unique_temp_dir("find-no-entries");
-        write_manifest(&root, &Value::object(vec![("built_at_head", Value::Null)])).unwrap();
-        assert!(matches!(
-            find_in_manifest(&root, "x"),
-            Err(FindError::EntriesNotObject)
-        ));
-    }
-
-    #[test]
-    fn find_or_pool_sorts_by_hits_descending_stably_on_ties() {
-        // Three entries with 0, 1, and 2 of the two tokens hitting; two
-        // entries tie at 1 hit each -- their relative order must be
-        // preserved from manifest key order (insertion order).
-        let root = unique_temp_dir("find-tie");
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "first.ts",
-                    Value::object(vec![("purpose", Value::string("alpha only"))]),
-                ),
-                (
-                    "second.ts",
-                    Value::object(vec![("purpose", Value::string("alpha beta"))]),
-                ),
-                (
-                    "third.ts",
-                    Value::object(vec![("purpose", Value::string("beta only"))]),
-                ),
-                (
-                    "fourth.ts",
-                    Value::object(vec![("purpose", Value::string("neither"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        let hits = find_in_manifest(&root, "alpha beta").unwrap();
-        // full match (both tokens) wins outright: only "second.ts" hits both.
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].path, "second.ts");
-
-        // Force the OR-pool path: a token that ONLY "second.ts" and
-        // "third.ts" partially match (one hit each), no entry hits both.
-        let hits2 = find_in_manifest(&root, "beta zzz").unwrap();
-        // "second.ts" (beta) and "third.ts" (beta) tie at 1 hit; manifest
-        // order is second.ts then third.ts -- stable sort must keep it.
-        let paths: Vec<&str> = hits2.iter().map(|h| h.path.as_str()).collect();
-        assert_eq!(paths, vec!["second.ts", "third.ts"]);
-    }
-
-    fn find_ranked(root: &Path, query: &str, inbound: &[(&str, usize)]) -> Vec<String> {
-        let map: HashMap<String, usize> =
-            inbound.iter().map(|(p, n)| (p.to_string(), *n)).collect();
-        find_in_manifest_detailed(root, query, &map)
-            .unwrap()
-            .hits
-            .into_iter()
-            .map(|h| h.path)
-            .collect()
-    }
-
-    #[test]
-    fn find_and_pool_ranks_by_inbound_count_on_the_constant_token_key() {
-        // Both entries match BOTH tokens of the query -- the AND pool's primary
-        // key is constant by construction -- so the inbound tie-break does all
-        // the work: the widely referenced file outranks the island despite its
-        // later manifest position.
-        let root = unique_temp_dir("find-and-inbound");
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/Island.cs",
-                    Value::object(vec![("purpose", Value::string("widget ledger store"))]),
-                ),
-                (
-                    "src/Hub.cs",
-                    Value::object(vec![("purpose", Value::string("widget ledger hub"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        let paths = find_ranked(&root, "widget ledger", &[("src/Hub.cs", 7)]);
-        assert_eq!(paths, vec!["src/Hub.cs", "src/Island.cs"]);
-
-        // The ranking reads the map, not the manifest: flipping which file
-        // carries the references flips the order.
-        let flipped = find_ranked(&root, "widget ledger", &[("src/Island.cs", 3)]);
-        assert_eq!(flipped, vec!["src/Island.cs", "src/Hub.cs"]);
-    }
-
-    #[test]
-    fn find_or_pool_ranks_tokens_matched_before_inbound_count() {
-        // OR pool: a three-token query no entry matches completely.
-        // "rich.cs" matched TWO tokens but carries zero references;
-        // "hub.cs" matched one token but is referenced 99 times. Tokens are
-        // the primary key, so the extra text match wins and popularity cannot
-        // buy the weaker text match the top row.
-        let root = unique_temp_dir("find-or-tokens-first");
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/hub.cs",
-                    Value::object(vec![("purpose", Value::string("alpha only"))]),
-                ),
-                (
-                    "src/rich.cs",
-                    Value::object(vec![("purpose", Value::string("alpha beta"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        let r = find_in_manifest_detailed(
-            &root,
-            "alpha beta zeta",
-            &[("src/hub.cs".to_string(), 99)].into_iter().collect(),
-        )
-        .unwrap();
-        assert!(
-            r.fallback,
-            "no entry matches every token: the OR pool answers"
-        );
-        let paths: Vec<&str> = r.hits.iter().map(|h| h.path.as_str()).collect();
-        assert_eq!(paths, vec!["src/rich.cs", "src/hub.cs"], "tokens primary");
-
-        // Same pool, equal hit counts: NOW inbound decides.
-        let m2 = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/plain.cs",
-                    Value::object(vec![("purpose", Value::string("alpha here"))]),
-                ),
-                (
-                    "src/popular.cs",
-                    Value::object(vec![("purpose", Value::string("alpha too"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m2).unwrap();
-        let paths2 = find_ranked(
-            &root,
-            "alpha zeta",
-            &[("src/popular.cs", 9), ("src/plain.cs", 1)],
-        );
-        assert_eq!(paths2, vec!["src/popular.cs", "src/plain.cs"]);
-    }
-
-    #[test]
-    fn find_full_tie_keeps_manifest_order() {
-        // Every key equal -- tokens AND a populated inbound map reading the
-        // same count everywhere -- so the comparator returns Equal throughout
-        // and stability must hand back exactly the manifest's on-disk order.
-        let root = unique_temp_dir("find-full-tie");
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/first.cs",
-                    Value::object(vec![("purpose", Value::string("twin widget"))]),
-                ),
-                (
-                    "src/second.cs",
-                    Value::object(vec![("purpose", Value::string("twin widget"))]),
-                ),
-                (
-                    "src/third.cs",
-                    Value::object(vec![("purpose", Value::string("twin widget"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        let tied = [
-            ("src/first.cs", 4usize),
-            ("src/second.cs", 4),
-            ("src/third.cs", 4),
-        ];
-        let paths = find_ranked(&root, "twin widget", &tied);
-        assert_eq!(paths, vec!["src/first.cs", "src/second.cs", "src/third.cs"]);
-    }
-
-    #[test]
-    fn find_with_an_empty_map_returns_todays_order() {
-        // No graph, no ranking: the AND pool keeps manifest iteration order,
-        // and the OR pool still sorts by hits alone with manifest-order ties --
-        // byte for byte what `find_in_manifest` answered before the map
-        // existed.
-        let root = unique_temp_dir("find-empty-map");
-
-        // AND pool: both full matches sit on equal keys (every count reads 0),
-        // so stability hands back manifest order -- "second" stays ahead of
-        // "first", as on disk.
-        let m = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/second.cs",
-                    Value::object(vec![("purpose", Value::string("alpha beta"))]),
-                ),
-                (
-                    "src/first.cs",
-                    Value::object(vec![("purpose", Value::string("beta alpha"))]),
-                ),
-                (
-                    "src/partial.cs",
-                    Value::object(vec![("purpose", Value::string("alpha only"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m).unwrap();
-        assert_eq!(
-            find_ranked(&root, "alpha beta", &[]),
-            vec!["src/second.cs", "src/first.cs"]
-        );
-
-        // OR pool: no entry matches every token of the three-token query.
-        // Hits primary: the two-hit entry leads; the one-hit ties keep
-        // manifest order behind it; the zero-hit entry stays out. Paths carry
-        // no token substrings -- the haystack includes the path, and this
-        // test wants the PURPOSE text deciding every hit count.
-        let m2 = Value::object(vec![(
-            "entries",
-            Value::object(vec![
-                (
-                    "src/a.cs",
-                    Value::object(vec![("purpose", Value::string("alpha four"))]),
-                ),
-                (
-                    "src/b.cs",
-                    Value::object(vec![("purpose", Value::string("beta five"))]),
-                ),
-                (
-                    "src/c.cs",
-                    Value::object(vec![("purpose", Value::string("alpha beta six"))]),
-                ),
-                (
-                    "src/d.cs",
-                    Value::object(vec![("purpose", Value::string("seven"))]),
-                ),
-            ]),
-        )]);
-        write_manifest(&root, &m2).unwrap();
-        assert_eq!(
-            find_ranked(&root, "alpha beta gamma", &[]),
-            vec!["src/c.cs", "src/a.cs", "src/b.cs"]
-        );
-    }
-
-    // -- git_head -----------------------------------------------------
-
-    #[test]
-    fn git_head_is_none_outside_a_repo() {
-        let root = unique_temp_dir("nogit-head");
-        assert_eq!(git_head(&root), None);
-    }
-
-    // -- scope_for ------------------------------------------------------
-
-    #[test]
-    fn scope_for_prefers_explicit_dirs_then_registry_then_dot() {
-        let _guard = REGISTRY_ENV_LOCK.lock().unwrap();
-        let scoped = unique_temp_dir("scope-scoped");
-        let unscoped = unique_temp_dir("scope-unscoped");
-        let reg_dir = unique_temp_dir("scope-reg");
-        let reg_path = reg_dir.join("repos.json");
-        fs::write(
-            &reg_path,
-            format!(
-                r#"{{"roots": [{{"root": "{}", "kind": "git", "scope": ["src", "app"]}}]}}"#,
-                scoped.display()
-            ),
-        )
-        .unwrap();
-
-        env::set_var("SCOUT_REGISTRY", &reg_path);
-        let result = (|| {
-            assert_eq!(
-                scope_for(&scoped, None).unwrap(),
-                vec!["src".to_string(), "app".to_string()]
-            );
-            assert_eq!(scope_for(&unscoped, None).unwrap(), vec![".".to_string()]);
-            let explicit = vec!["a".to_string(), "b".to_string()];
-            assert_eq!(scope_for(&scoped, Some(&explicit)).unwrap(), explicit);
-        })();
-        env::remove_var("SCOUT_REGISTRY");
-        result
-    }
-}
+#[cfg(test)]
+mod tests;

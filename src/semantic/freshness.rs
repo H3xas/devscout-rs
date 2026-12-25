@@ -174,20 +174,11 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn scratch_repo(label: &str) -> std::path::PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-semantic-freshness-{label}-{}-{n}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+    fn scratch_repo(label: &str) -> crate::test_process::TestPath {
+        let dir = crate::test_process::fresh_dir(&format!("scout-semantic-freshness-{label}"));
         let run = |args: &[&str]| {
-            let status = Command::new("git")
+            let status = crate::test_process::git_command()
                 .args(args)
                 .current_dir(&dir)
                 .status()
@@ -207,70 +198,124 @@ mod tests {
         manifest::git_head(dir).expect("head available")
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn attribute_inputs_ac_3_compiler_fact_freshness_agrees() {
+        crate::test_process::run_test(None, || {
+            use std::fs;
+            use std::time::{Duration, SystemTime};
+            let root = scratch_repo("attribute-freshness");
+            fs::write(root.join("a.txt"), b"a\r\nb\r\n").unwrap();
+            let run = |args: &[&str]| {
+                let output = crate::test_process::git_command()
+                    .args(args)
+                    .current_dir(&root)
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{output:?}");
+            };
+            run(&["config", "core.autocrlf", "false"]);
+            run(&["add", "a.txt"]);
+            run(&["commit", "-q", "-m", "line endings"]);
+            for path in ["a.txt", ".git/config"] {
+                fs::File::options()
+                    .write(true)
+                    .open(root.join(path))
+                    .unwrap()
+                    .set_modified(SystemTime::now() - Duration::from_secs(30))
+                    .unwrap();
+            }
+            fs::create_dir(root.join(".git/scout")).unwrap();
+            let head = head_of(&root);
+            assert_eq!(evaluate(&root, Some(&head), false, &[]), Freshness::Fresh);
+            fs::write(root.join(".git/info/attributes"), b"* text\n").unwrap();
+            let private = evaluate(&root, Some(&head), false, &[]);
+            fs::rename(root.join(".git/scout"), root.join(".git/scout-held")).unwrap();
+            let shared = evaluate(&root, Some(&head), false, &[]);
+            assert_eq!(private, shared);
+            assert_eq!(
+                private,
+                Freshness::Stale {
+                    reason: "working-tree-dirty".into()
+                }
+            );
+        })
+    }
+
     #[test]
     fn dirty_at_admission_is_stale_regardless_of_the_current_tree() {
-        let dir = scratch_repo("dirty-admission");
-        let head = head_of(&dir);
-        assert_eq!(
-            evaluate(&dir, Some(&head), true, &[]),
-            Freshness::Stale {
-                reason: "source-snapshot-dirty-at-admission".to_string()
-            }
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("dirty-admission");
+            let head = head_of(&dir);
+            assert_eq!(
+                evaluate(&dir, Some(&head), true, &[]),
+                Freshness::Stale {
+                    reason: "source-snapshot-dirty-at-admission".to_string()
+                }
+            );
+        })
     }
 
     #[test]
     fn a_missing_head_sha_is_stale() {
-        let dir = scratch_repo("missing-head");
-        assert_eq!(
-            evaluate(&dir, None, false, &[]),
-            Freshness::Stale {
-                reason: "source-snapshot-missing".to_string()
-            }
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("missing-head");
+            assert_eq!(
+                evaluate(&dir, None, false, &[]),
+                Freshness::Stale {
+                    reason: "source-snapshot-missing".to_string()
+                }
+            );
+        })
     }
 
     #[test]
     fn a_matching_clean_head_is_fresh() {
-        let dir = scratch_repo("matching-head");
-        let head = head_of(&dir);
-        assert_eq!(evaluate(&dir, Some(&head), false, &[]), Freshness::Fresh);
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("matching-head");
+            let head = head_of(&dir);
+            assert_eq!(evaluate(&dir, Some(&head), false, &[]), Freshness::Fresh);
+        })
     }
 
     #[test]
     fn a_moved_head_is_stale_even_with_the_consuming_file_untouched() {
-        let dir = scratch_repo("moved-head");
-        let admitted_head = head_of(&dir);
-        std::fs::write(dir.join("b.txt"), "b").unwrap();
-        Command::new("git")
-            .args(["add", "."])
-            .current_dir(&dir)
-            .status()
-            .unwrap();
-        Command::new("git")
-            .args(["commit", "-q", "-m", "second"])
-            .current_dir(&dir)
-            .status()
-            .unwrap();
-        assert_eq!(
-            evaluate(&dir, Some(&admitted_head), false, &[]),
-            Freshness::Stale {
-                reason: "source-head-mismatch".to_string()
-            }
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("moved-head");
+            let admitted_head = head_of(&dir);
+            std::fs::write(dir.join("b.txt"), "b").unwrap();
+            crate::test_process::git_command()
+                .args(["add", "."])
+                .current_dir(&dir)
+                .status()
+                .unwrap();
+            crate::test_process::git_command()
+                .args(["commit", "-q", "-m", "second"])
+                .current_dir(&dir)
+                .status()
+                .unwrap();
+            assert_eq!(
+                evaluate(&dir, Some(&admitted_head), false, &[]),
+                Freshness::Stale {
+                    reason: "source-head-mismatch".to_string()
+                }
+            );
+        })
     }
 
     #[test]
     fn an_uncommitted_edit_now_is_stale_even_at_the_same_admitted_head() {
-        let dir = scratch_repo("dirty-now");
-        let head = head_of(&dir);
-        std::fs::write(dir.join("a.txt"), "changed").unwrap();
-        assert_eq!(
-            evaluate(&dir, Some(&head), false, &[]),
-            Freshness::Stale {
-                reason: "working-tree-dirty".to_string()
-            }
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("dirty-now");
+            let head = head_of(&dir);
+            std::fs::write(dir.join("a.txt"), "changed").unwrap();
+            assert_eq!(
+                evaluate(&dir, Some(&head), false, &[]),
+                Freshness::Stale {
+                    reason: "working-tree-dirty".to_string()
+                }
+            );
+        })
     }
 
     // Import triggers (the package/reference-asset and compiler-option
@@ -295,146 +340,158 @@ mod tests {
 
     #[test]
     fn an_import_matching_its_recorded_hash_is_fresh() {
-        let dir = scratch_repo("import-fresh");
-        let head = head_of(&dir);
-        let import_path = dir.parent().unwrap().join(format!(
-            "Directory.Build.props-{}",
-            dir.file_name().unwrap().to_str().unwrap()
-        ));
-        std::fs::write(&import_path, b"<Project />").unwrap();
-        let imports = [ImportRef {
-            identity: format!(
-                "external-file:../{}",
-                import_path.file_name().unwrap().to_str().unwrap()
-            ),
-            hash: sha1_hex(b"<Project />"),
-        }];
-        assert_eq!(
-            evaluate(&dir, Some(&head), false, &imports),
-            Freshness::Fresh
-        );
-        std::fs::remove_file(&import_path).ok();
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("import-fresh");
+            let head = head_of(&dir);
+            let import_path = dir.parent().unwrap().join(format!(
+                "Directory.Build.props-{}",
+                dir.file_name().unwrap().to_str().unwrap()
+            ));
+            std::fs::write(&import_path, b"<Project />").unwrap();
+            let imports = [ImportRef {
+                identity: format!(
+                    "external-file:../{}",
+                    import_path.file_name().unwrap().to_str().unwrap()
+                ),
+                hash: sha1_hex(b"<Project />"),
+            }];
+            assert_eq!(
+                evaluate(&dir, Some(&head), false, &imports),
+                Freshness::Fresh
+            );
+            std::fs::remove_file(&import_path).ok();
+        })
     }
 
     #[test]
     fn a_changed_import_is_stale_even_with_head_unchanged_and_the_tree_clean() {
-        let dir = scratch_repo("import-changed");
-        let head = head_of(&dir);
-        let import_path = dir.parent().unwrap().join(format!(
-            "Directory.Build.props-{}",
-            dir.file_name().unwrap().to_str().unwrap()
-        ));
-        std::fs::write(
-            &import_path,
-            b"<Project><Nullable>enable</Nullable></Project>",
-        )
-        .unwrap();
-        // Recorded hash is of the OLD content -- this checkout's own git
-        // state (this scratch repo's head and working tree) never moved.
-        let identity = format!(
-            "external-file:../{}",
-            import_path.file_name().unwrap().to_str().unwrap()
-        );
-        let imports = [ImportRef {
-            identity: identity.clone(),
-            hash: sha1_hex(b"<Project />"),
-        }];
-        assert_eq!(
-            evaluate(&dir, Some(&head), false, &imports),
-            Freshness::Stale {
-                reason: format!("import-file-changed:{identity}"),
-            },
-            "the reason must name WHICH import moved, not just that one did"
-        );
-        std::fs::remove_file(&import_path).ok();
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("import-changed");
+            let head = head_of(&dir);
+            let import_path = dir.parent().unwrap().join(format!(
+                "Directory.Build.props-{}",
+                dir.file_name().unwrap().to_str().unwrap()
+            ));
+            std::fs::write(
+                &import_path,
+                b"<Project><Nullable>enable</Nullable></Project>",
+            )
+            .unwrap();
+            // Recorded hash is of the OLD content -- this checkout's own git
+            // state (this scratch repo's head and working tree) never moved.
+            let identity = format!(
+                "external-file:../{}",
+                import_path.file_name().unwrap().to_str().unwrap()
+            );
+            let imports = [ImportRef {
+                identity: identity.clone(),
+                hash: sha1_hex(b"<Project />"),
+            }];
+            assert_eq!(
+                evaluate(&dir, Some(&head), false, &imports),
+                Freshness::Stale {
+                    reason: format!("import-file-changed:{identity}"),
+                },
+                "the reason must name WHICH import moved, not just that one did"
+            );
+            std::fs::remove_file(&import_path).ok();
+        })
     }
 
     #[test]
     fn a_missing_import_is_stale() {
-        let dir = scratch_repo("import-missing");
-        let head = head_of(&dir);
-        let identity = "external-file:../does-not-exist.props".to_string();
-        let imports = [ImportRef {
-            identity: identity.clone(),
-            hash: sha1_hex(b"anything"),
-        }];
-        assert_eq!(
-            evaluate(&dir, Some(&head), false, &imports),
-            Freshness::Stale {
-                reason: format!("import-file-missing:{identity}"),
-            },
-            "the reason must name WHICH import is missing, not just that one is"
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("import-missing");
+            let head = head_of(&dir);
+            let identity = "external-file:../does-not-exist.props".to_string();
+            let imports = [ImportRef {
+                identity: identity.clone(),
+                hash: sha1_hex(b"anything"),
+            }];
+            assert_eq!(
+                evaluate(&dir, Some(&head), false, &imports),
+                Freshness::Stale {
+                    reason: format!("import-file-missing:{identity}"),
+                },
+                "the reason must name WHICH import is missing, not just that one is"
+            );
+        })
     }
 
     #[test]
     fn an_import_identity_with_no_external_file_marker_is_never_checked() {
-        let dir = scratch_repo("import-unmarked");
-        let head = head_of(&dir);
-        let imports = [ImportRef {
-            identity: "metadata:System.Private.CoreLib|mvid:00000000".to_string(),
-            hash: "not-a-real-hash".to_string(),
-        }];
-        assert_eq!(
-            evaluate(&dir, Some(&head), false, &imports),
-            Freshness::Fresh
-        );
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("import-unmarked");
+            let head = head_of(&dir);
+            let imports = [ImportRef {
+                identity: "metadata:System.Private.CoreLib|mvid:00000000".to_string(),
+                hash: "not-a-real-hash".to_string(),
+            }];
+            assert_eq!(
+                evaluate(&dir, Some(&head), false, &imports),
+                Freshness::Fresh
+            );
+        })
     }
 
     #[test]
     fn only_the_import_triggers_are_classed_as_moved_imports() {
-        for token in [
-            "source-snapshot-dirty-at-admission",
-            "source-snapshot-missing",
-            "working-tree-dirty",
-            "source-head-mismatch",
-            "source-head-unavailable",
-        ] {
-            let stale = Freshness::Stale {
-                reason: token.to_string(),
-            };
-            assert_eq!(stale.stale_reason(), Some(token));
-            assert!(!stale.is_import_trigger(), "{token}");
-        }
-        assert_eq!(Freshness::Fresh.stale_reason(), None);
-        assert!(!Freshness::Fresh.is_import_trigger());
+        crate::test_process::run_test(None, || {
+            for token in [
+                "source-snapshot-dirty-at-admission",
+                "source-snapshot-missing",
+                "working-tree-dirty",
+                "source-head-mismatch",
+                "source-head-unavailable",
+            ] {
+                let stale = Freshness::Stale {
+                    reason: token.to_string(),
+                };
+                assert_eq!(stale.stale_reason(), Some(token));
+                assert!(!stale.is_import_trigger(), "{token}");
+            }
+            assert_eq!(Freshness::Fresh.stale_reason(), None);
+            assert!(!Freshness::Fresh.is_import_trigger());
+        })
     }
 
     #[test]
     fn the_reasons_check_imports_mints_are_classed_as_moved_imports() {
-        let dir = scratch_repo("import-class");
-        let head = head_of(&dir);
-        let missing = evaluate(
-            &dir,
-            Some(&head),
-            false,
-            &[ImportRef {
-                identity: "external-file:../absent.props".to_string(),
-                hash: sha1_hex(b"x"),
-            }],
-        );
-        assert!(missing.is_import_trigger(), "{missing:?}");
+        crate::test_process::run_test(None, || {
+            let dir = scratch_repo("import-class");
+            let head = head_of(&dir);
+            let missing = evaluate(
+                &dir,
+                Some(&head),
+                false,
+                &[ImportRef {
+                    identity: "external-file:../absent.props".to_string(),
+                    hash: sha1_hex(b"x"),
+                }],
+            );
+            assert!(missing.is_import_trigger(), "{missing:?}");
 
-        std::fs::write(dir.join("tracked.props"), b"new").unwrap();
-        let run = |args: &[&str]| {
-            let status = Command::new("git")
-                .args(args)
-                .current_dir(&dir)
-                .status()
-                .unwrap();
-            assert!(status.success());
-        };
-        run(&["add", "."]);
-        run(&["commit", "-q", "-m", "props"]);
-        let changed = evaluate(
-            &dir,
-            Some(&head_of(&dir)),
-            false,
-            &[ImportRef {
-                identity: "external-file:tracked.props".to_string(),
-                hash: sha1_hex(b"old"),
-            }],
-        );
-        assert!(changed.is_import_trigger(), "{changed:?}");
+            std::fs::write(dir.join("tracked.props"), b"new").unwrap();
+            let run = |args: &[&str]| {
+                let status = crate::test_process::git_command()
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+            };
+            run(&["add", "."]);
+            run(&["commit", "-q", "-m", "props"]);
+            let changed = evaluate(
+                &dir,
+                Some(&head_of(&dir)),
+                false,
+                &[ImportRef {
+                    identity: "external-file:tracked.props".to_string(),
+                    hash: sha1_hex(b"old"),
+                }],
+            );
+            assert!(changed.is_import_trigger(), "{changed:?}");
+        })
     }
 }

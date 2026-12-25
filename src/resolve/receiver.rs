@@ -143,14 +143,12 @@ pub(super) fn bare_receiver_field_or_property_type(
     ns: &str,
     r: &FragRef,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     file_contexts: &HashMap<String, FileContext>,
     use_kind: BareMemberLookup,
 ) -> Option<ReceiverFieldType> {
     let innermost = r.outer_types.last()?;
     let probe = name_probe(innermost.clone(), ns, r.outer_types.clone());
-    let Resolution::Resolved(start, _) =
-        resolve_ref(&probe, usings, ns, index, aliases, file_contexts)
+    let Resolution::Resolved(start, _) = resolve_ref(&probe, usings, ns, index, file_contexts)
     else {
         return None;
     };
@@ -211,39 +209,20 @@ pub(super) fn bare_receiver_field_or_property_type(
 // `Func<Options,bool>` is `Func`, `Options[]` is `Options`; the descriptor
 // for an unknown shape is `?`, whose head is empty.
 pub(super) fn descriptor_head(text: &str) -> &str {
-    let end = text.find(['<', '[', '?']).unwrap_or(text.len());
-    &text[..end]
+    super::descriptor_input::parse_descriptor(text)
+        .filter(|d| !matches!(d.head, "?" | "*"))
+        .map_or("", |d| d.head)
 }
 
 // A descriptor's TOP-LEVEL type arguments, split on the commas that sit at
 // nesting depth zero so `Func<Options,Func<int,bool>>` yields two arguments
 // rather than three. Empty when the descriptor carries no argument list at
-// all; the descriptors this reads are written without spaces (see
-// `FragDef::method_params`), so no trimming is needed.
+// all; the shared descriptor input validates nested lists before they
+// can contribute a receiver type.
 pub(super) fn descriptor_args(text: &str) -> Vec<String> {
-    let Some(open) = text.find('<') else {
-        return Vec::new();
-    };
-    if !text.ends_with('>') {
-        return Vec::new();
-    }
-    let inner = &text[open + 1..text.len() - 1];
-    let mut args: Vec<String> = Vec::new();
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    for (i, ch) in inner.char_indices() {
-        match ch {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                args.push(inner[start..i].to_string());
-                start = i + ch.len_utf8();
-            }
-            _ => {}
-        }
-    }
-    args.push(inner[start..].to_string());
-    args
+    super::descriptor_input::parse_descriptor(text)
+        .map(|d| d.args.into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 // The PARAMETER LIST of the delegate a parameter descriptor names, which is
@@ -285,12 +264,11 @@ pub(super) fn lambda_slot_receiver_type(
     file_contexts: &HashMap<String, FileContext>,
     ns: &str,
     usings: &FileUsings,
-    aliases: &HashMap<String, String>,
     r: &FragRef,
     slot: &FragLambdaSlot,
 ) -> Option<ReceiverFieldType> {
     let probe = name_probe(slot.owner.clone(), ns, r.outer_types.clone());
-    let owner = match resolve_ref(&probe, usings, ns, index, aliases, file_contexts) {
+    let owner = match resolve_ref(&probe, usings, ns, index, file_contexts) {
         Resolution::Resolved(oidx, _) => Some(oidx),
         _ => None,
     };
@@ -310,7 +288,10 @@ pub(super) fn lambda_slot_receiver_type(
         };
         if let Some(didx) = declaring {
             if let Some(overloads) = index.member_lists[didx].method_params.get(&slot.member) {
-                for overload in overloads {
+                // An explicit interface implementation is not a candidate for
+                // a call on the declaring type, so it cannot disagree with the
+                // overloads that are.
+                for overload in super::explicit_overloads::lookup(overloads) {
                     candidates.push((overload, didx, slot.arg_index));
                 }
             }
@@ -434,7 +415,6 @@ fn descriptor_meaning(
             &ctx.usings,
             def.namespace.as_str(),
             index,
-            &ctx.aliases,
             file_contexts,
         ) {
             Resolution::Resolved(didx, _) => Some(index.defs[didx].id.clone()),

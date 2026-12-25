@@ -64,6 +64,7 @@ use crate::walk;
 
 use scan::ConfigDigests;
 
+pub(crate) mod inputs;
 mod scan;
 
 /// One `.csproj` project discovered under the repo.
@@ -141,17 +142,36 @@ pub fn discover_with_digests(
     ignored: &walk::Ignored,
     digests: &mut ConfigDigests,
 ) -> io::Result<Option<ProjectModel>> {
+    let mut snapshot = inputs::ProjectInputSnapshot::new(root)?;
+    let model = discover_for_map(root, scope, ignored, &mut snapshot)?;
+    snapshot.record(digests);
+    Ok(model)
+}
+
+pub(crate) fn discover_for_map(
+    root: &Path,
+    scope: &[String],
+    ignored: &walk::Ignored,
+    snapshot: &mut inputs::ProjectInputSnapshot<'_>,
+) -> io::Result<Option<ProjectModel>> {
     let mut csproj_files: HashSet<PathBuf> = HashSet::new();
     let mut props_by_dir: HashMap<PathBuf, String> = HashMap::new();
 
     // Recursive walk of each scope directory.
     let found = walk::list_files_with_ext(root, scope, &[".csproj", ".props"], ignored)?;
     for rel in found {
-        let abs = root.join(&rel);
+        let abs = crate::repo_path::source_path(root, &rel)?;
+        if rel.contains('\0')
+            && (crate::repo_path::has_suffix(&rel, ".csproj")
+                || scan::is_directory_build_props(&abs))
+        {
+            return Err(io::Error::other("configuration paths must be valid UTF-8"));
+        }
         if rel.ends_with(".csproj") {
             csproj_files.insert(abs);
         } else if scan::is_directory_build_props(&abs) {
-            if let (Some(dir), Some(text)) = (abs.parent(), scan::read_lossy(root, &abs, digests)) {
+            if let (Some(dir), Some(text)) = (abs.parent(), scan::read_lossy(root, &abs, snapshot))
+            {
                 props_by_dir.insert(dir.to_path_buf(), text);
             }
         }
@@ -163,7 +183,7 @@ pub fn discover_with_digests(
         ignored,
         &mut csproj_files,
         &mut props_by_dir,
-        digests,
+        snapshot,
     );
 
     if csproj_files.is_empty() {
@@ -172,22 +192,20 @@ pub fn discover_with_digests(
 
     let mut units = Vec::with_capacity(csproj_files.len());
     for csproj_path in &csproj_files {
-        units.push(build_unit(root, csproj_path, &props_by_dir, digests)?);
+        units.push(build_unit(root, csproj_path, &props_by_dir, snapshot)?);
     }
 
     Ok(Some(ProjectModel::from_units(units)))
 }
 
 // Reads and scans one discovered `.csproj` into its `Unit`. `props_by_dir`
-// is the full set of `Directory.Build.props` files discovery already found
-// (recursive-walk plus ancestor scan combined), keyed by their own
-// directory, so the nearest-ancestor search below never touches the disk
-// again.
+// is the discovered `Directory.Build.props` text keyed by directory, so
+// the nearest-ancestor lookup never reopens a file.
 fn build_unit(
     root: &Path,
     csproj_path: &Path,
     props_by_dir: &HashMap<PathBuf, String>,
-    digests: &mut ConfigDigests,
+    snapshot: &mut inputs::ProjectInputSnapshot<'_>,
 ) -> io::Result<Unit> {
     let id = repo::rel_path(root, csproj_path);
     let dir_abs = csproj_path.parent().unwrap_or(root).to_path_buf();
@@ -198,8 +216,9 @@ fn build_unit(
         .unwrap_or("")
         .to_string();
 
-    let bytes = fs::read(csproj_path)?;
-    digests.insert(id.clone(), crate::freshness::record::sha256_hex(&bytes));
+    let inputs::Observation::Bytes(bytes) = snapshot.read(&id) else {
+        return Err(io::Error::other(format!("cannot read project: {id}")));
+    };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let facts = scan_csproj(&text);
 
@@ -294,21 +313,15 @@ impl ProjectModel {
     /// which of the colliding projects owns the file. `None` when no
     /// ancestor, up to and including the repo root, owns exactly one unit.
     pub fn unit_of_file(&self, rel: &str) -> Option<usize> {
-        let mut dir = match rel.rfind('/') {
-            Some(i) => &rel[..i],
-            None => "",
-        };
+        let mut dir = crate::repo_path::parent_key(rel).ok()?;
         loop {
-            if let Some(&idx) = self.dir_to_unit.get(dir) {
+            if let Some(&idx) = self.dir_to_unit.get(&dir) {
                 return Some(idx);
             }
             if dir.is_empty() {
                 return None;
             }
-            dir = match dir.rfind('/') {
-                Some(i) => &dir[..i],
-                None => "",
-            };
+            dir = crate::repo_path::parent_key(&dir).ok()?;
         }
     }
 
@@ -381,7 +394,10 @@ pub fn units_from_graph(rows: &[graph::GraphUnit]) -> Vec<Unit> {
 /// -- that is the steady state of every repo that has no `.csproj`, and it
 /// must never force a rebuild.
 pub fn sidecar_differs(root: &Path, model: Option<&ProjectModel>) -> bool {
-    let existing = fs::read(graph::project_units_path(root)).ok();
+    let Ok(path) = graph::project_units_path(root) else {
+        return true;
+    };
+    let existing = fs::read(path).ok();
     match (existing, model) {
         (None, None) => false,
         (None, Some(_)) => true,
@@ -674,241 +690,14 @@ fn find_attr(attrs: &str, name: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
+mod tests;
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+#[test]
+fn discover_builds_units_closure_and_test_flags_for_a_referenced_project_chain() {
+    use tests::{scratch_dir, write_file};
 
-    fn scratch_dir(label: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "scout-project-rs-{label}-{}-{n}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).expect("create scratch dir");
-        dir
-    }
-
-    fn write_file(path: &Path, contents: &str) {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(path, contents).expect("write file");
-    }
-
-    // -- scan_csproj: ProjectReference / PackageReference -------------------
-
-    #[test]
-    fn scan_csproj_reads_include_from_a_self_closing_project_reference() {
-        let facts = scan_csproj(
-            r#"<Project><ItemGroup><ProjectReference Include="../B/B.csproj" /></ItemGroup></Project>"#,
-        );
-        assert_eq!(facts.project_refs, vec!["../B/B.csproj".to_string()]);
-    }
-
-    #[test]
-    fn scan_csproj_reads_include_from_an_open_close_project_reference() {
-        let facts = scan_csproj(
-            r#"<ItemGroup><ProjectReference Include="../B/B.csproj"><Private>false</Private></ProjectReference></ItemGroup>"#,
-        );
-        assert_eq!(facts.project_refs, vec!["../B/B.csproj".to_string()]);
-    }
-
-    #[test]
-    fn scan_csproj_reads_a_multi_line_attribute() {
-        let xml =
-            "<ItemGroup>\n  <ProjectReference\n    Include=\"../B/B.csproj\"\n  />\n</ItemGroup>";
-        let facts = scan_csproj(xml);
-        assert_eq!(facts.project_refs, vec!["../B/B.csproj".to_string()]);
-    }
-
-    #[test]
-    fn scan_csproj_reads_single_quoted_attributes() {
-        let facts = scan_csproj(
-            r#"<ItemGroup><PackageReference Include='Microsoft.NET.Test.Sdk' Version='17.0.0' /></ItemGroup>"#,
-        );
-        assert!(facts.has_test_sdk);
-    }
-
-    #[test]
-    fn scan_csproj_skips_a_project_reference_inside_a_comment() {
-        let xml = r#"
-            <ItemGroup>
-              <!-- <ProjectReference Include="../Fake/Fake.csproj" /> -->
-              <ProjectReference Include="../Real/Real.csproj" />
-            </ItemGroup>
-        "#;
-        let facts = scan_csproj(xml);
-        assert_eq!(facts.project_refs, vec!["../Real/Real.csproj".to_string()]);
-    }
-
-    #[test]
-    fn scan_csproj_detects_the_test_sdk_package_reference() {
-        let facts = scan_csproj(
-            r#"<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" /></ItemGroup>"#,
-        );
-        assert!(facts.has_test_sdk);
-    }
-
-    #[test]
-    fn scan_csproj_reads_explicit_is_test_project_true() {
-        let facts =
-            scan_csproj("<PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>");
-        assert_eq!(facts.is_test_project, Some(true));
-    }
-
-    #[test]
-    fn scan_csproj_reads_explicit_is_test_project_false() {
-        let facts =
-            scan_csproj("<PropertyGroup><IsTestProject>False</IsTestProject></PropertyGroup>");
-        assert_eq!(facts.is_test_project, Some(false));
-    }
-
-    #[test]
-    fn scan_props_reads_is_test_project() {
-        assert_eq!(
-            scan_props("<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>"),
-            Some(true)
-        );
-        assert_eq!(scan_props("<Project><PropertyGroup /></Project>"), None);
-    }
-
-    // -- resolve_ref ----------------------------------------------------------
-
-    #[test]
-    fn resolve_ref_resolves_dotdot_and_backslashes_against_the_csproj_directory() {
-        let facts = scan_csproj(r#"<ProjectReference Include="..\..\Shared\Shared.csproj" />"#);
-        assert_eq!(
-            facts.project_refs,
-            vec!["../../Shared/Shared.csproj".to_string()]
-        );
-        assert_eq!(
-            resolve_ref("tests/T", "../../Shared/Shared.csproj"),
-            "Shared/Shared.csproj"
-        );
-    }
-
-    #[test]
-    fn resolve_ref_keeps_an_out_of_root_target_as_a_normalised_string_that_matches_nothing() {
-        let resolved = resolve_ref("src/A", "../../../Outside/Outside.csproj");
-        assert_eq!(resolved, "../Outside/Outside.csproj");
-        assert!(resolved.starts_with(".."));
-    }
-
-    // -- from_units: sorting, closure, reachability --------------------------
-
-    fn unit(id: &str, dir: &str, refs: &[&str], test: bool) -> Unit {
-        Unit {
-            id: id.to_string(),
-            name: id.trim_end_matches(".csproj").to_string(),
-            dir: dir.to_string(),
-            refs: refs.iter().map(|r| r.to_string()).collect(),
-            test,
-        }
-    }
-
-    #[test]
-    fn from_units_sorts_by_id_and_reachable_is_reflexive_and_directional() {
-        let model = ProjectModel::from_units(vec![
-            unit("src/C/C.csproj", "src/C", &[], false),
-            unit("src/A/A.csproj", "src/A", &["src/B/B.csproj"], false),
-            unit("src/B/B.csproj", "src/B", &["src/C/C.csproj"], false),
-        ]);
-
-        let ids: Vec<&str> = model.units.iter().map(|u| u.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            vec!["src/A/A.csproj", "src/B/B.csproj", "src/C/C.csproj"]
-        );
-
-        let a = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/A/A.csproj")
-            .unwrap();
-        let b = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/B/B.csproj")
-            .unwrap();
-        let c = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/C/C.csproj")
-            .unwrap();
-
-        assert!(model.reachable(a, a), "a unit reaches itself");
-        assert!(model.reachable(a, c), "A -> B -> C is transitive");
-        assert!(!model.reachable(b, a), "B does not reference A");
-        assert!(!model.reachable(c, b), "C references nothing");
-        assert!(!model.reachable(c, a), "C cannot reach A");
-    }
-
-    #[test]
-    fn from_units_ignores_an_unresolved_reference_in_the_closure() {
-        let model = ProjectModel::from_units(vec![unit(
-            "src/A/A.csproj",
-            "src/A",
-            &["src/Missing/Missing.csproj"],
-            false,
-        )]);
-        let a = 0;
-        assert!(model.closure[a].is_empty());
-        assert!(!model.reachable(a, 99));
-    }
-
-    #[test]
-    fn from_units_closes_a_reference_cycle_without_revisiting_a_unit() {
-        // A -> B -> C -> A: the walk must terminate, every unit must reach the
-        // other two, and a unit's own index is never listed in its closure.
-        let model = ProjectModel::from_units(vec![
-            unit("src/A/A.csproj", "src/A", &["src/B/B.csproj"], false),
-            unit("src/B/B.csproj", "src/B", &["src/C/C.csproj"], false),
-            unit("src/C/C.csproj", "src/C", &["src/A/A.csproj"], false),
-        ]);
-        for from in 0..3 {
-            assert_eq!(
-                model.closure[from].len(),
-                2,
-                "unit {from} reaches the other two"
-            );
-            assert!(!model.closure[from].contains(&from));
-            for to in 0..3 {
-                assert!(model.reachable(from, to), "{from} -> {to} inside the cycle");
-            }
-        }
-    }
-
-    #[test]
-    fn unit_of_file_climbs_to_a_root_level_unit_from_any_nested_file() {
-        let model = ProjectModel::from_units(vec![unit("A.csproj", "", &[], false)]);
-        assert_eq!(model.unit_of_file("Elsewhere/Deep/x.cs"), Some(0));
-    }
-
-    #[test]
-    fn unit_of_file_returns_none_when_no_ancestor_directory_has_exactly_one_unit() {
-        // The only unit owns "src/A"; a file outside that whole directory
-        // chain (root itself owns no unit here) never resolves.
-        let model = ProjectModel::from_units(vec![unit("src/A/A.csproj", "src/A", &[], false)]);
-        assert_eq!(model.unit_of_file("other/y.cs"), None);
-    }
-
-    // -- discover: end to end over real temp directories ---------------------
-
-    #[test]
-    fn discover_returns_none_when_no_csproj_is_under_scope_or_above_it() {
-        let root = scratch_dir("no-csproj");
-        write_file(&root.join("src/a.cs"), "class A {}\n");
-
-        let result = discover(&root, &["src".to_string()]).unwrap();
-        assert!(result.is_none());
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_builds_units_closure_and_test_flags_for_a_referenced_project_chain() {
+    crate::test_process::run_test(None, || {
         let root = scratch_dir("chain");
         write_file(
             &root.join("src/A/A.csproj"),
@@ -922,11 +711,11 @@ mod tests {
         write_file(
             &root.join("tests/T/T.csproj"),
             r#"<Project>
-                <ItemGroup>
-                  <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-                  <ProjectReference Include="../../src/A/A.csproj" />
-                </ItemGroup>
-               </Project>"#,
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+              <ProjectReference Include="../../src/A/A.csproj" />
+            </ItemGroup>
+           </Project>"#,
         );
         write_file(&root.join("src/A/Sub/x.cs"), "class X {}\n");
 
@@ -945,138 +734,5 @@ mod tests {
         assert_eq!(model.unit_of_file("src/A/Sub/x.cs"), Some(a));
         assert!(model.units[t].test, "T carries the test SDK package");
         assert!(model.reachable(t, a), "T directly references A");
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_directory_with_two_csproj_files_is_skipped_when_resolving_a_file_beneath_it() {
-        let root = scratch_dir("two-csproj-dir");
-        write_file(&root.join("src/Root.csproj"), "<Project></Project>");
-        write_file(&root.join("src/shared/X.csproj"), "<Project></Project>");
-        write_file(&root.join("src/shared/Y.csproj"), "<Project></Project>");
-        write_file(&root.join("src/shared/deep/z.cs"), "class Z {}\n");
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-
-        let root_unit = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/Root.csproj")
-            .unwrap();
-        // "src/shared" owns two csproj files, so it is never mapped; a file
-        // under it (directly or nested) resolves to the nearest single-csproj
-        // ancestor, "src" (owning Root.csproj).
-        assert_eq!(model.unit_of_file("src/shared/deep/z.cs"), Some(root_unit));
-        assert_eq!(model.unit_of_file("src/shared/w.cs"), Some(root_unit));
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_props_precedence_beats_the_test_sdk_package() {
-        let root = scratch_dir("props-precedence");
-        write_file(
-            &root.join("src/App/App.csproj"),
-            r#"<Project><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" /></ItemGroup></Project>"#,
-        );
-        write_file(
-            &root.join("src/App/Directory.Build.props"),
-            "<Project><PropertyGroup><IsTestProject>false</IsTestProject></PropertyGroup></Project>",
-        );
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-        let app = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/App/App.csproj")
-            .unwrap();
-        assert!(
-            !model.units[app].test,
-            "an explicit Directory.Build.props IsTestProject must beat the test-SDK package"
-        );
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_name_suffix_fallback_when_nothing_else_says_test() {
-        let root = scratch_dir("name-suffix");
-        write_file(
-            &root.join("src/App.Tests/App.Tests.csproj"),
-            "<Project></Project>",
-        );
-        write_file(&root.join("src/App/App.csproj"), "<Project></Project>");
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-        let tests_unit = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/App.Tests/App.Tests.csproj")
-            .unwrap();
-        let app_unit = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/App/App.csproj")
-            .unwrap();
-
-        assert!(model.units[tests_unit].test, "name ends with .Tests");
-        assert!(!model.units[app_unit].test);
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_finds_a_directory_build_props_above_the_scope_root_via_ancestor_scan() {
-        let root = scratch_dir("ancestor-props");
-        write_file(
-            &root.join("Directory.Build.props"),
-            "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>",
-        );
-        write_file(&root.join("src/A/A.csproj"), "<Project></Project>");
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-        let a = model
-            .units
-            .iter()
-            .position(|u| u.id == "src/A/A.csproj")
-            .unwrap();
-        assert!(
-            model.units[a].test,
-            "the root Directory.Build.props sits above the scope dir and must still be found"
-        );
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_ancestor_scan_does_not_recurse_into_sibling_directories() {
-        let root = scratch_dir("ancestor-no-recurse");
-        write_file(&root.join("src/A/A.csproj"), "<Project></Project>");
-        // Sibling of "src", one level below the ancestor "root" -- must NOT
-        // be found: the ancestor check on "root" is non-recursive.
-        write_file(&root.join("other/Other.csproj"), "<Project></Project>");
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-        assert_eq!(model.units.len(), 1);
-        assert_eq!(model.units[0].id, "src/A/A.csproj");
-
-        fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn discover_ignores_sln_files() {
-        let root = scratch_dir("sln-ignored");
-        write_file(
-            &root.join("Repo.sln"),
-            "Microsoft Visual Studio Solution File",
-        );
-        write_file(&root.join("src/A/A.csproj"), "<Project></Project>");
-
-        let model = discover(&root, &["src".to_string()]).unwrap().unwrap();
-        assert_eq!(model.units.len(), 1);
-        assert_eq!(model.units[0].id, "src/A/A.csproj");
-
-        fs::remove_dir_all(&root).ok();
-    }
+    })
 }

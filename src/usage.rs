@@ -10,9 +10,18 @@
 //! existed, which is what a caller's own parser keys off, and the second line
 //! carries the whole explanation rather than crowding the first.
 
+/// `devscout at <file>:<line>`.
+pub const AT_USAGE: &str = "usage: devscout at <file>:<line> [--json]";
+
+/// `devscout batch`, which reads its query lines from stdin.
+pub const BATCH_USAGE: &str = "usage: devscout batch < lines.jsonl\n       each line is a JSON array of arguments for find, refs, read, impact or tests";
+
 /// `devscout audit`, the semantic-oracle scorer.
 pub const AUDIT_USAGE: &str =
     "usage: devscout audit --semantic <refs.jsonl> [--units F] [--defs F] [--json] [--assert F] [--fp-sites F]";
+
+/// `devscout clear --all`.
+pub const CLEAR_ALL_USAGE: &str = "usage: devscout clear --all";
 
 /// `devscout clear --older-than <days>`.
 pub const CLEAR_OLDER_THAN_USAGE: &str = "usage: devscout clear --older-than <days>";
@@ -51,13 +60,29 @@ pub const EXTRACT_DUMP_USAGE: &str = "usage: devscout extract-dump <file.cs>";
 pub const HOOK_USAGE: &str = "usage: devscout hook <read|bash>";
 
 /// The line an unrecognized sub-command prints, listing every verb.
-pub const COMMANDS_USAGE: &str = "usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|import-edges|compiler-facts|export|map|stats|clear|init> [args]";
+pub const COMMANDS_USAGE: &str = "usage: devscout <noop|parse|spans|extract-dump|hook|refs|read|impact|tests|find|at|batch|import-edges|compiler-facts|export|map|stats|clear|init> [args]";
 
 /// `devscout export`.
 pub const EXPORT_USAGE: &str = "usage: devscout export [--out FILE]";
 
 /// `devscout find <query>`.
 pub const FIND_USAGE: &str = "usage: devscout find <query> [--resources]";
+
+/// `devscout help`. A help request on `help` answers with the top-level help
+/// text, so this line prints only after a refusal.
+pub const HELP_USAGE: &str = "usage: devscout help";
+
+/// `devscout init`.
+pub const INIT_USAGE: &str = "usage: devscout init [scope ...] [--label L] [--no-hooks] [--no-map]";
+
+/// `devscout map`.
+pub const MAP_USAGE: &str = "usage: devscout map [scope ...] [--refresh] [--no-semantic]";
+
+/// `devscout noop`.
+pub const NOOP_USAGE: &str = "usage: devscout noop";
+
+/// `devscout stats`.
+pub const STATS_USAGE: &str = "usage: devscout stats";
 
 /// `devscout impact <file|symbol>`.
 pub const IMPACT_USAGE: &str = "usage: devscout impact <file|symbol> [--hops N] [--no-iface] [--no-guess] [--no-dispatch] [--no-bus] [--no-imports] [--iface-max-fanin N] [--hub-max-indegree N] [--pick N] [--json|--compact]\n       --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section";

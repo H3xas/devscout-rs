@@ -22,9 +22,9 @@ public sealed class AuditWarningCliTests
     private static Run RunOver(string code, string level, bool noRestore)
     {
         var label = Guid.NewGuid().ToString("N");
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-audit-cli-{label}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-audit-cli-gpf-{label}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-audit-cli-out-{label}.json");
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-audit-cli-{label}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-audit-cli-gpf-{label}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-audit-cli-out-{label}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -76,11 +76,14 @@ public sealed class AuditWarningCliTests
     [InlineData(true)]
     public void an_audit_warning_in_the_assets_file_keeps_the_compilation_complete_under_strict(bool noRestore)
     {
+        TestTemp.Run(() => {
         var run = RunOver("NU1900", "Warning", noRestore);
 
         Assert.True(run.ExitCode == 0, $"expected exit 0, got {run.ExitCode}. stderr:\n{run.StdErr}");
         Assert.Equal("complete", run.Compilation["state"]!.GetValue<string>());
         AssertReplayedFailureRecorded(run);
+
+        });
     }
 
     [Theory]
@@ -89,11 +92,14 @@ public sealed class AuditWarningCliTests
     [InlineData("NU1900", "Error", true)]
     public void any_other_code_or_level_still_demotes_and_fails_strict(string code, string level, bool noRestore)
     {
+        TestTemp.Run(() => {
         var run = RunOver(code, level, noRestore);
 
         Assert.True(run.ExitCode == 2, $"expected exit 2, got {run.ExitCode}. stderr:\n{run.StdErr}");
         Assert.Equal("partial", run.Compilation["state"]!.GetValue<string>());
         Assert.Equal("workspace-failure", run.Compilation["reason"]!.GetValue<string>());
         AssertReplayedFailureRecorded(run);
+
+        });
     }
 }

@@ -12,15 +12,17 @@
 
 #![allow(dead_code)]
 
-use std::env;
+pub(crate) use crate::test_process;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Output, Stdio};
 
+use devscout_rs::repo::git_path;
 use serde_json::Value;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+#[cfg(unix)]
+pub mod paused_map;
 
 /// The C# pair every fixture starts from: a type and one implementation of it,
 /// so `refs`/`impact`/`tests` have a real inbound edge and their answers are
@@ -36,39 +38,10 @@ pub const BASELINE: &[(&str, &str)] = &[
     ),
 ];
 
-pub fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let wanted = env::temp_dir().join(format!(
-        "scout-freshness-it-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::canonicalize(fresh_dir(wanted)).expect("canonicalize temp dir")
-}
-
-/// Claims a new directory at `wanted`, or at the first free `-<n>` variant.
-///
-/// A name is never reopened, because a run whose process id and counter repeat
-/// an earlier run's would otherwise reopen that run's directory: its fixtures,
-/// its `git add -A`, and the files this test writes would then agree, so a query
-/// would answer `fresh` where the test expects a budget answer.
-pub fn fresh_dir(wanted: PathBuf) -> PathBuf {
-    let name = wanted
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for attempt in 0..10_000u32 {
-        let candidate = if attempt == 0 {
-            wanted.clone()
-        } else {
-            wanted.with_file_name(format!("{name}-{attempt}"))
-        };
-        match fs::create_dir(&candidate) {
-            Ok(()) => return candidate,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => panic!("create fixture dir {}: {e}", candidate.display()),
-        }
-    }
-    panic!("no free fixture directory name for {}", wanted.display());
+pub fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-freshness-it-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 pub fn rust_bin() -> PathBuf {
@@ -77,9 +50,9 @@ pub fn rust_bin() -> PathBuf {
 
 /// Runs `git` in `dir` and returns trimmed stdout, asserting success.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(args)
-        .current_dir(dir)
+        .current_dir(git_path(dir).as_ref())
         .stdin(Stdio::null())
         .env("GIT_AUTHOR_NAME", "devscout-test")
         .env("GIT_AUTHOR_EMAIL", "devscout-test@example.com")
@@ -96,9 +69,9 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 pub struct Fixture {
-    pub base: PathBuf,
-    pub root: PathBuf,
-    pub home: PathBuf,
+    pub base: test_process::TestPath,
+    pub root: test_process::TestPath,
+    pub home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -144,6 +117,27 @@ impl Fixture {
         fs::read_to_string(self.root.join(rel)).expect("read fixture file")
     }
 
+    /// The modification time that an edit restores to hide itself.
+    ///
+    /// Git on Windows compares size and modification time only, with no change
+    /// time, so it reads the bytes of such an edit only while the file is not
+    /// older than the index. Dating the file ahead there makes that certain
+    /// instead of a matter of how fast the test runs.
+    pub fn restorable_mtime(&self, rel: &str) -> std::time::SystemTime {
+        let path = self.root.join(rel);
+        if cfg!(windows) {
+            let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(ahead)
+                .unwrap();
+            git(&self.root, &["update-index", "--refresh"]);
+        }
+        fs::metadata(&path).unwrap().modified().unwrap()
+    }
+
     /// Commits the working tree without `git commit`, so no author identity and
     /// no commit-message policy is involved.
     pub fn commit_all(&self, message: &str) -> String {
@@ -176,9 +170,9 @@ impl Fixture {
     }
 
     pub fn head(&self) -> String {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(["rev-parse", "HEAD"])
-            .current_dir(&self.root)
+            .current_dir(git_path(&self.root).as_ref())
             .output()
             .expect("git must run");
         if !out.status.success() {
@@ -189,19 +183,27 @@ impl Fixture {
 
     /// A linked worktree at the current HEAD, detached so both worktrees share
     /// one commit.
-    pub fn add_worktree(&self, name: &str) -> PathBuf {
-        let path = self.base.join(name);
+    pub fn add_worktree(&self, name: &str) -> test_process::TestPath {
+        self.add_detached_worktree(self.base.join(name))
+    }
+
+    pub fn add_nested_worktree(&self, name: &str) -> test_process::TestPath {
+        self.add_detached_worktree(self.root.join(name))
+    }
+
+    fn add_detached_worktree(&self, path: test_process::TestPath) -> test_process::TestPath {
+        let destination = git_path(&path);
         git(
             &self.root,
             &[
                 "worktree",
                 "add",
                 "--detach",
-                path.to_str().unwrap(),
+                destination.to_str().unwrap(),
                 "HEAD",
             ],
         );
-        fs::canonicalize(&path).expect("canonicalize linked worktree")
+        path.canonicalize().expect("canonicalize linked worktree")
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
@@ -209,8 +211,18 @@ impl Fixture {
     }
 
     pub fn run_in(&self, dir: &Path, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        self.devscout_in(dir)
             .args(args)
+            .output()
+            .expect("devscout must run")
+    }
+
+    /// A devscout start in `dir` that reads this fixture's store and Git
+    /// configuration, for a test that sets its own arguments and streams.
+    pub fn devscout_in(&self, dir: &Path) -> test_process::TestCommand {
+        let mut command = test_process::devscout_command();
+        command.lease(&self.base);
+        command
             .current_dir(dir)
             .env("HOME", &self.home)
             // Pinned too: with `HOME` moved but `XDG_CONFIG_HOME` inherited, Git
@@ -218,23 +230,30 @@ impl Fixture {
             // file, so a rule the fixture never wrote could decide the run.
             .env("XDG_CONFIG_HOME", &self.home)
             .env("SCOUT_REGISTRY", self.home.join("repos.json"))
-            .env("SCOUT_CONTENT_DB", self.home.join("content.db"))
-            .output()
-            .expect("devscout must run")
+            .env("SCOUT_CONTENT_DB", self.home.join("content.db"));
+        // A sandbox that wrote its own global configuration reads that one. The
+        // helper turns the operator's off, so a fixture rule still decides.
+        let global = self.home.join(".gitconfig");
+        if global.is_file() {
+            command.env("GIT_CONFIG_GLOBAL", global);
+        }
+        command
     }
 
     /// The record file's path, beside the manifest under the shared scout dir.
-    pub fn record_path(&self) -> PathBuf {
+    pub fn record_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("index-state.json")
     }
 
-    pub fn digests_path(&self) -> PathBuf {
+    pub fn digests_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("index-digests.json")
     }
 
@@ -258,9 +277,14 @@ impl Fixture {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             path,
-            format!(
-                "{{\n  \"format\": \"devscout-index-state\",\n  \"version\": 2,\n  \"state\": \"in-progress\",\n  \"owner\": \"{owner}\",\n  \"started_at\": \"2020-01-01T00:00:00Z\"\n}}\n"
-            ),
+            serde_json::to_vec(&serde_json::json!({
+                "format": "devscout-index-state",
+                "version": devscout_rs::freshness::record::RECORD_VERSION,
+                "state": "in-progress",
+                "owner": owner,
+                "started_at": "2020-01-01T00:00:00Z",
+            }))
+            .unwrap(),
         )
         .unwrap();
     }
@@ -279,10 +303,11 @@ impl Fixture {
     }
 
     /// The graph artifact, for the tests that rewrite it in place.
-    pub fn graph_path(&self) -> PathBuf {
+    pub fn graph_path(&self) -> test_process::TestPath {
         self.root
             .join(".git")
             .join("scout")
+            .join("index")
             .join("graph")
             .join("graph.json")
     }

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "compiler": "18.2.10",
+  "options": {
+    "preserveWhitespaces": true
+  },
+  "compilerIntegrity": "sha512-cu+Uq1nnyl00Glg0+2uvm+Xpaq5b4YvWpaLGGtit7uGETAJ4L/frlBVeaTRhEoaIAGBI+RRlyuFLae+etQDA0w==",
+  "revisions": {
+    "angular": "48eac2320d66bca2b07d29f65b15636f4abadb50",
+    "material": "809f927ad2837c71c62fea7c83dd4632a38c5f7f",
+    "zorro": "23eab984ce098ee995818fe9d78a58a3d4a7a5d1"
+  },
+  "sources": [
+    {
+      "path": "sources/binding_spec.ts",
+      "sha256": "62609fa4bf00fdd0957c252efcb2667f8602adc7ffca40722b15ca6a8c10048d"
+    },
+    {
+      "path": "sources/boundaries.json",
+      "sha256": "a1133cc06814422af1be00e2222a22ecf99fb9f2d3778dbfeef1c088ae787946"
+    },
+    {
+      "path": "sources/material-select.html",
+      "sha256": "d1745ed722ed8c6b527ff5a1c8dade75a54d244e4a36c636bb163aaea44cfd20"
+    },
+    {
+      "path": "sources/zorro-select.ts",
+      "sha256": "afbd0eeb0b35b9368c38a0266acde8fecbaf7e8e099fcce60c4b22d640fa9d9c"
+    },
+    {
+      "path": "LICENSES/angular.txt",
+      "sha256": "df2d562276e8c165a26c28eba51b8e934db6f7f5aafb235e87c03eaa1d0f8341"
+    },
+    {
+      "path": "LICENSES/material.txt",
+      "sha256": "d7692c8e899c6f6b02062e6ea5cc44e7e09cf6595d70f6ed1f3eaea566114df7"
+    },
+    {
+      "path": "LICENSES/zorro.txt",
+      "sha256": "a79e6ec0671a4b75ea9e1d150e2527fef43cf76584bbac08d3e456daab45c5a2"
+    }
+  ],
+  "generator": {
+    "seed": 243,
+    "depth": 4,
+    "count": 24,
+    "grammarVersion": 1
+  },
+  "nonliteral": [
+    {
+      "path": "zorro-select.ts",
+      "line": 648,
+      "expression": "item.label instanceof TemplateRef ? item.label : null",
+      "disposition": "not-literal"
+    }
+  ],
+  "caseCount": 151,
+  "casesSha256": "d117ee9d100145ada6fea1256ee14ac5865102c95a90b745e291053cc26c0a1c"
+}

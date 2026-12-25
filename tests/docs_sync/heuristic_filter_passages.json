@@ -1,0 +1,177 @@
+[
+  {
+    "path": "README.md",
+    "kind": "description",
+    "template": "- **Heuristic rows are labelled.** A heuristic `uses-member` row carries a `tier`: `{ext}` or `{guess}`. Message-bus rows are possible routes (`{bus}`), not verified ones. `{guess_flag}` drops `{guess}` while keeping `{ext}`; `{dispatch_flag}` drops DI-recorded `{implements}`/`{overrides}` edges; `{bus_flag}` skips `{bus}` edges. No flag drops `{ext}`. The [agent guide](docs/agent-guide.md) maps each question to a command."
+  },
+  {
+    "path": "docs/agent-guide.md",
+    "kind": "description",
+    "template": "| How do I drop guessed members, DI-recorded edges and possible bus routes while keeping {ext}? | `devscout refs <symbol>` | `{guess_flag}`, `{dispatch_flag}`, `{bus_flag}` |"
+  },
+  {
+    "path": "docs/agent-guide.md",
+    "kind": "description",
+    "template": "A `uses-member` row found by a heuristic carries a tier. The `{ext}` tier comes from C#'s own extension-method lookup, and the `{guess}` tier comes from a bounded name match. A precise row carries no tier. `{guess_flag}` drops the `{guess}` tier and keeps `{ext}`, and no flag drops `{ext}`."
+  },
+  {
+    "path": "docs/agent-guide.md",
+    "kind": "description",
+    "template": "A `{bus}` row is a possible route from a publish or dispatch call to a matching handler. Runtime routing is unverified. `{bus_flag}` drops those rows."
+  },
+  {
+    "path": "docs/agent-guide.md",
+    "kind": "description",
+    "template": "Dependency-injection registrations record `{implements}` and `{overrides}` edges. `{dispatch_flag}` drops those edges. The TypeScript `dispatch` edge kind is a different thing, and `{dispatch_flag}` does not remove it."
+  },
+  {
+    "path": "docs/benchmarks/README.md",
+    "kind": "description",
+    "template": "Release 0.8.0 changes resolver output by default: a recognized publish or dispatch call gains a `{bus}` edge, a new edge kind, to each matching handler declaration in the indexed repository, and `refs`, `read`, `impact` and `tests` traverse those candidate routes unless `{bus_flag}` is given; a repository with no publish site gains no edges. The compiler-fact enrichment is opt-in: `map` consumes a compiler-facts artifact only after one has been admitted, and without one, or with `map --no-semantic`, the default graph is unchanged. Its final tree is measured in [`docs/benchmarks/results/2026-09-25-release-0.8.0.md`](results/2026-09-25-release-0.8.0.md). The default lane scores exactly as 0.7.0 does (precise precision 0.993; recall 0.528 precise, 0.571 precise+ext, 0.659 over all tiers), and with `{bus_flag}` every measured `refs` and `impact` answer is byte-identical to 0.7.0's. On the pinned corpus `map` emits 23,687 `{bus}` edges over 171 messages, 97.4% of them on one shared test message that reaches 79 handlers; these measure reach, and route precision and recall are unmeasured. The opt-in enriched lane, on an artifact in which 53 of the 54 loaded compilations are complete, reaches recall 0.920 precise and 0.921 precise+ext at 0.997 precision over its precise and semantic tiers together, scored against the same oracle it was produced from. Offline, the restore needed `-p:NuGetAudit=false` for that: with the package audit on, its unreachable-feed warning marked every compilation partial and the lane confirmed nothing. The producer no longer does this: a NuGet audit warning (`NU1900` to `NU1905`, matched against the project's own assets file) stays in the compilation's diagnostics but no longer demotes it, so an audit-on offline restore now gives complete compilations. The rule is in [`tools/scout-semantic/README.md`](../../tools/scout-semantic/README.md)."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "- **Bus-hop reach**: how many `bus-hop` edges the pinned corpus gains, their handler-evidence words, how many handlers each message reaches, how concentrated the hops are, whether the corpus supplied its own handler vocabulary, and that `--no-bus` answers exactly as 0.7.0 did. This is reach, not precision: as the changelog states, behaviour precision and recall of these routes are unmeasured, and this document measures neither."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "| B8 | `--no-bus` answers of the registered seeds below, 0.8.0 against the rebuilt 0.7.0 binary, same corpus copy | byte-identical, text and `--json` |"
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "The same seeds are also asked of 0.8.0 without `--no-bus`, and every difference from 0.7.0 is reported as reach; those answers are not predicted."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "Every devscout cell whose output differs from the 0.7.0 run's stream is rerun once with `--no-bus`; that rerun is predicted byte-identical to the 0.7.0 stream, which attributes the whole difference to bus traversal."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "**`--no-bus` against 0.7.0.** All 18 registered answers (five `refs` seeds and four `impact` seeds, text and `--json` each) from 0.8.0 with `--no-bus` are byte-identical to the 0.7.0 binary's answers on the same corpus copy. Both binaries answer `refs PingMessage` with the same two-candidate ambiguity (the test-framework class and a test-local record), exit 1."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "**What bus traversal changes on the same seeds (reach, not predicted).** The five `refs` answers and the `IJobService.cs` and `IntervalRetryPolicy.cs` impact answers are byte-identical with and without `--no-bus`. The two message files' impact answers change through the file in-degree brake rather than through new rows: bus edges count as referring files, so the handler test files cross the brake and stop expanding."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "| `impact --hops 2` seed | affected files, `--no-bus` / default | files braked, `--no-bus` / default | bus-only rows among the 50 shown |"
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "| B8 | `--no-bus` answers byte-identical to 0.7.0 | 18 of 18 byte-identical | **HOLD** |"
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "**devscout 4 correct / 4 partial, rg 6 / 2, ast-grep 2 / 2 attempted, all as in the 0.7.0 run.** Every devscout stream, the plain R1 form included, is byte-identical to the 0.7.0 run's, so no cell needed a `--no-bus` rerun. R2 stays partial under the unchanged registered rule: its three extra files are real calls of `IJobService` members through a property typed with it, which a truth set built by text search cannot hold. E1 carries the 0.7.0 run's adjudicated `partial` under the byte-identity rule registered above. The rg and ast-grep streams have the 0.7.0 run's bytes and lines; nine of them list those lines in a different order, because both tools search files in parallel."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "Band figures are the mean of the band's two tasks. The references band's devscout cold figure carries one outlier (R2 cold 583.9 ms, warm 328.8 ms). devscout's mean warm time is 247.7 ms against 215.7 ms in the 0.7.0 run, while rg's fell from 131.7 to 113.1 ms. The devscout increase follows the graph file, which grows from 47.1 MB to 55.3 MB with the `bus-hop` edges and is read on every query. Timed side by side (seven interleaved runs each of `refs MessageUrn --json` on this host, same sitting), 0.7.0 on its own graph took a median 269.7 ms, 0.8.0 298.8 ms with `--no-bus` and 299.9 ms without: the difference is the larger graph, not bus traversal."
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "| a changed devscout cell reproduces 0.7.0 under `--no-bus` | no cell changed | not exercised |"
+  },
+  {
+    "path": "docs/benchmarks/results/2026-09-25-release-0.8.0.md",
+    "kind": "measurement",
+    "template": "Worse: every devscout query reads a graph file 17% larger, and the index takes about 5% longer to build and 9% more disk, all from the `bus-hop` edges. The enriched lane reports `lane enriched` while confirming nothing when every compilation it was given is `partial`, which is what an offline restore with the package audit left on produces, and nothing in its output says so. Better: nothing in the default lane's scoring moved, `--no-bus` answers exactly as 0.7.0 did, and the opt-in enriched lane, on an artifact whose compilations are complete, confirms 53251 references and reaches 0.921 precise+ext recall at 0.99738 precision for the precise and semantic tiers together, against the same oracle it was produced from."
+  },
+  {
+    "path": "docs/concepts.md",
+    "kind": "description",
+    "template": "A `uses-member` edge is either **precise** or heuristic. A heuristic edge carries a **tier**: **ext** for C#'s own extension-method lookup, or **guess** for a name match among the definitions that declare the member. Neither tier's edges become the premise of a further `impact` hop, and `{guess_flag}` drops the `{guess}` tier. With an admitted compiler-fact artifact, edges a compiler confirmed carry the `semantic` or `semantic-discovered` source instead; see [Compiler facts](guides/compiler-facts.md). The rules behind each tier are in [Heuristic tiers](explanation/resolution.md#heuristic-tiers)."
+  },
+  {
+    "path": "docs/concepts.md",
+    "kind": "description",
+    "template": "| guess | The tier of an edge found by a bounded name match among the definitions that declare the member; `{guess_flag}` drops it. |"
+  },
+  {
+    "path": "docs/design/compiler-enrichment.md",
+    "kind": "description",
+    "template": "**Query surface.** A semantic edge is precise-class and renders like one: the `heuristic` key is omitted (its value is false) and no `tier` key is written, so `src/query.rs`'s `admits` closure never sees it. It survives `{guess_flag}`; it joins the precise adjacency and is therefore a legitimate premise for a further `impact` hop (the comment at `src/query.rs:2765` explains why a *guess* is not); `compact_marker` (`src/render.rs:94`) appends no mark, because an unmarked row is a fact and this is one; and it joins \"the per-file precise inbound-edge count `find`'s tie-break ranks by\" (`src/query.rs:226`), whose own doc comment counts `uses-member` edges \"without the guess tag\" (`src/query.rs:234-240`). Those last two are a behaviour change worth naming: with the layer on, `find` ordering and `impact` reach change, because precise-class edges enter the adjacency the ranking runs over. Off, absent or gated out, nothing moves."
+  },
+  {
+    "path": "docs/explanation/resolution.md",
+    "kind": "description",
+    "template": "**Heuristic `uses-member` edges carry a `tier`: `{ext}` or `{guess}`.** `{ext}` is C#'s own extension-method lookup — an exact `(member, this-type)` bucket, matched arity, generic unification, and namespace visibility including enclosing namespaces, vetoed the moment an in-graph receiver already declares the member — whose one unverifiable case is a receiver outside the graph that itself declares the member. `{guess}` is a name match among the defs that declare the member, bounded by a uniqueness cap, the call-shape rule (a call is never vouched by a property or field), and the receiver-assignability rule (an external receiver's guess must be nominally assignable to it). Neither tier's edges become the premise of a further `impact` hop; `{guess_flag}` drops the `{guess}` tier from `refs`/`read`/`impact`/`tests` while keeping `{ext}`; compact output marks the two `x`/`h`. Precise edges carry neither `heuristic` nor `tier`."
+  },
+  {
+    "path": "docs/explanation/resolution.md",
+    "kind": "description",
+    "template": "**A two-type-argument DI service registration records an `{implements}` edge.** An invocation whose method name begins `Add` or `TryAdd` and ends `Singleton`, `Scoped` or `Transient` and carries exactly two type arguments (`services.AddScoped<IContract, Widget>()`) — the keyed and named spellings included, since the rule is a prefix/suffix shape rather than a fixed name list — records a type-level `{implements}` edge from the implementation to the service type, plus a member-level `{implements}`/`{overrides}` edge per implementing/`override` member matched by name and arity; an ambiguous arity match (two or more candidates) emits nothing. This is what lets `refs`/`read` on a service interface list its implementations and `impact` on an implementation reach the interface's own callers through the same widened interface hop a base-list `inherits` edge already uses. `{dispatch_flag}` drops both edge kinds from `refs`/`read`/`impact`/`tests`, the same way `{guess_flag}` drops the `{guess}` tier — neither edge kind is ever itself a guess."
+  },
+  {
+    "path": "docs/reference/cli.md",
+    "kind": "usage",
+    "template": "```text devscout -- fast code index for C# and TypeScript codebases. usage: devscout <command> [args] index init [scope ...] register this repo, install hooks, first map [--label L] [--no-hooks] [--no-map] map [scope ...] [--refresh] [--no-semantic] build the index for the given scopes clear --all drop the whole freshness cache clear --older-than <days> drop freshness rows older than N days clear --session <id> drop one session's freshness rows query find <query> [--resources] search the manifest by name or purpose at <file>:<line> enclosing declarations [--json] (Experimental) batch < lines.jsonl find/refs/read/impact/tests lines, one JSON record each (Experimental) refs <symbol> references to a symbol [--out --all --no-guess --no-dispatch --no-bus --pick N|all --json|--compact] read <symbol> decl span + inbound refs [--no-guess --no-dispatch --no-bus --pick N|all --json|--compact] impact <file|symbol> blast radius [--hops N --no-guess --no-dispatch --no-bus --no-imports --pick N|all --json|--compact] tests <symbol> tests reaching a symbol [--no-guess --no-dispatch --no-bus --pick N|all --json|--compact] import-edges <file> --repo <id> load a cross-repo edge export for `impact` to read compiler-facts run|import|status optional engine-derived facts [--target --configuration --platform] export [--out FILE] write this repository's whole fact set as NDJSON stats index + cache summary for this repo plumbing parse <file.cs> dump the parse tree spans <file.cs> dump declaration spans extract-dump <file.cs> dump extraction records audit --semantic <refs.jsonl> score uses-member edges against a semantic oracle [--units F] [--defs F] [--json] [--assert F] [--fp-sites F] hook <read|bash> agent hook filters, stdin -> stdout noop exit 0 (harness probe) -C <dir> run as if devscout started in <dir> -h, --help show this help -V, --version show the version docs: https://github.com/H3xas/devscout-rs/tree/v0.11.0/docs ```"
+  },
+  {
+    "path": "docs/reference/cli.md",
+    "kind": "usage",
+    "template": "```text usage: devscout refs <symbol> [--out] [--all] [--no-guess] [--no-dispatch] [--no-bus] [--pick N] [--json|--compact] --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section ```"
+  },
+  {
+    "path": "docs/reference/cli.md",
+    "kind": "usage",
+    "template": "```text usage: devscout read <symbol> [--no-guess] [--no-dispatch] [--no-bus] [--pick N] [--json|--compact] --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section ```"
+  },
+  {
+    "path": "docs/reference/cli.md",
+    "kind": "usage",
+    "template": "```text usage: devscout impact <file|symbol> [--hops N] [--no-iface] [--no-guess] [--no-dispatch] [--no-bus] [--no-imports] [--iface-max-fanin N] [--hub-max-indegree N] [--pick N] [--json|--compact] --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section ```"
+  },
+  {
+    "path": "docs/reference/cli.md",
+    "kind": "usage",
+    "template": "```text usage: devscout tests <symbol> [--no-guess] [--no-dispatch] [--no-bus] [--pick N] [--json|--compact] --pick <n> answers candidate <n> of an ambiguous seed, and --pick all answers every candidate in its own section ```"
+  },
+  {
+    "path": "docs/reference/json-output.md",
+    "kind": "description",
+    "template": "`impact`'s blast radius carries the same uncertainty downstream, in both directions: a seeded handler reaches its publishers (the reverse hop `refs`/`read` also show), and a seeded publish site -- or a symbol whose declaration contains one -- reaches its candidate handlers in turn, at every later hop within the requested depth and the shared brake, the same as every other edge kind. `{bus_flag}` reproduces the answer neither direction would have contributed, byte for byte."
+  },
+  {
+    "path": "docs/reference/support-matrix.json",
+    "kind": "description",
+    "template": "Precise edges, plus heuristic {ext} and {guess} edges; `{guess_flag}` drops only {guess} and keeps {ext}."
+  },
+  {
+    "path": "docs/reference/support-matrix.json",
+    "kind": "description",
+    "template": "A possible route, not a verified one; `{bus_flag}` removes it."
+  },
+  {
+    "path": "docs/reference/support-matrix.md",
+    "kind": "description",
+    "template": "| <a id=\"row-uses-member\"></a>Member references (`uses-member`) | ● Supported since 0.1 (Precise edges, plus heuristic {ext} and {guess} edges; `{guess_flag}` drops only {guess} and keeps {ext}.) | ○ Not supported | ○ Not supported | ○ Not supported |"
+  },
+  {
+    "path": "docs/reference/support-matrix.md",
+    "kind": "description",
+    "template": "| <a id=\"row-bus-hop\"></a>Message-bus publish to handler (`{bus}`) | ● Supported `candidate` since 0.8 (A possible route, not a verified one; `{bus_flag}` removes it.) | – N/A | – N/A | – N/A |"
+  },
+  {
+    "path": "README.md",
+    "kind": "description",
+    "template": "- **C# interface callers.** `read` and `refs` on an implementing member show recorded interface members and their possible callers separately from direct inbound references. These are possible dispatch routes; `{dispatch_flag}` removes the addition. JSON exposes the same provenance as `interfaceCallers`."
+  },
+  {
+    "path": "docs/reference/json-output.md",
+    "kind": "description",
+    "template": "Direct inbound counts remain unchanged. One separate per-answer budget equal to the inbound cap is spent across groups in canonical interface-member order, then existing caller order. Every group's total equals shown rows plus dropped rows; totals count graph occurrences per interface provenance group. Duplicate relation facts do not multiply callers. A linked interface without callers retains an empty table. A positive possible-caller total yields `hit` even when its rows are capped away; a counterpart alone does not change `zero-hit`. `refs --all` lifts the possible-caller budget. `read` adds no flag. `{dispatch_flag}` removes the projection and `{guess_flag}` applies the existing caller-edge tier filtering."
+  }
+]

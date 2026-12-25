@@ -9,7 +9,8 @@
 //! is checked against the identities the record certifies, the query layer's
 //! own freshness validation runs at the end (which re-reads the record and
 //! re-stats the two artifacts it certifies), and then this module re-reads the
-//! record and every identity it took itself. Any difference is `index-changed`.
+//! record and every identity it took itself. Observed movement is `index-changed`;
+//! an identity already inconsistent at the start is static uncertifiability.
 //!
 //! The fragment cache is read through the strict reader rather than the
 //! fail-open one `map` uses: an export that silently dropped every C# messaging
@@ -25,7 +26,7 @@ use crate::freshness::record::{
     self, ArtifactIdentity, DigestReadError, DigestTable, Record, RecordState,
 };
 use crate::freshness::validate;
-use crate::freshness::{FreshnessState, UnknownReason};
+use crate::freshness::FreshnessState;
 use crate::graph::{self, FragMessaging, Graph, StrictCacheError, GRAPH_SCHEMA_VERSION};
 use crate::layout;
 use crate::query::{self, TestVia};
@@ -70,10 +71,19 @@ pub(crate) fn load_bracketed(
     between: &mut dyn FnMut(&Path),
 ) -> Result<Snapshot, ExportRefusal> {
     let begin = validate::begin(root, invocation_dir);
+    let fragment_identity = ArtifactIdentity::of(&graph::fragments_cache_path(root)?);
+    let compiler_identity = ArtifactIdentity::of(&graph::compiler_facts_json_path(root)?);
+    let result = read_snapshot(root, &begin);
+    between(root);
+    confirm_unchanged(&begin, fragment_identity, compiler_identity)?;
+    result
+}
+
+fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, ExportRefusal> {
     let record = published_record(root)?;
     let digests = digest_table(root, &record)?;
-    let graph_path = graph::graph_json_path(root);
-    let manifest_path = validate::manifest_artifact_path(root);
+    let graph_path = graph::graph_json_path(root)?;
+    let manifest_path = validate::manifest_artifact_path(root)?;
     let expected_graph = record.artifacts.graph.ok_or_else(|| {
         ExportRefusal::ArtifactMissing(format!("the index certifies no {}", layout::GRAPH_FILE))
     })?;
@@ -99,10 +109,33 @@ pub(crate) fn load_bracketed(
             graph.schema_version
         )));
     }
+    let manifest = crate::manifest::read_manifest(root)
+        .map_err(|_| ExportRefusal::ArtifactUnreadable("the manifest does not parse".into()))?
+        .ok_or_else(|| ExportRefusal::ArtifactMissing("the manifest".into()))?;
+    let entries = manifest
+        .get("entries")
+        .and_then(crate::manifest::Value::as_object)
+        .ok_or_else(|| {
+            ExportRefusal::ArtifactUnreadable("the manifest has no source entries".into())
+        })?;
+    if entries
+        .iter()
+        .any(|(key, _)| crate::repo_path::RepoPath::from_key(key).is_err())
+    {
+        return Err(ExportRefusal::ArtifactUnreadable(
+            "invalid repository-relative path encoding".into(),
+        ));
+    }
+    if !crate::manifest::has_current_paths(&manifest) {
+        return Err(ExportRefusal::UnknownGeneration(
+            "the manifest path encoding is not supported".into(),
+        ));
+    }
+
     if ArtifactIdentity::of(&graph_path) != Some(expected_graph)
         || ArtifactIdentity::of(&manifest_path) != record.artifacts.manifest
     {
-        return Err(ExportRefusal::IndexChanged(format!(
+        return Err(ExportRefusal::LegacyIndex(format!(
             "{} or {} is not the artifact the index record certifies",
             layout::GRAPH_FILE,
             layout::MANIFEST_FILE
@@ -110,23 +143,28 @@ pub(crate) fn load_bracketed(
     }
 
     let messaging = read_messaging(root, &record)?;
-    let fragment_identity = ArtifactIdentity::of(&graph::fragments_cache_path(root));
     let test_via = classify_test_files(root, &graph, &messaging);
-    let compiler_identity = ArtifactIdentity::of(&graph::compiler_facts_json_path(root));
     let compiler_facts = read_compiler_facts(root)?;
 
-    between(root);
     let validation = begin.finish();
-    confirm_unchanged(
-        root,
-        &record,
-        &graph_path,
-        &manifest_path,
-        fragment_identity,
-        compiler_identity,
-        &validation,
-    )?;
-
+    if matches!(
+        validation.state,
+        FreshnessState::Unknown {
+            reason: crate::freshness::UnknownReason::IndexChanged
+        }
+    ) {
+        return Err(ExportRefusal::IndexChanged(
+            "the index moved while the export ran".to_string(),
+        ));
+    }
+    if digests
+        .files
+        .keys()
+        .chain(entries.iter().map(|(key, _)| key))
+        .any(|key| key.contains('\0'))
+    {
+        return Err(ExportRefusal::UnsupportedPathEncoding("export requires a UTF-8-only indexed scope; rename the source or choose such a scope, then remap".into()));
+    }
     Ok(Snapshot {
         record,
         digests,
@@ -147,7 +185,7 @@ pub(crate) fn load_bracketed(
 fn published_record(root: &Path) -> Result<Record, ExportRefusal> {
     match record::read_record(root) {
         RecordState::Published(record) => Ok(*record),
-        RecordState::Missing => Err(if graph::graph_json_path(root).is_file() {
+        RecordState::Missing => Err(if graph::graph_json_path(root)?.is_file() {
             ExportRefusal::NoIndexState(format!(
                 "a {} is here with no published index record",
                 layout::GRAPH_FILE
@@ -155,9 +193,14 @@ fn published_record(root: &Path) -> Result<Record, ExportRefusal> {
         } else {
             ExportRefusal::NoIndex("this repository has no index".to_string())
         }),
-        RecordState::Uncertifiable => Err(ExportRefusal::LegacyIndex(
-            "the index record is not a shape this build certifies".to_string(),
-        )),
+        RecordState::Uncertifiable => {
+            record::validate_path_encodings(root).map_err(|_| {
+                ExportRefusal::ArtifactUnreadable(crate::repo_path::INVALID_ENCODING.into())
+            })?;
+            Err(ExportRefusal::LegacyIndex(
+                "the index record is not a shape this build certifies".to_string(),
+            ))
+        }
         RecordState::InProgress(_) => Err(ExportRefusal::IndexChanged(
             "a `map` is running in this repository".to_string(),
         )),
@@ -189,7 +232,7 @@ fn digest_table(root: &Path, record: &Record) -> Result<DigestTable, ExportRefus
         }
     };
     if table.generation != record.generation {
-        return Err(ExportRefusal::IndexChanged(
+        return Err(ExportRefusal::UnknownGeneration(
             "the per-file digest table belongs to another `map` run".to_string(),
         ));
     }
@@ -237,7 +280,7 @@ fn classify_test_files(
 }
 
 fn read_compiler_facts(root: &Path) -> Result<Option<String>, ExportRefusal> {
-    match fs::read(graph::compiler_facts_json_path(root)) {
+    match fs::read(graph::compiler_facts_json_path(root)?) {
         Ok(bytes) => Ok(Some(format!("sha256:{}", record::sha256_hex(&bytes)))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(ExportRefusal::ArtifactUnreadable(
@@ -246,40 +289,17 @@ fn read_compiler_facts(root: &Path) -> Result<Option<String>, ExportRefusal> {
     }
 }
 
-// The bracket's closing half: the query layer's validation re-reads the record
-// and re-stats the two artifacts it certifies, and this module then re-reads
-// the record and the identities of everything it read itself.
+// Static certification failures retain their cause; only observed movement
+// overrides an earlier refusal.
 fn confirm_unchanged(
-    root: &Path,
-    record: &Record,
-    graph_path: &Path,
-    manifest_path: &Path,
+    begin: &validate::Begin,
     fragment_identity: Option<ArtifactIdentity>,
     compiler_identity: Option<ArtifactIdentity>,
-    validation: &validate::Validation,
 ) -> Result<(), ExportRefusal> {
-    if let FreshnessState::Unknown { reason } = &validation.state {
-        if matches!(
-            reason,
-            UnknownReason::IndexChanged | UnknownReason::NoIndexState
-        ) {
-            return Err(ExportRefusal::IndexChanged(
-                "the index moved while the export ran".to_string(),
-            ));
-        }
-    }
-    match record::read_record(root) {
-        RecordState::Published(end) if end.generation == record.generation => {}
-        _ => {
-            return Err(ExportRefusal::IndexChanged(
-                "the index was republished while the export ran".to_string(),
-            ))
-        }
-    }
-    if ArtifactIdentity::of(graph_path) != record.artifacts.graph
-        || ArtifactIdentity::of(manifest_path) != record.artifacts.manifest
-        || ArtifactIdentity::of(&graph::fragments_cache_path(root)) != fragment_identity
-        || ArtifactIdentity::of(&graph::compiler_facts_json_path(root)) != compiler_identity
+    let root = begin.root();
+    if begin.observed_change()
+        || ArtifactIdentity::of(&graph::fragments_cache_path(root)?) != fragment_identity
+        || ArtifactIdentity::of(&graph::compiler_facts_json_path(root)?) != compiler_identity
     {
         return Err(ExportRefusal::IndexChanged(
             "an index artifact changed while the export ran".to_string(),

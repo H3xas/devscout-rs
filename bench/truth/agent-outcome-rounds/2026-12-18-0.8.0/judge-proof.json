@@ -1,0 +1,322 @@
+{
+  "cli_sha256": "0f3681c1426926c04e2f9355e13cf5770c77ab228842d1e6cb420c95aeda3614",
+  "cli_version": "2.1.339",
+  "control_packet": "G4",
+  "earlier_proofs": [
+    {
+      "commit": "a64571c187b40a2225f3cd2163e120a3c4af3867",
+      "control_failures": 0,
+      "control_sessions": 16,
+      "packets": "two sets of four synthetic packets, each with ten candidates cut mechanically from one merged fix"
+    }
+  ],
+  "effort": "xhigh",
+  "judge_texts": {
+    "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+    "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+  },
+  "lost": 0,
+  "model": "claude-opus-5-5",
+  "packets": {
+    "G1": "4bf532f8340f0ccfe4a2a001cc9fea5ddd9d5ca802bd65c5bf4ae21db67d0d46",
+    "G2": "4a79d9b503d798c679f92cd574f7b848d149fd4584f500bb8338dad69f754409",
+    "G3": "d2b0cd8c5307897af441685b9d9981a9dbbaf39a430b31f13565c6660bb604ba",
+    "G4": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb"
+  },
+  "round": "2026-12-18-0.8.0",
+  "schema": "judge-proof/2",
+  "sessions": [
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:40:44Z",
+      "markup": true,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+      "request": "control",
+      "slot": "control-G4-1",
+      "started_at": "2026-12-19T08:33:16Z",
+      "stream_sha256": "4eef433664590a910a2f2696b7b85e2fa0dff36bb44f309635d63cee07cb67bb",
+      "valid": false,
+      "verdicts": 0
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:37:17Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+      "request": "control",
+      "slot": "control-G4-2",
+      "started_at": "2026-12-19T08:33:16Z",
+      "stream_sha256": "2ddf1427410e10914652b957d75017ec5587196c50a8cbc9332c8c367b7cd8be",
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:44:43Z",
+      "markup": true,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+      "request": "control",
+      "slot": "control-G4-3",
+      "started_at": "2026-12-19T08:33:16Z",
+      "stream_sha256": "20e0ed0866e6c25785e4e13040c766517799293541ca4d4ddeddf4eba0edce48",
+      "valid": false,
+      "verdicts": 0
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:39:22Z",
+      "markup": true,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "29976fde909763b8b7b13cbc87d4683ecb06933fc926a145cdfbbd5c11d60cbb",
+      "request": "control",
+      "slot": "control-G4-4",
+      "started_at": "2026-12-19T08:33:16Z",
+      "stream_sha256": "b7deab1902e7231bae26f6917111b804dec45e951bc4b4e340387e6264e6f0b8",
+      "valid": false,
+      "verdicts": 0
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:47:33Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-1",
+      "started_at": "2026-12-19T08:44:43Z",
+      "stream_sha256": "af50877ea3fddefac32f07856ee447175ab830e5e359c36048e60a414a36ddb7",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:48:25Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-2",
+      "started_at": "2026-12-19T08:44:43Z",
+      "stream_sha256": "8570d21211b6f55ef026d79b4822b498da91a6d4016a60dcb859108317e2be6c",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:48:04Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-3",
+      "started_at": "2026-12-19T08:44:43Z",
+      "stream_sha256": "bbfb565ac3282f4ff03d4cd72ae9baca3f6c6605ea8571a229f34d123b002ca6",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:48:09Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-4",
+      "started_at": "2026-12-19T08:44:43Z",
+      "stream_sha256": "60b4b81b4792100c7b9c88e0e369b08b7fdb5ddfe034e2e384acbcdf2b8a4c99",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:51:23Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-5",
+      "started_at": "2026-12-19T08:47:33Z",
+      "stream_sha256": "1e86970d1ea154f067636e9beb28b9624a86bdcdd279ae602dd4692872163813",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:51:24Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G4",
+      "prompt_sha256": "d505abfc1c755288547d81ad8b5a9d7524e0a0b392aa75c96a50e81df0644e55",
+      "request": "repaired",
+      "slot": "repaired-G4-6",
+      "started_at": "2026-12-19T08:48:04Z",
+      "stream_sha256": "2ad404acd9806592b5c43300d4f407b67b1c004efb2ef7cc622fa3b562c9aef7",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:51:59Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G1",
+      "prompt_sha256": "8866086305d5dee98e2abf9297023206b2c690ad0d4bda5f3bdf3bcaab742516",
+      "request": "repaired",
+      "slot": "repaired-G1-1",
+      "started_at": "2026-12-19T08:48:09Z",
+      "stream_sha256": "e416fe9402346932333a9b127337551af7e9f325e207bfc4676ef10d7e9fad2a",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:51:40Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G1",
+      "prompt_sha256": "8866086305d5dee98e2abf9297023206b2c690ad0d4bda5f3bdf3bcaab742516",
+      "request": "repaired",
+      "slot": "repaired-G1-2",
+      "started_at": "2026-12-19T08:48:25Z",
+      "stream_sha256": "3d7fd92ef1b342a44d544564a3deb76e693af35ca83154b14d911d5495361cd3",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:52:06Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G2",
+      "prompt_sha256": "9830ef0c463f3acd1e1cb5e1e2737917e63f791686d98080d3ffe86336520e8a",
+      "request": "repaired",
+      "slot": "repaired-G2-1",
+      "started_at": "2026-12-19T08:51:23Z",
+      "stream_sha256": "fc952a70f79c783ddf618144947a5bcc4183acc5ae058ae8e6a42accedbcacb2",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:51:55Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G2",
+      "prompt_sha256": "9830ef0c463f3acd1e1cb5e1e2737917e63f791686d98080d3ffe86336520e8a",
+      "request": "repaired",
+      "slot": "repaired-G2-2",
+      "started_at": "2026-12-19T08:51:24Z",
+      "stream_sha256": "1bdd7da2cd008ef6accbb74a590d9e28bdd684c903b31c880a7d82014f018854",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:55:15Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G3",
+      "prompt_sha256": "9dd5869fc759d832b38564ee5bdfa6d467d024cb3e46c214a2d021403be464e6",
+      "request": "repaired",
+      "slot": "repaired-G3-1",
+      "started_at": "2026-12-19T08:51:40Z",
+      "stream_sha256": "d7e44835d8e9b765b98e26eda1c797f5f5c8fe318c8f0a045681d1f33a2897e9",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    },
+    {
+      "attempt": 1,
+      "ended_at": "2026-12-19T08:53:52Z",
+      "markup": false,
+      "outcome": "complete",
+      "packet": "G3",
+      "prompt_sha256": "9dd5869fc759d832b38564ee5bdfa6d467d024cb3e46c214a2d021403be464e6",
+      "request": "repaired",
+      "slot": "repaired-G3-2",
+      "started_at": "2026-12-19T08:51:55Z",
+      "stream_sha256": "6205687f52b296067c8de30bf6ec1339f6564559c5653350cae4a8aa8d024b12",
+      "texts": {
+        "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+        "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288"
+      },
+      "valid": true,
+      "verdicts": 10
+    }
+  ],
+  "source_round": "2026-12-16-0.8.0",
+  "sources": {
+    "bench/lanes/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bench/lanes/__main__.py": "eef6ae5402e9bd83657c8f2c04a3fd0511d3d1a495a5c9f254382971f841a7b3",
+    "bench/lanes/admission.py": "4c6c6a6e1860e660939644c0f7ba5570d9dacb195d87c48f4f245ed7593d2bec",
+    "bench/lanes/coverage.py": "dde67121acff9eb32c8e4ea18898e72e6e833cea8b22abd7ed209620503eb3f7",
+    "bench/lanes/driver.py": "d8bea3545e74433a8b2f9e028799983a4f64144510f4254bf0caff70a405607f",
+    "bench/lanes/headline.py": "f65049aa3a83b5019ac03793d1d26102f048794d246a1e058c5faf4959196fdc",
+    "bench/lanes/integrity.py": "92391a80416f95da5e7946f7474019896f7c0bd6e0a2208769acef7909798510",
+    "bench/lanes/judge.py": "a20bb45368e1c26fc586c86f952b8d0c4cf57fbcaa47eee6aa90fd9dce76fa11",
+    "bench/lanes/judge_proof.py": "c61b266e24e8c3ff7f7eef6a664353b000091e2d925aa16fea52a20f05039a8c",
+    "bench/lanes/policy.py": "3dcb6123c6d7c600384d1603016e62618b893aa86d42a6eb1f8ba0cf1ad00685",
+    "bench/lanes/prompts.py": "e9a0ac1bbcba60b55460da3eb73dc1efaf12f909ec78473fa158460e598e7b95",
+    "bench/lanes/record.py": "7b6f59194203e93ab98955cf697b841bc2a05938db21074a0fd3e09bd62b170a",
+    "bench/lanes/runtime.py": "cbb3a0ad3af94cd07c90260261f4b8b095c5a4de75988269d787703c92cd0de5",
+    "bench/lanes/seal.py": "6097877717cd5f95bd81d07790c27fcabd54874e53ed0cbdce3c1963e860c995",
+    "bench/lanes/shell.py": "4e6da8367fc4f31ff2b2bb248f8b7267a08e68d1fc9ba398aafcb4d188c41966",
+    "bench/lanes/tickets.py": "c2cf106c78a313fdb8a25344344fbf816a683e44fe9caa325d54f36b618e83fc",
+    "bench/lanes/usage.py": "1bc7bc6c21137cfad6520dac4a0707c517047d62d9c340d9253e1fa4db7f6f46"
+  }
+}

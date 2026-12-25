@@ -1,0 +1,46 @@
+name: Angular scope equivalence
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+    branches: [main, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Provision locked development dependencies
+        run: |
+          npm ci --ignore-scripts --prefix bench/angular-scope
+          cargo fetch --locked
+      - name: Check refusal and comparison contracts
+        run: |
+          node --test bench/angular-scope/check.test.mjs bench/angular-scope/boundaries.test.mjs bench/angular-scope/boundary-delivery.test.mjs
+          node bench/angular-scope/check.mjs --check-ci
+      - name: Compare live compiler targets and production projections offline
+        run: node bench/angular-scope/check.mjs --check
+      - name: Check interpolation spans, parser selection and baseline syntax
+        run: |
+          node bench/angular-scope/check.mjs --check-boundaries
+          node bench/angular-scope/check.mjs --check-parser-selection
+          node bench/angular-scope/check.mjs --check-versions
+          cargo test --offline --locked --lib angular_boundaries_
+          cargo test --offline --locked --test cli_angular_templates angular_boundaries_ac_5_
+      - name: Check component cache replacement and template edits
+        run: |
+          cargo test --offline --locked --test cli_angular_templates angular_scope_ac_6_
+          cargo test --offline --locked --test cli_angular_templates angular_expression_scope_ac_6_
+      - name: Check structural expressions through the live shared oracle
+        run: cargo test --offline --locked --test cli_angular_templates angular_expression_scope_ac_4_ -- --ignored

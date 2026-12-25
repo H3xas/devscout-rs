@@ -14,18 +14,16 @@
 
 #![allow(dead_code)]
 
+pub(crate) use crate::test_process;
+
 use std::collections::BTreeMap;
-use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Output;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// The pinned identity every fixture commit is made with, so an export's
 /// `indexedHead` differs only by content.
@@ -35,19 +33,15 @@ const AUTHOR_DATE: &str = "2026-01-01T00:00:00+00:00";
 pub const LANGUAGES: [&str; 4] = ["csharp", "typescript", "rust", "transport"];
 
 pub struct Fixture {
-    pub root: PathBuf,
-    pub home: PathBuf,
+    pub root: test_process::TestPath,
+    pub home: test_process::TestPath,
     pub language: &'static str,
 }
 
-fn scratch(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-fact-export-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create scratch dir");
-    fs::canonicalize(&dir).expect("canonicalize scratch dir")
+fn scratch(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-fact-export-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize scratch dir")
 }
 
 fn fixture_root(language: &str) -> PathBuf {
@@ -80,6 +74,14 @@ impl Fixture {
     /// `language` in the scratch path.
     pub fn build_from(source: &Path, language: &'static str) -> Fixture {
         let base = scratch(language);
+        Self::build_at(source, language, base)
+    }
+
+    pub fn build_at(
+        source: &Path,
+        language: &'static str,
+        base: test_process::TestPath,
+    ) -> Fixture {
         let root = base.join("repo");
         let home = base.join("home");
         fs::create_dir_all(&home).expect("create home dir");
@@ -93,7 +95,7 @@ impl Fixture {
         fixture.git(&["config", "user.email", "fixture@example.com"]);
         fixture.git(&["config", "user.name", "fixture"]);
         fixture.git(&["add", "."]);
-        let commit = Command::new("git")
+        let commit = test_process::git_command()
             .args(["commit", "-q", "-m", "fixture"])
             .env("GIT_AUTHOR_DATE", AUTHOR_DATE)
             .env("GIT_COMMITTER_DATE", AUTHOR_DATE)
@@ -124,7 +126,7 @@ impl Fixture {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -135,7 +137,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) -> Output {
-        let out = Command::new("git")
+        let out = test_process::git_command()
             .args(args)
             .current_dir(&self.root)
             .output()
@@ -173,7 +175,7 @@ impl Fixture {
     /// read-only assertion. The telemetry log is left out: it is written by the
     /// harness, not by the index.
     pub fn state_snapshot(&self) -> BTreeMap<String, String> {
-        let state = git_common_dir(&self.root).join("scout");
+        let state = git_admin_dir(&self.root).join("scout/index");
         let mut files = BTreeMap::new();
         walk(&state, &state, &mut files);
         files
@@ -181,11 +183,11 @@ impl Fixture {
 
     /// The repository's artifact directory: every generation and sidecar.
     pub fn state_dir(&self) -> PathBuf {
-        git_common_dir(&self.root).join("scout")
+        git_admin_dir(&self.root).join("scout/index")
     }
 
     pub fn graph(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/graph/graph.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/graph/graph.json"))
     }
 
     /// The fragment cache's `entries` object.
@@ -195,30 +197,33 @@ impl Fixture {
     }
 
     pub(crate) fn cache_path(&self) -> PathBuf {
-        let mut found: Vec<PathBuf> = fs::read_dir(git_common_dir(&self.root).join("scout/graph"))
-            .expect("read graph dir")
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.file_name()
-                    .and_then(OsStr::to_str)
-                    .is_some_and(|name| name.starts_with("fragments-v") && name.ends_with(".json"))
-            })
-            .collect();
+        let mut found: Vec<PathBuf> =
+            fs::read_dir(git_admin_dir(&self.root).join("scout/index/graph"))
+                .expect("read graph dir")
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(OsStr::to_str)
+                        .is_some_and(|name| {
+                            name.starts_with("fragments-v") && name.ends_with(".json")
+                        })
+                })
+                .collect();
         found.sort();
         found.into_iter().next().expect("a fragment cache")
     }
 
     pub fn record(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/index-state.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/index-state.json"))
     }
 
     pub fn digests(&self) -> Value {
-        read_json(&git_common_dir(&self.root).join("scout/index-digests.json"))
+        read_json(&git_admin_dir(&self.root).join("scout/index/index-digests.json"))
     }
 
     pub fn state_path(&self) -> PathBuf {
-        git_common_dir(&self.root).join("scout")
+        git_admin_dir(&self.root).join("scout/index")
     }
 }
 
@@ -310,7 +315,7 @@ pub fn array_len(value: &Value, key: &str) -> usize {
     value.get(key).and_then(Value::as_array).map_or(0, Vec::len)
 }
 
-fn git_common_dir(root: &Path) -> PathBuf {
+fn git_admin_dir(root: &Path) -> PathBuf {
     let dot_git = root.join(".git");
     let meta = fs::metadata(&dot_git).expect("the fixture is a git repository");
     if meta.is_dir() {
@@ -322,13 +327,7 @@ fn git_common_dir(root: &Path) -> PathBuf {
         .find_map(|line| line.trim().strip_prefix("gitdir:"))
         .expect("a gitdir line")
         .trim();
-    let dir = root.join(target);
-    let commondir = dir.join("commondir");
-    if !commondir.exists() {
-        return dir;
-    }
-    let rel = fs::read_to_string(&commondir).expect("read commondir");
-    dir.join(rel.trim())
+    root.join(target)
 }
 
 fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
@@ -339,7 +338,9 @@ fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy().to_string();
-        if name == "log" {
+        // The status index copies are Git's stat cache, not published index
+        // data: a status read refreshes them without changing the index.
+        if name == "log" || name == devscout_rs::layout::STATUS_INDEX_DIR {
             continue;
         }
         if path.is_dir() {

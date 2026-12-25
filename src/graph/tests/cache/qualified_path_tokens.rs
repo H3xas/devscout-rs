@@ -108,44 +108,48 @@ fn rebuild(dir: &std::path::Path) -> Graph {
 
 #[test]
 fn qualified_path_tokens_ac_6_a_prior_generation_cache_is_re_extracted() {
-    let index = r#"{"src/App/Skip.cs":7}"#;
-    let stale = payload_with_the_raw_path_text();
+    crate::test_process::run_test(None, || {
+        let index = r#"{"src/App/Skip.cs":7}"#;
+        let stale = payload_with_the_raw_path_text();
 
-    let warm = temp_dir("qualified-path-tokens-warm-v33-cache");
-    fs::create_dir_all(graph_dir(&warm)).unwrap();
-    plant_cache_pair(&warm, &stale, index, "-v33");
-    let warm_graph = rebuild(&warm);
-    assert_eq!(
+        let warm = temp_dir("qualified-path-tokens-warm-v33-cache");
+        fs::create_dir_all(graph_dir(&warm).unwrap()).unwrap();
+        plant_cache_pair(&warm, &stale, index, "-v33");
+        let warm_graph = rebuild(&warm);
+        assert_eq!(
         edge_targets(&warm_graph, false),
         vec!["App.Middleware.Outbox.OutboxSendEndpoint"],
         "the v33 payload is not read, so this run re-parses the source and binds the written path"
     );
-    assert!(!graph_dir(&warm).join("fragments-v33.json").exists());
+        assert!(!graph_dir(&warm)
+            .unwrap()
+            .join("fragments-v33.json")
+            .exists());
 
-    let cold = temp_dir("qualified-path-tokens-cold-cache");
-    fs::create_dir_all(graph_dir(&cold)).unwrap();
-    let cold_graph = rebuild(&cold);
-    assert_eq!(
-        edge_targets(&warm_graph, false),
-        edge_targets(&cold_graph, false),
-        "a run that ignored a prior-generation cache agrees with a cold one"
-    );
+        let cold = temp_dir("qualified-path-tokens-cold-cache");
+        fs::create_dir_all(graph_dir(&cold).unwrap()).unwrap();
+        let cold_graph = rebuild(&cold);
+        assert_eq!(
+            edge_targets(&warm_graph, false),
+            edge_targets(&cold_graph, false),
+            "a run that ignored a prior-generation cache agrees with a cold one"
+        );
 
-    // The control: the same payload at the CURRENT generation is reused on
-    // its matching mtime, and the receiver falls back to its bare tail --
-    // which the file's own `using InMemoryOutbox;` answers with the sibling
-    // sharing that tail. That is the loss the rename prevents, so this half
-    // fails the moment the generation bump is reverted.
-    let reused = temp_dir("qualified-path-tokens-current-generation-cache");
-    fs::create_dir_all(graph_dir(&reused)).unwrap();
-    plant_cache_pair(&reused, &stale, index, "-v44");
-    let reused_graph = rebuild(&reused);
-    assert!(
+        // The control: the same payload at the CURRENT generation is reused on
+        // its matching mtime, and the receiver falls back to its bare tail --
+        // which the file's own `using InMemoryOutbox;` answers with the sibling
+        // sharing that tail. That is the loss the rename prevents, so this half
+        // fails the moment the generation bump is reverted.
+        let reused = temp_dir("qualified-path-tokens-current-generation-cache");
+        fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
+        plant_cache_pair(&reused, &stale, index, "-v65");
+        let reused_graph = rebuild(&reused);
+        assert!(
         edge_targets(&reused_graph, false).is_empty(),
         "reusing the raw-text entry at the current generation loses the precise edge, which is \
          the loss the rename prevents"
     );
-    assert_eq!(
+        assert_eq!(
         edge_targets(&reused_graph, true),
         vec![
             "App.Middleware.InMemoryOutbox.OutboxSendEndpoint",
@@ -154,4 +158,5 @@ fn qualified_path_tokens_ac_6_a_prior_generation_cache_is_re_extracted() {
         "the raw text matches neither written path, so the receiver degrades to a guess at both \
          same-named types"
     );
+    })
 }

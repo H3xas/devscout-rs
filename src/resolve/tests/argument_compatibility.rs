@@ -14,415 +14,577 @@ fn targets(source: &[(&str, &str)]) -> Vec<String> {
 
 #[test]
 fn derived_numeric_nullable_and_null_arguments_stay_accepted() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class Child : Base {} public class Receiver { public void Use(Base value) {} public void Count(long value) {} public void Maybe(int? value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver receiver, Child child) { receiver.Use(child); receiver.Count(1); receiver.Maybe(null); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+        assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+    })
 }
 
 #[test]
 fn object_dynamic_unknown_and_params_shapes_do_not_veto_a_method() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Receiver { public void Any(object value) {} public void Flexible(dynamic value) {} public void Many(params string[] values) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver receiver) { receiver.Any(new object()); receiver.Flexible(missing); receiver.Many(\"a\", \"b\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+        assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+    })
 }
 
 #[test]
 fn covariant_generic_parameter_keeps_a_possible_conversion() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class Child : Base {} public interface IBox<out T> {} public class Receiver { public void Use(IBox<Base> value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver receiver, IBox<Child> box) { receiver.Use(box); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"]);
+        assert_eq!(targets(&files), vec!["App.Receiver"]);
+    })
 }
 
 #[test]
 fn method_owned_type_parameter_does_not_take_the_receiver_binding() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Customer {} public class Cache<TValue> { public TValue Get<TKey>(TKey key) => default; public void Put<TKey>(TKey key) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Cache<Order> cache) { cache.Get(\"k\"); cache.Put(new Customer()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Cache"; 2]);
+        assert_eq!(targets(&files), vec!["App.Cache"; 2]);
+    })
 }
 
 #[test]
 fn primitive_clr_names_keep_identity_and_implicit_numeric_conversions() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Receiver { public void Delay(System.Int64 ms) {} public void Scale(Double factor) {} public void Code(Int32 value) {} public void Save(Envelope<int> value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver r, Int32 ms, Envelope<System.Int32> e) { r.Delay(100); r.Scale(2); r.Code('a'); r.Delay(ms); r.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"; 5]);
+        assert_eq!(targets(&files), vec!["App.Receiver"; 5]);
+    })
 }
 
 #[test]
 fn receiver_and_method_type_parameters_stay_separate() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Customer {} public class Cache<TValue> { public void Pair<TKey>(TValue value, TKey key) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Cache<Order> cache) { cache.Pair(new Order(), new Customer()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Cache"]);
+        assert_eq!(targets(&files), vec!["App.Cache"]);
+    })
 }
 
 #[test]
 fn known_arguments_still_admit_dynamic_nullable_and_unknown_external_pairs() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Receiver { public void Flexible(dynamic value) {} public void Maybe(int? value) {} public void External(System.IO.Stream value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver r, System.Text.StringBuilder value) { r.Flexible(\"x\"); r.Maybe(5); r.External(value); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+        assert_eq!(targets(&files), vec!["App.Receiver"; 3]);
+    })
 }
 
 // --- spelling-equivalent generic type arguments ---------------------------
 
 #[test]
 fn generic_argument_spelling_ac_1_a_parameter_alias_admits_the_written_argument() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using O = App.Order; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<O> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Order> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_an_alias_on_the_argument_side_admits() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<Order> e) {} } }"),
         ("Use/Run.cs", "using O = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<O> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_two_alias_names_for_one_type_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using A = App.Order; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<A> e) {} } }"),
         ("Use/Run.cs", "using B = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<B> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_a_namespace_level_alias_admits() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { using O = App.Order; public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<O> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Order> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_a_global_alias_from_another_file_admits() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Global.cs", "global using O = App.Order;"),
         ("Domain/Types.cs", "namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<O> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<Order> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_aliases_of_primitive_and_bcl_types_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Svc { public void SaveLong(Envelope<long> e) {} public void SaveString(Envelope<string> e) {} } }"),
         ("Use/Run.cs", "using Millis = System.Int64; using Text = System.String; namespace App { public class Runner { public void Run(Svc s, Envelope<Millis> ms, Envelope<Text> text) { s.SaveLong(ms); s.SaveString(text); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_1_an_alias_of_a_closed_generic_admits() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using System.Collections.Generic; namespace App { public class Order {} public class Envelope<T> {} public class Svc { public void Save(Envelope<List<Order>> e) {} } }"),
         ("Use/Run.cs", "using Orders = System.Collections.Generic.List<App.Order>; namespace App { public class Runner { public void Run(Svc s, Envelope<Orders> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_2_nullable_spellings_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Svc { public void SaveNullable(Envelope<System.Nullable<int>> e) {} public void SaveQuestion(Envelope<int?> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<int?> q, Envelope<System.Nullable<int>> n) { s.SaveNullable(q); s.SaveQuestion(n); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_2_object_and_dynamic_spellings_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Envelope<T> {} public class Svc { public void SaveObject(Envelope<object> e) {} public void SaveDynamic(Envelope<dynamic> e) {} public void SaveQualified(Envelope<System.Object> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<dynamic> d, Envelope<object> o, Envelope<dynamic> q) { s.SaveObject(d); s.SaveDynamic(o); s.SaveQualified(q); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 3]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 3]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_3_positions_depths_arrays_and_placeholder_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Bag<T> {} public class Envelope<T> {} public class Pair<TFirst, TSecond> {} public class Svc { public void SaveBag(Envelope<Bag<Order>> e) {} public void SaveDynamicBag(Envelope<Bag<object>> e) {} public void SaveArray(Envelope<Order[]> e) {} public void SaveTuple(Envelope<System.ValueTuple<int, int>> e) {} public void SavePair(Pair<Order, object> p) {} } }"),
         ("Use/Run.cs", "using O = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<Bag<O>> bag, Envelope<Bag<dynamic>> dynamicBag, Envelope<O[]> array, Envelope<(int, int)> tuple, Pair<O, dynamic> pair) { s.SaveBag(bag); s.SaveDynamicBag(dynamicBag); s.SaveArray(array); s.SaveTuple(tuple); s.SavePair(pair); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 5]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 5]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_4_distinct_spellings_bind_the_other_overload() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Customer {} public class Envelope<T> {} public class Svc { public void Save(Envelope<Customer> e) {} } }"),
         ("Ext/Save.cs", "namespace App { public static class SvcExtensions { public static void Save(this Svc s, Envelope<Order> e) {} } }"),
         ("Use/Run.cs", "using O = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<O> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+        assert_eq!(targets(&files), vec!["App.SvcExtensions"]);
+    })
 }
 
 #[test]
 fn generic_argument_spelling_ac_4_distinct_type_arguments_still_decline() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Order {} public class Customer {} public class Bag<T> {} public class Envelope<T> {} public class Pair<TFirst, TSecond> {} public class Svc { public void SaveNullable(Envelope<System.Nullable<int>> e) {} public void SaveObject(Envelope<object> e) {} public void SaveBag(Envelope<Bag<Order>> e) {} public void SavePair(Pair<long, Order> p) {} public void SaveOrder(Envelope<Customer> e) {} } }"),
         ("Use/Run.cs", "using O = App.Order; namespace App { public class Runner { public void Run(Svc s, Envelope<int?> ok, Envelope<long> wide, Envelope<string> text, Envelope<Bag<Customer>> bag, Pair<int, Order> pair, Envelope<O> aliased) { s.SaveNullable(wide); s.SaveObject(text); s.SaveBag(bag); s.SavePair(pair); s.SaveOrder(aliased); s.SaveNullable(ok); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 // --- interpolated string handler parameters -------------------------------
 
 #[test]
 fn interpolated_handler_ac_1_the_mark_merges_across_partial_declarations() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Handlers.cs", "namespace App { public partial struct LogHandler { public LogHandler(int literalLength, int formattedCount) {} } }"),
         ("Domain/Handlers.Marked.cs", "namespace App { [InterpolatedStringHandler] public partial struct LogHandler {} }"),
         ("Domain/Logger.cs", "namespace App { public class Logger { public void Log(LogHandler handler) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger, int n) { logger.Log($\"count {n}\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Logger"]);
+        assert_eq!(targets(&files), vec!["App.Logger"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_3_a_marked_handler_parameter_takes_an_interpolated_argument() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Logging.cs", "namespace App { [System.Runtime.CompilerServices.InterpolatedStringHandler] public ref struct LogHandler { public LogHandler(int literalLength, int formattedCount) {} } public class Logger { public void Log(LogHandler handler) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger, int n) { logger.Log($\"count {n}\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Logger"]);
+        assert_eq!(targets(&files), vec!["App.Logger"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_3_a_modified_handler_after_a_leading_parameter_binds() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Check.cs", "namespace App { [InterpolatedStringHandler] public struct CheckHandler {} public class Checker { public void Check(bool strict, ref CheckHandler handler) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Checker checker, bool strict) { checker.Check(strict, $\"v{strict}\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Checker"]);
+        assert_eq!(targets(&files), vec!["App.Checker"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_3_a_nested_handler_type_binds_its_declaring_type() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Outer.cs", "namespace App { public class Outer { [InterpolatedStringHandler] public struct Nested { } public void Send(Nested handler) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Outer outer) { outer.Send($\"n\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Outer"]);
+        assert_eq!(targets(&files), vec!["App.Outer"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_3_a_base_declared_handler_overload_binds_on_a_derived_receiver() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Base.cs", "namespace App { [InterpolatedStringHandler] public struct LogHandler {} public class BaseLogger { public void Log(LogHandler handler) {} } }"),
         ("Domain/Derived.cs", "namespace App { public class Logger : BaseLogger {} }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger) { logger.Log($\"d\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.BaseLogger"]);
+        assert_eq!(targets(&files), vec!["App.BaseLogger"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_3_an_extension_method_taking_a_handler_binds_its_class() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Log.cs", "namespace App { [InterpolatedStringHandler] public struct LogHandler {} public class Logger { } public static class LogExtensions { public static void Log(this Logger logger, LogHandler handler) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger) { logger.Log($\"x\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.LogExtensions"]);
+        assert_eq!(targets(&files), vec!["App.LogExtensions"]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_4_plain_strings_against_a_marked_handler_keep_the_extension() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Log.cs", "namespace App { [InterpolatedStringHandler] public struct LogHandler {} public class Logger { public void Log(LogHandler handler) {} } public static class LogExtensions { public static void Log(this Logger logger, string message) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger, string message) {\n logger.Log(\"plain\");\n logger.Log(message);\n } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.LogExtensions"; 2]);
+        assert_eq!(targets(&files), vec!["App.LogExtensions"; 2]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_4_interpolated_arguments_against_unmarked_and_fixed_types_keep_the_extension(
 ) {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class StopContext {} public class Receiver { public void Stop(StopContext context) {} public void Count(int value) {} public void Delay(TimeSpan due) {} } public static class ReceiverExtensions { public static void Stop(this Receiver receiver, string reason) {} public static void Count(this Receiver receiver, string value) {} public static void Delay(this Receiver receiver, string value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver receiver) { receiver.Stop($\"a\"); receiver.Count($\"b\"); receiver.Delay($\"c\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.ReceiverExtensions"; 3]);
+        assert_eq!(targets(&files), vec!["App.ReceiverExtensions"; 3]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_4_string_object_formattable_and_external_parameters_keep_the_declaring_type(
 ) {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Receiver { public void Text(string value) {} public void Any(object value) {} public void Format(IFormattable value) {} public void Formattable(FormattableString value) {} public void External(System.Text.StringBuilder value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Receiver receiver) { receiver.Text($\"a\"); receiver.Any($\"b\"); receiver.Format($\"c\"); receiver.Formattable($\"d\"); receiver.External($\"e\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Receiver"; 5]);
+        assert_eq!(targets(&files), vec!["App.Receiver"; 5]);
+    })
 }
 
 #[test]
 fn interpolated_handler_ac_4_a_declared_string_conversion_keeps_the_handler_overload() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Log.cs", "namespace App { [InterpolatedStringHandler] public struct LogHandler { public static implicit operator LogHandler(string value) => default; } public class Logger { public void Log(LogHandler handler) {} } public static class LogExtensions { public static void Log(this Logger logger, string message) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Logger logger) { logger.Log(\"done\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Logger"]);
+        assert_eq!(targets(&files), vec!["App.Logger"]);
+    })
 }
 
 // --- in-graph types named like CLR primitives ------------------------------
 
 #[test]
 fn primitive_named_type_ac_1_a_derived_string_binds_the_base_parameter() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class String : Base {} public class Svc { public void Take(Base value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s) { s.Take(new String()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_a_boolean_struct_binds_its_interface_parameter() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public interface IFlag {} public struct Boolean : IFlag {} public class Svc { public void Set(IFlag flag) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Boolean flag) { s.Set(flag); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_cast_and_member_result_arguments_bind() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class String : Base {} public class Holder { public String Value { get; set; } } public class Svc { public void Take(Base value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Holder h, object o) { s.Take((String)o); s.Take(h.Value); } } }"),
     ];
-    let mut found = targets(&files);
-    found.sort();
-    assert_eq!(found, vec!["App.Holder", "App.Svc", "App.Svc"]);
+        let mut found = targets(&files);
+        found.sort();
+        assert_eq!(found, vec!["App.Holder", "App.Svc", "App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_an_imported_string_binds_its_interface_parameter() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Lib/Text.cs", "namespace Lib { public interface IText {} public class String : IText {} }"),
         ("Domain/Types.cs", "using Lib; namespace App { public class Svc { public void Take(IText value) {} } }"),
         ("Use/Run.cs", "using Lib; namespace App { public class Runner { public void Run(Svc s, String text) { s.Take(text); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_a_declared_conversion_binds_the_base_parameter() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class String { public static implicit operator Base(String value) => new Base(); } public class Svc { public void Take(Base value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s) { s.Take(new String()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_the_instance_overload_wins_over_the_extension() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class String : Base {} public class Svc { public void Take(Base value) {} } }"),
         ("Ext/Take.cs", "namespace App { public static class Ext { public static void Take(this Svc s, String value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s) { s.Take(new String()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_2_a_parameter_type_conversion_admits_the_argument() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Foo {} public struct Int32 { public static implicit operator Int32(Foo value) => default; } public class Svc { public void Count(Int32 value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s) { s.Count(new Foo()); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_2_type_arguments_compare_by_in_graph_identity() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using Text = App.String; namespace App { public class String {} public class Bag<T> {} public class Envelope<T> {} public class Svc { public void Save(Envelope<Text> e) {} public void SaveBag(Envelope<Bag<Text>> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Envelope<String> e, Envelope<Bag<String>> bag) { s.Save(e); s.SaveBag(bag); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_2_an_argument_alias_target_keeps_the_in_graph_name() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using System.Collections.Generic; using Text = App.String; namespace App { public class String {} public class Envelope<T> {} public class Svc { public void Save(Envelope<List<Text>> e) {} } }"),
         ("Use/Run.cs", "using Names = System.Collections.Generic.List<App.String>; namespace App { public class Runner { public void Run(Svc s, Envelope<Names> e) { s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_3_keyword_spellings_beside_an_in_graph_string_admit() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class String {} public class Svc { public void Name(System.String value) {} public void Text(string value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, System.String v) { s.Name(\"x\"); s.Text(v); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_3_a_system_string_local_beside_an_unimported_string_admits() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Lib/Text.cs", "namespace Lib { public class String {} }"),
         ("Domain/Types.cs", "namespace App { public class Svc { public void Name(string value) {} } }"),
         ("Use/Run.cs", "using System; namespace App { public class Runner { public void Run(Svc s, String v) { s.Name(v); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_4_unrelated_primitive_named_types_bind_the_extension() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public interface IFlag {} public class Order {} public class String {} public struct Boolean {} public class Envelope<T> {} public class Svc { public void Take(Base value) {} public void Set(IFlag flag) {} public void Save(Envelope<Order> e) {} } }"),
         ("Ext/Svc.cs", "namespace App { public static class Ext { public static void Take(this Svc s, String value) {} public static void Set(this Svc s, Boolean flag) {} public static void Save(this Svc s, Envelope<String> e) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, Boolean flag, Envelope<String> e) { s.Take(new String()); s.Set(flag); s.Save(e); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Ext"; 3]);
+        assert_eq!(targets(&files), vec!["App.Ext"; 3]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_4_clr_names_without_an_in_graph_type_still_decline() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Svc { public void Name(String value) {} public void Code(Char value) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s) { s.Name(5); s.Code(\"a\"); s.Name(\"ok\"); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_2_a_system_qualified_alias_target_stays_the_keyword() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "using Name = App.String; namespace App { public class String {} public class Pair<TFirst, TSecond> {} public class Svc { public void Save(Pair<Name, string> p) {} public void SaveGlobal(Pair<Name, string> p) {} } }"),
         ("Use/Run.cs", "using Text = System.String; using Rooted = global::System.String; namespace App { public class Runner { public void Run(Svc s, Pair<String, Text> p, Pair<String, Rooted> g) { s.Save(p); s.SaveGlobal(g); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+        assert_eq!(targets(&files), vec!["App.Svc"; 2]);
+    })
 }
 
 #[test]
 fn primitive_named_type_ac_1_an_array_of_a_derived_string_binds_the_base_array() {
-    let files = [
+    crate::test_process::run_test(None, || {
+        let files = [
         ("Domain/Types.cs", "namespace App { public class Base {} public class String : Base {} public class Svc { public void Take(Base[] values) {} } }"),
         ("Use/Run.cs", "namespace App { public class Runner { public void Run(Svc s, String[] values) { s.Take(values); } } }"),
     ];
-    assert_eq!(targets(&files), vec!["App.Svc"]);
+        assert_eq!(targets(&files), vec!["App.Svc"]);
+    })
 }
+
+// --- alias targets outside the graph ---------------------------------------
+
+#[test]
+fn qualified_alias_target_ac_1_an_external_target_declines_a_bcl_type_of_its_last_name() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<Stream> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_package_target_declines_another_package_type() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using System.Text.Json; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<JsonSerializer> e) {} } }"),
+        ("Use/Run.cs", "using Json = Newtonsoft.Json.JsonSerializer; namespace App { public class Runner { public void Run(Svc s, Envelope<Json> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+#[test]
+fn qualified_alias_target_ac_1_aliases_of_different_targets_decline() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using P = Vendor.Stream; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<X> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_parameter_side_target_declines_the_argument() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using P = Other.Stream; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<P> e) {} } }"),
+        ("Use/Run.cs", "using System.IO; namespace App { public class Runner { public void Run(Svc s, Envelope<Stream> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+#[test]
+fn qualified_alias_target_ac_1_a_nested_position_declines() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using System.IO; namespace App { public class Bag<T> {} public class Envelope<T> {} public class Svc { public void Save(Envelope<Bag<Stream>> e) {} } }"),
+        ("Use/Run.cs", "using X = Other.Stream; namespace App { public class Runner { public void Run(Svc s, Envelope<Bag<X>> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+#[test]
+fn qualified_alias_target_ac_1_an_external_name_inside_a_system_generic_declines() {
+    crate::test_process::run_test(None, || {
+        let files = [
+        ("Domain/Types.cs", "using System.Collections.Generic; using System.IO; namespace App { public class Envelope<T> {} public class Svc { public void Save(Envelope<List<Stream>> e) {} } }"),
+        ("Use/Run.cs", "using Streams = System.Collections.Generic.List<Other.Stream>; namespace App { public class Runner { public void Run(Svc s, Envelope<Streams> e) { s.Save(e); } } }"),
+    ];
+        assert!(targets(&files).is_empty());
+    })
+}
+
+// --- non-ASCII names in generic type arguments ----------------------------
+
+// --- a CLR primitive name inside a longer non-ASCII name -------------------
+
+mod alias_targets;

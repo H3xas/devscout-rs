@@ -283,11 +283,11 @@ public sealed class OfflineRestoreCliTests
         {
             if (Directory.Exists(path))
             {
-                Directory.Delete(path, recursive: true);
+                TestTemp.Release(path);
             }
             else if (File.Exists(path))
             {
-                File.Delete(path);
+                TestTemp.Release(path);
             }
         }
     }
@@ -295,10 +295,11 @@ public sealed class OfflineRestoreCliTests
     [Fact]
     public void a_project_missing_its_assets_file_is_restored_and_reports_complete()
     {
+        TestTemp.Run(() => {
         Assert.True(File.Exists(CliDll), $"expected the built CLI at {CliDll}");
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-missing-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-missing-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-missing-out-{Guid.NewGuid():N}.json");
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-missing-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-missing-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-missing-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -321,28 +322,31 @@ public sealed class OfflineRestoreCliTests
         {
             if (Directory.Exists(root))
             {
-                Directory.Delete(root, recursive: true);
+                TestTemp.Release(root);
             }
 
             if (Directory.Exists(gpf))
             {
-                Directory.Delete(gpf, recursive: true);
+                TestTemp.Release(gpf);
             }
 
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 
     [Fact]
     public void a_project_already_restored_is_never_restored_again()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-noop-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-noop-gpf-{Guid.NewGuid():N}");
-        var emptyGpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-noop-empty-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-noop-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-noop-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-noop-gpf-{Guid.NewGuid():N}");
+        var emptyGpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-noop-empty-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-noop-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -378,30 +382,33 @@ public sealed class OfflineRestoreCliTests
         {
             if (Directory.Exists(root))
             {
-                Directory.Delete(root, recursive: true);
+                TestTemp.Release(root);
             }
 
             foreach (var dir in new[] { gpf, emptyGpf })
             {
                 if (Directory.Exists(dir))
                 {
-                    Directory.Delete(dir, recursive: true);
+                    TestTemp.Release(dir);
                 }
             }
 
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 
     [Fact]
     public void a_project_reference_the_target_selection_excludes_is_still_restored()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-excluded-ref-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-excluded-ref-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-excluded-ref-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-excluded-ref-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-excluded-ref-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-excluded-ref-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -446,28 +453,31 @@ public sealed class OfflineRestoreCliTests
         {
             if (Directory.Exists(root))
             {
-                Directory.Delete(root, recursive: true);
+                TestTemp.Release(root);
             }
 
             if (Directory.Exists(gpf))
             {
-                Directory.Delete(gpf, recursive: true);
+                TestTemp.Release(gpf);
             }
 
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 
     [Fact]
     public void a_package_absent_from_the_local_cache_is_reported_unrestored_and_fails_fast()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-cache-miss-{Guid.NewGuid():N}");
-        var emptyGpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-cache-miss-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-cache-miss-out-{Guid.NewGuid():N}.json");
-        var factsPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-cache-miss-facts-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-cache-miss-{Guid.NewGuid():N}");
+        var emptyGpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-cache-miss-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-cache-miss-out-{Guid.NewGuid():N}.json");
+        var factsPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-cache-miss-facts-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(emptyGpf);
@@ -522,14 +532,17 @@ public sealed class OfflineRestoreCliTests
             Assert.StartsWith("unrestored:", reason, StringComparison.Ordinal);
             Assert.Contains("NU1101", reason, StringComparison.Ordinal);
         }
+
+        });
     }
 
     [Fact]
     public void a_project_level_additional_source_is_never_contacted()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-addl-source-{Guid.NewGuid():N}");
-        var emptyGpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-addl-source-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-addl-source-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-addl-source-{Guid.NewGuid():N}");
+        var emptyGpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-addl-source-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-addl-source-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(emptyGpf);
@@ -560,6 +573,8 @@ public sealed class OfflineRestoreCliTests
         {
             DeleteAll(root, emptyGpf, outPath);
         }
+
+        });
     }
 
     [Theory]
@@ -567,11 +582,12 @@ public sealed class OfflineRestoreCliTests
     [InlineData(true)]
     public void an_already_restored_netstandard_project_is_never_restored_again(bool customIntermediatePath)
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-{Guid.NewGuid():N}");
-        var staging = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-staging-{Guid.NewGuid():N}");
-        var feed = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-feed-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-{Guid.NewGuid():N}");
+        var staging = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-staging-{Guid.NewGuid():N}");
+        var feed = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-feed-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(feed);
@@ -617,14 +633,17 @@ public sealed class OfflineRestoreCliTests
         {
             DeleteAll(root, staging, feed, gpf, outPath);
         }
+
+        });
     }
 
     [Fact]
     public void a_never_restored_netstandard_project_is_restored_where_msbuild_places_its_assets_file()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-custom-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-custom-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-netstandard-custom-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-custom-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-custom-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-netstandard-custom-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -654,6 +673,8 @@ public sealed class OfflineRestoreCliTests
         {
             DeleteAll(root, gpf, outPath);
         }
+
+        });
     }
 
     /// <summary>A project the test creates under the system temporary directory -- outside the
@@ -666,10 +687,11 @@ public sealed class OfflineRestoreCliTests
     [Fact]
     public void a_project_under_the_system_temp_directory_resolves_the_pinned_sdk()
     {
+        TestTemp.Run(() => {
         Assert.True(File.Exists(CliDll), $"expected the built CLI at {CliDll}");
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-pinned-sdk-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-pinned-sdk-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-pinned-sdk-out-{Guid.NewGuid():N}.json");
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-pinned-sdk-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-pinned-sdk-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-pinned-sdk-out-{Guid.NewGuid():N}.json");
         try
         {
             Assert.False(root.StartsWith(SnapshotSdk.RepoRoot, StringComparison.Ordinal));
@@ -698,14 +720,17 @@ public sealed class OfflineRestoreCliTests
         {
             DeleteAll(root, gpf, outPath);
         }
+
+        });
     }
 
     [Fact]
     public void no_restore_skips_the_step_entirely_and_reproduces_the_pre_offline_restore_behaviour()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-optout-{Guid.NewGuid():N}");
-        var gpf = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-optout-gpf-{Guid.NewGuid():N}");
-        var outPath = Path.Combine(Path.GetTempPath(), $"scout-semantic-restore-optout-out-{Guid.NewGuid():N}.json");
+        TestTemp.Run(() => {
+        var root = Path.Combine(TestTemp.Root, $"scout-semantic-restore-optout-{Guid.NewGuid():N}");
+        var gpf = Path.Combine(TestTemp.Root, $"scout-semantic-restore-optout-gpf-{Guid.NewGuid():N}");
+        var outPath = Path.Combine(TestTemp.Root, $"scout-semantic-restore-optout-out-{Guid.NewGuid():N}.json");
         try
         {
             Directory.CreateDirectory(gpf);
@@ -729,18 +754,20 @@ public sealed class OfflineRestoreCliTests
         {
             if (Directory.Exists(root))
             {
-                Directory.Delete(root, recursive: true);
+                TestTemp.Release(root);
             }
 
             if (Directory.Exists(gpf))
             {
-                Directory.Delete(gpf, recursive: true);
+                TestTemp.Release(gpf);
             }
 
             if (File.Exists(outPath))
             {
-                File.Delete(outPath);
+                TestTemp.Release(outPath);
             }
         }
+
+        });
     }
 }

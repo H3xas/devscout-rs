@@ -6,7 +6,7 @@ fn refs_json_leads_with_schema_version_ahead_of_every_existing_key() {
     let json = refs_model_to_json(&model);
     assert!(
         json.starts_with(
-            r#"{"schema_version":1,"status":"resolved","query":"Widget","id":"App.Widget","kind":"class""#
+            r#"{"schema_version":2,"status":"resolved","query":"Widget","id":"App.Widget","kind":"class""#
         ),
         "schema_version is the first key and every existing key keeps its slot after it: {json}"
     );
@@ -130,7 +130,7 @@ fn member_refs_json_wraps_unchanged_resolved_models_under_status_query_members()
     let json = member_refs_to_json("Widget", std::slice::from_ref(&one), query::Outcome::Hit);
     assert!(
         json.starts_with(
-            r#"{"schema_version":1,"status":"members","query":"Widget","members":[{"schema_version":1,"status":"resolved""#
+            r#"{"schema_version":2,"status":"members","query":"Widget","members":[{"schema_version":2,"status":"resolved""#
         ),
         "schema_version is the first key, ahead of status, on both the wrapper and each member: {json}"
     );
@@ -142,4 +142,91 @@ fn member_refs_json_wraps_unchanged_resolved_models_under_status_query_members()
         json.contains(&refs_model_to_json(&one)),
         "a member entry is the resolved object unchanged: {json}"
     );
+}
+
+#[test]
+fn interface_callers_ac_4_positive_total_is_hit_when_every_possible_row_is_dropped() {
+    crate::test_process::run_test(None, || {
+        let root = crate::test_process::fresh_dir("devscout-interface-outcome");
+        let graph: graph::Graph = serde_json::from_value(serde_json::json!({
+            "schema_version": graph::GRAPH_SCHEMA_VERSION,
+            "defs": [], "edges": [],
+            "stats": {"def_count":0,"file_count":0,"edges_by_kind":graph::EdgesByKind::default(),"ambiguous_count":0,"ambiguous_pct":0,"unresolved_external_count":0}
+        })).unwrap();
+        let index = query::load_graph_index(&graph, &root);
+        let mut model = json_refs_model(Vec::new(), false);
+        model.kind = "member".into();
+        model.interface_callers.push(query::InterfaceCallerGroup {
+            interface_member: "Lantern.IChime.Ring".into(),
+            sites: Vec::new(),
+            callers: query::Table {
+                total: 1,
+                dropped: 1,
+                rows: Vec::new(),
+            },
+        });
+        for (json, compact) in [(false, false), (false, true), (true, false)] {
+            let answer = crate::cli::refs::member_models_out(
+                &index,
+                "Bell.Ring",
+                json,
+                compact,
+                &[model.clone()],
+            );
+            assert_eq!(answer.code, 0);
+            assert_eq!(answer.outcome, query::Outcome::Hit);
+            assert_eq!(answer.count, 0);
+        }
+        model.interface_callers[0].callers.total = 0;
+        model.interface_callers[0].callers.dropped = 0;
+        let answer =
+            crate::cli::refs::member_models_out(&index, "Bell.Ring", true, false, &[model]);
+        assert_eq!(answer.code, 3);
+        assert_eq!(answer.outcome, query::Outcome::ZeroHit);
+    })
+}
+
+#[test]
+fn interface_callers_ac_5_read_span_next_tail_and_possible_row_key_order() {
+    let mut model = json_refs_model(Vec::new(), false);
+    let without = refs_model_to_json(&model);
+    assert!(!without.contains("interfaceCallers"));
+    model.interface_callers.push(query::InterfaceCallerGroup {
+        interface_member: "Lantern.IChime.Ring".into(),
+        sites: vec![query::DefSite {
+            file: "Chime.cs".into(),
+            line: 4,
+        }],
+        callers: query::Table {
+            total: 1,
+            dropped: 0,
+            rows: vec![query::InboundRow {
+                file: "Listener.cs".into(),
+                line: 8,
+                heuristic: false,
+                tier: None,
+                source: "chime.Ring();".into(),
+                occurrence_index: Some(1),
+            }],
+        },
+    });
+    let read = query::ReadModel {
+        refs: model.clone(),
+        span: Some(query::ReadSpan {
+            file: "Bell.cs".into(),
+            start_line: 2,
+            end_line: 3,
+            source: "void Ring() {}".into(),
+        }),
+    };
+    let text = read_model_to_json_with_next(&read, &[]);
+    assert!(
+        text.contains("\"why\":\"uses-member-precise\",\"occurrenceIndex\":1,\"possible\":true}"),
+        "{text}"
+    );
+    assert!(text.contains("\"source\":\"void Ring() {}\""));
+    assert!(text.find("\"span\"") < text.find("\"sites\""));
+    assert!(text.find("\"interfaceCallers\"") < text.find("\"next\""));
+    assert!(text.ends_with("\"next\":[],\"outcome\":\"hit\"}"));
+    assert_eq!(crate::cli::refs::refs_model_row_count(&model), 1);
 }

@@ -126,7 +126,7 @@
     ],
     "outcome": "hit",
     "query": "Ledger",
-    "schema_version": 1,
+    "schema_version": 2,
     "sites": [
       {
         "file": "Witness.cs",
@@ -232,7 +232,7 @@
         ],
         "outcome": "hit",
         "query": "Record",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -258,7 +258,7 @@
     ],
     "outcome": "hit",
     "query": "Record",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   },
   "refs_RecordAsync": {
@@ -337,7 +337,7 @@
         ],
         "outcome": "hit",
         "query": "RecordAsync",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -359,7 +359,7 @@
     ],
     "outcome": "hit",
     "query": "RecordAsync",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   },
   "refs_Recurse": {
@@ -420,7 +420,7 @@
         ],
         "outcome": "hit",
         "query": "Recurse",
-        "schema_version": 1,
+        "schema_version": 2,
         "sites": [
           {
             "file": "Witness.cs",
@@ -442,7 +442,7 @@
     ],
     "outcome": "hit",
     "query": "Recurse",
-    "schema_version": 1,
+    "schema_version": 2,
     "status": "members"
   }
 }

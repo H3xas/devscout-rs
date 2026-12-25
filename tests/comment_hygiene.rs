@@ -44,57 +44,110 @@ fn run_with_fixture(name: &str) -> Output {
 
 #[test]
 fn edit_with_narrative_case_note_is_denied() {
-    let out = run_with_fixture("edit_case_note.json");
-    assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("comment-hygiene:"),
-        "stderr missing reason prefix: {stderr}"
-    );
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("edit_case_note.json");
+        assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("comment-hygiene:"),
+            "stderr missing reason prefix: {stderr}"
+        );
+    })
 }
 
 #[test]
 fn edit_with_ordinary_comment_is_allowed() {
-    let out = run_with_fixture("edit_clean_utf8.json");
-    assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("edit_clean_utf8.json");
+        assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    })
 }
 
 #[test]
 fn git_commit_with_attribution_trailer_is_denied() {
-    let out = run_with_fixture("bash_commit_trailer.json");
-    assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("comment-hygiene:"),
-        "stderr missing reason prefix: {stderr}"
-    );
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("bash_commit_trailer.json");
+        assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("comment-hygiene:"),
+            "stderr missing reason prefix: {stderr}"
+        );
+    })
 }
 
 #[test]
 fn write_with_clean_rust_is_allowed() {
-    let out = run_with_fixture("write_clean.json");
-    assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("write_clean.json");
+        assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    })
 }
 
 #[test]
 fn edit_naming_the_host_product_claude_code_is_allowed() {
-    let out = run_with_fixture("edit_claude_code_allowed.json");
-    assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("edit_claude_code_allowed.json");
+        assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    })
 }
 
 #[test]
 fn edit_with_plan_label_is_denied() {
-    let out = run_with_fixture("edit_plan_label.json");
-    assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("plan label"),
-        "stderr missing plan-label class: {stderr}"
-    );
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("edit_plan_label.json");
+        assert_eq!(out.status.code(), Some(2), "expected exit 2, got {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("plan label"),
+            "stderr missing plan-label class: {stderr}"
+        );
+    })
 }
 
 #[test]
 fn edit_naming_a_resolver_step_is_allowed() {
-    let out = run_with_fixture("edit_resolver_step_allowed.json");
-    assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    crate::test_process::run_test(None, || {
+        let out = run_with_fixture("edit_resolver_step_allowed.json");
+        assert_eq!(out.status.code(), Some(0), "expected exit 0, got {out:?}");
+    })
 }
+
+fn run_scope_contract(case: &str) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let out = test_process::clean_command("python3")
+        .arg("-B")
+        .arg(root.join("tests/comment_hygiene_scope.py"))
+        .arg("--scanner")
+        .arg(script_path())
+        .arg("--case")
+        .arg(case)
+        .args(["--profile", "devscout-rs"])
+        .current_dir(root)
+        .output()
+        .expect("spawn Python scope contract runner");
+    assert!(out.status.success(), "scope contract {case}: {out:?}");
+}
+
+#[test]
+fn scope_checks_existing_and_prospective_source() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("in-scope");
+    })
+}
+
+#[test]
+fn scope_skips_only_declared_paths() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("skipped-paths");
+    })
+}
+
+#[test]
+fn signoff_policy_stays_compatible() {
+    crate::test_process::run_test(None, || {
+        run_scope_contract("signoff");
+    })
+}
+
+mod test_process;

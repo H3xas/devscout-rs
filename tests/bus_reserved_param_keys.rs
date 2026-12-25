@@ -6,27 +6,20 @@
 //! sent message named only there must not admit a registered type's base. A
 //! method whose name is a verbatim identifier still declares parameters.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-reserved-param-keys-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-reserved-param-keys");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-reserved-param-keys");
         for entry in fs::read_dir(&source).unwrap() {
             let entry = entry.unwrap();
@@ -44,7 +37,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -82,12 +75,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn simple(id: &str) -> String {
     id.rsplit_once('.').map_or(id, |(_, t)| t).to_string()
 }
@@ -98,26 +85,30 @@ fn hop(to: &str, message: &str) -> (String, String) {
 
 #[test]
 fn reserved_param_keys_ac_1_a_message_named_only_in_a_method_result_admits_no_base() {
-    let hops = Fixture::new().hops();
-    assert!(
-        !hops.contains(&hop("ShoalIndexer", "ShoalNotice")),
-        "ShoalIndexer names ShoalNotice only in a result type: {hops:?}"
-    );
-    assert!(
+    crate::test_process::run_test(None, || {
+        let hops = Fixture::new().hops();
+        assert!(
+            !hops.contains(&hop("ShoalIndexer", "ShoalNotice")),
+            "ShoalIndexer names ShoalNotice only in a result type: {hops:?}"
+        );
+        assert!(
         !hops.contains(&hop("ReefShoalWatcher", "ReefNotice")),
         "ShoalBase has no admitting registration, so its unregistered carrier gets no hop: {hops:?}"
     );
+    })
 }
 
 #[test]
 fn reserved_param_keys_ac_3_declared_parameters_still_admit() {
-    let hops = Fixture::new().hops();
-    assert_eq!(
-        hops,
-        vec![
-            hop("CurrentLogger", "CurrentNotice"),
-            hop("ReefGuard", "ReefNotice"),
-        ],
-        "a verbatim-named method and a real parameter beside a result-only member both admit"
-    );
+    crate::test_process::run_test(None, || {
+        let hops = Fixture::new().hops();
+        assert_eq!(
+            hops,
+            vec![
+                hop("CurrentLogger", "CurrentNotice"),
+                hop("ReefGuard", "ReefNotice"),
+            ],
+            "a verbatim-named method and a real parameter beside a result-only member both admit"
+        );
+    })
 }

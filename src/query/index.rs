@@ -183,7 +183,7 @@ pub(super) fn note_file(
 /// be forgotten by the next consumer of that adjacency, which is the same
 /// reasoning that keeps heuristic edges in their own buckets in the first place
 /// (see [`GraphIndex::heuristic_inbound`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexOptions {
     /// Whether a scored-tier guess joins the heuristic adjacency at all.
     /// `false` (`--no-guess`) admits ONLY [`graph::HeuristicTier::Ext`] edges
@@ -239,7 +239,7 @@ pub fn load_graph_index_with<'g>(
     opts: IndexOptions,
 ) -> GraphIndex<'g> {
     let manifest_value = match manifest::read_manifest(root) {
-        Ok(v) => v,
+        Ok(v) => v.filter(manifest::has_current_paths),
         Err(_) => None, // corrupt manifest.json: fail open, see module header
     };
     let manifest_present = manifest_value.is_some();
@@ -522,6 +522,7 @@ pub fn load_graph_index_with<'g>(
             graph::Edge::Import { .. }
             | graph::Edge::Call { .. }
             | graph::Edge::JsxUse { .. }
+            | graph::Edge::ValueUse { .. }
             | graph::Edge::Dispatch { .. } => {
                 if let Some((from_file, to_file)) =
                     ts_edges::record_ts_edge(e, i, &mut inbound, &mut outbound_by_file)

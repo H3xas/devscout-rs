@@ -1,5 +1,7 @@
 # Results — Optional engine packaging and cost, 2026-09
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](../contact.md).
+
 Six figures on pinned fixtures, each its own number, none netted together and none inferred from
 earlier toy fixtures: default-CLI
 artifact size and startup; optional engine bytes under framework-dependent and self-contained
@@ -290,3 +292,7 @@ sh bench/compiler-facts-cost.sh
 
 Publish output and timing logs land under `bench/out/compiler-facts-cost/`, gitignored like every
 other `bench/out/` artifact.
+
+## Corrections
+
+- 2026-12-16 — metadata: Added benchmark contact and corrections history.

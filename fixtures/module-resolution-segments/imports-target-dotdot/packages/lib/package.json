@@ -1,0 +1,1 @@
+{"name": "@probe/lib", "type": "module", "exports": {".": "./src/index.ts"}, "imports": {"#up": "./../q/secret.ts", "#ok": "./src/x.ts"}}

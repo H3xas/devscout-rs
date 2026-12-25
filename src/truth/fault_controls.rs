@@ -4,7 +4,7 @@
 //! case's evaluated artifacts -- never a tracked fixture byte -- plus the
 //! assertion the harness must fail on it. A control the harness does not
 //! detect is a registry entry whose own check fails loudly;
-//! [`run_battery`] proves every registered row is actually caught, not
+//! [`crate::truth::fault_controls::run_battery`] proves every registered row is actually caught, not
 //! merely declared.
 
 use super::freshness::{

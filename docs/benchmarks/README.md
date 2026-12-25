@@ -1,5 +1,7 @@
 # Benchmarks
 
+Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](contact.md).
+
 Everything this project claims about its own speed, cost, or accuracy lives here, with the
 command that produced it. Nothing else in `docs/` grows past reference minimum — benchmarks
 are the one sanctioned place where new claims accumulate, and they carry their own discipline
@@ -12,10 +14,14 @@ in exchange for that room.
 | [agentic.md](agentic.md) | The model-in-the-loop protocol: lanes, effort, arms, disclosure |
 | [extension-impact.md](extension-impact.md) | The extension-impact qualification harness: candidate-edge and complete-answer precision, measured apart |
 | [Results](#results) | Dated result documents. One file per run. Never edited in place. |
+| Progress cards ([0.8.0](progress/0.8.0.md), [0.11.0](progress/0.11.0.md)) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
+| [release-run.md](release-run.md) | How a release run measures its tree with the peer grid, the agent-outcome lanes and the card |
 | [methodology.md § Resolver precision](methodology.md#resolver-precision) | Per-edge precision/recall for `uses-member` edges against a compiler oracle ([`tools/scout-semantic`](../../tools/scout-semantic/README.md)), scored by `devscout audit --semantic` and run via [`bench/semantic.sh`](../../bench/semantic.sh) |
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
 
 The harness itself is in [`bench/`](../../bench/README.md).
+
+See the [benchmark corrections and takedown policy](contact.md) to dispute a result.
 
 ## The honesty statement
 
@@ -56,9 +62,9 @@ top of the document rather than in a footnote.
 ## Status
 
 The first public-corpus run is in [`results/2026-08.md`](results/2026-08.md): scripted, no model
-in the loop, against the pinned MassTransit corpus. It reports this tool losing four of eight
-tasks to a skilled `rg` baseline and never breaking even on setup cost, because that is what it
-measured. The agentic (model-in-the-loop) round is now appended to that same file — preliminary, one run
+in the loop, against the pinned MassTransit corpus. The skilled `rg` arm led on four of eight
+tasks. We did not observe a setup-cost break-even for DevScout in this run.
+The same file includes the preliminary model-in-the-loop round, with one run
 per cell, with its integrity caveats leading.
 
 The same eight scripted tasks were rerun on the 0.7.0 release tree, beside a resolver-precision
@@ -76,6 +82,11 @@ The [module-resolution comparison](results/2026-10-15-typescript-module-resoluti
 measures the declared modes against TypeScript 5.9.3 on pinned public fixtures and lists every
 excluded site. The [reference-parity rerun](results/2026-10-15-typescript-reference-parity-3.md)
 on the same sealed nx seeds records the package-name improvement and a met recall gate.
+
+The [0.8.0 agent-outcome and peer results](results/2026-09-28-agent-outcome-0.8.0.md) cover
+four sealed tickets drawn from upstream fixes and a seven-arm scripted grid. The references
+and impact tasks carry both text and compiler-oracle grades. The
+[0.8.0 progress card](progress/0.8.0.md) records the release baseline.
 
 ## Scorecard
 
@@ -174,6 +185,15 @@ calls in all four query kinds, largest on references (5.0 vs 11.8 per lane, ~2.4
 proxy, details under "Tool-call proxy" in
 [`docs/benchmarks/results/2026-08.md`](results/2026-08.md).
 
+Release 0.11.0 changes resolver output. JS/TS resolves lexical references to nested declarations,
+adds bounded `value-use` dependencies and reports partial reference coverage. C# `read` and
+`refs` can surface interface members and their possible callers when querying implementations.
+Transport facts can type receivers declared in another part of a partial type or on the
+repository class-base chain. The [MassTransit peer grid](results/2026-12-20-masstransit-peer-grid-0.11.0.md)
+and [Nx TypeScript parity report](results/2026-12-20-typescript-reference-parity-0.11.0.md) record
+the 0.11.0 scripted runs. The [0.11.0 agent-outcome results](results/2026-12-20-agent-outcome-0.11.0.md)
+cover four sealed MassTransit tickets. See the [changelog](../../CHANGELOG.md) for the 0.11.0 changes.
+
 ## Results
 
 Dated result documents, one file per run, never edited in place:
@@ -198,6 +218,11 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-15-typescript-reference-parity.md](results/2026-10-15-typescript-reference-parity.md) | Sealed nx recall rerun after workspace package resolution |
 | [2026-10-15-typescript-reference-parity-2.md](results/2026-10-15-typescript-reference-parity-2.md) | Sealed nx recall rerun at the corrected head |
 | [2026-10-15-typescript-reference-parity-3.md](results/2026-10-15-typescript-reference-parity-3.md) | Sealed nx recall rerun after the package-map target fix |
+| [2026-12-20-masstransit-peer-grid-0.11.0.md](results/2026-12-20-masstransit-peer-grid-0.11.0.md) | Nine arms on the pinned C# corpus, with registered calls and both truth sets |
+| [2026-12-20-typescript-reference-parity-0.11.0.md](results/2026-12-20-typescript-reference-parity-0.11.0.md) | Three arms on pinned Nx, with sealed and raw truth and the registered gate |
 | [2026-10-14-freshness-latency.md](results/2026-10-14-freshness-latency.md) | What a query pays for certifying a dirty index, against the previous release at the same state |
+| [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |
 | [2026-10-12-release-0.9.0.md](results/2026-10-12-release-0.9.0.md) | The 0.9.0 release tree: default lane with the precise-tier fixes attributed, `bus-hop` reach, the opt-in enriched lane in three passes and the scripted scorecard |
+| [2026-12-21-release-0.11.0.md](results/2026-12-21-release-0.11.0.md) | The 0.11.0 release tree, with preregistered default and enriched audits, bus-hop reach and the scripted scorecard against 0.9.0 |
+| [2026-12-20-agent-outcome-0.11.0.md](results/2026-12-20-agent-outcome-0.11.0.md) | Sealed index and none agent runs on four MassTransit tickets, with blind grades and the dated amendments |

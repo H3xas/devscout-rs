@@ -1,9 +1,9 @@
 //! The pinned foundation-candidate identity.
 //!
 //! A content digest over the manifest and fixture pack bytes, plus the
-//! contract version, that a consumer verifies offline. [`verify_pin`] has
+//! contract version, that a consumer verifies offline. [`crate::truth::pin::verify_pin`] has
 //! no mutating counterpart in this module -- a disagreeing consumer can
-//! only report a [`Disagreement`], never amend, back-fill, or re-derive
+//! only report a [`crate::truth::pin::Disagreement`], never amend, back-fill, or re-derive
 //! the pinned expectation.
 
 use sha2::{Digest, Sha256};

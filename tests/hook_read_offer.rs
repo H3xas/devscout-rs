@@ -15,32 +15,21 @@
 // SAFETY: every spawned process gets HOME, SCOUT_REGISTRY and SCOUT_CONTENT_DB
 // pointed at a fresh temp dir, so the operator's real ~/.claude/settings.json,
 // repos.json and content store are never read and never written.
+mod test_process;
 
-use std::env;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
+use std::process::{Output, Stdio};
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn temp_dir(prefix: &str) -> PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!(
-        "scout-hook-offer-{prefix}-{}-{n}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    fs::canonicalize(&dir).expect("canonicalize temp dir")
-}
-
-fn rust_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_devscout"))
+fn temp_dir(prefix: &str) -> test_process::TestPath {
+    (test_process::fresh_dir(&format!("scout-hook-offer-{prefix}")))
+        .canonicalize()
+        .expect("canonicalize temp dir")
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = test_process::git_command()
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -99,8 +88,8 @@ const LAMP: &str = "/// A lantern.\npub struct Lantern;\n\nimpl Lantern {\n    /
 const RUST_FILES: &[(&str, &str)] = &[("src/lamp.rs", LAMP)];
 
 struct Fixture {
-    root: PathBuf,
-    home: PathBuf,
+    root: test_process::TestPath,
+    home: test_process::TestPath,
 }
 
 impl Fixture {
@@ -137,7 +126,7 @@ impl Fixture {
     }
 
     fn run_raw(&self, args: &[&str]) -> Output {
-        Command::new(rust_bin())
+        test_process::devscout_command()
             .args(args)
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -167,7 +156,7 @@ impl Fixture {
 
     // Feeds one PostToolUse payload to `devscout hook read` on stdin.
     fn hook_read(&self, payload: &str) -> String {
-        let mut child = Command::new(rust_bin())
+        let mut child = test_process::devscout_command()
             .args(["hook", "read"])
             .current_dir(&self.root)
             .env("HOME", &self.home)
@@ -243,128 +232,142 @@ fn offer_envelope(subject: &str) -> String {
 
 #[test]
 fn first_full_read_of_a_mapped_file_names_the_symbol_and_nothing_else() {
-    let fx = Fixture::build("offer");
-    let out = fx.hook_read(&full_read_payload(
-        &fx.root.join("src").join("IThing.cs"),
-        ITHING,
-        "s1",
-    ));
-    assert_eq!(
-        out,
-        offer_envelope("IThing"),
-        "the offer rides alone in additionalContext"
-    );
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("offer");
+        let out = fx.hook_read(&full_read_payload(
+            &fx.root.join("src").join("IThing.cs"),
+            ITHING,
+            "s1",
+        ));
+        assert_eq!(
+            out,
+            offer_envelope("IThing"),
+            "the offer rides alone in additionalContext"
+        );
+    })
 }
 
 #[test]
 fn first_ranged_read_offers_the_symbol_nearest_the_requested_range() {
-    let fx = Fixture::build("ranged-offer");
-    let out = fx.hook_read(&ranged_read_payload(
-        &fx.root.join("src").join("Paired.cs"),
-        PAIRED,
-        "s1",
-        7,
-        3,
-    ));
-    assert_eq!(out, offer_envelope("Second"));
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("ranged-offer");
+        let out = fx.hook_read(&ranged_read_payload(
+            &fx.root.join("src").join("Paired.cs"),
+            PAIRED,
+            "s1",
+            7,
+            3,
+        ));
+        assert_eq!(out, offer_envelope("Second"));
+    })
 }
 
 #[test]
 fn a_repeat_identical_read_gets_the_stub_instead_of_another_offer() {
-    let fx = Fixture::build("repeat");
-    let payload = full_read_payload(&fx.root.join("src").join("IThing.cs"), ITHING, "s1");
-    assert_eq!(fx.hook_read(&payload), offer_envelope("IThing"));
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("repeat");
+        let payload = full_read_payload(&fx.root.join("src").join("IThing.cs"), ITHING, "s1");
+        assert_eq!(fx.hook_read(&payload), offer_envelope("IThing"));
 
-    let second = fx.hook_read(&payload);
-    assert!(
-        second.contains("\"updatedToolOutput\""),
-        "the repeat dedupes into a stub: {second:?}"
-    );
-    assert!(
-        second.contains("unchanged since first read this session"),
-        "{second:?}"
-    );
-    assert!(
-        !second.contains("devscout read"),
-        "a stubbed repeat never re-offers: {second:?}"
-    );
+        let second = fx.hook_read(&payload);
+        assert!(
+            second.contains("\"updatedToolOutput\""),
+            "the repeat dedupes into a stub: {second:?}"
+        );
+        assert!(
+            second.contains("unchanged since first read this session"),
+            "{second:?}"
+        );
+        assert!(
+            !second.contains("devscout read"),
+            "a stubbed repeat never re-offers: {second:?}"
+        );
+    })
 }
 
 #[test]
 fn a_stale_index_notes_once_then_goes_silent_and_never_offers() {
-    let fx = Fixture::build("stale");
-    fx.advance_head(&fx.head_sha());
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("stale");
+        fx.advance_head(&fx.head_sha());
 
-    // First stale read of this content: the one-time note.
-    let path = fx.root.join("src").join("IThing.cs");
-    let first = fx.hook_read(&full_read_payload(&path, ITHING, "sA"));
-    assert_eq!(
-        first,
-        r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[devscout: manifest stale — HEAD moved since last map. Run 'devscout map --refresh'.]"}}"#,
-        "the staleness note replaces any offer"
-    );
+        // First stale read of this content: the one-time note.
+        let path = fx.root.join("src").join("IThing.cs");
+        let first = fx.hook_read(&full_read_payload(&path, ITHING, "sA"));
+        assert_eq!(
+            first,
+            r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[devscout: manifest stale — HEAD moved since last map. Run 'devscout map --refresh'.]"}}"#,
+            "the staleness note replaces any offer"
+        );
 
-    // Second stale read, fresh session (so it reaches the gate at all rather
-    // than stubbing): the flag is up, output is empty -- never an offer.
-    let second = fx.hook_read(&full_read_payload(&path, ITHING, "sB"));
-    assert_eq!(second, "", "once flagged stale, silence: {second:?}");
+        // Second stale read, fresh session (so it reaches the gate at all rather
+        // than stubbing): the flag is up, output is empty -- never an offer.
+        let second = fx.hook_read(&full_read_payload(&path, ITHING, "sB"));
+        assert_eq!(second, "", "once flagged stale, silence: {second:?}");
+    })
 }
 
 #[test]
 fn an_unmapped_files_first_read_stays_empty() {
-    let fx = Fixture::build("unmapped");
-    let out = fx.hook_read(&full_read_payload(
-        &fx.root.join("src").join("notes.txt"),
-        "scratch\n",
-        "s1",
-    ));
-    assert_eq!(out, "", "nothing mapped in this file, nothing to offer");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("unmapped");
+        let out = fx.hook_read(&full_read_payload(
+            &fx.root.join("src").join("notes.txt"),
+            "scratch\n",
+            "s1",
+        ));
+        assert_eq!(out, "", "nothing mapped in this file, nothing to offer");
+    })
 }
 
 #[test]
 fn whole_file_reads_offer_the_first_mapped_symbol_in_both_response_shapes() {
-    let fx = Fixture::build("paired");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build("paired");
 
-    // Modern file shape, bounds present: the whole-file range overlaps both
-    // spans; the tie-break picks the earlier start line.
-    let modern = fx.hook_read(&full_read_payload(
-        &fx.root.join("src").join("Paired.cs"),
-        PAIRED,
-        "s1",
-    ));
-    assert_eq!(modern, offer_envelope("First"));
+        // Modern file shape, bounds present: the whole-file range overlaps both
+        // spans; the tie-break picks the earlier start line.
+        let modern = fx.hook_read(&full_read_payload(
+            &fx.root.join("src").join("Paired.cs"),
+            PAIRED,
+            "s1",
+        ));
+        assert_eq!(modern, offer_envelope("First"));
 
-    // Legacy text-only shape, no bounds at all: documented fallback is the
-    // file's FIRST mapped symbol, which is the same answer here.
-    let legacy = fx.hook_read(&legacy_read_payload(
-        &fx.root.join("src").join("Paired.cs"),
-        PAIRED,
-        "s2",
-    ));
-    assert_eq!(legacy, offer_envelope("First"));
+        // Legacy text-only shape, no bounds at all: documented fallback is the
+        // file's FIRST mapped symbol, which is the same answer here.
+        let legacy = fx.hook_read(&legacy_read_payload(
+            &fx.root.join("src").join("Paired.cs"),
+            PAIRED,
+            "s2",
+        ));
+        assert_eq!(legacy, offer_envelope("First"));
+    })
 }
 
 #[test]
 fn a_rust_read_offers_a_unique_name_and_the_full_id_of_a_shared_one() {
-    let fx = Fixture::build_with("rust-offer", RUST_FILES);
-    let path = fx.root.join("src").join("lamp.rs");
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::build_with("rust-offer", RUST_FILES);
+        let path = fx.root.join("src").join("lamp.rs");
 
-    let light = fx.hook_read(&ranged_read_payload(&path, LAMP, "s1", 5, 2));
-    assert_eq!(light, offer_envelope("light"));
+        let light = fx.hook_read(&ranged_read_payload(&path, LAMP, "s1", 5, 2));
+        assert_eq!(light, offer_envelope("light"));
 
-    let fmt = fx.hook_read(&ranged_read_payload(&path, LAMP, "s2", 13, 3));
-    assert_eq!(fmt, offer_envelope("src/lamp.rs#Wick::fmt"));
+        let fmt = fx.hook_read(&ranged_read_payload(&path, LAMP, "s2", 13, 3));
+        assert_eq!(fmt, offer_envelope("src/lamp.rs#Wick::fmt"));
 
-    for (subject, id) in [
-        ("light", "src/lamp.rs#Lantern::light"),
-        ("src/lamp.rs#Wick::fmt", "src/lamp.rs#Wick::fmt"),
-    ] {
-        let read = fx.run_raw(&["read", subject]);
-        assert!(
-            read.status.success(),
-            "the offered subject resolves: {read:?}"
-        );
-        let text = String::from_utf8(read.stdout).unwrap();
-        assert!(text.starts_with(&format!("{id}  (fn)  ")), "{text}");
-    }
+        for (subject, id) in [
+            ("light", "src/lamp.rs#Lantern::light"),
+            ("src/lamp.rs#Wick::fmt", "src/lamp.rs#Wick::fmt"),
+        ] {
+            let read = fx.run_raw(&["read", subject]);
+            assert!(
+                read.status.success(),
+                "the offered subject resolves: {read:?}"
+            );
+            let text = String::from_utf8(read.stdout).unwrap();
+            assert!(text.starts_with(&format!("{id}  (fn)  ")), "{text}");
+        }
+    })
 }

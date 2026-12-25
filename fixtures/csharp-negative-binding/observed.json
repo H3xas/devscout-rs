@@ -15,12 +15,12 @@
       "category": "namespace-shadowing",
       "edges": [
         {
-          "target": "NegativeBinding.Tools.Live.Seal",
+          "target": "NegativeBinding.Host.Seal",
           "tier": "precise"
         }
       ],
       "id": "shadow-namespace-member-over-using",
-      "outcome": "precise-wrong"
+      "outcome": "precise-correct"
     },
     {
       "category": "namespace-shadowing",
@@ -68,9 +68,14 @@
     },
     {
       "category": "receiver-overload",
-      "edges": [],
+      "edges": [
+        {
+          "target": "NegativeBinding.Overload.Buffer",
+          "tier": "precise"
+        }
+      ],
       "id": "receiver-narrowed-by-as-cast",
-      "outcome": "absent"
+      "outcome": "precise-correct"
     },
     {
       "category": "receiver-overload",
@@ -107,9 +112,14 @@
     },
     {
       "category": "extension-instance",
-      "edges": [],
+      "edges": [
+        {
+          "target": "NegativeBinding.Ext.LocalHooks",
+          "tier": "ext"
+        }
+      ],
       "id": "extension-closer-namespace-wins",
-      "outcome": "absent"
+      "outcome": "tiered"
     },
     {
       "category": "extension-instance",
@@ -168,25 +178,15 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Picker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-numeric-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Sender",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-ambiguous-no-applicable-overload",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     },
     {
       "category": "negative",
@@ -196,40 +196,35 @@
     },
     {
       "category": "negative",
-      "edges": [
-        {
-          "target": "NegativeBinding.Negative.Locker",
-          "tier": "precise"
-        }
-      ],
+      "edges": [],
       "id": "negative-inaccessible-private-field",
-      "outcome": "precise-wrong"
+      "outcome": "absent"
     }
   ],
   "contract": "csharp-negative-binding-observed-v1",
   "totals": {
     "byOutcome": [
       {
-        "count": 11,
+        "count": 13,
         "outcome": "precise-correct"
       },
       {
-        "count": 4,
+        "count": 0,
         "outcome": "precise-wrong"
       },
       {
-        "count": 2,
+        "count": 3,
         "outcome": "tiered"
       },
       {
-        "count": 3,
+        "count": 4,
         "outcome": "absent"
       }
     ],
     "cases": 20,
     "negative": 4,
-    "preciseOnly": 11,
-    "recovered": 13,
+    "preciseOnly": 13,
+    "recovered": 16,
     "resolvable": 16
   }
 }

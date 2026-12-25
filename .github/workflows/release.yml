@@ -10,7 +10,7 @@ name: Release
 #     to dispatch against), using crates.io Trusted Publishing (OIDC) — no
 #     long-lived registry token is stored in this repository. See
 #     RELEASING.md for the one-time crates.io setup. A dry-run publish
-#     always runs, on every trigger, to keep the manifest publishable.
+#     runs after the tagged release notes pass preflight.
 on:
   push:
     tags:
@@ -28,9 +28,35 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Release runners must read the same Markdown bytes and run the Bash helper with LF endings.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
 
 jobs:
+  release-preflight:
+    name: Validate release notes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      notes_path: ${{ steps.notes.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check release notes for the tag
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "Release notes require a tag ref: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          notes_file=$(python3 tools/check-release-notes.py "$GITHUB_REF_NAME")
+          printf 'path=%s\n' "$notes_file" >> "$GITHUB_OUTPUT"
+
   build-release:
+    needs: release-preflight
     # Only build/attach binaries on an actual tag push, not on a manual
     # workflow_dispatch run (which exists solely for the crates.io opt-in).
     if: github.event_name == 'push'
@@ -111,11 +137,12 @@ jobs:
           set -euo pipefail
           cosign sign-blob --yes --bundle "$ASSET_NAME.sigstore.json" "$ASSET_NAME"
 
-      - name: Create release (idempotent)
+      - name: Sync release notes
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" --generate-notes || true
+          RELEASE_NOTES_PATH: ${{ needs.release-preflight.outputs.notes_path }}
+        run: bash tools/sync-release-notes.sh "$GITHUB_REF_NAME" "$RELEASE_NOTES_PATH"
 
       - name: Upload release assets
         shell: bash
@@ -127,6 +154,7 @@ jobs:
             --clobber
 
   sbom:
+    needs: release-preflight
     if: github.event_name == 'push'
     name: Generate SBOM
     runs-on: ubuntu-latest
@@ -158,17 +186,36 @@ jobs:
           fi
           cp "$sbom_file" devscout-sbom.cdx.json
 
-      - name: Create release (idempotent)
+      - name: Sync release notes
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" --generate-notes || true
+          RELEASE_NOTES_PATH: ${{ needs.release-preflight.outputs.notes_path }}
+        run: bash tools/sync-release-notes.sh "$GITHUB_REF_NAME" "$RELEASE_NOTES_PATH"
 
       - name: Upload SBOM
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" devscout-sbom.cdx.json --clobber
 
+      - name: Verify support matrix version matches the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          matrix_version=$(python3 -c 'import json; print(json.load(open("docs/reference/support-matrix.json"))["version"])')
+          if [ "$matrix_version" != "$tag_version" ]; then
+            echo "::error::support-matrix.json states version $matrix_version, and the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Upload support matrix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" docs/reference/support-matrix.json --clobber
+
   crates-io:
+    needs: release-preflight
     name: crates.io publish
     runs-on: ubuntu-latest
     permissions:

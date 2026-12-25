@@ -1,0 +1,226 @@
+{
+ "arm": "index",
+ "attempts": [
+  {
+   "detail": "",
+   "ended_at": "2026-12-21T08:00:13Z",
+   "n": 1,
+   "outcome": "completed",
+   "started_at": "2026-12-21T07:57:38Z"
+  }
+ ],
+ "authority": "c6ae89bed89df506e62fbab82b705da7096a9ba01dd9bf7faa230fec61e0c38d",
+ "base": "1e60cf700e94c88fe21daf7607b3a1953807ee9c",
+ "context_total": 799949,
+ "diff_sha256": "96f4b92fa99cf0554af62b2daf886be3701bd62dfb4fabfff23d5d35b8f22987",
+ "ended_at": "2026-12-21T08:00:13Z",
+ "hunks": {
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs": [
+   [
+    48,
+    0
+   ],
+   [
+    95,
+    1
+   ]
+  ]
+ },
+ "index_build_ms": 9693.8,
+ "init": {
+  "cli_version": "2.1.353",
+  "mcp_servers": [],
+  "model": "claude-opus-5-5",
+  "permission_mode": "dontAsk",
+  "tools": [
+   "Bash",
+   "Edit",
+   "Read",
+   "Write"
+  ]
+ },
+ "integrity": {
+  "outside_paths": 0
+ },
+ "lane": "G1-index-1",
+ "output_total": 191,
+ "run": 1,
+ "schema": "lane-record/1",
+ "started_at": "2026-12-21T07:57:38Z",
+ "state": "completed",
+ "stop_reason": "end_turn",
+ "stream_sha256": "6072308fbb924d845f80eb398ed6e72f93bf989189f629abfbaa51e51679bf9b",
+ "ticket": "G1",
+ "tool_uses": {
+  "Bash": 14,
+  "Edit": 2,
+  "Read": 15
+ },
+ "touched_files": [
+  "src/Transports/MassTransit.Azure.ServiceBus.Core/AzureServiceBusTransport/Receiver.cs"
+ ],
+ "turns": 23,
+ "usage": [
+  {
+   "cache_creation": 3117,
+   "cache_read": 4040,
+   "context": 7159,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 293,
+   "cache_read": 7157,
+   "context": 7452,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 1532,
+   "cache_read": 7450,
+   "context": 8984,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 1309,
+   "cache_read": 8982,
+   "context": 10293,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3994,
+   "cache_read": 10291,
+   "context": 14287,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 3720,
+   "cache_read": 14285,
+   "context": 18007,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 4141,
+   "cache_read": 18005,
+   "context": 22148,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 6996,
+   "cache_read": 22146,
+   "context": 29144,
+   "input": 2,
+   "output": 7
+  },
+  {
+   "cache_creation": 3273,
+   "cache_read": 29142,
+   "context": 32417,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 1908,
+   "cache_read": 32415,
+   "context": 34325,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 492,
+   "cache_read": 34323,
+   "context": 34817,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 3133,
+   "cache_read": 34815,
+   "context": 37950,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2018,
+   "cache_read": 37948,
+   "context": 39968,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 1093,
+   "cache_read": 39966,
+   "context": 41061,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 3400,
+   "cache_read": 41059,
+   "context": 44461,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2968,
+   "cache_read": 44459,
+   "context": 47429,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 380,
+   "cache_read": 47427,
+   "context": 47809,
+   "input": 2,
+   "output": 16
+  },
+  {
+   "cache_creation": 1277,
+   "cache_read": 47807,
+   "context": 49086,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 974,
+   "cache_read": 49084,
+   "context": 50060,
+   "input": 2,
+   "output": 5
+  },
+  {
+   "cache_creation": 3603,
+   "cache_read": 50058,
+   "context": 53663,
+   "input": 2,
+   "output": 2
+  },
+  {
+   "cache_creation": 1460,
+   "cache_read": 53661,
+   "context": 55123,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 938,
+   "cache_read": 55121,
+   "context": 56061,
+   "input": 2,
+   "output": 8
+  },
+  {
+   "cache_creation": 2184,
+   "cache_read": 56059,
+   "context": 58245,
+   "input": 2,
+   "output": 7
+  }
+ ]
+}

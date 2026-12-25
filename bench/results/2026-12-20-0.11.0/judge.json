@@ -1,0 +1,252 @@
+{
+ "attempts": {
+  "G1": 1,
+  "G2": 1,
+  "G3": 1,
+  "G4": 1
+ },
+ "authority": "c6ae89bed89df506e62fbab82b705da7096a9ba01dd9bf7faa230fec61e0c38d",
+ "schema": "judge/1",
+ "verdicts": {
+  "G1-index-1": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "Short-circuits cancellation exceptions raised during shutdown in ExceptionHandler and never recycles while stopping, which removes the deadlock just as the reference does by keeping the exception out of the handler.",
+   "verdict": "correct"
+  },
+  "G1-index-2": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "Treats a cancellation during stopping or processor cancellation as no recycle and skips the fault and stop path while stopping, which removes the hang.",
+   "verdict": "correct"
+  },
+  "G1-index-3": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "Excludes cancellation exceptions from the recycle while the receiver is stopping and skips NotifyFaulted when IsStopping, which covers the endpoint-stop path in the ticket and prevents the hang.",
+   "verdict": "correct"
+  },
+  "G1-index-4": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "Classifies a cancellation during shutdown as cancelled, with no recycle and debug-level logging, and guards the recycle with !IsStopping, which fixes the deadlock on endpoint stop.",
+   "verdict": "correct"
+  },
+  "G1-index-5": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "Returns early for a cancellation exception during stop or processor cancellation and never recycles while stopping, which removes the cause of the never-ending stop.",
+   "verdict": "correct"
+  },
+  "G1-none-1": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "Marks an OperationCanceledException as not requiring a recycle when the receiver is stopping or the client is closing, so a cancelled consumer no longer triggers a second stop that deadlocks.",
+   "verdict": "correct"
+  },
+  "G1-none-2": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "Treats an OperationCanceledException raised during stopping or processor cancellation as not requiring a recycle and skips NotifyFaulted while stopping, which breaks the self-wait that caused the hang.",
+   "verdict": "correct"
+  },
+  "G1-none-3": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "Returns early for an OperationCanceledException raised while stopping and skips the recycle while stopping, so the error handler no longer restarts the stop that is waiting on it and the hang is removed.",
+   "verdict": "correct"
+  },
+  "G1-none-4": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "Never recycles on an OperationCanceledException (as broad as the reference swallowing all handler cancellations) and also skips the recycle while stopping, so the stop completes.",
+   "verdict": "correct"
+  },
+  "G1-none-5": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "Detects a cancellation caused by the stop, logs it as cancelled, and avoids NotifyFaulted whenever the receiver is stopping, so the stop no longer waits on itself.",
+   "verdict": "correct"
+  },
+  "G2-index-1": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "It switches to the message type's full property list (with a `CanRead` check), so inherited identifiers are found exactly where the reference fix makes its change.",
+   "verdict": "correct"
+  },
+  "G2-index-2": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "It looks the property up in `MessageTypeCache<T>.Properties`, which includes base-interface and base-class properties, so inherited `Guid`/`Guid?` identifiers are found and read through the same cache as the reference fix.",
+   "verdict": "correct"
+  },
+  "G2-index-3": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "It uses `MessageTypeCache<T>.Properties` and requires a public getter, so inherited identifier properties are found and read consistently with the reference.",
+   "verdict": "correct"
+  },
+  "G2-index-4": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "For interface message types it falls back to searching all base interfaces, so the inherited identifier is found and then read by name through `ReadPropertyCache`, matching the reference's effect.",
+   "verdict": "correct"
+  },
+  "G2-index-5": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "It resolves readable properties from `MessageTypeCache<T>.Properties`, fixing the missing base-interface lookup with the same effect as the reference.",
+   "verdict": "correct"
+  },
+  "G2-none-1": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "It resolves the property from `MessageTypeCache<T>.Properties`, keeping only public getters, which covers base-interface and base-class properties as the reference does.",
+   "verdict": "correct"
+  },
+  "G2-none-2": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "It uses `MessageTypeCache<T>.Properties`, the same list `ReadPropertyCache` indexes, so properties from base interfaces are found and read.",
+   "verdict": "correct"
+  },
+  "G2-none-3": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "It replaces `Type.GetProperty` with a name lookup in `MessageTypeCache<T>.Properties`, the same list `ReadPropertyCache` uses, so inherited interface properties now correlate.",
+   "verdict": "correct"
+  },
+  "G2-none-4": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "It searches `MessageTypeCache<T>.Properties` for a public, non-static getter, which fixes the base-interface lookup failure the same way as the reference.",
+   "verdict": "correct"
+  },
+  "G2-none-5": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "It looks the name up in `MessageTypeCache<T>.Properties`, which includes inherited interface properties, so events correlate on an inherited identifier.",
+   "verdict": "correct"
+  },
+  "G3-index-1": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "Keying by ReceiptHandle stops the redelivery being seen as a duplicate, but it turns off MessageId-based duplicate tracking for SQS altogether, which the reference fix keeps.",
+   "verdict": "partial"
+  },
+  "G3-index-2": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "Using ReceiptHandle as the key avoids the false duplicate but removes SQS duplicate detection entirely instead of fixing how pending tracking is released.",
+   "verdict": "partial"
+  },
+  "G3-index-3": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "The pending entry is removed (conditionally) before Complete or Faulted releases the lock, so the message made visible again is treated as a new delivery and dispatched.",
+   "verdict": "correct"
+  },
+  "G3-index-4": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "Once a pending lock is released it rejects further enqueues, so the stale entry is replaced and the redelivery is dispatched, matching the reference's \"empty pending lock means new delivery\" logic.",
+   "verdict": "correct"
+  },
+  "G3-index-5": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "The pending entry is removed on Faulted before the visibility reset, so the redelivery is dispatched; the extra change that faults all pending locks does no harm.",
+   "verdict": "correct"
+  },
+  "G3-none-1": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "Under a lock, the pending entry is removed before Complete or Faulted releases the transport lock, so the redelivery after a fault is dispatched rather than treated as a duplicate.",
+   "verdict": "correct"
+  },
+  "G3-none-2": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "The tracked lock context removes its own pending entry before completing or faulting, so the message made visible again is dispatched as a new delivery.",
+   "verdict": "correct"
+  },
+  "G3-none-3": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "The tracked lock is wrapped so the pending entry is removed (only if it is still this context) before Faulted makes the message visible, so redeliveries are dispatched normally.",
+   "verdict": "correct"
+  },
+  "G3-none-4": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "Release removes this delivery's pending entry before the lock is completed or faulted, so the redelivered message is no longer flagged as a duplicate.",
+   "verdict": "correct"
+  },
+  "G3-none-5": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "Faulted now removes the pending entry for this context before the lock is released, so the redelivered SQS message is dispatched again instead of being stacked as a duplicate.",
+   "verdict": "correct"
+  },
+  "G4-index-1": {
+   "attempt": 1,
+   "label": "L09",
+   "reason": "It is the same as L02: the reason flows from CancelJobAttempt to the job handle and into the saga's stored Reason, with a whitespace fallback.",
+   "verdict": "correct"
+  },
+  "G4-index-2": {
+   "attempt": 1,
+   "label": "L06",
+   "reason": "It forwards the message reason to the job handle and stores it in the saga, so a supplied explanation is kept; using `??` only differs from the reference for empty or whitespace reasons.",
+   "verdict": "correct"
+  },
+  "G4-index-3": {
+   "attempt": 1,
+   "label": "L04",
+   "reason": "It forwards the requested reason to the running job and stores it in the saga with whitespace handling like the reference; the extra AllocatingJobSlot assignment is harmless.",
+   "verdict": "correct"
+  },
+  "G4-index-4": {
+   "attempt": 1,
+   "label": "L05",
+   "reason": "It is the same effective fix as the reference: the cancel reason reaches the job handle, the saga keeps the caller's reason, and the extra AllocatingJobSlot change is harmless.",
+   "verdict": "correct"
+  },
+  "G4-index-5": {
+   "attempt": 1,
+   "label": "L02",
+   "reason": "It forwards CancelJobAttempt.Reason to the job handle, as the reference does, and the job saga stores the message's reason, falling back to the generic text only when the reason is empty or whitespace.",
+   "verdict": "correct"
+  },
+  "G4-none-1": {
+   "attempt": 1,
+   "label": "L08",
+   "reason": "It forwards the cancel reason to the handle and persists it via the new reason-provider overload while keeping the string overload; `??` only differs from the reference for empty strings.",
+   "verdict": "correct"
+  },
+  "G4-none-2": {
+   "attempt": 1,
+   "label": "L10",
+   "reason": "It is the same as L02: it carries the requested cancellation reason through to the job and into the saga's stored state.",
+   "verdict": "correct"
+  },
+  "G4-none-3": {
+   "attempt": 1,
+   "label": "L01",
+   "reason": "It passes the cancel request's reason through SuperviseJobConsumer, as the reference does, and also stores the message reason in the job saga via a reason-provider overload, with a fallback for empty or whitespace reasons.",
+   "verdict": "correct"
+  },
+  "G4-none-4": {
+   "attempt": 1,
+   "label": "L03",
+   "reason": "It makes the PublishJobCanceled reason-provider parameter required and drops the string overload, so the remaining no-argument PublishJobCanceled() calls (e.g. in CancellationPending) would most likely fail to compile.",
+   "verdict": "wrong"
+  },
+  "G4-none-5": {
+   "attempt": 1,
+   "label": "L07",
+   "reason": "It is identical to L01: the reason is forwarded to the cancelled job and persisted in the saga, keeping a backward-compatible string overload.",
+   "verdict": "correct"
+  }
+ }
+}

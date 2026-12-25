@@ -5,26 +5,20 @@
 //! `fixtures/bus-vocabulary-admission/` and `fixtures/bus-array-identity/`
 //! are untouched -- every case here lives in its own directory and file.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-extension-refusal-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-extension-refusal");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-extension-refusal");
         for entry in fs::read_dir(&source).unwrap() {
             let entry = entry.unwrap();
@@ -42,7 +36,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -81,52 +75,51 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 #[test]
 fn a_publish_inside_a_repository_extension_helper_verify_lambda_emits_no_hop() {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
-        !files
-            .iter()
-            .any(|f| f.contains("ExtensionFormVerifyLambda.cs")),
-        "neither the `VerifiedOnce` nor the `NeverCalled` extension-form verify lambda may \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
+            !files
+                .iter()
+                .any(|f| f.contains("ExtensionFormVerifyLambda.cs")),
+            "neither the `VerifiedOnce` nor the `NeverCalled` extension-form verify lambda may \
          earn a hop: {files:?}"
-    );
-    assert!(
+        );
+        assert!(
         files.iter().any(|f| f.contains("SignalHandler.cs")),
         "the real, non-test-double publish site in the same fixture must keep its hop: {files:?}"
     );
+    })
 }
 
 #[test]
 fn a_publish_inside_a_repository_extension_helper_called_in_static_form_emits_no_hop() {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
-        !files
-            .iter()
-            .any(|f| f.contains("StaticFormVerifyLambda.cs")),
-        "the static-form call already aligns its parameters directly and must still be \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
+            !files
+                .iter()
+                .any(|f| f.contains("StaticFormVerifyLambda.cs")),
+            "the static-form call already aligns its parameters directly and must still be \
          refused: {files:?}"
-    );
+        );
+    })
 }
 
 #[test]
 fn a_publish_inside_an_extension_method_taking_a_plain_delegate_keeps_its_hop() {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
-        files
-            .iter()
-            .any(|f| f.contains("PlainDelegateExtension.cs")),
-        "an extension helper whose parameter is a plain delegate, not an expression tree, is \
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
+            files
+                .iter()
+                .any(|f| f.contains("PlainDelegateExtension.cs")),
+            "an extension helper whose parameter is a plain delegate, not an expression tree, is \
          real dispatch and must keep its hop: {files:?}"
-    );
+        );
+    })
 }

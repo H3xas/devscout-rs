@@ -1,29 +1,23 @@
 //! CLI coverage for an ambiguous TYPE seed answered under `--json`.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 // `First.Owner` and `Second.Owner` carry the same simple name, so the bare seed
 // `Owner` resolves to neither and the verb must list both.
 const SEED: &str = "Owner";
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-json-ambiguous-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-json-ambiguous");
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/csharp-nested-resolution");
         fs::copy(source.join("Collisions.cs"), root.join("Collisions.cs")).unwrap();
@@ -35,7 +29,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -44,18 +38,12 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn assert_ambiguous_json(out: &Output) {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let body = String::from_utf8(out.stdout.clone()).unwrap();
     let body = body.trim_end_matches('\n');
     assert!(
-        body.starts_with("{\"schema_version\":1,"),
+        body.starts_with("{\"schema_version\":2,"),
         "schema_version leads every answer this contract covers: {body}"
     );
     let value: serde_json::Value = serde_json::from_str(body).unwrap();
@@ -75,20 +63,24 @@ fn assert_ambiguous_json(out: &Output) {
 
 #[test]
 fn every_verb_answers_an_ambiguous_type_seed_as_json_under_json() {
-    let fixture = Fixture::new();
-    for verb in ["refs", "read", "impact", "tests"] {
-        let out = fixture.run(&[verb, SEED, "--json"]);
-        assert_ambiguous_json(&out);
-    }
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        for verb in ["refs", "read", "impact", "tests"] {
+            let out = fixture.run(&[verb, SEED, "--json"]);
+            assert_ambiguous_json(&out);
+        }
+    })
 }
 
 #[test]
 fn the_text_candidate_list_is_what_it_was_without_the_flag() {
-    let fixture = Fixture::new();
-    let want = "ambiguous symbol \"Owner\" — 2 candidates:\nFirst.Owner  Collisions.cs:3  class\nSecond.Owner  Collisions.cs:11  class\n";
-    for verb in ["refs", "read", "impact", "tests"] {
-        let out = fixture.run(&[verb, SEED]);
-        assert_eq!(out.status.code(), Some(1), "{verb}: {out:?}");
-        assert_eq!(String::from_utf8(out.stdout).unwrap(), want, "{verb}");
-    }
+    crate::test_process::run_test(None, || {
+        let fixture = Fixture::new();
+        let want = "ambiguous symbol \"Owner\" — 2 candidates:\nFirst.Owner  Collisions.cs:3  class\nSecond.Owner  Collisions.cs:11  class\n";
+        for verb in ["refs", "read", "impact", "tests"] {
+            let out = fixture.run(&[verb, SEED]);
+            assert_eq!(out.status.code(), Some(1), "{verb}: {out:?}");
+            assert_eq!(String::from_utf8(out.stdout).unwrap(), want, "{verb}");
+        }
+    })
 }

@@ -20,86 +20,12 @@ use crate::render;
 use super::why::{why_for_uses_member, Why};
 use next::j_next;
 
-// `pub(crate)`: `audit.rs`'s `--json` rendering builds its own `J` tree with
-// this same encoder rather than hand-rolling a second one.
-pub(crate) enum J {
-    Str(String),
-    UInt(u64),
-    RawNum(String),
-    // Only ever built as `true`: `heuristic: true` is written and the key is
-    // omitted entirely otherwise, so a `false` never reaches this encoder.
-    Bool(bool),
-    Arr(Vec<J>),
-    Obj(Vec<(&'static str, J)>),
-}
+mod value;
+pub(crate) use value::{js_float_string, J};
 
-impl J {
-    fn write(&self, out: &mut String) {
-        match self {
-            J::Str(s) => {
-                out.push_str(&serde_json::to_string(s).expect("string JSON encoding cannot fail"))
-            }
-            J::UInt(n) => out.push_str(&n.to_string()),
-            J::RawNum(s) => out.push_str(s),
-            J::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            J::Arr(items) => {
-                out.push('[');
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    item.write(out);
-                }
-                out.push(']');
-            }
-            J::Obj(entries) => {
-                out.push('{');
-                for (i, (k, v)) in entries.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    out.push_str(&serde_json::to_string(k).expect("key JSON encoding cannot fail"));
-                    out.push(':');
-                    v.write(out);
-                }
-                out.push('}');
-            }
-        }
-    }
-
-    pub(crate) fn to_json_string(&self) -> String {
-        let mut s = String::new();
-        self.write(&mut s);
-        s
-    }
-}
-
-// ECMA-262 `JSON.stringify` number formatting for a finite `f64`. Digit selection
-// is serde_json's shortest-round-trip float formatter, which agrees with the
-// ECMA-262 shortest-round-trip representation. Two adjustments bring it fully in
-// line: the decimal point is dropped for an integral value in plain notation
-// (`1`, not `1.0`), and zero is never signed (`-0` -> `"0"`); serde_json's
-// `Number` keeps a `.0` and would emit `-0`. Exponential notation already matches
-// (`1e+21`, `1e-7`) and passes through unchanged. `score` is always finite in
-// practice; the non-finite branch coerces `NaN`/`Infinity` to `null` (as
-// `JSON.stringify` does) as cheap insurance, not because personalized_page_rank
-// can produce one.
-pub(crate) fn js_float_string(v: f64) -> String {
-    if !v.is_finite() {
-        return "null".to_string();
-    }
-    if v == 0.0 {
-        return "0".to_string();
-    }
-    let s = serde_json::Number::from_f64(v)
-        .expect("finite, checked above")
-        .to_string();
-    if !s.contains('e') && s.ends_with(".0") {
-        s[..s.len() - 2].to_string()
-    } else {
-        s
-    }
-}
+mod paths;
+use paths::site_identifier_json;
+pub(crate) use paths::{identifier_json, path_json};
 
 pub(super) fn j_table<R>(t: &query::Table<R>, row: impl Fn(&R) -> J) -> J {
     J::Obj(vec![
@@ -180,7 +106,7 @@ fn push_occurrence(fields: &mut Vec<(&'static str, J)>, occurrence_index: Option
 }
 fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
@@ -198,10 +124,10 @@ fn j_inbound_row(r: &query::InboundRow, kind: RowKind) -> J {
 }
 fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("toFile", J::Str(r.to_file.clone())),
-        ("to", J::Str(r.to.clone())),
+        ("toFile", path_json(&r.to_file)),
+        ("to", identifier_json(&r.to)),
     ];
     push_heuristic(&mut fields, r.heuristic, r.tier);
     // `source` is appended after `heuristic`, the same append-last/omit-when-empty
@@ -218,7 +144,7 @@ fn j_outbound_row(r: &query::OutboundRow, kind: RowKind) -> J {
 }
 fn j_import_row(r: &query::ImportRow) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
         ("target", J::Str(r.target.clone())),
     ];
@@ -262,11 +188,11 @@ fn j_possible_route(
             J::Obj(vec![
                 (
                     "publisher",
-                    J::Str(format!("{publisher_file}:{publisher_line}")),
+                    site_identifier_json(publisher_file, &publisher_line.to_string()),
                 ),
-                ("message", J::Str(message.to_string())),
-                ("handler", J::Str(handler.to_string())),
-                ("handlerFile", J::Str(handler_file.to_string())),
+                ("message", identifier_json(message)),
+                ("handler", identifier_json(handler)),
+                ("handlerFile", path_json(handler_file)),
             ]),
         ),
         (
@@ -283,11 +209,11 @@ fn j_possible_route(
 
 pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("message", J::Str(r.message.clone())),
-        ("to", J::Str(r.to.clone())),
-        ("toFile", J::Str(r.to_file.clone())),
+        ("message", identifier_json(&r.message)),
+        ("to", identifier_json(&r.to)),
+        ("toFile", path_json(&r.to_file)),
         ("evidence", J::Str(r.evidence.clone())),
         ("direction", J::Str(r.direction.as_str().to_string())),
         ("why", J::Str(Why::BusHop.as_str().to_string())),
@@ -301,9 +227,9 @@ pub(super) fn j_bus_row(r: &query::BusHopRow) -> J {
 
 fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("line", J::UInt(r.line as u64)),
-        ("origin", J::Str(r.origin.clone())),
+        ("origin", identifier_json(&r.origin)),
         ("raw", J::Str(r.raw.clone())),
         ("candidateCount", J::UInt(r.candidate_count as u64)),
     ])
@@ -318,7 +244,7 @@ fn j_ambiguous_row(r: &query::AmbiguousRow) -> J {
 // resolved.
 #[cfg(test)]
 pub(crate) fn refs_model_to_json(model: &query::RefsModel) -> String {
-    refs_model_j(model, query::Outcome::Hit).to_json_string()
+    refs_model_j(model, model.reference_outcome()).to_json_string()
 }
 
 // The resolved `read` JSON shape: exactly the refs shape with ONE key
@@ -346,7 +272,7 @@ pub(super) fn read_model_fields(model: &query::ReadModel) -> Vec<(&'static str, 
         fields.push((
             "span",
             J::Obj(vec![
-                ("file", J::Str(sp.file.clone())),
+                ("file", path_json(&sp.file)),
                 ("startLine", J::UInt(sp.start_line as u64)),
                 ("endLine", J::UInt(sp.end_line as u64)),
                 ("source", J::Str(sp.source.clone())),
@@ -386,7 +312,7 @@ pub(super) fn member_refs_fields(
     let mut fields = vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("members".to_string())),
-        ("query", J::Str(query_str.to_string())),
+        ("query", identifier_json(query_str)),
         ("members", J::Arr(members)),
     ];
     if let Some(next) = next {
@@ -496,8 +422,8 @@ pub(super) fn refs_model_fields(
     let mut fields = vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
         ("status", J::Str("resolved".to_string())),
-        ("query", J::Str(model.query.clone())),
-        ("id", J::Str(model.id.clone())),
+        ("query", identifier_json(&model.query)),
+        ("id", identifier_json(&model.id)),
         ("kind", J::Str(model.kind.clone())),
         (
             "sites",
@@ -507,7 +433,7 @@ pub(super) fn refs_model_fields(
                     .iter()
                     .map(|s| {
                         J::Obj(vec![
-                            ("file", J::Str(s.file.clone())),
+                            ("file", path_json(&s.file)),
                             ("line", J::UInt(s.line as u64)),
                         ])
                     })
@@ -569,19 +495,71 @@ pub(super) fn refs_model_fields(
     // Appended absolute LAST, after `bus-hop`: every path building this
     // model already resolved, so the word is `hit` unless the caller knows the
     // answer is empty -- additive, since no key here changes value or moves.
+    if !model.interface_callers.is_empty() {
+        fields.push((
+            "interfaceCallers",
+            J::Arr(
+                model
+                    .interface_callers
+                    .iter()
+                    .map(j_interface_callers)
+                    .collect(),
+            ),
+        ));
+    }
+    if model.reference_coverage_partial() {
+        fields.push(("referenceCoverage", J::Str("partial".into())));
+        if model.reference_outcome() == query::Outcome::ZeroHit {
+            fields.push((
+                "referenceCoverageNote",
+                J::Str(query::reference_coverage::EMPTY_NOTE.into()),
+            ));
+        }
+    }
     fields.push(("outcome", J::Str(outcome.as_str().to_string())));
     fields
 }
 
+fn j_interface_callers(group: &query::InterfaceCallerGroup) -> J {
+    J::Obj(vec![
+        ("interfaceMember", identifier_json(&group.interface_member)),
+        (
+            "sites",
+            J::Arr(
+                group
+                    .sites
+                    .iter()
+                    .map(|s| {
+                        J::Obj(vec![
+                            ("file", path_json(&s.file)),
+                            ("line", J::UInt(s.line as u64)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "callers",
+            j_table(&group.callers, |r| {
+                let J::Obj(mut fields) = j_inbound_row(r, RowKind::UsesMember) else {
+                    unreachable!()
+                };
+                fields.push(("possible", J::Bool(true)));
+                J::Obj(fields)
+            }),
+        ),
+    ])
+}
+
 fn j_impact_row(r: &query::ImpactRow) -> J {
     let mut fields = vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("viaCount", J::UInt(r.via_count as u64)),
         ("ambiguousCount", J::UInt(r.ambiguous_count as u64)),
         (
             "topSymbols",
-            J::Arr(r.top_symbols.iter().map(|s| J::Str(s.clone())).collect()),
+            J::Arr(r.top_symbols.iter().map(|s| identifier_json(s)).collect()),
         ),
         ("topSymbolsMore", J::UInt(r.top_symbols_more as u64)),
         ("score", J::RawNum(js_float_string(r.score))),
@@ -600,7 +578,7 @@ fn j_impact_row(r: &query::ImpactRow) -> J {
     if !r.iface_via.is_empty() {
         fields.push((
             "ifaceVia",
-            J::Arr(r.iface_via.iter().map(|s| J::Str(s.clone())).collect()),
+            J::Arr(r.iface_via.iter().map(|s| identifier_json(s)).collect()),
         ));
     }
     // Appended after `ifaceVia`, present only when at least one edge kind could
@@ -660,7 +638,7 @@ pub(super) fn impact_model_fields(
 ) -> Vec<(&'static str, J)> {
     vec![
         ("schema_version", J::UInt(query::SCHEMA_VERSION)),
-        ("query", J::Str(query_str.to_string())),
+        ("query", identifier_json(query_str)),
         ("status", J::Str("resolved".to_string())),
         (
             "kind",
@@ -668,7 +646,7 @@ pub(super) fn impact_model_fields(
         ),
         (
             "seedFiles",
-            J::Arr(model.seed_files.iter().map(|f| J::Str(f.clone())).collect()),
+            J::Arr(model.seed_files.iter().map(|f| path_json(f)).collect()),
         ),
         ("hops", J::UInt(model.hops as u64)),
         ("totalAffected", J::UInt(model.total_affected as u64)),
@@ -705,13 +683,13 @@ pub(super) fn impact_model_fields(
                         .iter()
                         .map(|b| {
                             J::Obj(vec![
-                                ("iface", J::Str(b.iface.clone())),
+                                ("iface", identifier_json(&b.iface)),
                                 ("fanin", J::UInt(b.fanin as u64)),
                             ])
                         })
                         .chain(model.braked_files.iter().map(|b| {
                             J::Obj(vec![
-                                ("file", J::Str(b.file.clone())),
+                                ("file", path_json(&b.file)),
                                 ("indegree", J::UInt(b.indegree as u64)),
                             ])
                         }))
@@ -749,7 +727,7 @@ pub(crate) fn impact_model_to_json(query_str: &str, model: &query::ImpactModel) 
 // last like every other hit row this module builds.
 pub(super) fn j_imported_row(r: &query::ImportedRow) -> J {
     J::Obj(vec![
-        ("file", J::Str(r.file.clone())),
+        ("file", path_json(&r.file)),
         ("hop", J::UInt(r.hop as u64)),
         ("repo", J::Str(r.repo.clone())),
         ("importedKind", J::Str(r.imported_kind.clone())),

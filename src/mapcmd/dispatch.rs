@@ -16,12 +16,12 @@ use crate::parse;
 
 // Whether `rel` is a C# source file (`.cs`).
 fn is_csharp(rel: &str) -> bool {
-    rel.ends_with(".cs")
+    crate::parse::is_csharp(rel)
 }
 
 // Whether `rel` is a template a component can name (`.html`).
 fn is_template(rel: &str) -> bool {
-    rel.ends_with(".html")
+    crate::repo_path::has_suffix(rel, ".html")
 }
 
 // The files that contribute a graph fragment: C# (defs, refs, member names),
@@ -103,6 +103,16 @@ pub(super) enum ParsedFile {
     // gets one, also a file no component names, so the cache holds an entry
     // for each graph source.
     Html(String, HtmlFragment),
+}
+
+impl ParsedFile {
+    pub(super) fn has_purpose(&self) -> bool {
+        match self {
+            Self::CSharp(_, extraction) => extraction.purpose.is_some(),
+            Self::TsJs(_, purpose, _) | Self::Rust(_, purpose, _) => purpose.is_some(),
+            Self::Markup(..) | Self::Html(..) => false,
+        }
+    }
 }
 
 // One non-reusable plan entry's reparse: each file is dispatched to the C#
@@ -228,9 +238,11 @@ mod tests {
 
     #[test]
     fn agent_source_always_carries() {
-        let e = Value::object(vec![("source", Value::string("agent"))]);
-        assert!(carries_best_source(&e, "a.cs"));
-        assert!(carries_best_source(&e, "a.ts"));
+        crate::test_process::run_test(None, || {
+            let e = Value::object(vec![("source", Value::string("agent"))]);
+            assert!(carries_best_source(&e, "a.cs"));
+            assert!(carries_best_source(&e, "a.ts"));
+        })
     }
 
     // `carries_best_source`'s "ast-capable" predicate is `is_csharp(rel) ||
@@ -239,26 +251,32 @@ mod tests {
     // "heuristic".
     #[test]
     fn ast_source_carries_for_csharp_and_ts_js() {
-        let e = Value::object(vec![("source", Value::string("ast"))]);
-        assert!(carries_best_source(&e, "a.cs"));
-        assert!(carries_best_source(&e, "a.ts"));
-        assert!(!carries_best_source(&e, "a.json"));
+        crate::test_process::run_test(None, || {
+            let e = Value::object(vec![("source", Value::string("ast"))]);
+            assert!(carries_best_source(&e, "a.cs"));
+            assert!(carries_best_source(&e, "a.ts"));
+            assert!(!carries_best_source(&e, "a.json"));
+        })
     }
 
     #[test]
     fn heuristic_source_carries_only_for_non_ast_capable_extensions() {
-        let e = Value::object(vec![("source", Value::string("heuristic"))]);
-        assert!(!carries_best_source(&e, "a.cs"));
-        assert!(!carries_best_source(&e, "a.ts"));
-        assert!(carries_best_source(&e, "a.json"));
+        crate::test_process::run_test(None, || {
+            let e = Value::object(vec![("source", Value::string("heuristic"))]);
+            assert!(!carries_best_source(&e, "a.cs"));
+            assert!(!carries_best_source(&e, "a.ts"));
+            assert!(carries_best_source(&e, "a.json"));
+        })
     }
 
     #[test]
     fn missing_source_defaults_to_heuristic() {
-        let e = Value::object(vec![("purpose", Value::string("x"))]);
-        assert!(carries_best_source(&e, "a.json"));
-        assert!(!carries_best_source(&e, "a.cs"));
-        assert!(!carries_best_source(&e, "a.ts"));
+        crate::test_process::run_test(None, || {
+            let e = Value::object(vec![("purpose", Value::string("x"))]);
+            assert!(carries_best_source(&e, "a.json"));
+            assert!(!carries_best_source(&e, "a.cs"));
+            assert!(!carries_best_source(&e, "a.ts"));
+        })
     }
 
     // "ast-none" carries the best source for TS/JS (no more forced resend on
@@ -266,47 +284,98 @@ mod tests {
     // produces it.
     #[test]
     fn ast_none_source_carries_for_ts_js_but_not_for_csharp_or_plain_files() {
-        let e = Value::object(vec![("source", Value::string("ast-none"))]);
-        assert!(carries_best_source(&e, "a.ts"));
-        assert!(carries_best_source(&e, "a.tsx"));
-        assert!(carries_best_source(&e, "a.js"));
-        assert!(
-            !carries_best_source(&e, "a.cs"),
-            "C# never produces ast-none; an entry claiming it must still be reparsed"
-        );
-        assert!(!carries_best_source(&e, "a.json"));
+        crate::test_process::run_test(None, || {
+            let e = Value::object(vec![("source", Value::string("ast-none"))]);
+            assert!(carries_best_source(&e, "a.ts"));
+            assert!(carries_best_source(&e, "a.tsx"));
+            assert!(carries_best_source(&e, "a.js"));
+            assert!(
+                !carries_best_source(&e, "a.cs"),
+                "C# never produces ast-none; an entry claiming it must still be reparsed"
+            );
+            assert!(!carries_best_source(&e, "a.json"));
+        })
     }
 
     #[test]
     fn angular_templates_ac_8_an_html_file_is_a_graph_source_with_a_heuristic_entry() {
-        assert!(is_graph_source("src/app/card.html"));
-        assert!(!is_graph_source("src/app/card.htm"));
-        let e = Value::object(vec![("source", Value::string("heuristic"))]);
-        assert!(carries_best_source(&e, "src/app/card.html"));
-        assert_eq!(fallback_source("src/app/card.html"), "heuristic");
-        let parsed = reparse("src/app/card.html", "<p>{{ title }}</p>");
-        assert!(matches!(parsed, Some(ParsedFile::Html(_, f)) if f.reads.len() == 1));
+        crate::test_process::run_test(None, || {
+            assert!(is_graph_source("src/app/card.html"));
+            assert!(!is_graph_source("src/app/card.htm"));
+            let e = Value::object(vec![("source", Value::string("heuristic"))]);
+            assert!(carries_best_source(&e, "src/app/card.html"));
+            assert_eq!(fallback_source("src/app/card.html"), "heuristic");
+            let parsed = reparse("src/app/card.html", "<p>{{ title }}</p>");
+            assert!(matches!(parsed, Some(ParsedFile::Html(_, f)) if f.reads.len() == 1));
+        })
+    }
+
+    #[test]
+    fn supporting_inputs_ac_5_declared_suffixes_and_the_walk_agree_with_the_dispatch() {
+        crate::test_process::run_test(None, || {
+            let matrix = crate::support_matrix::embedded().expect("the committed data file parses");
+            for suffix in crate::walk::SOURCE_EXT {
+                let rel = format!("a{suffix}");
+                let declared = matrix.language_for_suffix(suffix).is_some()
+                    || matrix.supporting_input_for_suffix(suffix).is_some();
+                assert_eq!(declared, is_graph_source(&rel), "{rel}");
+            }
+            // Every declared suffix is walked, so a declaration cannot name a
+            // format the walker never emits and escape the comparison above.
+            for language in matrix.languages() {
+                for suffix in &language.suffixes {
+                    assert!(
+                        crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                        "{suffix}"
+                    );
+                }
+            }
+            for input in matrix.supporting_inputs() {
+                for suffix in &input.suffixes {
+                    assert!(
+                        crate::walk::SOURCE_EXT.contains(&suffix.as_str()),
+                        "{suffix}"
+                    );
+                    assert!(is_graph_source(&format!("a{suffix}")), "{suffix}");
+                }
+            }
+            // Walked and never a graph source: the two formats the matrix names as
+            // neither a language nor a supporting input.
+            for suffix in [".md", ".json"] {
+                assert!(crate::walk::SOURCE_EXT.contains(&suffix), "{suffix}");
+                assert!(!is_graph_source(&format!("a{suffix}")), "{suffix}");
+                assert!(matrix.language_for_suffix(suffix).is_none(), "{suffix}");
+                assert!(
+                    matrix.supporting_input_for_suffix(suffix).is_none(),
+                    "{suffix}"
+                );
+            }
+        })
     }
 
     #[test]
     fn a_rust_file_is_a_graph_source() {
-        assert!(is_graph_source("src/lib.rs"));
-        assert!(!is_graph_source("src/lib.rs.bak"));
-        assert!(!is_graph_source("Cargo.toml"));
+        crate::test_process::run_test(None, || {
+            assert!(is_graph_source("src/lib.rs"));
+            assert!(!is_graph_source("src/lib.rs.bak"));
+            assert!(!is_graph_source("Cargo.toml"));
+        })
     }
 
     #[test]
     fn a_rust_file_expects_ast_or_ast_none_and_never_heuristic() {
-        for (source, best) in [
-            ("ast", true),
-            ("ast-none", true),
-            ("heuristic", false),
-            ("agent", true),
-        ] {
-            let e = Value::object(vec![("source", Value::string(source))]);
-            assert_eq!(carries_best_source(&e, "src/lib.rs"), best, "{source}");
-        }
-        assert_eq!(fallback_source("src/lib.rs"), "ast-none");
-        assert_eq!(fallback_source("src/A.cs"), "heuristic");
+        crate::test_process::run_test(None, || {
+            for (source, best) in [
+                ("ast", true),
+                ("ast-none", true),
+                ("heuristic", false),
+                ("agent", true),
+            ] {
+                let e = Value::object(vec![("source", Value::string(source))]);
+                assert_eq!(carries_best_source(&e, "src/lib.rs"), best, "{source}");
+            }
+            assert_eq!(fallback_source("src/lib.rs"), "ast-none");
+            assert_eq!(fallback_source("src/A.cs"), "heuristic");
+        })
     }
 }

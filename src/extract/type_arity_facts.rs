@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::text::{declared_name, named_children};
+use super::text::{declared_name, semantic_named_children as named_children};
 use super::types::RefRecord;
 
 // A declaration's own type-parameter count: the `type_parameter` entries of
@@ -54,9 +54,8 @@ fn written_type_arg_count(name: Option<Node>) -> Option<usize> {
     let list = named_children(name)
         .into_iter()
         .find(|c| c.kind() == "type_argument_list")?;
-    let mut cursor = list.walk();
-    let commas = list
-        .children(&mut cursor)
+    let commas = super::text::semantic_children(list, super::text::ChildMode::All)
+        .into_iter()
         .filter(|c| c.kind() == ",")
         .count();
     Some(commas + 1)

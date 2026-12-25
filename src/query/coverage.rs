@@ -29,8 +29,9 @@ pub enum TestVia {
     Attribute,
     /// No such def; the file's unit in the project model is a test project.
     Project,
-    /// Neither; the file is a `.ts`/`.tsx`/`.js`/`.mjs`/`.cjs` file named
+    /// Neither; the file is a TypeScript or JavaScript file named
     /// `*.spec.*`/`*.test.*` or sits below a `__tests__` directory.
+    /// `is_test_path` owns the list of classified suffixes.
     Path,
 }
 
@@ -54,7 +55,7 @@ pub struct TestRow {
     pub heuristic: bool,
     /// Which heuristic tier stands behind this FILE's references. A row folds
     /// every reference the file makes, so one extension edge among them names
-    /// the whole row -- same rule as [`InboundRow::tier`], applied to a set.
+    /// the whole row -- same rule as [`crate::query::InboundRow::tier`], applied to a set.
     pub tier: Option<graph::HeuristicTier>,
     /// Which vouch (attribute or project) put this file in the model.
     pub via: TestVia,
@@ -113,9 +114,13 @@ pub enum TestsResult {
 }
 
 // The inbound kinds of one adjacency, walked in `REF_KINDS` order (plus
-// `implements`/`overrides` and the four TS kinds, which never carry a
+// `implements`/`overrides` and the five TS kinds, which never carry a
 // heuristic tier).
-fn collect_test_rows(index: &GraphIndex, kinds: [&[usize]; 9], heuristic: bool) -> Vec<TestRow> {
+fn collect_test_rows<const N: usize>(
+    index: &GraphIndex,
+    kinds: [&[usize]; N],
+    heuristic: bool,
+) -> Vec<TestRow> {
     let mut rows: Vec<TestRow> = Vec::new();
     let mut by_file: HashMap<String, usize> = HashMap::new();
     for idxs in kinds {
@@ -221,6 +226,7 @@ pub(super) fn tests_model_for_id(index: &GraphIndex, id: &str, query_echo: &str)
             &refs.inbound_overrides,
             &refs.inbound_ts.call,
             &refs.inbound_ts.jsx_use,
+            &refs.inbound_ts.value_use,
             &refs.inbound_ts.dispatch,
             &refs.inbound_ts.import,
         ],

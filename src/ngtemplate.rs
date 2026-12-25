@@ -3,21 +3,46 @@
 // so an external `.html` template and an inline `template:` string go through
 // the same function; the caller supplies the line the text starts on.
 //
-// Locals are resolved here, not at graph time, because what a local hides
-// depends on the template text alone. A scan therefore holds only root
-// identifier reads that no local hides, and the gaps the scanner itself found.
+// Locals are resolved here because their lexical identity depends on view
+// boundaries and declarations, not component metadata. Only component-context
+// roots and explicit refusals reach the persisted projection.
 // Whether a read names a member is the graph join's question
 // (`tsgraph::templates`), since only the component knows its members.
 
 use serde::{Deserialize, Serialize};
 
+mod blocks;
+mod entities;
+mod entity_names;
 mod expr;
+mod interpolation;
+mod lexer;
 mod markup;
 mod micro;
+mod origin;
 mod scope;
+mod syntax;
+
+#[cfg(test)]
+mod entity_tests;
+
+#[cfg(test)]
+mod number_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod this_tests;
+
+#[cfg(test)]
+mod scope_tests;
+
+#[cfg(test)]
+mod structural_scope_tests;
+
+#[cfg(test)]
+mod oracle_tests;
 
 /// Why a template site produced no edge. Declared in the order graph.json
 /// sorts rows of one line by.
@@ -26,7 +51,8 @@ mod tests;
 pub enum GapReason {
     /// A line that opens a built-in control flow block (`@if`, `@for`, ...).
     ControlFlowBlock,
-    /// A binding or interpolation expression the scanner cannot parse.
+    /// A binding, event, microsyntax or interpolation expression the scanner
+    /// cannot parse or refuses whole.
     UnparsedExpression,
     /// A literal `templateUrl` that names no file in the indexed root.
     TemplateUrlUnresolved,
@@ -70,5 +96,18 @@ pub struct TemplateScan {
 
 /// Scans one template whose first line is `first_line` in its file.
 pub fn scan_template(text: &str, first_line: usize) -> TemplateScan {
-    scope::walk(markup::events(text, first_line))
+    scope::analyze(text, first_line).scan
+}
+
+#[cfg(test)]
+mod literal_entity_tests;
+
+#[cfg(test)]
+mod lexer_tests;
+
+#[cfg(test)]
+mod boundary_tests;
+
+pub(crate) fn scan_inline(raw: &str, start: usize, first_line: usize) -> Option<TemplateScan> {
+    Some(origin::Inline::new(raw, start, first_line)?.analyze().scan)
 }

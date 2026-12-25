@@ -1,0 +1,11 @@
+{
+ "tool": "search_for_pattern",
+ "arguments": {
+  "substring_pattern": "Ledger",
+  "paths_include_glob": "**/*.cs"
+ },
+ "texts": [
+  "{\"src/Domain/Ledger.cs\": [\"  >   4:    public static class LedgerExtensions\", \"  >   6:        public static void Splice<T>(this Fixture.Domain.Ledger l, Func<T, object> make) { }\", \"  >  22:    public class Ledger\"]}"
+ ],
+ "is_error": false
+}

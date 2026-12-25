@@ -1,0 +1,1 @@
+{"name": "probe", "imports": {"#x": {"import": "./src/esm.ts", "require": "./src/cjs.ts"}}}

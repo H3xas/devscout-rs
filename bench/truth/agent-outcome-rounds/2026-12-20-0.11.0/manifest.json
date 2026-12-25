@@ -1,0 +1,19 @@
+{
+  "corpus": {
+    "id": "csharp",
+    "repo": "MassTransit/MassTransit"
+  },
+  "files": {
+    "judge-proof-packets.json": "e1347fa87945d7927311d1b964c8a170f7606159f1297ecf6f7b0dd104c6999f",
+    "judge-proof.json": "16da0b1532a3de55beb8e076dc0005a77d348d222cb3310f331393131b527299",
+    "judge-reply.md": "259aafc76e197b6f341bf898eb5384ce4db227edd68bf9d67254de8e6b0f24d0",
+    "judge-system.md": "968ca24705078eb6a51b1af037e8d2a1ed8ff4ad63144cd3e52e61b4b45d2288",
+    "preregistration.json": "7e2ce69de2067c10498d2e3700e811a2b592cebaaafd47e3e2647bab06f5dd1c",
+    "preregistration.md": "e225cb607df1e7ea92d6291c03ebe31924e814984c5048b3ce4c89b31d32d5ba"
+  },
+  "hash": "sha256 hex digest of each file's bytes, as printed by `shasum -a 256`",
+  "protocol": "docs/benchmarks/agentic.md",
+  "schema": "agent-outcome-manifest/1",
+  "sealed": "2026-12-21",
+  "shared_manifest_sha256": "0565611ae4cd71df61c1ceec8fb3b4fb546c887f97cd3248ed3adeb571bec429"
+}

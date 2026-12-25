@@ -20,7 +20,7 @@ source range and occurrence" and of "Resolution strength" -- describe flowtrace-
 consumer-side behavior and are cited from its source rather than re-run here; both say so
 where they appear.
 
-Audited native surfaces: the `--json` answers of `refs`, `read`, `impact`, `tests` and `find`, and
+Audited native surfaces: the `--json` answers of `refs`, `read`, `impact` and `tests` (and `find`'s refusal of `--json`), and
 the persisted graph's own `edges` array (`.scout/graph/graph.json`). Audited optional surface:
 the `flowtrace-facts` sidecar (`fixtures/csharp-flowtrace/facts.json`), produced by
 `tools/scout-semantic` and consumed by flowtrace-cli.
@@ -33,7 +33,7 @@ the `flowtrace-facts` sidecar (`fixtures/csharp-flowtrace/facts.json`), produced
 | `read --json` | Same as `refs` (reuses `refs`' inbound machinery); the declaration span's own `file`/`startLine`/`endLine` additionally names the *callee's* declaring file, a different fact from caller identity. |
 | `impact --json` | Witness: a `hit` answer's `rows[*].file` names an affected file (see the repository's own worked example, `docs/reference/json-output.md`). Gap: `impact` reports file-level blast radius, not a per-invocation caller; no `fromLines` entry names which specific call inside that file. On this fixture, `impact Ledger --json` is itself a real `zero-hit`: its only callers share `Ledger`'s own file, which `impact`'s walk always excludes from the affected set. |
 | `tests --json` | Witness: `rows[*].file` names the covering test file; `rows[*].lines` names the referencing lines inside it (`tests Ledger --json` on this fixture returns 0 rows -- `Witness.cs` declares no test attribute, a true negative, not a gap). |
-| `find --json` | Gap, structural: `find` has no `--json` flag parser, so `--json` joins the query text as a literal token (`src/cli/dispatch.rs`); it answers no structured, machine-readable invocation evidence either way. `find Record --json` on this fixture prints non-JSON text to stdout (`Witness.cs:6: class Ledger; Record | class Caller; RepeatedCallsDifferentLines, TwoCallsOneLine, OverloadAmbiguity, Recurse, AwaitedSequence, ParallelLaunchJoin`) -- a fuzzy name/purpose match, never a JSON object, so it carries no call-site evidence in the vocabulary this matrix audits. |
+| `find --json` | Gap, structural: `find` declares only `--resources`, so it refuses `--json` with `error: unrecognized argument '--json'` and its usage line, exit 2. The refusal answers no structured, machine-readable invocation evidence, and `find Record --json` on this fixture is refused before the query runs. |
 | persisted graph edges | Witness: every edge object's `from_file`/`from_line` name the calling site. `.scout/graph/graph.json`'s `edges[*]` for this fixture. Same caller-symbol gap as `refs`: an edge names no enclosing def. |
 | `flowtrace-facts` | Witness: a `consume`/`publish`/`method_call`-kind fact's `file`/`line`/`consumer`-or-`class` names the caller and its file. `method_call` (`class`, `method`, `field`, `calledMethod`) was a declared-but-unpopulated `FactSchema.cs` slot before this work; `FactsWalker.cs::EmitMethodCalls` now fills it for a body calling a member on a constructor-injected field, from either a block or an expression body, e.g. `DeliveryScheduledConsumer.NotifyLost`'s `_repository.Find(...)` (`fixtures/csharp-flowtrace/facts.json`, pinned by `tests/flowtrace_facts.rs::semantic_resolution_shows_where_regexes_stop`). Gap, still: no caller *method-argument* identity (which parameter value reached the call), out of scope here. |
 

@@ -5,26 +5,20 @@
 //! its own directory, so the private `Setup` it declares cannot reach any
 //! other fixture's setup lambdas.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod test_process;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 struct Fixture {
-    root: PathBuf,
-    registry: PathBuf,
+    root: test_process::TestPath,
+    registry: test_process::TestPath,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "devscout-bus-non-public-overload-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
+        let root = test_process::fresh_dir("devscout-bus-non-public-overload");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bus-non-public-overload");
         for entry in fs::read_dir(&source).unwrap() {
             let entry = entry.unwrap();
@@ -42,7 +36,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_devscout"))
+        test_process::devscout_command()
             .current_dir(&self.root)
             .env("SCOUT_REGISTRY", &self.registry)
             .args(args)
@@ -81,25 +75,20 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-        let _ = fs::remove_file(&self.registry);
-    }
-}
-
 #[test]
 fn a_mocking_setup_lambda_emits_no_hop_when_an_unrelated_class_declares_a_private_setup_taking_a_plain_delegate(
 ) {
-    let fx = Fixture::new();
-    let files = fx.hop_files();
-    assert!(
+    crate::test_process::run_test(None, || {
+        let fx = Fixture::new();
+        let files = fx.hop_files();
+        assert!(
         !files.iter().any(|f| f.contains("LibrarySetupLambda.cs")),
         "a private `Setup(Action<…>)` on an unrelated class is not an overload of the library's \
          `Setup` call, so the setup lambda must stay refused: {files:?}"
     );
-    assert!(
-        files.iter().any(|f| f.contains("FlareWatch.cs")),
-        "the real publish in the same fixture must keep its hop: {files:?}"
-    );
+        assert!(
+            files.iter().any(|f| f.contains("FlareWatch.cs")),
+            "the real publish in the same fixture must keep its hop: {files:?}"
+        );
+    })
 }

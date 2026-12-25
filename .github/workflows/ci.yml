@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**', fix/test-temp-directory-cleanup]
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
 
 permissions:
   contents: read
@@ -20,34 +20,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Comment hygiene
-        run: python3 .claude/hooks/comment-hygiene.py --scan
-
-      - name: Comment hygiene (commit messages)
-        if: github.event_name == 'pull_request'
-        run: python3 .claude/hooks/comment-hygiene.py --scan-commits origin/${{ github.base_ref }}..HEAD
-
-      - name: Comment hygiene (selfcheck)
-        run: python3 .claude/hooks/comment-hygiene.py --selfcheck
-
-      - name: Architecture guide names every module
-        run: sh tools/check-architecture.sh
-
-      - name: Docs hygiene (tracker ids and acceptance-check labels)
-        run: sh tools/check-docs-hygiene.sh
-
-      - name: Docs hygiene self-test
-        run: sh tools/check-docs-hygiene-selftest.sh
-
-      - name: Size and complexity ratchet
-        run: sh tools/check-size-and-complexity.sh
-
-      - name: Size and complexity ratchet self-test
-        run: sh tools/check-size-and-complexity-selftest.sh
-
-      - name: DCO sign-off checker self-test
-        run: sh tools/check-dco-selftest.sh
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
@@ -85,38 +57,130 @@ jobs:
         if: steps.lockfile.outputs.present == 'false'
         run: cargo build --all-targets
 
-      - name: cargo clippy
-        run: cargo clippy --lib --bins --locked
+      - name: Stability inventory checker self-tests
+        run: python3 tools/check-stability-inventory.py --self-test
+
+      - name: Stability inventory covers binary help
+        run: python3 tools/check-stability-inventory.py --binary target/debug/devscout
+
+      - name: Install qualified policy producer
+        run: rustup toolchain install 1.97.1 --profile minimal --component clippy --component rustfmt
+
+      - name: Policy preflight
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          SUBMITTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_TARGET_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TARGET: ${{ github.base_ref }}
+          PR_SOURCE: ${{ github.head_ref }}
+          PR_SAME_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id }}
+          CREATED: ${{ github.event.created }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: sh tools/ci-policy-preflight.sh
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+
+
+      - name: Temporary folder checker selftests
+        run: python3 tools/check-test-temp-cleanup.py --selftest
+
+      - name: Native integration case sets
+        run: python3 tools/check-test-platform-inventory.py
 
       - name: Test
-        run: cargo test --all-targets
+        run: python3 tools/check-test-temp-cleanup.py -- cargo test --locked --all-targets
+
+      - name: Native source filename evidence (Linux)
+        run: python3 tools/check-test-temp-cleanup.py -- python3 tools/check-native-paths.py
 
       # The export contract's second reader: a dependency-free Node check
       # streams each pinned export, validates every line against the committed
       # schema and recomputes the trailer's payload digest, then refuses each
-      # negative fixture for its own named reason. It runs on the runner's own
-      # node rather than through a pinned `actions/setup-node`.
+      # negative fixture for its own named reason. The runtime is pinned to one
+      # patch because the runner image's own node decides what this check
+      # tests, so an image update could change the checker's runtime without a
+      # repository change. Setup failure stops the job: there is no
+      # ambient-node fallback.
+
       - name: Fact export round trip (node)
         run: |
           node --version
-          node tools/fact-export/check.mjs --selftest
+          python3 tools/check-test-temp-cleanup.py -- node tools/fact-export/check.mjs --selftest
           node tools/fact-export/check.mjs fixtures/fact-export/*.ndjson
 
-      # v0.1.0: fmt/clippy gates are intentionally skipped so first release
-      # isn't blocked on style convergence. fmt only runs, and only as a
-      # check, once the project has opted into a convention via rustfmt.toml.
-      - name: Check for rustfmt.toml
-        id: rustfmt_cfg
-        run: |
-          if [ -f rustfmt.toml ] || [ -f .rustfmt.toml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
+  native-temp-cleanup:
+    name: Native temporary folder cleanup (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
+      - name: Native prerequisite build
+        run: cargo test --locked --all-targets --no-run
+      - name: Native integration case sets
+        run: python3 tools/check-test-platform-inventory.py
+      - name: Temporary folder checker selftests
+        run: python3 tools/check-test-temp-cleanup.py --selftest
+      - name: Complete applicable Cargo suite
+        run: python3 tools/check-test-temp-cleanup.py -- cargo test --locked --all-targets
+      # The pinned snapshot SDK exists for Linux and macOS only.
+      - name: Python tool ownership
+        if: runner.os != 'Windows'
+        run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_dotnet_snapshots.py
+      - name: Historical test-folder cleanup command
+        run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_historical_cleanup.py
+      - name: Node tool ownership
+        run: python3 tools/check-test-temp-cleanup.py -- node tools/fact-export/check.mjs --selftest
 
-      - name: cargo fmt --check
-        if: steps.rustfmt_cfg.outputs.present == 'true'
-        run: cargo fmt --all -- --check
+  compile-release-targets:
+    name: Compile (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One row's failure must not cancel the other platforms' compile
+      # evidence, so the run reports every release target it reached.
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      # Library and binaries only: the integration suite imports
+      # std::os::unix, so --all-targets would fail on Windows for a reason
+      # unrelated to the shipped code this gate proves.
+      - name: Build (locked)
+        run: cargo build --locked --lib --bins --target ${{ matrix.target }}
 
   publish-dry-run:
     name: cargo publish --dry-run
@@ -130,7 +194,7 @@ jobs:
           toolchain: stable
 
       # Keeps Cargo.toml / crate metadata publishable at all times, without
-      # publishing anything. Runs on every push/PR to main.
+      # publishing anything. Runs on every push/PR to main and release/**.
       - name: cargo publish --dry-run
         run: cargo publish --dry-run
 
@@ -223,7 +287,7 @@ jobs:
       # content, a malformed declaration -- are what keep a drifted install out of the
       # comparison above, so they run here too rather than only on a developer's machine.
       - name: Snapshot SDK validator tests
-        run: python3 -m unittest discover -s tools -p test_dotnet_snapshots.py
+        run: python3 tools/check-test-temp-cleanup.py -- python3 -m unittest discover -s tools -p test_dotnet_snapshots.py
 
       - name: Restore (oracle locked, context tests locked, fixtures CPM-pinned or plain)
         run: |
@@ -250,7 +314,7 @@ jobs:
       - name: Context schema unit tests
         env:
           SNAPSHOT_DOTNET_ROOT: ${{ runner.temp }}/dotnet-snapshot-sdk
-        run: dotnet test tools/scout-semantic.Tests --no-restore -c Release
+        run: python3 tools/check-test-temp-cleanup.py -- dotnet test tools/scout-semantic.Tests --no-restore -c Release
 
       - name: Run oracle on the fixture solution
         run: |

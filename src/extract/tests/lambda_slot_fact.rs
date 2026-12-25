@@ -191,3 +191,127 @@ public class Host
         );
     }
 }
+
+#[test]
+fn lossy_call_arguments_ac_3_lambda_slots_ignore_error_siblings_and_keep_ownership() {
+    for (body, member, count, index) in [
+        ("reg.Register(�x => x.Configure());", "Register", 1, 0),
+        (
+            "reg.Register(�1, �x => x.Configure(), �2);",
+            "Register",
+            3,
+            1,
+        ),
+        (
+            "reg.Outer(�reg.Register(�x => x.Configure()), �2);",
+            "Register",
+            1,
+            0,
+        ),
+    ] {
+        let source = format!("class Host {{ Registrar reg; void Run() {{ {body} }} }}");
+        let get = |source: &str| {
+            extract_src(source)
+                .refs
+                .into_iter()
+                .find(|r| r.member.as_deref() == Some("Configure"))
+                .unwrap()
+        };
+        let clean = get(&source.replace('�', ""));
+        let damaged = get(&source);
+        let expected = clean.receiver_lambda.as_ref().unwrap();
+        assert_eq!(
+            (&*expected.member, expected.arg_count, expected.arg_index),
+            (member, count, index)
+        );
+        assert_eq!(damaged.receiver_lambda, clean.receiver_lambda);
+    }
+}
+
+#[test]
+fn lossy_call_arguments_ac_3_first_lambda_keeps_the_collection_receiver() {
+    let source =
+        "class Host { List<Order> orders; void Run() { orders.Where(�o => o.Validate()); } }";
+    let get = |source: &str| {
+        extract_src(source)
+            .refs
+            .into_iter()
+            .find(|r| r.member.as_deref() == Some("Validate"))
+            .unwrap()
+    };
+    let clean = get(&source.replace('�', ""));
+    let damaged = get(source);
+    assert_eq!(clean.receiver_type.as_deref(), Some("Order"));
+    assert_eq!(damaged.receiver_type, clean.receiver_type);
+    assert_eq!(damaged.receiver_lambda, None);
+}
+
+#[test]
+fn lossy_call_arguments_ac_3_unsupported_lambda_callees_still_abstain() {
+    for call in [
+        "reg.Register(�configure: x => x.A())",
+        "reg.Build().Register(�x => x.A())",
+        "reg.Register<Options>(�x => x.A())",
+    ] {
+        let source = format!("class Host {{ Registrar reg; void Run() {{ {call}; }} }}");
+        for source in [source.replace('�', ""), source] {
+            let e = extract_src(&source);
+            let r = e
+                .refs
+                .iter()
+                .find(|r| r.member.as_deref() == Some("A"))
+                .unwrap();
+            assert_eq!(r.receiver_lambda, None, "{source}");
+            assert_eq!(r.receiver_type, None, "{source}");
+        }
+    }
+}
+
+#[test]
+fn lossy_call_arguments_ac_3_comments_and_error_siblings_keep_counts_and_slots() {
+    let source = String::from_utf8_lossy(b"class Host { Registrar reg; void Run() { reg.Register(\xff /* a */ 1, \xfe /* b */ x => x.Configure(), \xff /* c */ 2); } }");
+    let clean = extract_src(&source.replace('\u{fffd}', ""));
+    let damaged = extract_src(&source);
+    let clean_register = clean
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Register"))
+        .unwrap();
+    let damaged_register = damaged
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Register"))
+        .unwrap();
+    assert_eq!(clean_register.arg_count, Some(3));
+    assert_eq!(clean_register.arg_types.as_ref().unwrap().len(), 3);
+    assert_eq!(
+        clean_register.lambda_arg_arity,
+        Some(vec![None, Some(1), None])
+    );
+    assert_eq!(damaged_register.arg_count, clean_register.arg_count);
+    assert_eq!(damaged_register.arg_types, clean_register.arg_types);
+    assert_eq!(
+        damaged_register.lambda_arg_arity,
+        clean_register.lambda_arg_arity
+    );
+    assert_eq!(
+        damaged_register.lambda_arg_shape,
+        clean_register.lambda_arg_shape
+    );
+    let clean_configure = clean
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Configure"))
+        .unwrap();
+    let damaged_configure = damaged
+        .refs
+        .iter()
+        .find(|r| r.member.as_deref() == Some("Configure"))
+        .unwrap();
+    let slot = clean_configure.receiver_lambda.as_ref().unwrap();
+    assert_eq!((slot.arg_count, slot.arg_index), (3, 1));
+    assert_eq!(
+        damaged_configure.receiver_lambda,
+        clean_configure.receiver_lambda
+    );
+}

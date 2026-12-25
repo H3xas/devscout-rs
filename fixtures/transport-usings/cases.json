@@ -1,0 +1,170 @@
+[
+  {
+    "name": "base",
+    "refused": false
+  },
+  {
+    "name": "web",
+    "refused": false
+  },
+  {
+    "name": "worker",
+    "refused": false
+  },
+  {
+    "name": "props-silent",
+    "refused": false
+  },
+  {
+    "name": "project-disable",
+    "refused": false
+  },
+  {
+    "name": "late-property",
+    "refused": false
+  },
+  {
+    "name": "ordered",
+    "refused": false
+  },
+  {
+    "name": "comments",
+    "refused": false
+  },
+  {
+    "name": "absent",
+    "refused": false
+  },
+  {
+    "name": "empty",
+    "refused": false
+  },
+  {
+    "name": "net40",
+    "refused": false
+  },
+  {
+    "name": "mask",
+    "refused": false
+  },
+  {
+    "name": "import-relative",
+    "refused": false
+  },
+  {
+    "name": "import-thisdir",
+    "refused": false
+  },
+  {
+    "name": "getpath",
+    "refused": false
+  },
+  {
+    "name": "getdir",
+    "refused": false
+  },
+  {
+    "name": "repeated-import",
+    "refused": false
+  },
+  {
+    "name": "exists-context",
+    "refused": false
+  },
+  {
+    "name": "unknown-remove",
+    "refused": true
+  },
+  {
+    "name": "missing-import",
+    "refused": true
+  },
+  {
+    "name": "malformed",
+    "refused": true
+  },
+  {
+    "name": "group-entry",
+    "refused": false
+  },
+  {
+    "name": "import-late-guard",
+    "refused": false
+  },
+  {
+    "name": "bool-conditions",
+    "refused": false
+  },
+  {
+    "name": "unknown-include",
+    "refused": true
+  },
+  {
+    "name": "unknown-override",
+    "refused": true
+  },
+  {
+    "name": "unknown-import",
+    "refused": true
+  },
+  {
+    "name": "unrelated-unknown",
+    "refused": false
+  },
+  {
+    "name": "alias-static",
+    "refused": false
+  },
+  {
+    "name": "getpath-default",
+    "refused": false
+  },
+  {
+    "name": "nested-props-import",
+    "refused": false
+  },
+  {
+    "name": "false-missing-import",
+    "refused": false
+  },
+  {
+    "name": "net10",
+    "refused": false
+  },
+  {
+    "name": "cycle",
+    "refused": true
+  },
+  {
+    "name": "web-language",
+    "refused": false
+  },
+  {
+    "name": "worker-language",
+    "refused": false
+  },
+  {
+    "name": "framework-case",
+    "refused": false
+  },
+  {
+    "name": "unicode-condition",
+    "refused": false
+  },
+  {
+    "name": "malformed-quote",
+    "refused": true
+  },
+  {
+    "name": "item-metadata",
+    "refused": false
+  },
+  {
+    "name": "unicode-ordinal",
+    "refused": false
+  },
+  {
+    "name": "literal-sigils",
+    "refused": false
+  }
+]
