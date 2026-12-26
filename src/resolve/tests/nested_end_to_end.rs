@@ -53,7 +53,7 @@ fn stage2_end_to_end_a_class_field_receiver_earns_an_edge_the_ctor_injection_sha
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&g, "Consumers/FieldReceiver.cs"),
-            vec![("App.Other.IRepo", 12)],
+            vec![("App.Other.IRepo", 12), ("App.Consumers.FieldReceiver", 12)],
             "the field access in Run, not the constructor assignment"
         );
     })

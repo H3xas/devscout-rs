@@ -40,6 +40,14 @@ impl Fixture {
         ]
     }
 
+    fn strict(
+        &self,
+        owner: &str,
+    ) -> Result<Vec<(String, graph::FragMessaging)>, graph::StrictCacheError> {
+        let bytes = fs::read(graph::graph_json_path(&self.0).unwrap()).unwrap();
+        graph::read_fragments_messaging(&self.0, owner, &bytes)
+    }
+
     fn assert_pair(&self) {
         let pair = graph::read_fragment_pair(&self.0);
         assert!(pair.usable);
@@ -166,14 +174,14 @@ fn release_fragment_cache_ac_5_unusable_pair_cannot_authorize_map_or_strict_read
                 edit(&f.paths()[i], |v| {
                     v["build_identity"] = invalid;
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             for field in ["build_identity", "payload", "owner"] {
                 edit(&f.paths()[i], |v| {
                     v.as_object_mut().unwrap().remove(field);
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             for (field, value) in [
@@ -183,30 +191,130 @@ fn release_fragment_cache_ac_5_unusable_pair_cannot_authorize_map_or_strict_read
                 edit(&f.paths()[i], |v| {
                     v[field] = value;
                 });
-                assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+                assert!(f.strict(&owner).is_err());
                 f.cold_then_warm();
             }
             fs::write(&f.paths()[i], b"{").unwrap();
-            assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+            assert!(f.strict(&owner).is_err());
             f.cold_then_warm();
             fs::remove_file(&f.paths()[i]).unwrap();
-            assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+            assert!(f.strict(&owner).is_err());
             f.cold_then_warm();
         }
         edit(&f.paths()[0], |v| {
             v["entries"].as_object_mut().unwrap().remove("src/A.cs");
         });
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
         edit(&f.paths()[1], |v| {
             v["entries"]["src/A.cs"] = 0.into();
         });
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
         fs::write(&f.paths()[0], [255]).unwrap();
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_err());
+        assert!(f.strict(&owner).is_err());
         f.cold_then_warm();
-        assert!(graph::read_fragments_messaging(&f.0, &owner).is_ok());
+        assert!(f.strict(&owner).is_ok());
+    })
+}
+
+/// Copies the pair to another generation, written `seconds` after the index of this build.
+fn plant_pair(f: &Fixture, generation: u32, seconds: i64) -> [PathBuf; 2] {
+    let index = fs::metadata(&f.paths()[1]).unwrap().modified().unwrap();
+    let shift = std::time::Duration::from_secs(seconds.unsigned_abs());
+    let time = if seconds < 0 {
+        index - shift
+    } else {
+        index + shift
+    };
+    let planted = ["fragments", "fragments-index"]
+        .map(|prefix| f.paths()[0].with_file_name(format!("{prefix}-v{generation}.json")));
+    for (from, to) in f.paths().iter().zip(&planted) {
+        fs::write(to, fs::read(from).unwrap()).unwrap();
+        let file = fs::File::options().write(true).open(to).unwrap();
+        file.set_modified(time).unwrap();
+    }
+    planted
+}
+
+/// What another release changes under a pair of this build that it leaves as it was.
+#[test]
+fn a_pair_is_reused_only_with_the_graph_that_was_written_with_it() {
+    crate::test_process::run_test(None, || {
+        type Change = fn(&Fixture);
+        let changes: [(&str, Change); 6] = [
+            ("graph of another release", |f| {
+                edit(&graph::graph_json_path(&f.0).unwrap(), |v| {
+                    v["edges"] = serde_json::json!([]);
+                });
+            }),
+            ("equal graph and an older pair written later", |f| {
+                plant_pair(f, 65, 1);
+            }),
+            ("equal graph and an older pair of the same time", |f| {
+                plant_pair(f, 65, 0);
+            }),
+            ("one older file written later", |f| {
+                let [_, index] = plant_pair(f, 65, 1);
+                fs::remove_file(index).unwrap();
+            }),
+            ("index without the digest", |f| {
+                edit(&f.paths()[1], |v| {
+                    v.as_object_mut().unwrap().remove("graph_sha256");
+                });
+            }),
+            ("index of another graph", |f| {
+                edit(&f.paths()[1], |v| {
+                    v["graph_sha256"] = "a".repeat(64).into();
+                });
+            }),
+        ];
+        let f = Fixture::new();
+        f.map();
+        let graph_path = graph::graph_json_path(&f.0).unwrap();
+        let first = fs::read(&graph_path).unwrap();
+        for (name, change) in changes {
+            change(&f);
+            let (report, calls) = f.map();
+            assert!(report.graph_rebuilt, "{name}");
+            assert_eq!(calls, 5, "{name}");
+            assert_eq!(fs::read(&graph_path).unwrap(), first, "{name}");
+            for old in ["fragments-v65.json", "fragments-index-v65.json"] {
+                assert!(!graph_path.with_file_name(old).exists(), "{name}: {old}");
+            }
+            let (report, calls) = f.map();
+            assert!(!report.graph_rebuilt, "{name}");
+            assert_eq!(calls, 0, "{name}");
+        }
+    })
+}
+
+#[test]
+fn a_pair_that_stays_on_disk_does_not_repeat_the_extraction() {
+    crate::test_process::run_test(None, || {
+        for (name, generation, seconds) in [
+            ("older pair that could not be removed", 65, -1),
+            ("pair of a newer release", 67, 1),
+        ] {
+            let f = Fixture::new();
+            f.map();
+            let planted = plant_pair(&f, generation, seconds);
+            let files = || {
+                let graph_path = graph::graph_json_path(&f.0).unwrap();
+                [graph_path].into_iter().chain(f.paths()).map(|path| {
+                    let identity = freshness::record::ArtifactIdentity::of(&path).unwrap();
+                    (identity, fs::read(path).unwrap())
+                })
+            };
+            let before: Vec<_> = files().collect();
+            for _ in 0..2 {
+                let (report, calls) = f.map();
+                assert!(!report.graph_rebuilt, "{name}");
+                assert_eq!(calls, 0, "{name}");
+                assert!(files().eq(before.iter().cloned()), "{name}");
+                assert!(planted.iter().all(|path| path.exists()), "{name}");
+            }
+        }
     })
 }
 
@@ -229,9 +337,9 @@ fn release_fragment_cache_ac_5_empty_scope_replaces_an_unusable_pair() {
 fn release_fragment_cache_ac_6_release_paths_and_numeric_generation_agree() {
     crate::test_process::run_test(None, || {
         let f = Fixture::new();
-        assert_eq!(graph::fragment_generation(), 65);
-        assert!(f.paths()[0].ends_with("fragments-v65.json"));
-        assert!(f.paths()[1].ends_with("fragments-index-v65.json"));
+        assert_eq!(graph::fragment_generation(), 66);
+        assert!(f.paths()[0].ends_with("fragments-v66.json"));
+        assert!(f.paths()[1].ends_with("fragments-index-v66.json"));
     })
 }
 

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
+use super::lookup_facts::{lookup_facts, LookupFacts};
 use super::members::{
     raw_base_generic_args, raw_base_names, raw_extension_methods, raw_field_names, raw_field_types,
     raw_method_arities, raw_method_names, raw_method_params, raw_method_return_args,
@@ -169,6 +170,7 @@ pub(super) fn record_type_def(
         method_params: raw_method_params(node, src, type_params),
         explicit_overloads: raw_explicit_overloads(node, src),
         override_methods: raw_override_method_names(node, src),
+        lookup: lookup_facts(node, src, kind),
         // Set by the walk's own class/interface/struct/record arm right
         // after this def is pushed (see walk.rs) -- the nested base
         // type-argument fact, the property-message fact and the array-marked
@@ -240,6 +242,7 @@ pub(super) fn record_enum_members(
             method_params: Vec::new(),
             explicit_overloads: Vec::new(),
             override_methods: Vec::new(),
+            lookup: LookupFacts::default(),
             base_type_args: Vec::new(),
             property_message_args: Vec::new(),
             array_message_bases: Vec::new(),

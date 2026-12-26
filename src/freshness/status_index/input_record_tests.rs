@@ -109,7 +109,7 @@ fn attribute_inputs_ac_7_shim_failures() {
             let tree = Tree::new("shim");
             let dir = scratch("shim-bin");
             let shim = dir.join("git");
-            fs::write(&shim, format!("#!/bin/sh\nfor arg in \"$@\"; do\nif [ \"$arg\" = config ]; then\n{script}\nexit 0\nfi\ndone\nexec '{}' \"$@\"\n", real.display())).unwrap();
+            fs::write(&shim, format!("#!/bin/sh\nfor arg in \"$@\"; do\nif [ \"$arg\" = --show-origin ]; then\n{script}\nexit 0\nfi\ndone\nexec '{}' \"$@\"\n", real.display())).unwrap();
             fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
             let path = std::env::join_paths(
                 std::iter::once(dir.as_path().to_path_buf())

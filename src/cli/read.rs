@@ -6,16 +6,17 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::exit::{EXIT_FAILURE, EXIT_OK, EXIT_USAGE};
+use crate::index_coverage::{Seed, Subject};
 use crate::query;
 use crate::render;
 use crate::usage::READ_USAGE;
 
 use super::answer::{
     ambiguous_candidates_out, fallback_advised_out, finish_query, member_ambiguous_out,
-    with_next_trailer, ZERO_HIT_READ,
+    no_symbol_text, with_next_trailer, ZERO_HIT_READ,
 };
 use super::args::{first_positional, index_options, output_flags, parse_pick};
-use super::refs::{member_models_out, refs_model_row_count};
+use super::refs::{member_models_out, refs_model_row_count, refs_subject};
 use super::root::{require_graph, require_repo};
 use super::sections::{self, SectionAnswer};
 use super::session::{self, begin_validation};
@@ -57,19 +58,21 @@ pub(crate) fn cmd_read(
         Err((code, out)) => return (code, out, None),
     };
     let index = session::index(&root, &g, index_options(args));
+    // One cache for the whole answer, so its sections read a file once.
+    let mut cache = query::LineCache::for_index(&index);
 
     // Same `--pick` narrowing rule `cmd_refs` applies: a `--pick` answer
     // narrows one candidate of an ambiguous seed, and `--pick all` answers
     // each in its own section. `read`'s per-candidate builder is `refs`' own,
     // so the two verbs cannot drift apart on a candidate.
-    let answer = match (pick, query::build_read_model(&index, q)) {
+    let answer = match (pick, query::build_read_model_in(&index, q, &mut cache)) {
         (Some(pick), query::ReadResult::MemberAmbiguous(candidates)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_members(q, &candidates),
+                sections::Candidates::from_members(q, &index, &candidates, pick, &mut cache),
                 pick,
                 json,
                 READ_USAGE,
-                |picked| read_candidate_out(&index, q, json, compact, picked),
+                |picked| read_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
@@ -78,22 +81,23 @@ pub(crate) fn cmd_read(
         }
         (Some(pick), query::ReadResult::Ambiguous(ids)) => {
             let picked = sections::narrow(
-                sections::Candidates::from_types(q, &index, &ids),
+                sections::Candidates::from_types(q, &index, &ids, pick, &mut cache),
                 pick,
                 json,
                 READ_USAGE,
-                |picked| read_candidate_out(&index, q, json, compact, picked),
+                |picked| read_candidate_out(&index, q, json, compact, picked, &mut cache),
             );
             match picked {
                 Ok(a) => a,
                 Err(e) => return (e.0, e.1, None),
             }
         }
-        (_, result) => read_answer(&index, q, json, compact, result),
+        (_, result) => read_answer(&index, q, json, compact, result, &mut cache),
     };
+    session::settle(&root, &cache);
     let note = (answer.outcome != query::Outcome::ZeroHit)
         .then(|| super::external_type_hint::advice(&root, &g, q, answer.outcome, ZERO_HIT_READ));
-    let (code, out) = finish_query(&root, "read", q, start, json, answer.into_tuple());
+    let (code, out) = finish_query(&root, "read", q, start, json, &index.coverage, answer);
     (code, out, note)
 }
 
@@ -107,8 +111,10 @@ fn read_candidate_out(
     json: bool,
     compact: bool,
     picked: &query::PickedSeed,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
-    read_answer(index, q, json, compact, query::pick_read(index, picked))
+    let result = query::pick_read_in(index, picked, cache);
+    read_answer(index, q, json, compact, result, cache)
 }
 
 // The rendering AND telemetry facts for a `read` answer.
@@ -118,31 +124,40 @@ fn read_answer(
     json: bool,
     compact: bool,
     result: query::ReadResult,
+    cache: &mut query::LineCache,
 ) -> SectionAnswer {
     match result {
         query::ReadResult::NotFound => {
-            let (code, out) = fallback_advised_out(q, json, format!("no symbol matches \"{q}\""));
+            let (code, out) = fallback_advised_out(q, json, no_symbol_text(q));
             SectionAnswer::new(code, out, query::Outcome::FallbackAdvised, 0, Vec::new())
+                .with_subject(Subject::of(0, Seed::Unknown))
         }
         query::ReadResult::Ambiguous(ids) => {
             let count = ids.len();
-            let (code, out) = ambiguous_candidates_out(index, q, &ids, json);
+            let (code, out) = ambiguous_candidates_out(index, q, &ids, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         query::ReadResult::MemberAmbiguous(candidates) => {
             let count = candidates.len();
-            let (code, out) = member_ambiguous_out(q, &candidates, json);
+            let (code, out) = member_ambiguous_out(&index.root, q, &candidates, json, cache);
             SectionAnswer::new(code, out, query::Outcome::Ambiguous, count, Vec::new())
         }
         // `read`'s member answer IS refs' -- a member carries no
         // declaration-span fact to add -- so it takes the same exit code and
         // the same word, rather than a second shape to keep in step.
-        query::ReadResult::Members(models) => member_models_out(index, q, json, compact, &models),
+        query::ReadResult::Members(models) => {
+            let format = query::Format::of(json, compact);
+            super::refs::compare_members(index, cache, &models, format);
+            member_models_out(index, q, json, compact, &models)
+        }
         query::ReadResult::Resolved(model) => {
+            let format = query::Format::of(json, compact);
+            let shown = model.refs.shown_files(format);
             let count = refs_model_row_count(&model.refs);
             // `read` answers with refs' own inbound model, so it carries refs'
             // own suggestions rather than a second mapping to keep in step.
             let next = query::refs_next(index, &model.refs);
+            session::compare_shown(&index.root, cache, format, &shown, &next);
             let out = if json {
                 query::json::read_model_to_json_with_next(&model, &next)
             } else if compact {
@@ -151,6 +166,7 @@ fn read_answer(
                 with_next_trailer(render::render_read_text(&model), &next)
             };
             SectionAnswer::new(EXIT_OK, out, query::Outcome::Hit, count, next)
+                .with_subject(refs_subject(std::slice::from_ref(&model.refs)))
         }
     }
 }

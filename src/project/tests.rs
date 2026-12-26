@@ -274,6 +274,10 @@ fn discover_directory_with_two_csproj_files_is_skipped_when_resolving_a_file_ben
         // ancestor, "src" (owning Root.csproj).
         assert_eq!(model.unit_of_file("src/shared/deep/z.cs"), Some(root_unit));
         assert_eq!(model.unit_of_file("src/shared/w.cs"), Some(root_unit));
+        for file in ["src/shared/deep/z.cs", "src/shared/w.cs"] {
+            assert_eq!(model.certain_unit_of_file(file), None);
+        }
+        assert_eq!(model.certain_unit_of_file("src/deep/v.cs"), Some(root_unit));
     })
 }
 

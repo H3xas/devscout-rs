@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use crate::suggest::MEMBER_KINDS;
 
 use super::index::{DefSite, GraphIndex};
+use super::symbol::{nested_spelling_matches, resolve_file_local, Resolution};
 
 /// Splits a member seed into its trailing member name and, when the seed
 /// carries a `.`, the qualifier before it (`Type` for `Type.Member`,
@@ -43,13 +44,36 @@ fn owner_matches_qualifier(owner_id: &str, qualifier: &str) -> bool {
 /// shared so `impact`/`tests` can resolve a member seed too. `qualifier`,
 /// when present, narrows the result to owners `owner_matches_qualifier`
 /// admits; `None` (a bare seed) admits every owner, unchanged from the
-/// bare-member behavior this replaces. Restricted to `MEMBER_KINDS` and an
+/// bare-member behavior this replaces. A qualifier that admits no owner is read
+/// once more as a nested spelling, `Outer.Nested`, unless the whole seed names
+/// a file-local declaration, which answers after a member miss. Restricted to `MEMBER_KINDS` and an
 /// owner already in the index -- a markup or resource name carries no owner
 /// and never reaches here.
 pub fn qualified_member_owners(
     index: &GraphIndex,
     name: &str,
     qualifier: Option<&str>,
+) -> Vec<(String, Vec<DefSite>)> {
+    let Some(qualifier) = qualifier else {
+        return member_owners(index, name, |_| true);
+    };
+    let owners = member_owners(index, name, |owner| {
+        owner_matches_qualifier(owner, qualifier)
+    });
+    if !owners.is_empty()
+        || resolve_file_local(index, &format!("{qualifier}.{name}")) != Resolution::NotFound
+    {
+        return owners;
+    }
+    member_owners(index, name, |owner| {
+        nested_spelling_matches(owner, qualifier)
+    })
+}
+
+fn member_owners(
+    index: &GraphIndex,
+    name: &str,
+    admits: impl Fn(&str) -> bool,
 ) -> Vec<(String, Vec<DefSite>)> {
     let mut out: Vec<(String, Vec<DefSite>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
@@ -58,17 +82,14 @@ pub fn qualified_member_owners(
             || n.owner.is_empty()
             || !index.by_id.contains_key(&n.owner)
             || !MEMBER_KINDS.contains(&n.kind.as_str())
+            || !admits(&n.owner)
         {
             continue;
-        }
-        if let Some(q) = qualifier {
-            if !owner_matches_qualifier(&n.owner, q) {
-                continue;
-            }
         }
         let site = DefSite {
             file: n.file.clone(),
             line: n.line,
+            stale: false,
         };
         match at.get(n.owner.as_str()) {
             Some(&i) => out[i].1.push(site),
@@ -109,6 +130,7 @@ pub fn exact_member_owner(
         sites.push(DefSite {
             file: n.file.clone(),
             line: n.line,
+            stale: false,
         });
     }
     if sites.is_empty() {

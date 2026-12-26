@@ -142,7 +142,7 @@ fn read_snapshot(root: &Path, begin: &validate::Begin) -> Result<Snapshot, Expor
         )));
     }
 
-    let messaging = read_messaging(root, &record)?;
+    let messaging = read_messaging(root, &record, &bytes)?;
     let test_via = classify_test_files(root, &graph, &messaging);
     let compiler_facts = read_compiler_facts(root)?;
 
@@ -242,8 +242,9 @@ fn digest_table(root: &Path, record: &Record) -> Result<DigestTable, ExportRefus
 fn read_messaging(
     root: &Path,
     record: &Record,
+    graph_bytes: &[u8],
 ) -> Result<Vec<(String, FragMessaging)>, ExportRefusal> {
-    match graph::read_fragments_messaging(root, &record.owner) {
+    match graph::read_fragments_messaging(root, &record.owner, graph_bytes) {
         Ok(entries) => Ok(entries),
         Err(StrictCacheError::Missing) => Err(if graph::superseded_cache_present(root) {
             ExportRefusal::UnknownGeneration(
@@ -257,6 +258,9 @@ fn read_messaging(
         )),
         Err(StrictCacheError::ForeignOwner) => Err(ExportRefusal::IndexChanged(
             "the fragment cache was written by another worktree".to_string(),
+        )),
+        Err(StrictCacheError::ForeignGraph) => Err(ExportRefusal::UnknownGeneration(
+            "the fragment cache belongs to another graph".to_string(),
         )),
         Err(StrictCacheError::Changed) => Err(ExportRefusal::IndexChanged(
             "the fragment cache changed while it was read".to_string(),

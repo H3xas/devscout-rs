@@ -106,7 +106,7 @@ fn explicit_overloads_ac_7_a_previous_generation_cache_is_re_extracted_once() {
             .exists());
         assert!(graph_dir(&warm)
             .unwrap()
-            .join("fragments-v65.json")
+            .join("fragments-v66.json")
             .exists());
 
         let cold = temp_dir("explicit-overloads-cold-cache");
@@ -121,7 +121,7 @@ fn explicit_overloads_ac_7_a_previous_generation_cache_is_re_extracted_once() {
         // mtime, so this half fails the moment the generation move is reverted.
         let reused = temp_dir("explicit-overloads-current-generation-cache");
         fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
-        plant_cache_pair(&reused, &stale, index, "-v65");
+        plant_cache_pair(&reused, &stale, index, "-v66");
         assert!(
             choose_targets(&rebuild(&reused)).is_empty(),
             "reusing the unmarked entry at the current generation loses the precise edge"

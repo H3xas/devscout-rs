@@ -10,7 +10,7 @@ use super::def::Def;
 use super::edge::{Edge, EdgesByKind, HeuristicByTier, SemanticStats};
 use super::lane::LaneStats;
 use super::ordered::Percent1;
-use super::paths::{atomic_write_json, graph_json_path};
+use super::paths::{atomic_write_bytes, graph_json_path, json_bytes};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Represents `Stats`.
@@ -773,12 +773,13 @@ fn decode_graph(bytes: &[u8]) -> Option<Graph> {
     deserialize_graph::<QueryGraph>(bytes).ok()?.admit()
 }
 
-pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>> {
+/// The strictly read graph and the bytes that it was read from.
+pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<(Graph, Vec<u8>)>> {
     let Ok(bytes) = fs::read(graph_json_path(root)?) else {
         return Ok(None);
     };
     match deserialize_graph::<Graph>(&bytes) {
-        Ok(graph) => Ok((graph.schema_version == GRAPH_SCHEMA_VERSION).then_some(graph)),
+        Ok(graph) => Ok((graph.schema_version == GRAPH_SCHEMA_VERSION).then_some((graph, bytes))),
         Err(error)
             if error
                 .to_string()
@@ -800,8 +801,11 @@ pub(crate) fn read_graph_for_reuse(root: &Path) -> std::io::Result<Option<Graph>
     }
 }
 
-pub(crate) fn write_graph(root: &Path, graph: &Graph) -> io::Result<()> {
-    atomic_write_json(&graph_json_path(root)?, graph)
+/// Writes the graph and returns the digest of the bytes in the file.
+pub(crate) fn write_graph(root: &Path, graph: &Graph) -> io::Result<String> {
+    let bytes = json_bytes(graph)?;
+    atomic_write_bytes(&graph_json_path(root)?, &bytes)?;
+    Ok(crate::freshness::record::sha256_hex(&bytes))
 }
 
 #[cfg(test)]

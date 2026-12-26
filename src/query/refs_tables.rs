@@ -115,6 +115,9 @@ pub struct InboundRow {
     /// answer against one graph snapshot -- never a cross-query or
     /// cross-snapshot identity. See the `occurrence` module.
     pub occurrence_index: Option<usize>,
+    /// Whether the referencing file changed since the map, so `line` is the
+    /// recorded one and `source` is empty.
+    pub stale: bool,
 }
 
 /// One outbound-table row: `file`/`line` of the referencing site, `to_file`/`to`
@@ -141,6 +144,8 @@ pub struct OutboundRow {
     pub source: String,
     /// Same rule as [`InboundRow::occurrence_index`], scoped to this table.
     pub occurrence_index: Option<usize>,
+    /// Same rule as [`InboundRow::stale`].
+    pub stale: bool,
 }
 
 /// One imports-table row: `file`/`line`, the imported `target` namespace, and
@@ -156,6 +161,8 @@ pub struct ImportRow {
     pub target: String,
     /// The source value.
     pub source: String,
+    /// Same rule as [`InboundRow::stale`].
+    pub stale: bool,
 }
 
 /// One ambiguous-table row: the referencing `file`/`line`, the `origin` and

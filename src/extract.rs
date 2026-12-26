@@ -49,13 +49,17 @@ mod argument_types;
 mod bus;
 mod bus_vocab;
 mod delegate_args;
+pub(crate) mod depth;
 mod dump;
 mod explicit_overloads;
 mod json;
 mod lambda_shape;
 mod lambdas;
+pub(crate) mod lookup_facts;
 mod member_scope;
 mod members;
+pub(crate) mod own_member_calls;
+mod own_member_reads;
 mod point;
 mod private_members;
 mod qualifiers;
@@ -93,6 +97,7 @@ mod walk;
 
 pub use dump::run_extract_dump;
 pub use json::{extraction_to_json, ts_extraction_to_json};
+pub use lookup_facts::LookupFacts;
 pub use point::{Extent, Point};
 pub use rs_facts_types::{RsBlock, RsImpl, RsModPath, RsRole, RsSite, RsUse};
 pub use rs_fragment::extract_rs_file;
@@ -113,6 +118,7 @@ pub use types::{
     INTERPOLATED_ARG_DESCRIPTOR, INTERPOLATED_HANDLER_MARK,
 };
 pub use walk::extract;
+pub(crate) use walk::try_extract;
 
 #[cfg(test)]
 mod tests;

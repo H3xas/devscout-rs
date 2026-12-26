@@ -14,7 +14,7 @@ in exchange for that room.
 | [agentic.md](agentic.md) | The model-in-the-loop protocol: lanes, effort, arms, disclosure |
 | [extension-impact.md](extension-impact.md) | The extension-impact qualification harness: candidate-edge and complete-answer precision, measured apart |
 | [Results](#results) | Dated result documents. One file per run. Never edited in place. |
-| Progress cards ([0.8.0](progress/0.8.0.md), [0.11.0](progress/0.11.0.md)) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
+| Progress cards ([0.8.0](progress/0.8.0.md), [0.11.0](progress/0.11.0.md), [0.11.1](progress/0.11.1.md)) | One progress card per release: each line with its delta against the most recent earlier release that measured it, generated from JSON |
 | [release-run.md](release-run.md) | How a release run measures its tree with the peer grid, the agent-outcome lanes and the card |
 | [methodology.md § Resolver precision](methodology.md#resolver-precision) | Per-edge precision/recall for `uses-member` edges against a compiler oracle ([`tools/scout-semantic`](../../tools/scout-semantic/README.md)), scored by `devscout audit --semantic` and run via [`bench/semantic.sh`](../../bench/semantic.sh) |
 | [methodology.md § Rust edges](methodology.md#rust-edges) | Precision and recall of Rust call edges and test pairs against `rust-analyzer lsif` on this repository, run via [`bench/rust_edges.py`](../../bench/rust_edges.py) |
@@ -194,6 +194,10 @@ and [Nx TypeScript parity report](results/2026-12-20-typescript-reference-parity
 the 0.11.0 scripted runs. The [0.11.0 agent-outcome results](results/2026-12-20-agent-outcome-0.11.0.md)
 cover four sealed MassTransit tickets. See the [changelog](../../CHANGELOG.md) for the 0.11.0 changes.
 
+Release 0.11.1 adds C# calls and reads without a receiver to the graph. The
+[0.11.1 release run](results/2026-12-24-release-0.11.1.md) measures them against the C# compiler, and
+gives the cost: `map` and `find` are slower than in 0.11.0. No agent round ran on 0.11.1.
+
 ## Results
 
 Dated result documents, one file per run, never edited in place:
@@ -220,9 +224,12 @@ Dated result documents, one file per run, never edited in place:
 | [2026-10-15-typescript-reference-parity-3.md](results/2026-10-15-typescript-reference-parity-3.md) | Sealed nx recall rerun after the package-map target fix |
 | [2026-12-20-masstransit-peer-grid-0.11.0.md](results/2026-12-20-masstransit-peer-grid-0.11.0.md) | Nine arms on the pinned C# corpus, with registered calls and both truth sets |
 | [2026-12-20-typescript-reference-parity-0.11.0.md](results/2026-12-20-typescript-reference-parity-0.11.0.md) | Three arms on pinned Nx, with sealed and raw truth and the registered gate |
+| [2026-12-24-names-without-a-receiver.md](results/2026-12-24-names-without-a-receiver.md) | C# calls and reads without a receiver, and Rust `self` calls, against the compilers |
 | [2026-10-14-freshness-latency.md](results/2026-10-14-freshness-latency.md) | What a query pays for certifying a dirty index, against the previous release at the same state |
 | [2026-10-26-freshness-stale-index.md](results/2026-10-26-freshness-stale-index.md) | What a query costs on a tree whose Git index is stale for every tracked file, against the previous release |
 | [2026-10-14-hook-latency.md](results/2026-10-14-hook-latency.md) | First-read offer latency against an identical read with the offer suppressed |
 | [2026-10-12-release-0.9.0.md](results/2026-10-12-release-0.9.0.md) | The 0.9.0 release tree: default lane with the precise-tier fixes attributed, `bus-hop` reach, the opt-in enriched lane in three passes and the scripted scorecard |
 | [2026-12-21-release-0.11.0.md](results/2026-12-21-release-0.11.0.md) | The 0.11.0 release tree, with preregistered default and enriched audits, bus-hop reach and the scripted scorecard against 0.9.0 |
 | [2026-12-20-agent-outcome-0.11.0.md](results/2026-12-20-agent-outcome-0.11.0.md) | Sealed index and none agent runs on four MassTransit tickets, with blind grades and the dated amendments |
+| [2026-12-24-release-0.11.1.md](results/2026-12-24-release-0.11.1.md) | The 0.11.1 release tree: preregistered default and enriched audits, names without a receiver, 216 recorded calls, the registered tasks, and cost against 0.10.0 and 0.11.0 |
+| [2026-12-24-release-0.11.1-first-run.md](results/2026-12-24-release-0.11.1-first-run.md) | The first run of the 0.11.1 release tree, replaced by the run above because the code changed |

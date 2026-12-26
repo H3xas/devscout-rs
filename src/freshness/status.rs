@@ -77,15 +77,15 @@
 //!   under that key's exclusive lock and after a second check of its liveness,
 //!   and it removes that key's reader lock last. A live set that cannot be read
 //!   in full removes nothing.
-//! - A failed snapshot or status step, and any `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`
-//!   or `GIT_COMMON_DIR` in the environment, gives the shared read on the real
-//!   index: today's read, with `--no-optional-locks` so it never takes
+//! - A failed snapshot or status step, a hook setting of the repository, and any
+//!   `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE` or `GIT_COMMON_DIR` in the
+//!   environment, gives the shared read on the real index: today's read, with `--no-optional-locks` so it never takes
 //!   `index.lock` out from under a user running Git in the same tree. That read
-//!   is also the only one on a platform other than Unix.
+//!   is also the only one on a platform other than Unix. No read runs when the
+//!   repository's own programs cannot be turned off.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::process::Command;
 
 use super::status_index::{self, Outcome};
 
@@ -100,7 +100,8 @@ pub const STATUS_ENTRY_CAP: usize = 5_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusError {
     /// Git could not be spawned, exited non-zero, or produced output this
-    /// reader cannot parse.
+    /// reader cannot parse, or the repository's own programs could not be
+    /// turned off for it.
     GitUnavailable,
     /// The read produced more records than the requested cap allows.
     BudgetExceeded,
@@ -140,6 +141,9 @@ pub struct StatusPaths {
 /// `entry_cap` bounds the number of records: `None` takes every record (the
 /// `map` side, which must see the whole union), `Some(n)` reports
 /// [`StatusError::BudgetExceeded`] past `n` (the query side).
+///
+/// When the repository's own programs cannot be turned off, this repository gets
+/// [`StatusError::GitUnavailable`] from then on, for as long as the thread lives.
 pub fn git_status_paths(
     root: &Path,
     pathspecs: &[String],
@@ -152,11 +156,16 @@ pub fn git_status_paths(
 }
 
 /// The arguments after `status` that both reads pass, before the pathspecs.
-pub(super) const STATUS_ARGS: [&str; 5] = [
+///
+/// Git reads a submodule's own edits with a second Git that uses the
+/// submodule's settings. `dirty` leaves those edits out and still reports a
+/// submodule whose checked-out revision changed.
+pub(super) const STATUS_ARGS: [&str; 6] = [
     "--porcelain=v1",
     "-z",
     "--untracked-files=all",
     "--no-renames",
+    "--ignore-submodules=dirty",
     "--",
 ];
 
@@ -166,11 +175,9 @@ pub(super) fn shared_status_paths(
     pathspecs: &[String],
     entry_cap: Option<usize>,
 ) -> Result<StatusPaths, StatusError> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(crate::repo::git_path(root).as_os_str())
-        .args(["--no-optional-locks", "status"])
-        .args(STATUS_ARGS);
+    let mut cmd = crate::git_command::status(crate::repo::git_path(root).as_ref())
+        .map_err(|_| StatusError::GitUnavailable)?;
+    cmd.arg("status").args(STATUS_ARGS);
     for p in pathspecs {
         cmd.arg(p);
     }
@@ -236,22 +243,42 @@ pub(super) fn parse_status(
 /// A plain bool over [`git_status_paths`], for callers that only need "is
 /// anything dirty in scope".
 ///
-/// Fail-open to `false` on unavailable Git, the same default the compiler-fact
-/// freshness path persisted before this moved: a root Git cannot answer for is
-/// not "dirty", it is unknown. A tree past the cap is dirty by any reading, so
-/// the bounded arm answers `true` rather than pretending it is clean.
+/// A status that cannot be read, of the root or of a submodule, counts as
+/// dirty: nothing shows that the tree is clean. So does a tree past the cap.
+///
+/// `unchanged` holds the hits that `super::unchanged` proved to be none, with
+/// their digests. Each is read again here, because it can change before the status.
 ///
 /// A non-UTF-8 record counts here where a query and `map` judge it by shape:
 /// this bool only asks whether anything changed, and the bytes of such a path
 /// are as changed as any other. Without this count, one such record would hide
 /// every dirty path behind it.
 #[must_use]
-pub fn is_working_tree_dirty(root: &Path, scope: &[String]) -> bool {
-    match git_status_paths(root, &scope_pathspecs(scope), Some(STATUS_ENTRY_CAP)) {
-        Ok(paths) => !paths.utf8.is_empty() || !paths.lossy.is_empty(),
-        Err(StatusError::BudgetExceeded) => true,
-        Err(StatusError::GitUnavailable) => false,
-    }
+pub fn is_working_tree_dirty(
+    root: &Path,
+    scope: &[String],
+    unchanged: &BTreeMap<String, String>,
+) -> bool {
+    let status = git_status_paths(root, &scope_pathspecs(scope), Some(STATUS_ENTRY_CAP));
+    let clean = status.is_ok_and(|paths| {
+        paths.native.is_empty()
+            && paths.lossy.is_empty()
+            && (paths.utf8.iter()).all(|path| super::still_unchanged(root, unchanged, path))
+    });
+    !clean || has_dirty_submodule(root)
+}
+
+/// The edits inside checked-out submodules, which [`STATUS_ARGS`] leaves out.
+/// The shared read keeps the status index out of a submodule's Git directory.
+fn has_dirty_submodule(root: &Path) -> bool {
+    let all = scope_pathspecs(&[".".to_string()]);
+    crate::walk::submodules(root).map_or(true, |inner| {
+        inner.iter().any(|inner| {
+            shared_status_paths(inner, &all, Some(STATUS_ENTRY_CAP))
+                .map_or(true, |paths| paths != StatusPaths::default())
+                || has_dirty_submodule(inner)
+        })
+    })
 }
 
 #[cfg(test)]
@@ -383,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_repo_is_git_unavailable_and_false() {
+    fn a_status_that_cannot_be_read_is_not_clean() {
         crate::test_process::run_test(None, || {
             let dir = scratch("norepo");
             fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
@@ -391,7 +418,11 @@ mod tests {
                 git_status_paths(&dir, &[".".to_string()], None),
                 Err(StatusError::GitUnavailable)
             );
-            assert!(!is_working_tree_dirty(&dir, &[".".to_string()]));
+            assert!(is_working_tree_dirty(
+                &dir,
+                &[".".to_string()],
+                &BTreeMap::new()
+            ));
         })
     }
 
@@ -402,7 +433,99 @@ mod tests {
             fs::write(dir.join("a.cs"), "class A {}\n").unwrap();
             commit_all(&dir);
             fs::write(dir.join("a.cs"), "class A { int X; }\n").unwrap();
-            assert!(is_working_tree_dirty(&dir, &[".".to_string()]));
+            assert!(is_working_tree_dirty(
+                &dir,
+                &[".".to_string()],
+                &BTreeMap::new()
+            ));
+        })
+    }
+
+    /// A committed repository with a committed submodule at `sub`.
+    fn with_submodule(label: &str) -> crate::test_process::TestPath {
+        let inner = repo(&format!("{label}-inner"));
+        fs::write(inner.join("a.cs"), "class A {}\n").unwrap();
+        commit_all(&inner);
+        let dir = repo(label);
+        let from = inner.to_str().unwrap();
+        let allow = "protocol.file.allow=always";
+        git(&dir, &["-c", allow, "submodule", "add", from, "sub"]);
+        commit_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn git_settings_ac_2_submodule_commit() {
+        crate::test_process::run_test(None, || {
+            let dir = with_submodule("moved");
+            let all = [".".to_string()];
+            assert!(git_status_paths(&dir, &all, None).unwrap().utf8.is_empty());
+            fs::write(dir.join("sub/b.cs"), "class B {}\n").unwrap();
+            assert!(git_status_paths(&dir, &all, None).unwrap().utf8.is_empty());
+            commit_all(&dir.join("sub"));
+            git(&dir.join("sub"), &["reset", "-q", "--hard", "master"]);
+            let moved = git_status_paths(&dir, &all, None).unwrap();
+            assert!(moved.utf8.contains("sub"), "{moved:?}");
+        })
+    }
+
+    #[test]
+    fn git_settings_ac_2_compiler_facts_see_inner_edits() {
+        crate::test_process::run_test(None, || {
+            let dir = with_submodule("inner-edit");
+            let all = [".".to_string()];
+            assert!(!is_working_tree_dirty(&dir, &all, &BTreeMap::new()));
+            let marker = dir.join(".git/monitor-ran");
+            let monitor = format!("echo ran >> '{}'; false", marker.display());
+            git(&dir.join("sub"), &["config", "core.fsmonitor", &monitor]);
+            fs::write(dir.join("sub/a.cs"), "class A { int X; }\n").unwrap();
+            assert!(is_working_tree_dirty(&dir, &all, &BTreeMap::new()));
+            assert!(!marker.exists(), "the submodule's monitor ran");
+        })
+    }
+
+    #[test]
+    fn git_settings_ac_2_an_unreadable_submodule_is_not_clean() {
+        crate::test_process::run_test(None, || {
+            let dir = with_submodule("inner-unreadable");
+            let all = [".".to_string()];
+            assert!(!is_working_tree_dirty(&dir, &all, &BTreeMap::new()));
+            let index = dir.join(".git/modules/sub/index");
+            fs::write(index, b"no index").unwrap();
+            assert!(git_status_paths(&dir, &all, None).unwrap().utf8.is_empty());
+            assert!(is_working_tree_dirty(&dir, &all, &BTreeMap::new()));
+        })
+    }
+
+    #[test]
+    fn git_settings_ac_2_only_a_named_hit_is_cleared() {
+        crate::test_process::run_test(None, || {
+            let dir = repo("cleared");
+            for name in ["a.cs", "b.cs"] {
+                fs::write(dir.join(name), "class A {}\n").unwrap();
+            }
+            commit_all(&dir);
+            let all = [".".to_string()];
+            let text = "class A { int X; }\n";
+            let digest = super::super::record::sha256_hex(text.as_bytes());
+            let cleared = BTreeMap::from([("a.cs".to_string(), digest)]);
+            fs::write(dir.join("a.cs"), text).unwrap();
+            assert!(!is_working_tree_dirty(&dir, &all, &cleared));
+            // Edited after the bytes were read, or no longer there.
+            fs::write(dir.join("a.cs"), "class A { int Y; }\n").unwrap();
+            assert!(is_working_tree_dirty(&dir, &all, &cleared));
+            fs::remove_file(dir.join("a.cs")).unwrap();
+            assert!(is_working_tree_dirty(&dir, &all, &cleared));
+            #[cfg(unix)]
+            {
+                fs::write(dir.join(".git/copy"), text).unwrap();
+                std::os::unix::fs::symlink(".git/copy", dir.join("a.cs")).unwrap();
+                assert!(is_working_tree_dirty(&dir, &all, &cleared));
+                fs::remove_file(dir.join("a.cs")).unwrap();
+            }
+            fs::write(dir.join("a.cs"), text).unwrap();
+            fs::write(dir.join("b.cs"), "class B {}\n").unwrap();
+            assert!(is_working_tree_dirty(&dir, &all, &cleared));
         })
     }
 

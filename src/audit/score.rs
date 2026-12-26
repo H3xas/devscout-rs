@@ -41,6 +41,7 @@ pub struct AuditReport {
     pub by_receiver: Vec<(&'static str, Option<f64>)>,
     pub recall_conditional: usize,
     pub recall_bare: usize,
+    pub recall_name: usize,
     pub silent_correct: usize,
     pub silent_leak: usize,
     pub structural_impossible: usize,
@@ -87,6 +88,19 @@ fn push_fp_site(
     if collect {
         fp_rows.push(FpSite::new(e, class, evidence, structural));
     }
+}
+
+/// Whether the oracle confirms `e` as a call or a read without a receiver. In
+/// `_log.Write()` the read of `_log` is in-tree although `Write` is external,
+/// so its edge is no leak. In `Write(); _log.Write();` the edge can stand for
+/// either call, so nothing is confirmed.
+fn is_confirmed_unqualified_use(e: &EdgeRow, records: &[&OracleRef]) -> bool {
+    let unqualified = |r: &OracleRef| matches!(r.shape.as_str(), "bare" | "name");
+    let mut named = records
+        .iter()
+        .filter(|r| member_matches(&e.member, &r.member));
+    named.clone().all(|r| unqualified(r) || !r.external)
+        && named.any(|r| unqualified(r) && !r.external && target_matches(r, &e.to))
 }
 
 /// Scores `inputs` into a full `AuditReport`. Pure: every branch below reads
@@ -180,7 +194,12 @@ pub fn score(inputs: Inputs) -> AuditReport {
     let mut silent_leak = 0usize;
     for (site, recs) in &access_by_site {
         if recs.iter().all(|r| r.external) {
-            if edges_by_site.contains_key(site) {
+            let leaks = edges_by_site.get(site).is_some_and(|edges| {
+                edges
+                    .iter()
+                    .any(|e| !is_confirmed_unqualified_use(e, &by_site[site]))
+            });
+            if leaks {
                 silent_leak += 1;
             } else {
                 silent_correct += 1;
@@ -263,9 +282,10 @@ pub fn score(inputs: Inputs) -> AuditReport {
 
         // Unjudged, `SemanticDiscovered` only: a discovered edge whose own
         // occurrence shape is `"identifier"` has no oracle vocabulary that
-        // could ever match it (the oracle's walker records no case for a
-        // bare field/property/event read at all), so scoring it as a false
-        // positive would be scoring the oracle's own blind spot, not this
+        // could always match it (the oracle records a bare field or
+        // property read, but no write, event or `nameof` operand, and the
+        // occurrence does not say which it is), so scoring it as a false
+        // positive could be scoring the oracle's own blind spot, not this
         // edge's correctness. Reported separately (`TierStats::unjudged`,
         // excluded from `tp`/`fp` and from `precision`'s denominator) rather
         // than silently dropped, so the population is still counted in
@@ -450,6 +470,11 @@ pub fn score(inputs: Inputs) -> AuditReport {
         .filter(|r| r.shape == "bare" && !r.external && target_known(&graph_defs_by_id, r))
         .count();
 
+    let recall_name = records
+        .iter()
+        .filter(|r| r.shape == "name" && !r.external && target_known(&graph_defs_by_id, r))
+        .count();
+
     // Unknown targets: in-solution (per the record's own `external == false`)
     // but not a def devscout's graph knows about, grouped by targetKind.
     let mut unknown_by_kind: HashMap<String, HashSet<String>> = HashMap::new();
@@ -512,6 +537,7 @@ pub fn score(inputs: Inputs) -> AuditReport {
         by_receiver,
         recall_conditional,
         recall_bare,
+        recall_name,
         silent_correct,
         silent_leak,
         structural_impossible,

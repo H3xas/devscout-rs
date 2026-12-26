@@ -294,9 +294,16 @@ pub(crate) fn deserialize_identifier<'de, D: serde::Deserializer<'de>>(
     Ok(id)
 }
 
-/// An explicit byte literal for human output; UTF-8 paths retain their spelling.
+/// A path for one line of text output, with its control characters escaped.
 #[must_use]
 pub(crate) fn human_path(key: &str) -> String {
+    crate::printable::inline(&search_path(key)).into_owned()
+}
+
+/// The path text a search compares with: UTF-8 paths retain their spelling,
+/// other paths are an explicit byte literal.
+#[must_use]
+pub(crate) fn search_path(key: &str) -> String {
     let Ok(path) = RepoPath::from_key(key) else {
         return key.to_string();
     };
@@ -324,11 +331,11 @@ pub(crate) fn human_path(key: &str) -> String {
 pub(crate) fn human_identifier(id: &str) -> String {
     if id.starts_with(TAG) {
         if let Some((file, symbol)) = id.split_once('#') {
-            return format!("{}#{symbol}", human_path(file));
+            return format!("{}#{}", human_path(file), crate::printable::inline(symbol));
         }
         return human_path(id);
     }
-    id.to_string()
+    crate::printable::inline(id).into_owned()
 }
 
 /// Opens an internal directory key, including the explicit repository root.
@@ -503,6 +510,19 @@ fn invalid() -> io::Error {
 /// Opens only validated source identities, never display text.
 pub(crate) fn source_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     RepoPath::from_key(key)?.under(root)
+}
+
+/// The bytes of a regular file, also through a link. Anything else is refused
+/// before it is opened, because a pipe or a device can block without an end.
+pub(crate) fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+    if std::fs::metadata(path)?.is_file() {
+        std::fs::read(path)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ))
+    }
 }
 
 #[cfg(test)]

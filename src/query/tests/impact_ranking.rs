@@ -191,3 +191,44 @@ fn build_impact_model_ranking_deterministic_across_repeated_runs() {
         assert_eq!(a, b);
     })
 }
+
+// --- 14: a use inside one file moves no score ---
+
+#[test]
+fn build_impact_model_ranking_ignores_uses_inside_one_file() {
+    crate::test_process::run_test(None, || {
+        const FILE: &str = "Widgets/Impl/WidgetImpl.cs";
+        const ID: &str = "App.Widgets.Impl.WidgetImpl";
+        let root = base_fixture_root();
+        let base = base_fixture_graph();
+        let mut own_use = base_fixture_graph();
+        own_use.edges.push(uses_member(FILE, 7, ID, FILE));
+        let base = load_graph_index(&base, &root);
+        let own_use = load_graph_index(&own_use, &root);
+        let rows = |index: &GraphIndex, seed: &str| match build_impact_model(
+            index,
+            seed,
+            2,
+            DEFAULT_CAP,
+            true,
+            DEFAULT_IFACE_MAX_FANIN,
+            DEFAULT_HUB_MAX_INDEGREE,
+        ) {
+            ImpactResult::Resolved(m) => m
+                .rows
+                .into_iter()
+                .map(|r| (r.file, r.hop, r.via_count, r.score))
+                .collect::<Vec<_>>(),
+            other => panic!("expected Resolved, got {other:?}"),
+        };
+        for seed in ["IWidget", "WidgetImpl"] {
+            assert!(!rows(&base, seed).is_empty(), "{seed} has dependants");
+            assert_eq!(rows(&own_use, seed), rows(&base, seed), "seed {seed}");
+        }
+        assert_eq!(
+            own_use.inbound[ID].uses_member.len(),
+            1,
+            "the use stays in the index as reference evidence"
+        );
+    })
+}

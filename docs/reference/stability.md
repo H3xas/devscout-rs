@@ -39,7 +39,7 @@ and the content is Preview.
 | `0` | exit code | The command completed and answered. |
 | `1` | exit code | The command ran and could not answer: a refusal, an ambiguous seed or an unreadable environment. |
 | `2` | exit code | The invocation was malformed. |
-| `3` | exit code | A query resolved and reached nothing. |
+| `3` | exit code | The search ran and found nothing. |
 | `SCOUT_REGISTRY` | variable | Path to the registry JSON. |
 | `SCOUT_CONTENT_DB` | variable | Path to the shared content-dedup database written by the agent hooks. |
 | `SCOUT_TELEMETRY` | variable | Opt-in query telemetry. |

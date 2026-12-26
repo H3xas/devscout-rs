@@ -1,3 +1,4 @@
+use super::lookup_facts::LookupFacts;
 use super::ts_fragment_types::TsFragment;
 use super::types::{
     DefRecord, Extraction, Fact, HandlerRegistrationRecord, NameRecord, PublishRecord, RefRecord,
@@ -332,7 +333,38 @@ pub(super) fn def_to_json(d: &DefRecord) -> Json {
             ),
         ));
     }
+    if !d.lookup.is_empty() {
+        fields.push(("lookupFacts", lookup_facts_to_json(&d.lookup)));
+    }
     Json::Obj(fields)
+}
+
+// The key order of the serde form `FragDef` writes.
+fn lookup_facts_to_json(facts: &LookupFacts) -> Json {
+    let names = [
+        ("byRefMethods", &facts.by_ref_methods),
+        ("notInherited", &facts.not_inherited),
+        ("parameters", &facts.parameters),
+        ("misplaced", &facts.misplaced),
+    ];
+    let marks = [
+        ("partial", facts.partial),
+        ("unread", facts.unread),
+        ("respelledBase", facts.respelled_base),
+    ];
+    let names = names.into_iter().filter(|(_, names)| !names.is_empty());
+    let marks = marks.into_iter().filter(|(_, set)| *set);
+    let names = names.map(|(key, names)| {
+        (
+            key,
+            Json::Arr(names.iter().cloned().map(Json::Str).collect()),
+        )
+    });
+    Json::Obj(
+        names
+            .chain(marks.map(|(key, set)| (key, Json::Bool(set))))
+            .collect(),
+    )
 }
 
 // One declared type fact: `{type}`, or `{type, args}` when the declared type
@@ -479,6 +511,15 @@ fn ref_to_json(r: &RefRecord) -> Json {
     }
     if let Some(qualified) = &r.receiver_type_qualified {
         fields.push(("receiverTypeQualified", Json::Str(qualified.clone())));
+    }
+    if r.unqualified_call {
+        fields.push(("unqualifiedCall", Json::Bool(true)));
+    }
+    if r.unqualified_read {
+        fields.push(("unqualifiedRead", Json::Bool(true)));
+    }
+    if r.read_as_qualifier {
+        fields.push(("readAsQualifier", Json::Bool(true)));
     }
     Json::Obj(fields)
 }

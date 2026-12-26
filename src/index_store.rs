@@ -19,6 +19,60 @@ pub(crate) fn unreadable() -> io::Error {
     io::Error::other("unreadable worktree metadata")
 }
 
+/// A path of the index that the operating system refused to change.
+#[derive(Debug)]
+struct Unwritable {
+    path: PathBuf,
+    error: io::Error,
+}
+
+impl std::fmt::Display for Unwritable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let path = crate::printable::path(&self.path);
+        write!(f, "cannot write {path}: {}", self.error)
+    }
+}
+
+impl std::error::Error for Unwritable {}
+
+/// Names the path in an error of the operating system. A refusal of this crate
+/// already says what is wrong and passes unchanged.
+pub(crate) fn unwritable(path: &Path, error: io::Error) -> io::Error {
+    if error.raw_os_error().is_none() {
+        return error;
+    }
+    let path = path.to_path_buf();
+    io::Error::new(error.kind(), Unwritable { path, error })
+}
+
+/// Adds the command that `map` has to repeat to an [`unwritable`] error.
+pub(crate) fn with_map_command(error: io::Error) -> io::Error {
+    if !error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<Unwritable>())
+    {
+        return error;
+    }
+    let text = format!("{error} — correct this, then run `devscout map`");
+    io::Error::new(error.kind(), text)
+}
+
+/// Writes one file of the index, and creates its folder.
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(folder)
+        .and_then(|()| crate::atomic_file::replace(path, bytes))
+        .map_err(|error| unwritable(path, error))
+}
+
+/// Removes one file of the index, if it is there.
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(unwritable(path, error)),
+        _ => Ok(()),
+    }
+}
+
 impl IndexStore {
     pub(crate) fn resolve(root: &Path) -> io::Result<Self> {
         let root = fs::canonicalize(root).map_err(|_| unreadable())?;

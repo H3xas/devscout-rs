@@ -9,6 +9,11 @@ use std::sync::Mutex;
 // own tests.
 static REGISTRY_ENV_LOCK: Mutex<()> = Mutex::new(());
 
+thread_local! {
+    /// How many manifests this thread read.
+    pub(crate) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn unique_temp_dir(prefix: &str) -> crate::test_process::TestPath {
     crate::test_process::fresh_dir(&format!("scout-manifest-rs-{prefix}"))
 }

@@ -54,7 +54,7 @@ public class Host
     let r = e
         .refs
         .iter()
-        .find(|r| r.kind == "uses-member")
+        .find(|r| names_a_written_receiver(r))
         .expect("member ref present");
     assert_eq!(r.name, "repo");
     assert_eq!(r.qualified, None);
@@ -85,7 +85,7 @@ public class Host
     let facts: Vec<(String, Option<&str>)> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 format!("{}.{}", r.name, r.member.as_deref().unwrap_or("")),
@@ -405,7 +405,7 @@ fn receiver_facts_with_qualifier(
 ) -> Vec<(String, String, Option<String>, Option<String>)> {
     e.refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.name.clone(),
@@ -480,7 +480,7 @@ public class Host
     let facts: Vec<(String, Option<String>, Option<String>)> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.name.clone(),
@@ -535,7 +535,7 @@ public class Host
     let facts: Vec<(String, Option<String>, Option<String>)> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.name.clone(),
@@ -607,7 +607,7 @@ public class Host
     let r = e
         .refs
         .iter()
-        .find(|r| r.kind == "uses-member")
+        .find(|r| names_a_written_receiver(r))
         .expect("member ref present");
     assert_eq!(r.receiver_type.as_deref(), Some("Widget"));
     assert_eq!(r.receiver_type_qualified, None);
@@ -626,7 +626,7 @@ fn stage2b_the_surviving_header_arm_supplies_receiver_facts_at_both_nesting_leve
     let facts: Vec<(&str, Option<&str>)> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| (r.name.as_str(), r.receiver_type.as_deref()))
         .collect();
     assert_eq!(

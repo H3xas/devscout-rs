@@ -9,7 +9,7 @@ use super::*;
 fn member_arg_counts(e: &Extraction) -> Vec<(String, Option<usize>)> {
     e.refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             let qualifier = r.qualified.as_deref().unwrap_or(r.name.as_str());
             (
@@ -73,7 +73,7 @@ fn stage3_a_chain_ref_never_inherits_the_wrapping_calls_arg_count() {
     assert_eq!(
         e.refs
             .iter()
-            .filter(|r| r.kind == "uses-member")
+            .filter(|r| names_a_written_receiver(r))
             .map(|r| (
                 r.name.as_str(),
                 r.member.as_deref().unwrap_or(""),

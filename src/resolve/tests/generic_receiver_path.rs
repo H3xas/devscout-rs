@@ -186,6 +186,14 @@ fn generic_receiver_path_ac_1_foreach_catch_using_and_out_receivers_take_the_wal
         .iter()
         .map(|marker| ("App.Widgets.Box", line_of(OTHER_DECLARATION_SHAPES, marker)))
         .collect();
+        // The unqualified call of the own method.
+        expected.push((
+            "App.Site",
+            line_of(
+                OTHER_DECLARATION_SHAPES,
+                "TryFill(out Widgets.Box<int> produced)",
+            ),
+        ));
         expected.sort_unstable();
         assert_eq!(
             site_edges(&g, "App/Site.cs"),
@@ -266,10 +274,13 @@ fn generic_receiver_path_ac_2_field_and_property_fallbacks_bind_the_namespace_wa
         );
         assert_eq!(
             site_edges(&g, "App/Derived.cs"),
-            vec![(
-                "App.Widgets.Box",
-                line_of(DERIVED_READING, "Current.Render()")
-            )],
+            vec![
+                ("App.Base", line_of(DERIVED_READING, "Current.Render()")),
+                (
+                    "App.Widgets.Box",
+                    line_of(DERIVED_READING, "Current.Render()")
+                )
+            ],
             "a property declared on a base class and read from a derived one binds it too"
         );
     })
@@ -413,7 +424,7 @@ fn generic_receiver_path_ac_3_the_written_count_gates_the_arity_less_fallback() 
             assert_eq!(
                 edges_with_file(&g, "App/Shapes.Reading.cs")
                     .into_iter()
-                    .map(|(to, to_file, line)| (to, to_file, line))
+                    .filter(|(to, ..)| *to != "App.Shapes")
                     .collect::<Vec<_>>(),
                 [
                     "_one.Render()",

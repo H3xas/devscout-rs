@@ -26,7 +26,7 @@ const WHOLESTMT_DIRECTIVE_CONTROL: &str =
 fn uses_member_refs(e: &Extraction) -> Vec<(&str, &str, usize)> {
     e.refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| (r.name.as_str(), r.member.as_deref().unwrap_or(""), r.line))
         .collect()
 }

@@ -17,6 +17,11 @@ pub(crate) enum Observation {
     Excluded,
 }
 
+pub(super) fn cannot_read(id: &str) -> io::Error {
+    let id = crate::repo_path::human_path(id);
+    io::Error::other(format!("cannot read project: {id}"))
+}
+
 pub(crate) struct ProjectInputSnapshot<'a> {
     root: &'a Path,
     ignored: Ignored,
@@ -138,7 +143,8 @@ impl<'a> ProjectInputSnapshot<'a> {
         for (path, digest) in &observed {
             if digests.get(path).is_some_and(|other| other != digest) {
                 return Err(io::Error::other(format!(
-                    "configuration readers disagree about project input: {path}"
+                    "configuration readers disagree about project input: {}",
+                    crate::repo_path::human_path(path)
                 )));
             }
         }
@@ -158,7 +164,8 @@ impl<'a> ProjectInputSnapshot<'a> {
         {
             if *read == Observation::Excluded || Self::observe(self.root, &ignored, rel) != *read {
                 return Err(io::Error::other(format!(
-                    "project input changed or cannot be certified: {rel}"
+                    "project input changed or cannot be certified: {}",
+                    crate::repo_path::human_path(rel)
                 )));
             }
         }

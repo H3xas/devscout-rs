@@ -7,8 +7,8 @@ minor release; older minor releases are not separately patched.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.3.x   | Yes       |
-| < 0.3   | No        |
+| 0.11.x  | Yes       |
+| < 0.11  | No        |
 
 This table is updated as new minor versions ship.
 
@@ -50,4 +50,6 @@ the release workflow).
 
 Out of scope: vulnerabilities in a project that `devscout` is pointed at (i.e., in the
 source code being indexed) — `devscout` is a read-only analysis tool over that code and does
-not execute it.
+not execute it. It runs Git without the monitor, hooks and content filters that the repository's own
+settings name. One command is different on purpose: `compiler-facts run` starts the repository's own
+build through the engine you configure, so use it only on code you trust.

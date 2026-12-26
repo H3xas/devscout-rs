@@ -110,12 +110,14 @@ pub fn append_rust_edges(
     };
     binder.resolve_leaves();
     binder.index_associated(fragments);
-    let (edges, counts) = emit::edges(&binder, fragments);
+    let (edges, counts, guesses) = emit::edges(&binder, fragments);
     graph.edges.extend(edges);
     let by_kind = &mut graph.stats.edges_by_kind;
     by_kind.uses_member += counts.uses_member;
     by_kind.uses_type += counts.uses_type;
     by_kind.implements += counts.implements;
+    graph.stats.heuristic_edge_count += guesses;
+    graph.stats.heuristic_by_tier.guess += guesses;
 }
 
 #[cfg(test)]

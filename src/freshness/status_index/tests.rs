@@ -36,7 +36,7 @@ fn private_status_index_ac_1_a_dirty_check_refreshes_the_copy() {
         let root = repo("ac1-dirty");
         touch(&root, &FILES);
 
-        assert!(!is_working_tree_dirty(&root, &all()));
+        assert!(!is_working_tree_dirty(&root, &all(), &Default::default()));
 
         assert_eq!(diff_files(&root, &the_copy(&root)), "");
         assert!(!diff_files(&root, &root.join(".git/index")).is_empty());
@@ -543,6 +543,43 @@ fn private_status_index_ac_5_a_git_dir_that_cannot_be_listed_falls_back() {
         }
         assert_eq!(copies(&root), Vec::<PathBuf>::new(), "no copy remains");
         falls_back(&root, outcome, Cause::RealIndex);
+    })
+}
+
+#[test]
+fn git_settings_ac_1_a_refused_status_takes_no_other_read() {
+    crate::test_process::run_test(None, || {
+        let root = repo("settings-refused");
+        assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
+        let kept = copies(&root);
+        git(&root, &["config", "filter.a=b.clean", "run"]);
+        assert_eq!(private(&root, None), Outcome::Fallback(Cause::Refused));
+        // The refusal holds for the whole run, also when its reason is gone.
+        git(&root, &["config", "--unset", "filter.a=b.clean"]);
+        assert_eq!(
+            git_status_paths(&root, &all(), None),
+            Err(StatusError::GitUnavailable)
+        );
+        assert_eq!(copies(&root), kept, "a refusal says nothing about the copy");
+        assert_eq!(leftovers(&root), Vec::<String>::new());
+    })
+}
+
+#[test]
+fn git_settings_ac_1_a_hook_setting_takes_the_read_without_an_index_write() {
+    crate::test_process::run_test(None, || {
+        let root = repo("settings-hook");
+        let real = real_index_state(&root);
+        for key in ["hook.a=b.command", "hook.jobs"] {
+            git(&root, &["config", key, "2"]);
+            let outcome = private(&root, None);
+            falls_back(&root, outcome, Cause::HookSettings);
+            assert_eq!(git_status_paths(&root, &all(), None), Ok(utf8(&[])));
+            assert_eq!(copies(&root), Vec::<PathBuf>::new(), "a copy was made");
+            git(&root, &["config", "--unset", key]);
+        }
+        assert_eq!(real_index_state(&root), real, "the real index changed");
+        assert!(matches!(private(&root, None), Outcome::Private(Ok(_))));
     })
 }
 

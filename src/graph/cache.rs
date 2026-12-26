@@ -52,6 +52,10 @@ struct OwnerStamped<T> {
     #[serde(deserialize_with = "Option::deserialize")]
     owner: Option<String>,
     entries: T,
+    // Only the index has it: the digest of the graph file that the same rebuild
+    // wrote. Another release can replace the graph and leave this pair as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    graph_sha256: Option<String>,
 }
 
 /// The fragment payload's form within the current generation; it changes when
@@ -65,6 +69,7 @@ impl<T> OwnerStamped<T> {
             build_identity: env!("FRAGMENT_BUILD_IDENTITY").to_owned(),
             owner: owning_worktree(root),
             entries,
+            graph_sha256: None,
         }
     }
 }
@@ -99,6 +104,14 @@ pub(crate) struct FragmentPair {
     pub(crate) cache: OrderedMap<FragmentCacheEntry>,
     pub(crate) index: OrderedMap<i64>,
     pub(crate) usable: bool,
+    graph_sha256: String,
+}
+
+impl FragmentPair {
+    /// Whether the rebuild that wrote this pair also wrote these bytes of `graph.json`.
+    pub(crate) fn belongs_to(&self, graph: &[u8]) -> bool {
+        self.usable && self.graph_sha256 == crate::freshness::record::sha256_hex(graph)
+    }
 }
 
 fn pair_matches<V>(
@@ -143,6 +156,7 @@ pub(crate) fn read_fragment_pair_for_reuse(root: &Path) -> io::Result<FragmentPa
             return None;
         }
         Some(FragmentPair {
+            graph_sha256: index.graph_sha256?,
             cache: cache.entries,
             index: index.entries,
             usable: true,
@@ -171,12 +185,15 @@ pub fn read_fragments_index(root: &Path) -> OrderedMap<i64> {
 pub(crate) fn write_fragments_index(
     root: &Path,
     cache: &OrderedMap<FragmentCacheEntry>,
+    graph_sha256: String,
 ) -> io::Result<()> {
     let mut index = OrderedMap::new();
     for (rel, entry) in cache.iter() {
         index.insert(rel.clone(), entry.mtime);
     }
-    atomic_write_json(&fragments_index_path(root)?, &OwnerStamped::of(root, index))
+    let mut stamped = OwnerStamped::of(root, index);
+    stamped.graph_sha256 = Some(graph_sha256);
+    atomic_write_json(&fragments_index_path(root)?, &stamped)
 }
 
 /// Whether the fragments index is stale for the given graph files (any key
@@ -212,6 +229,8 @@ pub(crate) enum StrictCacheError {
     Unreadable,
     /// The file parses but was written by another worktree.
     ForeignOwner,
+    /// The pair was written with another graph than the one the caller read.
+    ForeignGraph,
     /// The file's identity changed between the two reads bracketing the parse.
     Changed,
 }
@@ -247,10 +266,12 @@ struct LightEntry {
 }
 
 /// Reads every repository file's messaging facts, in the cache's own file
-/// order, or names why it could not.
+/// order, or names why it could not. `graph` is the bytes of the graph file
+/// that the caller publishes the facts with.
 pub(crate) fn read_fragments_messaging(
     root: &Path,
     owner: &str,
+    graph: &[u8],
 ) -> Result<Vec<(String, FragMessaging)>, StrictCacheError> {
     let path = fragments_cache_path(root).map_err(|_| StrictCacheError::Unreadable)?;
     let index_path = fragments_index_path(root).map_err(|_| StrictCacheError::Unreadable)?;
@@ -265,6 +286,11 @@ pub(crate) fn read_fragments_messaging(
     let index = parse_stamped::<i64>(&index_text).ok_or(StrictCacheError::Unreadable)?;
     if !pair_matches(&stamped, &index, |entry| entry.mtime) {
         return Err(StrictCacheError::Unreadable);
+    }
+    if index.graph_sha256.ok_or(StrictCacheError::Unreadable)?
+        != crate::freshness::record::sha256_hex(graph)
+    {
+        return Err(StrictCacheError::ForeignGraph);
     }
     let after = crate::freshness::record::ArtifactIdentity::of(&path);
     if before.is_none()
@@ -314,14 +340,21 @@ mod tests {
         build_identity: &'a str,
         owner: Option<String>,
         entries: &'a OrderedMap<V>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        graph_sha256: Option<&'a str>,
     }
 
-    fn payload_bytes<V: Serialize>(root: &Path, entries: &OrderedMap<V>) -> Vec<u8> {
+    fn payload_bytes<V: Serialize>(
+        root: &Path,
+        entries: &OrderedMap<V>,
+        graph_sha256: Option<&str>,
+    ) -> Vec<u8> {
         serde_json::to_vec(&CachePayload {
             payload: 2,
             build_identity: env!("FRAGMENT_BUILD_IDENTITY"),
             owner: owning_worktree(root),
             entries,
+            graph_sha256,
         })
         .unwrap()
     }
@@ -360,17 +393,18 @@ mod tests {
                     JSON_SERIALIZATIONS.with(std::cell::Cell::get),
                     Some((1, cache_bytes.len()))
                 );
-                assert_eq!(cache_bytes, payload_bytes(&root, &cache));
+                assert_eq!(cache_bytes, payload_bytes(&root, &cache, None));
                 assert!(!read_fragment_pair(&root).usable);
 
-                write_fragments_index(&root, &cache).unwrap();
+                let digest = "a".repeat(64);
+                write_fragments_index(&root, &cache, digest.clone()).unwrap();
                 let index_bytes = fs::read(fragments_index_path(&root).unwrap()).unwrap();
                 assert_eq!(FRAGMENT_CLONES.with(std::cell::Cell::get), 0);
                 assert_eq!(
                     JSON_SERIALIZATIONS.with(|stats| stats.replace(None)),
                     Some((2, cache_bytes.len() + index_bytes.len()))
                 );
-                assert_eq!(index_bytes, payload_bytes(&root, &index));
+                assert_eq!(index_bytes, payload_bytes(&root, &index, Some(&digest)));
                 let pair = read_fragment_pair(&root);
                 assert!(pair.usable);
                 assert_eq!(pair.cache, cache);
