@@ -107,6 +107,8 @@ pub struct ProjectModel {
     // map); a directory with two or more also has no entry, on purpose --
     // see `unit_of_file`.
     dir_to_unit: HashMap<String, usize>,
+    // The directories left out of `dir_to_unit` because they own several units.
+    shared_dirs: HashSet<String>,
     // closure[i] is the set of unit indices transitively reachable from unit
     // i by following `refs`, NOT including i itself (even if a reference
     // cycle loops back to it -- `reachable` handles the `from == to` case
@@ -217,7 +219,7 @@ fn build_unit(
         .to_string();
 
     let inputs::Observation::Bytes(bytes) = snapshot.read(&id) else {
-        return Err(io::Error::other(format!("cannot read project: {id}")));
+        return Err(inputs::cannot_read(&id));
     };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let facts = scan_csproj(&text);
@@ -288,6 +290,11 @@ impl ProjectModel {
         for u in &units {
             *dir_counts.entry(u.dir.as_str()).or_insert(0) += 1;
         }
+        let shared_dirs = dir_counts
+            .iter()
+            .filter(|(_, &count)| count > 1)
+            .map(|(dir, _)| (*dir).to_string())
+            .collect();
         let mut dir_to_unit = HashMap::new();
         for (i, u) in units.iter().enumerate() {
             if dir_counts.get(u.dir.as_str()) == Some(&1) {
@@ -300,6 +307,7 @@ impl ProjectModel {
         ProjectModel {
             units,
             dir_to_unit,
+            shared_dirs,
             closure,
         }
     }
@@ -313,12 +321,23 @@ impl ProjectModel {
     /// which of the colliding projects owns the file. `None` when no
     /// ancestor, up to and including the repo root, owns exactly one unit.
     pub fn unit_of_file(&self, rel: &str) -> Option<usize> {
+        self.nearest_unit(rel, false)
+    }
+
+    /// The unit owning `rel` when no directory of several units lies between
+    /// them. A file below such a directory can belong to any of its units, and
+    /// `unit_of_file` answers a unit farther out for it.
+    pub fn certain_unit_of_file(&self, rel: &str) -> Option<usize> {
+        self.nearest_unit(rel, true)
+    }
+
+    fn nearest_unit(&self, rel: &str, certain: bool) -> Option<usize> {
         let mut dir = crate::repo_path::parent_key(rel).ok()?;
         loop {
             if let Some(&idx) = self.dir_to_unit.get(&dir) {
                 return Some(idx);
             }
-            if dir.is_empty() {
+            if dir.is_empty() || (certain && self.shared_dirs.contains(&dir)) {
                 return None;
             }
             dir = crate::repo_path::parent_key(&dir).ok()?;

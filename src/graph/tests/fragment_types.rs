@@ -79,6 +79,7 @@ fn frag_def_with_bases(
         start_at: None,
         end_at: None,
         explicit_overloads: OrderedMap::new(),
+        lookup: Default::default(),
     }
 }
 
@@ -355,6 +356,9 @@ fn frag_ref(generic: bool, receiver_type: Option<&str>, arg_count: Option<usize>
         lambda_arg_shape: None,
         arg_types: None,
         type_parameter: None,
+        unqualified_call: false,
+        unqualified_read: false,
+        read_as_qualifier: false,
         at: None,
     }
 }

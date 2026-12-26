@@ -91,14 +91,7 @@ fn write_project_units(
 ) -> io::Result<()> {
     match model {
         Some(m) => atomic_write_json(&project_units_path(root)?, &crate::project::graph_units(m)),
-        None => {
-            let path = project_units_path(root)?;
-            match fs::remove_file(&path) {
-                Ok(()) => Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(e),
-            }
-        }
+        None => crate::index_store::remove(&project_units_path(root)?),
     }
 }
 
@@ -110,11 +103,7 @@ fn write_rust_crates(
 ) -> io::Result<()> {
     match crates {
         Some(c) => atomic_write_json(&rust_crates_path(root)?, c),
-        None => match fs::remove_file(rust_crates_path(root)?) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        },
+        None => crate::index_store::remove(&rust_crates_path(root)?),
     }
 }
 
@@ -187,17 +176,19 @@ pub fn rebuild_graph_with_crates(
     transport: Option<&crate::transport::TransportInputs>,
     ts: Option<&crate::tsgraph::TsResolution>,
 ) -> io::Result<RebuildOutcome> {
+    let pair = read_fragment_pair(root);
+    let same_graph = fs::read(graph_json_path(root)?).is_ok_and(|bytes| pair.belongs_to(&bytes));
     rebuild_with_pair(
         root,
         graph_files,
         fresh_fragments,
-        changed,
+        changed || !same_graph,
         model,
         lane,
         crates,
         transport,
         ts,
-        read_fragment_pair(root),
+        pair,
     )
 }
 
@@ -281,13 +272,13 @@ pub(crate) fn rebuild_with_pair(
         transport.unwrap_or(&no_inputs),
     );
     let any_site = merged_cs.iter().any(|(_, f)| !f.transport.is_empty());
-    write_graph(root, &graph)?;
+    let graph_sha256 = write_graph(root, &graph)?;
     crate::transport::write_sidecar(root, transport, any_site)?;
     write_project_units(root, model)?;
     write_rust_crates(root, crates)?;
     crate::tsgraph::write_sidecar(root, ts.map(|read| &read.inputs))?;
     write_fragments_cache(root, &new_cache)?;
-    write_fragments_index(root, &new_cache)?;
+    write_fragments_index(root, &new_cache, graph_sha256)?;
     remove_superseded_caches(root);
     Ok(RebuildOutcome::Rebuilt(graph))
 }

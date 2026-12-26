@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
+use crate::content_key::ContentKeys;
 use crate::graph;
+use crate::index_coverage::IndexCoverage;
 use crate::manifest;
 
 use super::bus;
@@ -140,6 +143,11 @@ pub struct GraphIndex<'g> {
     /// still one neighbour. A file's references to ITSELF are excluded -- a
     /// file is never its own dependant.
     pub hub_indegree: HashMap<String, usize>,
+    /// The content key of every mapped file, from the same manifest read. An
+    /// answer's [`super::LineCache`] compares the bytes it reads with them.
+    pub(crate) content_keys: Arc<ContentKeys>,
+    /// What the last `map` left out, from the same manifest read.
+    pub(crate) coverage: IndexCoverage,
 }
 
 impl<'g> GraphIndex<'g> {
@@ -229,41 +237,127 @@ pub fn load_graph_index<'g>(graph: &'g graph::Graph, root: &Path) -> GraphIndex<
 /// [`load_graph_index`] with the caller's own [`IndexOptions`]. Everything is
 /// built the same way either way; `opts` only decides which heuristic edges earn
 /// a place in the heuristic adjacency.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one ordered pass building every index table over the same manifest and graph, so the tables stay mutually consistent"
-)]
 pub fn load_graph_index_with<'g>(
     graph: &'g graph::Graph,
     root: &Path,
     opts: IndexOptions,
 ) -> GraphIndex<'g> {
-    let manifest_value = match manifest::read_manifest(root) {
-        Ok(v) => v.filter(manifest::has_current_paths),
-        Err(_) => None, // corrupt manifest.json: fail open, see module header
+    // A corrupt manifest.json fails open, see the module header.
+    let manifest = manifest::read_manifest(root).ok().flatten();
+    load_graph_index_from(graph, root, opts, manifest.as_ref())
+}
+
+/// [`load_graph_index_with`] over a manifest that the caller already read. One
+/// pass over the definitions and one over the edges fill every table.
+pub(crate) fn load_graph_index_from<'g>(
+    graph: &'g graph::Graph,
+    root: &Path,
+    opts: IndexOptions,
+    manifest: Option<&manifest::Value>,
+) -> GraphIndex<'g> {
+    let manifest = manifest.filter(|value| manifest::has_current_paths(value));
+    let mut tables = Tables {
+        manifest_paths: manifest.and_then(|m| {
+            m.get("entries")
+                .and_then(|e| e.as_object())
+                .map(|entries| entries.iter().map(|(k, _)| k.clone()).collect())
+        }),
+        by_id: HashMap::with_capacity(graph.defs.len()),
+        ..Tables::default()
     };
-    let manifest_present = manifest_value.is_some();
-    let manifest_paths: Option<HashSet<String>> = manifest_value.as_ref().and_then(|m| {
-        m.get("entries")
-            .and_then(|e| e.as_object())
-            .map(|entries| entries.iter().map(|(k, _)| k.clone()).collect())
-    });
-    let manifest_paths_ref = manifest_paths.as_ref();
-
-    let mut flagged_files: HashSet<String> = HashSet::new();
-    let mut by_id: HashMap<String, usize> = HashMap::with_capacity(graph.defs.len());
-    let mut by_file: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut by_simple_name: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut by_lower_name: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut test_defs_by_file: HashMap<String, Vec<usize>> = HashMap::new();
-
     for (i, d) in graph.defs.iter().enumerate() {
-        by_id.insert(d.id.clone(), i);
-        note_file(&mut flagged_files, manifest_paths_ref, &d.file);
-        push_ordered_unique(&mut by_file, &d.file, i);
+        tables.add_def(i, d);
+    }
+    for (i, e) in graph.edges.iter().enumerate() {
+        tables.add_edge(i, e, opts);
+    }
+
+    GraphIndex {
+        graph,
+        root: root.to_path_buf(),
+        by_id: tables.by_id,
+        by_file: tables.by_file,
+        by_simple_name: tables.by_simple_name,
+        by_lower_name: tables.by_lower_name,
+        inbound: tables.inbound,
+        outbound_by_file: tables.outbound_by_file,
+        ambiguous_by_candidate: tables.ambiguous_by_candidate,
+        ambiguous_by_file: tables.ambiguous_by_file,
+        heuristic_inbound: tables.heuristic_inbound,
+        heuristic_outbound_by_file: tables.heuristic_outbound_by_file,
+        test_defs_by_file: tables.test_defs_by_file,
+        flagged_files: tables.flagged_files,
+        manifest_present: manifest.is_some(),
+        ctor_di_by_to: tables.ctor_di_by_to,
+        project: if graph.units.is_empty() {
+            None
+        } else {
+            Some(crate::project::ProjectModel::from_units(
+                crate::project::units_from_graph(&graph.units),
+            ))
+        },
+        ctor_di_fanin: tables
+            .ctor_di_sites_by_iface
+            .into_iter()
+            .map(|(name, sites)| (name, sites.len()))
+            .collect(),
+        hub_indegree: tables
+            .hub_referrers_by_file
+            .into_iter()
+            .map(|(file, refs)| (file, refs.len()))
+            .collect(),
+        content_keys: Arc::new(manifest.map(ContentKeys::from_manifest).unwrap_or_default()),
+        coverage: manifest
+            .map(IndexCoverage::from_manifest)
+            .unwrap_or_default(),
+    }
+}
+
+// The tables that the definitions and the edges of one graph fill together.
+#[derive(Default)]
+struct Tables {
+    manifest_paths: Option<HashSet<String>>,
+    flagged_files: HashSet<String>,
+    by_id: HashMap<String, usize>,
+    by_file: HashMap<String, Vec<usize>>,
+    by_simple_name: HashMap<String, Vec<usize>>,
+    by_lower_name: HashMap<String, Vec<usize>>,
+    test_defs_by_file: HashMap<String, Vec<usize>>,
+    inbound: HashMap<String, InboundEntry>,
+    outbound_by_file: HashMap<String, OutboundEntry>,
+    ambiguous_by_candidate: HashMap<String, Vec<usize>>,
+    ambiguous_by_file: HashMap<String, Vec<usize>>,
+    heuristic_inbound: HashMap<String, HeuristicEntry>,
+    heuristic_outbound_by_file: HashMap<String, HeuristicEntry>,
+    ctor_di_by_to: HashMap<String, Vec<usize>>,
+    ctor_di_sites_by_iface: HashMap<String, HashSet<(String, usize)>>,
+    // File -> the distinct other files that reference it (see `hub_indegree`).
+    hub_referrers_by_file: HashMap<String, HashSet<String>>,
+}
+
+impl Tables {
+    fn note(&mut self, file: &str) {
+        note_file(&mut self.flagged_files, self.manifest_paths.as_ref(), file);
+    }
+
+    // Notes both files of an edge and counts it for the hub brake.
+    fn note_reference(&mut self, from_file: &str, to_file: &str) {
+        dispatch::note_dispatch_files(
+            &mut self.flagged_files,
+            self.manifest_paths.as_ref(),
+            &mut self.hub_referrers_by_file,
+            from_file,
+            to_file,
+        );
+    }
+
+    fn add_def(&mut self, i: usize, d: &graph::Def) {
+        self.by_id.insert(d.id.clone(), i);
+        self.note(&d.file);
+        push_ordered_unique(&mut self.by_file, &d.file, i);
         for also in &d.also_in {
-            note_file(&mut flagged_files, manifest_paths_ref, &also.file);
-            push_ordered_unique(&mut by_file, &also.file, i);
+            self.note(&also.file);
+            push_ordered_unique(&mut self.by_file, &also.file, i);
         }
         if !d.test_methods.is_empty() {
             let mut files: Vec<&str> = vec![d.file.as_str()];
@@ -273,43 +367,27 @@ pub fn load_graph_index_with<'g>(
                 }
             }
             for file in files {
-                test_defs_by_file
+                self.test_defs_by_file
                     .entry(file.to_string())
                     .or_default()
                     .push(i);
             }
         }
-        by_simple_name.entry(d.name.clone()).or_default().push(i);
-        by_lower_name
+        self.by_simple_name
+            .entry(d.name.clone())
+            .or_default()
+            .push(i);
+        self.by_lower_name
             .entry(d.name.to_lowercase())
             .or_default()
             .push(i);
     }
 
-    let mut inbound: HashMap<String, InboundEntry> = HashMap::new();
-    let mut outbound_by_file: HashMap<String, OutboundEntry> = HashMap::new();
-    let mut ambiguous_by_candidate: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut ambiguous_by_file: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut heuristic_inbound: HashMap<String, HeuristicEntry> = HashMap::new();
-    let mut heuristic_outbound_by_file: HashMap<String, HeuristicEntry> = HashMap::new();
-    let mut ctor_di_by_to: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut ctor_di_sites_by_iface: HashMap<String, HashSet<(String, usize)>> = HashMap::new();
-    // File -> the distinct other files that reference it (see `hub_indegree`).
-    let mut hub_referrers_by_file: HashMap<String, HashSet<String>> = HashMap::new();
-
-    // Whether a heuristic edge earns a place in the heuristic adjacency at all.
-    // Under `--no-guess` only the extension tier does; every other guess is
-    // dropped from the index, so no consumer downstream has to remember to ask.
-    // It is asked ONLY of an edge already known to be heuristic -- a precise
-    // edge carries no tier and this would wrongly refuse it.
-    let admits =
-        |e: &graph::Edge| opts.include_guesses || e.tier() == Some(graph::HeuristicTier::Ext);
-
-    for (i, e) in graph.edges.iter().enumerate() {
+    fn add_edge(&mut self, i: usize, e: &graph::Edge, opts: IndexOptions) {
         match e {
             graph::Edge::Imports { from_file, .. } => {
-                note_file(&mut flagged_files, manifest_paths_ref, from_file);
-                outbound_by_file
+                self.note(from_file);
+                self.outbound_by_file
                     .entry(from_file.clone())
                     .or_default()
                     .imports
@@ -320,146 +398,21 @@ pub fn load_graph_index_with<'g>(
                 candidates,
                 ..
             } => {
-                note_file(&mut flagged_files, manifest_paths_ref, from_file);
-                ambiguous_by_file
+                self.note(from_file);
+                self.ambiguous_by_file
                     .entry(from_file.clone())
                     .or_default()
                     .push(i);
                 for c in candidates {
-                    ambiguous_by_candidate
+                    self.ambiguous_by_candidate
                         .entry(c.id.clone())
                         .or_default()
                         .push(i);
                 }
             }
-            graph::Edge::Inherits {
-                from_file,
-                to,
-                to_file,
-                heuristic,
-                ..
-            } => {
-                note_file(&mut flagged_files, manifest_paths_ref, from_file);
-                note_file(&mut flagged_files, manifest_paths_ref, to_file);
-                // Counted BEFORE the heuristic split below: the hub brake spans
-                // both kinds on purpose, because a hub file is reached through
-                // whichever of them the extractor happened to resolve.
-                if !to_file.is_empty() && !from_file.is_empty() && to_file != from_file {
-                    hub_referrers_by_file
-                        .entry(to_file.clone())
-                        .or_default()
-                        .insert(from_file.clone());
-                }
-                if *heuristic {
-                    // A guess `--no-guess` refuses leaves the index with no
-                    // bucket at all: it was already counted for the hub brake
-                    // above, and it is not a precise edge, so there is nowhere
-                    // else for it to go.
-                    if admits(e) {
-                        heuristic_outbound_by_file
-                            .entry(from_file.clone())
-                            .or_default()
-                            .inherits
-                            .push(i);
-                        heuristic_inbound
-                            .entry(to.clone())
-                            .or_default()
-                            .inherits
-                            .push(i);
-                    }
-                } else {
-                    outbound_by_file
-                        .entry(from_file.clone())
-                        .or_default()
-                        .inherits
-                        .push(i);
-                    inbound.entry(to.clone()).or_default().inherits.push(i);
-                }
-            }
-            graph::Edge::UsesType {
-                from_file,
-                to,
-                to_file,
-                heuristic,
-                ..
-            } => {
-                note_file(&mut flagged_files, manifest_paths_ref, from_file);
-                note_file(&mut flagged_files, manifest_paths_ref, to_file);
-                // Counted BEFORE the heuristic split below: the hub brake spans
-                // both kinds on purpose, because a hub file is reached through
-                // whichever of them the extractor happened to resolve.
-                if !to_file.is_empty() && !from_file.is_empty() && to_file != from_file {
-                    hub_referrers_by_file
-                        .entry(to_file.clone())
-                        .or_default()
-                        .insert(from_file.clone());
-                }
-                if *heuristic {
-                    // Same rule as the `inherits` arm above.
-                    if admits(e) {
-                        heuristic_outbound_by_file
-                            .entry(from_file.clone())
-                            .or_default()
-                            .uses_type
-                            .push(i);
-                        heuristic_inbound
-                            .entry(to.clone())
-                            .or_default()
-                            .uses_type
-                            .push(i);
-                    }
-                } else {
-                    outbound_by_file
-                        .entry(from_file.clone())
-                        .or_default()
-                        .uses_type
-                        .push(i);
-                    inbound.entry(to.clone()).or_default().uses_type.push(i);
-                }
-            }
-            graph::Edge::UsesMember {
-                from_file,
-                to,
-                to_file,
-                heuristic,
-                ..
-            } => {
-                note_file(&mut flagged_files, manifest_paths_ref, from_file);
-                note_file(&mut flagged_files, manifest_paths_ref, to_file);
-                // Counted BEFORE the heuristic split below: the hub brake spans
-                // both kinds on purpose, because a hub file is reached through
-                // whichever of them the extractor happened to resolve.
-                if !to_file.is_empty() && !from_file.is_empty() && to_file != from_file {
-                    hub_referrers_by_file
-                        .entry(to_file.clone())
-                        .or_default()
-                        .insert(from_file.clone());
-                }
-                if *heuristic {
-                    // The one kind that actually carries a tier, and so the one
-                    // kind `--no-guess` can keep anything of: an extension-tier
-                    // edge survives here, a scored one does not.
-                    if admits(e) {
-                        heuristic_outbound_by_file
-                            .entry(from_file.clone())
-                            .or_default()
-                            .uses_member
-                            .push(i);
-                        heuristic_inbound
-                            .entry(to.clone())
-                            .or_default()
-                            .uses_member
-                            .push(i);
-                    }
-                } else {
-                    outbound_by_file
-                        .entry(from_file.clone())
-                        .or_default()
-                        .uses_member
-                        .push(i);
-                    inbound.entry(to.clone()).or_default().uses_member.push(i);
-                }
-            }
+            graph::Edge::Inherits { .. }
+            | graph::Edge::UsesType { .. }
+            | graph::Edge::UsesMember { .. } => self.add_type_edge(i, e, opts),
             // `implements`/`overrides` join `inbound`/`outbound_by_file`
             // like `inherits` does, against the IMPLEMENTATION/`override`
             // type's own file and line -- gated by `include_dispatch`
@@ -477,21 +430,15 @@ pub fn load_graph_index_with<'g>(
                 to_file,
                 ..
             } => {
-                dispatch::note_dispatch_files(
-                    &mut flagged_files,
-                    manifest_paths_ref,
-                    &mut hub_referrers_by_file,
-                    from_file,
-                    to_file,
-                );
+                self.note_reference(from_file, to_file);
                 if opts.include_dispatch {
                     dispatch::record_dispatch_edge(
                         e,
                         i,
                         from_file,
                         to,
-                        &mut outbound_by_file,
-                        &mut inbound,
+                        &mut self.outbound_by_file,
+                        &mut self.inbound,
                     );
                 }
             }
@@ -509,12 +456,12 @@ pub fn load_graph_index_with<'g>(
                 // Fan-in counts EVERY ctor-di edge, resolved or not; only the
                 // reverse index below is restricted to the ones carrying a
                 // confirmed implementor.
-                ctor_di_sites_by_iface
+                self.ctor_di_sites_by_iface
                     .entry(iface.clone())
                     .or_default()
                     .insert((from_file.clone(), *from_line));
                 if let Some(to) = to {
-                    ctor_di_by_to.entry(to.clone()).or_default().push(i);
+                    self.ctor_di_by_to.entry(to.clone()).or_default().push(i);
                 }
             }
             // Listed rather than caught by a wildcard so a future edge kind
@@ -525,15 +472,9 @@ pub fn load_graph_index_with<'g>(
             | graph::Edge::ValueUse { .. }
             | graph::Edge::Dispatch { .. } => {
                 if let Some((from_file, to_file)) =
-                    ts_edges::record_ts_edge(e, i, &mut inbound, &mut outbound_by_file)
+                    ts_edges::record_ts_edge(e, i, &mut self.inbound, &mut self.outbound_by_file)
                 {
-                    dispatch::note_dispatch_files(
-                        &mut flagged_files,
-                        manifest_paths_ref,
-                        &mut hub_referrers_by_file,
-                        from_file,
-                        to_file,
-                    );
+                    self.note_reference(from_file, to_file);
                 }
             }
             // `bus-hop` joins the same way, keyed by the HANDLER (`to`)
@@ -545,51 +486,95 @@ pub fn load_graph_index_with<'g>(
                 ..
             } => {
                 if opts.include_bus {
-                    dispatch::note_dispatch_files(
-                        &mut flagged_files,
-                        manifest_paths_ref,
-                        &mut hub_referrers_by_file,
+                    self.note_reference(from_file, to_file);
+                    bus::record_bus_edge(
+                        i,
                         from_file,
-                        to_file,
+                        to,
+                        &mut self.outbound_by_file,
+                        &mut self.inbound,
                     );
-                    bus::record_bus_edge(i, from_file, to, &mut outbound_by_file, &mut inbound);
                 }
             }
         }
     }
 
-    GraphIndex {
-        graph,
-        root: root.to_path_buf(),
-        by_id,
-        by_file,
-        by_simple_name,
-        by_lower_name,
-        inbound,
-        outbound_by_file,
-        ambiguous_by_candidate,
-        ambiguous_by_file,
-        heuristic_inbound,
-        heuristic_outbound_by_file,
-        test_defs_by_file,
-        flagged_files,
-        manifest_present,
-        ctor_di_by_to,
-        project: if graph.units.is_empty() {
-            None
-        } else {
-            Some(crate::project::ProjectModel::from_units(
-                crate::project::units_from_graph(&graph.units),
-            ))
-        },
-        ctor_di_fanin: ctor_di_sites_by_iface
-            .into_iter()
-            .map(|(name, sites)| (name, sites.len()))
-            .collect(),
-        hub_indegree: hub_referrers_by_file
-            .into_iter()
-            .map(|(file, refs)| (file, refs.len()))
-            .collect(),
+    // `inherits`, `uses-type` and `uses-member`: the three kinds that can be a
+    // guess. The hub count comes BEFORE the heuristic split: the hub brake spans
+    // both kinds on purpose, because a hub file is reached through whichever of
+    // them the extractor happened to resolve.
+    fn add_type_edge(&mut self, i: usize, e: &graph::Edge, opts: IndexOptions) {
+        let (graph::Edge::Inherits {
+            from_file,
+            to,
+            to_file,
+            heuristic,
+            ..
+        }
+        | graph::Edge::UsesType {
+            from_file,
+            to,
+            to_file,
+            heuristic,
+            ..
+        }
+        | graph::Edge::UsesMember {
+            from_file,
+            to,
+            to_file,
+            heuristic,
+            ..
+        }) = e
+        else {
+            return;
+        };
+        self.note_reference(from_file, to_file);
+        if *heuristic {
+            // Under `--no-guess` only the extension tier earns a place, which
+            // `uses-member` alone carries; every other guess is dropped from the
+            // index here, so no consumer downstream has to remember to ask. It
+            // is asked ONLY of an edge already known to be heuristic -- a
+            // precise edge carries no tier and this would wrongly refuse it.
+            if !opts.include_guesses && e.tier() != Some(graph::HeuristicTier::Ext) {
+                return;
+            }
+            let out = self
+                .heuristic_outbound_by_file
+                .entry(from_file.clone())
+                .or_default();
+            let inbound = self.heuristic_inbound.entry(to.clone()).or_default();
+            match e {
+                graph::Edge::Inherits { .. } => {
+                    out.inherits.push(i);
+                    inbound.inherits.push(i);
+                }
+                graph::Edge::UsesType { .. } => {
+                    out.uses_type.push(i);
+                    inbound.uses_type.push(i);
+                }
+                _ => {
+                    out.uses_member.push(i);
+                    inbound.uses_member.push(i);
+                }
+            }
+            return;
+        }
+        let out = self.outbound_by_file.entry(from_file.clone()).or_default();
+        let inbound = self.inbound.entry(to.clone()).or_default();
+        match e {
+            graph::Edge::Inherits { .. } => {
+                out.inherits.push(i);
+                inbound.inherits.push(i);
+            }
+            graph::Edge::UsesType { .. } => {
+                out.uses_type.push(i);
+                inbound.uses_type.push(i);
+            }
+            _ => {
+                out.uses_member.push(i);
+                inbound.uses_member.push(i);
+            }
+        }
     }
 }
 
@@ -604,6 +589,8 @@ pub struct DefSite {
     pub file: String,
     /// The line value.
     pub line: usize,
+    /// Whether the file changed since the map, so the line is the recorded one.
+    pub stale: bool,
 }
 
 /// The distinct files a def is declared in, deduped: a partial type's
@@ -634,11 +621,13 @@ pub fn def_sites(index: &GraphIndex, def_id: &str) -> Vec<DefSite> {
         out.push(DefSite {
             file: d.file.clone(),
             line: d.line,
+            stale: false,
         });
         for also in &d.also_in {
             out.push(DefSite {
                 file: also.file.clone(),
                 line: also.line,
+                stale: false,
             });
         }
     }

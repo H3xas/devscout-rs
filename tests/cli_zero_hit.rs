@@ -185,7 +185,8 @@ fn a_resolved_seed_that_reaches_nothing_is_a_zero_hit_and_a_reached_one_is_not()
 
 // `Total` is declared on `Island` and referenced nowhere, so the seed resolves
 // while its answer is empty -- the one exit-3 answer on `refs`/`read` that
-// carries no advice, because a text search has nothing the graph missed.
+// writes nothing to stderr. Its note on stdout names the uses that the index
+// does not record.
 #[test]
 fn a_resolved_member_nothing_references_exits_3_with_stderr_left_empty() {
     crate::test_process::run_test(None, || {
@@ -201,6 +202,7 @@ fn a_resolved_member_nothing_references_exits_3_with_stderr_left_empty() {
              \x20 inherits (0):\n\
              \x20 uses-type (0):\n\
              \x20 uses-member (0):\n\
+             index coverage: not indexed: a write without a receiver, an event or a delegate call without a receiver, a method passed as a value without a receiver, a bare constant in an attribute or in a pattern other than a relational one, a bare name as the source or a key of a `join`, a member named in a property pattern, a bare name in `nameof`, a use without a receiver in or after a member that the parser could not read in full, a use without a receiver whose owner is not certain, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value; an empty answer does not mean that the symbol is unused\n\
              next: devscout tests Shop.Island.Total | devscout impact src/Island.cs\n",
                 "{verb}"
             );

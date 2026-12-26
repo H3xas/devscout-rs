@@ -1,0 +1,244 @@
+{
+ "schema": "progress-card/1",
+ "version": "0.11.1",
+ "date": "2026-12-24",
+ "tree": {
+  "ref": "refs/heads/release/0.11.1",
+  "commit": "fa2c096e87b7644dff23aed55fd0a0f2566c7646"
+ },
+ "sources": [
+  {
+   "id": "results",
+   "title": "0.11.1 release run",
+   "path": "../results/2026-12-24-release-0.11.1.md"
+  },
+  {
+   "id": "registration",
+   "title": "Registered 0.11.1 predictions",
+   "path": "../../../bench/results/2026-12-24-0.11.1/registration.json"
+  },
+  {
+   "id": "peers",
+   "title": "Retained peer results of 2026-12-20",
+   "path": "../results/2026-12-20-masstransit-peer-grid-0.11.0.md#final-arm-grades-and-retained-peer-totals"
+  },
+  {
+   "id": "agents",
+   "title": "0.11.0 agent-outcome results",
+   "path": "../results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome"
+  }
+ ],
+ "lines": [
+  {
+   "id": "graph.precise_precision",
+   "status": "measured",
+   "value": 0.998,
+   "source": "results",
+   "prediction": {
+    "text": "Precise-tier precision at least 0.996, unrounded, with the reference file that records bare reads.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "graph.precise_fp_wrong",
+   "status": "measured",
+   "value": 67,
+   "source": "results",
+   "label": "Precise-tier wrong-target false positives (reference with bare names; 0.11.0 has 67 by it)",
+   "prediction": {
+    "text": "At most 8 more precise wrong-target edges than the shipped 0.11.0 build in the same session.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "graph.precise_fp_external",
+   "status": "measured",
+   "value": 0,
+   "source": "results",
+   "prediction": {
+    "text": "No precise external false positives.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "graph.precise_structural",
+   "status": "measured",
+   "value": 0,
+   "source": "results",
+   "prediction": {
+    "text": "No structurally impossible precise edge.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "reach.default_precise_ext_recall",
+   "status": "measured",
+   "value": 0.576,
+   "source": "results",
+   "prediction": {
+    "text": "57,607 sites and the precise+ext recall of the shipped 0.11.0 build at three decimals.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "reach.enriched_precise_ext_recall",
+   "status": "measured",
+   "value": 0.922,
+   "source": "results",
+   "prediction": {
+    "text": "Within 0.001 of 0.922 in the audit-off pass.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "answers.text_grading",
+   "status": "measured",
+   "value": {
+    "astgrep": {
+     "correct": 2,
+     "not_attempted": 6,
+     "not_run": 0,
+     "partial": 0,
+     "wrong": 0
+    },
+    "devscout": {
+     "correct": 4,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 4,
+     "wrong": 0
+    },
+    "rg": {
+     "correct": 6,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 2,
+     "wrong": 0
+    }
+   },
+   "source": "results",
+   "prediction": {
+    "text": "No devscout grade below its 0.11.0 grade on the eight tasks and the plain R1 control.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "answers.oracle_grading",
+   "status": "measured",
+   "value": {
+    "astgrep": {
+     "correct": 1,
+     "not_attempted": 2,
+     "not_run": 0,
+     "partial": 1,
+     "wrong": 0
+    },
+    "codeindex": {
+     "correct": 1,
+     "not_attempted": 2,
+     "not_run": 0,
+     "partial": 1,
+     "wrong": 0
+    },
+    "crg": {
+     "correct": 0,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 0,
+     "wrong": 4
+    },
+    "devscout": {
+     "correct": 2,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 2,
+     "wrong": 0
+    },
+    "repomap": {
+     "correct": 0,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 0,
+     "wrong": 4
+    },
+    "rg": {
+     "correct": 1,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 3,
+     "wrong": 0
+    },
+    "ripwire": {
+     "correct": 0,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 1,
+     "wrong": 3
+    },
+    "serena": {
+     "correct": 0,
+     "not_attempted": 0,
+     "not_run": 0,
+     "partial": 4,
+     "wrong": 0
+    },
+    "vector": {
+     "correct": 0,
+     "not_attempted": 2,
+     "not_run": 0,
+     "partial": 2,
+     "wrong": 0
+    }
+   },
+   "source": "results",
+   "prediction": {
+    "text": "No devscout grade below its 0.11.0 grade on R1, R2, I1 and I2.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "outcome.coverage",
+   "status": "not_measured",
+   "value": null,
+   "reason": "No agent round ran on 0.11.1. The round of 2026-12-20 measured 0.11.0, and 0.11.1 changes answers, so its result is not carried over. See the [0.11.0 agent-outcome results](../results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome)."
+  },
+  {
+   "id": "outcome.cost",
+   "status": "not_measured",
+   "value": null,
+   "reason": "No agent round ran on 0.11.1. The round of 2026-12-20 measured 0.11.0, and 0.11.1 changes answers, so its result is not carried over. See the [0.11.0 agent-outcome results](../results/2026-12-20-agent-outcome-0.11.0.md#agent-outcome)."
+  },
+  {
+   "id": "breadth.dotnet_target_rows",
+   "status": "measured",
+   "value": 25,
+   "source": "results",
+   "unit": "of 36 rows",
+   "prediction": {
+    "text": "25 passing rows of 36.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  },
+  {
+   "id": "breadth.languages",
+   "status": "measured",
+   "value": "C#, TypeScript, JavaScript, Rust",
+   "source": "results",
+   "prediction": {
+    "text": "C#, TypeScript, JavaScript and Rust.",
+    "source": "registration",
+    "verdict": "HOLD"
+   }
+  }
+ ],
+ "prior": []
+}

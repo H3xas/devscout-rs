@@ -104,7 +104,12 @@ pub struct ImpactWalkResult {
     pub braked_files: Vec<BrakedFile>,
 }
 
+// A file never links to itself here: a use inside one file says nothing about
+// what other code depends on, and the link would hand the file its own rank back.
 fn add_adj(fwd_adj: &mut HashMap<String, HashSet<String>>, from: &str, to: &str) {
+    if from == to {
+        return;
+    }
     fwd_adj
         .entry(from.to_string())
         .or_default()

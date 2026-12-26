@@ -174,7 +174,8 @@ fn build_refs_model_bare_member_keeps_only_the_edges_whose_line_names_it() {
             m.sites,
             vec![DefSite {
                 file: "Books/Ledger.cs".into(),
-                line: 7
+                line: 7,
+                stale: false
             }]
         );
         assert_eq!(
@@ -190,6 +191,7 @@ fn build_refs_model_bare_member_keeps_only_the_edges_whose_line_names_it() {
                 tier: None,
                 source: "Ledger.PostEx(2);".into(),
                 occurrence_index: None,
+                stale: false,
             }]
         );
         assert_eq!(m.inbound.inherits.total, 0);

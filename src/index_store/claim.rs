@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{identity::Identity, metadata, unreadable, IndexStore};
+use super::{identity::Identity, metadata, unreadable, unwritable, IndexStore};
 
 pub(crate) struct Claim {
     file: File,
@@ -12,8 +12,10 @@ pub(crate) struct Claim {
 
 impl Claim {
     pub(crate) fn acquire(store: &IndexStore) -> io::Result<Self> {
-        store.create()?;
-        let claim = Self::open(&store.directory, false)?;
+        let claim = store
+            .create()
+            .and_then(|()| Self::open(&store.directory, false))
+            .map_err(|error| unwritable(&store.directory, error))?;
         match claim.file.try_lock() {
             Ok(()) => {}
             Err(fs::TryLockError::WouldBlock) => {

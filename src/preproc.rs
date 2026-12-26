@@ -22,7 +22,9 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-/// Blanks inactive conditional-compilation arms with no predefined symbols.
+use crate::extract::depth::{TooDeep, LEVEL_LIMIT};
+
+/// [`strip_inactive_with`] no predefined symbols.
 pub fn strip_inactive(source: &str) -> Cow<'_, str> {
     strip_inactive_with(source, &[])
 }
@@ -30,11 +32,19 @@ pub fn strip_inactive(source: &str) -> Cow<'_, str> {
 /// Blanks inactive conditional-compilation arms with `predefined` symbols
 /// treated as defined on entry (a hook for a project-model or CLI supplied
 /// symbol set).
+///
+/// # Panics
+///
+/// When a condition that decides an arm is nested too deeply.
 pub fn strip_inactive_with<'a>(source: &'a str, predefined: &[&str]) -> Cow<'a, str> {
+    try_strip(source, predefined).unwrap_or_else(|error| panic!("a condition is {error}"))
+}
+
+pub(crate) fn try_strip<'a>(source: &'a str, known: &[&str]) -> Result<Cow<'a, str>, TooDeep> {
     let bytes = source.as_bytes();
     let spans = line_spans(bytes);
 
-    let mut symbols: HashSet<String> = predefined.iter().map(|s| (*s).to_string()).collect();
+    let mut symbols: HashSet<String> = known.iter().map(|s| (*s).to_string()).collect();
     let mut stack: Vec<Frame> = Vec::new();
     let mut state = LexState::Code;
     let mut out: Option<Vec<u8>> = None;
@@ -44,40 +54,27 @@ pub fn strip_inactive_with<'a>(source: &'a str, predefined: &[&str]) -> Cow<'a, 
         let region_active = current_active(&stack);
         let is_first_line = idx == 0;
 
-        let directive = if region_active {
-            if state == LexState::Code {
-                parse_directive(line, is_first_line)
-            } else {
-                None
-            }
+        let directive = if region_active && state != LexState::Code {
+            None
         } else {
             parse_directive(line, is_first_line)
         };
 
         match directive {
             Some(d) if is_conditional_keyword(d.keyword) => {
-                process_conditional(d.keyword, d.rest, &mut stack, &mut symbols);
+                process_conditional(d.keyword, d.rest, &mut stack, &mut symbols)?;
                 blank(&mut out, bytes, start, end);
             }
-            Some(_non_conditional) => {
-                if !region_active {
-                    blank(&mut out, bytes, start, end);
-                }
-            }
-            None => {
-                if region_active {
-                    state = scan_line(state, line);
-                } else {
-                    blank(&mut out, bytes, start, end);
-                }
-            }
+            Some(_) if region_active => {}
+            None if region_active => state = scan_line(state, line),
+            _ => blank(&mut out, bytes, start, end),
         }
     }
 
-    match out {
+    Ok(match out {
         Some(buf) => Cow::Owned(String::from_utf8(buf).expect("only ASCII spaces were written")),
         None => Cow::Borrowed(source),
-    }
+    })
 }
 
 // One `#if`/`#elif`/`#else` group on the conditional stack. `parent_active`
@@ -211,11 +208,8 @@ fn parse_symbol_ident(rest: &[u8]) -> Option<&str> {
             i += 1;
         }
     }
-    if i == start {
-        None
-    } else {
-        std::str::from_utf8(&rest[start..i]).ok()
-    }
+    let name = std::str::from_utf8(&rest[start..i]).ok()?;
+    (!name.is_empty()).then_some(name)
 }
 
 // Applies one conditional directive's effect on the group stack and, for
@@ -226,11 +220,11 @@ fn process_conditional(
     rest: &[u8],
     stack: &mut Vec<Frame>,
     symbols: &mut HashSet<String>,
-) {
+) -> Result<(), TooDeep> {
     match keyword {
         "if" => {
             let parent = current_active(stack);
-            let v = parent && eval(strip_comment(rest), symbols).unwrap_or(false);
+            let v = parent && eval(strip_comment(rest), symbols)?;
             stack.push(Frame {
                 parent_active: parent,
                 taken: v,
@@ -242,7 +236,7 @@ fn process_conditional(
                 if !top.parent_active || top.taken {
                     top.active = false;
                 } else {
-                    let v = eval(strip_comment(rest), symbols).unwrap_or(false);
+                    let v = eval(strip_comment(rest), symbols)?;
                     top.active = v;
                     top.taken = v;
                 }
@@ -273,6 +267,7 @@ fn process_conditional(
         }
         _ => unreachable!("caller only dispatches conditional keywords"),
     }
+    Ok(())
 }
 
 // Truncates at the first `//`; the condition grammar has no operator built
@@ -367,6 +362,7 @@ fn tokenize(input: &[u8]) -> Option<Vec<Tok<'_>>> {
 struct CondParser<'a> {
     toks: Vec<Tok<'a>>,
     pos: usize,
+    level: usize,
 }
 
 impl<'a> CondParser<'a> {
@@ -380,6 +376,12 @@ impl<'a> CondParser<'a> {
             self.pos += 1;
         }
         t
+    }
+
+    // Counts one level of recursion. A failed parse keeps the level it reached.
+    fn descend(&mut self) -> Option<()> {
+        self.level += 1;
+        (self.level <= LEVEL_LIMIT).then_some(())
     }
 
     fn parse_or(&mut self, symbols: &HashSet<String>) -> Option<bool> {
@@ -421,7 +423,10 @@ impl<'a> CondParser<'a> {
     fn parse_unary(&mut self, symbols: &HashSet<String>) -> Option<bool> {
         if matches!(self.peek(), Some(Tok::Not)) {
             self.bump();
-            return Some(!self.parse_unary(symbols)?);
+            self.descend()?;
+            let v = self.parse_unary(symbols)?;
+            self.level -= 1;
+            return Some(!v);
         }
         self.parse_primary(symbols)
     }
@@ -429,11 +434,10 @@ impl<'a> CondParser<'a> {
     fn parse_primary(&mut self, symbols: &HashSet<String>) -> Option<bool> {
         match self.bump()? {
             Tok::LParen => {
+                self.descend()?;
                 let v = self.parse_or(symbols)?;
-                match self.bump() {
-                    Some(Tok::RParen) => Some(v),
-                    _ => None,
-                }
+                self.level -= 1;
+                matches!(self.bump(), Some(Tok::RParen)).then_some(v)
             }
             Tok::True => Some(true),
             Tok::False => Some(false),
@@ -443,21 +447,17 @@ impl<'a> CondParser<'a> {
     }
 }
 
-// Evaluates a `#if`/`#elif` condition (comment already stripped). `None`
-// covers every malformed shape -- a lex error, an empty condition, an
-// unbalanced paren, or tokens left over after a full parse -- and the
-// caller treats `None` as `false`.
-fn eval(condition: &[u8], symbols: &HashSet<String>) -> Option<bool> {
-    let toks = tokenize(condition)?;
-    if toks.is_empty() {
-        return None;
+// Evaluates a `#if`/`#elif` condition (comment already stripped). Every
+// malformed shape -- a lex error, an empty condition, an unbalanced paren, or
+// tokens left over after a full parse -- is `false`.
+fn eval(condition: &[u8], symbols: &HashSet<String>) -> Result<bool, TooDeep> {
+    let (toks, pos, level) = (tokenize(condition).unwrap_or_default(), 0, 0);
+    let mut parser = CondParser { toks, pos, level };
+    let v = parser.parse_or(symbols);
+    if parser.level > LEVEL_LIMIT {
+        return Err(TooDeep);
     }
-    let mut parser = CondParser { toks, pos: 0 };
-    let v = parser.parse_or(symbols)?;
-    if parser.pos != parser.toks.len() {
-        return None;
-    }
-    Some(v)
+    Ok(v == Some(true) && parser.pos == parser.toks.len())
 }
 
 // ---- Lexical tracker ----

@@ -3,7 +3,7 @@
 #[path = "freshness_fixture/mod.rs"]
 mod fixture;
 
-use fixture::{freshness_of, stderr_of, Fixture, BASELINE};
+use fixture::{freshness_of, stderr_of, stdout_of, Fixture, BASELINE};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
@@ -170,6 +170,27 @@ fn freshness_cause_ac_4_identity_preserving_rename() {
     })
 }
 
+// The fresh answer with each row of `file` as a changed file leaves it: no
+// source text, and the stale mark.
+fn with_changed_rows(answer: &mut Value, file: &str) {
+    match answer {
+        Value::Array(items) => {
+            for item in items {
+                with_changed_rows(item, file);
+            }
+        }
+        Value::Object(fields) => {
+            if fields.get("file").is_some_and(|f| f == file) && fields.remove("source").is_some() {
+                fields.insert("stale".to_string(), Value::Bool(true));
+            }
+            for value in fields.values_mut() {
+                with_changed_rows(value, file);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[test]
 fn freshness_cause_ac_6_shared_query_controls() {
     crate::test_process::run_test(None, || {
@@ -185,7 +206,12 @@ fn freshness_cause_ac_6_shared_query_controls() {
             if verb != "find" {
                 assert_eq!(freshness_of(&fresh), json!({"state":"fresh"}));
                 let text = String::from_utf8_lossy(&fresh.stdout);
-                assert!(text.trim().ends_with("\"fresh\"}}"), "{text}");
+                let last = if verb == "tests" {
+                    "]}}"
+                } else {
+                    "\"fresh\"}}"
+                };
+                assert!(text.trim().ends_with(last), "{verb}: {text}");
             }
             f.write(BASELINE[1].0, &format!("{}\n", BASELINE[1].1));
             let stale = f.run(&args);
@@ -198,10 +224,24 @@ fn freshness_cause_ac_6_shared_query_controls() {
                 let mut after: Value = serde_json::from_slice(&stale.stdout).unwrap();
                 before.as_object_mut().unwrap().remove("freshness");
                 after.as_object_mut().unwrap().remove("freshness");
+                with_changed_rows(&mut before, BASELINE[1].0);
                 assert_eq!(before, after);
             }
             if verb == "find" {
-                assert_eq!(fresh.stdout, stale.stdout);
+                let line = "index is stale: 1 file changed since map; rebuild with devscout map\n";
+                let text = String::from_utf8(stale.stdout).unwrap();
+                assert!(text.contains(line), "{text}");
+                let marked: String = stdout_of(&fresh)
+                    .split_inclusive('\n')
+                    .map(|row| match row.strip_suffix('\n') {
+                        Some(text) if text.starts_with(BASELINE[1].0) => {
+                            format!("{text}  (file changed since map)\n")
+                        }
+                        _ => row.to_string(),
+                    })
+                    .collect();
+                assert_ne!(marked, stdout_of(&fresh), "a row of the changed file");
+                assert_eq!(marked, text.replace(line, ""));
             }
             f.write(BASELINE[1].0, BASELINE[1].1);
         }

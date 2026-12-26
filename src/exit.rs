@@ -15,7 +15,7 @@ pub const EXIT_FAILURE: i32 = 1;
 /// instead of doing any work.
 pub const EXIT_USAGE: i32 = 2;
 
-/// A query resolved but reached nothing. Neither success nor failure: the
-/// index was read and the answer is empty, so a caller can branch on it
-/// instead of rephrasing the query.
+/// The search ran and the answer is empty. Neither success nor failure: the
+/// index was read, and it holds either no row for the name or no such name, so
+/// a caller can branch on it.
 pub const EXIT_NO_RESULT: i32 = 3;

@@ -16,8 +16,8 @@ Inside a Git repository, each worktree keeps its own index under its canonical G
 <git-admin-dir>/scout/index/map.lock                        the lock a `map` holds while it publishes
 <git-common-dir>/scout/status-index/                        the private Git index copies: `<worktree>.<identity>.pair` binds the input record to the index bytes a worktree keeps, `<worktree>.publish.<pid>.<n>` prepares publication, `<worktree>.snapshot.<pid>.<n>` is one read's snapshot of it, which `git status` refreshes in place of the real index, and `<worktree>.readers` is the lock a read of that worktree holds. A read also removes the files of a worktree that is gone. devscout remakes them, so you can delete them, but only while no devscout process runs
 <git-admin-dir>/scout/index/graph/graph.json                definitions, edges, and project units
-<git-admin-dir>/scout/index/graph/fragments-v65.json        per-file extraction cache (incremental map), stamped with its owning worktree
-<git-admin-dir>/scout/index/graph/fragments-index-v65.json  the fragment cache's own index of what it holds
+<git-admin-dir>/scout/index/graph/fragments-v66.json        per-file extraction cache (incremental map), stamped with its owning worktree
+<git-admin-dir>/scout/index/graph/fragments-index-v66.json  the fragment cache's own index of what it holds
 <git-admin-dir>/scout/index/graph/project-units.json        csproj staleness sidecar (present only with a project model)
 <git-admin-dir>/scout/index/graph/rust-crates.json          Cargo crate-model staleness sidecar (present only with a Cargo package in scope)
 <git-admin-dir>/scout/index/graph/transport-inputs.json     transport-input staleness sidecar (present only with a transport site)
@@ -27,7 +27,7 @@ Inside a Git repository, each worktree keeps its own index under its canonical G
 <git-common-dir>/scout/log/queries.jsonl                    query-verb telemetry, one JSON line per answered invocation (opt-in; SCOUT_TELEMETRY=1)
 ```
 
-Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v65.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
+Every name above is a literal, and every one of them comes from a named constant in the source, so the fragment generation is the `fragments-v66.json` this build writes rather than a placeholder. The [upgrading guide](../guides/upgrading.md) covers what to do when a release changes the layout.
 
 ## Schema versions
 
@@ -38,10 +38,10 @@ Every name above is a literal, and every one of them comes from a named constant
 | `index-digests.json` | 2 |
 | `imported-edges.json` | 1 |
 | `compiler-facts-v1.json` | artifact 2, contract 1 |
-| `fragments-v65.json` | generation 65 in the name |
+| `fragments-v66.json` | generation 66 in the name |
 | `queries.jsonl` | 1 |
 
-The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema.
+The fragment pair and the compiler-facts artifact carry their version in the name; the rest carry a `version` field. `manifest.json` carries none: the manifest is an ordered JSON object whose own shape is its schema. Its optional last key `coverage` holds what the last `map` saw and did not read: counts by file type, and the files nested too deeply; it is absent when there is nothing to state.
 
 ## Source path identities
 
@@ -59,13 +59,13 @@ lexically bound type parameter, `false` positively identifies an ordinary named 
 null or invalid values are unknown. Only known ordinary uses can support outside-index advice.
 The changed source-content build identity rejects older fragment pairs even with unchanged source
 mtimes: a normal map re-extracts source and rebuilds the graph. A further map can reuse the new
-compatible fragments. Numeric fragment generation remains 65.
+compatible fragments. The numeric fragment generation of this release is 66.
 
 ## Fragment release generation and build identity
 
 After the native source-path transition to generation 65, release preparation advances the numeric fragment cache/index generation once per release. Feature changes take no new number. A build embeds a SHA256 identity over the complete `src/` tree and `Cargo.lock`: sorted canonical relative names and framed raw contents, independent of Git, timestamps or checkout location. Source packages build without Git. Missing or unreadable required inputs fail the build.
 
-Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), the current `payload` form and the owning worktree. Reuse admits the entire pair and its matching entry keys before extraction planning. Missing, malformed, incompatible or disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. The next `map` extracts again and atomically replaces the same release-named files, including recovery from an interruption between their writes. No digest-named files accumulate. An identical build with unchanged input and configuration stays warm without extraction or graph rebuild; strict fact export refuses an unusable pair until remapped.
+Both top-level JSON headers require `build_identity` (64 lowercase hexadecimal characters), the current `payload` form and the owning worktree. The index header also has `graph_sha256`, the digest of the `graph.json` that the same `map` wrote. Reuse admits the entire pair, its matching entry keys and that graph before extraction planning. If the graph has other bytes, `map` extracts every file again. It does the same for a regular file on the superseded list whose modification time is equal to or later than that of the index, or if one of the two times cannot be read. Missing, malformed, incompatible or disagreeing headers, foreign ownership and unsupported payloads make the pair unusable. The next `map` extracts again and atomically replaces the same release-named files, including recovery from an interruption between their writes. No digest-named files accumulate. An identical build with unchanged input and configuration stays warm without extraction or graph rebuild when the graph and cache pass the reuse checks. A superseded file that survives cleanup can still force extraction under the timestamp rule. Strict fact export refuses an unusable pair, or a pair of another graph, until remapped.
 
 ## One owner per index
 

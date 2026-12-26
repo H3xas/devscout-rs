@@ -26,7 +26,8 @@ fn build_refs_model_def_site_inbound_outbound_grouped_imports_manifest_gap() {
             model.sites,
             vec![DefSite {
                 file: "Widgets/IWidget.cs".into(),
-                line: 3
+                line: 3,
+                stale: false
             }]
         );
 
@@ -154,11 +155,13 @@ fn build_refs_model_outbound_own_file_and_partial_class_sites() {
             vec![
                 DefSite {
                     file: "Outer/Container.cs".into(),
-                    line: 3
+                    line: 3,
+                    stale: false
                 },
                 DefSite {
                     file: "Outer/Container.Extra.cs".into(),
-                    line: 1
+                    line: 1,
+                    stale: false
                 }
             ]
         );

@@ -56,7 +56,8 @@ pub(super) fn path_segments(node: Node, src: &[u8]) -> Option<Vec<Segment>> {
     Some(out)
 }
 
-fn segment(node: Node, src: &[u8]) -> Segment {
+/// The one segment a name node stands for.
+pub(super) fn segment(node: Node, src: &[u8]) -> Segment {
     let text = parse::node_text(node, src);
     Segment {
         text: text.strip_prefix("r#").unwrap_or(&text).to_string(),

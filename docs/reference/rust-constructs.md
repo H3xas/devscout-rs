@@ -4,8 +4,8 @@ Every Rust construct the extractor meets, with what `map` records for it. Each r
 a definition with a span, which `find` lists and `read` quotes. On top of the items, `map`
 resolves Rust paths through the module tree and `use` scope, with no type inference, and records
 the calls, type uses and trait implementations they name as edges of the kinds C# already uses,
-so `refs`, `impact` and `tests` answer on Rust code. Method calls are never typed by their
-receiver. The catalogue is pinned by [`fixtures/rust-definitions/`](../../fixtures/rust-definitions/)
+so `refs`, `impact` and `tests` answer on Rust code. A method call is never typed by its
+receiver, except a call on `self` in an `impl`. The catalogue is pinned by [`fixtures/rust-definitions/`](../../fixtures/rust-definitions/)
 with [`tests/cli_rust_definitions.rs`](../../tests/cli_rust_definitions.rs) and by
 [`fixtures/rust-edges/`](../../fixtures/rust-edges/) with
 [`tests/cli_rust_edges.rs`](../../tests/cli_rust_edges.rs), with the extractor's and resolver's own
@@ -205,13 +205,15 @@ so it never changes a C# or TypeScript answer.
 | `impl Trait for T` with a crate trait | type-level `implements` from the line of the trait path, and `uses-type` for `T` |
 | `impl std::fmt::Display for T` | `uses-type` for `T` only |
 | `use` declaration | none: it binds a name |
-| method call `x.f(…)`, field access | none: no receiver typing |
+| method call `self.f(…)` in an `impl`, with or without a turbofish | the edge `Self::f(…)` gives; none when the type's own `impl` blocks hold no `f`, in a trait body, in an `impl` for a generic parameter, and in a method that takes `self` in a wrapper (`self: Rc<Self>`). An `f` from `impl Trait for T` gives a guess when `Trait` is not known to be in scope at the call |
+| any other method call `x.f(…)`, field access | none: no receiver typing |
 | a function, const or static named outside callee position | none |
 | a macro invocation's name | none |
 | `Self` itself, a module segment | none |
 
-Every Rust edge is precise: no `heuristic`, `tier`, `source` or `overload_signature` field. Rust
-edges follow every C# and TypeScript edge, in file order, then source order, then segment order.
+Every Rust edge is precise except two: the `self.f(…)` call above that gives a guess, and the
+`ambiguous` edge of a path with two or more candidates, for example of two glob imports. Only the
+guess has `heuristic` and `tier`. No Rust edge has a `source` or `overload_signature` field. Rust edges follow every C# and TypeScript edge, in file order, then source order, then segment order.
 No edge kind or field is added and `GRAPH_SCHEMA_VERSION` does not change.
 
 ## Calls inside macro arguments
@@ -265,14 +267,15 @@ module, is not a test file.
 
 ## Stats
 
-`stats.edges_by_kind` counts the Rust edges under `uses-member`, `uses-type` and `implements`,
-and `test_def_count` counts the Rust tests. `ambiguous_count`, `ambiguous_pct`,
-`unresolved_external_count` and the heuristic counters keep their C# meaning and exclude Rust.
+`stats.edges_by_kind` counts the precise Rust edges under `uses-member`, `uses-type` and
+`implements`, and `test_def_count` counts the Rust tests. A `self.f(…)` guess counts only in
+`heuristic_edge_count` and `heuristic_by_tier`. `ambiguous_count`, `ambiguous_pct` and
+`unresolved_external_count` keep their C# meaning and exclude Rust.
 
 ## Known gaps
 
-- **No receiver typing, trait dispatch, generics or macro expansion.** A method call gives no
-  edge, a call through a generic parameter or a trait object binds nothing, and a call a macro
+- **No receiver typing, trait dispatch, generics or macro expansion.** A method call on
+  anything but `self` gives no edge, a call through a generic parameter or a trait object binds nothing, and a call a macro
   generates is invisible.
 - **No `cfg` evaluation.** Every `cfg` branch is recorded (with `-N` suffixes where paths
   repeat) and resolved, and a path inside a `cfg`-disabled region binds like any other.

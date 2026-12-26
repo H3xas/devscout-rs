@@ -102,6 +102,7 @@ mod refs_member;
 mod refs_outbound;
 mod refs_tables;
 mod seq;
+mod shown_files;
 mod source;
 mod symbol;
 mod symbol_refs;
@@ -120,8 +121,10 @@ pub use impact::{
     ImpactRow, ImpactWalkResult, KindLines, SeedKind, VisitedEntry, DEFAULT_HOPS,
     DEFAULT_IFACE_MAX_FANIN,
 };
+pub(crate) use impact_seed::declaration_named;
 pub use impact_seed::{looks_like_file_path, resolve_impact_seed, SeedResolution};
 pub use imported::{build_imported_section, ImportedRow, ImportedSection};
+pub(crate) use index::load_graph_index_from;
 pub use index::{
     def_files, def_sites, load_graph_index, load_graph_index_with, DefSite, GraphIndex,
     HeuristicEntry, InboundEntry, IndexOptions, OutboundEntry,
@@ -138,9 +141,12 @@ pub use pick::{
     candidate_def, member_candidate_row, pick_impact, pick_read, pick_refs, pick_tests,
     type_candidate_row, type_candidates_in_refusal_order, PickedSeed,
 };
+pub(crate) use pick::{pick_read_in, pick_refs_in};
 pub use rank::{personalized_page_rank, DEFAULT_DAMPING, DEFAULT_ITERATIONS};
+pub(crate) use read::build_read_model_in;
 pub use read::{build_read_model, ReadModel, ReadResult, ReadSpan};
 pub use refs::{build_refs_model, InterfaceCallerGroup, RefsModel, RefsResult};
+pub(crate) use refs::{build_refs_model_in, RefsLimits};
 pub use refs_member::{MemberRefEntry, MemberRefs};
 pub use refs_tables::{
     inbound_reference_counts, AmbiguousRow, AmbiguousTables, ImportRow, InboundRow, InboundTables,
@@ -148,7 +154,10 @@ pub use refs_tables::{
     SOURCE_MAX,
 };
 pub use seq::{SeqMap, SeqSet};
-pub use source::LineCache;
+pub(crate) use shown_files::Format;
+#[cfg(test)]
+pub(crate) use source::READS as SOURCE_READS;
+pub use source::{LineCache, CHANGED_SINCE_MAP};
 pub use symbol::{resolve_symbol, Resolution};
 pub use symbol_refs::{symbol_refs, SymbolRefs};
 pub(crate) use test_path::test_via;

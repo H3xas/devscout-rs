@@ -397,7 +397,7 @@ fn read_containment_ac_5_the_graph_marks_exactly_the_inside_edges() {
 }
 
 fn cache(fx: &Fixture) -> Value {
-    let text = fs::read_to_string(fx.graph_dir().join("fragments-v65.json")).expect("read cache");
+    let text = fs::read_to_string(fx.graph_dir().join("fragments-v66.json")).expect("read cache");
     serde_json::from_str(&text).expect("cache json")
 }
 
@@ -459,19 +459,19 @@ fn read_containment_ac_6_a_previous_generation_gains_the_marker_on_the_next_map(
         let fx = Fixture::new("ac6-prior", &[("src/rec.js", RECURSION_JS)]);
         let dir = fx.graph_dir();
         fs::rename(
-            dir.join("fragments-v65.json"),
+            dir.join("fragments-v66.json"),
             dir.join("fragments-v53.json"),
         )
         .unwrap();
         fs::rename(
-            dir.join("fragments-index-v65.json"),
+            dir.join("fragments-index-v66.json"),
             dir.join("fragments-index-v53.json"),
         )
         .unwrap();
         write_schema_3(&fx);
         fx.map();
-        assert!(dir.join("fragments-v65.json").exists());
-        assert!(dir.join("fragments-index-v65.json").exists());
+        assert!(dir.join("fragments-v66.json").exists());
+        assert!(dir.join("fragments-index-v66.json").exists());
         assert!(!dir.join("fragments-v53.json").exists());
         assert!(!dir.join("fragments-index-v53.json").exists());
         assert!(fx.graph_text().starts_with(r#"{"schema_version":6,"#));

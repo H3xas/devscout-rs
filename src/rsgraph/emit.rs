@@ -8,13 +8,14 @@
 // type-level `implements` to a recorded trait. `Self` and a pattern's last
 // segment give nothing. Two or more candidates give one `ambiguous` edge,
 // whose origin is the kind the lowest-id edge-giving candidate would have
-// had, and end the site. Edges follow file order, then site order, then
+// had, and end the site. A call `self.f(…)` bound to a method of a trait that
+// is not known to be in scope there gives a guess. Edges follow file order, then site order, then
 // segment order.
 
 use super::bind::{Binder, From, Step};
 use super::scope::{Ns, Target};
 use crate::extract::{RsFragment, RsRole, RsSite};
-use crate::graph::{Candidate, Edge, EdgesByKind, Inside};
+use crate::graph::{Candidate, Edge, EdgesByKind, HeuristicTier, Inside};
 
 /// What one bound segment gives.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,19 +35,20 @@ impl Kind {
     }
 }
 
-/// Every Rust edge, in order, with the counts by kind.
+/// Every Rust edge, in order, with the counts by kind and of guesses.
 pub(super) fn edges(
     binder: &Binder,
     fragments: &[(String, RsFragment)],
-) -> (Vec<Edge>, EdgesByKind) {
+) -> (Vec<Edge>, EdgesByKind, usize) {
     let mut out = Vec::new();
+    let mut guesses = 0;
     let mut counts = EdgesByKind::default();
     for (file, (rel, fragment)) in fragments.iter().enumerate() {
         for site in &fragment.sites {
-            site_edges(binder, file, rel, site, &mut out, &mut counts);
+            site_edges(binder, file, rel, site, &mut out, &mut counts, &mut guesses);
         }
     }
-    (out, counts)
+    (out, counts, guesses)
 }
 
 fn last_ns(role: RsRole) -> Ns {
@@ -71,6 +73,7 @@ fn site_edges(
     site: &RsSite,
     out: &mut Vec<Edge>,
     counts: &mut EdgesByKind,
+    guesses: &mut usize,
 ) {
     let Some(module) = binder.tree.node_of(file, &site.scope) else {
         return;
@@ -93,8 +96,13 @@ fn site_edges(
             Step::Bound(Target::Def(d)) if segs[i] != "Self" => {
                 if let Some(kind) = kind_of(binder, *d, site.role, last) {
                     let at = points.get(i).copied().flatten();
-                    out.push(edge(binder, kind, rel, line, *d).at(at));
-                    count(counts, kind);
+                    if site.method && !binder.is_callable_method(&from, *d) {
+                        out.push(call(binder, rel, line, *d, Some(HeuristicTier::Guess)).at(at));
+                        *guesses += 1;
+                    } else {
+                        out.push(edge(binder, kind, rel, line, *d).at(at));
+                        count(counts, kind);
+                    }
                 }
             }
             Step::Ambiguous(targets) => {
@@ -127,14 +135,7 @@ fn edge(binder: &Binder, kind: Kind, rel: &str, line: usize, def: usize) -> Edge
     let d = &binder.t.defs[def];
     let to_file = d.rel.clone();
     match kind {
-        Kind::UsesMember => Edge::uses_member(
-            rel.to_string(),
-            line,
-            d.id.clone(),
-            to_file,
-            Some(d.name.clone()),
-            None,
-        ),
+        Kind::UsesMember => call(binder, rel, line, def, None),
         Kind::UsesType => Edge::UsesType {
             from_file: rel.to_string(),
             from_line: line,
@@ -152,6 +153,18 @@ fn edge(binder: &Binder, kind: Kind, rel: &str, line: usize, def: usize) -> Edge
             inside: Inside::default(),
         },
     }
+}
+
+fn call(binder: &Binder, rel: &str, line: usize, def: usize, tier: Option<HeuristicTier>) -> Edge {
+    let d = &binder.t.defs[def];
+    Edge::uses_member(
+        rel.to_string(),
+        line,
+        d.id.clone(),
+        d.rel.clone(),
+        Some(d.name.clone()),
+        tier,
+    )
 }
 
 fn count(counts: &mut EdgesByKind, kind: Kind) {

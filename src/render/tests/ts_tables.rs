@@ -8,6 +8,7 @@ fn in_row(file: &str, line: usize, source: &str) -> InboundRow {
         tier: None,
         source: source.into(),
         occurrence_index: None,
+        stale: false,
     }
 }
 
@@ -21,6 +22,7 @@ fn out_row(line: usize, to: &str) -> OutboundRow {
         tier: None,
         source: String::new(),
         occurrence_index: None,
+        stale: false,
     }
 }
 
@@ -37,6 +39,7 @@ fn model(
         sites: vec![DefSite {
             file: "src/hooks.ts".into(),
             line: 1,
+            stale: false,
         }],
         inbound: InboundTables {
             inherits: empty_in(),

@@ -337,6 +337,7 @@ fn no_guess_leaves_a_test_file_reached_by_an_extension_call_and_drops_one_reache
             "tests for App.Core.Counter  0 files (showing 0)\nno test references found\n\
          hint (file name only, not a test reference):\n\
          \x20 Tests/CounterTests.cs  references App.Other.Widget\n\
+         index coverage: not indexed: an attribute, an `is` or `as` test, an array creation, a `using static` import; an empty answer does not mean that the symbol is unused\n\
          next: devscout impact Core/Targets.cs\n",
             "nothing but a scored guess reached this symbol from a test file, so the \
          zero case stands -- and `Tests/CounterTests.cs` is named after `Counter`, \
@@ -436,9 +437,11 @@ fn a_property_shadowing_a_same_named_type_binds_the_propertys_declared_type_not_
         // does not itself declare `Dispose` -- it only inherits it from the
         // external `IDisposable` -- so the call must stay fully external, never
         // falling back to the same-named in-tree `Binder` class the bare
-        // property name happens to also name.
-        assert!(
-        member_edges_at(&graph, "Domain/Domain.cs", 15).is_empty(),
+        // property name happens to also name. Only the read of the property
+        // itself is an edge.
+        assert_eq!(
+        member_edges_at(&graph, "Domain/Domain.cs", 15),
+        vec![("App.Domain.BinderConsumer", "Binder", true)],
         "a property whose own interface fails to declare the member must not fall back to a same-named type: {graph:#}"
     );
 
@@ -449,7 +452,10 @@ fn a_property_shadowing_a_same_named_type_binds_the_propertys_declared_type_not_
         let journal_edges = member_edges_at(&graph, "Domain/Domain.cs", 27);
         assert_eq!(
         journal_edges,
-        vec![("App.Ext.Contracts.IJournal", "Record", true)],
+        vec![
+            ("App.Ext.Contracts.IJournal", "Record", true),
+            ("App.Domain.JournalConsumer", "Journal", true),
+        ],
         "a property shadowed by a same-named type must bind the property's OWN declared type: {graph:#}"
     );
     })

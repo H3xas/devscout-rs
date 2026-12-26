@@ -24,6 +24,8 @@ fi
 notes_file=$(python3 tools/check-release-notes.py "$GITHUB_REF_NAME")
 printf 'path=%s\n' "$notes_file" >> "$GITHUB_OUTPUT""###;
 
+pub(super) const CI_CHECK: &str = "bash tools/require-passed-ci.sh";
+
 pub(super) const NOTES_SYNC: &str =
     r###"bash tools/sync-release-notes.sh "$GITHUB_REF_NAME" "$RELEASE_NOTES_PATH""###;
 

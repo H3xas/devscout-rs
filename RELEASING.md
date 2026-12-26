@@ -25,7 +25,8 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
    `https://github.com/H3xas/devscout-rs/blob/vX.Y.Z/CHANGELOG.md` on its own line. Replace any
    pending benchmark text before tagging.
 3. Merge that to `main`. From the repository root, run `python3 tools/check-release-notes.py vX.Y.Z`
-   on the commit you will tag. After it passes, push the tag with
+   on the commit you will tag. Wait until the `CI` run that the push of this commit started has
+   passed: the release starts only from a commit with passed CI. Then push the tag with
    `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
    A release branch that touches anything under `.github/workflows/` cannot be pushed over
@@ -33,7 +34,8 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
    the `workflow` scope, and GitHub answers "refusing to allow an OAuth App to create or
    update workflow ... without `workflow` scope". Use the SSH remote
    (`git@github.com:H3xas/devscout-rs.git`), or run `gh auth refresh -h github.com -s workflow`.
-4. The `Release` workflow checks the tagged notes before it builds Linux/macOS/Windows binaries,
+4. The `Release` workflow checks the tagged notes and the CI result of the commit before it builds
+   Linux/macOS/Windows binaries,
    signs each with cosign (keyless), attests build provenance for each, generates a CycloneDX SBOM,
    and attaches all of it, along with the `.sha256` sidecars and `support-matrix.json`, to the
    GitHub Release for that tag. The workflow sets the release body to the checked notes on every
@@ -41,6 +43,25 @@ is required reading for a contribution — see [CONTRIBUTING.md](CONTRIBUTING.md
 5. To publish the same version to crates.io, run the `Release` workflow manually
    (`workflow_dispatch`) against the `vX.Y.Z` tag with the `publish` input set to `true`.
    This requires the one-time Trusted Publishing setup below to already be in place.
+
+## Releasing without passed CI
+
+Each job that builds or publishes first reads the newest `push` run of `ci.yml` for the exact commit
+of the tag. A failed, cancelled, missing or running result stops the job, and so does a list of runs
+that cannot be read. The jobs do not wait: run the failed jobs again after CI ends. Each attempt
+reads the result again.
+
+When CI cannot finish for a reason outside the code, for example because no macOS runner is
+available, set the repository variable `RELEASE_CI_WAIVER` to the full commit id, a space and the
+reason:
+
+```sh
+gh variable set RELEASE_CI_WAIVER --body "$(git rev-parse 'vX.Y.Z^{commit}') no macOS runner is available"
+```
+
+Then run the failed jobs again. The waiver works for that commit only. Each job prints the real CI
+result and the reason in its log and in the step summary. Remove the variable after the release
+with `gh variable delete RELEASE_CI_WAIVER`.
 
 ## One-time crates.io Trusted Publishing setup
 

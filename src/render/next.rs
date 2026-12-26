@@ -8,15 +8,20 @@
 // one would otherwise make the pasted line mean something different from what
 // was suggested.
 
+/// Whether the `next:` line prints this command. A command whose argument holds
+/// a control character is left out: an escaped argument would name something
+/// else.
+pub(crate) fn is_printed(argv: &[String]) -> bool {
+    !argv.iter().any(|arg| crate::printable::needs_escape(arg))
+}
+
 /// The `next:` trailer for a list of runnable argvs, or `None` when the list
 /// is empty -- an answer with nothing left to suggest prints no line at all,
 /// rather than a line naming no verb.
 pub fn next_line(candidates: &[Vec<String>]) -> Option<String> {
-    if candidates.is_empty() {
-        return None;
-    }
     let commands: Vec<String> = candidates
         .iter()
+        .filter(|argv| is_printed(argv))
         .map(|argv| {
             let mut command = String::from("devscout");
             for arg in argv {
@@ -26,6 +31,9 @@ pub fn next_line(candidates: &[Vec<String>]) -> Option<String> {
             command
         })
         .collect();
+    if commands.is_empty() {
+        return None;
+    }
     Some(format!("next: {}", commands.join(" | ")))
 }
 

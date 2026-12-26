@@ -26,16 +26,8 @@ impl RefsModel {
     /// The outcome of the requested reference tables, independently of row caps.
     pub fn reference_outcome(&self) -> Outcome {
         let inbound = super::inbound_reference_counts(&self.inbound).0;
-        let outbound = self.outbound.as_ref().map_or(0, |o| {
-            o.inherits.total
-                + o.uses_type.total
-                + o.uses_member.total
-                + o.implements.total
-                + o.overrides.total
-                + o.imports.total
-                + o.ts.named().iter().map(|(_, t)| t.total).sum::<usize>()
-        });
-        if self.reference_coverage_partial() && inbound + outbound + self.bus.total == 0 {
+        let found = inbound + self.outbound_total() + self.bus.total;
+        if self.reference_coverage_partial() && found == 0 {
             Outcome::ZeroHit
         } else {
             Outcome::Hit

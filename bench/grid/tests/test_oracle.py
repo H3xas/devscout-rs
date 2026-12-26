@@ -42,6 +42,14 @@ class OracleTests(unittest.TestCase):
         self.assertEqual(core, ["a/Use1.cs", "a/Use2.cs"])
         self.assertEqual(decl, ["a/Foo.Part.cs", "a/Foo.cs"])
 
+    def test_bare_reads_stay_out_of_both_sets(self):
+        reads = [{**rec("a/Read.cs", "N.Foo", "a/Foo.cs"), "shape": "name"},
+                 {**rec("b/Read.cs", "N.Seed", "b/Seed.cs"), "shape": "name"}]
+        self.assertEqual(oracle.references_core(RECORDS + reads, "N.Foo", ["a/Foo.cs"]),
+                         oracle.references_core(RECORDS, "N.Foo", ["a/Foo.cs"]))
+        self.assertEqual(oracle.impact_hops(RECORDS + reads, "b/Seed.cs"),
+                         oracle.impact_hops(RECORDS, "b/Seed.cs"))
+
     def test_hop2_closure_excludes_seed_and_hop1(self):
         hop1, hop2 = oracle.impact_hops(RECORDS, "b/Seed.cs")
         self.assertEqual(hop1, ["b/Hop1.cs", "b/Hop1b.cs"])

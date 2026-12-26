@@ -30,6 +30,7 @@ internal sealed class Options
     public string? Units { get; set; }
 
     public string? Defs { get; set; }
+    public string? Names { get; set; }
 
     public List<string> Scope { get; } = new();
 
@@ -72,7 +73,7 @@ internal static class Program
     private const string Usage = """
         usage: scout-semantic <path.sln|path.csproj> --root <repo-root> --out <refs.jsonl>
                    [--emit mode[,mode]]      oracle | flowtrace-facts | compiler-facts | context, repeatable (default: oracle)
-                   [--units <units.jsonl>] [--defs <defs.jsonl>]
+                   [--units <units.jsonl>] [--defs <defs.jsonl>] [--names <names.jsonl>]
                    [--facts <path|->]        fact document, default out/facts/<repo>.json, - is stdout
                    [--compiler-facts <path|->]  compiler-facts protocol document, - is stdout
                    [--capabilities a,b]      requested capability names, repeatable, compiler-facts only
@@ -195,6 +196,9 @@ internal static class Program
                     break;
                 case "--defs":
                     options.Defs = Value(arg);
+                    break;
+                case "--names":
+                    options.Names = Value(arg);
                     break;
                 case "--emit":
                     foreach (var mode in Split(Value(arg)))
@@ -442,7 +446,10 @@ internal static class Runner
         var contextVersions = wantContext ? DetectVersions() : null;
         var contextRecords = new List<ContextRecord>();
 
-        var walker = new Walker(paths, assemblyToUnit);
+        var walker = new Walker(paths, assemblyToUnit)
+        {
+            NameSites = options.Names is null ? null : new List<NameSite>(),
+        };
         var refs = new List<RefRecord>();
         var defs = new List<DefRecord>();
         var units = new List<UnitRecord>();
@@ -732,6 +739,16 @@ internal static class Runner
             if (options.Defs is not null)
             {
                 WriteJsonl(options.Defs, DedupDefs(defs));
+            }
+
+            if (options.Names is not null && walker.NameSites is { } names)
+            {
+                WriteJsonl(options.Names, names
+                    .Distinct()
+                    .OrderBy(s => s.File, StringComparer.Ordinal)
+                    .ThenBy(s => s.Line)
+                    .ThenBy(s => s.Char)
+                    .ThenBy(s => s.Role, StringComparer.Ordinal));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

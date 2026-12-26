@@ -23,6 +23,7 @@ fn refs_json_appends_heuristic_then_source_last_and_omits_each_when_it_has_no_va
                 tier: None,
                 source: String::new(),
                 occurrence_index: None,
+                stale: false,
             },
             query::InboundRow {
                 file: "src/Guess.cs".into(),
@@ -31,6 +32,7 @@ fn refs_json_appends_heuristic_then_source_last_and_omits_each_when_it_has_no_va
                 tier: None,
                 source: "var w = new Widget();".into(),
                 occurrence_index: None,
+                stale: false,
             },
         ],
         true,
@@ -53,6 +55,7 @@ fn refs_json_appends_tier_after_heuristic_and_omits_it_on_a_precise_row() {
         tier,
         source: String::new(),
         occurrence_index: None,
+        stale: false,
     };
     let model = json_refs_model(
         vec![
@@ -89,6 +92,7 @@ fn refs_json_omits_the_outbound_key_entirely_without_out_and_keeps_its_slot_with
             tier: None,
             source: String::new(),
             occurrence_index: None,
+            stale: false,
         }]
     };
     let without = refs_model_to_json(&json_refs_model(row(), false));
@@ -124,6 +128,7 @@ fn member_refs_json_wraps_unchanged_resolved_models_under_status_query_members()
             tier: None,
             source: String::new(),
             occurrence_index: None,
+            stale: false,
         }]
     };
     let one = json_refs_model(row(), false);
@@ -196,6 +201,7 @@ fn interface_callers_ac_5_read_span_next_tail_and_possible_row_key_order() {
         sites: vec![query::DefSite {
             file: "Chime.cs".into(),
             line: 4,
+            stale: false,
         }],
         callers: query::Table {
             total: 1,
@@ -207,6 +213,7 @@ fn interface_callers_ac_5_read_span_next_tail_and_possible_row_key_order() {
                 tier: None,
                 source: "chime.Ring();".into(),
                 occurrence_index: Some(1),
+                stale: false,
             }],
         },
     });
@@ -217,6 +224,7 @@ fn interface_callers_ac_5_read_span_next_tail_and_possible_row_key_order() {
             start_line: 2,
             end_line: 3,
             source: "void Ring() {}".into(),
+            stale: false,
         }),
     };
     let text = read_model_to_json_with_next(&read, &[]);

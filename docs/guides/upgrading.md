@@ -37,8 +37,8 @@ names (`fragments-v<N>.json`, `compiler-facts-v<N>.json`). After deleting the ar
 an optional compiler-fact artifact has to be acquired or imported again, as the
 [compiler facts guide](compiler-facts.md) describes.
 
-The current fragment pair is `fragments-v65.json` and `fragments-index-v65.json`. The first
-`map` after upgrading extracts each file again once. Both headers require the current build's
+The current fragment pair is `fragments-v66.json` and `fragments-index-v66.json`. On a
+normal upgrade, the first `map` re-extracts the indexed files. Both headers require the current build's
 source-content identity, payload form and owner. A different build within the same release also
 re-extracts and replaces this pair at the same paths; an identical build reuses unchanged inputs.
 Missing, malformed or mixed headers after an interrupted write cause a cold rebuild. Strict
@@ -50,6 +50,18 @@ nested types of the repository class bases of that type.
 The native source-path storage transition establishes generation 65. Subsequent source changes
 within this release use the automatic build identity. Release preparation advances the numeric
 generation when opening or preparing a new release; feature work keeps that established number.
+
+## Bare member names in 0.11.1
+
+`refs` and `read` with a bare member name, such as `refs Save`, choose between the types that declare
+the member [by their recorded uses](../reference/cli.md#bare-member-names). Uses without a receiver now
+count too, so the same call can change in both directions: callers with exit 0 can become a list of
+candidates with exit 1, and a list can become one answer with exit 0. On MassTransit, 176 member
+names change from callers to a list, and 99 from a list to one answer.
+
+A script that expects exit 0 for a bare member name should name the type, as in
+`devscout refs Type.Member`. The bare name with `--pick all` answers for each candidate in its own
+section.
 
 ## Native source names
 
@@ -91,8 +103,15 @@ Two consequences follow for an upgrade, and one for a downgrade:
   foreign-owner record still cannot certify the reading worktree.
 - **A downgrade needs a re-map too.** An earlier release reads the new record as one it cannot
   certify, so it answers `unknown` until its own `map` rewrites the record in the older shape.
-  Leftover files the older build does not know about (`index-digests.json`, `map.lock`,
-  `fragments-v<N>.json` and its index) cost disk only and can be deleted by hand.
+  0.11.0 and 0.11.1 write the same record, so there a query does not notice the change. Run `map`
+  yourself after each change between releases, in both directions.
+- **Going back and upgrading again is safe.** Two releases can use the same `graph.json` and keep
+  their own `fragments-v<N>.json` pair beside it. From 0.11.1, `map` reuses its pair only with the
+  graph that it wrote itself. If another release has mapped the worktree since then, `map` normally
+  extracts every file again, rebuilds the graph and tries to remove the older pair. You do not have
+  to delete a file. Two cases differ, and the graph is right in both. An older file that `map` cannot
+  remove can make later runs extract again. If the clock went back and the graph has the same bytes,
+  `map` can skip the extraction.
 
 ## Graph schema history
 

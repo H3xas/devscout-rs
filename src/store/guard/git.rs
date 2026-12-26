@@ -13,16 +13,7 @@ pub(super) struct Entry {
 }
 
 fn command(owner: &Path) -> Command {
-    let mut command = Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key
-            .as_encoded_bytes()
-            .get(..4)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"GIT_"))
-        {
-            command.env_remove(key);
-        }
-    }
+    let mut command = crate::git_command::isolated();
     command
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", NULL)
@@ -32,15 +23,7 @@ fn command(owner: &Path) -> Command {
         .arg(crate::repo::git_path(&owner.join(".git")).as_os_str())
         .arg("--work-tree")
         .arg(crate::repo::git_path(owner).as_os_str())
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "ls-files",
-            "--cached",
-            "--stage",
-            "--full-name",
-            "-z",
-        ])
+        .args(["ls-files", "--cached", "--stage", "--full-name", "-z"])
         .stdin(Stdio::null());
     command
 }

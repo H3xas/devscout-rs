@@ -215,7 +215,15 @@ pub fn did_you_mean<'g>(names: &'g [GraphName], query: &str) -> Vec<&'g GraphNam
 pub fn suggestion_lines(names: &[GraphName], query: &str) -> Vec<String> {
     did_you_mean(names, query)
         .into_iter()
-        .map(|n| format!("  {}  {}  {}:{}", n.name, n.kind, n.file, n.line))
+        .map(|n| {
+            format!(
+                "  {}  {}  {}:{}",
+                crate::printable::inline(&n.name),
+                crate::printable::inline(&n.kind),
+                crate::repo_path::human_path(&n.file),
+                n.line
+            )
+        })
         .collect()
 }
 

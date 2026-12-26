@@ -8,6 +8,7 @@ use std::process;
 use tree_sitter::{Node, Parser};
 
 use crate::exit::EXIT_FAILURE;
+use crate::extract::depth;
 
 const TYPE_KINDS: &[&str] = &[
     "class_declaration",
@@ -113,17 +114,30 @@ pub fn parse_csharp(units: &[u16]) -> Option<tree_sitter::Tree> {
 
 /// Parses the C# file at `path` and prints its syntax tree.
 pub fn run_parse(path: &str) {
-    let source = fs::read_to_string(path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
-        process::exit(EXIT_FAILURE);
+    with_csharp_source(path, |source| {
+        let units = utf16_units(source);
+        let tree = parse_csharp(&units).expect("parse returned no tree");
+        walk(tree.root_node(), &utf16_bytes(&units), 0);
     });
+}
 
-    let mut parser = new_parser();
-    let units = utf16_units(&source);
-    let tree = parser
-        .parse_utf16_le(&units, None)
-        .expect("parse returned no tree");
-    walk(tree.root_node(), &utf16_bytes(&units), 0);
+// Reads the C# file at `path` and runs `print` on a stack that holds its
+// nesting. A file that cannot be read, or that is nested too deeply, ends the
+// process with a message.
+fn with_csharp_source(path: &str, print: impl FnOnce(&str) + Send) {
+    let refuse = |message: String| -> ! {
+        eprintln!("{message}");
+        process::exit(EXIT_FAILURE);
+    };
+    let shown = crate::printable::inline(path);
+    let source = fs::read_to_string(path)
+        .unwrap_or_else(|err| refuse(format!("failed to read {shown}: {err}")));
+    if let Err(too_deep) = depth::check_source(&source) {
+        refuse(format!("{shown}: {too_deep}"));
+    }
+    if let Err(err) = depth::on_large_stack(|| print(&source)) {
+        refuse(format!("{shown}: {err}"));
+    }
 }
 
 fn walk(node: Node, src: &[u8], depth: usize) {
@@ -220,12 +234,9 @@ pub struct SpanRecord {
 
 /// Collects declaration spans from the C# file at `path` and prints them as JSON.
 pub fn run_spans(path: &str) {
-    let source = fs::read_to_string(path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
-        process::exit(EXIT_FAILURE);
+    with_csharp_source(path, |source| {
+        println!("{}", spans_json(&collect_spans(source)));
     });
-    let records = collect_spans(&source);
-    println!("{}", spans_json(&records));
 }
 
 /// Parses C# source and returns its namespace, type, and member declaration spans.

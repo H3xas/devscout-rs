@@ -1,6 +1,7 @@
 //! The `init` writers' cases for the shared exclusive writer. The tests call
 //! the path-taking helpers, so they never set `HOME` or `SCOUT_REGISTRY`.
 
+use super::registry::write_registry_at;
 use super::*;
 #[cfg(unix)]
 use crate::atomic_file::test_support::plant_symlink;

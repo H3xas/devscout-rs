@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::extract::{self, Point};
+use crate::extract::{self, LookupFacts, Point};
 
 pub use super::argument_types::FragArgType;
 use super::call_shape_types::{FragDelegateSignature, FragLambdaShape, FragOverloadSites};
@@ -302,6 +302,14 @@ pub struct FragDef {
         skip_serializing_if = "OrderedMap::is_empty"
     )]
     pub explicit_overloads: OrderedMap<ExplicitMark>,
+    /// See `extract::LookupFacts`. Appended LAST, after `explicitOverloads`,
+    /// and omitted when it has no fact.
+    #[serde(
+        default,
+        rename = "lookupFacts",
+        skip_serializing_if = "LookupFacts::is_empty"
+    )]
+    pub lookup: LookupFacts,
 }
 
 /// One declared type fact: the type NAME, plus its top-level
@@ -641,6 +649,20 @@ pub struct FragRef {
         deserialize_with = "optional_type_parameter"
     )]
     pub type_parameter: Option<bool>,
+    /// A call written without a receiver: its lookup starts at the enclosing
+    /// type and may continue in the types around it. Appended LAST of all,
+    /// after `typeParameter`, and omitted when false.
+    #[serde(default, rename = "unqualifiedCall", skip_serializing_if = "is_false")]
+    pub unqualified_call: bool,
+    /// A name read as a value without a receiver, with the lookup of
+    /// `unqualified_call`. Appended LAST of all, after it, and omitted when
+    /// false.
+    #[serde(default, rename = "unqualifiedRead", skip_serializing_if = "is_false")]
+    pub unqualified_read: bool,
+    /// Whether that name stands in front of a `.`, where it can name a type.
+    /// Appended LAST of all, after `unqualifiedRead`, and omitted when false.
+    #[serde(default, rename = "readAsQualifier", skip_serializing_if = "is_false")]
+    pub read_as_qualifier: bool,
 }
 
 fn optional_type_parameter<'de, D: serde::Deserializer<'de>>(

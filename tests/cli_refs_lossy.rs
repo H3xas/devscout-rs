@@ -180,6 +180,17 @@ impl Fixture {
     /// graph keeps the rows it built from the original source.
     fn corrupt(&self, rel: &str, body: &[u8]) {
         fs::write(self.repo.join(rel), body).expect("corrupt fixture file");
+        self.forget_content(rel);
+    }
+
+    /// Clears the content key of `rel`, so the index makes no claim about the
+    /// rewritten bytes and the answers quote them.
+    fn forget_content(&self, rel: &str) {
+        let path = self.repo.join(".git/scout/index/manifest.json");
+        let mut manifest: Value =
+            serde_json::from_slice(&fs::read(&path).expect("read manifest")).expect("JSON");
+        manifest["entries"][rel]["mtime"] = Value::from(0);
+        fs::write(&path, manifest.to_string()).expect("write manifest");
     }
 }
 

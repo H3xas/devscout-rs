@@ -50,7 +50,7 @@ $ devscout init --no-hooks
 devscout initialized at ...
 languages: 6 .cs (Stable); 1 .rs, 3 .ts (Preview); 1 .md (present, not indexed)
 hooks: skipped (--no-hooks)
-map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 29 edges)
+map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 31 edges)
 
 $ devscout refs IOrderRepository
 Shop.Data.IOrderRepository  (interface)  4 inbound (showing 4)
@@ -62,8 +62,8 @@ $ devscout impact src/OrderRepository.cs --hops 2
 impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  3 files (showing 3)
 affected files: 3  shown: 3  dropped: 0 tests=1
 file  hops  via  top-symbols
-src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderServiceTests.cs  1  1  OrderRepository
+src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderController.cs  2  3  OrderService
 next: devscout refs Shop.Data.OrderRepository
 ```
@@ -126,17 +126,21 @@ Every known gap, one line each: [Limitations](docs/limitations.md).
 
 Benchmark contact: [devscout@rafalczabaj.com](mailto:devscout@rafalczabaj.com) · [Corrections and takedown policy](docs/benchmarks/contact.md).
 
-The [0.11.0 release benchmark](docs/benchmarks/results/2026-12-21-release-0.11.0.md) covers
-resolver precision and recall, candidate bus-hop reach, the opt-in enriched lane and the three-arm scripted scorecard.
+The [0.11.1 release benchmark](docs/benchmarks/results/2026-12-24-release-0.11.1.md) covers resolver precision and
+recall against the C# compiler, the opt-in enriched lane, the registered tasks, and time, instructions and
+index size against 0.10.0 and 0.11.0. 0.11.1 finds more callers than 0.11.0 and is slower. The
+[0.11.1 progress card](docs/benchmarks/progress/0.11.1.md) has one line per measure, and the
+[0.11.0 release benchmark](docs/benchmarks/results/2026-12-21-release-0.11.0.md) holds the earlier results.
 
-**Scripted peer grid, devscout 0.11.0.** Eight tasks on the pinned MassTransit snapshot.
+**Scripted peer grid, devscout 0.11.1.** Eight tasks on the pinned MassTransit snapshot. Only the
+DevScout row ran again for 0.11.1, with the same grades as 0.11.0. The other rows are from 2026-12-20.
 The [dated results](docs/benchmarks/results/2026-12-20-masstransit-peer-grid-0.11.0.md)
 report the text and compiler-oracle grades, setup cost, timed queries, and leading and tied cells.
 The [registration](bench/results/2026-12-20-0.11.0/registration.json) gives the corpus commit and every call.
 
 | Arm and version | Correct | Partial | Wrong | Not attempted |
 | --- | ---: | ---: | ---: | ---: |
-| DevScout 0.11.0 | 4 | 4 | 0 | 0 |
+| DevScout 0.11.1 | 4 | 4 | 0 | 0 |
 | ripgrep 15.2.0 | 6 | 2 | 0 | 0 |
 | ast-grep 0.45.1 | 2 | 0 | 0 | 6 |
 | Serena 1.7.0 | 5 | 3 | 0 | 0 |
@@ -148,7 +152,7 @@ The [registration](bench/results/2026-12-20-0.11.0/registration.json) gives the 
 
 These are text-truth grades for these eight tasks. The separate
 [TypeScript parity run](docs/benchmarks/results/2026-12-20-typescript-reference-parity-0.11.0.md)
-on pinned Nx reached sealed reference and test recall of 1.000 and 1.000 with DevScout 0.11.0,
+on pinned Nx reached sealed reference and test recall of 1.000 and 1.000 with DevScout 0.11.0 and again with 0.11.1,
 0.652 and 0.333 with DevScout 0.9.0, and 0.478 and 0.222 with code-review-graph 2.3.7.
 See the [Nx registration](bench/results/2026-12-20-0.11.0/parity-registration.json) and
 [command templates](bench/truth/typescript/templates.tsv) for that comparison.
@@ -179,7 +183,8 @@ We did not observe an improvement in the index arm in this run. Both primary pre
 and median coverage was the same on every ticket. See the [outcome and exclusions](docs/benchmarks/results/2026-09-28-agent-outcome-0.8.0.md#agent-outcome)
 and the [0.8.0 progress card](docs/benchmarks/progress/0.8.0.md).
 
-**Agent outcome, devscout 0.11.0.** We did not observe the preregistered improvement for the
+**Agent outcome, devscout 0.11.0.** No agent round ran on 0.11.1.
+We did not observe the preregistered improvement for the
 index arm on the four MassTransit tickets. Median file coverage was equal on every ticket, and
 the index arm used fewer median context tokens on one of the four.
 

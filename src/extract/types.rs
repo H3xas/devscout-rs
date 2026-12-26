@@ -7,6 +7,7 @@
 // call-graph resolution.
 // ---------------------------------------------------------------------------
 
+use super::lookup_facts::LookupFacts;
 use super::point::{Extent, Point};
 
 /// Represents `DefRecord`.
@@ -197,6 +198,9 @@ pub struct DefRecord {
     /// itself run only for a type the resolver already knows is a
     /// registered DI implementation -- see `graph.rs`'s `FragDef`.
     pub override_methods: Vec<String>,
+    /// See `LookupFacts`. Appended LAST of all at serialization, after
+    /// `explicit_overloads`, and omitted when it has no fact.
+    pub lookup: LookupFacts,
     /// Per base name that carries a top-level type argument which is
     /// ITSELF generic, that argument list rendered by `type_descriptor`
     /// (nested structure intact) rather than the flattened bare
@@ -505,6 +509,15 @@ pub struct RefRecord {
     pub at: Option<Point>,
     /// Unknown classification must not establish an ordinary named-type use.
     pub type_parameter: Option<bool>,
+    /// `true` for a call written without a receiver (`M(…)`), whose receiver
+    /// fact names the enclosing type only as the place its lookup starts.
+    pub unqualified_call: bool,
+    /// `true` for a name read as a value without a receiver. It may still name
+    /// a type or something outside the graph; the resolver decides.
+    pub unqualified_read: bool,
+    /// `true` when such a name stands in front of a `.`, where it can name a
+    /// type.
+    pub read_as_qualifier: bool,
 }
 
 /// The descriptor an interpolated string argument records instead of `string`.

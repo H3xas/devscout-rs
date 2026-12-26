@@ -254,8 +254,8 @@ fn nested_declarations_ac_10_old_build_shape_and_broken_pairs_rebuild() {
         let f = fresh();
         let cold = f.graph();
         let dir = f.repo.join(".git/scout/index/graph");
-        let cache = dir.join("fragments-v65.json");
-        let index = dir.join("fragments-index-v65.json");
+        let cache = dir.join("fragments-v66.json");
+        let index = dir.join("fragments-index-v66.json");
         let original_cache: Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
         let original_index: Value = serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
         let source = fs::metadata(f.repo.join("screen.tsx"))

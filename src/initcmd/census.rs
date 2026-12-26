@@ -132,7 +132,7 @@ fn one_line(label: &str) -> String {
 fn fmt_group(group: &[&(String, usize)]) -> String {
     group
         .iter()
-        .map(|(ext, count)| format!("{count} {ext}"))
+        .map(|(ext, count)| format!("{count} {}", crate::printable::inline(ext)))
         .collect::<Vec<_>>()
         .join(", ")
 }

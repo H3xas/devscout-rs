@@ -1,4 +1,5 @@
 use super::*;
+use crate::graph::HeuristicTier;
 
 const LAMP: &str = "pub struct Lamp;\npub trait Shine { fn beam(); }\npub type Alias = Lamp;\n";
 
@@ -178,6 +179,76 @@ fn each_test_function_carries_its_own_name_and_a_helper_file_carries_none() {
         assert_eq!(
             serde_json::to_string(graph.defs.iter().find(|d| d.name == "dim").unwrap()).unwrap(),
             r#"{"id":"src/more.rs#dim","name":"dim","namespace":"src/more.rs","kind":"fn","file":"src/more.rs","line":1,"methods":[],"testMethods":["dim"],"endLine":2}"#
+        );
+    })
+}
+
+/// The tier of each call to `f`, `None` for an exact one.
+fn tiers_of_f(files: &[(&str, &str)]) -> Vec<Option<HeuristicTier>> {
+    let graph = graph_for(files);
+    let stats = &graph.stats;
+    assert_eq!(stats.heuristic_edge_count, stats.heuristic_by_tier.guess);
+    let calls = graph.edges.iter().filter_map(|e| match e {
+        Edge::UsesMember { member, tier, .. } if member.as_deref() == Some("f") => Some(*tier),
+        _ => None,
+    });
+    calls.collect()
+}
+
+#[test]
+fn own_member_calls_ac_4_a_method_of_a_trait_out_of_scope_is_a_guess() {
+    crate::test_process::run_test(None, || {
+        const FOREIGN: (&str, &str) = ("src/foreign.rs", "pub trait T { fn f(&self); }\n");
+        const FAR: &str = "use crate::foreign::T;\nimpl T for crate::S { fn f(&self) {} }\n";
+        let tiers = |lib: &str, far: &str| {
+            let lib = format!("mod foreign;\nmod far;\npub struct S;\n{lib}");
+            tiers_of_f(&[
+                ("Cargo.toml", "[package]\nname = \"p\"\n"),
+                ("src/lib.rs", &lib),
+                ("src/far.rs", far),
+                FOREIGN,
+            ])
+        };
+        const RUN: &str = "impl S { fn run(&self) { self.f(); } }\n";
+        let guess = vec![Some(HeuristicTier::Guess)];
+        let exact = vec![None];
+        let own = "pub trait U { fn f(&self) {} }\nimpl U for S {}\n";
+        assert_eq!(tiers(&format!("{own}{RUN}"), FAR), guess);
+        for scope in [
+            "use foreign::T;\n",
+            "use foreign::*;\n",
+            "use foreign::T as Other;\n",
+        ] {
+            let expected = if scope.contains("Other") {
+                &guess
+            } else {
+                &exact
+            };
+            assert_eq!(&tiers(&format!("{scope}{RUN}"), FAR), expected, "{scope}");
+        }
+        for (path, import, expected) in [
+            ("Clone", "", &exact),
+            ("std::clone::Clone", "", &exact),
+            ("std::io::Write", "", &guess),
+            ("std::io::Write", "use std::io::Write;\n", &exact),
+        ] {
+            let far = format!("impl {path} for crate::S {{ fn f(&self) {{}} }}\n");
+            assert_eq!(
+                &tiers(&format!("{import}{RUN}"), &far),
+                expected,
+                "{path} {import}"
+            );
+        }
+        let inside =
+            "impl crate::foreign::T for crate::S { fn f(&self) {} fn g(&self) { self.f(); } }\n";
+        assert_eq!(tiers("", inside), guess);
+        assert_eq!(
+            tiers("impl S { fn run(&self) { Self::f(self); } }\n", FAR),
+            exact
+        );
+        assert_eq!(
+            tiers(&format!("impl S {{ fn f(&self) {{}} }}\n{RUN}"), ""),
+            exact
         );
     })
 }

@@ -2,6 +2,7 @@
 //! repository's `const string` declarations, read from the declaring file
 //! only for a field a kept site names.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -16,6 +17,7 @@ use super::syntax::{
     compact, field, line, literal_at, named, parser, pieces, string_literal, text, Piece,
 };
 use super::values::{classify, is_name, UNREAD};
+use crate::extract::depth;
 
 const MAX_DEPTH: usize = 8;
 
@@ -268,8 +270,10 @@ impl<'c, 'a> Constants<'c, 'a> {
         let raw = crate::repo_path::source_path(self.ctx.root, file)
             .and_then(fs::read_to_string)
             .ok()?;
-        let stripped = crate::preproc::strip_inactive(&raw);
-        let units = crate::parse::utf16_units(stripped.as_ref());
+        // The conditions are evaluated by recursion, on the stack of the caller.
+        let strip = || crate::preproc::try_strip(&raw, &[]).map(Cow::into_owned);
+        let stripped = depth::on_large_stack(strip).ok()?.ok()?;
+        let units = crate::parse::utf16_units(&stripped);
         let bytes = crate::parse::utf16_bytes(&units);
         let tree = parser().parse_utf16_le(&units, None)?;
         Some(Source { tree, bytes })

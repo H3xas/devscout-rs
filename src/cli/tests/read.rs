@@ -9,6 +9,7 @@ fn read_json_leads_with_schema_version_and_keeps_span_right_after_kind() {
             start_line: 3,
             end_line: 5,
             source: "class Widget {}".to_string(),
+            stale: false,
         }),
     };
     let json = read_model_to_json(&model);

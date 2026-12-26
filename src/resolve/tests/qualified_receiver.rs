@@ -116,7 +116,10 @@ fn a_qualified_field_receiver_binds_the_nested_declared_type_over_a_top_level_de
     ]);
         assert_eq!(
             member_edge_targets(&resolve_graph(&no_git_root(), &files)),
-            vec!["App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings"],
+            vec![
+                "App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings",
+                "App.Rabbit.Configuration.RabbitMqBatchPublishConfigurator"
+            ],
             "the field's written `ConfigurationHostSettings.` names the nested type, not the \
          top-level decoy sharing its last segment"
         );
@@ -199,7 +202,10 @@ fn a_qualified_field_receiver_binds_the_nested_type_under_a_project_model_too() 
             Some(&model),
             None
         )),
-        vec!["App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings"],
+        vec![
+"App.Rabbit.Configuration.ConfigurationHostSettings+ConfigurationBatchSettings",
+"App.Rabbit.Configuration.RabbitMqBatchPublishConfigurator"
+],
         "the written path answers before any reachability narrowing, exactly as it does with no \
          model at all"
     );
@@ -466,6 +472,11 @@ fn qualified_receiver_control_ac_3_a_generic_containers_nested_type_binds_over_t
                     "App.Outer+Inner",
                     "App/OuterContainer.cs",
                     line_of(CONTAINER_CONTROL_SITE, "pattern.Go()")
+                ),
+                (
+                    "App.Site",
+                    "App/Site.cs",
+                    line_of(CONTAINER_CONTROL_SITE, "_field.Go()")
                 ),
             ],
             "every `Outer<int>.Inner` receiver takes the nested type and only the bare `Inner` \

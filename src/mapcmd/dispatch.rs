@@ -103,6 +103,9 @@ pub(super) enum ParsedFile {
     // gets one, also a file no component names, so the cache holds an entry
     // for each graph source.
     Html(String, HtmlFragment),
+    // A C# file whose tree is deeper than the passes accept. It keeps a
+    // manifest entry and contributes no fact.
+    TooDeep(String),
 }
 
 impl ParsedFile {
@@ -110,7 +113,7 @@ impl ParsedFile {
         match self {
             Self::CSharp(_, extraction) => extraction.purpose.is_some(),
             Self::TsJs(_, purpose, _) | Self::Rust(_, purpose, _) => purpose.is_some(),
-            Self::Markup(..) | Self::Html(..) => false,
+            Self::Markup(..) | Self::Html(..) | Self::TooDeep(_) => false,
         }
     }
 }
@@ -131,7 +134,10 @@ impl ParsedFile {
 // loss STICKY, forcing `changed == true` on every later run.
 pub(super) fn reparse(rel: &str, text: &str) -> Option<ParsedFile> {
     if is_csharp(rel) {
-        return Some(ParsedFile::CSharp(rel.to_string(), extract::extract(text)));
+        return Some(match extract::try_extract(text) {
+            Ok(extraction) => ParsedFile::CSharp(rel.to_string(), extraction),
+            Err(_) => ParsedFile::TooDeep(rel.to_string()),
+        });
     }
     // Markup never reaches a grammar -- the scan is a line walk -- but it
     // obeys the same reuse decision every other graph source obeys, so it
@@ -209,6 +215,12 @@ pub(super) fn fold(
             }
             ParsedFile::Html(rel, fragment) => {
                 fresh_fragments.insert(rel, AnyFragment::Html(fragment));
+            }
+            // The fragment of an empty file, for the same reason the C# branch
+            // caches an empty fragment.
+            ParsedFile::TooDeep(rel) => {
+                let empty = graph::fragment_from_extraction(&extract::extract(""));
+                fresh_fragments.insert(rel, AnyFragment::Cs(empty));
             }
         }
     }

@@ -99,7 +99,7 @@ pub(super) fn build_outbound_tables(
     let mut imports = Vec::new();
     for r in shown {
         let (file, line) = edge_loc(&edges[r.edge]);
-        let source = hit_source(root, file, line, cache);
+        let (source, stale) = hit_source(root, file, line, cache);
         if r.kind == K_IMPORTS {
             let graph::Edge::Imports { target, .. } = &edges[r.edge] else {
                 unreachable!("outbound kind K_IMPORTS only ever holds imports edge indices");
@@ -109,6 +109,7 @@ pub(super) fn build_outbound_tables(
                 line,
                 target: target.clone(),
                 source,
+                stale,
             });
             continue;
         }
@@ -141,6 +142,7 @@ pub(super) fn build_outbound_tables(
             ),
             source,
             occurrence_index: None,
+            stale,
         };
         rows[r.kind].push(row);
     }

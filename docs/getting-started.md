@@ -39,7 +39,7 @@ $ devscout init --no-hooks
 devscout initialized at ...
 languages: 6 .cs (Stable); 1 .rs, 3 .ts (Preview); 1 .md (present, not indexed)
 hooks: skipped (--no-hooks)
-map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 29 edges)
+map: mapped 11 files under . (preserved 0 agent purposes, downgraded 0 changed, 11 new, 0 removed, 9 ast signatures); graph rebuilt in ... (17 defs, 31 edges)
 ```
 
 The `languages:` line names each suffix that the sample holds and the support level of its
@@ -123,8 +123,8 @@ $ devscout impact src/OrderRepository.cs --hops 2
 impact: src/OrderRepository.cs  (file, seed files: src/OrderRepository.cs)  hops<=2  3 files (showing 3)
 affected files: 3  shown: 3  dropped: 0 tests=1
 file  hops  via  top-symbols
-src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderServiceTests.cs  1  1  OrderRepository
+src/OrderService.cs  1  3  OrderRepository  via IOrderRepository (ctor-di), IOrderRepository
 src/OrderController.cs  2  3  OrderService
 next: devscout refs Shop.Data.OrderRepository
 ```

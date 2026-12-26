@@ -93,10 +93,11 @@ fn coverage_line(facts: &graph::AdmittedFacts) -> String {
             summary.map(|s| format!("; {s}")).unwrap_or_default()
         ),
     };
-    match doc.as_ref().and_then(occurrence_coverage_line) {
+    let line = match doc.as_ref().and_then(occurrence_coverage_line) {
         Some(occurrences) => format!("{base}, {occurrences}"),
         None => base,
-    }
+    };
+    crate::printable::inline(&line).into_owned()
 }
 
 /// Occurrence coverage for the status line -- the number admitted, the
@@ -242,7 +243,10 @@ pub(crate) fn cmd_compiler_facts_import(cwd: &Path, args: &[String]) -> (i32, St
     let abs = crate::repo::resolve_from(cwd, Path::new(path));
     let bytes = match fs::read(&abs) {
         Ok(b) => b,
-        Err(e) => return (EXIT_FAILURE, format!("error: cannot read \"{path}\": {e}")),
+        Err(e) => {
+            let path = crate::printable::inline(path);
+            return (EXIT_FAILURE, format!("error: cannot read \"{path}\": {e}"));
+        }
     };
     let expected = graph::expectations_for(&root, requested_profile(args));
     publish_outcome(graph::admit_and_publish(&root, &bytes, &expected))

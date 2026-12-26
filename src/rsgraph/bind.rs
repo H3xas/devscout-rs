@@ -17,6 +17,30 @@ use super::modtree::{split_last, ModTree};
 use super::scope::{Bound, Leaf, Ns, Probe, Tables, Target};
 use crate::extract::RsFragment;
 
+/// The traits with methods that every module has in scope.
+const PRELUDE_TRAITS: [&str; 20] = [
+    "AsMut",
+    "AsRef",
+    "Clone",
+    "Default",
+    "DoubleEndedIterator",
+    "Drop",
+    "ExactSizeIterator",
+    "Extend",
+    "From",
+    "FromIterator",
+    "Into",
+    "IntoIterator",
+    "Iterator",
+    "Ord",
+    "PartialEq",
+    "PartialOrd",
+    "ToOwned",
+    "ToString",
+    "TryFrom",
+    "TryInto",
+];
+
 /// How one segment of a path bound.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Step {
@@ -296,6 +320,9 @@ impl Binder<'_> {
                 for path in &imp.items {
                     if let Some(&item) = self.t.def_by_path.get(&(file, path.clone())) {
                         self.add_associated(owner, item);
+                        if let Some(of) = &imp.impl_trait {
+                            self.t.impl_trait.insert(item, (module, of.clone()));
+                        }
                     }
                 }
             }
@@ -312,6 +339,38 @@ impl Binder<'_> {
                 }
             }
         }
+    }
+
+    /// Whether a method call at `from` can name `item`: always for an item
+    /// of an inherent `impl`, else only where its trait is known to be in
+    /// scope. Out of scope, the call means some other method of that name.
+    pub fn is_callable_method(&self, from: &From, item: usize) -> bool {
+        let Some((home, path)) = self.t.impl_trait.get(&item) else {
+            return true;
+        };
+        let segs: Vec<&str> = path.split("::").collect();
+        if *home == from.module && segs.len() == 1 && !path.is_empty() {
+            return true;
+        }
+        let at_impl = From {
+            module: *home,
+            file: from.file,
+            block: None,
+            self_def: None,
+            import: false,
+        };
+        let steps = self.walk(&at_impl, &segs, Ns::Type, &mut Vec::new());
+        if let Some(Step::Bound(of @ Target::Def(d))) = steps.last() {
+            let name = &self.t.defs[*d].name;
+            return steps.len() == segs.len()
+                && self
+                    .in_scope(from, name, Ns::Type, &mut Vec::new())
+                    .contains(of);
+        }
+        let written = self.t.imported_path(*home, &segs);
+        let std_path = matches!(written[0], "std" | "core" | "alloc") || written.len() == 1;
+        self.t.imports(from.module, &written)
+            || (std_path && PRELUDE_TRAITS.contains(&written[written.len() - 1]))
     }
 
     fn add_associated(&mut self, owner: usize, item: usize) {

@@ -63,6 +63,7 @@ jobs:
     name: Build (${{ matrix.os_name }}-${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     permissions:
+      actions: read
       contents: write
       id-token: write
       attestations: write
@@ -87,6 +88,15 @@ jobs:
             ext: ".exe"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Each job that builds or publishes reads the CI result itself, because a
+      # second attempt of a failed job does not run the jobs before it again.
+      - name: Require passed CI for the exact commit
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_CI_WAIVER: ${{ vars.RELEASE_CI_WAIVER }}
+        run: bash tools/require-passed-ci.sh
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
@@ -159,9 +169,17 @@ jobs:
     name: Generate SBOM
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require passed CI for the exact commit
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_CI_WAIVER: ${{ vars.RELEASE_CI_WAIVER }}
+        run: bash tools/require-passed-ci.sh
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1
@@ -219,10 +237,18 @@ jobs:
     name: crates.io publish
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require passed CI for the exact commit
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_CI_WAIVER: ${{ vars.RELEASE_CI_WAIVER }}
+        run: bash tools/require-passed-ci.sh
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # v1

@@ -184,6 +184,7 @@ fn the_persisted_graph_carries_two_byte_identical_uses_member_edges_at_the_colli
                 e["kind"] == "uses-member"
                     && e["from_file"] == "Witness.cs"
                     && e["from_line"].as_u64() == Some(40)
+                    && e["member"] == "Record"
             })
             .collect();
         assert_eq!(
@@ -430,6 +431,7 @@ fn build_matrix_doc(fx: &Fixture) -> String {
             e["kind"] == "uses-member"
                 && e["from_file"] == "Witness.cs"
                 && e["from_line"].as_u64() == Some(40)
+                && e["member"] == "Record"
         })
         .collect();
     assert_eq!(edges_at_40.len(), 2, "{edges_at_40:?}");

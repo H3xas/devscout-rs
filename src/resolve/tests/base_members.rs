@@ -26,7 +26,13 @@ fn inherited_property_named_like_an_imported_type_takes_the_bare_qualifier() {
             .into_iter()
             .map(|(target, _)| target)
             .collect();
-        assert_eq!(edges, vec!["App.Courier.SanitizedRoutingSlip"]);
+        assert_eq!(
+            edges,
+            vec![
+                "App.Courier.SanitizedRoutingSlip",
+                "App.Courier.BaseContext"
+            ]
+        );
     })
 }
 
@@ -54,7 +60,7 @@ fn interface_inherited_property_named_like_an_imported_type_takes_the_bare_quali
         let graph = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&graph, "App/IDerived.cs"),
-            vec![("App.SanitizedRoutingSlip", 1)]
+            vec![("App.SanitizedRoutingSlip", 1), ("App.IBase", 1)]
         );
     })
 }
@@ -79,7 +85,7 @@ fn interface_own_property_named_like_an_imported_type_takes_the_bare_qualifier()
         let graph = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&graph, "App/IDerived.cs"),
-            vec![("App.SanitizedRoutingSlip", 1)]
+            vec![("App.SanitizedRoutingSlip", 1), ("App.IDerived", 1)]
         );
     })
 }
@@ -106,7 +112,13 @@ fn inherited_property_named_like_the_enclosing_type_takes_the_bare_qualifier() {
             .into_iter()
             .map(|(target, _)| target)
             .collect();
-        assert_eq!(edges, vec!["App.Filters.IExceptionFilter"]);
+        assert_eq!(
+            edges,
+            vec![
+                "App.Filters.IExceptionFilter",
+                "App.Filters.ExceptionSpecification"
+            ]
+        );
     })
 }
 
@@ -191,7 +203,7 @@ fn own_property_takes_precedence_over_inherited_property_and_visible_type() {
         let graph = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&graph, "Courier/HostContext.cs"),
-            vec![("App.Courier.OwnValue", 1)]
+            vec![("App.Courier.OwnValue", 1), ("App.Courier.HostContext", 1)]
         );
     })
 }
@@ -564,7 +576,7 @@ fn stage7_a_cross_file_field_type_resolves_in_its_declaring_files_context() {
         let g = resolve_graph(&no_git_root(), &files);
         assert_eq!(
             member_edges_from(&g, "App/Derived.cs"),
-            vec![("N1.Alpha", 8)],
+            vec![("N1.Alpha", 8), ("App.BaseT", 8)],
             "the field fact came from BaseT.cs, so its type name is resolved under BaseT.cs's own \
          usings, namespace and nesting -- Derived.cs's `using N2` is not evidence about a \
          declaration written in another file"

@@ -336,7 +336,7 @@ fn init_without_home_uses_the_user_profile_on_windows_only() {
             .output()
             .expect("devscout binary must be built");
         let out = String::from_utf8_lossy(&output.stdout);
-        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.status.success(), cfg!(windows), "{output:?}");
 
         let settings = fs::read_to_string(settings_path(&env_vars)).unwrap();
         let registry = env_vars
@@ -351,9 +351,14 @@ fn init_without_home_uses_the_user_profile_on_windows_only() {
             assert!(registry.is_file());
             assert!(!root.join("repos.json").exists());
         } else {
-            assert!(out.contains("hooks: error: HOME is not set"), "got: {out}");
+            assert!(
+                out.contains("set HOME, or set SCOUT_REGISTRY"),
+                "got: {out}"
+            );
             assert_eq!(settings, WELL_FORMED_SETTINGS);
             assert!(!registry.exists());
+            assert!(!root.join("repos.json").exists());
+            assert!(!root.join(".scout").exists());
         }
     })
 }

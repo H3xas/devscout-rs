@@ -1,7 +1,6 @@
 // `scout init`: registry registration + `.git/info/exclude` handling (incl.
-// worktree common-dir sharing), zero-questions on a normal repo. Also holds the
-// registry WRITE side (the read side is repo.rs's, and deliberately read-only;
-// see the "Registry write path" section below).
+// worktree common-dir sharing), zero-questions on a normal repo. The registry
+// WRITE side is `initcmd/registry.rs`; the read side is repo.rs's.
 //
 // ## What `cmd_init` actually does
 //
@@ -17,16 +16,6 @@
 // summary line. The failure-prone step (resolving the common dir, writing the
 // exclude) runs BEFORE anything is created or registered, so a failure there
 // leaves nothing behind.
-//
-// ## Registry write path
-//
-// repo.rs exposes registry READ only, by its own module header's explicit
-// design. The WRITE path lives here instead, round-tripped through
-// `manifest::Value` (the schema-agnostic, order-preserving JSON type) rather
-// than `repo::RegistryEntry` (a typed, six-known-field, read-only struct): a
-// `Value`-based round-trip preserves any field beyond those six on an EXISTING
-// entry untouched. Going through `RegistryEntry` first would silently drop
-// anything else on every `devscout init` re-run.
 
 use std::borrow::Cow;
 use std::fs;
@@ -40,9 +29,12 @@ use crate::manifest;
 use crate::mapcmd;
 use crate::repo;
 
+use registry::{register_root, set_field};
+
 // The language census lives in its own sibling file, `initcmd/census.rs`,
 // because this file sits at its size-ratchet ceiling.
 mod census;
+mod registry;
 
 // ---------------------------------------------------------------------------
 // calendar date as `YYYY-MM-DD`. No date/time crate is used --
@@ -156,185 +148,17 @@ fn ensure_scout_excluded(info_dir: &Path) -> io::Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Registry write path (`register_root`, `write_registry_value`, and the
-// `today()` label-derivation helper above). See the module header for why this
-// round-trips through `manifest::Value` rather than `repo::RegistryEntry`.
-// ---------------------------------------------------------------------------
-
-// Sets `key` on an object `Value`: on an EXISTING key the value is replaced and
-// its POSITION preserved; a new key is appended at the end. Same pattern as
-// mapcmd.rs's `with_ensured_source` (that module's own doc comment has the
-// fuller rationale) -- duplicated rather than imported because that version is
-// private and hardcodes `"source"`, while this one operates on `manifest::Value`
-// generically (any key).
-fn set_field(value: manifest::Value, key: &str, new_value: manifest::Value) -> manifest::Value {
-    let fields = value.as_object().unwrap_or(&[]).to_vec();
-    let mut out = Vec::with_capacity(fields.len() + 1);
-    let mut replaced = false;
-    for (k, v) in fields {
-        if k == key {
-            out.push((k, new_value.clone()));
-            replaced = true;
-        } else {
-            out.push((k, v));
-        }
-    }
-    if !replaced {
-        out.push((key.to_string(), new_value));
-    }
-    manifest::Value::Object(out)
-}
-
-// Reads the registry, returning the WHOLE parsed value (not just its `roots`
-// array) so a write-back preserves any top-level field beyond `roots` untouched
-// -- see module header. A missing file reads as `{roots: []}`; a present-but-
-// corrupt file, or one with no `roots` array, errors with the exact message text
-// `repo::RegistryError`'s `Display` impl uses for the same two failures (kept in
-// sync by hand: this module cannot `use` that error type -- it is private to
-// repo.rs -- so the message text is quoted here verbatim).
-fn read_registry_value() -> Result<manifest::Value, String> {
-    let path = repo::registry_path();
-    if !path.exists() {
-        return Ok(manifest::Value::object(vec![(
-            "roots",
-            manifest::Value::array(vec![]),
-        )]));
-    }
-    let bytes = fs::read(&path)
-        .map_err(|e| format!("registry at {} is not valid JSON: {e}", path.display()))?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
-    let value: manifest::Value = serde_json::from_str(&text)
-        .map_err(|e| format!("registry at {} is not valid JSON: {e}", path.display()))?;
-    match value.get("roots") {
-        Some(manifest::Value::Array(_)) => Ok(value),
-        _ => Err(format!(
-            "registry at {} has no \"roots\" array",
-            path.display()
-        )),
-    }
-}
-
-// Writes the registry as 2-space pretty-printed JSON with a trailing `\n`. NOTE
-// the trailing `\n`: unlike `manifest::write_manifest` (which does NOT append
-// one), the registry writer does.
-//
-// The write goes through the crate's exclusive writer -- the same rationale
-// `manifest::write_manifest`'s doc comment states -- so a concurrent reader
-// never observes a truncated file. This closes that window without changing the
-// final bytes.
-fn write_registry_value(value: &manifest::Value) -> Result<(), String> {
-    write_registry_at(&repo::registry_path(), value)
-}
-
-fn write_registry_at(path: &Path, value: &manifest::Value) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let body = format!("{json}\n");
-
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    crate::atomic_file::replace(path, body.as_bytes()).map_err(|e| e.to_string())
-}
-
-fn new_entry_value(
-    root_abs: &str,
-    kind: &str,
-    label: Option<&str>,
-    scope: &[String],
-    stamp: &str,
-) -> manifest::Value {
-    manifest::Value::object(vec![
-        ("root", manifest::Value::string(root_abs)),
-        ("kind", manifest::Value::string(kind)),
-        (
-            "label",
-            label
-                .map(manifest::Value::string)
-                .unwrap_or(manifest::Value::Null),
-        ),
-        (
-            "scope",
-            manifest::Value::array(
-                scope
-                    .iter()
-                    .map(|s| manifest::Value::string(s.clone()))
-                    .collect(),
-            ),
-        ),
-        ("initialized", manifest::Value::string(stamp)),
-        ("last_seen", manifest::Value::string(stamp)),
-    ])
-}
-
-// Updates an EXISTING registry entry: `kind` is set unconditionally;
-// `label`/`scope` overwrite only when non-empty (a `None`/empty label or empty
-// scope leaves the prior value in place); `last_seen` always bumps to today.
-fn update_entry_value(
-    entry: manifest::Value,
-    kind: &str,
-    label: Option<&str>,
-    scope: &[String],
-    stamp: &str,
-) -> manifest::Value {
-    let mut e = set_field(entry, "kind", manifest::Value::string(kind));
-    if let Some(l) = label {
-        if !l.is_empty() {
-            e = set_field(e, "label", manifest::Value::string(l));
-        }
-    }
-    if !scope.is_empty() {
-        e = set_field(
-            e,
-            "scope",
-            manifest::Value::array(
-                scope
-                    .iter()
-                    .map(|s| manifest::Value::string(s.clone()))
-                    .collect(),
-            ),
-        );
-    }
-    e = set_field(e, "last_seen", manifest::Value::string(stamp));
-    e
-}
-
-// Registers or updates `root_abs` in the registry. `root_abs` is already the
-// fully resolved absolute root (`cmd_init`'s `root`), so no further resolution
-// happens here.
-fn register_root(
-    root_abs: &str,
-    kind: &str,
-    label: Option<&str>,
-    scope: &[String],
-) -> Result<(), String> {
-    let registry = read_registry_value()?;
-    let roots: Vec<manifest::Value> = match registry.get("roots") {
-        Some(manifest::Value::Array(items)) => items.clone(),
-        _ => Vec::new(),
-    };
-
-    let stamp = today();
-    let mut found = false;
-    let mut new_roots = Vec::with_capacity(roots.len() + 1);
-    for entry in roots {
-        if entry.get("root").and_then(manifest::Value::as_str) == Some(root_abs) {
-            found = true;
-            new_roots.push(update_entry_value(entry, kind, label, scope, &stamp));
-        } else {
-            new_roots.push(entry);
-        }
-    }
-    if !found {
-        new_roots.push(new_entry_value(root_abs, kind, label, scope, &stamp));
-    }
-
-    let updated_registry = set_field(registry, "roots", manifest::Value::Array(new_roots));
-    write_registry_value(&updated_registry)
-}
-
-// ---------------------------------------------------------------------------
 // `cmd_init(cwd, args)`.
 // ---------------------------------------------------------------------------
+
+// An error of the operating system names no path, so the path and the command
+// to run afterwards go with it.
+fn cannot_write(path: &Path, error: &io::Error) -> String {
+    format!(
+        "cannot write {}: {error} — correct this, then run `devscout init` again",
+        crate::printable::inline(&path.to_string_lossy())
+    )
+}
 
 /// Runs `scout init`. Returns `(code, out)` like every other command in cli.rs
 /// (the `run(argv, cwd)` -> `{code, out}` convention documented at the top of
@@ -351,8 +175,8 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
                     EXIT_USAGE,
                     format!(
                         "refusing to init {}: it contains git repos ({}).\nA .scout above several repos has no single HEAD, so manifest staleness detection silently stops firing. Run devscout init inside each repo instead.",
-                        root.display(),
-                        nested.join(", "),
+                        crate::printable::path(&root),
+                        crate::printable::inline(&nested.join(", ")),
                     ),
                 );
             }
@@ -361,10 +185,16 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
         }
     }
 
+    // Asked before the first write, so a refusal leaves nothing behind.
+    let registry_path = match registry::location() {
+        Ok(path) => path,
+        Err(e) => return (EXIT_FAILURE, format!("error: {e}")),
+    };
+
     let scope_note = if scope.is_empty() {
         String::new()
     } else {
-        format!(", scope {}", scope.join(", "))
+        format!(", scope {}", crate::printable::inline(&scope.join(", ")))
     };
     let scout_dir = repo::scout_dir(&root);
     let root_abs = root.to_string_lossy().into_owned();
@@ -384,41 +214,49 @@ pub fn cmd_init(cwd: &Path, args: &[String]) -> (i32, String) {
                     EXIT_FAILURE,
                     format!(
                         "error: unable to resolve git common dir for {}",
-                        git_root.display()
+                        crate::printable::path(git_root)
                     ),
                 )
             }
         };
-        if let Err(e) = ensure_scout_excluded(&common.join("info")) {
-            return (EXIT_FAILURE, format!("error: {e}"));
+        let info = common.join("info");
+        if let Err(e) = ensure_scout_excluded(&info) {
+            let message = cannot_write(&info.join("exclude"), &e);
+            return (EXIT_FAILURE, format!("error: {message}"));
         }
         if let Err(e) = fs::create_dir_all(&scout_dir) {
-            return (EXIT_FAILURE, format!("error: {e}"));
+            return (
+                EXIT_FAILURE,
+                format!("error: {}", cannot_write(&scout_dir, &e)),
+            );
         }
-        if let Err(e) = register_root(&root_abs, "git", label.as_deref(), &scope) {
+        if let Err(e) = register_root(&registry_path, &root_abs, "git", label.as_deref(), &scope) {
             return (EXIT_FAILURE, format!("error: {e}"));
         }
         return (
             EXIT_OK,
             format!(
                 "devscout initialized at {}{scope_note}",
-                scout_dir.display()
+                crate::printable::path(&scout_dir)
             ),
         );
     }
 
     if let Err(e) = fs::create_dir_all(&scout_dir) {
-        return (EXIT_FAILURE, format!("error: {e}"));
+        return (
+            EXIT_FAILURE,
+            format!("error: {}", cannot_write(&scout_dir, &e)),
+        );
     }
-    if let Err(e) = register_root(&root_abs, "plain", label.as_deref(), &scope) {
+    if let Err(e) = register_root(&registry_path, &root_abs, "plain", label.as_deref(), &scope) {
         return (EXIT_FAILURE, format!("error: {e}"));
     }
     (
         EXIT_OK,
         format!(
             "devscout initialized at {} (non-git root: {}){scope_note}",
-            scout_dir.display(),
-            root.display()
+            crate::printable::path(&scout_dir),
+            crate::printable::path(&root)
         ),
     )
 }
@@ -449,15 +287,13 @@ fn extract_rust_only_flags(args: &[String]) -> (bool, bool, Vec<String>) {
     (no_hooks, no_map, rest)
 }
 
-/// The CLI entry point for `init` (wired from cli.rs, replacing a direct
-/// `cmd_init` call). Runs the core `cmd_init` first; on any core failure
-/// (nonzero code) returns immediately, unchanged, with NOTHING below this point
-/// attempted, so the exit code is nonzero only when the core steps failed. On
-/// success, runs the three extra steps (language census, hook install, first
-/// map) and appends one status line each, always exiting 0: a failure in any of
-/// them is reported on its own line and does not change the exit code or block
-/// the other steps (each step is independent -- a map failure does not skip the
-/// hooks line or vice versa).
+/// The CLI entry point for `init`: the core `cmd_init`, then three extra steps.
+///
+/// A core failure (nonzero code) returns at once, with nothing below attempted.
+/// On success, the language census, the hook install and the first map run and
+/// append one status line each. Each step is independent, so a failure in one
+/// does not skip another. A failed map exits 1, because the index that the
+/// command promises is not there; a census or hooks failure is only reported.
 pub fn cmd_init_full(cwd: &Path, args: &[String]) -> (i32, String) {
     let (no_hooks, no_map, parity_args) = extract_rust_only_flags(args);
     let (code, out) = cmd_init(cwd, &parity_args);
@@ -471,13 +307,10 @@ pub fn cmd_init_full(cwd: &Path, args: &[String]) -> (i32, String) {
     let git_root = repo::find_repo_root(cwd);
     let root = git_root.unwrap_or_else(|| repo::resolve_path(cwd));
 
-    let lines = [
-        out,
-        census::census_line(&root),
-        hooks_line(no_hooks),
-        map_line(&root, no_map),
-    ];
-    (EXIT_OK, lines.join("\n"))
+    let census = census::census_line(&root);
+    let hooks = hooks_line(no_hooks);
+    let (code, map) = map_line(&root, no_map);
+    (code, [out, census, hooks, map].join("\n"))
 }
 
 // ---------------------------------------------------------------------------
@@ -514,7 +347,7 @@ fn hooks_line(no_hooks: bool) -> String {
             format!(
                 "hooks: installed ({}); backup {}",
                 added.join(", "),
-                backup.display()
+                crate::printable::path(&backup)
             )
         }
         Ok(HookOutcome::NeedsManualInsert { reason, snippet }) => {
@@ -525,11 +358,11 @@ fn hooks_line(no_hooks: bool) -> String {
 }
 
 // `$HOME/.claude/settings.json` -- respects the `HOME` env var (the test seam),
-// never hardcodes a path. `Err` only when `repo::home_dir` finds no home, which
+// never hardcodes a path. `Err` only when `repo::user_home` finds no home, which
 // this function treats as a hard error (there is no live-settings hazard here:
 // with no home, there is no path to touch).
 fn settings_path() -> Result<PathBuf, String> {
-    let home = repo::home_dir().ok_or_else(|| "HOME is not set".to_string())?;
+    let home = repo::user_home().ok_or_else(|| "HOME is not set".to_string())?;
     Ok(home.join(layout::AGENT_DIR).join("settings.json"))
 }
 
@@ -554,7 +387,7 @@ fn install_hooks() -> Result<HookOutcome, String> {
 fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
     if !path.exists() {
         return Ok(HookOutcome::NeedsManualInsert {
-            reason: format!("no settings file at {}", path.display()),
+            reason: format!("no settings file at {}", crate::printable::path(&path)),
             snippet: hook_snippet(&bin),
         });
     }
@@ -565,7 +398,10 @@ fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
         Ok(v) => v,
         Err(_) => {
             return Ok(HookOutcome::NeedsManualInsert {
-                reason: format!("settings file at {} is not valid JSON", path.display()),
+                reason: format!(
+                    "settings file at {} is not valid JSON",
+                    crate::printable::path(&path)
+                ),
                 snippet: hook_snippet(&bin),
             })
         }
@@ -575,7 +411,7 @@ fn install_hooks_at(path: PathBuf, bin: String) -> Result<HookOutcome, String> {
         return Ok(HookOutcome::NeedsManualInsert {
             reason: format!(
                 "settings file at {} has an unexpected shape",
-                path.display()
+                crate::printable::path(&path)
             ),
             snippet: hook_snippet(&bin),
         });
@@ -810,16 +646,24 @@ fn write_settings(path: &Path, value: &manifest::Value) -> Result<(), String> {
 // `cmd_map` calls for a plain `devscout map`), run unscoped (matching a bare
 // `devscout map` with no dir args). `MapReport::summary_line()` already reports
 // files/defs/edges/elapsed in one line -- reused as-is rather than re-deriving
-// the same four numbers into a second format.
+// the same four numbers into a second format. A failure keeps the registration
+// and the hooks, so its text says so and names the way to ask for only those.
 // ---------------------------------------------------------------------------
 
-fn map_line(root: &Path, no_map: bool) -> String {
+fn map_line(root: &Path, no_map: bool) -> (i32, String) {
     if no_map {
-        return "map: skipped (--no-map)".to_string();
+        return (EXIT_OK, "map: skipped (--no-map)".to_string());
     }
     match mapcmd::map_repo(root, &[], mapcmd::MapOptions::from_env()) {
-        Ok(report) => format!("map: {}", report.summary_line()),
-        Err(e) => format!("map: error: {e}"),
+        Ok(report) => (EXIT_OK, format!("map: {}", report.text())),
+        Err(e) => (
+            EXIT_FAILURE,
+            format!(
+                "map: error: {e}\nThe repository is registered and the hooks step above is done; \
+                 only the map failed. Correct the cause, then run `devscout map`. To register \
+                 without a map, use `devscout init --no-map`."
+            ),
+        ),
     }
 }
 
@@ -845,6 +689,7 @@ mod atomic_write_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::registry::{new_entry_value, update_entry_value};
     use super::*;
 
     fn temp_dir(prefix: &str) -> crate::test_process::TestPath {

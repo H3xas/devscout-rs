@@ -2,6 +2,8 @@
 // file under this crate's per-file line budget. A pure move: every item here
 // keeps the path it had through `query.rs`'s re-exports.
 
+use crate::graph::Def;
+
 use super::impact::SeedKind;
 use super::index::GraphIndex;
 use super::member::{self, MemberCandidate, MemberSeedResolution};
@@ -77,6 +79,22 @@ fn member_fallback(index: &GraphIndex, arg: &str, not_found_kind: SeedKind) -> S
             },
         },
     }
+}
+
+/// The declaration that `seed` itself names. `None` for a file and for a
+/// member, which `tests` and `impact` answer as something wider.
+pub(crate) fn declaration_named<'g>(index: &GraphIndex<'g>, seed: &str) -> Option<&'g Def> {
+    let resolved = match resolve_symbol(index, seed) {
+        Resolution::NotFound => match member::resolve_member_seed(index, seed) {
+            MemberSeedResolution::NotFound => resolve_local_symbol(index, seed),
+            _ => return None,
+        },
+        found => found,
+    };
+    let Resolution::Resolved(id) = resolved else {
+        return None;
+    };
+    index.by_id.get(&id).map(|at| &index.graph.defs[*at])
 }
 
 /// Resolve an impact-walk seed to a file's defs or a single symbol. The type

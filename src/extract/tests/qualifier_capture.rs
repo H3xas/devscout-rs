@@ -34,7 +34,7 @@ fn deep_member_chain_captures_every_window_qualifier_flattened_at_each_level() {
     let members: Vec<(&str, &str)> = e
         .refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| (r.name.as_str(), r.member.as_deref().unwrap_or("")))
         .collect();
     assert_eq!(

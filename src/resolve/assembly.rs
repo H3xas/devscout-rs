@@ -11,9 +11,8 @@ use super::ladder::{
 };
 use super::levels::{extension_level_winner, namespace_prefixes};
 use super::members::{
-    base_member_declared, base_member_for_ref, declares_here_for_ref, extension_closure_key,
-    inherited_member_declared, member_shape, member_vouched, typed_receiver_base_member,
-    typed_receiver_precise_target,
+    base_member_declared, declares_here_for_ref, extension_closure_key, inherited_member_declared,
+    member_shape, member_vouched, typed_receiver_base_member, typed_receiver_precise_target,
 };
 use super::overload_abstention::abstains;
 use super::private_members::private_member_in_closure;
@@ -153,6 +152,7 @@ pub(crate) fn resolve_graph_with_read(
     // Compiler-fact consumption's own per-run state; see `semantic::apply`.
     let mut semantic_diag = crate::semantic::SemanticDiagnostics::default();
     let mut semantic_sites: HashSet<(String, usize, String)> = HashSet::new();
+    let mut lookup_chains = super::lookup_chain::LookupChains::new(&index, &file_contexts, model);
 
     for (file, frag) in fragments_by_file {
         // Local alias shadows a same-named global one -- see
@@ -202,11 +202,18 @@ pub(crate) fn resolve_graph_with_read(
                 let Narrowed {
                     res: result,
                     narrowed_away: result_narrowed_away,
-                } = narrow_tracked(
-                    resolve_ref(r, usings, ns, &index, &file_contexts),
-                    site_unit,
-                    &admission,
-                );
+                } = if super::own_member_calls::is_unqualified(r) {
+                    Narrowed {
+                        res: Resolution::External,
+                        narrowed_away: false,
+                    }
+                } else {
+                    narrow_tracked(
+                        resolve_ref(r, usings, ns, &index, &file_contexts),
+                        site_unit,
+                        &admission,
+                    )
+                };
                 let mut emitted = false;
                 let mut receiver_field: Option<ReceiverFieldType> = None;
                 // `base.M`: a receiver_base ref's `result` names the
@@ -232,25 +239,23 @@ pub(crate) fn resolve_graph_with_read(
                 // would only silence it. It belongs to the method-return
                 // hop below, which reads the same bit and starts the
                 // lookup at the bases for exactly the same reason.
-                if r.receiver_base && r.receiver_call_owner.is_none() {
-                    if let Resolution::Resolved(start, _) = &result {
-                        if let Some(target) =
-                            base_member_for_ref(&index, &file_contexts, *start, r, file)
-                        {
-                            if !abstains(&index, &file_contexts, target, r, file) {
-                                edges.push(Edge::uses_member(
-                                    file.clone(),
-                                    r.line,
-                                    index.defs[target].id.clone(),
-                                    index.defs[target].file.clone(),
-                                    r.member.clone(),
-                                    None,
-                                ));
-                                provenance::note(&edges, Step::BaseMember);
-                                edges_by_kind.uses_member += 1;
-                            }
-                        }
-                    }
+                //
+                // A name written without a receiver takes the same exit, for
+                // its own fixed lookup order (see `own_member_calls`), which
+                // never reads `result`.
+                if super::own_member_calls::has_fixed_lookup(r) {
+                    let enclosing = match &result {
+                        Resolution::Resolved(start, _) => Some(*start),
+                        _ => None,
+                    };
+                    super::own_member_calls::emit(
+                        &mut lookup_chains,
+                        enclosing,
+                        r,
+                        file,
+                        &mut edges,
+                        &mut edges_by_kind,
+                    );
                     emitted = true;
                 } else if let Resolution::Resolved(idx, via) = &result {
                     let (idx, via) = (*idx, *via);
@@ -287,7 +292,7 @@ pub(crate) fn resolve_graph_with_read(
                                     r.member.clone(),
                                     None,
                                 ));
-                                provenance::note(&edges, Step::QualifierMember);
+                                provenance::note(&edges, Step::QualifierMember, r.at, None);
                                 edges_by_kind.uses_member += 1;
                                 emitted = true;
                             }
@@ -392,7 +397,7 @@ pub(crate) fn resolve_graph_with_read(
                                         r.member.clone(),
                                         None,
                                     ));
-                                    provenance::note(&edges, Step::QualifierType);
+                                    provenance::note(&edges, Step::QualifierType, r.at, None);
                                     edges_by_kind.uses_member += 1;
                                     emitted = true;
                                 }
@@ -674,7 +679,7 @@ pub(crate) fn resolve_graph_with_read(
                                         r.member.clone(),
                                         None,
                                     ));
-                                    provenance::note(&edges, Step::TypedReceiver);
+                                    provenance::note(&edges, Step::TypedReceiver, r.at, None);
                                     edges_by_kind.uses_member += 1;
                                     // Tier (e) RECORDS its claim: the extension
                                     // tier below reads `emitted`, and that is
@@ -764,7 +769,7 @@ pub(crate) fn resolve_graph_with_read(
                             r.member.clone(),
                             None,
                         ));
-                        provenance::note(&edges, Step::PropertyHop);
+                        provenance::note(&edges, Step::PropertyHop, r.at, None);
                         edges_by_kind.uses_member += 1;
                         emitted = true;
                     }
@@ -967,7 +972,7 @@ pub(crate) fn resolve_graph_with_read(
                                 r.member.clone(),
                                 Some(HeuristicTier::Ext),
                             ));
-                            provenance::note(&edges, Step::Extension);
+                            provenance::note(&edges, Step::Extension, r.at, None);
                             heuristic_edge_count += 1;
                             heuristic_by_tier.ext += 1;
                             emitted = true;
@@ -1163,7 +1168,7 @@ pub(crate) fn resolve_graph_with_read(
                                 r.member.clone(),
                                 Some(HeuristicTier::Guess),
                             ));
-                            provenance::note(&edges, Step::Scored);
+                            provenance::note(&edges, Step::Scored, r.at, None);
                             heuristic_edge_count += 1;
                             heuristic_by_tier.guess += 1;
                         }

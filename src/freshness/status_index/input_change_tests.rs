@@ -39,19 +39,28 @@ fn filter(tree: &Tree) {
     );
 }
 
+/// Attributes that no configuration names yet, and the text of a configuration
+/// file that names them.
+fn late_attributes(tree: &Tree) -> String {
+    let path = tree.root.join(".git/late.attributes");
+    fs::write(&path, "* text\n").unwrap();
+    touch_ago(
+        &tree.root,
+        &["f.txt", "sub/g.txt", ".gitattributes", ".git/config"],
+        40,
+    );
+    format!("[core]\nattributesFile = {}\n", path.display())
+}
+
 #[test]
 fn attribute_inputs_ac_4_include_target_appears() {
     crate::test_process::run_test(None, || {
         let tree = Tree::new("include");
-        filter(&tree);
+        let late = late_attributes(&tree);
         git(&tree.root, &["config", "include.path", "missing.cfg"]);
         settle(&tree.root);
         tree.warm();
-        write(
-            &tree.root,
-            ".git/missing.cfg",
-            "[filter \"up\"]\nclean = tr a-z A-Z\n",
-        );
+        write(&tree.root, ".git/missing.cfg", &late);
         let answer = tree.agrees(&[], Some(Source::Captured));
         assert!(answer.paths.contains("sub/g.txt"));
     })
@@ -80,12 +89,8 @@ fn attribute_inputs_ac_4_link_target_changes() {
 fn attribute_inputs_ac_4_branch_change_with_onbranch_include() {
     crate::test_process::run_test(None, || {
         let tree = Tree::new("branch");
-        filter(&tree);
-        write(
-            &tree.root,
-            ".git/branch.cfg",
-            "[filter \"up\"]\nclean = tr a-z A-Z\n",
-        );
+        let late = late_attributes(&tree);
+        write(&tree.root, ".git/branch.cfg", &late);
         git(
             &tree.root,
             &["config", "includeIf.onbranch:other.path", "branch.cfg"],

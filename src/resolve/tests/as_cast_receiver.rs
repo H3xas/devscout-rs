@@ -37,6 +37,7 @@ fn as_cast_receiver_ac_2_an_as_typed_local_binds_its_declared_type() {
             ("App.Cast.Buffer".to_string(), read),
             ("App.Cast.Buffer".to_string(), conditional),
             ("App.Cast.Source".to_string(), peek),
+            ("App.Consumers.Cast".to_string(), line_of(src, "source as Buffer")),
         ],
         "an `as` initializer types the local exactly as the cast does: Read binds Buffer, Peek binds the base that declares it"
     );
@@ -71,6 +72,19 @@ fn as_cast_receiver_ac_3_a_bang_receiver_binds_the_type_of_its_base_access() {
                 ("App.Cast.Buffer".to_string(), declared),
                 ("App.Cast.Buffer".to_string(), inferred),
                 ("App.Cast.Source".to_string(), field),
+                ("App.Consumers.Cast".to_string(), field),
+                (
+                    "App.Consumers.Cast".to_string(),
+                    line_of(src, "(Buffer)source")
+                ),
+                (
+                    "App.Consumers.Cast".to_string(),
+                    line_of(src, "Buffer declared = source")
+                ),
+                (
+                    "App.Consumers.Cast".to_string(),
+                    line_of(src, "var inferred = source")
+                ),
             ],
             "the `!` suffix changes no binding: each site binds the type its receiver already had"
         );

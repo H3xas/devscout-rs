@@ -73,6 +73,12 @@ declaring type answers as that member; `impact` and `tests` answer as the member
 (they have no member-shaped answer of their own), while `refs` and `read` answer with the member's
 own inbound references.
 
+A nested C# type is indexed as `App.Outer+Nested`. A seed can spell it with dots: `Outer.Nested`,
+`Nested.Member`, `Outer.Nested.Member` or the full name. This reading is the last one, so a seed that
+also names something else keeps that answer, and several matching nested types are listed. When
+one `Order` has a property `Status` and an `Order` of another namespace holds a nested type
+`Status`, the seed `Order.Status` answers as the property; `Depot.Order.Status` names the type.
+
 A member seed carried by more than one type lists one row per **candidate** — its declaring type,
 file, and line — rather than guessing between them or printing a bare list of types. Pass
 `--pick N` (one-based) to select the nth row from that list; an out-of-range `N` is a usage error
@@ -103,7 +109,9 @@ top-level **outcome**: `hit`, `zero-hit`, `ambiguous`, or `fallback-advised` (no
 carries the seed at all, and the zero-hit note on stderr advises a text-search fallback instead).
 `zero-hit` means the seed resolved and the answer is empty: `impact`'s empty blast radius, or a
 `refs`/`read` member declared by exactly one type with nothing referencing it; `tests` with no rows
-still answers `hit`. Every hit row also carries a `why` naming the rule or tier that produced it.
+still answers `hit`, and so does `refs` or `read` on a C# type or a Rust item. An answer without a
+row names the uses that the index does not record, because zero rows never prove that a symbol is
+unused ([`indexCoverage`](reference/json-output.md#indexcoverage)). Every hit row also carries a `why` naming the rule or tier that produced it.
 See [JSON output](reference/json-output.md) for the full contract, the `why` vocabulary, and a
 worked example per verb.
 
@@ -121,10 +129,19 @@ query from any other linked worktree reports `unknown` with reason `other-worktr
 worktree maps. Within the owning worktree, an index is `fresh` only when the bytes it recorded --
 dirty files included, compared by digest -- still match the working tree, and the two artifacts it
 certified are the ones still on disk. Anything else is `stale`, or `unknown` with a reason a script
-can branch on; the same verdict reaches stderr as a line and `--json` as the `freshness` object, from
-one validation per invocation. Validation is capped (5,000 `git status` entries, 2,048 candidate
-paths, 16 MiB of candidate bytes), and a tree past a cap answers `unknown` with reason
-`validation-budget` rather than a verdict it could not earn.
+can branch on; the same verdict reaches stderr as a line and `--json` as the `freshness` object,
+from one validation per invocation. A later line of a `batch` compares the files that it shows, and
+repeats the validation when one of them differs from it. Validation is capped (5,000 `git status`
+entries, 2,048 candidate paths, 16 MiB of candidate bytes), and a tree past a cap answers `unknown`
+with reason `validation-budget` rather than a verdict it could not earn.
+
+An answer from a stale index still helps. A row whose file changed since the map keeps its recorded
+line and shows `(file changed since map)` in place of the source text, because that line can hold
+anything now. A `def:` line, a candidate of an ambiguous name and a file row of `find` keep their
+text and get the same mark. A call that you removed stays in the answer until the next `map`. The
+mark compares the file with the content that `map` recorded, so it also works in a folder without
+Git. `read` shows the body of a changed file only when the recorded first line still holds the
+declared name. This is a check of the text, so a comment with the name on that line counts too.
 
 There is no watch mode: `map` is fast and incremental, but you run it; nothing watches the
 filesystem for you.
@@ -133,10 +150,17 @@ filesystem for you.
 remembers what a session has already read (see [Agent hooks](guides/agent-hooks.md)), and the
 `freshness` key of a `--json` answer (see [JSON output](reference/json-output.md#freshness)).
 
-## Find ranking
+## Ranking
 
 `find` ranks matching files by tokens matched, then by their precise inbound-reference count.
 References originating in the same file are excluded from a file's inbound count.
+
+`impact` uses another rule. It runs a personalized PageRank from the seed over the files that its
+walk reached, where each link goes from a file to a file that depends on it. A use inside one file
+makes no link, so it adds nothing to the score of that file. Rows that only a heuristic edge reaches
+come last. The other rows are ordered by score, then by hop, then by file name. The score changes
+the order only, never which files are reached. A longer list is cut at the row limit after the
+sort, so another order can show other files.
 
 ## Lanes
 

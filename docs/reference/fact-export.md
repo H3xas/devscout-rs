@@ -206,7 +206,7 @@ devscout export: refused (<reason>): <detail>; run `devscout map`, then export a
 | `legacy-index` | An uncertifiable record, a missing digest table, or a pre-existing graph/manifest certification mismatch |
 | `artifact-missing` | A private artifact the export reads is absent |
 | `artifact-unreadable` | A private artifact, including the digest table, is present but cannot be read or parsed |
-| `unknown-generation` | An unsupported artifact format/version, or a readable digest table already belonging to another publication generation |
+| `unknown-generation` | An unsupported artifact format/version, a readable digest table already belonging to another publication generation, or a fragment cache that belongs to another graph |
 | `unsupported-path-encoding` | Indexed source coverage contains a non-UTF-8 native path; choose a UTF-8-only scope or rename the source, then remap |
 | `index-changed` | A running/interrupted `map`, or a record/generation or artifact transition observed during export (including a digest table changing during its strict read) |
 

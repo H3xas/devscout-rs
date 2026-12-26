@@ -22,6 +22,9 @@ described in [`tools/scout-semantic/README.md`](../../tools/scout-semantic/READM
 - `status` is read-only and reports `coverage: syntax-only` when no artifact has ever been
   admitted, or the admitted artifact's own coverage state otherwise.
 
+`compiler-facts run` starts the repository's own build, which can execute any code that the build
+names. Use it only on a repository you trust. The other commands build nothing.
+
 The flags each sub-command takes are listed in the [CLI reference](../reference/cli.md#compiler-facts).
 
 ## The coverage line

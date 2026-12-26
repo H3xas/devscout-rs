@@ -129,6 +129,7 @@ fn every_rust_fact_key_serializes_in_order_and_reads_only_as_rs() {
                 scope: "inner".into(),
                 self_type: "crate::Lamp".into(),
                 items: vec!["Lamp::glow".into()],
+                impl_trait: Some("Shine".into()),
             }],
             uses: vec![extract::RsUse {
                 scope: "tests".into(),
@@ -153,6 +154,7 @@ fn every_rust_fact_key_serializes_in_order_and_reads_only_as_rs() {
                 mac: true,
                 at: None,
                 ats: Vec::new(),
+                method: true,
             }],
             opaque_scopes: vec!["inner".into()],
             mod_paths: vec![
@@ -172,10 +174,10 @@ fn every_rust_fact_key_serializes_in_order_and_reads_only_as_rs() {
             concat!(
                 r#"{"rs":1,"items":[{"name":"glow","kind":"fn","path":"Lamp::glow","line":2,"nameLine":2,"endLine":2}],"#,
                 r#""modFiles":["shelf"],"ctors":["Lamp"],"tests":["tests::lit"],"#,
-                r#""impls":[{"scope":"inner","selfType":"crate::Lamp","items":["Lamp::glow"]}],"#,
+                r#""impls":[{"scope":"inner","selfType":"crate::Lamp","items":["Lamp::glow"],"implTrait":"Shine"}],"#,
                 r#""uses":[{"scope":"tests","block":0,"path":"super::shelf::dust","name":"dust","line":9}],"#,
                 r#""blocks":[{},{"parent":0}],"#,
-                r#""sites":[{"role":"call","path":"Self::glow","line":5,"lines":[4,5],"scope":"inner","block":1,"selfImpl":0,"selfTrait":"Shine","mac":true}],"opaqueScopes":["inner"],"#,
+                r#""sites":[{"role":"call","path":"Self::glow","line":5,"lines":[4,5],"scope":"inner","block":1,"selfImpl":0,"selfTrait":"Shine","mac":true,"method":true}],"opaqueScopes":["inner"],"#,
                 r#""modPaths":[{"item":"shelf","path":"real.rs"},{"item":"inner::gen"}]}"#
             )
         );

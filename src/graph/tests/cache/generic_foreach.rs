@@ -134,10 +134,10 @@ fn generic_foreach_ac_5_a_prior_generation_fragment_is_re_extracted() {
             .unwrap()
             .join("fragments-index-v48.json")
             .exists());
-        assert!(graph_dir(&dir).unwrap().join("fragments-v65.json").exists());
+        assert!(graph_dir(&dir).unwrap().join("fragments-v66.json").exists());
         assert!(graph_dir(&dir)
             .unwrap()
-            .join("fragments-index-v65.json")
+            .join("fragments-index-v66.json")
             .exists());
 
         // A later warm run reuses the corrected pair and keeps the result.
@@ -161,7 +161,7 @@ fn generic_foreach_ac_5_the_current_generation_reuses_the_same_payload() {
         // modelling a pre-fix entry.
         let reused = temp_dir("generic-foreach-current-generation-cache");
         fs::create_dir_all(graph_dir(&reused).unwrap()).unwrap();
-        plant_cache_pair(&reused, &stale, index, "-v65");
+        plant_cache_pair(&reused, &stale, index, "-v66");
         let g = rebuilt(&reused);
         assert_eq!(
             targets(&g, "Use"),

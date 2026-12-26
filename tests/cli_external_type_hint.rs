@@ -325,8 +325,8 @@ fn external_type_hint_ac4_incompatible_old_fragments_reextract_then_stay_warm() 
             Fixture::new("class Holder { Absent field; void Use<T>() { var a = typeof(T); } }");
         let graph_path = devscout_rs::graph::graph_json_path(&fx.root).unwrap();
         let dir = graph_path.parent().unwrap();
-        let cache_path = dir.join("fragments-v65.json");
-        let index_path = dir.join("fragments-index-v65.json");
+        let cache_path = dir.join("fragments-v66.json");
+        let index_path = dir.join("fragments-index-v66.json");
         let old_mtime = fs::metadata(fx.root.join("Use.cs"))
             .unwrap()
             .modified()

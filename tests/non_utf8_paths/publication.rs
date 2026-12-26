@@ -60,17 +60,17 @@ fn non_utf8_paths_ac_5_old_and_mixed_generations_rebuild_registered_scopes() {
                 Value::from("future-version"),
             ),
             (
-                ".git/scout/index/graph/fragments-v65.json",
+                ".git/scout/index/graph/fragments-v66.json",
                 "build_identity",
                 Value::from("0".repeat(64)),
             ),
             (
-                ".git/scout/index/graph/fragments-index-v65.json",
+                ".git/scout/index/graph/fragments-index-v66.json",
                 "payload",
                 Value::from(0),
             ),
             (
-                ".git/scout/index/graph/fragments-v65.json",
+                ".git/scout/index/graph/fragments-v66.json",
                 "owner",
                 Value::from("another-worktree"),
             ),

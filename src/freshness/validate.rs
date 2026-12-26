@@ -30,7 +30,7 @@ use super::record::{
 };
 use super::relevance;
 use super::status::{git_status_paths, scope_pathspecs, StatusError, STATUS_ENTRY_CAP};
-use super::{index_changed_line, FreshnessState, UnknownReason};
+use super::{index_changed_line, nested_repository_line, FreshnessState, UnknownReason};
 use super::{other_worktree_line, repo_id, stale_line, uncertifiable_line, validation_budget_line};
 
 /// The most candidate paths one validation will hash.
@@ -57,6 +57,8 @@ pub struct Begin {
     // The worktree the query was asked from, by its Git administrative
     // directory. `None` when the invocation directory has no `.git` ancestor.
     asking: Option<String>,
+    // The repository the query was asked from, when `root` only surrounds it.
+    nested: Option<PathBuf>,
     snapshot: RecordState,
     record_identity: Option<ArtifactIdentity>,
     graph_identity: Option<ArtifactIdentity>,
@@ -67,7 +69,9 @@ pub struct Begin {
 /// Snapshots the record and resolves the asking worktree. Does no Git work.
 #[must_use]
 pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
-    let asking = crate::repo::find_repo_root(invocation_dir).and_then(|r| record::owner_of(&r));
+    let repository = crate::repo::find_repo_root(invocation_dir);
+    let asking = repository.as_deref().and_then(record::owner_of);
+    let nested = repository.filter(|r| r != root && r.starts_with(root));
     let record_identity = record::record_path(root)
         .ok()
         .and_then(|p| ArtifactIdentity::of(&p));
@@ -85,6 +89,7 @@ pub fn begin(root: &Path, invocation_dir: &Path) -> Begin {
     Begin {
         root: root.to_path_buf(),
         asking,
+        nested,
         snapshot,
         record_identity,
         graph_identity,
@@ -116,17 +121,32 @@ impl Begin {
     /// Runs the validation, once per invocation.
     #[must_use]
     pub fn finish(&self) -> Validation {
-        self.finish_with_graph(|| crate::graph::read_graph_observed(&self.root).1)
+        self.finish_with(
+            || crate::graph::read_graph_observed(&self.root).1,
+            || {
+                let manifest = crate::manifest::read_manifest(&self.root).ok().flatten();
+                manifest.is_some_and(|value| crate::manifest::has_current_paths(&value))
+            },
+            &mut BTreeSet::new(),
+        )
     }
 
-    pub(crate) fn finish_with_graph(&self, graph: impl FnOnce() -> GraphEvidence) -> Validation {
+    /// [`Begin::finish`] over the graph and the manifest that the call has
+    /// already read. `manifest_current` says whether that manifest is usable.
+    /// `changed` receives the files that a stale verdict counts.
+    pub(crate) fn finish_with(
+        &self,
+        graph: impl FnOnce() -> GraphEvidence,
+        manifest_current: impl FnOnce() -> bool,
+        changed: &mut BTreeSet<String>,
+    ) -> Validation {
         let id = repo_id(&self.root);
         let published = match self.certifiable_record(&id) {
             Ok(record) => record,
             Err(validation) => return validation,
         };
 
-        let result = self.validate_published(&published, &id, graph);
+        let result = self.validate_published(&published, &id, graph, manifest_current, changed);
         if self.observed_change() {
             return unknown(UnknownReason::IndexChanged, Some(index_changed_line(&id)));
         }
@@ -156,6 +176,8 @@ impl Begin {
         published: &Record,
         id: &str,
         graph: impl FnOnce() -> GraphEvidence,
+        manifest_current: impl FnOnce() -> bool,
+        changed: &mut BTreeSet<String>,
     ) -> Validation {
         let root = self.root.as_path();
         if self.graph_identity != published.artifacts.graph
@@ -192,21 +214,15 @@ impl Begin {
         {
             return unknown(UnknownReason::IndexChanged, Some(index_changed_line(id)));
         }
-        if !graph.admitted
-            || graph.identity.is_none()
-            || !crate::manifest::read_manifest(root)
-                .ok()
-                .flatten()
-                .as_ref()
-                .is_some_and(crate::manifest::has_current_paths)
-        {
+        if !graph.admitted || graph.identity.is_none() || !manifest_current() {
             return unknown(UnknownReason::NoIndexState, Some(uncertifiable_line(id)));
         }
 
-        let changed_files = match changed_candidates(root, published, &candidates, &digests) {
-            Ok(count) => count,
+        match changed_candidates(root, published, &candidates, &digests) {
+            Ok(files) => *changed = files,
             Err(validation) => return validation,
-        };
+        }
+        let changed_files = changed.len();
 
         let indexed_head = published.indexed_head.clone().unwrap_or_default();
         if published.indexed_head.as_deref() == Some(head.as_str()) && changed_files == 0 {
@@ -251,14 +267,14 @@ impl Begin {
         // The asking worktree, this root's own worktree and the record's owner
         // must all be the same worktree: any other answer here would certify
         // bytes this worktree never indexed.
-        let root_owner = record::owner_of(root);
-        if root_owner.as_deref() != Some(published.owner.as_str())
-            || self.asking.as_deref() != Some(published.owner.as_str())
-        {
-            return Err(unknown(
-                UnknownReason::OtherWorktree,
-                Some(other_worktree_line(id)),
-            ));
+        let owner = Some(published.owner.as_str());
+        let root_owns = record::owner_of(root).as_deref() == owner;
+        if !root_owns || self.asking.as_deref() != owner {
+            let line = match &self.nested {
+                Some(nested) if root_owns => nested_repository_line(root, nested),
+                _ => other_worktree_line(id),
+            };
+            return Err(unknown(UnknownReason::OtherWorktree, Some(line)));
         }
         Ok(published)
     }
@@ -326,14 +342,14 @@ impl Begin {
     }
 }
 
-// How many candidates differ from the bytes the record certifies, inside the
+// The candidates that differ from the bytes the record certifies, inside the
 // byte cap.
 fn changed_candidates(
     root: &Path,
     published: &Record,
     candidates: &BTreeSet<String>,
     digests: &DigestTable,
-) -> Result<usize, Validation> {
+) -> Result<BTreeSet<String>, Validation> {
     let mut estimated_bytes: u64 = 0;
     for candidate in candidates {
         if recorded_digest(published, digests, candidate)
@@ -371,9 +387,10 @@ fn changed_candidates(
     }
 
     Ok(reads
-        .iter()
+        .into_iter()
         .filter(|read| differs(recorded_digest(published, digests, &read.path), read))
-        .count())
+        .map(|read| read.path)
+        .collect())
 }
 
 // Whether a candidate's bytes now differ from what the record holds for it.
@@ -465,7 +482,7 @@ fn read_candidate(root: &Path, rel: &str, missing: bool) -> CandidateRead {
         };
     };
     let regular = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
-    match fs::read(&path) {
+    match crate::repo_path::read_regular(&path) {
         Ok(bytes) => CandidateRead {
             path: rel.to_string(),
             bytes: Some(bytes.len() as u64),

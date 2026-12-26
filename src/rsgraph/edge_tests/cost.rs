@@ -30,6 +30,7 @@ fn tables_for_names(topology: &str, size: usize, outcome: &str, names: &[&str], 
         resolved: Vec::new(),
         assoc: HashMap::new(),
         impl_self: HashMap::new(),
+        impl_trait: HashMap::new(),
         opaque_modules: vec![false; size + 2],
         glob_cache: RefCell::new(HashMap::new()),
     };

@@ -2,7 +2,7 @@
 `refs.jsonl` (the output of `tools/scout-semantic`).
 
 Rule (fixed before any grid cell is graded):
-- A record counts only when `ambiguous` is false and `external` is false.
+- A record counts only when `ambiguous` is false, `external` is false and `shape` is not `name`.
 - references core: the files, other than the task type's declaring file(s), holding a counted
   record whose `target` equals the task type id. Declaring files are the registered ones plus
   every `targetFile` those records name.
@@ -10,7 +10,8 @@ Rule (fixed before any grid cell is graded):
   the seed; hop 2: the same relation applied to the hop-1 files, minus the seed and hop 1.
   The graded set is hop 1 plus hop 2, because the task asks `--hops 2`.
 
-`refs.jsonl` holds member-access sites only; a type named only as a type (a field type, a base
+The truth sets hold member accesses and calls. `name` records, the bare reads of fields and
+properties, came later and stay out, so a set does not depend on the age of the file. A type named only as a type (a field type, a base
 list, a generic argument) has no record. The oracle set is therefore a member-use set, graded
 beside the text set rather than replacing it. Any empty set, or a type id no record carries,
 is a refusal: a vacuous truth set would grade every arm correct.
@@ -26,7 +27,8 @@ class OracleError(ValueError):
 
 def counted(records):
     for r in records:
-        if r.get("ambiguous") is False and r.get("external") is False:
+        if (r.get("ambiguous") is False and r.get("external") is False
+                and r.get("shape") != "name"):
             yield r
 
 

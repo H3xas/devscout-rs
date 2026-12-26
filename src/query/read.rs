@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::index::GraphIndex;
 use super::member::MemberCandidate;
-use super::refs::{build_refs_model_inner, RefsModel, RefsResult};
+use super::refs::{build_refs_model_inner, line_has_token, RefsModel, RefsResult};
 use super::refs_tables::{DEFAULT_CAP, INBOUND_CAP, OUTBOUND_CAP};
 use super::source::LineCache;
 
@@ -26,8 +26,12 @@ pub struct ReadSpan {
     pub start_line: usize,
     /// The end line value.
     pub end_line: usize,
-    /// The source value.
+    /// The source value. Empty for a stale span whose recorded first line no
+    /// longer holds the declared name.
     pub source: String,
+    /// Whether the file changed since the map, so the lines are the recorded
+    /// ones.
+    pub stale: bool,
 }
 
 /// The resolved `read` result for one symbol: everything `refs` answers,
@@ -62,16 +66,29 @@ pub enum ReadResult {
 
 // Slices the mapped span out of the current file text. Fails closed: an
 // unreadable file or a span past EOF degrades to "no span", which the
-// renderer shows as a start-line-only answer, never as invented text.
+// renderer shows as a start-line-only answer, never as invented text. A file
+// that changed since the map quotes its lines only while the first one still
+// declares `name`; otherwise the span states the recorded lines alone.
 fn read_span(
     root: &Path,
     model: &RefsModel,
+    name: &str,
     end_line: usize,
     cache: &mut LineCache,
 ) -> Option<ReadSpan> {
     let site = model.sites.first()?;
     if end_line < site.line {
         return None;
+    }
+    let stale = cache.changed(root, &site.file);
+    if stale && !line_has_token(cache.line(root, &site.file, site.line), name) {
+        return Some(ReadSpan {
+            file: site.file.clone(),
+            start_line: site.line,
+            end_line,
+            source: String::new(),
+            stale,
+        });
     }
     let lines = cache.lines(root, &site.file)?;
     if site.line < 1 || site.line > lines.len() {
@@ -90,6 +107,7 @@ fn read_span(
         start_line: site.line,
         end_line: end,
         source,
+        stale,
     })
 }
 
@@ -98,7 +116,15 @@ fn read_span(
 /// wholesale (`out` stays off -- the verb answers "what declares this and
 /// what points at it"), plus the one new fact: the declaration span.
 pub fn build_read_model(index: &GraphIndex, query: &str) -> ReadResult {
-    let mut cache = LineCache::new();
+    build_read_model_in(index, query, &mut LineCache::for_index(index))
+}
+
+/// [`build_read_model`] with the file cache of the answer that it belongs to.
+pub(crate) fn build_read_model_in(
+    index: &GraphIndex,
+    query: &str,
+    cache: &mut LineCache,
+) -> ReadResult {
     let refs = build_refs_model_inner(
         index,
         query,
@@ -108,9 +134,9 @@ pub fn build_read_model(index: &GraphIndex, query: &str) -> ReadResult {
         OUTBOUND_CAP,
         false,
         true,
-        &mut cache,
+        cache,
     );
-    read_result_from_refs(index, refs, &mut cache)
+    read_result_from_refs(index, refs, cache)
 }
 
 /// The `read` answer for an ALREADY RESOLVED `refs` result: every
@@ -127,12 +153,10 @@ pub(super) fn read_result_from_refs(
 ) -> ReadResult {
     match refs {
         RefsResult::Resolved(m) => {
-            let end_line = index.def(&m.id).map(|d| d.end_line).unwrap_or(0);
-            let span = if end_line > 0 {
-                read_span(&index.root, &m, end_line, cache)
-            } else {
-                None
-            };
+            let span = index
+                .def(&m.id)
+                .filter(|d| d.end_line > 0)
+                .and_then(|d| read_span(&index.root, &m, &d.name, d.end_line, cache));
             ReadResult::Resolved(Box::new(ReadModel { refs: m, span }))
         }
         RefsResult::Members(models) => ReadResult::Members(models),

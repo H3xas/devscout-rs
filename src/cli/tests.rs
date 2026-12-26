@@ -23,8 +23,10 @@ mod batch;
 mod coverage;
 mod find;
 mod impact;
+mod printable;
 mod read;
 mod refs;
+mod source_reads;
 
 // `--json` key ORDER, which a parsed-object comparison cannot see (object key
 // order is not observable there). These pin three placements: a refs row's
@@ -51,6 +53,7 @@ fn json_refs_model(rows: Vec<query::InboundRow>, out: bool) -> query::RefsModel 
         sites: vec![query::DefSite {
             file: "src/Widget.cs".to_string(),
             line: 3,
+            stale: false,
         }],
         inbound: query::InboundTables {
             inherits: empty_in(),

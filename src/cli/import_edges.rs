@@ -57,14 +57,20 @@ pub(crate) fn cmd_import_edges(cwd: &Path, args: &[String]) -> (i32, String) {
     };
 
     let abs = crate::repo::resolve_from(cwd, Path::new(path));
+    let shown = crate::printable::inline(path);
     let bytes = match fs::read(&abs) {
         Ok(b) => b,
-        Err(e) => return (EXIT_FAILURE, format!("error: cannot read \"{path}\": {e}")),
+        Err(e) => return (EXIT_FAILURE, format!("error: cannot read \"{shown}\": {e}")),
     };
 
     let parsed = match graph::parse_imported_edges(&bytes, repo_id) {
         Ok(p) => p,
-        Err(msg) => return (EXIT_FAILURE, format!("error: {msg}")),
+        Err(msg) => {
+            return (
+                EXIT_FAILURE,
+                format!("error: {}", crate::printable::inline(&msg)),
+            )
+        }
     };
 
     let count = parsed.edges.len();
@@ -78,6 +84,9 @@ pub(crate) fn cmd_import_edges(cwd: &Path, args: &[String]) -> (i32, String) {
     let suffix = if count == 1 { "" } else { "s" };
     (
         EXIT_OK,
-        format!("imported {count} edge{suffix} from \"{path}\" for repo \"{repo_id}\""),
+        format!(
+            "imported {count} edge{suffix} from \"{shown}\" for repo \"{}\"",
+            crate::printable::inline(repo_id)
+        ),
     )
 }

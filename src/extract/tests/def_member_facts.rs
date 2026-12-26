@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn member_facts(e: &Extraction) -> Vec<(&str, Option<&str>)> {
     e.refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.member.as_deref().unwrap_or(""),

@@ -167,6 +167,7 @@ const WEIGH_TEXT: &str = "Nautical.Crew.Anchor.Weigh  (member)  0 inbound (showi
                           \x20 inherits (0):\n\
                           \x20 uses-type (0):\n\
                           \x20 uses-member (0):\n\
+                          index coverage: not indexed: a write without a receiver, an event or a delegate call without a receiver, a method passed as a value without a receiver, a bare constant in an attribute or in a pattern other than a relational one, a bare name as the source or a key of a `join`, a member named in a property pattern, a bare name in `nameof`, a use without a receiver in or after a member that the parser could not read in full, a use without a receiver whose owner is not certain, a use through `using static`, a call on a new object, a call on a cast, a call on a `dynamic` value; an empty answer does not mean that the symbol is unused\n\
                           next: devscout tests Nautical.Crew.Anchor.Weigh | devscout impact Anchor.cs\n";
 
 #[test]
@@ -214,9 +215,8 @@ fn refs_and_read_answer_the_same_seed_with_a_resolved_member_and_an_empty_inboun
             );
             assert!(out.contains(r#","outcome":"zero-hit","#), "{verb}: {out}");
             assert!(
-                out.trim_end()
-                    .ends_with(r#","freshness":{"state":"fresh"}}"#),
-                "{verb}: freshness is the true last key now: {out}"
+                out.contains(r#","freshness":{"state":"fresh"},"indexCoverage":{"#),
+                "{verb}: only the note on unrecorded uses follows freshness: {out}"
             );
             assert_eq!(stderr_of(&json), "", "{verb}");
         }

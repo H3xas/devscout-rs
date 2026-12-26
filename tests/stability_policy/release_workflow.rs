@@ -10,6 +10,7 @@ const CRATES_AUTH: &str =
     "rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18";
 const ATTEST: &str = "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8";
 const TOKEN: &str = "${{ secrets.GITHUB_TOKEN }}";
+const CI_WAIVER: &str = "${{ vars.RELEASE_CI_WAIVER }}";
 const TAG_PUSH: &str = "github.event_name == 'push'";
 const MANUAL_PUBLISH: &str = "github.event_name == 'workflow_dispatch' && inputs.publish";
 const NOTES_PATH: &str = "${{ needs.release-preflight.outputs.notes_path }}";
@@ -54,10 +55,29 @@ fn require_success(node: &Node, condition: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-fn require_preflight(job_id: &str, job: &Node) -> Result<(), String> {
+fn require_gates(job_id: &str, job: &Node) -> Result<(), String> {
     expect(job, "needs", PREFLIGHT)?;
     let condition = matches!(job_id, "build-release" | "sbom").then_some(TAG_PUSH);
-    require_success(job, condition)
+    require_success(job, condition)?;
+    require_passed_ci(job)
+}
+
+/// The job itself reads the CI result before it does anything else, because a
+/// second attempt of a job does not run the jobs that it needs again.
+fn require_passed_ci(job: &Node) -> Result<(), String> {
+    expect(job.field("permissions")?, "actions", "read")?;
+    let [checkout, check, ..] = job.field("steps")?.sequence()? else {
+        return Err(job.error("expected checkout and the CI result check first"));
+    };
+    checkout.keys(&["uses"])?;
+    expect(checkout, "uses", CHECKOUT)?;
+    check.keys(&["name", "shell", "env", "run"])?;
+    expect(check, "run", templates::CI_CHECK)?;
+    expect(check, "shell", "bash")?;
+    let env = check.field("env")?;
+    env.keys(&["GITHUB_TOKEN", "RELEASE_CI_WAIVER"])?;
+    expect(env, "GITHUB_TOKEN", TOKEN)?;
+    expect(env, "RELEASE_CI_WAIVER", CI_WAIVER)
 }
 
 fn preflight(job: &Node) -> Result<(), String> {
@@ -280,7 +300,7 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
         ])?;
         let release_job = matches!(job_id.as_str(), "build-release" | "sbom" | "crates-io");
         if release_job {
-            require_preflight(job_id, job)?;
+            require_gates(job_id, job)?;
         }
         if let Some(env) = job.map()?.get("env") {
             environment(env, &[("CARGO_TERM_COLOR", "always")])?;
@@ -328,7 +348,7 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                     ));
                 }
                 if name == ATTEST || name == CRATES_AUTH {
-                    require_preflight(job_id, job).map_err(context)?;
+                    require_gates(job_id, job).map_err(context)?;
                 }
                 if release_job || name == ATTEST {
                     require_success(step, (name == CRATES_AUTH).then_some(MANUAL_PUBLISH))
@@ -349,8 +369,12 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                 return Err(context(run.error("control character in run")));
             }
             let script_text = script.trim();
+            if script_text == templates::CI_CHECK {
+                require_gates(job_id, job).map_err(context)?;
+                continue;
+            }
             if script_text == templates::NOTES_SYNC {
-                require_preflight(job_id, job).map_err(context)?;
+                require_gates(job_id, job).map_err(context)?;
                 require_success(step, None).map_err(context)?;
                 expect(step, "shell", "bash").map_err(context)?;
                 let env = step.field("env")?;
@@ -414,7 +438,7 @@ pub(super) fn extract(source: &str) -> Result<Inventory, String> {
                     run.error("upload requires explicit bash for this runner"),
                 ));
             }
-            require_preflight(job_id, job).map_err(context)?;
+            require_gates(job_id, job).map_err(context)?;
             require_success(step, None).map_err(context)?;
             if !synced {
                 return Err(context(

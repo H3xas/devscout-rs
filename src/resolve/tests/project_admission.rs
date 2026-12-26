@@ -470,7 +470,7 @@ fn stage6_narrowing_settles_the_receiver_probe_so_a_field_hop_lands_on_a_precise
         let g = resolve_graph_with_model(&root, &files, &[], Some(&model), None);
         assert_eq!(
             member_edges_from(&g, "src/App/Runner.cs"),
-            vec![("Fixture.Alpha.Config", 8)],
+            vec![("Fixture.Alpha.Config", 8), ("Fixture.App.Runner", 8)],
             "one reachable receiver type is one receiver type, and the field hop is precise again"
         );
         assert_eq!(

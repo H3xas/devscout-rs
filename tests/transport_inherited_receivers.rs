@@ -315,8 +315,8 @@ fn split_class_bases_ac_6_a_prior_generation_does_not_keep_a_split_base_fact() {
     crate::test_process::run_test(None, || {
         let fixture = Fixture::build_from(&source(), "transport-split-bases-cold");
         let graph = fixture.state_dir().join("graph");
-        let current = graph.join("fragments-v65.json");
-        let current_index = graph.join("fragments-index-v65.json");
+        let current = graph.join("fragments-v66.json");
+        let current_index = graph.join("fragments-index-v66.json");
         let prior = graph.join("fragments-v60.json");
         let prior_index = graph.join("fragments-index-v60.json");
 
@@ -374,8 +374,8 @@ fn inherited_receivers_ac_6_a_prior_generation_fragment_is_not_reused() {
         let fixture = Fixture::build_from(&source(), "transport-inherited-cold");
         let before = facts(&fixture);
         let graph = fixture.state_dir().join("graph");
-        let current = graph.join("fragments-v65.json");
-        let current_index = graph.join("fragments-index-v65.json");
+        let current = graph.join("fragments-v66.json");
+        let current_index = graph.join("fragments-index-v66.json");
         let prior = graph.join("fragments-v46.json");
         let prior_index = graph.join("fragments-index-v46.json");
 

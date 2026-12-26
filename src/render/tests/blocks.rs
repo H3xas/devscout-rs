@@ -60,6 +60,7 @@ fn ref_kind_block_dropped_note_only_appears_when_nonzero() {
             tier: None,
             source: String::new(),
             occurrence_index: None,
+            stale: false,
         }],
         2,
     );

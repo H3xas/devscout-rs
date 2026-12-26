@@ -22,11 +22,10 @@ pub struct TierStats {
     /// tier's own name-collision false positives look worse than they are.
     pub structural: usize,
     /// Edges scoring deliberately did not classify as either a true or a
-    /// false positive, because the oracle has no vocabulary to judge them by
-    /// at all -- today, only `SemanticDiscovered` edges whose originating
+    /// false positive, because the oracle cannot always judge them -- today, only `SemanticDiscovered` edges whose originating
     /// compiler occurrence carries `shape == "identifier"` (a bare
-    /// field/property/event read the oracle's own walker never records a
-    /// case for). Always 0 for every other tier. Excluded from both `tp`+
+    /// field, property or event name, of which the oracle records the
+    /// field and property reads alone). Always 0 for every other tier. Excluded from both `tp`+
     /// `fp` and from `precision`'s own denominator, so a large unjudged
     /// population never dilutes or inflates the judged figure either way.
     pub unjudged: usize,

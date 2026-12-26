@@ -263,6 +263,11 @@ fn record_impl(
         scope: module_scope(segments),
         self_type: join(&path),
         items: Vec::new(),
+        impl_trait: node.child_by_field_name("trait").map(|of| {
+            type_path_node(of)
+                .and_then(|of| path_segments(of, src))
+                .map_or_else(String::new, |of| join(&of))
+        }),
     });
     Some(impls.len() - 1)
 }

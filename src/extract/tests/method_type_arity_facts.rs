@@ -5,7 +5,7 @@ use super::*;
 fn member_type_arg_counts(e: &Extraction) -> Vec<(String, Option<usize>, Option<usize>)> {
     e.refs
         .iter()
-        .filter(|r| r.kind == "uses-member")
+        .filter(|r| names_a_written_receiver(r))
         .map(|r| {
             (
                 r.member.clone().unwrap_or_default(),

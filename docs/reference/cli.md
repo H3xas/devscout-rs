@@ -99,7 +99,7 @@ plumbing
   -h, --help                 show this help
   -V, --version              show the version
 
-docs: https://github.com/H3xas/devscout-rs/tree/v0.11.0/docs
+docs: https://github.com/H3xas/devscout-rs/tree/v0.11.1/docs
 ```
 
 ## Flags by verb
@@ -117,6 +117,8 @@ usage: devscout init [scope ...] [--label L] [--no-hooks] [--no-map]
 | `--no-hooks` | Skip the agent-hook install; see [Agent hooks](../guides/agent-hooks.md) |
 | `--no-map` | Register the root without running the first map |
 
+`init` registers the root and installs the hooks before it maps. When only the map fails, it says so and exits 1; use `--no-map` in a script that only registers. Without a home folder and without `SCOUT_REGISTRY` it stops before its first write.
+
 ### map
 
 ```text
@@ -130,6 +132,12 @@ usage: devscout map [scope ...] [--refresh] [--no-semantic]
 | `--no-semantic` | Skip an admitted compiler-facts artifact and rebuild the syntax-only graph |
 
 In a Git root, `map` also skips the untracked files and directories Git reports as ignored -- `.gitignore` at any depth, `.git/info/exclude`, `core.excludesFile`, with negations and tracked-file exceptions exactly as Git answers them -- so a local build into `build/`, `lib/` or `out/` cannot duplicate a source definition. A tracked file is always indexed, and a root with no `.git` entry is walked by the fixed directory-name list alone, with no `git` needed. In a Git root the ignore query is required: when `git` cannot be run, or its answer cannot be read, `map` exits 1 with `error: ignore query failed (…)` and leaves the previous index in place.
+
+The first line is the summary. When the walk passed files that can call C# code and that `map` does not read, a second line counts them by type: `not read: 12 .cshtml, 3 .vb`.
+
+A `map` with a narrower scope keeps only the files of that scope in the graph. When it takes source files out of the index, it says how many: `left the index: 40 source files outside src`. Until the next `map` with a wider scope, every answer names the mapped folders.
+
+A C# file whose syntax tree is more than 4,000 levels deep is skipped, and the other files are indexed as usual: `skipped: 1 file nested too deeply (src/Generated.cs)`.
 
 ### clear
 
@@ -182,7 +190,7 @@ usage: devscout batch < lines.jsonl
        each line is a JSON array of arguments for find, refs, read, impact or tests
 ```
 
-`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON record on stdout, in input order, written before the next line is read. The record holds the exit status, stdout and stderr of the single call with the same arguments, from the directory the batch started in. A batch reads the graph of each root once and builds each index once. A line that is not an array of strings, or that names another verb, gets a usage record and runs nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).
+`batch` is Experimental, so it answers only when `SCOUT_EXPERIMENTAL` names it. Each stdin line is one JSON array: the arguments of one `find`, `refs`, `read`, `impact` or `tests` call, with optional `-C <dir>` pairs before the verb. Each line gets one JSON record on stdout, in input order, written before the next line is read. The record holds the exit status, stdout and stderr of the single call with the same arguments, from the directory the batch started in. A batch reads the graph of each root once and builds each index once. It checks the whole index once for each root. Each later line compares the files that its answer shows, and checks the whole index again when one of them differs from the last check. A change in any other file shows in the next batch, or after the next such check. A line that is not an array of strings, or that names another verb, gets a usage record and runs nothing. The batch exits 0 after its last line; see [JSON output](json-output.md#batch).
 
 ### refs, read, impact and tests
 
@@ -211,13 +219,13 @@ A `read` answer keeps its declaration span when the source file is not valid UTF
 | Flag | Verbs | Effect |
 | --- | --- | --- |
 | `--json` | all four | A versioned, machine-readable answer; see [JSON output](json-output.md) |
-| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` (`ext`) and `h` (`guess`) |
+| `--compact` | all four | One line per hit, for piping; heuristic rows are marked `x` (`ext`) and `h` (`guess`), and a row of a file that changed since the map `s` |
 | `--pick N`, `all` | all four | Answer the nth (one-based) candidate of an ambiguous seed, or every candidate in its own section with `all`. A member seed's candidates are its declaring types, and a type seed's are the defs its name matches; an out-of-range `N` and a value that is neither a positive integer nor `all` are usage errors (exit code 2) |
 | `--no-guess` | all four | Drop the `guess` tier, keeping `ext` |
 | `--no-dispatch` | all four | Drop the `implements` and `overrides` edges that dependency-injection registrations record |
 | `--no-bus` | all four | Skip `bus-hop` edges and restore the traversal and hub classification these verbs had before them |
 | `--out` | `refs` | Also list outbound references |
-| `--all` | `refs` | Lift the inbound and outbound row caps |
+| `--all` | `refs` | Lift the inbound and outbound row caps of a type answer. A [member answer](#bare-member-names) keeps its cap |
 | `--hops N` | `impact` | How many hops from the seed to walk (at least 1) |
 | `--no-iface` | `impact` | Do not widen through an interface to its implementations' callers |
 | `--iface-max-fanin N` | `impact` | Treat an interface injected into more than N constructors as infrastructure and stop widening through it; `0` disables the brake |
@@ -227,6 +235,25 @@ A `read` answer keeps its declaration span when the source file is not valid UTF
 The seed spellings these verbs accept are described in [Concepts](../concepts.md#seeds).
 
 `tests` answers a symbol that no test file references with `no test references found`, and then a `hint (file name only, not a test reference):` block when a test file in the index is named after the symbol. Each hint row names the production symbols that file really references. A file name is not a test reference, so the block is a hint and never evidence, and it leaves every row, count and outcome untouched.
+
+### Bare member names
+
+When several types declare a member, `refs Member` and `read Member` choose by recorded uses:
+
+- If exactly one of the types has a recorded use of the member, the answer is for that type, with exit code 0.
+- If two or more of them have one, the answer lists those types as candidates, with exit code 1.
+- If none has one, the answer lists all of them, with exit code 1.
+
+An `implements` or `overrides` row for the member counts like a use here. devscout records one when a dependency-injection registration names the interface and the implementing type. If only one type has a row and it is of this kind, the answer is for that type, with exit code 3.
+
+A use inside the type itself counts, also one without a receiver, such as `Find(id)` in the class that declares `Find`. So the name of an interface member that other files call becomes ambiguous when the implementing class calls its own member of that name. `impact` and `tests` do not look at uses: they list the candidates whenever several types declare the member.
+
+Two forms get to the callers from a candidate list:
+
+- `devscout refs Type.Member` answers for one type.
+- The bare name with `--pick all` answers for each candidate in its own section.
+
+A member answer shows at most 30 `uses-member` rows for each candidate, also with `--all`. Its first line gives the full count, as in `40 inbound (showing 30)`.
 
 ### import-edges
 
@@ -341,6 +368,8 @@ usage: devscout find <query> [--resources]
 
 ## Output formats
 
+Text output shows a control character or a direction mark in a name, a path or a source line as an escape, such as `\n`, `\x1b` or `\u{202e}`, so each row stays on one line. A source line keeps its tabs, and the source block of `read` also keeps its line breaks. `--json` holds the exact value.
+
 `refs`, `read`, `impact`, and `tests` also take `--json` (machine-readable) or `--compact` (one line per hit, for piping). A zero-hit query is reported as a zero hit, not as an error — the tool never guesses a different symbol on your behalf, and an ambiguous name prints every candidate instead of picking one. See [JSON output](json-output.md) for the full contract.
 
 A text or `--compact` answer to `refs`, `read`, `impact` and `tests` opens with the **full** count before any row cap applies: `N inbound (showing M)` on `refs` and `read`, `N files (showing M)` on `impact` and `tests`. A table that was truncated can therefore never be mistaken for the whole answer. On `refs`/`read`, N counts the five reference kinds and the five TypeScript kinds (`call`, `jsx-use`, `dispatch`, `import`, `value-use`) and excludes the `bus-hop` rows, which are possible routes rather than references; on `impact`, N is the number of files the walk reached, whether or not the row cap printed them; on `tests`, no row cap applies and the two numbers agree. A resolved answer that reached nothing states `0 inbound (showing 0)` or `0 files (showing 0)`. The line belongs to those four verbs and those two formats: `--json` carries the same numbers as its own table fields instead, `find` has neither the line nor a JSON shape, and an ambiguous, not-found or fallback answer states no count at all.
@@ -353,7 +382,15 @@ A text or `--compact` answer to `refs`, `read`, `tests` and `impact`, and a text
 next: devscout tests Widgetworks.Catalog.InMemoryCatalogStore | devscout impact InMemoryCatalogStore.cs
 ```
 
-The line is written to be pasted, so an argument a shell would read as its own — a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved against the verb it names before it was printed, so each command on the line runs as it stands. An answer with nothing left to suggest omits the line entirely. Under `--json` the same suggestions arrive as a `next` array of argv arrays, without the binary name; see [JSON output](json-output.md#next).
+When the last `map` left something out, or when a resolved answer has no row, an answer can carry one more line, directly before `next:`:
+
+```text
+index coverage: only src; not read: 12 .cshtml, 3 .vb
+```
+
+`only` names the mapped folders and appears on every answer from an index with a narrower scope. `not read` counts the files of the types that `map` does not read, and appears where it can matter: on an answer without a row about a C# symbol, and for an unknown name. `skipped` names the C# files that are nested too deeply, on an answer without a row and for an unknown name. `not indexed` lists the uses that the index does not record, on a resolved answer without a row about a C#, Rust, TypeScript or JavaScript symbol. The exit code does not change. Under `--json`, [`indexCoverage`](json-output.md#indexcoverage) holds the facts of `only`, `not read` and `skipped` on every answer, also where the text line does not show them. It names at most 20 skipped files beside their full count, and it is absent when there is nothing to state. A file that Git ignores is in no count.
+
+The `next:` line is written to be pasted, so an argument a shell would read as its own — a space, `#`, `$`, a quote, a glob — is single-quoted. Every suggestion was resolved against the verb it names before it was printed, so each command on the line runs as it stands. An answer with nothing left to suggest omits the line entirely. Under `--json` the same suggestions arrive as a `next` array of argv arrays, without the binary name; see [JSON output](json-output.md#next).
 
 ## Exit codes
 

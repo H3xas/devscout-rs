@@ -35,7 +35,7 @@ pub(super) enum Outcome {
     /// [`StatusError::BudgetExceeded`], never [`StatusError::GitUnavailable`].
     Private(Result<StatusPaths, StatusError>),
     /// The private path did not answer, for the stated reason.
-    Fallback(#[cfg_attr(not(test), allow(dead_code))] Cause),
+    Fallback(Cause),
 }
 
 /// Why the private path fell back to the shared read.
@@ -63,6 +63,12 @@ pub(super) enum Cause {
     /// The private Git run failed to spawn, exited non-zero, or gave an answer
     /// that does not parse.
     GitRun,
+    /// No `status` may run here, because the repository's own programs cannot be
+    /// turned off. The shared read is refused too.
+    Refused,
+    /// The repository has a hook setting of its own, and only a read that writes
+    /// no index keeps every configured hook from running.
+    HookSettings,
 }
 
 /// The Git variables under which the real index is not `index` in the
@@ -422,6 +428,9 @@ mod unix {
         pathspecs: &[String],
         entry_cap: Option<usize>,
     ) -> Result<(Result<StatusPaths, StatusError>, Option<Unusable>), Failure> {
+        let status = crate::git_command::status_on_copy(context.root)
+            .map_err(|_| Cause::Refused)?
+            .ok_or(Cause::HookSettings)?;
         let real = File::open(context.git_dir.join("index")).map_err(|_| Cause::RealIndex)?;
         let meta = real.metadata().map_err(|_| Cause::RealIndex)?;
         let identity = identity_key(&meta, context.git_dir).ok_or(Cause::RealIndex)?;
@@ -459,7 +468,7 @@ mod unix {
         } else {
             test_support::Source::Refused
         });
-        let answer = match run_git(context.root, pathspecs, entry_cap, &snapshot) {
+        let answer = match run_git(status, pathspecs, entry_cap, &snapshot) {
             Ok(answer) => answer,
             Err(cause) => {
                 drop_snapshot(&snapshot);
@@ -548,23 +557,17 @@ mod unix {
         verdict
     }
 
-    pub(super) fn git_command(root: &Path) -> Command {
-        let mut command = Command::new("git");
-        command.arg("-C").arg(root);
-        command
-    }
-
     /// The status read with Git pointed at `snapshot`. A lock Git takes is the
     /// snapshot's own, and the split-index setting keeps Git from writing a
     /// shared index file into the Git directory.
     fn run_git(
-        root: &Path,
+        mut status: Command,
         pathspecs: &[String],
         entry_cap: Option<usize>,
         snapshot: &Path,
     ) -> Result<Result<StatusPaths, StatusError>, Cause> {
         let snapshot = std::path::absolute(snapshot).map_err(|_| Cause::GitRun)?;
-        let output = git_command(root)
+        let output = status
             .args(["-c", "core.splitIndex=false", "status"])
             .args(STATUS_ARGS)
             .args(pathspecs)

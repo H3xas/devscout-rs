@@ -29,6 +29,7 @@ mod refs_bare_member;
 mod refs_enum;
 mod refs_lossy;
 mod refs_tables;
+mod rows_after_edit;
 mod symbol;
 mod test_path;
 mod ts_edges;
@@ -40,7 +41,8 @@ fn temp_repo_root(label: &str) -> crate::test_process::TestPath {
 }
 
 /// Mirrors `fixtureRoot`'s manifest half: every file in `manifestFiles`
-/// gets `{purpose:'x', mtime:1, source:'ast'}`.
+/// gets `{purpose:'x', mtime:0, source:'ast'}`. The key 0 states no content,
+/// so a fixture without its source files does not read as a changed one.
 fn write_manifest_fixture(root: &Path, files: &[&str]) {
     let dir = root.join(".git").join("scout").join("index");
     fs::create_dir_all(&dir).unwrap();
@@ -48,7 +50,7 @@ fn write_manifest_fixture(root: &Path, files: &[&str]) {
     for f in files {
         entries.insert(
             (*f).to_string(),
-            serde_json::json!({"purpose": "x", "mtime": 1, "source": "ast"}),
+            serde_json::json!({"purpose": "x", "mtime": 0, "source": "ast"}),
         );
     }
     let manifest = serde_json::json!({"path_encoding": "unix-hex-v1", "built_at_head": "deadbeef", "scoped_dirs": ["."], "entries": entries});

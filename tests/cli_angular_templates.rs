@@ -498,7 +498,9 @@ fn angular_templates_ac_6_a_typescript_member_answer_carries_the_note() {
         ] {
             let text = fx.stdout(args);
             assert_eq!(text.matches(note).count(), 1, "{args:?}: {text}");
-            let before_next = text.lines().rev().nth(1).unwrap_or_default();
+            let mut above = text.lines().rev().skip(1);
+            let before_next = above.find(|line| !line.starts_with("index coverage: "));
+            let before_next = before_next.unwrap_or_default();
             assert_eq!(before_next, note, "{args:?}: {text}");
         }
         for seed in ["caption", "unusedFlag"] {

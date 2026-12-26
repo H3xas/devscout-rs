@@ -1,3 +1,4 @@
+use crate::extract::lookup_facts::is_respelled;
 use crate::graph::{FragUsing, Fragment};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -88,6 +89,13 @@ impl FileUsings {
             .get(level)
             .and_then(|aliases| aliases.get(name))
             .map(String::as_str)
+    }
+
+    /// Whether a directive writes a name with `@` or an escape.
+    pub(super) fn respells(&self) -> bool {
+        let aliases = self.aliases_by_level.values().flatten();
+        let names = aliases.flat_map(|(alias, target)| [alias, target]);
+        self.all.iter().chain(names).any(|name| is_respelled(name))
     }
 
     /// `reach[i]` answers `reaches(i)`; shared by every file of one project.

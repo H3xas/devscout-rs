@@ -638,12 +638,14 @@ fn ignored_output_ac_5_init_map_line_reports_the_refusal() {
 
         for path in failing_query_paths(&fx) {
             let out = run_with_path(&fx, &["init", "--no-hooks"], &path);
-            assert_eq!(out.status.code(), Some(0), "init still completes: {out:?}");
+            assert_eq!(out.status.code(), Some(1), "no index was built: {out:?}");
             let text = stdout_of(&out);
             assert!(
                 text.contains("map: error: ignore query failed ("),
                 "the first map reports the refusal in its own line: {text}"
             );
+            assert!(text.contains("devscout initialized at"), "{text}");
+            assert!(text.contains("The repository is registered"), "{text}");
         }
     })
 }

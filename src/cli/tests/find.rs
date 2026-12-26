@@ -8,7 +8,7 @@ fn find_cap_root(prefix: &str, entry_count: usize) -> crate::test_process::TestP
     std::fs::create_dir_all(&scout).unwrap();
     let entries: Vec<String> = (0..entry_count)
         .map(|i| {
-            format!(r#""src/widget-{i:02}.cs": {{ "purpose": "widget number {i}", "mtime": {i} }}"#)
+            format!(r#""src/widget-{i:02}.cs": {{ "purpose": "widget number {i}", "mtime": 0 }}"#)
         })
         .collect();
     let json = format!(
@@ -218,7 +218,7 @@ fn cmd_find_puts_the_declaration_block_above_the_manifest_block() {
         let root = name_index_root("findnames-order");
         std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger", "mtime": 0 } } }"#,
     )
     .unwrap();
         let (code, out) = cmd_find(&root, "WidgetLedger", false);
@@ -243,7 +243,7 @@ fn cmd_find_manifest_pool_row_carries_its_files_first_declaration_line() {
         let root = name_index_root("findnames-manifest-line");
         std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger; Ship", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/WidgetLedger.cs": { "purpose": "class WidgetLedger; Ship", "mtime": 0 } } }"#,
     )
     .unwrap();
         let (code, out) = cmd_find(&root, "WidgetLedger", false);
@@ -270,7 +270,7 @@ fn cmd_find_manifest_pool_row_for_a_file_with_no_declaration_falls_back_to_line_
         std::fs::write(root.join("src").join("Notes.md"), "# widget notes\n").unwrap();
         std::fs::write(
         root.join(".scout").join("manifest.json"),
-        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/Notes.md": { "purpose": "widget notes doc", "mtime": 1 } } }"#,
+        r#"{ "path_encoding": "unix-hex-v1", "entries": { "src/Notes.md": { "purpose": "widget notes doc", "mtime": 0 } } }"#,
     )
     .unwrap();
         let (code, out) = cmd_find(&root, "widget", false);
@@ -289,5 +289,37 @@ fn cmd_find_still_takes_the_zero_hit_exit_when_neither_index_matches() {
             out,
             "no matches for \"Zzzznomatch\" (run 'devscout map' if manifest is missing)"
         );
+    })
+}
+
+// The count starts with the command, so it holds the refusal check, the search,
+// the index of the trailer and the freshness validation.
+#[test]
+fn first_use_ac_7_find_reads_the_manifest_once() {
+    crate::test_process::run_test(None, || {
+        let root = crate::test_process::fresh_dir("scout-cli-find-reads");
+        let git = |args: &[&str]| {
+            let out = crate::test_process::git_command()
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+        };
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/Widget.cs"), "public class Widget { }\n").unwrap();
+        git(&["init", "-q", "."]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "init"]);
+        let options = crate::mapcmd::MapOptions::default();
+        crate::mapcmd::map_repo(&root, &[], options).unwrap();
+        for (query, expected) in [("Widget", 0), ("Nothing", EXIT_NO_RESULT)] {
+            crate::manifest::tests::READS.with(|reads| reads.set(0));
+            let (code, out) = cmd_find(&root, query, false);
+            assert_eq!(code, expected, "{out}");
+            assert!(!out.contains("changed"), "{out}");
+            let reads = crate::manifest::tests::READS.with(std::cell::Cell::get);
+            assert_eq!(reads, 1, "{query}: {out}");
+        }
     })
 }

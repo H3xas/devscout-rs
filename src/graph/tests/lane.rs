@@ -103,3 +103,14 @@ fn an_unknown_state_without_a_reason_is_named_as_it_is() {
         assert_eq!(read.line(), "lane: partial");
     })
 }
+
+#[test]
+fn printable_output_ac_1_a_lane_detail_starts_no_line() {
+    let detail = || "a\nb".to_string();
+    for lane in [
+        LaneStats::partial(detail()),
+        LaneStats::not_applied(LaneReason::ArtifactUnreadable, Some(detail())),
+    ] {
+        assert!(lane.line().contains("a\\nb"), "{}", lane.line());
+    }
+}

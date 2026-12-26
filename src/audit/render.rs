@@ -192,6 +192,22 @@ pub fn render_json(r: &AuditReport) -> String {
         })
         .collect();
 
+    let mut recall_fields = vec![
+        ("denominator", J::UInt(r.recall_denominator as u64)),
+        ("precise", ratio_j(r.recall_precise, r.recall_denominator)),
+        (
+            "precise_ext",
+            ratio_j(r.recall_precise_ext, r.recall_denominator),
+        ),
+        ("all", ratio_j(r.recall_all, r.recall_denominator)),
+        ("by_receiver", J::Obj(by_receiver_j)),
+        ("conditional", J::UInt(r.recall_conditional as u64)),
+        ("bare", J::UInt(r.recall_bare as u64)),
+    ];
+    if r.recall_name > 0 {
+        recall_fields.push(("name", J::UInt(r.recall_name as u64)));
+    }
+
     let mut fields = vec![
         ("status", J::Str("ok".to_string())),
         ("root", J::Str(r.root.clone())),
@@ -215,21 +231,7 @@ pub fn render_json(r: &AuditReport) -> String {
             ]),
         ),
         ("tiers", J::Obj(tiers_fields)),
-        (
-            "recall",
-            J::Obj(vec![
-                ("denominator", J::UInt(r.recall_denominator as u64)),
-                ("precise", ratio_j(r.recall_precise, r.recall_denominator)),
-                (
-                    "precise_ext",
-                    ratio_j(r.recall_precise_ext, r.recall_denominator),
-                ),
-                ("all", ratio_j(r.recall_all, r.recall_denominator)),
-                ("by_receiver", J::Obj(by_receiver_j)),
-                ("conditional", J::UInt(r.recall_conditional as u64)),
-                ("bare", J::UInt(r.recall_bare as u64)),
-            ]),
-        ),
+        ("recall", J::Obj(recall_fields)),
         (
             "silent",
             J::Obj(vec![
