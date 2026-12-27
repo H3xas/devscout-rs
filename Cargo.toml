@@ -53,7 +53,7 @@ tree-sitter-rust = "=0.24.2"
 # The atomic writer's post-create failure case sets a file-size limit and the
 # SIGXFSZ disposition in a child process. Only Linux and macOS compile it, and
 # only test code calls these typed platform APIs.
-libc = "=0.2.189"
+libc = "=0.2.192"
 
 [dev-dependencies]
 yaml-rust2 = { version = "=0.13.0", default-features = false }
