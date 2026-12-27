@@ -15,7 +15,7 @@ name = "devscout"
 path = "src/main.rs"
 
 [dependencies]
-roxmltree = "=0.21.2"
+roxmltree = "=0.21.3"
 lexopt = "=0.3.2"
 rayon = "=1.12.0"
 rusqlite = { version = "=0.41.0", features = ["bundled"] }
